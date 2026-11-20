@@ -167,7 +167,7 @@ export component FormBody inherits VerticalLayout {
                 AppState.form-cancel();
             }
         }
-        Button {
+        if AppState.form-submit-label != "": Button {
             primary: true;
             text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
             enabled: !AppState.form-busy && !AppState.form-loading;

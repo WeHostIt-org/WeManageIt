@@ -1,7 +1,7 @@
 //! Marketplace (Integrations, administrators): plugins on offer and
 //! installed, the catalogs they come from (with Refresh) and Core's own
-//! add-ons. Installing, updating and removing go through a review of what
-//! a plugin may do, which stays in the browser.
+//! add-ons. Installing and updating go through a review of what a plugin
+//! may do (forms/integrations.rs); Uninstall… asks once more.
 
 use serde_json::{json, Value};
 
@@ -52,7 +52,7 @@ fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 
 fn offer_side(v: &Value, _now: i64) -> Side {
     let m = &v["manifest"];
-    facts(
+    let mut side = facts(
         &s(m, "name"),
         &[
             ("Publisher", s(m, "publisher").into_owned()),
@@ -64,8 +64,10 @@ fn offer_side(v: &Value, _now: i64) -> Side {
             ("Operations", joined(v, "operations")),
             ("Digest", s(v, "digest").into_owned()),
         ],
-        "Installing shows what the plugin may do and asks you to grant it, in the browser.".into(),
-    )
+        "Review and Install shows what the plugin may do; installing grants it.".into(),
+    );
+    side.buttons = vec!["mk-install"];
+    side
 }
 
 fn installed_cells(v: &Value, now: i64) -> Vec<TableCell> {
@@ -97,7 +99,7 @@ fn installed_cells(v: &Value, now: i64) -> Vec<TableCell> {
 }
 
 fn installed_side(v: &Value, now: i64) -> Side {
-    facts(
+    let mut side = facts(
         &s(&v["manifest"], "name"),
         &[
             ("Id", s(v, "id").into_owned()),
@@ -107,8 +109,10 @@ fn installed_side(v: &Value, now: i64) -> Side {
             ("Updated", time(v, "updatedAt", now, "")),
             ("Set Up", if yes(v, "configured") { "Yes".into() } else { "No".into() }),
         ],
-        "Its own page, settings, updates and removal are in the browser. Connection values are never shown.".into(),
-    )
+        "Updates are under Available. Uninstall removes its page and deletes its saved connection, including secrets; nothing it changed elsewhere is undone. Connection values are never shown.".into(),
+    );
+    side.buttons = vec!["mk-uninstall"];
+    side
 }
 
 fn catalog_cells(v: &Value, now: i64) -> Vec<TableCell> {
@@ -137,7 +141,7 @@ fn catalog_side(v: &Value, now: i64) -> Side {
         ],
         "Refresh fetches and verifies its index again; on failure the last verified one is kept.".into(),
     );
-    side.buttons = vec!["mk-refresh"];
+    side.buttons = vec!["mk-token", "mk-refresh"];
     side
 }
 
@@ -161,7 +165,7 @@ fn addon_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 fn addon_side(v: &Value, _now: i64) -> Side {
     let f = &v["footprint"];
     let on: Vec<String> = list(v, "installations").iter().map(|i| format!("{} on {} ({})", s(i, "name"), s(i, "environment"), s(i, "status"))).collect();
-    facts(
+    let mut side = facts(
         &s(v, "name"),
         &[
             ("What It Does", s(v, "summary").into_owned()),
@@ -170,20 +174,43 @@ fn addon_side(v: &Value, _now: i64) -> Side {
             ("Installed", on.join(", ")),
             ("Integration", s(&v["integration"], "summary").into_owned()),
         ],
-        "Add-ons are installed and removed in the browser.".into(),
-    )
+        "Install deploys it as a Stack on a Docker server. Removing an installation stays in the browser.".into(),
+    );
+    side.buttons = vec!["mk-addon-install"];
+    side
 }
 
-const ACTS: &[Act] = &[Act {
-    id: "mk-refresh",
-    label: "Refresh",
-    primary: true,
-    method: "POST",
-    path: |v| with_id("/api/marketplace/catalogs/{}/refresh", v, "id"),
-    body: |_| None,
-    confirm: None,
-    done: "Catalog refreshed.",
-}];
+/// Opens a form (forms/integrations.rs).
+const fn form(id: &'static str, label: &'static str, primary: bool) -> Act {
+    Act { id, label, primary, method: "FORM", path: |_| Some(String::new()), body: |_| None, confirm: None, done: "" }
+}
+
+const ADDON_ACTS: &[Act] = &[form("mk-addon-install", "Install", true)];
+
+const ACTS: &[Act] = &[
+    form("mk-install", "Review and Install", true),
+    form("mk-token", "Access Token", false),
+    Act {
+        id: "mk-uninstall",
+        label: "Uninstall…",
+        primary: false,
+        method: "DELETE",
+        path: |v| with_id("/api/plugins/{}", v, "id"),
+        body: |_| None,
+        confirm: Some("Uninstall this plugin? Its page goes and its saved connection, including secrets, is deleted; nothing it changed elsewhere is undone."),
+        done: "Plugin uninstalled.",
+    },
+    Act {
+        id: "mk-refresh",
+        label: "Refresh",
+        primary: true,
+        method: "POST",
+        path: |v| with_id("/api/marketplace/catalogs/{}/refresh", v, "id"),
+        body: |_| None,
+        confirm: None,
+        done: "Catalog refreshed.",
+    },
+];
 
 fn demo() -> Value {
     json!({
@@ -265,7 +292,7 @@ pub static MARKETPLACE: Spec = Spec {
             detail: None,
             stats: None,
             toolbar: &[],
-            acts: &[],
+            acts: ADDON_ACTS,
             empty: "No add-ons.",
             body: None,
             chart: None,
@@ -274,7 +301,7 @@ pub static MARKETPLACE: Spec = Spec {
     ],
     web: "/#Marketplace",
     live: "api:/marketplace",
-    hint: "Administrators only · installing, updating and removing plugins and add-ons go through a review in the browser",
+    hint: "Administrators only · installing and updating go through a review of what a plugin may do · Uninstall… asks once more",
 };
 
 #[cfg(test)]

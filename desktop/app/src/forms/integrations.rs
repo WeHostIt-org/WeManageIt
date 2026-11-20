@@ -71,6 +71,33 @@ Look {
     side: None,
     edit: None,
     cards: false,
+},
+Look {
+    slug: "marketplace",
+    tab: 0,
+    add: None,
+    empty: None,
+    side: None,
+    edit: None,
+    cards: true,
+},
+Look {
+    slug: "marketplace",
+    tab: 1,
+    add: None,
+    empty: None,
+    side: None,
+    edit: None,
+    cards: true,
+},
+Look {
+    slug: "marketplace",
+    tab: 2,
+    add: Some(("mk-catalog-add", "Add Catalog")),
+    empty: None,
+    side: None,
+    edit: None,
+    cards: false,
 }];
 
 /// Opens the form a button names; false when it is not one of these.
@@ -86,6 +113,19 @@ pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
         "wh-edit" => webhook(app, item.cloned()),
         "sv-add" => app.open_form(shared_value_form(None)),
         "sv-edit" => app.open_form(shared_value_form(item)),
+        "mk-install" => match item {
+            Some(o) => plugin_review(app, o.clone()),
+            None => app.summary("Choose a plugin first."),
+        },
+        "mk-catalog-add" => app.open_form(catalog_form()),
+        "mk-token" => match item {
+            Some(c) => app.open_form(token_form(c)),
+            None => app.summary("Choose a catalog first."),
+        },
+        "mk-addon-install" => match item {
+            Some(a) => addon(app, a.clone()),
+            None => app.summary("Choose an add-on first."),
+        },
         "sb-add" => backend(app, None),
         "sb-edit" => backend(app, item.cloned()),
         "sb-test" => match item {
@@ -1196,5 +1236,416 @@ mod shared_tests {
         assert_eq!(b["prefixes"], json!({"w2": "media"}));
         assert_eq!(b["config"]["extra"], 1);
         assert_eq!(b["default"], true);
+    }
+}
+
+// ---- Marketplace -------------------------------------------------------------------
+
+/// What a plugin asks to be granted, exactly as the web's review sends it
+/// (pluginkit compares them with the manifest).
+pub fn grants(m: &Value) -> Vec<String> {
+    let strs = |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect() };
+    let mut out = vec![];
+    out.extend(strs(&m["permissions"]["operations"]).into_iter().map(|o| format!("operation:{o}")));
+    out.extend(strs(&m["host"]).into_iter().map(|h| format!("host:{h}")));
+    out.extend(strs(&m["egress"]).into_iter().map(|e| format!("egress:{e}")));
+    for h in m["hooks"].as_array().into_iter().flatten() {
+        let id = h["id"].as_str().unwrap_or_default();
+        out.push(format!("hook:{id}"));
+        if h["authorization"].as_bool() == Some(true) || h["authorization"].as_str().is_some_and(|s| !s.is_empty()) {
+            out.push(format!("hook:{id}:authorization"));
+        }
+        out.extend(strs(&h["host"]).into_iter().map(|g| format!("hook:{id}:host:{g}")));
+        if let Some(a) = h["actAs"].as_str().filter(|a| !a.is_empty()) {
+            out.push(format!("hook:{id}:actAs:{a}"));
+        }
+    }
+    for a in m["connection"]["auth"].as_array().into_iter().flatten() {
+        out.push(format!("auth:{}:{}", a["host"].as_str().unwrap_or_default(), a["type"].as_str().unwrap_or_default()));
+    }
+    if truthy(&m["connection"]["scopes"]) {
+        out.push("scopes".into());
+    }
+    if let Some(h) = m["handlers"].as_object() {
+        for (name, x) in h {
+            if truthy(&x["approval"]) {
+                out.push(format!("approval:{name}"));
+            }
+        }
+    }
+    let c = &m["contributes"];
+    if truthy(&c["assets"]) {
+        out.push("assets".into());
+    }
+    if truthy(&c["costs"]) {
+        out.push("costs".into());
+    }
+    out.extend(c["provisioners"].as_array().into_iter().flatten().map(|p| format!("provisioner:{}", p["id"].as_str().unwrap_or_default())));
+    out.extend(c["imports"].as_array().into_iter().flatten().map(|p| format!("import:{}", p["id"].as_str().unwrap_or_default())));
+    let share = &m["connection"]["share"];
+    if let Some(fields) = share["fields"].as_object() {
+        let kind = share["kind"].as_str().unwrap_or_default();
+        for (target, source) in fields {
+            out.push(format!("share:{kind}:{target}={}", source.as_str().unwrap_or_default()));
+        }
+    }
+    out.extend(c["complianceFacts"].as_array().into_iter().flatten().map(|f| format!("compliance:{}", f["family"].as_str().unwrap_or_default())));
+    if c["complianceChecks"].as_array().is_some_and(|a| !a.is_empty()) {
+        out.push("compliance:checks".into());
+    }
+    out
+}
+
+/// JavaScript's truthiness, for the fields the web tests that way.
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
+/// Reads the offer again without dropping anything (the page's copy has
+/// secret-named fields removed), then opens its review.
+fn plugin_review(app: &App, chosen: Value) {
+    let Some(client) = app.client() else { return };
+    app.rt.spawn(async move {
+        let market = client.call("GET", "/api/marketplace", &[], None).await;
+        on_ui(move |app, _| match market {
+            Ok(market) => {
+                let id = chosen["id"].as_str().unwrap_or_default();
+                let source = chosen["source"].as_str().unwrap_or_default();
+                let offer = market["offers"].as_array().into_iter().flatten().find(|o| o["manifest"]["id"] == id && o["source"] == source).cloned();
+                let installed = market["installed"].as_array().into_iter().flatten().find(|i| i["id"] == id).cloned();
+                match offer {
+                    Some(o) => app.open_form(review_form(&o, installed.as_ref())),
+                    None => app.summary("That plugin is no longer on offer; refresh the page."),
+                }
+            }
+            Err(e) => app.summary(format!("Not done: {}", crate::pages::explain(&e))),
+        });
+    });
+}
+
+/// The review before installing or updating a plugin: what it adds, what
+/// it reaches, and the grants sent with the install.
+pub fn review_form(offer: &Value, installed: Option<&Value>) -> Form {
+    let m = &offer["manifest"];
+    let (name, version) = (m["name"].as_str().unwrap_or_default(), m["version"].as_str().unwrap_or_default());
+    let update = installed.is_some_and(|i| i["version"].as_str() != Some(version));
+    let title = if update { format!("Review the Update to {name} {version}") } else { format!("Review {name} Before Installing") };
+    let mut notes = vec![];
+    let publisher = m["publisher"].as_str().unwrap_or_default();
+    notes.push(Field::new("", &format!("{name} {version}"), Kind::Note).hint(&format!(
+        "By {publisher}, from {}. Trust: {}.",
+        offer["sourceName"].as_str().unwrap_or_default(),
+        offer["tier"].as_str().unwrap_or_default()
+    )));
+    if offer["tier"] != "official" {
+        notes.push(
+            Field::new("", "Not Reviewed", Kind::Note).hint(&format!("WeHostIt has not reviewed this plugin. Install it only if you trust {publisher}.")),
+        );
+    }
+    let page = &m["page"];
+    let tabs: Vec<&str> = page["tabs"].as_array().into_iter().flatten().filter_map(|t| t["label"].as_str()).collect();
+    let writes = m["handlers"].as_object().map(|h| h.values().filter(|x| x["mode"] != "read").count()).unwrap_or(0);
+    notes.push(Field::new("", "It Adds", Kind::Note).hint(&format!(
+        "{} {}",
+        if page.is_object() {
+            format!("A page at Integrations › {} with {}.", page["title"].as_str().unwrap_or_default(), tabs.join(", "))
+        } else {
+            "No page of its own.".into()
+        },
+        if writes > 0 {
+            format!("{writes} action{} that can change things in the systems it reaches.", if writes == 1 { "" } else { "s" })
+        } else {
+            "It only reads.".into()
+        }
+    )));
+    let hosts: Vec<String> = m["egress"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.as_str())
+        .map(|e| e.split(" via ").next().unwrap_or(e).split(" pin ").next().unwrap_or(e).to_string())
+        .collect();
+    let secrets: Vec<&str> =
+        m["connection"]["fields"].as_array().into_iter().flatten().filter(|f| f["type"] == "secret").filter_map(|f| f["label"].as_str()).collect();
+    let ops = offer["operations"].as_array().cloned().unwrap_or_default();
+    let unavailable: Vec<&str> = ops.iter().filter(|o| o["access"] == "unavailable").filter_map(|o| o["name"].as_str()).collect();
+    notes.push(Field::new("", "It Can Reach", Kind::Note).hint(&format!(
+        "Network: {}. Secrets: {}. WeManageIt: {}.",
+        if hosts.is_empty() { "no network access".into() } else { format!("only {}", hosts.join(", ")) },
+        if secrets.is_empty() { "it stores none".into() } else { format!("{} (encrypted, passed only to its own handlers, never shown)", secrets.join(", ")) },
+        if ops.is_empty() {
+            "nothing".into()
+        } else {
+            format!("{} operation{} as the administrator using it", ops.len(), if ops.len() == 1 { "" } else { "s" })
+        }
+    )));
+    if !unavailable.is_empty() {
+        notes.push(Field::new("", "Cannot Install", Kind::Note).hint(&format!(
+            "This WeManageIt does not offer {} to plugins. Update WeManageIt, or ask {publisher} for a version that does not need it.",
+            unavailable.join(", ")
+        )));
+    } else {
+        notes.push(
+            Field::new("", "", Kind::Note)
+                .hint("Installing runs as an execution: the bundle is checked against the digest you reviewed, then added. It is recorded in Activity."),
+        );
+    }
+    let cross = installed.is_some_and(|i| {
+        i["source"] != offer["source"]
+            && !(i["source"].as_str().unwrap_or_default().starts_with("upload:") && offer["source"].as_str().unwrap_or_default().starts_with("upload:"))
+    });
+    if cross {
+        let from = installed.and_then(|i| i["sourceName"].as_str()).unwrap_or_default();
+        notes.push(Field {
+            required: true,
+            ..Field::new(
+                "",
+                &format!(
+                    "Replace {name} from {from} with this one from {}, wiping its connections and stored data",
+                    offer["sourceName"].as_str().unwrap_or_default()
+                ),
+                Kind::Check,
+            )
+        });
+    }
+    let mut f = Form::new("mk-install", &title, "POST", "/api/plugins/install", notes);
+    f.base = serde_json::json!({
+        "source": offer["source"], "id": m["id"], "version": m["version"], "digest": offer["digest"],
+        "grants": grants(m), "replaceSource": cross,
+    });
+    f.submit = if update { "Update".into() } else { "Install".into() };
+    f.done = format!("Installing {name} {version}. It runs as an execution; the plugin appears under Installed when it finishes.");
+    if !unavailable.is_empty() {
+        // Nothing to send: Core would refuse it.
+        f.submit = String::new();
+    }
+    f
+}
+
+pub fn catalog_form() -> Form {
+    let mut f = Form::new(
+        "mk-catalog-add",
+        "Add Catalog",
+        "POST",
+        "/api/marketplace/catalogs",
+        vec![
+            Field::text("name", "Name").required(),
+            Field::text("url", "Index URL").required().placeholder("https://plugins.example.com/index.json"),
+            Field::new("publicKey", "Signing key", Kind::Multi).hint("The catalog's public key. Its index must be signed with it."),
+            Field::new("tier", "Trust", Kind::Select(vec![("community".into(), "Community".into()), ("private".into(), "Private".into())])),
+            Field::new("token", "Access token", Kind::Secret)
+                .hint("For catalogs behind authentication. A GitLab deploy token needs read_package_registry. It is encrypted and only sent to the catalog's own host."),
+            Field::new("tokenType", "Token type", Kind::Select(token_types())),
+        ],
+    );
+    f.submit = "Add Catalog".into();
+    f.done = "Catalog added.".into();
+    f.shape = |f, b| {
+        if f.get("token").is_some_and(|x| x.value.is_empty()) {
+            b["token"] = "".into();
+            b["tokenType"] = "".into();
+        }
+    };
+    f
+}
+
+fn token_types() -> Vec<(String, String)> {
+    vec![
+        ("deploy".into(), "GitLab deploy token".into()),
+        ("private".into(), "GitLab access token (personal, project or group)".into()),
+        ("bearer".into(), "Bearer token".into()),
+    ]
+}
+
+/// A catalog's access token: a new one is checked; empty clears it.
+pub fn token_form(c: &Value) -> Form {
+    let saved = c["tokenSaved"].as_bool() == Some(true);
+    let mut kind = Field::new("tokenType", "Token type", Kind::Select(token_types()));
+    kind.choose(c["tokenType"].as_str().unwrap_or("deploy"));
+    let mut token = Field::new("token", "Access token", Kind::Secret).hint(
+        "For catalogs behind authentication. A GitLab deploy token needs read_package_registry. It is encrypted and only sent to the catalog's own host.",
+    );
+    if saved {
+        token.placeholder = "Saved. Leave blank to clear it.".into();
+    }
+    let mut f = Form::new(
+        "mk-token",
+        &format!("Access Token for {}", c["name"].as_str().unwrap_or_default()),
+        "PUT",
+        format!("/api/marketplace/catalogs/{}/token", urlencode(c["id"].as_str().unwrap_or_default())),
+        vec![token, kind],
+    );
+    if c["official"].as_bool() == Some(true) {
+        f.intro = "The official catalog is public and needs no token. Set one only when this installation reads the catalog from a private mirror.".into();
+    }
+    f.editing = false;
+    f.record = serde_json::json!({"saved": saved});
+    f.adjust = |f| {
+        let empty = f.get("token").is_some_and(|x| x.value.is_empty());
+        f.submit = if !empty || f.record["saved"] != true { "Save and Check".into() } else { "Clear the Token".into() };
+    };
+    f.shape = |f, b| {
+        b["token"] = f.get("token").map(|x| x.value.clone()).unwrap_or_default().into();
+    };
+    f.done = "Token saved and checked.".into();
+    f
+}
+
+/// Installs a Core add-on as a Stack on a Docker server.
+fn addon(app: &App, a: Value) {
+    let Some(client) = app.client() else { return };
+    app.rt.spawn(async move {
+        let envs = client.call("GET", "/api/environments", &[], None).await.unwrap_or(Value::Null);
+        on_ui(move |app, _| app.open_form(addon_form(&a, &envs)));
+    });
+}
+
+pub fn addon_form(a: &Value, envs: &Value) -> Form {
+    let docker: Vec<Value> =
+        envs.as_array().or_else(|| envs["items"].as_array()).cloned().unwrap_or_default().into_iter().filter(|e| e["kind"] != "kubernetes").collect();
+    let servers: Vec<(String, String)> =
+        docker.iter().filter_map(|e| Some((e["id"].as_str()?.to_string(), e["name"].as_str().unwrap_or_default().to_string()))).collect();
+    let id = a["id"].as_str().unwrap_or_default();
+    let generated: Vec<&str> = a["generated"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+    let fp = &a["footprint"];
+    let mut env = Field::new("environmentId", "Server", Kind::Select(servers.clone()));
+    env.required = true;
+    let mut fields = vec![
+        env,
+        Field::text("name", "Stack name").required().value(&format!("wmi-{id}")).hint("Lowercase letters, digits, dashes and underscores.").valid(
+            |s| s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'),
+            "Lowercase letters, digits, dashes and underscores.",
+        ),
+    ];
+    if a["heavy"].as_bool() == Some(true) {
+        fields.push(Field::new("", "Heavy", Kind::Note).hint(&format!("Choose a Server with enough memory. {}", fp["note"].as_str().unwrap_or_default())));
+    }
+    let params = a["parameters"].as_array().cloned().unwrap_or_default();
+    if !params.is_empty() {
+        fields.push(Field::new("", "Settings", Kind::Note));
+    }
+    for p in &params {
+        let pname = p["name"].as_str().unwrap_or_default();
+        let label = p["label"].as_str().unwrap_or(pname);
+        let options: Vec<(String, String)> = p["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|o| {
+                let v = o["value"].as_str().or(o.as_str()).unwrap_or_default().to_string();
+                (v.clone(), o["label"].as_str().map(str::to_string).unwrap_or(v))
+            })
+            .collect();
+        let kind = match p["type"].as_str().unwrap_or("text") {
+            "password" => Kind::Secret,
+            "select" if !options.is_empty() => Kind::Select(options),
+            "boolean" => Kind::Choice(vec![("false".into(), "No".into()), ("true".into(), "Yes".into())]),
+            _ => Kind::Text,
+        };
+        // A field the form keeps under its parameter's name.
+        let mut x = Field::new("", label, kind);
+        x.placeholder = pname.to_string();
+        x.hint = if generated.contains(&pname) { "Leave empty to generate one.".into() } else { p["description"].as_str().unwrap_or_default().into() };
+        x.required = p["required"].as_bool() == Some(true) && !generated.contains(&pname);
+        let default = p["default"].as_str().unwrap_or_default();
+        match &x.kind {
+            Kind::Secret => {}
+            Kind::Select(_) | Kind::Choice(_) => x.choose(default),
+            _ => x.value = default.into(),
+        }
+        fields.push(x);
+    }
+    let mut f = Form::new(
+        "mk-addon-install",
+        &format!("Install {}", a["name"].as_str().unwrap_or_default()),
+        "POST",
+        format!("/api/addons/{}/install", urlencode(id)),
+        fields,
+    );
+    f.intro = format!(
+        "Deploys {} {} as a Stack, with images pinned by digest. It needs about {} of memory and {}. Settings are stored encrypted; secrets left empty are generated and never shown here.",
+        a["name"].as_str().unwrap_or_default(),
+        a["version"].as_str().unwrap_or_default(),
+        fp["memory"].as_str().unwrap_or("?"),
+        fp["cpu"].as_str().unwrap_or("?")
+    );
+    if servers.is_empty() {
+        f.intro.push_str(" Add a Docker Server first: add-ons run as Compose Stacks.");
+        f.submit = String::new();
+    } else {
+        f.submit = "Install".into();
+    }
+    f.editing = false;
+    f.done = "Installing the add-on. Follow it under Executions.".into();
+    f.shape = |f, b| {
+        let mut values = serde_json::Map::new();
+        for x in f.fields.iter().filter(|x| x.key.is_empty() && !x.placeholder.is_empty() && x.kind != Kind::Note) {
+            let v = match &x.kind {
+                Kind::Select(_) | Kind::Choice(_) => x.choice().to_string(),
+                _ => x.value.clone(),
+            };
+            values.insert(x.placeholder.clone(), v.into());
+        }
+        b["values"] = Value::Object(values);
+    };
+    f
+}
+
+#[cfg(test)]
+mod market_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn grants_follow_the_web() {
+        let m = json!({"permissions": {"operations": ["stacks.read"]}, "egress": ["https://ha.lan via server"], "hooks": [{"id": "h", "authorization": true, "host": ["x"], "actAs": "admin"}],
+            "connection": {"auth": [{"host": "ha.lan", "type": "bearer"}], "scopes": ["a"], "share": {"kind": "k", "fields": {"t": "s"}}},
+            "handlers": {"sync": {"approval": {"x": 1}}, "read": {}}, "contributes": {"assets": {"a": 1}, "provisioners": [{"id": "p"}], "complianceChecks": [1]}});
+        assert_eq!(
+            grants(&m),
+            vec![
+                "operation:stacks.read",
+                "egress:https://ha.lan via server",
+                "hook:h",
+                "hook:h:authorization",
+                "hook:h:host:x",
+                "hook:h:actAs:admin",
+                "auth:ha.lan:bearer",
+                "scopes",
+                "approval:sync",
+                "assets",
+                "provisioner:p",
+                "share:k:t=s",
+                "compliance:checks"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_review_sends_the_reviewed_digest() {
+        let offer = json!({"manifest": {"id": "ha", "name": "HA", "version": "2.0.0", "publisher": "p", "handlers": {}}, "source": "catalog:official", "sourceName": "WeManageIt", "tier": "official", "digest": "sha256:1"});
+        let installed = json!({"id": "ha", "version": "1.0.0", "source": "catalog:mirror", "sourceName": "Mirror"});
+        let mut f = review_form(&offer, Some(&installed));
+        assert_eq!(f.submit, "Update");
+        assert!(!f.check(), "replacing a plugin from another catalog must be ticked");
+        f.fields.iter_mut().find(|x| x.kind == Kind::Check).unwrap().on = true;
+        assert!(f.check());
+        assert_eq!(f.body(), json!({"source": "catalog:official", "id": "ha", "version": "2.0.0", "digest": "sha256:1", "grants": [], "replaceSource": true}));
+    }
+
+    #[test]
+    fn an_addon_sends_its_settings() {
+        let a = json!({"id": "valkey", "name": "Valkey", "version": "8", "footprint": {"memory": "256 MB", "cpu": "0.5 CPU"}, "generated": ["password"],
+            "parameters": [{"name": "password", "label": "Password", "type": "password"}, {"name": "maxmemory", "label": "Max memory", "default": "128mb"}]});
+        let mut f = addon_form(&a, &json!([{"id": "e1", "name": "nas", "kind": "docker"}, {"id": "k", "name": "k8s", "kind": "kubernetes"}]));
+        f.fields[0].choose("e1");
+        assert!(f.check(), "a generated secret may stay empty");
+        assert_eq!(f.body(), json!({"environmentId": "e1", "name": "wmi-valkey", "values": {"password": "", "maxmemory": "128mb"}}));
     }
 }
