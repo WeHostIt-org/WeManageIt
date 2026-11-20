@@ -64,6 +64,11 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use crate::stepup::Retry;
 use crate::{on_ui, ActionItem, App, AppState, FormCheck, FormField};
 
+/// A rule a text field must follow, and what to say when it does not.
+pub type Rule = (fn(&str) -> bool, &'static str);
+/// Reads Core's answer as an outcome (Ok) or an error (Err).
+pub type Answer = fn(&Value) -> Result<String, String>;
+
 /// What a field is.
 // Lines, Check and Number serve the forms of the later areas.
 #[allow(dead_code)]
@@ -107,7 +112,7 @@ pub struct Field {
     pub picked: Vec<bool>,
     pub error: String,
     /// A rule the text must follow, and what to say when it does not.
-    pub valid: Option<(fn(&str) -> bool, &'static str)>,
+    pub valid: Option<Rule>,
 }
 
 impl Field {
@@ -307,7 +312,7 @@ pub struct Form {
     pub shape: fn(&Form, &mut Value),
     /// Reads Core's answer as the outcome to show (Ok) or an error (Err),
     /// in place of `done`.
-    pub answer: Option<fn(&Value) -> Result<String, String>>,
+    pub answer: Option<Answer>,
     /// Stays open after saving (an editor), showing `done`.
     pub stay: bool,
     pub editing: bool,
