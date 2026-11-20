@@ -1,0 +1,10 @@
+/* Embedded mode (lib/embed.ts): inside WeManageIt Desktop the page shows
+   alone; the desktop draws the sidebar and top bar. */
+html[data-embedded="true"] .app-shell > .sidebar,
+html[data-embedded="true"] .main-shell > .topbar,
+html[data-embedded="true"] .main-footer {
+  display: none;
+}
+html[data-embedded="true"] .main-shell {
+  margin-left: 0;
+}
