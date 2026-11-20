@@ -267,7 +267,6 @@ pub(crate) fn fleet_heading(s: &AppState, section: Section) {
     s.set_list_filter_placeholder(find.into());
     s.set_list_tabs(ModelRc::new(VecModel::from(
         match section {
-            Section::Images => IMAGE_TABS.to_vec(),
             Section::Stacks => vec!["All", "Running", "Stopped"],
             _ => vec![],
         }
@@ -354,7 +353,12 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_section_action(move |section, id, row| a.section_action(&section, &id, row));
     let a = app.clone();
     s.on_list_picker_chosen(move |id, index| {
-        crate::docker::choose(&id, index);
+        if id == "images" {
+            let sid = crate::docker::server_id(&crate::docker::servers());
+            crate::engine::choose_filter(index, !crate::engine::updates(&sid).is_empty());
+        } else {
+            crate::docker::choose(&id, index);
+        }
         a.render();
     });
     let a = app.clone();
@@ -438,7 +442,14 @@ impl App {
         self.rt.spawn(async move {
             let envs = client.call("GET", "/api/environments", &[], None).await;
             on_ui(move |app, _| match envs {
-                Ok(e) => app.open_form(make(&e)),
+                Ok(e) => {
+                    let mut f = make(&e);
+                    let chosen = crate::docker::choice().server;
+                    if let Some(x) = f.fields.iter_mut().find(|x| x.label == "Server").filter(|_| !chosen.is_empty()) {
+                        x.choose(&chosen);
+                    }
+                    app.open_form(f)
+                }
                 Err(e) => app.summary(format!("Not done: {}", explain(&e))),
             });
         });
@@ -563,16 +574,14 @@ impl App {
             s.set_term_open(true);
         }
         let (area, title, description, tabs, actions, hint): (&str, &str, &str, &[&str], Vec<ActionItem>, &str) = match section {
-            Section::Images => {
-                ("Infrastructure", "Images", "What each engine has pulled or built, what uses it, and what is out of date.", &IMAGE_TABS, vec![], "")
-            }
+            Section::Images => ("Infrastructure", "Images", "What each engine has pulled or built, what uses it, and what is out of date.", &[], vec![], ""),
             Section::Networks => (
                 "Infrastructure",
                 "Networks",
                 "How your containers reach each other and the outside world.",
                 &[],
                 vec![],
-                "Read-only here · Enter opens the server's Networks tab · create, prune or remove in the browser",
+                "Enter opens the server's Networks tab · removing a network is the browser's",
             ),
             Section::Volumes => (
                 "Infrastructure",
@@ -580,7 +589,7 @@ impl App {
                 "Data your containers keep between restarts and replacements.",
                 &[],
                 vec![],
-                "Read-only here · Enter opens the server's Volumes tab · prune or remove in the browser",
+                "Enter opens the server's Volumes tab · removing a volume is the browser's",
             ),
             Section::Infra => (
                 "Infrastructure",
@@ -1863,6 +1872,25 @@ impl App {
                 s.set_stats(ModelRc::new(VecModel::from(infra_stats(infra))));
                 s.set_image_update_count(infra.overview.counts.image_updates as i32);
             }
+            Data::Fleet(fl) if matches!(s.get_section(), Section::Networks | Section::Volumes) || (s.get_section() == Section::Images && tab != 1) => {
+                let role = if crate::operations::is_admin(&s) {
+                    "admin"
+                } else if s.get_role_label() == "Viewer" {
+                    "viewer"
+                } else {
+                    "operator"
+                };
+                let (v, t) = match s.get_section() {
+                    Section::Networks => crate::engine::networks(&s, fl, role),
+                    Section::Volumes => crate::engine::volumes(&s, fl, role),
+                    _ => {
+                        s.set_image_update_count(fl.available().count() as i32);
+                        crate::engine::images(&s, fl, &filter, role)
+                    }
+                };
+                visible = v;
+                table = t;
+            }
             Data::Fleet(fl) => {
                 let env = |i: usize| fl.envs.get(i).map(|e| (e.id.as_str(), e.name.as_str())).unwrap_or(("", ""));
                 match s.get_section() {
@@ -1940,7 +1968,7 @@ impl App {
             self.ops_reselected(reselect);
         }
         // The web shows no count; only a filtered list says how much is hidden.
-        s.set_list_summary(if shown == total || s.get_section() == Section::Containers { String::new() } else { format!("{shown} of {total} shown") }.into());
+        s.set_list_summary(if shown == total || s.get_list_actions_width() > 0.0 { String::new() } else { format!("{shown} of {total} shown") }.into());
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
         }
@@ -2189,6 +2217,111 @@ impl App {
         });
     }
 
+    /// An Images, Networks or Volumes button: the toolbar's, the header's
+    /// or a row's.
+    fn engine_action(&self, id: &str, row: i32) {
+        let sid = crate::docker::server_id(&crate::docker::servers());
+        match id {
+            "eng-refresh" => return self.load(),
+            "eng-measure" => {
+                crate::engine::measure(&sid);
+                return self.load();
+            }
+            "eng-check" => return self.engine_check(sid),
+            "eng-pull" => return self.open_form(crate::engine::pull_form(&sid, "")),
+            _ => {}
+        }
+        let (im, net, vol) = match (&*self.data.borrow(), self.index(row)) {
+            (Data::Fleet(fl), Some(i)) => {
+                (fl.images.get(i).map(|x| x.1.clone()), fl.networks.get(i).map(|x| x.1.clone()), fl.volumes.get(i).map(|x| x.1.clone()))
+            }
+            _ => (None, None, None),
+        };
+        let admin = self.state().is_some_and(|ui| crate::operations::is_admin(&ui.global::<AppState>()));
+        match (id, im, net, vol) {
+            ("eng-pull-update", Some(im), _, _) => {
+                let ups = crate::engine::updates(&sid);
+                let tag = im.tags.iter().flatten().find(|t| ups.get(*t).is_some_and(|u| u.status == "available")).cloned().unwrap_or_default();
+                self.open_form(crate::engine::pull_form(&sid, &tag));
+            }
+            ("eng-layers" | "eng-inspect", Some(im), _, _) => self.image_detail(sid, im, id == "eng-layers"),
+            ("eng-net-details", _, Some(n), _) => {
+                let acts = if admin && n.containers.as_ref().is_some_and(|c| !c.is_empty()) {
+                    vec![action("eng-disconnect", "Disconnect a Container", false, false), action("copy", "Copy", false, false)]
+                } else {
+                    vec![action("copy", "Copy", false, false)]
+                };
+                let text = crate::engine::network_text(&n);
+                let title = format!("Network {}", n.name);
+                crate::engine::keep_network(&sid, &n);
+                let _stop = self.open_pane(&title, "", acts);
+                *self.pane.borrow_mut() = None;
+                if let Some(ui) = self.state() {
+                    ui.global::<AppState>().set_output_text(text.into());
+                }
+            }
+            ("eng-connect", _, Some(n), _) => self.with_containers(sid.clone(), move |c| crate::engine::connect_form(&sid, &n, c)),
+            ("eng-vol-details", _, _, Some(v)) => self.show_text(&format!("Volume {}", v.name), "", &crate::engine::volume_text(&v)),
+            ("eng-attach", _, _, Some(v)) => self.with_containers(sid.clone(), move |c| crate::engine::attach_form(&sid, &v, c)),
+            _ => {}
+        }
+    }
+
+    /// Opens a form that needs the containers of a Server.
+    fn with_containers<F: FnOnce(&serde_json::Value) -> crate::forms::Form + Send + 'static>(&self, sid: String, make: F) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let p = path("/api/environments/{id}/containers", &[("id", &sid)]);
+            let list = client.call("GET", &p, &[], None).await;
+            on_ui(move |app, _| match list {
+                Ok(l) => app.open_form(make(&l)),
+                Err(e) => app.summary(format!("Not done: {}", explain(&e))),
+            });
+        });
+    }
+
+    /// Check for Updates on the chosen Server: each tag's answer shows on
+    /// its row, and the filter offers Updates Available.
+    fn engine_check(&self, sid: String) {
+        let Some(client) = self.client() else { return };
+        self.summary("Checking for updates…");
+        self.rt.spawn(async move {
+            let p = path("/api/environments/{id}/images/updates", &[("id", &sid)]);
+            let result = client.call("POST", &p, &[], None).await;
+            on_ui(move |app, _| match result {
+                Ok(v) => {
+                    crate::engine::set_updates(&sid, &v);
+                    app.render();
+                    app.summary("Checked for updates.");
+                }
+                Err(e) => app.summary(explain(&e)),
+            });
+        });
+    }
+
+    /// An image's layers or its inspection, in the split pane.
+    fn image_detail(&self, sid: String, im: LocalImage, layers: bool) {
+        let Some(client) = self.client() else { return };
+        let name = im.tags.as_ref().and_then(|t| t.first().cloned()).unwrap_or_else(|| im.id.trim_start_matches("sha256:").chars().take(12).collect());
+        let title = format!("{name} · {}", if layers { "Layers" } else { "Inspection" });
+        self.show_text(&title, "", "Loading…");
+        let p = path("/api/environments/{id}/images/{image}/{what}", &[("id", &sid), ("image", &im.id), ("what", if layers { "history" } else { "inspect" })]);
+        self.rt.spawn(async move {
+            let result = client.call("GET", &p, &[], None).await;
+            on_ui(move |app, ui| {
+                if ui.global::<AppState>().get_output_title().as_str() != title {
+                    return;
+                }
+                let text = match result {
+                    Ok(v) if layers => crate::engine::layers_text(&v),
+                    Ok(v) => serde_json::to_string_pretty(&v).unwrap_or_default(),
+                    Err(e) => explain(&e),
+                };
+                app.show_text(&title, "", &text);
+            });
+        });
+    }
+
     /// A Containers row's action, or the toolbar's refresh.
     fn container_action(&self, id: &str, row: i32) {
         if id == "ctr-refresh" {
@@ -2243,6 +2376,9 @@ impl App {
         }
         if id.starts_with("ctr-") {
             return self.container_action(id, row);
+        }
+        if id.starts_with("eng-") {
+            return self.engine_action(id, row);
         }
         match id {
             "srv-key" => return self.open_form(crate::forms::infra::onboarding_key_form()),
@@ -2805,6 +2941,11 @@ impl App {
     fn output_action(&self, id: &str) {
         let Some(ui) = self.state() else { return };
         match id {
+            "eng-disconnect" => {
+                if let Some((sid, n)) = crate::engine::kept_network() {
+                    self.open_form(crate::engine::disconnect_form(&sid, &n));
+                }
+            }
             "copy" => {
                 let text = ui.global::<AppState>().get_output_text().to_string();
                 if let Ok(mut clip) = arboard::Clipboard::new() {
@@ -3201,7 +3342,11 @@ async fn fleet(client: &Client, section: Section) -> wemanageit::Result<(Data, O
     };
     let lists = futures_util::future::join_all(envs.iter().enumerate().filter(|(_, e)| e.kind != "kubernetes").map(|(i, e)| {
         let p = path("/api/environments/{id}/{what}", &[("id", &e.id), ("what", what)]);
-        async move { (i, client.call_as::<serde_json::Value>("GET", &p, &[], None).await) }
+        let sized = what == "volumes" && crate::engine::measured(&e.id);
+        async move {
+            let q: &[(&str, &str)] = if sized { &[("sizes", "true")] } else { &[] };
+            (i, client.call_as::<serde_json::Value>("GET", &p, q, None).await)
+        }
     }))
     .await;
     let mut fl = Fleet::default();
@@ -3236,7 +3381,7 @@ async fn fleet(client: &Client, section: Section) -> wemanageit::Result<(Data, O
 fn images_hint(tab: i32) -> &'static str {
     match tab {
         1 => "Space ticks an update · Enter opens its stack · updating pulls the new image and redeploys, with live output",
-        _ => "Read-only here · Enter opens the server's Images tab · pull, prune or remove in the browser",
+        _ => "Enter opens the server's Images tab · removing and pruning images is the browser's",
     }
 }
 
@@ -3306,7 +3451,7 @@ pub(crate) fn images_heading(s: &AppState, tab: i32) {
     } else {
         s.set_list_title("Images".into());
         s.set_list_description("What each engine has pulled or built, what uses it, and what is out of date.".into());
-        s.set_list_tabs(strings(&IMAGE_TABS));
+        s.set_list_tabs(ModelRc::default());
     }
 }
 

@@ -178,51 +178,29 @@ fn fleet_page(s: &AppState, which: &str) {
             let (_, table) = crate::docker::render(s, &list, "", "admin");
             s.set_list_rows(rows::model(table));
         }
-        Section::Images => {
-            let img = |id: &str, tag: &str, size: i64, n: i64| LocalImage {
-                id: format!("sha256:{id}"),
-                tags: if tag.is_empty() { None } else { Some(vec![tag.into()]) },
-                size,
-                created: "2026-11-12T08:14:00Z".into(),
-                containers: n,
-                dangling: tag.is_empty(),
+        Section::Images | Section::Networks | Section::Volumes => {
+            // The records the web harness serves too (docker-demo.json).
+            let v: serde_json::Value = serde_json::from_str(include_str!("docker-demo.json")).unwrap_or_default();
+            let envs: Vec<wmi_desktop_core::models::Environment> = serde_json::from_value(v["servers"].clone()).unwrap_or_default();
+            let mut fl = crate::pages::Fleet::default();
+            for (i, e) in envs.iter().enumerate() {
+                for item in v["images"][&e.id].as_array().into_iter().flatten() {
+                    fl.images.extend(serde_json::from_value(item.clone()).ok().map(|x| (i, x)));
+                }
+                for item in v["networks"][&e.id].as_array().into_iter().flatten() {
+                    fl.networks.extend(serde_json::from_value(item.clone()).ok().map(|x| (i, x)));
+                }
+                for item in v["volumes"][&e.id].as_array().into_iter().flatten() {
+                    fl.volumes.extend(serde_json::from_value(item.clone()).ok().map(|x| (i, x)));
+                }
+            }
+            fl.envs = envs;
+            let (_, table) = match section {
+                Section::Networks => crate::engine::networks(s, &fl, "admin"),
+                Section::Volumes => crate::engine::volumes(s, &fl, "admin"),
+                _ => crate::engine::images(s, &fl, "", "admin"),
             };
-            let list = [
-                (0, img("4b1e0c9a7d21", "gitlab/gitlab-ce:18.5.1-ce.0", 3_412_000_000, 1)),
-                (1, img("8c2f61d0e3a4", "jellyfin/jellyfin:10.9", 812_000_000, 1)),
-                (1, img("a6b39e1d0c72", "", 51_000_000, 0)),
-            ];
-            s.set_list_columns(rows::fleet_columns(rows::image_columns()));
-            s.set_list_rows(rows::model(list.iter().map(|(i, im)| rows::fleet_row(rows::image_row(im), servers[*i].0, servers[*i].1)).collect()));
-        }
-        Section::Networks => {
-            let n = |id: &str, name: &str, subnet: &str, used: usize, built: bool| -> wmi_desktop_core::models::DockerNetwork {
-                serde_json::from_value(json!({"id": id, "name": name, "driver": "bridge", "scope": "local", "internal": false, "attachable": false, "ipv6": false, "predefined": built, "created": "2026-11-02T09:00:00Z",
-                    "subnets": [{"subnet": subnet, "gateway": "", "ipRange": ""}], "containers": (0..used).map(|i| json!({"id": format!("c{i}"), "name": format!("c{i}"), "ipv4": ""})).collect::<Vec<_>>()}))
-                .unwrap_or_default()
-            };
-            let list = [
-                (0, n("4f0a91c2d7e3", "authentik_default", "172.20.0.0/16", 2, false)),
-                (0, n("9b1c0d2e3f40", "bridge", "172.17.0.0/16", 0, true)),
-                (1, n("1a2b3c4d5e6f", "media_default", "172.21.0.0/16", 1, false)),
-            ];
-            s.set_list_columns(rows::fleet_columns(rows::network_columns()));
-            s.set_list_rows(rows::model(list.iter().map(|(i, x)| rows::fleet_row(rows::network_row(x), servers[*i].0, servers[*i].1)).collect()));
-        }
-        Section::Volumes => {
-            let v = |name: &str, size: i64, used: usize| -> wmi_desktop_core::models::DockerVolume {
-                serde_json::from_value(json!({"name": name, "driver": "local", "scope": "local", "mountpoint": format!("/var/lib/docker/volumes/{name}/_data"), "created": "2026-11-02T09:00:00Z", "anonymous": false, "size": size,
-                    "containers": (0..used).map(|i| json!({"id": format!("c{i}"), "name": format!("c{i}"), "target": "/data", "readOnly": false, "state": "running"})).collect::<Vec<_>>()}))
-                .unwrap_or_default()
-            };
-            let list = [
-                (0, v("gitlab_data", 9_100_000_000, 1)),
-                (0, v("authentik_media", 42_000_000, 2)),
-                (1, v("media_config", 120_000_000, 1)),
-                (1, v("old_cache", 4_000_000, 0)),
-            ];
-            s.set_list_columns(rows::fleet_columns(rows::volume_columns()));
-            s.set_list_rows(rows::model(list.iter().map(|(i, x)| rows::fleet_row(rows::volume_row(x), servers[*i].0, servers[*i].1)).collect()));
+            s.set_list_rows(rows::model(table));
         }
         _ => {
             let st = |id: &str, name: &str| -> wmi_desktop_core::models::Stack {

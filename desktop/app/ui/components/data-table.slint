@@ -236,13 +236,14 @@ export component DataTable inherits Rectangle {
                         }
                         // The web's row link (40), status text (41 good,
                         // 42 warning, 43 bad): coloured text, no badge; and
-                        // its mono text (44: addresses, paths).
+                        // its mono text (44: addresses, paths); 45 a link and 46 a bold name,
+                        // each with a mono line under it (an id, an image).
                         if cell.tone >= 40 && cell.tone < 50: VerticalLayout {
                             alignment: center;
                             spacing: 2px;
                             Text {
                                 text: cell.text;
-                                color: cell.tone == 44 ? Graphite.foreground : cell.tone == 41 ? Tokens.good : cell.tone == 42 ? Tokens.warn : cell.tone == 43 ? Tokens.bad : Graphite.action;
+                                color: cell.tone == 44 || cell.tone == 46 ? Graphite.foreground : cell.tone == 41 ? Tokens.good : cell.tone == 42 ? Tokens.warn : cell.tone == 43 ? Tokens.bad : Graphite.action;
                                 font-family: cell.tone == 44 ? Tokens.mono : "";
                                 font-weight: cell.tone == 44 ? 400 : cell.tone == 40 ? 500 : 600;
                                 font-size: Tokens.cell-font;
@@ -250,8 +251,8 @@ export component DataTable inherits Rectangle {
                             }
                             if cell.sub != "": Text {
                                 text: cell.sub;
-                                color: cell.tone == 45 ? Graphite.secondary : Graphite.muted;
-                                font-family: cell.tone == 45 ? Tokens.mono : "";
+                                color: cell.tone == 45 || cell.tone == 46 ? Graphite.secondary : Graphite.muted;
+                                font-family: cell.tone == 45 || cell.tone == 46 ? Tokens.mono : "";
                                 font-size: Tokens.cell-sub-font;
                                 overflow: elide;
                             }

@@ -1189,7 +1189,7 @@ mod tests {
             name: "bridge".into(),
             predefined: true,
             scope: "local".into(),
-            subnets: Some(vec![wmi_desktop_core::models::NetworkSubnet { subnet: "172.17.0.0/16".into(), gateway: String::new() }]),
+            subnets: Some(vec![wmi_desktop_core::models::NetworkSubnet { subnet: "172.17.0.0/16".into(), gateway: String::new(), ..Default::default() }]),
             ..Default::default()
         };
         let r = network_row(&net);

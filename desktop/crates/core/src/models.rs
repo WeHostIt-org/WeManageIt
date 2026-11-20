@@ -346,11 +346,15 @@ pub struct DockerNetwork {
     pub driver: String,
     pub scope: String,
     pub internal: bool,
+    pub attachable: bool,
+    pub ipv6: bool,
     /// bridge, host and none, which Docker makes itself.
     pub predefined: bool,
     pub created: String,
     pub subnets: Option<Vec<NetworkSubnet>>,
     pub containers: Option<Vec<Attached>>,
+    pub options: Option<std::collections::BTreeMap<String, String>>,
+    pub labels: Option<std::collections::BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -358,6 +362,8 @@ pub struct DockerNetwork {
 pub struct NetworkSubnet {
     pub subnet: String,
     pub gateway: String,
+    #[serde(rename = "ipRange")]
+    pub ip_range: String,
 }
 
 /// A container on a network or using a volume.
@@ -366,6 +372,14 @@ pub struct NetworkSubnet {
 pub struct Attached {
     pub id: String,
     pub name: String,
+    /// On a network: its addresses there.
+    pub ipv4: String,
+    pub ipv6: String,
+    /// Using a volume: where it is mounted, how, and the container's state.
+    pub target: String,
+    #[serde(rename = "readOnly")]
+    pub read_only: bool,
+    pub state: String,
 }
 
 /// An item of `GET /api/environments/{id}/volumes`.
@@ -381,6 +395,8 @@ pub struct DockerVolume {
     pub size: i64,
     pub anonymous: bool,
     pub containers: Option<Vec<Attached>>,
+    pub options: Option<std::collections::BTreeMap<String, String>>,
+    pub labels: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// An item of `GET /api/stacks`: a saved Compose stack.
