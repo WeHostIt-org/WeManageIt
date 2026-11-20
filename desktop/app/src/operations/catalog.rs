@@ -253,7 +253,7 @@ pub fn live_keys() -> Vec<&'static str> {
 }
 
 pub fn index_of(slug: &str) -> Option<usize> {
-    let slug = slug.split(':').next().unwrap_or(slug);
+    let slug = slug.split([':', '+']).next().unwrap_or(slug);
     PAGES.iter().position(|p| p.slug == slug)
 }
 
@@ -618,6 +618,10 @@ pub fn setup(s: &AppState, tab: i32) {
     let bar: Vec<ActionItem> = t.toolbar.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| row_button(a.id, a.label, a.primary)).collect();
     super::toolbar(s, bar);
     s.set_list_hint(current().hint.into());
+    s.set_empty_title(SharedString::new());
+    let side = crate::forms::look(current().slug, tab).and_then(|l| l.side).unwrap_or_default();
+    s.set_side_empty_title(side.0.into());
+    s.set_side_empty_text(side.1.into());
 }
 
 pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
@@ -635,6 +639,19 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     }
     if ranged(p.spec) {
         head.push(button("cat-range", &format!("Range: {} ›", super::chart::range().0), false));
+    }
+    // The web's add button, and its empty panel.
+    let look = crate::forms::look(p.spec.slug, p.tab);
+    if let Some((id, label)) = look.and_then(|l| l.add) {
+        head.push(button(id, label, true));
+    }
+    match look.and_then(|l| l.empty.map(|e| (e, l.add))) {
+        Some(((title, text), add)) if p.items.is_empty() && !p.refused => {
+            s.set_empty_title(title.into());
+            s.set_empty_text(text.into());
+            s.set_empty_action(add.map(|(id, label)| button(id, label, true)).unwrap_or_default());
+        }
+        _ => s.set_empty_title(SharedString::new()),
     }
     if !head.is_empty() {
         super::header(s, head);
@@ -758,7 +775,16 @@ impl App {
     pub(super) fn catalog_selected(&self, i: usize) {
         let Some(ui) = self.ui.upgrade() else { return };
         let s = ui.global::<AppState>();
-        let Some(Some((t, item))) = self.catalog_page(|p| p.items.get(i).map(|v| (tab_of(p.spec, p.tab), v.clone()))) else { return };
+        let Some(Some((t, item, edit))) =
+            self.catalog_page(|p| p.items.get(i).map(|v| (tab_of(p.spec, p.tab), v.clone(), crate::forms::look(p.spec.slug, p.tab).and_then(|l| l.edit))))
+        else {
+            return;
+        };
+        // The web's list and editor: the row opens in its form.
+        if let Some(form) = edit {
+            crate::forms::open(self, form, Some(&item));
+            return;
+        }
         let id = first(&item, &["id", "uid", "name"]).into_owned();
         self.ops.borrow_mut().chosen = id.clone();
         let (detail, answer) = {
@@ -854,6 +880,10 @@ impl App {
             ops.chart = None;
             drop(ops);
             self.load();
+            return true;
+        }
+        let chosen = self.catalog_page(|p| i.and_then(|i| p.items.get(i)).cloned()).flatten();
+        if crate::forms::open(self, id, chosen.as_ref()) {
             return true;
         }
         let Some(Some((t, item))) = self.catalog_page(|p| {

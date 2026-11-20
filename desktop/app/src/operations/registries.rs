@@ -1,7 +1,8 @@
 //! Registries (Integrations, administrators): container registries Core
 //! signs in to for pulls, with Test and the repositories each one lists.
 //! Credentials are write-only: only whether one is set is shown. Adding and
-//! editing a registry stay in the browser.
+//! editing a registry are native forms (forms/integrations.rs); removing
+//! one stays in the browser.
 
 use serde_json::{json, Value};
 
@@ -87,7 +88,7 @@ pub static REGISTRIES: Spec = Spec {
     slug: "registries",
     crumb: "Integrations › Registries",
     title: "Registries",
-    description: "Container registries Core signs in to when pulling images.",
+    description: "Credentials for private registries, used automatically when containers and Stacks pull images.",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/registries",
@@ -101,12 +102,12 @@ pub static REGISTRIES: Spec = Spec {
         stats: None,
         toolbar: &[],
         acts: ACTS,
-        empty: "No registries. Add one in the browser.",
+        empty: "No registries yet. Public images need none.",
         body: None,
         chart: None,
         demo: || json!([{"id": "r1", "name": "GitHub", "provider": "ghcr", "address": "ghcr.io", "username": "ops-bot", "hasSecret": true, "hasCA": false, "environmentIds": [], "groupIds": [], "updatedAt": "2026-11-02T09:00:00Z", "updatedBy": "kyle", "repositories": ["acme/api", "acme/web"]}, {"id": "r2", "name": "Harbor", "provider": "custom", "address": "harbor.lan:5000", "username": "", "hasSecret": false, "hasCA": true, "environmentIds": ["e1"], "groupIds": []}]),
     }],
     web: "/#Registries",
     live: "",
-    hint: "Administrators only · credentials are write-only; add and edit registries in the browser",
+    hint: "Administrators only · credentials are write-only and never shown; choose a registry to edit it",
 };

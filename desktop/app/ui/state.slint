@@ -4,6 +4,29 @@ import { TableColumn, TableRow, TableMenuItem } from "components/data-table.slin
 import { TermRow } from "components/terminal-view.slint";
 import { ChartData } from "components/chart.slint";
 
+// kind: 0 text, 1 secret, 2 several lines, 3 a choice (list), 4 a check
+// box, 5 several check boxes, 6 a number, 7 a choice (buttons side by side),
+// 8 a note.
+export struct FormCheck {
+    label: string,
+    on: bool,
+}
+
+export struct FormField {
+    kind: int,
+    label: string,
+    hint: string,
+    placeholder: string,
+    value: string,
+    options: [string],
+    chosen: int,
+    on: bool,
+    error: string,
+    required: bool,
+    disabled: bool,
+    checks: [FormCheck],
+}
+
 export struct Chip {
     text: string,
     tone: int,
@@ -390,6 +413,42 @@ export global AppState {
     callback restore-cancel();
     // Which platform's list a cluster page belongs to, for the sidebar.
     in property <Section> platform-kind;
+    // The shared form (forms.rs): in the page's side panel when form-inline,
+    // else a dialog. Rows are the fields shown, in order.
+    in property <bool> form-open;
+    in property <bool> form-inline;
+    in property <bool> form-loading;
+    in property <bool> form-busy;
+    in property <string> form-title;
+    in property <string> form-intro;
+    in property <[FormField]> form-fields;
+    in property <string> form-error;
+    in property <string> form-notice;
+    in property <string> form-submit-label: "Save";
+    in property <string> form-cancel-label: "Cancel";
+    in property <[ActionItem]> form-buttons;
+    callback form-edited(int, string);
+    callback form-chosen(int, int);
+    callback form-toggled(int, bool);
+    callback form-checked(int, int, bool);
+    callback form-button(string);
+    callback form-submit();
+    callback form-cancel();
+    // A secret Core shows once (forms.rs): cleared when the dialog closes.
+    in property <bool> secret-open;
+    in property <string> secret-title;
+    in property <string> secret-note;
+    in property <string> secret-value;
+    in property <bool> secret-copied;
+    callback secret-copy();
+    callback secret-close();
+    // An empty page's panel, as the web's: a title, what to do, a button.
+    in property <string> empty-title;
+    in property <string> empty-text;
+    in property <ActionItem> empty-action;
+    // The side panel of a list-and-editor page before a row is chosen.
+    in property <string> side-empty-title;
+    in property <string> side-empty-text;
     // The sidebar by workspace area (nav.rs): the area shown, its items
     // and the one open (-1 for none), the top bar's switcher, and the
     // Workspace group's Settings at the bottom.

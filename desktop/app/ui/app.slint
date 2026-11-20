@@ -3,7 +3,7 @@
 // The wordmark font, embedded (SIL Open Font License, fonts/OFL.txt).
 import "fonts/PressStart2P-Regular.ttf";
 import { Graphite } from "theme/graphite.slint";
-import { AppState, Page, Section, DeployParam, MapNode, MapFrame, Chip, NavEntry, AreaEntry, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
+import { AppState, Page, Section, FormField, FormCheck, DeployParam, MapNode, MapFrame, Chip, NavEntry, AreaEntry, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
 import { TableColumn, TableCell, TableRow, TableMenuItem } from "components/data-table.slint";
 import { TermRun, TermRow } from "components/terminal-view.slint";
 import { ConnectPage } from "pages/connect.slint";
@@ -13,10 +13,11 @@ import { StepUpDialog } from "pages/step-up.slint";
 import { DeployDialog } from "pages/deploy.slint";
 import { RestoreDialog } from "pages/restore.slint";
 import { SwitcherMenu, InboxPopover, AccountMenu, AreaMenu } from "pages/menus.slint";
+import { FormDialog, SecretDialog } from "components/form.slint";
 import { Palette } from "std-widgets.slint";
 import { Tokens } from "theme/tokens.slint";
 
-export { Graphite, AppState, Page, Section, Chip, NavEntry, AreaEntry, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
+export { Graphite, AppState, Page, Section, Chip, NavEntry, AreaEntry, FormField, FormCheck, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
 
 export component AppWindow inherits Window {
     title: AppState.page == Page.shell ? "WeManageIt — " + AppState.server-label + " (" + AppState.server-host + ")" : "WeManageIt";
@@ -88,6 +89,14 @@ export component AppWindow inherits Window {
         height: parent.height;
     }
     if AppState.page == Page.shell && AppState.restore-open: RestoreDialog {
+        width: parent.width;
+        height: parent.height;
+    }
+    if AppState.page == Page.shell && AppState.form-open && !AppState.form-inline: FormDialog {
+        width: parent.width;
+        height: parent.height;
+    }
+    if AppState.page == Page.shell && AppState.secret-open: SecretDialog {
         width: parent.width;
         height: parent.height;
     }

@@ -47,10 +47,23 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
 }
 
 /// A catalog page (Phases 4–6) with its sample items.
+/// `name+edit` opens the first item's form and `name+add` a new one, on
+/// pages where the web edits beside the list.
 pub fn catalog(s: &AppState, which: &str) {
+    let (which, form) = which.split_once('+').unwrap_or((which, ""));
     if let Some((tab, ops)) = super::catalog::demo(s, which) {
         show(s, Section::Catalog, tab, &ops);
-        super::catalog::demo_side(s, &ops);
+        let Ops::Catalog(p) = &ops else { return };
+        let Some(look) = crate::forms::look(p.spec.slug, tab).filter(|l| l.edit.is_some()) else {
+            super::catalog::demo_side(s, &ops);
+            return;
+        };
+        s.set_list_selected(-1);
+        match form {
+            "edit" => crate::forms::demo(s, look.edit.unwrap_or_default(), p.items.first()),
+            "add" => crate::forms::demo(s, look.add.map(|a| a.0).unwrap_or_default(), None),
+            _ => {}
+        }
     }
 }
 

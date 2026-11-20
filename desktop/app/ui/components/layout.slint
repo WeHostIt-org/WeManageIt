@@ -1,0 +1,104 @@
+// Shared page layouts from the token file, as the web app draws them: the
+// empty-state panel, a stat row, a card grid and a filter form.
+import { LineEdit, ComboBox } from "std-widgets.slint";
+import { Button } from "basics.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { ActionItem, Stat } from "../state.slint";
+
+// The web's empty panel: a mark, a title, what to do, and a button.
+export component EmptyState inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <ActionItem> action;
+    callback clicked(string);
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.title;
+    VerticalLayout {
+        alignment: center;
+        padding: 32px;
+        spacing: 12px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Graphite.edge;
+                background: Graphite.panel-raised;
+                // Stacked layers, the web's empty mark.
+                Path {
+                    width: 24px;
+                    height: 24px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M12 2 L2 7 L12 12 L22 7 Z M2 17 L12 22 L22 17 M2 12 L12 17 L22 12";
+                    stroke: Graphite.secondary;
+                    stroke-width: 1.8px;
+                    fill: transparent;
+                }
+            }
+        }
+        Text {
+            text: root.title;
+            color: Graphite.foreground;
+            font-size: Tokens.body-font;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                max-width: 440px;
+                text: root.text;
+                color: Tokens.description;
+                font-size: Tokens.small-font;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        if root.action.id != "": HorizontalLayout {
+            alignment: center;
+            Button {
+                text: root.action.label;
+                primary: true;
+                clicked => {
+                    root.clicked(root.action.id);
+                }
+            }
+        }
+    }
+}
+
+// A row of counts over a page (the web's stat row).
+export component StatRow inherits HorizontalLayout {
+    in property <[Stat]> stats;
+    spacing: 12px;
+    for s in root.stats: Rectangle {
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        height: inner.preferred-height;
+        inner := VerticalLayout {
+            padding: 16px;
+            spacing: 4px;
+            Text {
+                text: s.value;
+                font-size: 26px;
+                font-weight: 700;
+                color: s.tone == 1 ? Tokens.good : s.tone == 2 ? Tokens.warn : s.tone == 3 ? Tokens.bad : s.tone == 4 ? Graphite.cyan : Graphite.foreground;
+            }
+            Text {
+                text: s.label;
+                color: Tokens.description;
+                font-size: Tokens.small-font;
+            }
+        }
+    }
+}

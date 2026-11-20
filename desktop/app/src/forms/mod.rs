@@ -1,0 +1,747 @@
+//! The shared form layer: a form is a list of [`Field`]s, drawn by
+//! ui/components/form.slint in the page's side panel (as the web's editors)
+//! or as a dialog. The engine checks required fields and numbers, shows
+//! Core's error in the form, keeps the form open until it is saved, and
+//! shows a secret Core returns once (a new token or key) in the one-time
+//! secret dialog, which clears it when it closes.
+//!
+//! An edit form reads the record from Core when it opens (record.rs): its
+//! fields show what Core holds, and the body sent back starts from the
+//! record cut to Core's input, so settings the form does not show are kept.
+//! Secret fields are never filled in; left empty they keep the stored value.
+//!
+//! The forms themselves are in the area modules (integrations.rs, …).
+
+pub mod integrations;
+
+/// How a page looks around its forms, as the web draws it.
+pub struct Look {
+    pub slug: &'static str,
+    pub tab: i32,
+    /// The header's primary button: (form id, label).
+    pub add: Option<(&'static str, &'static str)>,
+    /// The empty page's panel: (title, text); its button is `add`.
+    pub empty: Option<(&'static str, &'static str)>,
+    /// The side panel before a row is chosen: (title, text).
+    pub side: Option<(&'static str, &'static str)>,
+    /// Choosing a row opens this form for it (the web's list and editor).
+    pub edit: Option<&'static str>,
+}
+
+/// The look of a catalog page's tab.
+pub fn look(slug: &str, tab: i32) -> Option<&'static Look> {
+    integrations::LOOKS.iter().find(|l| l.slug == slug && l.tab == tab)
+}
+
+/// Opens the form a button names, for the chosen item; false when the id
+/// is not a form.
+pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
+    integrations::open(app, id, item)
+}
+
+/// `--demo`: a form drawn with sample choices, without a server.
+pub fn demo(s: &AppState, id: &str, item: Option<&Value>) {
+    if let Some(mut f) = integrations::demo(id, item) {
+        (f.adjust)(&mut f);
+        paint(s, &f, true);
+        s.set_form_open(true);
+    }
+}
+
+use std::rc::Rc;
+
+use serde_json::{json, Map, Value};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::stepup::Retry;
+use crate::{on_ui, ActionItem, App, AppState, FormCheck, FormField};
+
+/// What a field is.
+// Lines, Check and Number serve the forms of the later areas.
+#[allow(dead_code)]
+#[derive(Clone, Debug, PartialEq)]
+pub enum Kind {
+    Text,
+    /// A password, token or key: never filled in; empty keeps the stored one
+    /// when editing.
+    Secret,
+    /// Several lines of text, sent as text.
+    Multi,
+    /// Several lines, sent as a list of the non-empty lines.
+    Lines,
+    /// A choice from a list: (value sent, label shown).
+    Select(Vec<(String, String)>),
+    /// A choice shown as buttons side by side.
+    Choice(Vec<(String, String)>),
+    Check,
+    /// Several check boxes, sent as the list of the chosen values.
+    Checks(Vec<(String, String)>),
+    Number,
+    /// Text only, not sent.
+    Note,
+}
+
+#[derive(Clone, Debug)]
+pub struct Field {
+    /// Where the value goes in the body (`a.b` for nested); empty for a
+    /// field the form uses itself (not sent).
+    pub key: &'static str,
+    pub label: String,
+    pub hint: String,
+    pub placeholder: String,
+    pub kind: Kind,
+    pub required: bool,
+    pub disabled: bool,
+    pub hidden: bool,
+    pub value: String,
+    pub chosen: usize,
+    pub on: bool,
+    pub picked: Vec<bool>,
+    pub error: String,
+}
+
+impl Field {
+    pub fn new(key: &'static str, label: &str, kind: Kind) -> Field {
+        let picked = match &kind {
+            Kind::Checks(o) => vec![false; o.len()],
+            _ => vec![],
+        };
+        Field {
+            key,
+            label: label.into(),
+            hint: String::new(),
+            placeholder: String::new(),
+            kind,
+            required: false,
+            disabled: false,
+            hidden: false,
+            value: String::new(),
+            chosen: 0,
+            on: false,
+            picked,
+            error: String::new(),
+        }
+    }
+    pub fn text(key: &'static str, label: &str) -> Field {
+        Field::new(key, label, Kind::Text)
+    }
+    pub fn required(mut self) -> Field {
+        self.required = true;
+        self
+    }
+    pub fn hint(mut self, h: &str) -> Field {
+        self.hint = h.into();
+        self
+    }
+    pub fn placeholder(mut self, p: &str) -> Field {
+        self.placeholder = p.into();
+        self
+    }
+    pub fn value(mut self, v: &str) -> Field {
+        self.value = v.into();
+        self
+    }
+
+    /// The chosen value of a Select or Choice.
+    pub fn choice(&self) -> &str {
+        match &self.kind {
+            Kind::Select(o) | Kind::Choice(o) => o.get(self.chosen).map(|x| x.0.as_str()).unwrap_or_default(),
+            _ => "",
+        }
+    }
+
+    /// Chooses the option with this value, if there is one.
+    pub fn choose(&mut self, value: &str) {
+        if let Kind::Select(o) | Kind::Choice(o) = &self.kind {
+            if let Some(i) = o.iter().position(|x| x.0 == value) {
+                self.chosen = i;
+            }
+        }
+    }
+
+    /// Shows what Core holds (never a secret).
+    fn fill(&mut self, v: &Value) {
+        match &self.kind {
+            Kind::Secret | Kind::Note => {}
+            Kind::Text | Kind::Multi => self.value = v.as_str().map(str::to_string).unwrap_or_else(|| if v.is_null() { String::new() } else { v.to_string() }),
+            Kind::Number => self.value = if v.is_null() { String::new() } else { v.to_string().trim_matches('"').to_string() },
+            Kind::Lines => self.value = v.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")).unwrap_or_default(),
+            Kind::Select(_) | Kind::Choice(_) => {
+                let s = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                self.choose(&s);
+            }
+            Kind::Check => self.on = v.as_bool() == Some(true),
+            Kind::Checks(o) => {
+                let ids: Vec<&str> = v.as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+                self.picked = o.iter().map(|x| ids.contains(&x.0.as_str())).collect();
+            }
+        }
+    }
+
+    /// The value sent, or None to leave it out.
+    fn sent(&self, editing: bool) -> Option<Value> {
+        match &self.kind {
+            Kind::Note => None,
+            Kind::Secret => (!self.value.is_empty() || (!editing && self.required)).then(|| json!(self.value)),
+            Kind::Text | Kind::Multi => Some(json!(self.value.trim_end_matches('\n'))),
+            Kind::Number => {
+                let t = self.value.trim();
+                if t.is_empty() {
+                    Some(Value::Null)
+                } else {
+                    t.parse::<i64>().map(Value::from).or_else(|_| t.parse::<f64>().map(Value::from)).ok()
+                }
+            }
+            Kind::Lines => Some(Value::Array(self.value.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| json!(l)).collect())),
+            Kind::Select(_) | Kind::Choice(_) => Some(json!(self.choice())),
+            Kind::Check => Some(json!(self.on)),
+            Kind::Checks(o) => Some(Value::Array(o.iter().zip(&self.picked).filter(|(_, p)| **p).map(|(x, _)| json!(x.0)).collect())),
+        }
+    }
+
+    /// Why the value cannot be sent, if it cannot.
+    fn problem(&self, editing: bool) -> Option<String> {
+        if self.hidden || self.disabled {
+            return None;
+        }
+        let empty = self.value.trim().is_empty();
+        match &self.kind {
+            Kind::Secret if self.required && empty && !editing => Some(format!("{} is required.", self.label)),
+            Kind::Text | Kind::Multi | Kind::Lines if self.required && empty => Some(format!("{} is required.", self.label)),
+            Kind::Number if self.required && empty => Some(format!("{} is required.", self.label)),
+            Kind::Number if !empty && self.value.trim().parse::<f64>().is_err() => Some(format!("{} must be a number.", self.label)),
+            Kind::Select(_) if self.required && self.choice().is_empty() => Some(format!("Choose {}.", self.label.to_lowercase())),
+            _ => None,
+        }
+    }
+
+    fn row(&self) -> FormField {
+        let (options, checks): (Vec<SharedString>, Vec<FormCheck>) = match &self.kind {
+            Kind::Select(o) | Kind::Choice(o) => (o.iter().map(|x| x.1.as_str().into()).collect(), vec![]),
+            Kind::Checks(o) => (vec![], o.iter().zip(&self.picked).map(|(x, p)| FormCheck { label: x.1.as_str().into(), on: *p }).collect()),
+            _ => (vec![], vec![]),
+        };
+        FormField {
+            kind: match self.kind {
+                Kind::Text => 0,
+                Kind::Secret => 1,
+                Kind::Multi | Kind::Lines => 2,
+                Kind::Select(_) => 3,
+                Kind::Check => 4,
+                Kind::Checks(_) => 5,
+                Kind::Number => 6,
+                Kind::Choice(_) => 7,
+                Kind::Note => 8,
+            },
+            label: self.label.as_str().into(),
+            hint: self.hint.as_str().into(),
+            placeholder: self.placeholder.as_str().into(),
+            value: if self.kind == Kind::Note { SharedString::new() } else { self.value.as_str().into() },
+            options: ModelRc::new(VecModel::from(options)),
+            chosen: self.chosen as i32,
+            on: self.on,
+            error: self.error.as_str().into(),
+            required: self.required,
+            disabled: self.disabled,
+            checks: ModelRc::new(VecModel::from(checks)),
+        }
+    }
+}
+
+/// A secret in Core's answer to show once: where it is and what to say.
+#[derive(Clone)]
+pub struct Reveal {
+    pub pointer: &'static str,
+    pub title: &'static str,
+    pub note: &'static str,
+}
+
+pub struct Form {
+    pub title: String,
+    pub intro: String,
+    pub submit: String,
+    pub method: &'static str,
+    pub path: String,
+    pub fields: Vec<Field>,
+    /// Read the record from here when the form opens (`{id}` is the record's
+    /// id), with Core's input fields (record.rs).
+    pub load: Option<(String, Vec<&'static str>)>,
+    /// The body before the fields go in: the record cut to Core's input.
+    pub base: Value,
+    /// The record as read (with what Core shows but does not take, such as
+    /// whether a secret is stored).
+    pub record: Value,
+    pub done: String,
+    pub reveal: Option<Reveal>,
+    /// In the page's side panel rather than a dialog.
+    pub inline: bool,
+    /// Buttons beside Save: (id, label).
+    pub buttons: Vec<(&'static str, String)>,
+    /// Keeps the fields consistent after a change (presets, what shows).
+    pub adjust: fn(&mut Form),
+    /// The last changes before sending, on the body.
+    pub shape: fn(&Form, &mut Value),
+    /// Stays open after saving (an editor), showing `done`.
+    pub stay: bool,
+    pub editing: bool,
+    pub error: String,
+    pub notice: String,
+    pub busy: bool,
+    pub loading: bool,
+}
+
+fn no_adjust(_: &mut Form) {}
+fn no_shape(_: &Form, _: &mut Value) {}
+
+impl Form {
+    pub fn new(_id: &str, title: &str, method: &'static str, path: impl Into<String>, fields: Vec<Field>) -> Form {
+        Form {
+            title: title.into(),
+            intro: String::new(),
+            submit: "Save".into(),
+            method,
+            path: path.into(),
+            fields,
+            load: None,
+            base: Value::Object(Map::new()),
+            record: Value::Null,
+            done: "Saved.".into(),
+            reveal: None,
+            inline: false,
+            buttons: vec![],
+            adjust: no_adjust,
+            shape: no_shape,
+            stay: false,
+            editing: method != "POST",
+            error: String::new(),
+            notice: String::new(),
+            busy: false,
+            loading: false,
+        }
+    }
+
+    pub fn field(&mut self, key: &str) -> Option<&mut Field> {
+        self.fields.iter_mut().find(|f| f.key == key || f.label == key)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Field> {
+        self.fields.iter().find(|f| f.key == key || f.label == key)
+    }
+
+    /// Fills the fields from the record and keeps it, cut to `input`, as the
+    /// body's start.
+    pub fn fill(&mut self, record: &Value, input: &[&str]) {
+        for f in &mut self.fields {
+            if !f.key.is_empty() {
+                f.fill(pointer(record, f.key).unwrap_or(&Value::Null));
+            }
+        }
+        self.base = crate::record::project(record.clone(), input);
+        self.record = record.clone();
+        (self.adjust)(self);
+    }
+
+    /// Checks every field; false (with the reasons on the fields) when
+    /// something must change first.
+    pub fn check(&mut self) -> bool {
+        let editing = self.editing;
+        let mut ok = true;
+        for f in &mut self.fields {
+            f.error = f.problem(editing).unwrap_or_default();
+            ok &= f.error.is_empty();
+        }
+        ok
+    }
+
+    /// The body: the record as read, with each shown field put in.
+    pub fn body(&self) -> Value {
+        let mut b = self.base.clone();
+        for f in self.fields.iter().filter(|f| !f.key.is_empty() && !f.hidden) {
+            if let Some(v) = f.sent(self.editing) {
+                put(&mut b, f.key, v);
+            }
+        }
+        (self.shape)(self, &mut b);
+        b
+    }
+
+    /// The fields shown, as their index in `fields`.
+    fn shown(&self) -> Vec<usize> {
+        self.fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect()
+    }
+}
+
+/// A value at a dotted key.
+pub fn pointer<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    key.split('.').try_fold(v, |v, k| v.get(k))
+}
+
+/// Puts a value at a dotted key, making objects on the way.
+pub fn put(v: &mut Value, key: &str, x: Value) {
+    let mut at = v;
+    let parts: Vec<&str> = key.split('.').collect();
+    for (i, k) in parts.iter().enumerate() {
+        if !at.is_object() {
+            *at = Value::Object(Map::new());
+        }
+        let o = at.as_object_mut().expect("an object");
+        if i == parts.len() - 1 {
+            o.insert(k.to_string(), x);
+            return;
+        }
+        at = o.entry(k.to_string()).or_insert(Value::Object(Map::new()));
+    }
+}
+
+pub fn wire(app: &Rc<App>, ui: &crate::AppWindow) {
+    let s = ui.global::<AppState>();
+    let a = app.clone();
+    s.on_form_edited(move |row, text| a.form_change(row, |f| f.value = text.to_string(), false));
+    let a = app.clone();
+    s.on_form_chosen(move |row, i| a.form_change(row, |f| f.chosen = i.max(0) as usize, true));
+    let a = app.clone();
+    s.on_form_toggled(move |row, on| a.form_change(row, |f| f.on = on, true));
+    let a = app.clone();
+    s.on_form_checked(move |row, c, on| {
+        a.form_change(
+            row,
+            |f| {
+                if let Some(p) = f.picked.get_mut(c.max(0) as usize) {
+                    *p = on;
+                }
+            },
+            true,
+        )
+    });
+    let a = app.clone();
+    s.on_form_submit(move || a.form_send(None));
+    let a = app.clone();
+    s.on_form_cancel(move || a.close_form());
+    let a = app.clone();
+    s.on_form_button(move |id| a.form_button(&id));
+    let a = app.clone();
+    s.on_secret_copy(move || a.secret_copy());
+    let a = app.clone();
+    s.on_secret_close(move || a.secret_close());
+}
+
+impl App {
+    /// Opens a form; an edit form reads its record first.
+    pub fn open_form(&self, mut form: Form) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        (form.adjust)(&mut form);
+        let load = form.load.clone();
+        form.loading = load.is_some();
+        *self.form.borrow_mut() = Some(form);
+        self.form_paint(true);
+        ui.global::<AppState>().set_form_open(true);
+        let (Some((read, input)), Some(client)) = (load, self.client()) else { return };
+        let put = self.form.borrow().as_ref().map(|f| f.path.clone()).unwrap_or_default();
+        let id = form_id(&put);
+        self.rt.spawn(async move {
+            let answer = client.call("GET", &read.replace("{id}", &id), &[], None).await;
+            on_ui(move |app, _| {
+                let mut slot = app.form.borrow_mut();
+                let Some(f) = slot.as_mut() else { return };
+                f.loading = false;
+                match answer.map(|a| crate::record::find(a, &crate::record::id_of(&put))) {
+                    Ok(Some(record)) => f.fill(&record, &input),
+                    Ok(None) => f.error = "That record is no longer there; reload the page.".into(),
+                    Err(e) => f.error = crate::pages::explain(&e),
+                }
+                drop(slot);
+                app.form_paint(true);
+            });
+        });
+    }
+
+    pub fn close_form(&self) {
+        *self.form.borrow_mut() = None;
+        if let Some(ui) = self.ui.upgrade() {
+            let s = ui.global::<AppState>();
+            s.set_form_open(false);
+            s.set_form_fields(ModelRc::default());
+        }
+    }
+
+    /// Draws the form; `all` redraws every field (after a choice, which can
+    /// change other fields), else only the state around them, so typing is
+    /// not interrupted.
+    fn form_paint(&self, all: bool) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let slot = self.form.borrow();
+        if let Some(f) = slot.as_ref() {
+            paint(&ui.global::<AppState>(), f, all);
+        }
+    }
+    /// A field changed: keep it, let the form adjust, and redraw what moved.
+    fn form_change(&self, row: i32, change: impl FnOnce(&mut Field), redraw: bool) {
+        let all = {
+            let mut slot = self.form.borrow_mut();
+            let Some(f) = slot.as_mut() else { return };
+            let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
+            let before: Vec<(bool, bool, String, String)> = f.fields.iter().map(|x| (x.hidden, x.disabled, x.label.clone(), x.hint.clone())).collect();
+            let values: Vec<String> = f.fields.iter().map(|x| x.value.clone()).collect();
+            change(&mut f.fields[i]);
+            f.fields[i].error.clear();
+            f.notice.clear();
+            (f.adjust)(f);
+            let after: Vec<(bool, bool, String, String)> = f.fields.iter().map(|x| (x.hidden, x.disabled, x.label.clone(), x.hint.clone())).collect();
+            let moved = f.fields.iter().enumerate().any(|(j, x)| j != i && x.value != values[j]);
+            redraw || before != after || moved
+        };
+        self.form_paint(all);
+    }
+
+    /// Checks and sends the form (with a step-up proof after Confirm It's You).
+    pub fn form_send(&self, proof: Option<String>) {
+        let Some(client) = self.client() else { return };
+        let request = {
+            let mut slot = self.form.borrow_mut();
+            let Some(f) = slot.as_mut() else { return };
+            if f.busy || f.loading {
+                return;
+            }
+            f.notice.clear();
+            if !f.check() {
+                f.error = "Check the fields marked above.".into();
+                drop(slot);
+                self.form_paint(true);
+                return;
+            }
+            f.error.clear();
+            f.busy = true;
+            (f.method, f.path.clone(), f.body())
+        };
+        self.form_paint(true);
+        let (method, path, body) = request;
+        self.rt.spawn(async move {
+            let headers: Vec<(&str, &str)> = proof.as_deref().map(|p| vec![("X-WMI-Step-Up", p)]).unwrap_or_default();
+            let asked = proof.is_some();
+            let result = client.call_with_headers(method, &path, &[], Some(body), &headers).await;
+            on_ui(move |app, _| app.form_answer(result, asked));
+        });
+    }
+
+    fn form_answer(&self, result: wemanageit::Result<Value>, asked: bool) {
+        let mut reveal = None;
+        let close = {
+            let mut slot = self.form.borrow_mut();
+            let Some(f) = slot.as_mut() else { return };
+            f.busy = false;
+            match result {
+                Ok(answer) => {
+                    if let Some(r) = &f.reveal {
+                        if let Some(secret) = answer.pointer(r.pointer).and_then(Value::as_str) {
+                            reveal = Some((r.clone(), secret.to_string()));
+                        }
+                    }
+                    f.notice = f.done.clone();
+                    if f.stay {
+                        // Keep editing what was saved: the answer is the record.
+                        if answer.is_object() && answer.get("id").is_some() {
+                            let id = answer["id"].as_str().unwrap_or_default().to_string();
+                            if f.method == "POST" {
+                                f.path = format!("{}/{}", f.path.trim_end_matches('/'), crate::operations::catalog::urlencode(&id));
+                                f.method = "PUT";
+                                f.editing = true;
+                            }
+                            let input = f.load.as_ref().map(|l| l.1.clone()).unwrap_or_default();
+                            for x in &mut f.fields {
+                                if x.kind == Kind::Secret {
+                                    x.value.clear();
+                                }
+                            }
+                            f.fill(&answer, &input);
+                        }
+                    }
+                    !f.stay
+                }
+                Err(e) if e.needs_step_up() && !asked => {
+                    drop(slot);
+                    self.summary("Waiting for you to confirm it's you…");
+                    self.ask_step_up(&e, Retry::Form);
+                    self.form_paint(true);
+                    return;
+                }
+                Err(e) => {
+                    f.error = crate::pages::explain(&e);
+                    false
+                }
+            }
+        };
+        let done = self.form.borrow().as_ref().map(|f| f.done.clone()).unwrap_or_default();
+        if close {
+            self.close_form();
+            self.summary(done);
+        } else {
+            self.form_paint(true);
+        }
+        if let Some((r, secret)) = reveal {
+            self.reveal_secret(r.title, r.note, secret);
+        }
+        self.load();
+    }
+
+    /// A button beside Save: the area module runs it.
+    fn form_button(&self, id: &str) {
+        integrations::button(self, id);
+    }
+
+    /// Runs a request from a form button and shows its outcome in the form.
+    pub fn form_call(&self, method: &'static str, path: String, body: Option<Value>, say: fn(&Value) -> String) {
+        let Some(client) = self.client() else { return };
+        if let Some(f) = self.form.borrow_mut().as_mut() {
+            f.busy = true;
+            f.error.clear();
+            f.notice.clear();
+        }
+        self.form_paint(false);
+        self.rt.spawn(async move {
+            let result = client.call(method, &path, &[], body).await;
+            on_ui(move |app, _| {
+                if let Some(f) = app.form.borrow_mut().as_mut() {
+                    f.busy = false;
+                    match result {
+                        Ok(v) => f.notice = say(&v),
+                        Err(e) => f.error = crate::pages::explain(&e),
+                    }
+                }
+                app.form_paint(true);
+            });
+        });
+    }
+
+    /// Shows a secret Core returns once. It is never logged; closing the
+    /// dialog clears it.
+    pub fn reveal_secret(&self, title: &str, note: &str, secret: String) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        s.set_secret_title(title.into());
+        s.set_secret_note(note.into());
+        s.set_secret_value(secret.as_str().into());
+        s.set_secret_copied(false);
+        s.set_secret_open(true);
+        *self.secret.borrow_mut() = Some(secret);
+    }
+
+    fn secret_copy(&self) {
+        let ok = self.secret.borrow().as_ref().is_some_and(|text| arboard::Clipboard::new().and_then(|mut c| c.set_text(text.clone())).is_ok());
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<AppState>().set_secret_copied(ok);
+        }
+    }
+
+    fn secret_close(&self) {
+        if let Some(mut text) = self.secret.borrow_mut().take() {
+            // Overwrite before letting it go.
+            // SAFETY: zero bytes keep the string valid UTF-8.
+            unsafe { text.as_bytes_mut().fill(0) };
+        }
+        if let Some(ui) = self.ui.upgrade() {
+            let s = ui.global::<AppState>();
+            s.set_secret_open(false);
+            s.set_secret_value(SharedString::new());
+            s.set_secret_copied(false);
+        }
+    }
+}
+
+/// Draws a form; `all` redraws every field (after a choice, which can
+/// change other fields), else only the messages under them, so typing is
+/// not interrupted.
+pub fn paint(s: &AppState, f: &Form, all: bool) {
+    s.set_form_title(f.title.as_str().into());
+    s.set_form_intro(f.intro.as_str().into());
+    s.set_form_submit_label(f.submit.as_str().into());
+    s.set_form_inline(f.inline);
+    s.set_form_loading(f.loading);
+    s.set_form_busy(f.busy);
+    s.set_form_error(f.error.as_str().into());
+    s.set_form_notice(f.notice.as_str().into());
+    // The web's editors beside a list have no Cancel: another row or Add
+    // replaces them.
+    s.set_form_cancel_label(if f.inline && f.stay { SharedString::new() } else { "Cancel".into() });
+    let buttons: Vec<ActionItem> =
+        f.buttons.iter().map(|(id, label)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: false }).collect();
+    s.set_form_buttons(ModelRc::new(VecModel::from(buttons)));
+    if all {
+        let rows: Vec<FormField> = f.shown().iter().map(|i| f.fields[*i].row()).collect();
+        s.set_form_fields(ModelRc::new(VecModel::from(rows)));
+    } else {
+        // Only the messages under the fields.
+        let model = s.get_form_fields();
+        for (r, i) in f.shown().iter().enumerate() {
+            if let Some(mut row) = slint::Model::row_data(&model, r) {
+                if row.error.as_str() != f.fields[*i].error {
+                    row.error = f.fields[*i].error.as_str().into();
+                    slint::Model::set_row_data(&model, r, row);
+                }
+            }
+        }
+    }
+}
+
+/// The raw last part of a path (the record's id, still encoded).
+fn form_id(path: &str) -> String {
+    path.trim_end_matches('/').rsplit('/').next().unwrap_or_default().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Form {
+        Form::new(
+            "t",
+            "T",
+            "PUT",
+            "/api/things/t1",
+            vec![
+                Field::text("name", "Name").required(),
+                Field::new("secret", "Token", Kind::Secret),
+                Field::new("limits.max", "Max", Kind::Number),
+                Field::new("tags", "Tags", Kind::Lines),
+                Field::new("ids", "Use For", Kind::Checks(vec![("a".into(), "A".into()), ("b".into(), "B".into())])),
+                Field::new("on", "On", Kind::Check),
+            ],
+        )
+    }
+
+    #[test]
+    fn edits_keep_what_the_form_does_not_show() {
+        let mut f = sample();
+        let record = json!({"id": "t1", "name": "Old", "hasSecret": true, "limits": {"max": 5, "min": 1}, "tags": ["x"], "ids": ["b"], "on": true, "version": 3, "extra": {"k": 1}, "createdAt": "x"});
+        f.fill(&record, &["name", "secret", "limits", "tags", "ids", "on", "version", "extra"]);
+        assert_eq!(f.get("name").unwrap().value, "Old");
+        assert_eq!(f.get("secret").unwrap().value, "", "a secret is never filled in");
+        assert_eq!(f.get("ids").unwrap().picked, vec![false, true]);
+        f.field("name").unwrap().value = "New".into();
+        f.field("limits.max").unwrap().value = "7".into();
+        let b = f.body();
+        assert_eq!(b, json!({"name": "New", "limits": {"max": 7, "min": 1}, "tags": ["x"], "ids": ["b"], "on": true, "version": 3, "extra": {"k": 1}}));
+        assert!(b.get("secret").is_none(), "an empty secret keeps the stored one");
+        assert!(b.get("createdAt").is_none(), "only Core's input goes back");
+    }
+
+    #[test]
+    fn checks_required_and_numbers() {
+        let mut f = sample();
+        f.field("limits.max").unwrap().value = "lots".into();
+        assert!(!f.check());
+        assert_eq!(f.get("name").unwrap().error, "Name is required.");
+        assert_eq!(f.get("limits.max").unwrap().error, "Max must be a number.");
+        f.field("name").unwrap().value = "n".into();
+        f.field("limits.max").unwrap().value = "2".into();
+        assert!(f.check());
+    }
+
+    #[test]
+    fn new_records_send_a_required_secret() {
+        let mut f = Form::new("t", "T", "POST", "/api/things", vec![Field::new("token", "Token", Kind::Secret).required()]);
+        assert!(!f.check());
+        f.fields[0].value = "s".into();
+        assert!(f.check());
+        assert_eq!(f.body(), json!({"token": "s"}));
+    }
+}

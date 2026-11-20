@@ -14,6 +14,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod demo;
+mod forms;
 mod menus;
 mod nav;
 mod operations;
@@ -134,6 +135,9 @@ struct App {
     web_failed: std::cell::Cell<bool>,
     // The sidebar by workspace area (nav.rs).
     nav: RefCell<nav::Nav>,
+    // The open form (forms/mod.rs) and a secret shown once.
+    form: RefCell<Option<forms::Form>>,
+    secret: RefCell<Option<String>>,
     web_bounds: std::cell::Cell<(f32, f32, f32, f32)>,
     web_timer: slint::Timer,
     #[cfg(target_os = "linux")]
@@ -238,6 +242,8 @@ fn main() {
         web: RefCell::new(None),
         web_failed: Cell::new(false),
         nav: RefCell::new(nav::Nav::default()),
+        form: RefCell::new(None),
+        secret: RefCell::new(None),
         web_bounds: Cell::new((0.0, 0.0, 0.0, 0.0)),
         web_timer: slint::Timer::default(),
         #[cfg(target_os = "linux")]
@@ -253,6 +259,7 @@ fn main() {
     search::wire(&app, &ui);
     webpage::wire(&app, &ui);
     nav::wire(&app, &ui);
+    forms::wire(&app, &ui);
     app.show_saved(&ui);
 
     if let Some(address) = test_core {

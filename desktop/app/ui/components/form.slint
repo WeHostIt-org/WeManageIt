@@ -1,0 +1,353 @@
+// The shared form layer (src/forms.rs): fields, validation messages and the
+// server's error, drawn from the token file. A form shows in the page's
+// side panel (as the web's editors do) or as a dialog over the page. The
+// one-time secret dialog shows a token or key Core returns once.
+import { LineEdit, TextEdit, ComboBox, CheckBox, ScrollView } from "std-widgets.slint";
+import { Button } from "basics.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { AppState, ActionItem, FormField, FormCheck } from "../state.slint";
+
+component Label inherits Text {
+    color: Graphite.foreground;
+    font-size: Tokens.small-font;
+    font-weight: 600;
+    wrap: word-wrap;
+}
+
+component Hint inherits Text {
+    color: Graphite.secondary;
+    font-size: 13px;
+    wrap: word-wrap;
+}
+
+// One field: its label above, the control, then its hint or its error.
+component FieldRow inherits VerticalLayout {
+    in property <FormField> f;
+    in property <int> step;
+    spacing: 6px;
+    if f.kind != 4 && f.label != "": Label {
+        text: f.label + (f.required ? " *" : "");
+    }
+    if f.kind == 0 || f.kind == 6: LineEdit {
+        height: Tokens.control-height;
+        text: f.value;
+        placeholder-text: f.placeholder;
+        enabled: !f.disabled;
+        input-type: f.kind == 6 ? InputType.decimal : InputType.text;
+        accessible-label: f.label;
+        edited(text) => {
+            AppState.form-edited(step, text);
+        }
+        accepted(text) => {
+            AppState.form-submit();
+        }
+    }
+    if f.kind == 1: LineEdit {
+        height: Tokens.control-height;
+        input-type: InputType.password;
+        text: f.value;
+        placeholder-text: f.placeholder;
+        enabled: !f.disabled;
+        accessible-label: f.label;
+        edited(text) => {
+            AppState.form-edited(step, text);
+        }
+    }
+    if f.kind == 2: TextEdit {
+        height: 96px;
+        text: f.value;
+        enabled: !f.disabled;
+        wrap: word-wrap;
+        accessible-label: f.label;
+        edited(text) => {
+            AppState.form-edited(step, text);
+        }
+    }
+    if f.kind == 3: ComboBox {
+        height: Tokens.control-height;
+        model: f.options;
+        current-index: f.chosen;
+        enabled: !f.disabled;
+        selected(value) => {
+            AppState.form-chosen(step, self.current-index);
+        }
+    }
+    if f.kind == 4: CheckBox {
+        text: f.label;
+        checked: f.on;
+        enabled: !f.disabled;
+        toggled => {
+            AppState.form-toggled(step, self.checked);
+        }
+    }
+    if f.kind == 5: VerticalLayout {
+        spacing: 2px;
+        for c[ci] in f.checks: CheckBox {
+            text: c.label;
+            checked: c.on;
+            enabled: !f.disabled;
+            toggled => {
+                AppState.form-checked(step, ci, self.checked);
+            }
+        }
+    }
+    if f.kind == 7: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        for o[oi] in f.options: Button {
+            text: o;
+            primary: oi == f.chosen;
+            enabled: !f.disabled;
+            clicked => {
+                AppState.form-chosen(step, oi);
+            }
+        }
+    }
+    if f.error != "": Text {
+        text: f.error;
+        color: Tokens.bad;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    if f.error == "" && f.hint != "": Hint {
+        text: f.hint;
+    }
+}
+
+// The form's body: fields, the outcome, and its buttons.
+export component FormBody inherits VerticalLayout {
+    spacing: 14px;
+    if AppState.form-intro != "": Text {
+        text: AppState.form-intro;
+        color: Tokens.description;
+        font-size: Tokens.small-font;
+        wrap: word-wrap;
+    }
+    for f[i] in AppState.form-fields: FieldRow {
+        f: f;
+        step: i;
+    }
+    if AppState.form-error != "": Rectangle {
+        height: err.preferred-height + 20px;
+        border-radius: Tokens.radius;
+        background: Tokens.bad-tint;
+        err := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: AppState.form-error;
+            color: Tokens.bad;
+            font-size: Tokens.small-font;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+    if AppState.form-notice != "": Text {
+        text: AppState.form-notice;
+        color: Tokens.good;
+        font-size: Tokens.small-font;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        for b in AppState.form-buttons: Button {
+            text: b.label;
+            primary: b.primary;
+            enabled: !AppState.form-busy;
+            clicked => {
+                AppState.form-button(b.id);
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        if AppState.form-cancel-label != "": Button {
+            text: AppState.form-cancel-label;
+            clicked => {
+                AppState.form-cancel();
+            }
+        }
+        Button {
+            primary: true;
+            text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
+            enabled: !AppState.form-busy && !AppState.form-loading;
+            clicked => {
+                AppState.form-submit();
+            }
+        }
+    }
+}
+
+// The form in a page's side panel.
+export component FormPanel inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: AppState.form-title;
+    ScrollView {
+        VerticalLayout {
+            padding: Tokens.panel-padding;
+            spacing: 14px;
+            Text {
+                text: AppState.form-title;
+                color: Graphite.foreground;
+                font-size: 19px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            if AppState.form-loading: Text {
+                text: "Loading…";
+                color: Graphite.secondary;
+            }
+            if !AppState.form-loading: FormBody { }
+        }
+    }
+}
+
+// The form as a dialog over the page.
+export component FormDialog inherits Rectangle {
+    background: #000000a8;
+    TouchArea { }
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                AppState.form-cancel();
+                return accept;
+            }
+            reject
+        }
+        card := Rectangle {
+            width: min(Tokens.dialog-width + 60px, root.width - 48px);
+            height: min(inner.preferred-height, root.height - 48px);
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            background: Graphite.panel;
+            border-radius: Tokens.dialog-radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            clip: true;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: AppState.form-title;
+            ScrollView {
+                inner := VerticalLayout {
+                    padding: Tokens.dialog-padding;
+                    spacing: 14px;
+                    Text {
+                        text: AppState.form-title;
+                        color: Graphite.foreground;
+                        font-size: 21px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+                    if AppState.form-loading: Text {
+                        text: "Loading…";
+                        color: Graphite.secondary;
+                    }
+                    if !AppState.form-loading: FormBody { }
+                }
+            }
+        }
+    }
+}
+
+// A secret Core shows once (a new token or key): shown here with Copy, and
+// cleared from memory when the dialog closes.
+export component SecretDialog inherits Rectangle {
+    background: #000000b8;
+    TouchArea { }
+    FocusScope {
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                AppState.secret-close();
+                return accept;
+            }
+            reject
+        }
+        Rectangle {
+            width: min(Tokens.dialog-width + 60px, root.width - 48px);
+            height: body.preferred-height;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            background: Graphite.panel;
+            border-radius: Tokens.dialog-radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: AppState.secret-title;
+            body := VerticalLayout {
+                padding: Tokens.dialog-padding;
+                spacing: 14px;
+                Text {
+                    text: AppState.secret-title;
+                    color: Graphite.foreground;
+                    font-size: 21px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: AppState.secret-note;
+                    color: Tokens.description;
+                    font-size: Tokens.small-font;
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    height: value.preferred-height + 24px;
+                    border-radius: Tokens.radius;
+                    border-width: 1px;
+                    border-color: Graphite.edge;
+                    background: Graphite.canvas;
+                    value := Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        text: AppState.secret-value;
+                        color: Graphite.foreground;
+                        font-family: "Consolas";
+                        font-size: 14px;
+                        wrap: char-wrap;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: "Secret";
+                    }
+                }
+                Rectangle {
+                    height: warn.preferred-height + 20px;
+                    border-radius: Tokens.radius;
+                    background: Tokens.warn-tint;
+                    warn := Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        text: "This is the only time it is shown. Copy it now and keep it somewhere safe.";
+                        color: Tokens.warn;
+                        font-size: Tokens.small-font;
+                        wrap: word-wrap;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    if AppState.secret-copied: Text {
+                        text: "Copied.";
+                        color: Tokens.good;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Copy";
+                        clicked => {
+                            AppState.secret-copy();
+                        }
+                    }
+                    Button {
+                        primary: true;
+                        text: "Done";
+                        clicked => {
+                            AppState.secret-close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

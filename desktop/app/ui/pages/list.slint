@@ -8,6 +8,8 @@ import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section } from "../state.slint";
+import { FormPanel } from "../components/form.slint";
+import { EmptyState } from "../components/layout.slint";
 
 component TabBar inherits HorizontalLayout {
     in property <[string]> tabs;
@@ -701,7 +703,17 @@ export component ListPage inherits VerticalLayout {
             if AppState.cal-days.length > 0: Calendar {
                 vertical-stretch: 1;
             }
-            if AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
+            // An empty page with something to start: the web's empty panel.
+            if AppState.empty-title != "" && AppState.list-rows.length == 0: EmptyState {
+                vertical-stretch: 1;
+                title: AppState.empty-title;
+                text: AppState.empty-text;
+                action: AppState.empty-action;
+                clicked(id) => {
+                    AppState.list-action(id, -1);
+                }
+            }
+            if !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
@@ -746,7 +758,17 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
-        if AppState.list-side-columns.length > 0: VerticalLayout {
+        // A form in the side panel, as the web's editors (forms.rs).
+        if AppState.form-open && AppState.form-inline: FormPanel {
+            width: max(AppState.list-side-width, 440px);
+        }
+        // Nothing chosen on a list-and-editor page: the web's empty panel.
+        if !(AppState.form-open && AppState.form-inline) && AppState.side-empty-title != "" && AppState.list-selected < 0: EmptyState {
+            width: max(AppState.list-side-width, 440px);
+            title: AppState.side-empty-title;
+            text: AppState.side-empty-text;
+        }
+        if !(AppState.form-open && AppState.form-inline) && !(AppState.side-empty-title != "" && AppState.list-selected < 0) && AppState.list-side-columns.length > 0: VerticalLayout {
             horizontal-stretch: AppState.list-side-width > 0 ? 0 : 1;
             width: AppState.list-side-width > 0 ? AppState.list-side-width : self.preferred-width;
             spacing: 8px;

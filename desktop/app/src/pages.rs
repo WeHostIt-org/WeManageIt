@@ -359,6 +359,9 @@ impl App {
         s.set_section(section);
         s.set_list_text_only(false);
         clear_side(&s);
+        self.close_form();
+        s.set_empty_title(SharedString::new());
+        s.set_side_empty_title(SharedString::new());
         s.set_list_tag(SharedString::new());
         // Adding a server is a form in the web app (mockup 03 has the button).
         let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };
@@ -657,6 +660,7 @@ impl App {
     }
 
     fn tab_chosen(&self, tab: i32) {
+        self.close_form();
         match self.state().map(|ui| ui.global::<AppState>().get_section()) {
             Some(Section::Server) => self.show_server_tab(tab),
             Some(Section::Stack) => self.show_stack_tab(tab),

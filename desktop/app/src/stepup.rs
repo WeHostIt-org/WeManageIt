@@ -32,15 +32,27 @@ const BROWSER_WAIT: Duration = Duration::from_secs(300);
 /// What to run again once the person has confirmed it's them.
 #[derive(Debug, Clone)]
 pub enum Retry {
-    Request { method: &'static str, path: String, body: Option<Value>, done: String },
-    Stack { path: String, name: String, body: Value, label: String },
+    Request {
+        method: &'static str,
+        path: String,
+        body: Option<Value>,
+        done: String,
+    },
+    Stack {
+        path: String,
+        name: String,
+        body: Value,
+        label: String,
+    },
+    /// The open form (forms/mod.rs), sent again.
+    Form,
 }
 
 impl Retry {
     /// The dialog's sentence.
     fn sentence(&self) -> String {
         match self {
-            Retry::Request { .. } => "Your security policy asks for a fresh check before this action.".into(),
+            Retry::Request { .. } | Retry::Form => "Your security policy asks for a fresh check before this action.".into(),
             Retry::Stack { name, label, .. } => format!("Your security policy asks for a fresh check before you {} {name}.", label.to_lowercase()),
         }
     }
@@ -252,6 +264,7 @@ impl App {
         match step.retry {
             Retry::Request { method, path, body, done } => self.send_request(method, path, body, done, proof),
             Retry::Stack { path, name, body, label } => self.send_stack(path, name, body, label, proof),
+            Retry::Form => self.form_send(proof),
         }
     }
 
