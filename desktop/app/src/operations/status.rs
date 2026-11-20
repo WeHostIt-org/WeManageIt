@@ -66,7 +66,14 @@ pub fn table(tab: i32) -> ModelRc<TableColumn> {
 }
 
 pub fn setup(s: &AppState, tab: i32) {
-    super::header(s, vec![button("status-new", "New Incident", true)]);
+    super::header(
+        s,
+        vec![match tab {
+            1 => button("status-new", "+  New Incident", true),
+            2 => button("status-new-2", "New Window", true),
+            _ => button("status-new-0", "+  New Status Page", true),
+        }],
+    );
     if tab == 1 {
         s.set_list_side_title("Choose an incident".into());
         s.set_list_side_columns(crate::rows::columns(&[("Update", 380.0)]));
@@ -277,6 +284,8 @@ impl App {
     pub(super) fn status_action(&self, id: &str, i: Option<usize>) -> bool {
         match id {
             "status-new" => self.open_browser(web(1)),
+            "status-new-0" => self.open_browser(web(0)),
+            "status-new-2" => self.open_browser(web(2)),
             "status-edit" => self.open_browser(web(1)),
             "status-post" | "status-resolve" => {
                 let Some(x) = i.and_then(|i| self.chosen_incident(i)) else { return true };

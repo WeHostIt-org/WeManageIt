@@ -264,9 +264,14 @@ pub type Heading = (&'static str, &'static str, &'static str, &'static [&'static
 /// A section's breadcrumb, title, description, tabs, toolbar and hint.
 pub fn heading(section: Section) -> Heading {
     match section {
-        Section::Backups => {
-            ("Operations › Backup & Recovery", "Backups", "Backup policies, their runs and the snapshots they keep.", &backups::TABS, vec![], backups::hint(0))
-        }
+        Section::Backups => (
+            "Operations › Backup & Recovery",
+            "Backups",
+            "Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database",
+            &backups::TABS,
+            vec![],
+            backups::hint(0),
+        ),
         Section::Status => (
             "Operations › Status",
             "Status",
@@ -278,7 +283,7 @@ pub fn heading(section: Section) -> Heading {
         Section::Incidents => (
             "Operations › Incidents",
             "Incidents",
-            "Incidents raised from alerts and integrations, and who is working on them.",
+            "Incidents open from alerts by your incident rules, from inbound integrations, or by hand.",
             &incidents::TABS,
             vec![],
             incidents::hint(section),
@@ -526,6 +531,30 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
         }
         _ => {}
     }
+    page_heading(s, section, tab);
+}
+
+/// Status and On-Call are one desktop page each, but the web has a page per
+/// sidebar item: each tab takes that page's title and description, and the
+/// sidebar moves between them instead of tabs.
+fn page_heading(s: &AppState, section: Section, tab: i32) {
+    let (title, description) = match (section, tab) {
+        (Section::Status, 1) => {
+            ("Incidents", "When something goes wrong, tell the visitors of your status pages what is happening and keep them updated until it is resolved.")
+        }
+        (Section::Status, 2) => ("Maintenance", "Monitors in a window record maintenance instead of checking, and notify nobody"),
+        (Section::Status, _) => {
+            ("Status Pages", "Tell your users how your services are doing: public pages of monitors in groups, with incidents, your logo and your own styles.")
+        }
+        (Section::Oncall, 1) => ("On-Call", "A schedule says who is on call when: one or more rotations, with overrides for swaps and holidays."),
+        (Section::Oncall, 2) => ("Escalation Policies", "Who is paged, in what order, until someone acknowledges."),
+        (Section::Oncall, _) => ("My On-Call", "Your shifts and the incidents you are on."),
+        _ => return,
+    };
+    s.set_list_title(title.into());
+    s.set_list_description(description.into());
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_filter_off(true);
 }
 
 impl App {

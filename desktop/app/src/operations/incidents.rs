@@ -87,7 +87,8 @@ pub fn table(section: Section, tab: i32) -> ModelRc<TableColumn> {
 
 pub fn setup(s: &AppState, section: Section, tab: i32) {
     if section == Section::Incidents {
-        super::toolbar(s, vec![row_button("inc-acknowledge", "Acknowledge", true), row_button("inc-resolve", "Resolve", false)]);
+        super::toolbar(s, vec![row_button("inc-acknowledge", "Acknowledge", false), row_button("inc-resolve", "Resolve", false)]);
+        super::header(s, vec![super::button("inc-declare", "+  New Incident", true)]);
         return;
     }
     s.set_list_side_title("Escalation".into());
@@ -430,6 +431,10 @@ impl App {
     }
 
     pub(super) fn incidents_action(&self, id: &str, i: Option<usize>) -> bool {
+        if id == "inc-declare" {
+            self.open_form(crate::forms::ops::declare_form());
+            return true;
+        }
         let step = match id {
             "inc-acknowledge" => "acknowledge",
             "inc-mitigate" => "mitigate",

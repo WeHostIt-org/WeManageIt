@@ -14,6 +14,7 @@
 
 pub mod infra;
 pub mod integrations;
+pub mod ops;
 
 /// How a page looks around its forms, as the web draws it.
 pub struct Look {

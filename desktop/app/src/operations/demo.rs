@@ -11,7 +11,8 @@ use super::{approvals, backups, changes, columns, fleets, heading, incidents, on
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 8] = ["backups", "restore", "status", "incident", "oncall", "changes", "approvals", "fleets"];
+pub const PAGES: [&str; 12] =
+    ["backups", "restore", "status", "incident", "oncall", "changes", "approvals", "fleets", "status-pages", "maintenance", "oncall-schedules", "incidents"];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -79,7 +80,41 @@ fn today(clock: &str) -> String {
 }
 
 pub fn page(s: &AppState, which: &str) {
+    use serde_json::{from_value, json};
     match which {
+        "status-pages" => {
+            let pages = from_value(json!([
+                {"id": "p1", "name": "Home Services", "slug": "home", "published": true, "monitorCount": 6, "updatedAt": "2026-11-18T09:12:00Z"},
+                {"id": "p2", "name": "Lab Status", "slug": "lab", "published": false, "monitorCount": 2, "updatedAt": "2026-11-12T16:40:00Z"}
+            ]))
+            .unwrap_or_default();
+            show(s, Section::Status, 0, &Ops::Status(status::Page::Pages(pages)));
+        }
+        "maintenance" => {
+            let list = from_value(json!([
+                {"id": "w1", "title": "NAS firmware update", "strategy": "single", "active": true, "starts": "2026-11-20T08:00:00Z", "ends": "2026-11-20T12:00:00Z"},
+                {"id": "w2", "title": "Weekly media restart", "strategy": "recurring-weekday", "active": true, "startTime": "02:00", "endTime": "04:00", "weekdays": [0]}
+            ]))
+            .unwrap_or_default();
+            show(s, Section::Status, 2, &Ops::Status(status::Page::Maintenance(list)));
+        }
+        "incidents" => {
+            let list = from_value(json!([
+                {"id": "i42", "number": 42, "title": "Disk 94% on backup-03", "severity": 1, "state": "triggered", "source": "alert", "triggeredAt": "2026-11-20T07:12:00Z"},
+                {"id": "i41", "number": 41, "title": "media-02 is offline", "severity": 2, "state": "acknowledged", "source": "agent", "triggeredAt": "2026-11-20T06:30:00Z"},
+                {"id": "i40", "number": 40, "title": "Deploying media failed", "severity": 3, "state": "investigating", "source": "manual", "triggeredAt": "2026-11-19T22:05:00Z"}
+            ]))
+            .unwrap_or_default();
+            show(s, Section::Incidents, 0, &Ops::Incidents(incidents::Page::List(list)));
+        }
+        "oncall-schedules" => {
+            let list = from_value(json!([
+                {"id": "s1", "name": "Infrastructure", "timezone": "Europe/London", "team": "Ops", "onCall": {"name": "kim"}},
+                {"id": "s2", "name": "Homelab backup", "timezone": "Europe/Berlin", "team": "Home"}
+            ]))
+            .unwrap_or_default();
+            show(s, Section::Oncall, 1, &Ops::OnCall(oncall::Page::Schedules(list)));
+        }
         "backups" => {
             let run = |id: &str, policy: &str, server: &str, trigger: &str, status: &str, at: String, mins: i64, added: i64| BackupRecentRun {
                 id: id.into(),

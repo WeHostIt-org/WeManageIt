@@ -73,6 +73,11 @@ pub fn table(tab: i32) -> ModelRc<TableColumn> {
 
 pub fn setup(s: &AppState, tab: i32) {
     match tab {
+        1 => super::header(s, vec![button("oncall-new-1", "+  New Schedule", true)]),
+        2 => super::header(s, vec![button("oncall-new-2", "+  New Policy", true)]),
+        _ => {}
+    }
+    match tab {
         0 => {
             s.set_list_side_title("My Incidents and Action Items".into());
             s.set_list_side_columns(columns(&[("Item", 300.0), ("State", 110.0), ("Since", 80.0)]));
@@ -386,6 +391,8 @@ impl App {
 
     pub(super) fn oncall_action(&self, id: &str, i: Option<usize>) -> bool {
         match id {
+            "oncall-new-1" => self.open_browser(web(1)),
+            "oncall-new-2" => self.open_browser(web(2)),
             "oncall-override" => {
                 if let Some(ui) = self.ui.upgrade() {
                     ui.global::<AppState>().set_list_tab(1);
