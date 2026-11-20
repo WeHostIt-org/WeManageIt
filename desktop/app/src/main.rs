@@ -15,6 +15,7 @@
 
 mod demo;
 mod menus;
+mod nav;
 mod operations;
 mod pages;
 mod password;
@@ -130,6 +131,8 @@ struct App {
     // that hides it under menus.
     web: RefCell<Option<webview::Pane>>,
     web_failed: std::cell::Cell<bool>,
+    // The sidebar by workspace area (nav.rs).
+    nav: RefCell<nav::Nav>,
     web_bounds: std::cell::Cell<(f32, f32, f32, f32)>,
     web_timer: slint::Timer,
     #[cfg(target_os = "linux")]
@@ -170,10 +173,15 @@ fn main() {
 
     let _quit = exit_after(&ui, &args);
     if let Some(which) = arg(&args, "--demo") {
+        nav::wire_demo(&ui);
         demo::show(&ui, &which);
         // --light shows any demo page in the light theme.
         if args.iter().any(|a| a == "--light") {
             state.set_theme_choice(1);
+        }
+        // --area-open shows the Workspace Area menu open.
+        if args.iter().any(|a| a == "--area-open") {
+            state.set_area_open(true);
         }
         ui.run().expect("run the window");
         return;
@@ -228,6 +236,7 @@ fn main() {
         ops: RefCell::default(),
         web: RefCell::new(None),
         web_failed: Cell::new(false),
+        nav: RefCell::new(nav::Nav::default()),
         web_bounds: Cell::new((0.0, 0.0, 0.0, 0.0)),
         web_timer: slint::Timer::default(),
         #[cfg(target_os = "linux")]
@@ -242,6 +251,7 @@ fn main() {
     update::wire(&app, &ui);
     search::wire(&app, &ui);
     webpage::wire(&app, &ui);
+    nav::wire(&app, &ui);
     app.show_saved(&ui);
 
     if let Some(address) = test_core {
@@ -407,6 +417,8 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
     state.on_cancel_waiting(move || a.cancel_waiting());
     let a = app.clone();
     state.on_open_in_browser(move || a.open_external(&a.web_page()));
+    let a = app.clone();
+    state.on_open_docs(move || a.open_web("/#wiki"));
     let a = app.clone();
     state.on_sign_out(move || a.sign_out());
 }
@@ -680,6 +692,7 @@ impl App {
                     _ => "session".into(),
                 },
                 username: username.to_string(),
+                ..Default::default()
             });
         }
         self.save_settings();
@@ -770,17 +783,19 @@ impl App {
         s.set_page(Page::Shell);
         *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });
         self.show_saved(ui);
-        self.choose_section(Section::Servers);
+        let area = saved.area.clone();
+        on_ui(move |app, _| app.nav_start(&area));
         self.refresh_counts();
 
         // Who is signed in, the server's version and its compatibility.
         self.rt.spawn(async move {
             let me = client.call("GET", "/api/me", &[], None).await.ok();
-            on_ui(move |_, ui| {
+            on_ui(move |app, ui| {
                 let s = ui.global::<AppState>();
                 if let Some(me) = me {
                     let role = me.get("role").and_then(|v| v.as_str()).unwrap_or("");
                     s.set_role_label(role_label(role).into());
+                    app.nav_role(role);
                     let version = me.get("serverVersion").and_then(|v| v.as_str()).unwrap_or("");
                     s.set_server_version_text(if version.is_empty() { "API compatible".into() } else { format!("Server {version} · API compatible").into() });
                 }
@@ -791,6 +806,7 @@ impl App {
     fn sign_out(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         self.web_forget();
+        self.nav_forget();
         self.close_pane();
         self.drop_step_up();
         self.close_step_up();

@@ -1,0 +1,687 @@
+//! The sidebar by workspace area, as in the web app: the top bar's
+//! Workspace Area switcher picks an area and the sidebar lists only its
+//! pages, in the web's order, with the web's names and icons
+//! (web/src/lib/workspaces.ts and the nav list in web/src/App.tsx). Pages
+//! the app draws itself open here; the rest open from the web app inside
+//! the window (webpage.rs). Opening a page from search or a link switches
+//! the area to the page's own, and each server remembers its last area.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+
+use crate::operations::catalog;
+use crate::{App, AppState, AppWindow, AreaEntry, NavEntry, Section};
+
+/// Where a sidebar item goes.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Go {
+    /// A section the app draws, on a tab (-1 for any tab).
+    Section(Section, i32),
+    /// A catalog page by slug, on a tab (-1 for any tab).
+    Catalog(&'static str, i32),
+    /// The web app's page, inside the window.
+    Web,
+}
+
+/// Who sees an item, as on the web.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Who {
+    Everyone,
+    /// Operators and administrators: not viewers.
+    Operators,
+    Admins,
+}
+
+pub struct Area {
+    pub name: &'static str,
+    pub icon: &'static str,
+    pub description: &'static str,
+}
+
+/// The workspace areas, in the web's order (workspaceAreas), with the
+/// switcher's icons and descriptions (WorkspaceSwitcher.tsx).
+pub static AREAS: [Area; 14] = [
+    Area { name: "Dashboard", icon: "layout-grid", description: "Your dashboards, arranged your way" },
+    Area { name: "Overview", icon: "layout-dashboard", description: "Health, resources and activity" },
+    Area { name: "Infrastructure", icon: "server", description: "Servers, containers and deployments" },
+    Area { name: "Automation", icon: "workflow", description: "Procedures, Actions and Schedules" },
+    Area { name: "Backup & Recovery", icon: "database-backup", description: "Database backups and recovery" },
+    Area { name: "Security & Access", icon: "shield-check", description: "Account security and identity providers" },
+    Area { name: "Integrations", icon: "plug", description: "Repositories, registries and APIs" },
+    Area { name: "Websites", icon: "globe", description: "Content, previews and publishing" },
+    Area { name: "Web Views", icon: "panels-top-left", description: "Embedded pages and container web apps" },
+    Area { name: "File Sharing", icon: "folder-open", description: "Shares, grants and file transfers" },
+    Area { name: "Status", icon: "activity", description: "Uptime monitors, maintenance and status" },
+    Area { name: "Incidents", icon: "siren", description: "Incidents, on-call schedules and escalation" },
+    Area { name: "Notifications", icon: "bell-ring", description: "Events, routing, channels and deliveries" },
+    Area { name: "Observe", icon: "telescope", description: "Explore metrics, logs and traces; alert rules and data sources" },
+];
+
+const DASHBOARD: usize = 0;
+const OVERVIEW: usize = 1;
+const INFRA: usize = 2;
+const AUTOMATION: usize = 3;
+const BACKUP: usize = 4;
+const SECURITY: usize = 5;
+const INTEGRATIONS: usize = 6;
+const WEBSITES: usize = 7;
+const WEB_VIEWS: usize = 8;
+const FILES: usize = 9;
+const STATUS: usize = 10;
+const INCIDENTS: usize = 11;
+const NOTIFY: usize = 12;
+const OBSERVE: usize = 13;
+
+pub struct Item {
+    /// The web app's page name, which its links use (#Service%20map).
+    pub page: &'static str,
+    /// The sidebar's name for it (Title Case, the web's navTitle).
+    pub label: &'static str,
+    pub icon: &'static str,
+    area: usize,
+    who: Who,
+    pub go: Go,
+}
+
+const fn item(page: &'static str, label: &'static str, icon: &'static str, area: usize, who: Who, go: Go) -> Item {
+    Item { page, label, icon, area, who, go }
+}
+
+use Go::{Catalog as C, Section as S, Web as W};
+use Who::{Admins as A, Everyone as E, Operators as O};
+
+/// Every sidebar page in the web's order (allNav). The web also hides
+/// Kubernetes without a cluster, Websites pages from people in no site,
+/// File Sharing pages from people without a grant and Automation pages from
+/// people in no workspace; the desktop shows those and the page says when
+/// there is nothing for you.
+pub static ITEMS: &[Item] = &[
+    item("Dashboard", "Dashboard", "layout-grid", DASHBOARD, E, W),
+    item("Manage dashboards", "Manage Dashboards", "sliders-horizontal", DASHBOARD, E, C("dashboards", -1)),
+    item("Overview", "Overview", "layout-dashboard", OVERVIEW, E, S(Section::Overview, -1)),
+    item("Search", "Search", "search", OVERVIEW, E, W),
+    item("Infrastructure overview", "Overview", "activity", INFRA, E, S(Section::Infra, -1)),
+    item("Environments", "Environments", "server", INFRA, E, C("environments", -1)),
+    item("Inventory", "Inventory", "tags", INFRA, E, S(Section::Inventory, -1)),
+    item("Service map", "Service Map", "network", INFRA, E, S(Section::Servicemap, -1)),
+    item("Hardware", "Hardware", "cpu", INFRA, E, S(Section::Hardware, -1)),
+    item("Fleets", "Fleets", "satellite", INFRA, E, S(Section::Fleets, -1)),
+    item("App templates", "App Templates", "layout-template", INFRA, E, S(Section::Templates, -1)),
+    item("Kubernetes", "Kubernetes", "ship", INFRA, E, S(Section::Kubernetes, -1)),
+    item("Docker Swarm", "Docker Swarm", "hexagon", INFRA, E, S(Section::Swarm, -1)),
+    item("Servers", "Servers", "server", INFRA, E, S(Section::Servers, -1)),
+    item("Hosts", "Hosts", "cpu", INFRA, E, S(Section::Hosts, -1)),
+    item("Monitoring", "Monitoring", "gauge", INFRA, E, S(Section::Monitoring, -1)),
+    item("Alerts", "Alerts", "siren", OVERVIEW, E, S(Section::Alerts, -1)),
+    item("Cost", "Cost", "coins", OVERVIEW, E, C("cost", -1)),
+    item("Security", "Security", "shield-check", SECURITY, E, C("account", -1)),
+    item("Marketplace", "Marketplace", "store", INTEGRATIONS, A, C("marketplace", -1)),
+    item("API", "API", "code-xml", INTEGRATIONS, E, C("api", -1)),
+    item("Containers", "Containers", "box", INFRA, E, S(Section::Containers, -1)),
+    item("Images", "Images", "disc-3", INFRA, E, S(Section::Images, -1)),
+    item("Networks", "Networks", "network", INFRA, E, S(Section::Networks, -1)),
+    item("Volumes", "Volumes", "hard-drive", INFRA, E, S(Section::Volumes, -1)),
+    item("Image updates", "Image Updates", "bell-ring", INFRA, E, S(Section::Images, 1)),
+    item("Azure containers", "Azure Containers", "cloud", INFRA, E, S(Section::Azure, -1)),
+    item("Vulnerabilities", "Vulnerabilities", "shield-alert", SECURITY, E, C("vulnerabilities", -1)),
+    item("Software", "Software", "package-search", SECURITY, E, C("software", -1)),
+    item("Compliance", "Compliance", "shield-check", SECURITY, E, C("compliance", -1)),
+    item("Fail2ban", "Fail2ban", "shield-ban", SECURITY, E, C("fail2ban", -1)),
+    item("Change calendar", "Change Calendar", "calendar-range", AUTOMATION, E, S(Section::Changes, -1)),
+    item("Shared configuration", "Shared Configuration", "settings", INTEGRATIONS, A, C("shared-configuration", -1)),
+    item("Compose stacks", "Compose Stacks", "layers", INFRA, A, S(Section::Stacks, -1)),
+    item("Registries", "Registries", "package", INTEGRATIONS, A, C("registries", -1)),
+    item("Proxmox", "Proxmox", "server", INFRA, A, S(Section::Proxmox, -1)),
+    item("Workspace home", "Workspace Home", "layout-grid", AUTOMATION, E, C("workspace", -1)),
+    item("Executions", "Executions", "history", AUTOMATION, A, S(Section::Executions, -1)),
+    item("Git repositories", "Git Repositories", "git-branch", INTEGRATIONS, A, C("git", -1)),
+    item("Checkouts", "Checkouts", "folder-git-2", AUTOMATION, A, C("checkouts", -1)),
+    item("Image builds", "Image Builds", "hammer", AUTOMATION, A, C("builds", -1)),
+    item("Build runners", "Build Runners", "factory", AUTOMATION, A, C("runners", -1)),
+    item("Resource syncs", "Resource Syncs", "workflow", AUTOMATION, A, C("syncs", -1)),
+    item("GitOps automation", "GitOps Automation", "repeat", AUTOMATION, A, C("gitops", -1)),
+    item("Procedures", "Procedures", "workflow", AUTOMATION, A, C("procedures", -1)),
+    item("Runbooks", "Runbooks", "book-open-check", AUTOMATION, A, C("runbooks", -1)),
+    item("Actions", "Scripts", "zap", AUTOMATION, A, C("scripts", -1)),
+    item("Flows", "Flows", "waypoints", AUTOMATION, E, C("flows", -1)),
+    item("Apps", "Apps", "app-window", AUTOMATION, A, C("apps", -1)),
+    item("Dependencies", "Dependencies", "package-open", AUTOMATION, A, C("dependencies", -1)),
+    item("Terminals", "Terminals", "square-terminal", INFRA, A, S(Section::Terminals, -1)),
+    item("Schedules", "Schedules", "calendar-clock", AUTOMATION, E, C("schedules", -1)),
+    item("HTTP routes", "HTTP Routes", "globe", AUTOMATION, E, C("http-routes", -1)),
+    item("Triggers", "Triggers", "radio", AUTOMATION, A, C("triggers", -1)),
+    item("Workers", "Workers", "boxes", AUTOMATION, A, C("workers", -1)),
+    item("Versions", "Versions", "git-compare", AUTOMATION, A, C("versions", -1)),
+    item("Changes & promotion", "Changes & Promotion", "git-merge", AUTOMATION, A, C("promotions", -1)),
+    item("Delivery settings", "Delivery Settings", "settings-2", AUTOMATION, A, C("delivery", -1)),
+    item("Git webhooks", "Git Webhooks", "git-branch", INTEGRATIONS, A, C("webhooks", -1)),
+    item("Content", "Content", "file-text", WEBSITES, E, W),
+    item("Assets", "Assets", "image", WEBSITES, E, W),
+    item("Code", "Code", "file-code-corner", WEBSITES, A, W),
+    item("Preview", "Preview", "monitor-play", WEBSITES, E, W),
+    item("Changes", "Changes", "git-pull-request", WEBSITES, E, W),
+    item("Releases", "Releases", "rocket", WEBSITES, E, W),
+    item("Onboarding report", "Onboarding Report", "clipboard-check", WEBSITES, E, W),
+    item("Sites", "Sites", "globe", WEBSITES, E, C("sites", -1)),
+    item("Shares", "Shares", "folder-open", FILES, E, C("shares", -1)),
+    item("Share Users", "Share Users", "user-round", FILES, E, C("share-users", -1)),
+    item("Protocols", "Protocols", "network", FILES, A, C("protocols", -1)),
+    item("File Connections", "File Connections", "cable", FILES, E, C("file-connections", -1)),
+    item("Boards", "Boards", "panels-top-left", WEB_VIEWS, E, C("web-views", 0)),
+    item("Web apps", "Web Apps", "scan-search", WEB_VIEWS, E, C("web-views", 1)),
+    item("Embed policy", "Embed Policy", "lock-keyhole", WEB_VIEWS, A, C("web-views", 2)),
+    item("Status overview", "Status Overview", "activity", STATUS, E, C("status-overview", -1)),
+    item("Monitors", "Monitors", "heart-pulse", STATUS, E, W),
+    item("Status pages", "Status Pages", "monitor-smartphone", STATUS, E, S(Section::Status, 0)),
+    item("Status page incidents", "Status Page Incidents", "megaphone", STATUS, E, S(Section::Status, 1)),
+    item("Maintenance", "Maintenance", "calendar-clock", STATUS, E, S(Section::Status, 2)),
+    item("Docker sockets", "Docker Sockets", "cable", STATUS, A, C("docker-sockets", -1)),
+    item("Vantage points", "Vantage Points", "radio-tower", STATUS, E, C("vantage", -1)),
+    item("Status settings", "Status Settings", "sliders-horizontal", STATUS, E, C("status-settings", -1)),
+    item("Uptime import", "Uptime Import", "import", STATUS, A, C("uptime-import", -1)),
+    item("Incidents overview", "Incidents Overview", "siren", INCIDENTS, E, C("incidents-overview", -1)),
+    item("Incidents", "Incidents", "octagon-alert", INCIDENTS, E, S(Section::Incidents, -1)),
+    item("On-call", "On-Call", "calendar-clock", INCIDENTS, E, S(Section::Oncall, 1)),
+    item("Escalation policies", "Escalation Policies", "workflow", INCIDENTS, E, S(Section::Oncall, 2)),
+    item("My on-call", "My On-Call", "bell-ring", INCIDENTS, E, S(Section::Oncall, 0)),
+    item("Incident reports", "Incident Reports", "gauge", INCIDENTS, E, C("incident-reports", -1)),
+    item("Incident rules", "Incident Rules", "sliders-horizontal", INCIDENTS, A, C("incident-rules", -1)),
+    item("Inbound integrations", "Inbound Integrations", "plug", INCIDENTS, A, C("inbound", -1)),
+    item("Incident settings", "Incident Settings", "settings-2", INCIDENTS, A, C("incident-settings", -1)),
+    item("Notifications overview", "Overview", "layout-dashboard", NOTIFY, O, C("notify-overview", -1)),
+    item("Notification events", "Events", "scroll-text", NOTIFY, O, C("notify-events", -1)),
+    item("Sources", "Sources", "inbox", NOTIFY, O, C("notify-sources", -1)),
+    item("Routes", "Routes", "waypoints", NOTIFY, O, C("notify-routes", -1)),
+    item("Event types", "Event Types", "tags", NOTIFY, O, C("event-types", -1)),
+    item("Templates", "Templates", "file-text", NOTIFY, O, C("notify-templates", -1)),
+    item("Channels", "Channels", "megaphone", NOTIFY, A, C("channels", -1)),
+    item("Subscribers", "Subscribers", "user-cog", NOTIFY, O, C("subscribers", -1)),
+    item("Deliveries", "Deliveries", "history", NOTIFY, A, C("deliveries", -1)),
+    item("Notification add-ons", "Add-Ons", "puzzle", NOTIFY, O, C("notify-add-ons", -1)),
+    item("Notification settings", "Settings", "settings-2", NOTIFY, O, C("notify-settings", -1)),
+    item("My notifications", "My Notifications", "bell-ring", NOTIFY, E, C("my-notifications", -1)),
+    item("Explore", "Explore", "telescope", OBSERVE, E, C("explore", -1)),
+    item("Metrics browser", "Metrics Browser", "gauge", OBSERVE, E, C("metrics", -1)),
+    item("Logs browser", "Logs Browser", "scroll-text", OBSERVE, E, C("logs", -1)),
+    item("Traces", "Traces", "waypoints", OBSERVE, E, C("traces", -1)),
+    item("Profiles", "Profiles", "flame", OBSERVE, E, C("profiles", -1)),
+    item("Alert rules", "Alert Rules", "bell-ring", OBSERVE, E, C("rules", -1)),
+    item("Silences", "Silences", "bell-off", OBSERVE, E, C("silences", -1)),
+    item("SLOs", "SLOs", "target", OBSERVE, E, C("slos", -1)),
+    item("Data sources", "Data Sources", "database", OBSERVE, E, W),
+    item("Ingestion", "Ingestion", "inbox", OBSERVE, A, C("ingestion", -1)),
+    item("Telemetry storage", "Telemetry Storage", "hard-drive", OBSERVE, A, C("telemetry-storage", -1)),
+    item("Correlations", "Correlations", "link-2", OBSERVE, A, C("correlations", -1)),
+    item("Snapshots", "Snapshots", "camera", OBSERVE, E, C("snapshots", -1)),
+    item("Approvals", "Approvals", "badge-check", AUTOMATION, E, S(Section::Approvals, -1)),
+    item("Connections", "Connections", "plug", AUTOMATION, E, C("connections", -1)),
+    item("Storage", "Storage", "archive", AUTOMATION, E, C("storage", -1)),
+    item("Data tables", "Data Tables", "table-2", AUTOMATION, E, C("datatables", -1)),
+    item("AI usage", "AI Usage", "sparkles", AUTOMATION, E, C("ai-usage", -1)),
+    item("Pipelines", "Pipelines", "git-fork", AUTOMATION, E, C("pipelines", -1)),
+    item("Folders", "Folders", "folder-tree", AUTOMATION, E, C("folders", -1)),
+    item("Trash", "Trash", "trash-2", AUTOMATION, E, C("trash", -1)),
+    item("Workspace settings", "Workspace Settings", "sliders-horizontal", AUTOMATION, E, C("workspace-settings", -1)),
+    item("Activity", "Activity", "history", OVERVIEW, A, C("activity", -1)),
+    item("Service logs", "Service Logs", "scroll-text", OVERVIEW, A, W),
+    item("Backups", "Backups", "database-backup", BACKUP, A, S(Section::Backups, -1)),
+    item("Identity & access", "Identity & Access", "user-cog", SECURITY, A, C("identity", -1)),
+    item("Import", "Import", "import", INTEGRATIONS, A, C("import", -1)),
+];
+
+/// The web app's link to a page, as the sidebar opens it.
+pub fn web_link(page: &str) -> String {
+    format!("/#{}", catalog::urlencode(page))
+}
+
+macro_rules! icons {
+    ($($name:literal),* $(,)?) => {
+        /// An icon's SVG, from the web's Lucide set (icons/lucide, ISC).
+        pub fn svg(name: &str) -> Option<&'static [u8]> {
+            match name {
+                $($name => Some(include_bytes!(concat!("../icons/lucide/", $name, ".svg"))),)*
+                _ => None,
+            }
+        }
+    };
+}
+
+icons!(
+    "activity",
+    "app-window",
+    "archive",
+    "badge-check",
+    "bell",
+    "bell-off",
+    "bell-ring",
+    "book-open",
+    "book-open-check",
+    "box",
+    "boxes",
+    "cable",
+    "calendar-clock",
+    "calendar-range",
+    "camera",
+    "check",
+    "chevron-down",
+    "clipboard-check",
+    "cloud",
+    "code-xml",
+    "coins",
+    "cpu",
+    "database",
+    "database-backup",
+    "disc-3",
+    "factory",
+    "file-code-corner",
+    "file-text",
+    "flame",
+    "folder-git-2",
+    "folder-open",
+    "folder-tree",
+    "gauge",
+    "git-branch",
+    "git-compare",
+    "git-fork",
+    "git-merge",
+    "git-pull-request",
+    "globe",
+    "hammer",
+    "hard-drive",
+    "heart-pulse",
+    "hexagon",
+    "history",
+    "image",
+    "import",
+    "inbox",
+    "layers",
+    "layout-dashboard",
+    "layout-grid",
+    "layout-template",
+    "link-2",
+    "lock-keyhole",
+    "log-out",
+    "megaphone",
+    "monitor-play",
+    "monitor-smartphone",
+    "network",
+    "octagon-alert",
+    "package",
+    "package-open",
+    "package-search",
+    "panels-top-left",
+    "plug",
+    "plus",
+    "puzzle",
+    "radio",
+    "radio-tower",
+    "repeat",
+    "rocket",
+    "satellite",
+    "scan-search",
+    "scroll-text",
+    "search",
+    "server",
+    "settings",
+    "settings-2",
+    "shield-alert",
+    "shield-ban",
+    "shield-check",
+    "ship",
+    "siren",
+    "sliders-horizontal",
+    "sparkles",
+    "square-terminal",
+    "store",
+    "table-2",
+    "tags",
+    "target",
+    "telescope",
+    "trash-2",
+    "user-cog",
+    "user-round",
+    "waypoints",
+    "workflow",
+    "zap",
+);
+
+thread_local! {
+    static IMAGES: RefCell<HashMap<&'static str, Image>> = RefCell::new(HashMap::new());
+}
+
+/// An icon as an image, white so the sidebar can tint it.
+pub fn icon(name: &'static str) -> Image {
+    IMAGES.with(|cache| {
+        cache.borrow_mut().entry(name).or_insert_with(|| svg(name).and_then(|bytes| Image::load_from_svg_data(bytes).ok()).unwrap_or_default()).clone()
+    })
+}
+
+/// The sidebar's state: the signed-in role, the area shown, the items it
+/// lists and the page last opened in each area.
+#[derive(Default)]
+pub struct Nav {
+    role: String,
+    area: usize,
+    shown: Vec<usize>,
+    last: HashMap<usize, usize>,
+}
+
+impl Nav {
+    fn sees(&self, who: Who) -> bool {
+        // Until /api/me answers, everything shows.
+        match who {
+            Who::Everyone => true,
+            Who::Operators => self.role != "viewer",
+            Who::Admins => self.role.is_empty() || self.role == "admin",
+        }
+    }
+
+    fn has(&self, area: usize) -> bool {
+        ITEMS.iter().any(|it| it.area == area && self.sees(it.who))
+    }
+
+    /// Shows `area` in the sidebar and the switcher.
+    fn paint(&mut self, s: &AppState, area: usize) {
+        self.area = area;
+        self.shown = ITEMS.iter().enumerate().filter(|(_, it)| it.area == area && self.sees(it.who)).map(|(i, _)| i).collect();
+        let rows: Vec<NavEntry> = self
+            .shown
+            .iter()
+            .map(|i| {
+                let it = &ITEMS[*i];
+                NavEntry { label: it.label.into(), icon: icon(it.icon), count_of: count_of(it.page) }
+            })
+            .collect();
+        s.set_nav_items(ModelRc::new(VecModel::from(rows)));
+        let areas: Vec<AreaEntry> = AREAS
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let allowed = self.has(i);
+                AreaEntry {
+                    name: x.name.into(),
+                    description: if allowed { x.description.into() } else { SharedString::from("Administrator access required") },
+                    icon: icon(x.icon),
+                    allowed,
+                }
+            })
+            .collect();
+        s.set_areas(ModelRc::new(VecModel::from(areas)));
+        s.set_area_index(area as i32);
+        s.set_nav_area(AREAS[area].name.into());
+        s.set_nav_area_icon(icon(AREAS[area].icon));
+        // The open page is marked only when it is in this area.
+        let row = current(s).and_then(|i| self.shown.iter().position(|x| *x == i));
+        s.set_nav_active(row.map_or(-1, |r| r as i32));
+    }
+
+    /// Marks the item for what the window shows, switching to its area.
+    /// True when the area changed.
+    fn mark(&mut self, s: &AppState) -> bool {
+        let settings = s.get_section() == Section::Web && s.get_web_page() == web_link("Settings").as_str();
+        s.set_settings_active(settings);
+        let Some(i) = current(s) else {
+            s.set_nav_active(-1);
+            return false;
+        };
+        let area = ITEMS[i].area;
+        let changed = area != self.area;
+        if changed {
+            self.paint(s, area);
+        }
+        self.last.insert(area, i);
+        s.set_nav_active(self.shown.iter().position(|x| *x == i).map_or(-1, |r| r as i32));
+        changed
+    }
+
+    /// The item the switcher opens for an area: its last page, or its first.
+    fn landing(&self, area: usize) -> Option<usize> {
+        self.last.get(&area).copied().filter(|i| self.sees(ITEMS[*i].who)).or_else(|| ITEMS.iter().position(|it| it.area == area && self.sees(it.who)))
+    }
+}
+
+/// The area index for a name, such as "Infrastructure".
+pub fn area_of(name: &str) -> Option<usize> {
+    AREAS.iter().position(|a| a.name == name)
+}
+
+/// The sidebar item for what the window shows now, if any.
+pub fn current(s: &AppState) -> Option<usize> {
+    let tab = s.get_list_tab();
+    let pick = |want: &dyn Fn(&Go) -> Option<i32>| -> Option<usize> {
+        let hits: Vec<(usize, i32)> = ITEMS.iter().enumerate().filter_map(|(i, it)| want(&it.go).map(|t| (i, t))).collect();
+        hits.iter().find(|(_, t)| *t == tab).or_else(|| hits.iter().find(|(_, t)| *t < 0)).or(hits.first()).map(|(i, _)| *i)
+    };
+    let section = match s.get_section() {
+        Section::Server => Section::Servers,
+        Section::Stack => Section::Stacks,
+        Section::Incident => Section::Incidents,
+        Section::Platform => s.get_platform_kind(),
+        other => other,
+    };
+    match section {
+        Section::Catalog => {
+            let slug = catalog::PAGES.get(s.get_catalog_page().max(0) as usize)?.slug;
+            pick(&|g| match g {
+                Go::Catalog(c, t) if *c == slug => Some(*t),
+                _ => None,
+            })
+        }
+        Section::Web => {
+            let page = s.get_web_page();
+            ITEMS.iter().position(|it| it.go == Go::Web && web_link(it.page) == page.as_str())
+        }
+        section => pick(&|g| match g {
+            Go::Section(x, t) if *x == section => Some(*t),
+            _ => None,
+        }),
+    }
+}
+
+/// The top bar's icons, from the web's set.
+fn icons_in(s: &AppState) {
+    s.set_settings_icon(icon("settings"));
+    s.set_chevron_icon(icon("chevron-down"));
+    s.set_check_icon(icon("check"));
+    s.set_search_icon(icon("search"));
+    s.set_docs_icon(icon("book-open"));
+    s.set_bell_icon(icon("bell"));
+}
+
+pub fn wire(app: &Rc<App>, ui: &AppWindow) {
+    let s = ui.global::<AppState>();
+    let a = app.clone();
+    s.on_choose_nav(move |row| {
+        let item = a.nav.borrow().shown.get(row.max(0) as usize).copied();
+        if let Some(i) = item {
+            a.open_item(i);
+        }
+    });
+    let a = app.clone();
+    s.on_choose_area(move |area| a.choose_area(area.max(0) as usize));
+    let a = app.clone();
+    s.on_nav_sync(move || a.nav_sync());
+    let a = app.clone();
+    s.on_choose_settings(move || a.open_web(&web_link("Settings")));
+    icons_in(&s);
+    app.nav.borrow_mut().paint(&s, INFRA);
+}
+
+/// `--demo`: the sidebar follows the sample page; choosing an area shows its
+/// items without opening anything.
+pub fn wire_demo(ui: &AppWindow) {
+    let s = ui.global::<AppState>();
+    icons_in(&s);
+    let nav = Rc::new(RefCell::new(Nav { role: "admin".into(), ..Default::default() }));
+    nav.borrow_mut().paint(&s, INFRA);
+    let (n, w) = (nav.clone(), ui.as_weak());
+    s.on_nav_sync(move || {
+        if let Some(ui) = w.upgrade() {
+            n.borrow_mut().mark(&ui.global::<AppState>());
+        }
+    });
+    let w = ui.as_weak();
+    s.on_choose_area(move |area| {
+        if let Some(ui) = w.upgrade() {
+            nav.borrow_mut().paint(&ui.global::<AppState>(), (area.max(0) as usize).min(AREAS.len() - 1));
+        }
+    });
+}
+
+impl App {
+    /// Opens a sidebar item and remembers it as its area's last page.
+    pub fn open_item(self: &Rc<Self>, i: usize) {
+        let it = &ITEMS[i];
+        self.nav.borrow_mut().last.insert(it.area, i);
+        match it.go {
+            Go::Section(Section::Images, 1) => self.choose_section(Section::ImageUpdates),
+            Go::Section(section, tab) => {
+                self.choose_section(section);
+                self.nav_tab(tab);
+            }
+            Go::Catalog(slug, tab) => {
+                if let Some(index) = catalog::index_of(slug) {
+                    self.choose_catalog(index as i32);
+                    self.nav_tab(tab);
+                }
+            }
+            Go::Web => self.open_web(&web_link(it.page)),
+        }
+        self.nav_sync();
+    }
+
+    /// Moves the page just opened to the item's tab.
+    fn nav_tab(&self, tab: i32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        if tab >= 0 && s.get_list_tab() != tab {
+            s.set_list_tab(tab);
+            s.invoke_list_tab_chosen(tab);
+        }
+    }
+
+    /// The switcher: shows an area and opens its last page, or its first.
+    pub fn choose_area(self: &Rc<Self>, area: usize) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let area = area.min(AREAS.len() - 1);
+        let target = self.nav.borrow().landing(area);
+        self.nav.borrow_mut().paint(&ui.global::<AppState>(), area);
+        self.remember_area(AREAS[area].name);
+        if let Some(i) = target {
+            self.open_item(i);
+        }
+    }
+
+    /// The first page after connecting: the server's last area, or Servers.
+    pub fn nav_start(self: &Rc<Self>, area: &str) {
+        match area_of(area).filter(|a| *a != INFRA) {
+            Some(a) => self.choose_area(a),
+            None => self.choose_section(Section::Servers),
+        }
+        self.nav_sync();
+    }
+
+    /// The signed-in role, which hides administrators' pages from others.
+    pub fn nav_role(&self, role: &str) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let mut nav = self.nav.borrow_mut();
+        nav.role = role.to_string();
+        let area = nav.area;
+        nav.paint(&ui.global::<AppState>(), area);
+    }
+
+    pub fn nav_forget(&self) {
+        let mut nav = self.nav.borrow_mut();
+        nav.role.clear();
+        nav.last.clear();
+    }
+
+    /// Marks the item for what the window shows, switching to its area.
+    pub fn nav_sync(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let changed = self.nav.borrow_mut().mark(&ui.global::<AppState>());
+        if changed {
+            let area = self.nav.borrow().area;
+            self.remember_area(AREAS[area].name);
+        }
+    }
+
+    /// Saves the area as the connected server's last one.
+    fn remember_area(&self, name: &str) {
+        let Some(address) = self.conn.borrow().as_ref().map(|c| c.address.clone()) else { return };
+        let changed = {
+            let mut settings = self.settings.borrow_mut();
+            match settings.servers.iter_mut().find(|s| s.address == address) {
+                Some(saved) if saved.area != name => {
+                    saved.area = name.to_string();
+                    true
+                }
+                _ => false,
+            }
+        };
+        if changed {
+            self.save_settings();
+        }
+    }
+}
+
+/// Which live count an item shows beside its name (the sidebar reads it
+/// from AppState): 1 servers, 2 image updates, 3 incidents, 4 approvals,
+/// 5 open alerts.
+fn count_of(page: &str) -> i32 {
+    match page {
+        "Environments" => 1,
+        "Image updates" => 2,
+        "Incidents" => 3,
+        "Approvals" => 4,
+        "Alerts" => 5,
+        _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_item_has_its_page_and_icon() {
+        for it in ITEMS {
+            assert!(svg(it.icon).is_some(), "no icon {}", it.icon);
+            if let Go::Catalog(slug, _) = it.go {
+                assert!(catalog::index_of(slug).is_some(), "no catalog page {slug}");
+            }
+        }
+        for a in &AREAS {
+            assert!(svg(a.icon).is_some(), "no icon {}", a.icon);
+            assert!(ITEMS.iter().any(|it| AREAS[it.area].name == a.name), "{} is empty", a.name);
+        }
+    }
+
+    #[test]
+    fn pages_are_listed_once() {
+        let mut pages: Vec<&str> = ITEMS.iter().map(|it| it.page).collect();
+        pages.sort_unstable();
+        let n = pages.len();
+        pages.dedup();
+        assert_eq!(n, pages.len());
+    }
+
+    #[test]
+    fn links_match_the_web() {
+        assert_eq!(web_link("Service logs"), "/#Service%20logs");
+        assert_eq!(web_link("Settings"), "/#Settings");
+    }
+
+    #[test]
+    fn viewers_lose_admin_pages() {
+        let nav = Nav { role: "viewer".into(), ..Default::default() };
+        assert!(!nav.sees(Who::Admins));
+        assert!(!nav.sees(Who::Operators));
+        assert!(nav.sees(Who::Everyone));
+        let backup = ITEMS.iter().filter(|it| it.area == BACKUP).all(|it| !nav.sees(it.who));
+        assert!(backup, "Backup & Recovery is for administrators");
+    }
+}

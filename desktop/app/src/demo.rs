@@ -143,7 +143,6 @@ fn service_map_page(s: &AppState) {
     s.set_list_side_title("authentik-server".into());
     s.set_list_side_rows(rows::model(servicemap::details(&m, i.unwrap_or(0)).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
     s.set_list_hint("Click a service to see what it reaches · arrow keys move between services · Enter opens it in the browser".into());
-    s.set_nav_inventory_open(true);
     s.set_section(Section::Servicemap);
 }
 
@@ -177,7 +176,6 @@ fn templates_page(s: &AppState) {
     s.set_list_rows(rows::model(list.iter().map(crate::templates::card).collect()));
     s.set_list_summary("6 shown · updated live".into());
     s.set_list_hint("Choose a template to deploy it · add sources and edit templates in the browser".into());
-    s.set_nav_inventory_open(true);
     s.set_section(Section::Templates);
     let param = |label: &str, kind: i32, value: &str| crate::DeployParam {
         label: label.into(),
@@ -237,7 +235,6 @@ fn kubernetes_page(s: &AppState) {
     s.set_list_side_rows(rows::model(platforms::details(&list[0]).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
     s.set_list_hint("Read-only here · deploy, scale and edit in the browser".into());
     s.set_platform_kind(Section::Kubernetes);
-    s.set_nav_platforms_open(true);
     s.set_section(Section::Platform);
 }
 
@@ -317,7 +314,6 @@ fn monitoring_page(s: &AppState) {
     s.set_output_visible(true);
     crate::pages::set_row_extras(s, Section::Monitoring, 0);
     s.set_section(Section::Monitoring);
-    s.set_nav_inventory_open(true);
 }
 
 /// The Hardware page (mockup 12): one warranty ending soon, one ended.
@@ -361,7 +357,6 @@ fn hardware_page(s: &AppState) {
     s.set_list_hint("Warranty dates turn amber 90 days before they end · Enter opens the asset in the browser".into());
     crate::pages::set_row_extras(s, Section::Hardware, 0);
     s.set_section(Section::Hardware);
-    s.set_nav_inventory_open(true);
 }
 
 /// The Images page's Image Updates tab (mockup 11), two ticked.
@@ -486,7 +481,6 @@ fn infra_page(s: &AppState) {
     s.set_image_update_count(7);
     s.set_list_summary("4 shown · updated live".into());
     s.set_list_hint("Enter opens a server · each Needs Attention button opens what needs you".into());
-    s.set_nav_platforms_open(true);
     crate::pages::set_row_extras(s, Section::Infra, 0);
     s.set_section(Section::Infra);
 }

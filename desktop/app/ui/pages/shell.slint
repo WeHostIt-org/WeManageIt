@@ -5,7 +5,7 @@
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { LineEdit, ScrollView } from "std-widgets.slint";
-import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, NavGroup, Dot } from "../components/basics.slint";
+import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot } from "../components/basics.slint";
 import { ListPage } from "list.slint";
 import { SearchPanel } from "menus.slint";
 import { AppearancePage } from "appearance.slint";
@@ -24,17 +24,14 @@ component Bell inherits Rectangle {
         AppState.switcher-open = false;
         AppState.inbox-open = !AppState.inbox-open;
     }
-    Path {
-        x: (parent.width - 16px) / 2;
-        y: (parent.height - 18px) / 2;
-        width: 16px;
-        height: 18px;
-        viewbox-width: 16;
-        viewbox-height: 18;
-        commands: "M8 1.5 C5.2 1.5 3.5 3.6 3.5 6.2 L3.5 10 L2 12.5 L14 12.5 L12.5 10 L12.5 6.2 C12.5 3.6 10.8 1.5 8 1.5 Z M6.3 14.5 C6.6 15.7 7.2 16.3 8 16.3 C8.8 16.3 9.4 15.7 9.7 14.5";
-        stroke: Graphite.secondary;
-        stroke-width: 1.5px;
-        fill: transparent;
+    Image {
+        x: (parent.width - 20px) / 2;
+        y: (parent.height - 20px) / 2;
+        width: 20px;
+        height: 20px;
+        source: AppState.bell-icon;
+        colorize: Graphite.secondary;
+        accessible-role: AccessibleRole.none;
     }
     if AppState.unread-count > 0: Rectangle {
         x: parent.width / 2 + 2px;
@@ -57,7 +54,41 @@ component Bell inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             AppState.switcher-open = false;
+            AppState.account-open = false;
+            AppState.area-open = false;
             AppState.inbox-open = !AppState.inbox-open;
+        }
+    }
+}
+
+// A round icon button in the top bar, with a web icon.
+component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+    width: Tokens.icon-button;
+    height: Tokens.icon-button;
+    border-radius: self.width / 2;
+    background: touch.has-hover || root.active ? Graphite.panel-raised : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+    Image {
+        x: (parent.width - 20px) / 2;
+        y: (parent.height - 20px) / 2;
+        width: 20px;
+        height: 20px;
+        source: root.icon;
+        colorize: Graphite.secondary;
+        accessible-role: AccessibleRole.none;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
         }
     }
 }
@@ -70,69 +101,89 @@ component TopBar inherits Rectangle {
         field.focus();
         field.select-all();
     }
+    // The server switcher's place, for its menu.
+    property <length> server-x: server-box.absolute-position.x;
+    changed server-x => {
+        AppState.switcher-x = server-x;
+    }
+    init => {
+        AppState.switcher-x = server-x;
+    }
     height: Tokens.topbar-height;
     background: Graphite.canvas;
     HorizontalLayout {
         padding-left: Tokens.topbar-padding;
         padding-right: Tokens.topbar-padding;
         spacing: 20px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-            width: switcher.preferred-width;
-            height: Tokens.search-height;
-            border-radius: Tokens.radius;
-            border-width: 1px;
-            border-color: Graphite.edge;
-            background: switcher-touch.has-hover ? Graphite.panel-raised : transparent;
-            accessible-role: AccessibleRole.combobox;
-            accessible-label: "Server " + AppState.server-label + ", " + AppState.server-host;
-            accessible-action-default => {
-                AppState.switcher-open = !AppState.switcher-open;
+        // The Workspace Area switcher, as on the web.
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                text: "Workspace area";
+                color: Graphite.secondary;
+                font-size: Tokens.small-font;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
             }
-            switcher-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    AppState.inbox-open = false;
-                    AppState.switcher-open = !AppState.switcher-open;
-                }
-            }
-            switcher := HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 8px;
-                VerticalLayout {
-                    alignment: center;
-                    Dot {
-                        tone: AppState.live-state == 1 ? 1 : 2;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: trigger.preferred-width;
+                    height: Tokens.search-height;
+                    border-radius: Tokens.radius;
+                    border-width: 1px;
+                    border-color: AppState.area-open ? Graphite.cyan : Graphite.edge;
+                    background: area-touch.has-hover ? Graphite.panel-raised : Graphite.panel;
+                    accessible-role: AccessibleRole.combobox;
+                    accessible-label: "Workspace area: " + AppState.nav-area;
+                    accessible-expandable: true;
+                    accessible-expanded: AppState.area-open;
+                    accessible-action-default => {
+                        AppState.area-open = !AppState.area-open;
+                    }
+                    area-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.switcher-open = false;
+                            AppState.inbox-open = false;
+                            AppState.account-open = false;
+                            AppState.area-open = !AppState.area-open;
+                        }
+                    }
+                    trigger := HorizontalLayout {
+                        padding-left: 13px;
+                        padding-right: 13px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                width: 19px;
+                                height: 19px;
+                                source: AppState.nav-area-icon;
+                                colorize: Graphite.foreground;
+                                accessible-role: AccessibleRole.none;
+                            }
+                        }
+                        Text {
+                            text: AppState.nav-area;
+                            color: Graphite.foreground;
+                            font-size: Tokens.nav-font;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                width: 16px;
+                                height: 16px;
+                                source: AppState.chevron-icon;
+                                colorize: Graphite.secondary;
+                                accessible-role: AccessibleRole.none;
+                            }
+                        }
                     }
                 }
-                Text {
-                    text: AppState.server-label;
-                    color: Graphite.foreground;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    accessible-role: AccessibleRole.none;
-                }
-                Text {
-                    text: AppState.server-host;
-                    color: Graphite.muted;
-                    vertical-alignment: center;
-                    accessible-role: AccessibleRole.none;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Path {
-                        width: 9px;
-                        height: 6px;
-                        viewbox-width: 9;
-                        viewbox-height: 6;
-                        commands: "M1 1 L4.5 4.5 L8 1";
-                        stroke: Graphite.muted;
-                        stroke-width: 1.5px;
-                    }
-                }
-            }
             }
         }
         // Ctrl/⌘K search (mockup 03). Typing opens the results under it;
@@ -140,8 +191,10 @@ component TopBar inherits Rectangle {
         // Esc closes.
         VerticalLayout {
             alignment: center;
+            horizontal-stretch: 1;
+            max-width: 680px;
             search-box := Rectangle {
-                width: 460px;
+                min-width: 240px;
                 height: Tokens.search-height;
                 keys := FocusScope {
                     capture-key-pressed(event) => {
@@ -199,52 +252,114 @@ component TopBar inherits Rectangle {
             }
         }
         Rectangle {
-            horizontal-stretch: 1;
+            horizontal-stretch: 0.0001;
         }
+        // The server this window shows; the desktop's own, beside the
+        // web's account actions.
         VerticalLayout {
             alignment: center;
-            Button {
-                text: "Open in Browser";
-                clicked => {
-                    AppState.open-in-browser();
+            server-box := Rectangle {
+                width: switcher.preferred-width;
+                height: Tokens.search-height;
+                border-radius: Tokens.radius;
+                border-width: 1px;
+                border-color: Graphite.edge;
+                background: switcher-touch.has-hover || AppState.switcher-open ? Graphite.panel-raised : transparent;
+                accessible-role: AccessibleRole.combobox;
+                accessible-label: "Server " + AppState.server-label + ", " + AppState.server-host;
+                accessible-action-default => {
+                    AppState.switcher-open = !AppState.switcher-open;
+                }
+                switcher-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.inbox-open = false;
+                        AppState.account-open = false;
+                        AppState.area-open = false;
+                        AppState.switcher-open = !AppState.switcher-open;
+                    }
+                }
+                switcher := HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        alignment: center;
+                        Dot {
+                            tone: AppState.live-state == 1 ? 1 : 2;
+                        }
+                    }
+                    Text {
+                        text: AppState.server-label;
+                        color: Graphite.foreground;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        max-width: 180px;
+                        overflow: elide;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: 16px;
+                            height: 16px;
+                            source: AppState.chevron-icon;
+                            colorize: Graphite.secondary;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
                 }
             }
         }
-        VerticalLayout {
-            alignment: center;
-            Bell { }
-        }
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-            width: Tokens.icon-button;
-            height: Tokens.icon-button;
-            border-radius: self.width / 2;
-            background: Graphite.selected;
-            border-width: account-touch.has-hover || AppState.account-open ? 1px : 0px;
-            border-color: Graphite.cyan;
-            accessible-role: AccessibleRole.button;
-            accessible-label: "Account menu, signed in as " + AppState.username;
-            accessible-action-default => {
-                AppState.account-open = !AppState.account-open;
-            }
-            account-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    AppState.switcher-open = false;
-                    AppState.inbox-open = false;
-                    AppState.account-open = !AppState.account-open;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: AppState.docs-icon;
+                    label: "Wiki: the documentation";
+                    clicked => {
+                        AppState.open-docs();
+                    }
                 }
             }
-            Text {
-                text: AppState.initials;
-                color: Graphite.cyan;
-                font-weight: 700;
-                font-size: 13px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                accessible-role: AccessibleRole.none;
+            VerticalLayout {
+                alignment: center;
+                Bell { }
             }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Tokens.icon-button;
+                    height: Tokens.icon-button;
+                    border-radius: self.width / 2;
+                    background: Graphite.selected;
+                    border-width: account-touch.has-hover || AppState.account-open ? 1px : 0px;
+                    border-color: Graphite.cyan;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: "Account menu, signed in as " + AppState.username;
+                    accessible-action-default => {
+                        AppState.account-open = !AppState.account-open;
+                    }
+                    account-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.switcher-open = false;
+                            AppState.inbox-open = false;
+                            AppState.area-open = false;
+                            AppState.account-open = !AppState.account-open;
+                        }
+                    }
+                    Text {
+                        text: AppState.initials;
+                        color: Graphite.cyan;
+                        font-weight: 700;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        accessible-role: AccessibleRole.none;
+                    }
+                }
             }
         }
     }
@@ -255,9 +370,41 @@ component TopBar inherits Rectangle {
     }
 }
 
+// The sidebar by workspace area (nav.rs): the area's name, its pages with
+// the web's icons, and the Workspace group's Settings at the bottom.
 component Sidebar inherits Rectangle {
     width: Tokens.sidebar-width;
     background: Tokens.sidebar-bg;
+    // What the window shows; when it changes the sidebar marks its item and
+    // switches to its area.
+    property <Section> section: AppState.section;
+    property <int> catalog: AppState.catalog-page;
+    property <int> tab: AppState.list-tab;
+    property <string> web: AppState.web-page;
+    changed section => { AppState.nav-sync(); }
+    changed catalog => { AppState.nav-sync(); }
+    changed tab => { AppState.nav-sync(); }
+    changed web => { AppState.nav-sync(); }
+    init => { AppState.nav-sync(); }
+    // The open item stays in view.
+    property <int> active: AppState.nav-active;
+    property <length> step: Tokens.nav-height + 2px;
+    function reveal() {
+        if active < 0 {
+            return;
+        }
+        if active * step < -scroll.content-y {
+            scroll.content-y = -active * step;
+        } else if (active + 1) * step > -scroll.content-y + scroll.visible-height {
+            scroll.content-y = -((active + 1) * step - scroll.visible-height);
+        }
+    }
+    changed active => { reveal(); }
+    property <int> items: AppState.nav-items.length;
+    changed items => {
+        scroll.content-y = 0;
+        reveal();
+    }
     VerticalLayout {
         padding: Tokens.sidebar-padding;
         padding-top: 0px;
@@ -269,286 +416,31 @@ component Sidebar inherits Rectangle {
                 on-sidebar: true;
             }
         }
-        ScrollView {
+        SectionLabel { text: AppState.nav-area; }
+        scroll := ScrollView {
             vertical-stretch: 1;
             VerticalLayout {
                 spacing: 2px;
                 alignment: start;
-                NavItem {
-                    text: "Overview";
-                    active: AppState.section == Section.overview;
-                    clicked => { AppState.choose-section(Section.overview); }
-                }
-                SectionLabel { text: "Infrastructure"; }
-                NavItem {
-                    text: "Infra Overview";
-                    active: AppState.section == Section.infra;
-                    clicked => { AppState.choose-section(Section.infra); }
-                }
-                NavItem {
-                    text: "Servers";
-                    count: AppState.server-count > 0 ? "\{AppState.server-count}" : "";
-                    active: AppState.section == Section.servers || AppState.section == Section.server;
-                    clicked => { AppState.choose-section(Section.servers); }
-                }
-                NavItem {
-                    text: "Containers";
-                    active: AppState.section == Section.containers;
-                    clicked => { AppState.choose-section(Section.containers); }
-                }
-                NavItem {
-                    text: "Compose Stacks";
-                    active: AppState.section == Section.stacks || AppState.section == Section.stack;
-                    clicked => { AppState.choose-section(Section.stacks); }
-                }
-                NavItem {
-                    text: "Images";
-                    active: AppState.section == Section.images && AppState.list-tab != 1;
-                    clicked => { AppState.choose-section(Section.images); }
-                }
-                NavItem {
-                    text: "Networks";
-                    active: AppState.section == Section.networks;
-                    clicked => { AppState.choose-section(Section.networks); }
-                }
-                NavItem {
-                    text: "Volumes";
-                    active: AppState.section == Section.volumes;
-                    clicked => { AppState.choose-section(Section.volumes); }
-                }
-                NavItem {
-                    text: "Image Updates";
-                    count: AppState.image-update-count > 0 ? "\{AppState.image-update-count}" : "";
-                    active: AppState.section == Section.images && AppState.list-tab == 1;
-                    clicked => { AppState.choose-section(Section.image-updates); }
-                }
-                NavItem {
-                    text: "Terminals";
-                    active: AppState.section == Section.terminals;
-                    clicked => { AppState.choose-section(Section.terminals); }
-                }
-                NavItem {
-                    text: "Fleets";
-                    active: AppState.section == Section.fleets;
-                    clicked => { AppState.choose-section(Section.fleets); }
-                }
-                // More Fleets pages.
-                for page in [{ label: "Environments", page: 77 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                NavGroup {
-                    text: "Platforms";
-                    count: "4";
-                    open <=> AppState.nav-platforms-open;
-                }
-                if AppState.nav-platforms-open: VerticalLayout {
-                    spacing: 2px;
-                    for page in [{ label: "Docker Swarm", section: Section.swarm }, { label: "Kubernetes", section: Section.kubernetes }, { label: "Proxmox", section: Section.proxmox }, { label: "Azure Containers", section: Section.azure }]: NavItem {
-                        text: page.label;
-                        indent: 16px;
-                        active: AppState.section == page.section || (AppState.section == Section.platform && AppState.platform-kind == page.section);
-                        clicked => { AppState.choose-section(page.section); }
-                    }
-                }
-                NavGroup {
-                    text: "Inventory & Maps";
-                    count: "7";
-                    open <=> AppState.nav-inventory-open;
-                }
-                if AppState.nav-inventory-open: VerticalLayout {
-                    spacing: 2px;
-                    NavItem {
-                        text: "Hosts";
-                        indent: 16px;
-                        active: AppState.section == Section.hosts;
-                        clicked => { AppState.choose-section(Section.hosts); }
-                    }
-                    NavItem {
-                        text: "Inventory";
-                        indent: 16px;
-                        active: AppState.section == Section.inventory;
-                        clicked => { AppState.choose-section(Section.inventory); }
-                    }
-                // More Inventory pages.
-                for page in [{ label: "Resources", page: 76 }]: NavItem {
-                    text: page.label;
-                    indent: 16px;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                    NavItem {
-                        text: "Hardware";
-                        indent: 16px;
-                        active: AppState.section == Section.hardware;
-                        clicked => { AppState.choose-section(Section.hardware); }
-                    }
-                    NavItem {
-                        text: "Monitoring";
-                        indent: 16px;
-                        active: AppState.section == Section.monitoring;
-                        clicked => { AppState.choose-section(Section.monitoring); }
-                    }
-                    NavItem {
-                        text: "App Templates";
-                        indent: 16px;
-                        active: AppState.section == Section.templates;
-                        clicked => { AppState.choose-section(Section.templates); }
-                    }
-                    NavItem {
-                        text: "Service Map";
-                        indent: 16px;
-                        active: AppState.section == Section.servicemap;
-                        clicked => { AppState.choose-section(Section.servicemap); }
-                    }
-                }
-                SectionLabel { text: "Operations"; }
-                NavItem {
-                    text: "Backups";
-                    active: AppState.section == Section.backups;
-                    clicked => { AppState.choose-section(Section.backups); }
-                }
-                NavItem {
-                    text: "Status";
-                    active: AppState.section == Section.status;
-                    clicked => { AppState.choose-section(Section.status); }
-                }
-                // More Status pages.
-                for page in [{ label: "Status Overview", page: 42 }, { label: "Vantage Points", page: 43 }, { label: "Status Settings", page: 44 }, { label: "Docker Sockets", page: 45 }, { label: "Uptime Import", page: 46 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                NavItem {
-                    text: "Incidents";
-                    count: AppState.incidents-count > 0 ? "\{AppState.incidents-count}" : "";
-                    active: AppState.section == Section.incidents || AppState.section == Section.incident;
-                    clicked => { AppState.choose-section(Section.incidents); }
-                }
-                NavItem {
-                    text: "On-Call";
-                    active: AppState.section == Section.oncall;
-                    clicked => { AppState.choose-section(Section.oncall); }
-                }
-                // More On-Call pages.
-                for page in [{ label: "Incidents Overview", page: 40 }, { label: "Incident Rules", page: 37 }, { label: "Inbound Integrations", page: 38 }, { label: "Incident Reports", page: 39 }, { label: "Incident Settings", page: 41 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                NavItem {
-                    text: "Change Calendar";
-                    active: AppState.section == Section.changes;
-                    clicked => { AppState.choose-section(Section.changes); }
-                }
-                NavItem {
-                    text: "Approvals";
-                    count: AppState.approvals-count > 0 ? "\{AppState.approvals-count}" : "";
-                    active: AppState.section == Section.approvals;
-                    clicked => { AppState.choose-section(Section.approvals); }
-                }
-                SectionLabel { text: "Automation"; }
-                NavItem {
-                    text: "Executions";
-                    active: AppState.section == Section.executions;
-                    clicked => { AppState.choose-section(Section.executions); }
-                }
-                for page in [{ label: "Procedures", page: 6 }, { label: "Runbooks", page: 7 }, { label: "Schedules", page: 8 }, { label: "Triggers", page: 9 }, { label: "Workers", page: 10 }, { label: "Checkouts", page: 11 }, { label: "Image Builds", page: 12 }, { label: "Build Runners", page: 13 }, { label: "GitOps Automation", page: 14 }, { label: "Resource Syncs", page: 15 }, { label: "Changes & Promotion", page: 16 }, { label: "Delivery Settings", page: 17 }, { label: "Connections", page: 18 }, { label: "Storage", page: 19 }, { label: "Data Tables", page: 20 }, { label: "Flows", page: 21 }, { label: "Scripts", page: 22 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                // More AUTOMATION pages.
-                for page in [{ label: "Workspace Home", page: 66 }, { label: "Folders", page: 67 }, { label: "Trash", page: 68 }, { label: "Workspace Settings", page: 69 }, { label: "Apps", page: 70 }, { label: "AI Usage", page: 71 }, { label: "Pipelines", page: 72 }, { label: "Dependencies", page: 73 }, { label: "HTTP Routes", page: 74 }, { label: "Versions", page: 75 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                SectionLabel { text: "Alerts"; }
-                NavItem {
-                    text: "Alerts";
-                    count: AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
-                    active: AppState.section == Section.alerts;
-                    clicked => { AppState.choose-section(Section.alerts); }
-                }
-                NavItem {
-                    text: "Notifications";
-                    count: AppState.unread-count > 0 ? "\{AppState.unread-count}" : "";
-                    active: AppState.section == Section.notifications;
-                    clicked => { AppState.choose-section(Section.notifications); }
-                }
-                // More Notifications pages.
-                for page in [{ label: "Notifications Overview", page: 47 }, { label: "Notification Events", page: 48 }, { label: "Event Types", page: 49 }, { label: "Sources", page: 50 }, { label: "Routes", page: 51 }, { label: "Templates", page: 52 }, { label: "Notification Add-Ons", page: 53 }, { label: "Notification Settings", page: 54 }, { label: "My Notifications", page: 55 }, { label: "Channels", page: 56 }, { label: "Subscribers", page: 57 }, { label: "Deliveries", page: 58 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                SectionLabel { text: "Security & Access"; }
-                for page in [{ label: "Vulnerabilities", page: 0 }, { label: "Software", page: 1 }, { label: "Compliance", page: 2 }, { label: "Fail2ban", page: 3 }, { label: "Security & Sign-In", page: 4 }, { label: "Identity & Access", page: 5 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                // More SECURITY & ACCESS pages.
-                for page in [{ label: "Activity", page: 78 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                SectionLabel { text: "Observe"; }
-                for page in [{ label: "Dashboards", page: 23 }, { label: "Explore", page: 24 }, { label: "Metrics", page: 25 }, { label: "Logs", page: 26 }, { label: "Traces", page: 27 }, { label: "Profiles", page: 28 }, { label: "Alert Rules", page: 29 }, { label: "Silences", page: 30 }, { label: "SLOs", page: 31 }, { label: "Cost", page: 32 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                // More OBSERVE pages.
-                for page in [{ label: "Ingestion", page: 79 }, { label: "Telemetry Storage", page: 80 }, { label: "Correlations", page: 81 }, { label: "Snapshots", page: 82 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                SectionLabel { text: "File Sharing"; }
-                for page in [{ label: "Shares", page: 33 }, { label: "Share Users", page: 34 }, { label: "Protocols", page: 35 }, { label: "File Connections", page: 36 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                SectionLabel { text: "Integrations"; }
-                // More INTEGRATIONS pages.
-                for page in [{ label: "Marketplace", page: 59 }, { label: "API", page: 60 }, { label: "Registries", page: 61 }, { label: "Git Repositories", page: 62 }, { label: "Git Webhooks", page: 63 }, { label: "Shared Configuration", page: 64 }, { label: "Import", page: 65 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
-                }
-                SectionLabel { text: "Websites"; }
-                // More WEBSITES pages.
-                for page in [{ label: "Sites", page: 83 }, { label: "Web Views", page: 84 }]: NavItem {
-                    text: page.label;
-                    active: AppState.section == Section.catalog && AppState.catalog-page == page.page;
-                    clicked => { AppState.choose-catalog(page.page); }
+                for e[i] in AppState.nav-items: NavItem {
+                    text: e.label;
+                    icon: e.icon;
+                    active: i == AppState.nav-active;
+                    count: e.count-of == 1 && AppState.server-count > 0 ? "\{AppState.server-count}"
+                        : e.count-of == 2 && AppState.image-update-count > 0 ? "\{AppState.image-update-count}"
+                        : e.count-of == 3 && AppState.incidents-count > 0 ? "\{AppState.incidents-count}"
+                        : e.count-of == 4 && AppState.approvals-count > 0 ? "\{AppState.approvals-count}"
+                        : e.count-of == 5 && AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
+                    clicked => { AppState.choose-nav(i); }
                 }
             }
         }
-        Rectangle {
-            height: 1px;
-            background: Tokens.sidebar-edge;
-        }
-        HorizontalLayout {
-            padding-top: 10px;
-            padding-left: 12px;
-            spacing: 6px;
-            Small {
-                horizontal-stretch: 1;
-                color: Tokens.sidebar-label;
-                text: "Signed in as " + AppState.username + " · " + AppState.role-label;
-            }
-        }
+        SectionLabel { text: "Workspace"; }
         NavItem {
-            text: "Sign Out";
-            clicked => {
-                AppState.sign-out();
-            }
+            text: "Settings";
+            icon: AppState.settings-icon;
+            active: AppState.settings-active;
+            clicked => { AppState.choose-settings(); }
         }
     }
     Rectangle {

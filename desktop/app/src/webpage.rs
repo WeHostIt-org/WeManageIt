@@ -87,6 +87,7 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let s = ui.global::<AppState>();
         s.set_web_title(title_of(page).into());
+        s.set_web_page(page.into());
         // Without a web view the page opens in the browser, and the section
         // says why.
         if self.web_failed.get() {

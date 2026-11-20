@@ -950,9 +950,11 @@ mod tests {
 
     #[test]
     fn the_sidebar_points_at_the_pages() {
-        let shell = include_str!("../../ui/pages/shell.slint");
-        for (i, p) in PAGES.iter().enumerate() {
-            assert!(shell.contains(&format!("{{ label: \"{}\", page: {i} }}", p.title)), "{} at {i}", p.title);
+        // Resources left the web's sidebar for the Inventory; search still
+        // opens it.
+        for p in PAGES.iter().filter(|p| p.slug != "resources") {
+            let listed = crate::nav::ITEMS.iter().any(|it| matches!(it.go, crate::nav::Go::Catalog(slug, _) if slug == p.slug));
+            assert!(listed, "{} is in no sidebar area", p.title);
         }
     }
 }

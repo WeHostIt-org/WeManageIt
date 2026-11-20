@@ -9,6 +9,22 @@ export struct Chip {
     tone: int,
 }
 
+// A sidebar item: its name, its icon and which live count it shows
+// (0 none, 1 servers, 2 image updates, 3 incidents, 4 approvals, 5 alerts).
+export struct NavEntry {
+    label: string,
+    icon: image,
+    count-of: int,
+}
+
+// A workspace area in the switcher.
+export struct AreaEntry {
+    name: string,
+    description: string,
+    icon: image,
+    allowed: bool,
+}
+
 export struct SavedServerItem {
     name: string,
     detail: string,
@@ -197,6 +213,8 @@ export global AppState {
     callback choose-catalog(int);
     // The top bar: the server switcher and the notifications popover.
     in-out property <bool> switcher-open;
+    // Where the server switcher sits in the top bar, for its menu.
+    in-out property <length> switcher-x;
     in-out property <bool> inbox-open;
     in property <[InboxPreview]> inbox-preview;
     callback switch-server(int);
@@ -218,6 +236,8 @@ export global AppState {
     // A web app page shown in the window (webpage.rs): its name, a note when
     // this computer cannot show web pages, and where the page area is.
     in property <string> web-title;
+    // The web page's link (/#Boards), for the sidebar.
+    in property <string> web-page;
     in property <string> web-note;
     callback web-slot(length, length, length, length);
     callback web-reload();
@@ -370,8 +390,29 @@ export global AppState {
     callback restore-cancel();
     // Which platform's list a cluster page belongs to, for the sidebar.
     in property <Section> platform-kind;
-    in-out property <bool> nav-platforms-open;
-    in-out property <bool> nav-inventory-open;
+    // The sidebar by workspace area (nav.rs): the area shown, its items
+    // and the one open (-1 for none), the top bar's switcher, and the
+    // Workspace group's Settings at the bottom.
+    in property <[NavEntry]> nav-items;
+    in property <int> nav-active: -1;
+    in property <string> nav-area;
+    in property <image> nav-area-icon;
+    in property <[AreaEntry]> areas;
+    in property <int> area-index;
+    in-out property <bool> area-open;
+    in property <bool> settings-active;
+    callback choose-nav(int);
+    callback choose-area(int);
+    callback nav-sync();
+    callback choose-settings();
+    // Icons from the web's set for the top bar and switcher.
+    in property <image> settings-icon;
+    in property <image> chevron-icon;
+    in property <image> check-icon;
+    in property <image> search-icon;
+    in property <image> docs-icon;
+    in property <image> bell-icon;
+    callback open-docs();
     in property <int> image-update-count;
     callback output-action(string);
     callback output-close();

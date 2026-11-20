@@ -88,3 +88,7 @@ New items in your notification inbox also appear as OS notifications. The
 server decides what reaches the inbox (Settings › Notifications in the web
 app), so the app shows everything that arrives there. On Linux, clicking one
 opens WeManageIt in the browser.
+
+## Icons
+
+The sidebar and top bar use the web app's Lucide icons, written as SVG files into `app/icons/lucide/` from `web/node_modules/lucide-react` (the same version as the web). Lucide is under the ISC licence; its licence text is `app/icons/lucide/LICENSE`. `src/nav.rs` lists which page uses which icon.
