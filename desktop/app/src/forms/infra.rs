@@ -1,0 +1,252 @@
+//! Infrastructure forms: what the web's Infrastructure pages add and edit.
+
+use serde_json::Value;
+
+use super::{Field, Form, Kind, Reveal};
+use crate::operations::catalog::urlencode;
+
+/// Create Onboarding Key (Servers): the key is shown once, then never again.
+pub fn onboarding_key_form() -> Form {
+    let mut f = Form::new(
+        "srv-key",
+        "Create Onboarding Key",
+        "POST",
+        "/api/agent-keys",
+        vec![
+            Field::text("name", "Key name").required().placeholder("Production hosts"),
+            Field::new("tags", "Default tags", Kind::Lines).hint("One tag per line; copied to every new Server."),
+            Field { required: true, ..Field::new("days", "Expires in days", Kind::Number) }.value("7"),
+            Field { required: true, ..Field::new("maxUses", "Maximum enrolments", Kind::Number) }
+                .value("1")
+                .hint("Use 0 for unlimited enrolments until expiry or revocation."),
+            Field::text("serverName", "Server name").placeholder("web-01").hint("Optional: the key then enrols only a Server with this name, once."),
+            Field::new("autoApprove", "Give new Servers work and tags at once, without approval", Kind::Check),
+            Field::new("uptime", "Make new Servers uptime vantage points (they also need the agent started with -uptime)", Kind::Check),
+        ],
+    );
+    f.editing = false;
+    f.submit = "Create Key".into();
+    f.reveal = Some(Reveal {
+        pointer: "/key",
+        title: "Save Your Onboarding Key",
+        note: "This key is shown once. Store it securely and place it in /etc/wemanageit/enrollment.key on each host, readable only by the agent service user.",
+    });
+    f.done = "Onboarding key created.".into();
+    f
+}
+
+/// The fields Core takes for a Server (agent).
+const SERVER_INPUT: &[&str] = &["name", "tags", "requireMtls"];
+
+/// Edit Server: its name, tags and whether it must use mutual TLS. The
+/// agent record is read first so the mTLS setting is kept as it is.
+pub fn server_form(id: &str, name: &str) -> Form {
+    let mut f = Form::new(
+        "srv-edit",
+        &format!("Edit Server {name}"),
+        "PUT",
+        format!("/api/agents/{}", urlencode(id)),
+        vec![
+            Field::text("name", "Server name").required(),
+            Field::new("tags", "Tags", Kind::Lines).hint("One tag per line."),
+            Field::new("requireMtls", "Require mutual TLS once the Server has used it", Kind::Check),
+        ],
+    );
+    f.load = Some(("/api/agents".into(), SERVER_INPUT.to_vec()));
+    f.done = "Server saved.".into();
+    f
+}
+
+/// The Docker servers to choose from: (id, name).
+fn servers(envs: &Value) -> Vec<(String, String)> {
+    envs.as_array()
+        .or_else(|| envs["items"].as_array())
+        .into_iter()
+        .flatten()
+        .filter(|e| e["kind"] != "kubernetes")
+        .map(|e| (e["id"].as_str().unwrap_or_default().to_string(), e["name"].as_str().unwrap_or_default().to_string()))
+        .collect()
+}
+
+/// A Server choice that is not sent: it picks the request's path.
+fn server_field(envs: &Value) -> Field {
+    let mut f = Field::new("", "Server", Kind::Select(servers(envs)));
+    f.required = true;
+    if let Some((id, _)) = servers(envs).first() {
+        f.choose(id);
+    }
+    f
+}
+
+/// key=value lines as an object, as the web's driver options and labels.
+pub fn pairs(text: &str) -> Value {
+    let mut m = serde_json::Map::new();
+    for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        let (k, v) = line.split_once('=').unwrap_or((line, ""));
+        m.insert(k.trim().to_string(), Value::String(v.trim().to_string()));
+    }
+    Value::Object(m)
+}
+
+fn server_path(f: &mut Form, tail: &str) {
+    let id = f.get("Server").map(|x| x.choice().to_string()).unwrap_or_default();
+    f.path = format!("/api/environments/{}/{tail}", urlencode(&id));
+}
+
+/// Pull an Image: Core queues the pull as a job.
+pub fn pull_form(envs: &Value) -> Form {
+    let mut f = Form::new(
+        "img-pull",
+        "Pull an Image",
+        "POST",
+        "",
+        vec![
+            server_field(envs),
+            Field::text("image", "Image reference")
+                .required()
+                .placeholder("nginx:alpine")
+                .hint("Private images use the credentials of a matching registry. Containers keep their current image until they are redeployed."),
+        ],
+    );
+    f.editing = false;
+    f.submit = "Pull".into();
+    f.adjust = |f| server_path(f, "images/pull");
+    f.done = "Pull queued. Its progress is in Executions.".into();
+    f
+}
+
+/// Create Network, with the web's fields.
+pub fn network_form(envs: &Value) -> Form {
+    let drivers = ["bridge", "overlay", "macvlan", "ipvlan"].iter().map(|d| (d.to_string(), d.to_string())).collect();
+    let mut f = Form::new(
+        "net-add",
+        "Create Network",
+        "POST",
+        "",
+        vec![
+            server_field(envs),
+            Field::text("name", "Network name").required(),
+            Field::new("driver", "Driver", Kind::Select(drivers)),
+            Field::new("internal", "Internal (no outside access)", Kind::Check),
+            Field::new("attachable", "Attachable", Kind::Check),
+            Field::new("ipv6", "IPv6", Kind::Check),
+            Field::text("subnet", "Subnet").placeholder("172.30.0.0/16"),
+            Field::text("gateway", "Gateway").placeholder("172.30.0.1"),
+            Field::text("ipRange", "IP range"),
+            Field::new("options", "Driver options", Kind::Multi).hint("One key=value per line."),
+            Field::new("labels", "Labels", Kind::Multi).hint("One key=value per line."),
+        ],
+    );
+    f.editing = false;
+    f.submit = "Create Network".into();
+    f.adjust = |f| server_path(f, "networks");
+    f.shape = |_, b| {
+        let subnet = b["subnet"].as_str().unwrap_or_default().to_string();
+        let one = serde_json::json!({"subnet": subnet, "gateway": b["gateway"], "ipRange": b["ipRange"]});
+        let o = b.as_object_mut().expect("a form body is an object");
+        for k in ["subnet", "gateway", "ipRange"] {
+            o.remove(k);
+        }
+        o.insert("subnets".into(), if subnet.is_empty() { serde_json::json!([]) } else { serde_json::json!([one]) });
+        let options = pairs(o.get("options").and_then(Value::as_str).unwrap_or_default());
+        let labels = pairs(o.get("labels").and_then(Value::as_str).unwrap_or_default());
+        o.insert("options".into(), options);
+        o.insert("labels".into(), labels);
+    };
+    f.done = "Network created.".into();
+    f
+}
+
+/// Create Volume, with the web's fields.
+pub fn volume_form(envs: &Value) -> Form {
+    let mut f = Form::new(
+        "vol-add",
+        "Create Volume",
+        "POST",
+        "",
+        vec![
+            server_field(envs),
+            Field::text("name", "Volume name").required(),
+            Field::text("driver", "Driver").value("local"),
+            Field::new("options", "Driver options", Kind::Multi).hint("One key=value per line."),
+            Field::new("labels", "Labels", Kind::Multi).hint("One key=value per line."),
+        ],
+    );
+    f.editing = false;
+    f.submit = "Create Volume".into();
+    f.adjust = |f| server_path(f, "volumes");
+    f.shape = |_, b| {
+        let o = b.as_object_mut().expect("a form body is an object");
+        let options = pairs(o.get("options").and_then(Value::as_str).unwrap_or_default());
+        let labels = pairs(o.get("labels").and_then(Value::as_str).unwrap_or_default());
+        o.insert("options".into(), options);
+        o.insert("labels".into(), labels);
+    };
+    f.done = "Volume created.".into();
+    f
+}
+
+/// Online, offline and revoked Servers, as the web's fleet summary.
+pub fn fleet_counts(agents: &Value) -> (usize, usize, usize) {
+    let list = agents.as_array().cloned().unwrap_or_default();
+    let yes = |a: &Value, k: &str| a[k].as_bool() == Some(true);
+    let online = list.iter().filter(|a| yes(a, "online")).count();
+    let revoked = list.iter().filter(|a| yes(a, "revoked")).count();
+    let offline = list.iter().filter(|a| !yes(a, "online") && !yes(a, "revoked")).count();
+    (online, offline, revoked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn onboarding_key_body_matches_the_web() {
+        let mut f = onboarding_key_form();
+        f.field("name").unwrap().value = "Prod".into();
+        f.field("tags").unwrap().value = "production\ntoronto".into();
+        assert!(f.check());
+        assert_eq!(
+            f.body(),
+            json!({"name": "Prod", "tags": ["production", "toronto"], "days": 7, "maxUses": 1, "serverName": "", "autoApprove": false, "uptime": false})
+        );
+    }
+
+    #[test]
+    fn network_body_matches_the_web() {
+        let envs = json!([{"id": "e1", "name": "nas", "kind": "docker"}]);
+        let mut f = network_form(&envs);
+        (f.adjust)(&mut f);
+        assert_eq!(f.path, "/api/environments/e1/networks");
+        f.field("name").unwrap().value = "web".into();
+        f.field("subnet").unwrap().value = "10.9.0.0/16".into();
+        f.field("labels").unwrap().value = "team=ops\n".into();
+        assert!(f.check());
+        let b = f.body();
+        assert_eq!(b["subnets"], json!([{"subnet": "10.9.0.0/16", "gateway": "", "ipRange": ""}]));
+        assert_eq!(b["labels"], json!({"team": "ops"}));
+        assert_eq!(b["driver"], "bridge");
+        assert!(b.get("subnet").is_none());
+    }
+
+    #[test]
+    fn pull_and_volume_go_to_the_chosen_server() {
+        let envs = json!([{"id": "e2", "name": "nas", "kind": "docker"}]);
+        let mut p = pull_form(&envs);
+        (p.adjust)(&mut p);
+        assert_eq!(p.path, "/api/environments/e2/images/pull");
+        p.field("image").unwrap().value = "nginx:alpine".into();
+        assert_eq!(p.body(), json!({"image": "nginx:alpine"}));
+        let mut v = volume_form(&envs);
+        (v.adjust)(&mut v);
+        v.field("name").unwrap().value = "data".into();
+        assert_eq!(v.body(), json!({"name": "data", "driver": "local", "options": {}, "labels": {}}));
+    }
+
+    #[test]
+    fn counts_the_fleet() {
+        let a = json!([{"online": true}, {"online": false}, {"online": false, "revoked": true}]);
+        assert_eq!(fleet_counts(&a), (1, 1, 1));
+    }
+}

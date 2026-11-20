@@ -12,6 +12,7 @@
 //!
 //! The forms themselves are in the area modules (integrations.rs, …).
 
+pub mod infra;
 pub mod integrations;
 
 /// How a page looks around its forms, as the web draws it.

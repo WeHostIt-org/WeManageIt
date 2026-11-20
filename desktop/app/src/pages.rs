@@ -198,6 +198,136 @@ pub const LIVE_KEYS: [&str; 12] = [
     "api:/fleets",
 ];
 
+/// A Server card's buttons, as the web's: View Containers, Open Terminal, Edit.
+pub(crate) fn server_buttons(n: usize) -> ModelRc<crate::CardButtons> {
+    let one = || crate::CardButtons {
+        items: ModelRc::new(VecModel::from(vec![
+            action("open", "View Containers", false, true),
+            action("terminal", "Open Terminal", false, true),
+            action("srv-edit", "Edit", false, true),
+        ])),
+    };
+    ModelRc::new(VecModel::from((0..n).map(|_| one()).collect::<Vec<_>>()))
+}
+
+/// The fleet pages' heading as the web's: title, description, header buttons
+/// and the search across the page (the demo uses it; choose_section sets the
+/// same).
+/// Clears what one page's look leaves behind (the demo moves between
+/// pages without choose_section).
+pub(crate) fn reset_look(s: &AppState) {
+    s.set_stats(ModelRc::default());
+    s.set_stats_compact(false);
+    s.set_list_filter_label(SharedString::new());
+    s.set_list_filter_hint(SharedString::new());
+    s.set_list_filter_wide(false);
+    s.set_list_cards(false);
+    s.set_list_card_buttons(ModelRc::default());
+    s.set_list_card_per_row(0);
+    s.set_list_card_width(0.0);
+    s.set_side_empty_title(SharedString::new());
+}
+
+pub(crate) fn fleet_heading(s: &AppState, section: Section) {
+    let (title, description, header, find): (&str, &str, Vec<ActionItem>, &str) = match section {
+        Section::Containers => (
+            "Containers",
+            "The things you run, and everything you need to keep them running.",
+            vec![action("img-pull", "Pull Image", false, false), action("browser", "+  Create Container", true, false)],
+            "Find a container or image…",
+        ),
+        Section::Images => (
+            "Images",
+            "What each engine has pulled or built, what uses it, and what is out of date.",
+            vec![action("img-pull", "+  Pull Image", true, false)],
+            "Find an image…",
+        ),
+        Section::Networks => (
+            "Networks",
+            "How your containers reach each other and the outside world.",
+            vec![action("net-add", "+  Create Network", true, false)],
+            "Find a network…",
+        ),
+        Section::Volumes => (
+            "Volumes",
+            "Data your containers keep between restarts and replacements.",
+            vec![action("vol-add", "+  Create Volume", true, false)],
+            "Find a volume…",
+        ),
+        _ => (
+            "Compose Stacks",
+            "A definition, a few services, and a home on your infrastructure.",
+            vec![action("browser", "+  New Stack", true, false)],
+            "Find a Stack…",
+        ),
+    };
+    if section == Section::Stacks {
+        stacks_look(s);
+    }
+    s.set_stats(ModelRc::default());
+    s.set_stats_compact(false);
+    s.set_list_filter_label(SharedString::new());
+    s.set_list_filter_hint(SharedString::new());
+    s.set_list_cards(false);
+    s.set_list_card_buttons(ModelRc::default());
+    s.set_list_card_per_row(0);
+    s.set_list_card_width(0.0);
+    s.set_side_empty_title(SharedString::new());
+    s.set_list_title(title.into());
+    s.set_list_description(description.into());
+    s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
+    s.set_list_filter_wide(true);
+    s.set_list_filter_placeholder(find.into());
+    s.set_list_tabs(ModelRc::new(VecModel::from(
+        match section {
+            Section::Containers => vec!["Running", "All"],
+            Section::Images => IMAGE_TABS.to_vec(),
+            Section::Stacks => vec!["All", "Running", "Stopped"],
+            _ => vec![],
+        }
+        .into_iter()
+        .map(SharedString::from)
+        .collect::<Vec<_>>(),
+    )));
+    s.set_list_actions(ModelRc::new(VecModel::from(match section {
+        Section::Containers => vec![
+            action("start", "Start", false, true),
+            action("stop", "Stop", false, true),
+            action("restart", "Restart", false, true),
+            action("logs", "Logs", false, true),
+            action("terminal", "Open Terminal", false, true),
+        ],
+        _ => vec![],
+    })));
+}
+
+/// Compose Stacks as the web's: saved Stacks in a column, and the
+/// "choose one" panel beside it.
+pub(crate) fn stacks_look(s: &AppState) {
+    s.set_list_cards(true);
+    s.set_list_card_per_row(1);
+    s.set_list_card_width(340.0);
+    s.set_side_empty_title("Choose a Stack".into());
+    s.set_side_empty_text("Open a saved Stack to see its services, deploy it and read its Compose file. New Stack opens the editor.".into());
+}
+
+/// The web's first-run panel on Servers.
+pub(crate) fn servers_empty(s: &AppState, empty: bool) {
+    if empty {
+        s.set_empty_title("Connect Your First Server".into());
+        s.set_empty_text("Use Add Environment to get a one-line install command for a Linux Server, or create an onboarding key and install the agent yourself. Enrolled Servers appear here automatically.".into());
+        s.set_empty_action(action("srv-key", "+  Create Onboarding Key", true, false));
+    } else {
+        s.set_empty_title(SharedString::new());
+    }
+}
+
+/// The fleet summary's counts.
+pub(crate) fn fleet_stats(online: usize, offline: usize, revoked: usize) -> ModelRc<Stat> {
+    let stat = |label: &str, n: usize| Stat { label: label.into(), value: n.to_string().into(), detail: SharedString::new(), tone: 0 };
+    ModelRc::new(VecModel::from(vec![stat("Online", online), stat("Offline", offline), stat("Revoked", revoked)]))
+}
+
 pub(crate) fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
     ActionItem { id: id.into(), label: label.into(), primary, needs_row }
 }
@@ -310,6 +440,34 @@ impl App {
         }
     }
 
+    /// Reads the servers, then opens a form that chooses one.
+    fn with_servers(&self, make: fn(&serde_json::Value) -> crate::forms::Form) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let envs = client.call("GET", "/api/environments", &[], None).await;
+            on_ui(move |app, _| match envs {
+                Ok(e) => app.open_form(make(&e)),
+                Err(e) => app.summary(format!("Not done: {}", explain(&e))),
+            });
+        });
+    }
+
+    /// Reads the agents for the fleet summary (Online, Offline, Revoked).
+    fn fleet_stats(&self) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let agents = client.call("GET", "/api/agents", &[], None).await;
+            on_ui(move |_, ui| {
+                let s = ui.global::<AppState>();
+                if s.get_section() != Section::Servers {
+                    return;
+                }
+                let (on, off, rev) = crate::forms::infra::fleet_counts(&agents.unwrap_or_default());
+                s.set_stats(fleet_stats(on, off, rev));
+            });
+        });
+    }
+
     /// Shows a catalog page (Phases 4–6) by its index.
     pub fn choose_catalog(&self, page: i32) {
         crate::operations::catalog::choose(page.max(0) as usize);
@@ -363,7 +521,7 @@ impl App {
         s.set_empty_title(SharedString::new());
         s.set_side_empty_title(SharedString::new());
         s.set_list_cards(section == Section::Servers);
-        s.set_stats_compact(false);
+        s.set_stats_compact(section == Section::Servers);
         s.set_list_card_buttons(ModelRc::default());
         s.set_list_card_per_row(0);
         s.set_list_card_width(0.0);
@@ -372,25 +530,49 @@ impl App {
         s.set_list_tabs_side(false);
         s.set_form_place(0);
         s.set_list_filter_off(false);
-        s.set_stats_note(SharedString::new());
+        if section == Section::Stacks {
+            stacks_look(&s);
+        }
+        s.set_stats_note(if section == Section::Servers { "Agents connect over HTTPS. No inbound port is needed on your Servers." } else { "" }.into());
         let fleet = section == Section::Servers;
         s.set_list_filter_label(if fleet { "Find a Server" } else { "" }.into());
         s.set_list_filter_hint(if fleet { "Search Server names or tags." } else { "" }.into());
         s.set_list_tag(SharedString::new());
         // Adding a server is a form in the web app (mockup 03 has the button).
-        let header = if section == Section::Servers { vec![action("add-server", "Add Server", true, false)] } else { vec![] };
+        let header = match section {
+            Section::Servers => vec![action("srv-key", "+  Create Onboarding Key", true, false)],
+            Section::Images => vec![action("img-pull", "+  Pull Image", true, false)],
+            Section::Containers => vec![action("img-pull", "Pull Image", false, false), action("browser", "+  Create Container", true, false)],
+            Section::Networks => vec![action("net-add", "+  Create Network", true, false)],
+            Section::Volumes => vec![action("vol-add", "+  Create Volume", true, false)],
+            Section::Stacks => vec![action("browser", "+  New Stack", true, false)],
+            _ => vec![],
+        };
+        // The web's search runs across the page.
+        s.set_list_filter_wide(matches!(section, Section::Images | Section::Containers | Section::Networks | Section::Volumes | Section::Stacks));
+        s.set_list_filter_placeholder(
+            match section {
+                Section::Images => "Find an image…",
+                Section::Containers => "Find a container or image…",
+                Section::Networks => "Find a network…",
+                Section::Volumes => "Find a volume…",
+                Section::Stacks => "Find a Stack…",
+                _ => "",
+            }
+            .into(),
+        );
         s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
         if section == Section::Terminals && !self.terms.borrow().is_empty() {
             s.set_term_open(true);
         }
         let (area, title, description, tabs, actions, hint): (&str, &str, &str, &[&str], Vec<ActionItem>, &str) = match section {
             Section::Images => {
-                ("Infrastructure", "Images", "Every image on every server, and the newer images their registries offer.", &IMAGE_TABS, vec![], "")
+                ("Infrastructure", "Images", "What each engine has pulled or built, what uses it, and what is out of date.", &IMAGE_TABS, vec![], "")
             }
             Section::Networks => (
                 "Infrastructure",
                 "Networks",
-                "Every network on every server.",
+                "How your containers reach each other and the outside world.",
                 &[],
                 vec![],
                 "Read-only here · Enter opens the server's Networks tab · create, prune or remove in the browser",
@@ -398,7 +580,7 @@ impl App {
             Section::Volumes => (
                 "Infrastructure",
                 "Volumes",
-                "Every volume on every server, with its size and the containers using it.",
+                "Data your containers keep between restarts and replacements.",
                 &[],
                 vec![],
                 "Read-only here · Enter opens the server's Volumes tab · prune or remove in the browser",
@@ -441,7 +623,7 @@ impl App {
             Section::Templates => (
                 "Infrastructure",
                 "App Templates",
-                "Ready-made Compose stacks from your template sources.",
+                "Built-in, community and custom application templates for Compose and Kubernetes, and the catalogs that let operators deploy them themselves.",
                 &[],
                 vec![],
                 "Choose a template to deploy it · add sources and edit templates in the browser",
@@ -483,13 +665,13 @@ impl App {
                 "Your Server Fleet",
                 "Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace.",
                 &[],
-                vec![action("terminal", "Open Terminal", false, true)],
+                vec![],
                 "Enter opens a server · ↑ and ↓ move the selection",
             ),
             Section::Containers => (
                 "Infrastructure",
                 "Containers",
-                "Every container on every server you can see.",
+                "The things you run, and everything you need to keep them running.",
                 &["Running", "All"],
                 vec![
                     action("start", "Start", false, true),
@@ -527,7 +709,7 @@ impl App {
             Section::Stacks => (
                 "Infrastructure",
                 "Compose Stacks",
-                "Saved Compose stacks on every server, with their state and last deploy.",
+                "A definition, a few services, and a home on your infrastructure.",
                 &["All", "Running", "Stopped"],
                 vec![
                     action("deploy", "Deploy", true, true),
@@ -542,7 +724,7 @@ impl App {
             Section::Terminals => (
                 "Infrastructure",
                 "Terminals",
-                "Open and recently ended sessions. Open a new one from Servers or Containers.",
+                "Shells on your Servers and inside containers. Sessions keep running when you close the tab, and other administrators can join them.",
                 &[],
                 vec![action("attach", "Attach", true, true), action("close", "Close Session", false, true)],
                 "Enter attaches to a session",
@@ -560,7 +742,16 @@ impl App {
         s.set_list_hint(hint.into());
         s.set_list_filter(SharedString::new());
         s.set_list_filter_placeholder(
-            if section == Section::Servers { "production, toronto…".to_string() } else { format!("Filter {}", title.to_lowercase()) }.into(),
+            match section {
+                Section::Servers => "production, toronto…".to_string(),
+                Section::Images => "Find an image…".to_string(),
+                Section::Containers => "Find a container or image…".to_string(),
+                Section::Networks => "Find a network…".to_string(),
+                Section::Volumes => "Find a volume…".to_string(),
+                Section::Stacks => "Find a Stack…".to_string(),
+                _ => format!("Filter {}", title.to_lowercase()),
+            }
+            .into(),
         );
         s.set_list_selected(-1);
         s.set_list_rows(ModelRc::default());
@@ -1283,6 +1474,8 @@ impl App {
                     Ok((data, note)) => {
                         if let (Data::Servers(list), Section::Servers) = (&data, section) {
                             s.set_server_count(list.len() as i32);
+                            servers_empty(&s, list.is_empty());
+                            app.fleet_stats();
                         }
                         *app.data.borrow_mut() = data;
                         s.set_list_empty(
@@ -1707,6 +1900,9 @@ impl App {
         let reselect = selected_id.and_then(|id| table.iter().position(|r| r.id == id.as_str())).map(|i| i as i32).unwrap_or(-1);
         let shown = table.len();
         *self.visible.borrow_mut() = visible;
+        if s.get_section() == Section::Servers {
+            s.set_list_card_buttons(server_buttons(table.len()));
+        }
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
         if reselect >= 0 && crate::operations::is_ops(s.get_section()) {
@@ -1918,6 +2114,23 @@ impl App {
     fn list_action(&self, id: &str, row: i32) {
         if self.ops_action(id, row) {
             return;
+        }
+        match id {
+            "srv-key" => return self.open_form(crate::forms::infra::onboarding_key_form()),
+            "img-pull" => return self.with_servers(crate::forms::infra::pull_form),
+            "net-add" => return self.with_servers(crate::forms::infra::network_form),
+            "vol-add" => return self.with_servers(crate::forms::infra::volume_form),
+            "srv-edit" => {
+                let env = match (&*self.data.borrow(), self.index(row)) {
+                    (Data::Servers(list), Some(i)) => list.get(i).cloned(),
+                    _ => None,
+                };
+                if let Some(e) = env {
+                    self.open_form(crate::forms::infra::server_form(&e.id, &e.name));
+                }
+                return;
+            }
+            _ => {}
         }
         if id == "server-terminal" {
             let env = self.server.borrow().clone();

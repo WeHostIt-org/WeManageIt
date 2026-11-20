@@ -147,7 +147,104 @@ fn service_map_page(s: &AppState) {
 }
 
 /// App Templates (mockup 15) with the Deploy dialog open.
+/// The fleet pages (Containers, Images, Networks, Volumes, Compose Stacks)
+/// with the web's heading, header buttons and search.
+fn fleet_page(s: &AppState, which: &str) {
+    use serde_json::json;
+    let section = match which {
+        "containers" => Section::Containers,
+        "fleet-images" => Section::Images,
+        "networks" => Section::Networks,
+        "volumes" => Section::Volumes,
+        _ => Section::Stacks,
+    };
+    crate::pages::fleet_heading(s, section);
+    s.set_list_summary(slint::SharedString::new());
+    s.set_list_tab(if section == Section::Containers { 1 } else { 0 });
+    let servers = [("e1", "web-01"), ("e2", "nas-01")];
+    match section {
+        Section::Containers => {
+            let c = |id: &str, name: &str, image: &str, state: &str, status: &str| ContainerItem {
+                id: id.into(),
+                names: vec![format!("/{name}")],
+                image: image.into(),
+                state: state.into(),
+                status: status.into(),
+                labels: Default::default(),
+            };
+            let list = [
+                ("web-01", c("a3f91c2e7b10", "authentik-server", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days")),
+                ("web-01", c("c4e8f1027d66", "gitlab", "gitlab/gitlab-ce:18.5.1-ce.0", "running", "Up 2 hours (unhealthy)")),
+                ("nas-01", c("5be2a91d0c47", "jellyfin", "jellyfin/jellyfin:10.9", "running", "Up 3 days")),
+                ("nas-01", c("0d71c6e2b893", "backup-job", "restic/restic:0.17", "exited", "Exited (0) 2 hours ago")),
+            ];
+            s.set_list_columns(rows::container_columns());
+            s.set_list_rows(rows::model(list.iter().map(|(srv, c)| rows::container_row(srv, c)).collect()));
+        }
+        Section::Images => {
+            let img = |id: &str, tag: &str, size: i64, n: i64| LocalImage {
+                id: format!("sha256:{id}"),
+                tags: if tag.is_empty() { None } else { Some(vec![tag.into()]) },
+                size,
+                created: "2026-11-12T08:14:00Z".into(),
+                containers: n,
+                dangling: tag.is_empty(),
+            };
+            let list = [
+                (0, img("4b1e0c9a7d21", "gitlab/gitlab-ce:18.5.1-ce.0", 3_412_000_000, 1)),
+                (1, img("8c2f61d0e3a4", "jellyfin/jellyfin:10.9", 812_000_000, 1)),
+                (1, img("a6b39e1d0c72", "", 51_000_000, 0)),
+            ];
+            s.set_list_columns(rows::fleet_columns(rows::image_columns()));
+            s.set_list_rows(rows::model(list.iter().map(|(i, im)| rows::fleet_row(rows::image_row(im), servers[*i].0, servers[*i].1)).collect()));
+        }
+        Section::Networks => {
+            let n = |id: &str, name: &str, subnet: &str, used: usize, built: bool| -> wmi_desktop_core::models::DockerNetwork {
+                serde_json::from_value(json!({"id": id, "name": name, "driver": "bridge", "scope": "local", "internal": false, "attachable": false, "ipv6": false, "predefined": built, "created": "2026-11-02T09:00:00Z",
+                    "subnets": [{"subnet": subnet, "gateway": "", "ipRange": ""}], "containers": (0..used).map(|i| json!({"id": format!("c{i}"), "name": format!("c{i}"), "ipv4": ""})).collect::<Vec<_>>()}))
+                .unwrap_or_default()
+            };
+            let list = [
+                (0, n("4f0a91c2d7e3", "authentik_default", "172.20.0.0/16", 2, false)),
+                (0, n("9b1c0d2e3f40", "bridge", "172.17.0.0/16", 0, true)),
+                (1, n("1a2b3c4d5e6f", "media_default", "172.21.0.0/16", 1, false)),
+            ];
+            s.set_list_columns(rows::fleet_columns(rows::network_columns()));
+            s.set_list_rows(rows::model(list.iter().map(|(i, x)| rows::fleet_row(rows::network_row(x), servers[*i].0, servers[*i].1)).collect()));
+        }
+        Section::Volumes => {
+            let v = |name: &str, size: i64, used: usize| -> wmi_desktop_core::models::DockerVolume {
+                serde_json::from_value(json!({"name": name, "driver": "local", "scope": "local", "mountpoint": format!("/var/lib/docker/volumes/{name}/_data"), "created": "2026-11-02T09:00:00Z", "anonymous": false, "size": size,
+                    "containers": (0..used).map(|i| json!({"id": format!("c{i}"), "name": format!("c{i}"), "target": "/data", "readOnly": false, "state": "running"})).collect::<Vec<_>>()}))
+                .unwrap_or_default()
+            };
+            let list = [
+                (0, v("gitlab_data", 9_100_000_000, 1)),
+                (0, v("authentik_media", 42_000_000, 2)),
+                (1, v("media_config", 120_000_000, 1)),
+                (1, v("old_cache", 4_000_000, 0)),
+            ];
+            s.set_list_columns(rows::fleet_columns(rows::volume_columns()));
+            s.set_list_rows(rows::model(list.iter().map(|(i, x)| rows::fleet_row(rows::volume_row(x), servers[*i].0, servers[*i].1)).collect()));
+        }
+        _ => {
+            let st = |id: &str, name: &str| -> wmi_desktop_core::models::Stack {
+                serde_json::from_value(json!({"id": id, "name": name, "environmentId": "e1", "updatedAt": "2026-11-12T08:14:00Z"})).unwrap_or_default()
+            };
+            let list = [(0, st("s1", "authentik")), (0, st("s2", "gitlab")), (1, st("s3", "media"))];
+            s.set_list_columns(rows::stack_columns());
+            s.set_list_rows(rows::model(list.iter().map(|(i, x)| rows::stack_row(x, None, servers[*i].1)).collect()));
+        }
+    }
+    s.set_list_selected(-1);
+    s.set_section(section);
+}
+
 fn templates_page(s: &AppState) {
+    crate::pages::reset_look(s);
+    s.set_list_description(
+        "Built-in, community and custom application templates for Compose and Kubernetes, and the catalogs that let operators deploy them themselves.".into(),
+    );
     use wmi_desktop_core::models::AppTemplate;
     let t = |title: &str, what: &str| AppTemplate {
         id: title.into(),
@@ -167,7 +264,9 @@ fn templates_page(s: &AppState) {
     ];
     s.set_list_area("Infrastructure".into());
     s.set_list_title("App Templates".into());
-    s.set_list_description("Ready-made Compose stacks from your template sources.".into());
+    s.set_list_description(
+        "Built-in, community and custom application templates for Compose and Kubernetes, and the catalogs that let operators deploy them themselves.".into(),
+    );
     s.set_list_tag(Default::default());
     s.set_list_header_actions(ModelRc::default());
     s.set_list_tabs(ModelRc::default());
@@ -603,6 +702,11 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "stepup"
                 | "server"
                 | "images"
+                | "containers"
+                | "fleet-images"
+                | "networks"
+                | "volumes"
+                | "stacks"
                 | "stack"
                 | "compose"
                 | "infra"
@@ -653,6 +757,17 @@ pub fn show(ui: &AppWindow, which: &str) {
                 needs_row: true,
             }])));
             s.set_list_columns(rows::server_columns());
+            s.set_list_actions(ModelRc::default());
+            s.set_list_filter_placeholder("production, toronto…".into());
+            s.set_list_filter_label("Find a Server".into());
+            s.set_list_filter_hint("Search Server names or tags.".into());
+            s.set_list_title("Your Server Fleet".into());
+            s.set_list_cards(true);
+            s.set_stats_compact(true);
+            s.set_stats_note("Agents connect over HTTPS. No inbound port is needed on your Servers.".into());
+            s.set_stats(crate::pages::fleet_stats(list.len() - 1, 1, 0));
+            s.set_list_header_actions(ModelRc::new(VecModel::from(vec![crate::pages::action("srv-key", "+  Create Onboarding Key", true, false)])));
+            s.set_list_card_buttons(crate::pages::server_buttons(list.len()));
             s.set_list_rows(rows::server_rows(&list));
             if which == "terminal" {
                 let mut term = Terminal::new(100, 24);
@@ -783,6 +898,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "templates" {
                 templates_page(&s);
+            }
+            if matches!(which, "containers" | "fleet-images" | "networks" | "volumes" | "stacks") {
+                fleet_page(&s, which);
             }
             if which == "servicemap" {
                 service_map_page(&s);

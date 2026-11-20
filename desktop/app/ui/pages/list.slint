@@ -552,7 +552,18 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
-        if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off: LineEdit {
+        // The web's search across the page.
+        if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off && AppState.list-filter-wide: LineEdit {
+            horizontal-stretch: 1;
+            height: 34px;
+            placeholder-text: AppState.list-filter-placeholder;
+            text <=> AppState.list-filter;
+            accessible-label: AppState.list-filter-placeholder;
+            edited(text) => {
+                AppState.list-filter-edited(text);
+            }
+        }
+        if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off && !AppState.list-filter-wide: LineEdit {
             width: AppState.list-tabs-side ? 576px : 300px;
             height: 34px;
             placeholder-text: AppState.list-filter-placeholder;
@@ -562,7 +573,7 @@ export component ListPage inherits VerticalLayout {
                 AppState.list-filter-edited(text);
             }
         }
-        Rectangle {
+        if !AppState.list-filter-wide: Rectangle {
             horizontal-stretch: 1;
         }
         for action in AppState.list-actions: VerticalLayout {
