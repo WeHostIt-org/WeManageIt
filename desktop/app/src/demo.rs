@@ -240,6 +240,34 @@ fn fleet_page(s: &AppState, which: &str) {
     s.set_section(section);
 }
 
+/// A platform page with nothing connected: the web's empty panel.
+fn platform_empty(s: &AppState, which: &str) {
+    use crate::platforms::{self, Kind};
+    let (kind, section) = match which {
+        "swarm" => (Kind::Swarm, Section::Swarm),
+        "proxmox" => (Kind::Proxmox, Section::Proxmox),
+        _ => (Kind::Azure, Section::Azure),
+    };
+    crate::pages::reset_look(s);
+    s.set_list_title(platforms::title(kind).into());
+    s.set_list_description(platforms::description(kind).into());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_tabs(ModelRc::default());
+    let header = match kind {
+        Kind::Proxmox => vec![crate::pages::action("browser", "+  Add Cluster", true, false)],
+        Kind::Azure => vec![crate::pages::action("browser", "+  Connect Azure", true, false)],
+        _ => vec![],
+    };
+    s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
+    let (title, text, button) = platforms::empty(kind);
+    s.set_empty_title(title.into());
+    s.set_empty_text(text.into());
+    s.set_empty_action(if button.is_empty() { ActionItem::default() } else { crate::pages::action("browser", button, true, false) });
+    s.set_section(section);
+}
+
 fn templates_page(s: &AppState) {
     crate::pages::reset_look(s);
     s.set_list_description(
@@ -444,9 +472,9 @@ fn hardware_page(s: &AppState) {
     let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false };
     s.set_list_area("Inventory & Maps".into());
     s.set_list_title("Hardware".into());
-    s.set_list_description("Physical machines and devices, with their models, serials and warranties.".into());
+    s.set_list_description("Servers and equipment with their lifecycle, warranty and location.".into());
     s.set_list_tag(Default::default());
-    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("inventory-browser", "Export in Browser")])));
+    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("inventory-browser", "Import CSV"), act("inventory-browser", "Export CSV")])));
     s.set_list_tabs(ModelRc::default());
     s.set_list_actions(ModelRc::default());
     s.set_list_filter_placeholder("Filter hardware".into());
@@ -492,10 +520,12 @@ fn updates_page(s: &AppState) {
     s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::IMAGE_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
     s.set_list_tab_counts(ModelRc::new(VecModel::from(["96", "6", "14", "5"].map(slint::SharedString::from).to_vec())));
     s.set_list_tab(1);
+    crate::pages::images_heading(s, 1);
     s.set_list_actions(ModelRc::default());
     s.set_list_filter_placeholder("Filter images".into());
     s.set_list_columns(rows::update_columns());
     s.set_list_rows(rows::model(list.iter().enumerate().map(|(i, u)| rows::update_row(u, i < 2)).collect()));
+    s.set_stats(crate::pages::update_stats(&list));
     s.set_list_selected(0);
     s.set_list_summary("Checked 2026-11-17 13:48 · 6 updates".into());
     s.set_list_side_columns(rows::pane_columns());
@@ -532,7 +562,7 @@ fn infra_page(s: &AppState) {
     };
     let mut infra = crate::pages::Infra {
         overview: InfraOverview {
-            counts: InfraCounts { servers: 12, online: 11, offline: 1, image_updates: 7 },
+            counts: InfraCounts { servers: 12, online: 11, offline: 1, image_updates: 7, firing: 2, critical: 1, warnings: 2, failed_deployments: 1 },
             servers: vec![
                 server("1", "ci-runner-1", "ci", 77.0, 12_000_000_000, 16_000_000_000),
                 server("2", "mail-01", "mail", 64.0, 7_100_000_000, 8_000_000_000),
@@ -548,7 +578,6 @@ fn infra_page(s: &AppState) {
             ],
             unavailable: vec![],
         },
-        platforms: [1, 2, 3],
         ..Default::default()
     };
     let stack = |name: &str, state: &str| {
@@ -558,9 +587,6 @@ fn infra_page(s: &AppState) {
     };
     infra.stacks = ["authentik", "gitlab", "mailcow", "nextcloud", "vaultwarden"].iter().map(|n| stack(n, "running")).collect();
     infra.stacks.push(stack("monitoring", "partial"));
-    for (id, n) in [("1", (4, 4)), ("2", (18, 18)), ("3", (42, 44)), ("4", (37, 41))] {
-        infra.containers.insert(id.into(), n);
-    }
     s.set_list_area("Infrastructure".into());
     s.set_list_title("Infrastructure Overview".into());
     s.set_list_description("Everything WeManageIt runs, across every server and platform.".into());
@@ -568,14 +594,9 @@ fn infra_page(s: &AppState) {
     s.set_list_header_actions(ModelRc::default());
     s.set_list_tabs(ModelRc::default());
     s.set_list_actions(ModelRc::default());
-    s.set_list_columns(rows::busy_columns());
-    let servers = &infra.overview.servers;
-    s.set_list_rows(rows::model(servers.iter().map(|sv| rows::busy_row(sv, infra.containers.get(&sv.environment_id).map(|c| c.1))).collect()));
-    s.set_list_main_title("Busiest Servers".into());
-    s.set_list_side_title("Needs Attention".into());
-    s.set_list_side_columns(rows::attention_columns());
-    s.set_list_side_button_width(150.0);
-    s.set_list_side_rows(rows::model(infra.overview.items.iter().map(rows::attention_row).collect()));
+    crate::pages::infra_look(s);
+    s.set_list_rows(rows::model(infra.overview.items.iter().map(rows::attention_card).collect()));
+    s.set_list_card_buttons(crate::pages::review_buttons(infra.overview.items.len()));
     s.set_stats(ModelRc::new(VecModel::from(crate::pages::infra_stats(&infra))));
     s.set_image_update_count(7);
     s.set_list_summary(slint::SharedString::new());
@@ -707,6 +728,9 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "networks"
                 | "volumes"
                 | "stacks"
+                | "swarm"
+                | "proxmox"
+                | "azure"
                 | "stack"
                 | "compose"
                 | "infra"
@@ -758,16 +782,19 @@ pub fn show(ui: &AppWindow, which: &str) {
             }])));
             s.set_list_columns(rows::server_columns());
             s.set_list_actions(ModelRc::default());
-            s.set_list_filter_placeholder("production, toronto…".into());
-            s.set_list_filter_label("Find a Server".into());
-            s.set_list_filter_hint("Search Server names or tags.".into());
             s.set_list_title("Your Server Fleet".into());
-            s.set_list_cards(true);
-            s.set_stats_compact(true);
-            s.set_stats_note("Agents connect over HTTPS. No inbound port is needed on your Servers.".into());
-            s.set_stats(crate::pages::fleet_stats(list.len() - 1, 1, 0));
-            s.set_list_header_actions(ModelRc::new(VecModel::from(vec![crate::pages::action("srv-key", "+  Create Onboarding Key", true, false)])));
-            s.set_list_card_buttons(crate::pages::server_buttons(list.len()));
+            // The fleet's look only on the Servers page itself.
+            if which == "shell" {
+                s.set_list_filter_placeholder("production, toronto…".into());
+                s.set_list_filter_label("Find a Server".into());
+                s.set_list_filter_hint("Search Server names or tags.".into());
+                s.set_list_cards(true);
+                s.set_stats_compact(true);
+                s.set_stats_note("Agents connect over HTTPS. No inbound port is needed on your Servers.".into());
+                s.set_stats(crate::pages::fleet_stats(list.len() - 1, 1, 0));
+                s.set_list_header_actions(ModelRc::new(VecModel::from(vec![crate::pages::action("srv-key", "+  Create Onboarding Key", true, false)])));
+                s.set_list_card_buttons(crate::pages::server_buttons(list.len()));
+            }
             s.set_list_rows(rows::server_rows(&list));
             if which == "terminal" {
                 let mut term = Terminal::new(100, 24);
@@ -901,6 +928,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if matches!(which, "containers" | "fleet-images" | "networks" | "volumes" | "stacks") {
                 fleet_page(&s, which);
+            }
+            if matches!(which, "swarm" | "proxmox" | "azure") {
+                platform_empty(&s, which);
             }
             if which == "servicemap" {
                 service_map_page(&s);

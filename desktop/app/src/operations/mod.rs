@@ -310,7 +310,7 @@ pub fn heading(section: Section) -> Heading {
         Section::Fleets => (
             "Infrastructure › Fleets",
             "Fleets",
-            "Groups of servers, the stacks deployed across them, Edge jobs and the policies they are held to.",
+            "Group environments by stage, customer, site or business unit, then deploy, run jobs and govern them as one.",
             &fleets::TABS,
             vec![],
             fleets::hint(0),

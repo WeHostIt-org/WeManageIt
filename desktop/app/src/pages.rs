@@ -141,10 +141,6 @@ pub struct Infra {
     pub overview: InfraOverview,
     pub envs: Vec<Environment>,
     pub stacks: Vec<(Stack, Option<StackStatus>, String)>,
-    /// Each server's containers by its id: (running, total).
-    pub containers: std::collections::HashMap<String, (i64, i64)>,
-    /// Connected Swarms, Kubernetes clusters and Proxmox clusters.
-    pub platforms: [usize; 3],
 }
 
 /// The stack page (mockup 05): the stack, its state and its server.
@@ -529,7 +525,7 @@ impl App {
         s.set_list_side_off(false);
         s.set_list_tabs_side(false);
         s.set_form_place(0);
-        s.set_list_filter_off(false);
+        s.set_list_filter_off(kind_of(section).is_some());
         if section == Section::Stacks {
             stacks_look(&s);
         }
@@ -546,6 +542,8 @@ impl App {
             Section::Networks => vec![action("net-add", "+  Create Network", true, false)],
             Section::Volumes => vec![action("vol-add", "+  Create Volume", true, false)],
             Section::Stacks => vec![action("browser", "+  New Stack", true, false)],
+            Section::Proxmox => vec![action("browser", "+  Add Cluster", true, false)],
+            Section::Azure => vec![action("browser", "+  Connect Azure", true, false)],
             _ => vec![],
         };
         // The web's search runs across the page.
@@ -615,7 +613,7 @@ impl App {
             Section::Servicemap => (
                 "Infrastructure",
                 "Service Map",
-                "How services reach each other, from container networks, published ports and observed traffic.",
+                "How what you run depends on each other, with health from monitors, alerts and incidents.",
                 &crate::servicemap::TABS,
                 vec![],
                 "Click a service to see what it reaches · arrow keys move between services · Enter opens it in the browser",
@@ -631,7 +629,7 @@ impl App {
             Section::Monitoring => (
                 "Infrastructure",
                 "Monitoring",
-                "Health checks and logs for every service, as the agents report them.",
+                "CPU, memory and disk across your Servers, with the history to see what changed.",
                 &MONITOR_TABS,
                 vec![],
                 "Choose a check to follow its service's logs beside it · add and edit checks in the browser",
@@ -639,7 +637,7 @@ impl App {
             Section::Hosts => (
                 "Inventory & Maps",
                 "Hosts",
-                "Every machine WeManageIt manages, with its health and what it runs.",
+                "What each engine runs on, and the hardware underneath it.",
                 &[],
                 vec![action("terminal", "Open Terminal", false, true)],
                 "Enter opens a host's Overview, Host and Hardware tabs",
@@ -647,7 +645,7 @@ impl App {
             Section::Inventory => (
                 "Inventory & Maps",
                 "Inventory",
-                "Every asset the inventory knows: servers, devices, services and more.",
+                "Everything WeManageIt knows, how it relates, who owns it and how critical it is.",
                 &[],
                 vec![],
                 "Enter opens an asset in the browser · edit, import and export there",
@@ -655,7 +653,7 @@ impl App {
             Section::Hardware => (
                 "Inventory & Maps",
                 "Hardware",
-                "Physical machines and devices, with their models, serials and warranties.",
+                "Servers and equipment with their lifecycle, warranty and location.",
                 &[],
                 vec![],
                 "Warranty dates turn amber 90 days before they end · Enter opens the asset in the browser",
@@ -757,7 +755,7 @@ impl App {
         s.set_list_rows(ModelRc::default());
         s.set_list_columns(match section {
             Section::Overview => rows::alert_columns(),
-            Section::Infra => rows::busy_columns(),
+            Section::Infra => rows::attention_card_columns(),
             Section::Images => rows::fleet_columns(rows::image_columns()),
             Section::Networks => rows::fleet_columns(rows::network_columns()),
             Section::Volumes => rows::fleet_columns(rows::volume_columns()),
@@ -796,15 +794,24 @@ impl App {
             s.set_list_side_empty("Choose a service to see what it reaches and what reaches it.".into());
             s.set_list_filter_placeholder("Find a service".into());
         }
-        if matches!(section, Section::Inventory | Section::Hardware) {
-            s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("inventory-browser", "Export in Browser", false, false)])));
+        if section == Section::Hardware {
+            s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
+                action("inventory-browser", "Import CSV", false, false),
+                action("inventory-browser", "Export CSV", false, false),
+            ])));
+        }
+        if section == Section::Inventory {
+            s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("inventory-map", "Service Map", false, false)])));
+            s.set_list_actions(ModelRc::new(VecModel::from(vec![
+                action("inventory-browser", "Export CSV", false, false),
+                action("inventory-browser", "Export JSON", false, false),
+                action("inventory-browser", "Import CSV", false, false),
+                action("inventory-browser", "+  New Asset", true, false),
+            ])));
+            s.set_list_filter_placeholder("Name, key, serial, MAC, IP…".into());
         }
         if section == Section::Infra {
-            s.set_list_main_title("Busiest Servers".into());
-            s.set_list_side_title("Needs Attention".into());
-            s.set_list_side_columns(rows::attention_columns());
-            s.set_list_side_button_width(150.0);
-            s.set_list_side_empty("Nothing needs you right now.".into());
+            infra_look(&s);
         }
         // Executions and terminals change without list events; poll them.
         // The overview's usage is sampled live while someone looks at it.
@@ -1317,6 +1324,7 @@ impl App {
         let s = ui.global::<AppState>();
         s.set_list_columns(if tab == 1 { rows::update_columns() } else { rows::fleet_columns(rows::image_columns()) });
         s.set_list_hint(images_hint(tab).into());
+        images_heading(&s, tab);
         s.set_list_selected(-1);
         clear_side(&s);
         if tab == 1 {
@@ -1325,8 +1333,8 @@ impl App {
             s.set_list_side_title("Choose an update".into());
             s.set_list_side_empty("Its details show here.".into());
         }
-        let mut header = vec![action("images-check", "Check Now", false, false)];
         let targets = self.checked_targets();
+        let mut header = vec![action("images-check", "Check Now", tab == 1 && targets.is_empty(), false)];
         if tab == 1 && !targets.is_empty() {
             let stacks = targets.iter().filter(|t| t.0 == "stack").count();
             let label = match (stacks, targets.len() - stacks) {
@@ -1825,18 +1833,11 @@ impl App {
             }
             Data::Ops(o) => self.ops_rows(&s, o, &keep, &mut visible, &mut table),
             Data::Infra(infra) => {
-                // Busiest first; servers without a sample last.
-                let mut order: Vec<usize> = (0..infra.overview.servers.len()).collect();
-                let cpu = |i: usize| infra.overview.servers[i].latest.as_ref().map(|l| l.cpu).unwrap_or(-1.0);
-                order.sort_by(|a, b| cpu(*b).total_cmp(&cpu(*a)));
-                for i in order {
-                    let sv = &infra.overview.servers[i];
-                    if keep(format!("{} {}", sv.name, sv.tags.join(" "))) {
-                        visible.push(i);
-                        table.push(rows::busy_row(sv, infra.containers.get(&sv.environment_id).map(|c| c.1)));
-                    }
+                for (i, item) in infra.overview.items.iter().enumerate() {
+                    visible.push(i);
+                    table.push(rows::attention_card(item));
                 }
-                s.set_list_side_rows(rows::model(infra.overview.items.iter().map(rows::attention_row).collect()));
+                s.set_list_card_buttons(review_buttons(table.len()));
                 s.set_stats(ModelRc::new(VecModel::from(infra_stats(infra))));
                 s.set_image_update_count(infra.overview.counts.image_updates as i32);
             }
@@ -1862,6 +1863,7 @@ impl App {
                         }
                     }
                     _ if tab == 1 => {
+                        s.set_stats(update_stats(&fl.updates));
                         for (i, u) in fl.available() {
                             if keep(format!("{} {} {}", u.image, u.environment, rows::update_targets(u))) {
                                 visible.push(i);
@@ -1902,6 +1904,12 @@ impl App {
         *self.visible.borrow_mut() = visible;
         if s.get_section() == Section::Servers {
             s.set_list_card_buttons(server_buttons(table.len()));
+        }
+        if let Some(kind) = kind_of(s.get_section()).filter(|_| table.is_empty() && !matches!(*self.data.borrow(), Data::None)) {
+            let (title, text, button) = platforms::empty(kind);
+            s.set_empty_title(title.into());
+            s.set_empty_text(text.into());
+            s.set_empty_action(if button.is_empty() { ActionItem::default() } else { action("browser", button, true, false) });
         }
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
@@ -2001,6 +2009,10 @@ impl App {
         }
         if section == Some(Section::Platform) {
             self.platform_logs(row);
+            return;
+        }
+        if section == Some(Section::Infra) {
+            self.side_activated(row);
             return;
         }
         if section == Some(Section::Servicemap) {
@@ -2120,6 +2132,8 @@ impl App {
             "img-pull" => return self.with_servers(crate::forms::infra::pull_form),
             "net-add" => return self.with_servers(crate::forms::infra::network_form),
             "vol-add" => return self.with_servers(crate::forms::infra::volume_form),
+            "infra-review" => return self.side_activated(row),
+            "inventory-map" => return self.choose_section(Section::Servicemap),
             "srv-edit" => {
                 let env = match (&*self.data.borrow(), self.index(row)) {
                     (Data::Servers(list), Some(i)) => list.get(i).cloned(),
@@ -3039,21 +3053,8 @@ async fn infra(client: &Client) -> wemanageit::Result<(Data, Option<String>)> {
     let overview: InfraOverview = client.call_as("GET", "/api/infrastructure/overview", &[], None).await?;
     let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
     let stacks = stacks(client).await.unwrap_or_default();
-    let pages = futures_util::future::join_all(envs.iter().filter(|e| e.kind != "kubernetes").map(|e| {
-        let p = path("/api/environments/{id}/containers/page", &[("id", &e.id)]);
-        async move {
-            let page: wemanageit::Result<ContainerPage> = client.call_as("GET", &p, &[("limit", "1")], None).await;
-            (e.id.clone(), page)
-        }
-    }))
-    .await;
-    let containers = pages.into_iter().filter_map(|(id, page)| page.ok().map(|p| (id, (p.states.get("running").copied().unwrap_or(0), p.total)))).collect();
-    let swarms: Vec<serde_json::Value> = client.call_as("GET", "/api/swarms", &[], None).await.unwrap_or_default();
-    // Proxmox is for administrators; others see none.
-    let proxmox: Vec<serde_json::Value> = client.call_as("GET", "/api/proxmox", &[], None).await.unwrap_or_default();
-    let kubernetes = envs.iter().filter(|e| e.kind == "kubernetes").count();
     let note = (!overview.unavailable.is_empty()).then(|| format!("could not read {}", overview.unavailable.join(", ")));
-    let infra = Infra { overview, envs, stacks, containers, platforms: [swarms.len(), kubernetes, proxmox.len()] };
+    let infra = Infra { overview, envs, stacks };
     Ok((Data::Infra(Box::new(infra)), note))
 }
 
@@ -3111,41 +3112,71 @@ fn images_hint(tab: i32) -> &'static str {
 /// The Infrastructure Overview's cards (mockup 10).
 pub fn infra_stats(i: &Infra) -> Vec<Stat> {
     let c = &i.overview.counts;
-    let card = |label: &str, value: String, detail: String, tone: i32| Stat { label: label.into(), value: value.into(), detail: detail.into(), tone };
-    let (running, total) = i.containers.values().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
-    let state = |st: &str| i.stacks.iter().filter(|(_, s, _)| s.as_ref().is_some_and(|s| s.state == st)).count();
-    let (up, partial) = (state("running"), state("partial"));
-    let updates = i.overview.items.iter().filter(|x| x.source == "image-updates").count();
-    let [swarm, kube, proxmox] = i.platforms;
-    let platforms: Vec<String> =
-        [(swarm, "Swarm"), (kube, "Kubernetes"), (proxmox, "Proxmox")].iter().filter(|(n, _)| *n > 0).map(|(n, k)| format!("{n} {k}")).collect();
+    let card = |label: &str, value: i64, detail: String, tone: i32| Stat { label: label.into(), value: value.to_string().into(), detail: detail.into(), tone };
     vec![
+        card("Servers online", c.online, format!("of {} Servers", c.servers), 0),
+        card("Servers offline", c.offline, if c.offline > 0 { "Agents not reporting".into() } else { String::new() }, if c.offline > 0 { 3 } else { 0 }),
+        card("Alerts firing", c.firing, format!("{} critical", c.critical), if c.critical > 0 { 3 } else { 0 }),
+        card("Warnings", c.warnings, String::new(), if c.warnings > 0 { 2 } else { 0 }),
         card(
-            "Servers",
-            format!("{} / {}", c.online, c.servers),
-            if c.offline > 0 { format!("{} offline", c.offline) } else { "All online".into() },
-            if c.offline > 0 { 3 } else { 0 },
-        ),
-        card(
-            "Containers",
-            if i.containers.is_empty() { "—".into() } else { format!("{running} / {total}") },
-            if total > running { format!("{} stopped", total - running) } else { "All running".into() },
+            "Image updates",
+            c.image_updates,
+            if c.failed_deployments > 0 { format!("{} failed deployments", c.failed_deployments) } else { String::new() },
             0,
         ),
-        card(
-            "Compose Stacks",
-            format!("{up} / {}", i.stacks.len()),
-            if partial > 0 { format!("{partial} partial") } else { "None partial".into() },
-            if partial > 0 { 2 } else { 0 },
-        ),
-        card(
-            "Image Updates",
-            c.image_updates.to_string(),
-            if updates > 0 { format!("across {updates} server{}", if updates == 1 { "" } else { "s" }) } else { "Images are current".into() },
-            if c.image_updates > 0 { 4 } else { 0 },
-        ),
-        card("Platforms", (swarm + kube + proxmox).to_string(), if platforms.is_empty() { "None connected".into() } else { platforms.join(" · ") }, 0),
     ]
+}
+
+/// A Review button on every Needs Attention item.
+pub(crate) fn review_buttons(n: usize) -> ModelRc<crate::CardButtons> {
+    let one = || crate::CardButtons { items: ModelRc::new(VecModel::from(vec![action("infra-review", "Review  →", false, true)])) };
+    ModelRc::new(VecModel::from((0..n).map(|_| one()).collect::<Vec<_>>()))
+}
+
+/// The overview as the web's: the metric strip, then Needs Attention as one
+/// list across the page.
+pub(crate) fn infra_look(s: &AppState) {
+    s.set_list_cards(true);
+    s.set_list_flat(true);
+    s.set_list_card_per_row(1);
+    s.set_list_side_off(true);
+    s.set_list_filter_off(true);
+    s.set_list_main_title("Needs Attention".into());
+    s.set_list_columns(rows::attention_card_columns());
+    s.set_empty_title("No infrastructure warnings".into());
+    s.set_empty_text("No firing alerts, threshold breaches, offline agents, waiting image updates or failed deployments on the Servers you can see.".into());
+}
+
+/// The web's Image Updates summary: images with updates and the last check.
+pub(crate) fn update_stats(list: &[ImageUpdate]) -> ModelRc<Stat> {
+    let waiting: Vec<&ImageUpdate> = list.iter().filter(|u| u.state == "available").collect();
+    let old: usize = waiting.iter().map(|u| u.outdated.len()).sum();
+    let last = list.iter().map(|u| u.checked_at.as_str()).max().unwrap_or_default();
+    let stat = |label: &str, value: String, detail: String| Stat { label: label.into(), value: value.into(), detail: detail.into(), tone: 0 };
+    ModelRc::new(VecModel::from(vec![
+        stat("Images with updates", waiting.len().to_string(), format!("{old} container(s) run an older image")),
+        stat(
+            "Last check",
+            if last.is_empty() { "Never".into() } else { rows::short_time(last).split(' ').next().unwrap_or_default().to_string() },
+            rows::short_time(last).split(' ').nth(1).unwrap_or_default().to_string(),
+        ),
+    ]))
+}
+
+/// Images and Image Updates are one desktop page; Image Updates reads as
+/// the web's own page (its title and description, no Images tabs).
+pub(crate) fn images_heading(s: &AppState, tab: i32) {
+    if tab == 1 {
+        s.set_list_title("Image Updates".into());
+        s.set_list_description(
+            "Know when the images you run change in their registries, and update containers and Stacks automatically where you choose.".into(),
+        );
+        s.set_list_tabs(ModelRc::default());
+    } else {
+        s.set_list_title("Images".into());
+        s.set_list_description("What each engine has pulled or built, what uses it, and what is out of date.".into());
+        s.set_list_tabs(strings(&IMAGE_TABS));
+    }
 }
 
 /// Takes away the second table only the Infrastructure Overview has.

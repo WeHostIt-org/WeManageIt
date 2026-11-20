@@ -15,7 +15,7 @@ use wmi_desktop_core::fleets::{EdgeJob, EdgeRun, FleetDeployment, FleetGroup, Fl
 
 use super::{button, now, row_button, when, Ops};
 use crate::rows::{cell, columns, or_dash, row, title_case};
-use crate::{App, AppState, TableColumn, TableRow};
+use crate::{App, AppState, Stat, TableColumn, TableRow};
 
 pub const TABS: [&str; 4] = ["Groups", "Deployments", "Edge Jobs", "Policies"];
 
@@ -102,24 +102,34 @@ pub fn setup(s: &AppState, tab: i32) {
     s.set_list_side_width(440.0);
     match tab {
         0 => {
+            super::toolbar(s, vec![button("fl-open", "+  New Group", true)]);
             s.set_list_side_title("Choose a group".into());
             s.set_list_side_columns(columns(&[("Server", 220.0), ("Member By", 180.0)]));
             s.set_list_side_empty("Choose a group to see its servers.".into());
         }
         1 => {
-            super::toolbar(s, vec![row_button("fl-plan", "Review Plan", false), row_button("fl-deploy", "Deploy…", true)]);
+            super::toolbar(
+                s,
+                vec![row_button("fl-plan", "Review Plan", false), row_button("fl-deploy", "Deploy…", false), button("fl-open", "+  New Deployment", true)],
+            );
             s.set_list_side_title("Choose a deployment".into());
             s.set_list_side_columns(columns(&[("Server", 150.0), ("Last Deploy", 120.0), ("When", 140.0)]));
             s.set_list_side_empty("Choose a deployment to see where it runs.".into());
         }
         2 => {
-            super::toolbar(s, vec![row_button("fl-run", "Run Now", true), row_button("fl-cancel", "Cancel", false)]);
+            super::toolbar(
+                s,
+                vec![row_button("fl-run", "Run Now", false), row_button("fl-cancel", "Cancel", false), button("fl-open", "+  New Edge Job", true)],
+            );
             s.set_list_side_title("Choose an Edge job".into());
             s.set_list_side_columns(columns(&[("Server", 150.0), ("State", 110.0), ("Problem", 160.0)]));
             s.set_list_side_empty("Choose an Edge job to see its last run.".into());
         }
         _ => {
-            super::toolbar(s, vec![row_button("fl-check", "Check Now", true), row_button("fl-remediate", "Remediate", false)]);
+            super::toolbar(
+                s,
+                vec![row_button("fl-check", "Check Now", false), row_button("fl-remediate", "Remediate", false), button("fl-open", "+  New Policy", true)],
+            );
             s.set_list_side_title("Choose a policy".into());
             s.set_list_side_columns(columns(&[("Server", 140.0), ("Finding", 110.0), ("Detail", 170.0)]));
             s.set_list_side_empty("Choose a policy to see its findings and drift.".into());
@@ -177,12 +187,34 @@ fn run_state(r: &EdgeRun) -> (String, i32) {
     }
 }
 
+/// The web's metric strip: groups, environments in groups, deployments,
+/// Edge jobs and (for administrators) policy attention.
+pub fn stats(p: &Page) -> ModelRc<Stat> {
+    let stat = |label: &str, n: usize, detail: String| Stat { label: label.into(), value: n.to_string().into(), detail: detail.into(), tone: 0 };
+    let covered: HashSet<&str> = p.groups.iter().flat_map(|g| g.members.iter().map(|m| m.id.as_str())).collect();
+    let mut list = vec![
+        stat("Groups", p.groups.len(), format!("{} Edge", p.groups.iter().filter(|g| g.kind == "edge").count())),
+        stat("Environments in groups", covered.len(), "across every group".into()),
+        stat("Fleet deployments", p.deployments.len(), format!("{} targets deployed", p.deployments.iter().map(|d| d.targets.len()).sum::<usize>())),
+        stat("Edge jobs", p.jobs.len(), format!("{} scheduled", p.jobs.iter().filter(|j| !j.schedule.is_empty() && j.enabled).count())),
+    ];
+    if let Some(policies) = &p.policies {
+        let reports = || policies.iter().filter_map(|x| x.report.as_ref());
+        let findings: usize = reports().map(|r| r.findings.len()).sum();
+        let drifted: usize = reports().map(|r| r.drift.len()).sum();
+        list.push(stat("Policy attention", findings + drifted, format!("{findings} findings · {drifted} drifted")));
+    }
+    ModelRc::new(slint::VecModel::from(list))
+}
+
 pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
     let n = now();
     let policies = p.policies.as_ref().map(|l| l.len().to_string()).unwrap_or_default();
     s.set_list_tab_counts(super::model(
         [p.groups.len().to_string(), p.deployments.len().to_string(), p.jobs.len().to_string(), policies].into_iter().map(SharedString::from).collect(),
     ));
+    s.set_stats(stats(p));
+    s.set_list_filter_off(true);
     match p.tab {
         0 => {
             for (i, g) in p.groups.iter().enumerate() {

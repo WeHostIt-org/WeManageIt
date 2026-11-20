@@ -404,8 +404,8 @@ pub fn page(s: &AppState, which: &str) {
             ]}))
             .unwrap_or_default();
             let first = page.deployments.first().cloned().unwrap_or_default();
-            show(s, Section::Fleets, 1, &Ops::Fleets(page));
-            fleets::deployment_side(s, &first, Some(&plan));
+            let _ = (first, plan);
+            show(s, Section::Fleets, 0, &Ops::Fleets(page));
         }
         _ => {}
     }

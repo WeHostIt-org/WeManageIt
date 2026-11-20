@@ -248,44 +248,6 @@ pub fn stack_row(stack: &Stack, status: Option<&StackStatus>, server: &str) -> T
     )
 }
 
-/// The Infrastructure Overview's Busiest Servers (mockup 10).
-pub fn busy_columns() -> ModelRc<TableColumn> {
-    columns(&[("Server", 240.0), ("CPU", 190.0), ("Memory", 170.0), ("Containers", 110.0)])
-}
-
-/// A server's row: CPU as a meter that turns amber and red at its own
-/// thresholds, memory used of total, and its container count.
-pub fn busy_row(s: &InfraServer, containers: Option<i64>) -> TableRow {
-    let (cpu, memory) = match &s.latest {
-        Some(l) => {
-            let t = &s.thresholds;
-            let tone = if t.cpu_critical > 0.0 && l.cpu >= t.cpu_critical {
-                12
-            } else if t.cpu_warning > 0.0 && l.cpu >= t.cpu_warning {
-                11
-            } else {
-                10
-            };
-            let memory = if l.memory_total > 0 { format!("{} / {}", bytes(l.memory_used), bytes(l.memory_total)) } else { "—".into() };
-            (cell(format!("{:.0}%", l.cpu), format!("{:.3}", l.cpu / 100.0), tone), memory)
-        }
-        None => (cell("No sample", "", 0), "—".into()),
-    };
-    row(
-        &s.environment_id,
-        vec![
-            cell(s.name.as_str(), s.tags.first().map(String::as_str).unwrap_or(""), 0),
-            cpu,
-            cell(memory, "", 0),
-            cell(containers.map(|n| n.to_string()).unwrap_or_else(|| "—".into()), "", 0),
-        ],
-    )
-}
-
-pub fn attention_columns() -> ModelRc<TableColumn> {
-    columns(&[("State", 120.0), ("What", 380.0)])
-}
-
 /// What a Needs Attention item's tag says.
 pub fn attention_tag(i: &InfraItem) -> (String, i32) {
     match (i.source.as_str(), i.level.as_str()) {
@@ -322,6 +284,20 @@ pub fn attention_row(i: &InfraItem) -> TableRow {
     let mut r = row(&i.id, vec![cell(tag, "", tone), cell(i.title.as_str(), about.join(" · "), 0)]);
     r.button = attention_button(i).into();
     r
+}
+
+/// A Needs Attention item as the web's list row: its title, what it is
+/// about, and its level as a tag.
+pub fn attention_card(i: &InfraItem) -> TableRow {
+    use slint::Model as _;
+    let r = attention_row(i);
+    let mut out = row(&i.id, vec![r.cells.row_data(1).unwrap_or_default(), r.cells.row_data(0).unwrap_or_default()]);
+    out.button = r.button;
+    out
+}
+
+pub fn attention_card_columns() -> ModelRc<TableColumn> {
+    columns(&[("What", 380.0), ("", 120.0)])
 }
 
 /// The stack page's Overview: a label and a value per row.
@@ -552,7 +528,16 @@ pub fn disk_row(x: &Disk) -> TableRow {
 }
 
 pub fn asset_columns() -> ModelRc<TableColumn> {
-    columns(&[("Asset", 300.0), ("Health", 130.0), ("Location", 200.0), ("Owner", 160.0), ("Project", 160.0), ("Tags", 200.0)])
+    columns(&[
+        ("Health", 120.0),
+        ("Name", 240.0),
+        ("Kind", 140.0),
+        ("Where", 180.0),
+        ("Owner", 140.0),
+        ("Project", 140.0),
+        ("Stage", 110.0),
+        ("Criticality", 100.0),
+    ])
 }
 
 pub fn health(h: &str) -> (String, i32) {
@@ -570,12 +555,14 @@ pub fn asset_row(a: &AssetSummary, kind: &str) -> TableRow {
     row(
         &a.id,
         vec![
-            cell(a.name.as_str(), kind, 0),
             cell(h, "", tone),
+            cell(a.name.as_str(), a.tags.as_deref().unwrap_or_default().join(", "), 0),
+            cell(kind, "", 0),
             cell(or_dash(&a.location), "", 0),
             cell(a.owner.as_ref().map(|o| o.name.as_str()).unwrap_or("—"), "", 0),
             cell(a.project.as_ref().map(|o| o.name.as_str()).unwrap_or("—"), "", 0),
-            cell(a.tags.as_deref().unwrap_or_default().join(", "), "", 0),
+            cell(or_dash(&a.stage), "", 0),
+            cell(if a.effective_criticality > 0 { a.effective_criticality.to_string() } else { "—".into() }, "", 0),
         ],
     )
 }
@@ -1150,24 +1137,7 @@ mod tests {
     }
 
     #[test]
-    fn shows_busy_servers_and_what_needs_attention() {
-        use wmi_desktop_core::models::{Thresholds, UsageSample};
-        let text = |r: &TableRow, i: usize| r.cells.row_data(i).unwrap();
-        let mut s = InfraServer {
-            environment_id: "e1".into(),
-            name: "mail-01".into(),
-            tags: vec!["mail".into()],
-            latest: Some(UsageSample { cpu: 64.4, memory_used: 7_100_000_000, memory_total: 8_000_000_000, disks: vec![] }),
-            thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0 },
-            ..Default::default()
-        };
-        let r = busy_row(&s, Some(18));
-        assert_eq!((text(&r, 1).text.as_str(), text(&r, 1).sub.as_str(), text(&r, 1).tone), ("64%", "0.644", 11));
-        assert_eq!(text(&r, 2).text.as_str(), "7.1 GB / 8.0 GB");
-        assert_eq!(text(&r, 3).text.as_str(), "18");
-        s.latest = None;
-        assert_eq!(text(&busy_row(&s, None), 1).text.as_str(), "No sample");
-
+    fn shows_what_needs_attention() {
         let item =
             |source: &str, kind: &str| InfraItem { source: source.into(), resource_kind: kind.into(), environment_id: "e1".into(), ..Default::default() };
         assert_eq!(attention_button(&item("agent", "environment")), "Open Server");

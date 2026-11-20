@@ -224,6 +224,10 @@ pub struct InfraCounts {
     pub online: i64,
     pub offline: i64,
     pub image_updates: i64,
+    pub firing: i64,
+    pub critical: i64,
+    pub warnings: i64,
+    pub failed_deployments: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
