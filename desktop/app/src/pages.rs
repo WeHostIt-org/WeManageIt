@@ -108,9 +108,6 @@ impl Fleet {
     }
 }
 
-/// The Images page's tabs.
-pub const IMAGE_TABS: [&str; 4] = ["All Images", "Image Updates", "Unused", "Dangling"];
-
 /// What the Infrastructure Overview shows.
 #[derive(Default)]
 pub struct Infra {
@@ -354,6 +351,26 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_detail_item(move |p, i| a.detail_item(p, i));
     let a = app.clone();
+    s.on_upd_toggle(move |r, t| a.upd_toggle(r, t));
+    let a = app.clone();
+    s.on_upd_apply(move |r, t| a.upd_apply(r, t));
+    let a = app.clone();
+    s.on_upd_exclude(move |i, text| a.upd_exclude(i, &text));
+    let a = app.clone();
+    s.on_upd_decide(move |i, d, note| a.upd_decide(i, &d, &note));
+    let a = app.clone();
+    s.on_upd_job(move |i| {
+        if let Some(e) = crate::imageupdates::view().events.get(i.max(0) as usize) {
+            a.show_job_id(e.job_id.clone());
+        }
+    });
+    let a = app.clone();
+    s.on_upd_decision_job(move |i| {
+        if let Some(d) = crate::imageupdates::view().decisions.get(i.max(0) as usize) {
+            a.show_job_id(d.job_id.clone());
+        }
+    });
+    let a = app.clone();
     s.on_list_crumb(move |i| a.crumb(i));
     let a = app.clone();
     s.on_list_picker_chosen(move |id, index| {
@@ -496,14 +513,6 @@ impl App {
             }
             return;
         }
-        if section == Section::ImageUpdates {
-            self.choose_section(Section::Images);
-            if let Some(ui) = self.state() {
-                ui.global::<AppState>().set_list_tab(1);
-            }
-            self.images_tab(1);
-            return;
-        }
         if section == Section::Stack {
             let page = self.stack.borrow().clone();
             if let Some(page) = page {
@@ -604,6 +613,14 @@ impl App {
                 "Enter opens a server · each Needs Attention button opens what needs you",
             ),
             Section::Overview => ("", "Operations Overview", "", &[], vec![], "Review opens what needs you · choose a page to pick up where you left off"),
+            Section::ImageUpdates => (
+                "Infrastructure",
+                "Image Updates",
+                "Know when the images you run change in their registries, and update containers and Stacks automatically where you choose.",
+                &[],
+                vec![],
+                "Update Now pulls the new image and redeploys, with live output · settings save with Save Settings",
+            ),
             Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => {
                 let kind = kind_of(section).unwrap_or(Kind::Swarm);
                 (
@@ -1886,6 +1903,9 @@ impl App {
             crate::overview::draw(&s, &crate::overview::view(), &recent, crate::operations::is_admin(&s), crate::operations::now());
             s.set_list_summary(SharedString::new());
         }
+        if s.get_section() == Section::ImageUpdates {
+            self.draw_updates(&s);
+        }
         if redraw_map {
             self.draw_map();
         }
@@ -2263,6 +2283,112 @@ impl App {
         }
     }
 
+    /// Image Updates as the web's page, with Schedule and Notifications
+    /// always open.
+    fn draw_updates(&self, s: &AppState) {
+        let v = crate::imageupdates::view();
+        let admin = crate::operations::is_admin(s);
+        s.set_list_cards(true);
+        s.set_list_filter_off(true);
+        s.set_list_side_off(true);
+        s.set_list_summary(SharedString::new());
+        s.set_list_header_actions(ModelRc::new(VecModel::from(if admin { vec![action("updates-check", "Check Now", true, false)] } else { vec![] })));
+        crate::imageupdates::draw(s, &v, admin, wmi_desktop_platform::utc_offset_minutes() as i64);
+        let open = self.form.borrow().as_ref().map(|f| f.path == "/api/image-updates/settings");
+        match open {
+            Some(true) => {
+                // Saving moves the version on; the next save sends the new one.
+                if let Some(f) = self.form.borrow_mut().as_mut() {
+                    if !f.busy {
+                        f.base["version"] = json!(v.settings.version);
+                    }
+                }
+            }
+            Some(false) => {}
+            None => self.open_form(crate::imageupdates::settings_form(&v, admin)),
+        }
+    }
+
+    /// Turns automatic updates on or off for an image's target.
+    fn upd_toggle(&self, row: i32, target: i32) {
+        let v = crate::imageupdates::view();
+        let Some(img) = v.images.get(row.max(0) as usize) else { return };
+        let Some(t) = img.targets.get(target.max(0) as usize) else { return };
+        let (method, p, body) = match crate::imageupdates::policy_for(&v, &t.kind, &t.id, &img.environment_id) {
+            Some(existing) => ("DELETE", path("/api/image-updates/policies/{id}", &[("id", &existing.id)]), None),
+            None => (
+                "PUT",
+                "/api/image-updates/policies".to_string(),
+                Some(json!({"kind": t.kind, "environmentId": img.environment_id, "target": t.id, "excluded": []})),
+            ),
+        };
+        self.upd_call(method, p, body, String::new());
+    }
+
+    /// Update Now for an image's target, following the execution.
+    fn upd_apply(&self, row: i32, target: i32) {
+        let v = crate::imageupdates::view();
+        let Some(img) = v.images.get(row.max(0) as usize) else { return };
+        let Some(t) = img.targets.get(target.max(0) as usize) else { return };
+        self.run_stack("/api/image-updates/apply".into(), &t.name, json!({"kind": t.kind, "environmentId": img.environment_id, "target": t.id}), "Update Now");
+    }
+
+    /// Saves the services a Stack's automatic updates leave out.
+    fn upd_exclude(&self, i: i32, text: &str) {
+        let v = crate::imageupdates::view();
+        let Some(p) = v.policies.get(i.max(0) as usize) else { return };
+        let excluded: Vec<&str> = text.split(',').map(str::trim).filter(|x| !x.is_empty()).collect();
+        if excluded.join(", ") == p.excluded.join(", ") {
+            return;
+        }
+        let body = json!({"kind": p.kind, "environmentId": p.environment_id, "target": p.target, "excluded": excluded});
+        self.upd_call("PUT", "/api/image-updates/policies".into(), Some(body), format!("Excluded services saved for {}.", p.target_name));
+    }
+
+    /// Keeps the data after a rollback, or records that it is restored.
+    fn upd_decide(&self, i: i32, decision: &str, note: &str) {
+        let v = crate::imageupdates::view();
+        let Some(d) = v.decisions.get(i.max(0) as usize) else { return };
+        let done = if decision == "keep" {
+            format!("Kept the data. Updates of {} resume.", d.name)
+        } else {
+            format!("Recorded. Restore the data from a snapshot taken before the update (Backups → Snapshots); updates of {} resume.", d.name)
+        };
+        self.upd_call("POST", path("/api/image-updates/decisions/{id}", &[("id", &d.id)]), Some(json!({"decision": decision, "note": note})), done);
+    }
+
+    /// Sends an Image Updates change, then reloads the page.
+    fn upd_call(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: String) {
+        let Some(client) = self.client() else { return };
+        if let Some(ui) = self.state() {
+            let s = ui.global::<AppState>();
+            s.set_upd_busy(true);
+            s.set_upd_message(SharedString::new());
+        }
+        self.rt.spawn(async move {
+            let result = client.call(method, &p, &[], body).await;
+            on_ui(move |app, ui| {
+                let s = ui.global::<AppState>();
+                s.set_upd_busy(false);
+                match result {
+                    Ok(_) => s.set_upd_message(done.into()),
+                    Err(e) => app.summary(explain(&e)),
+                }
+                app.load();
+            });
+        });
+    }
+
+    /// An execution named by id, in the split pane.
+    fn show_job_id(&self, id: String) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            if let Ok(job) = client.call_as::<Job>("GET", &path("/api/jobs/{id}", &[("id", &id)]), &[], None).await {
+                on_ui(move |app, _| app.show_job(&job));
+            }
+        });
+    }
+
     /// Opens a visit's place: a sidebar page, "server/<id>" or "stack/<id>".
     pub fn open_hash(self: &Rc<Self>, hash: &str) {
         if let Some(i) = crate::nav::ITEMS.iter().position(|it| it.page == hash) {
@@ -2527,6 +2653,10 @@ impl App {
         }
         if id == "inventory-browser" {
             self.open_browser(&self.web_page());
+            return;
+        }
+        if id == "updates-check" {
+            self.run_stack("/api/image-updates/check".into(), "every Docker environment", json!({"apply": true}), "Check Now");
             return;
         }
         if id == "images-check" {
@@ -3568,6 +3698,10 @@ async fn fetch(
         }
         Section::Overview => {
             crate::overview::keep(crate::overview::fetch(client).await);
+            (Data::Detail, None)
+        }
+        Section::ImageUpdates => {
+            crate::imageupdates::keep(client.call_as("GET", "/api/image-updates", &[], None).await?);
             (Data::Detail, None)
         }
         Section::Alerts => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("limit", "500")], None).await?), None),

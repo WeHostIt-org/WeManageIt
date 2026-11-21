@@ -1,0 +1,20 @@
+{
+ "settings": { "enabled": true, "intervalMinutes": 360, "notify": true, "nextRun": "ahead:10800", "lastRun": "ago:10800", "version": 4, "healthSeconds": 60 },
+ "images": [
+  { "environmentId": "e1", "environment": "nas-01", "image": "jellyfin/jellyfin:10.9", "state": "available", "remoteDigest": "sha256:9c4e1f0b2a7d", "message": "", "containers": ["jellyfin"], "outdated": ["jellyfin"], "targets": [{ "kind": "stack", "id": "s1", "name": "media" }], "checkedAt": "ago:1800", "availableSince": "ago:172800", "pinning": { "kind": "version" } },
+  { "environmentId": "e1", "environment": "nas-01", "image": "linuxserver/sonarr:4", "state": "available", "remoteDigest": "sha256:9c4e1f0b2a7d", "message": "", "containers": ["sonarr"], "outdated": ["sonarr"], "targets": [{ "kind": "stack", "id": "s1", "name": "media" }], "checkedAt": "ago:1800", "availableSince": "ago:432000", "pinning": { "kind": "version" } },
+  { "environmentId": "e2", "environment": "media-02", "image": "nginx:latest", "state": "available", "remoteDigest": "sha256:9c4e1f0b2a7d", "message": "", "containers": ["proxy"], "outdated": ["proxy"], "targets": [{ "kind": "container", "id": "e2/proxy", "name": "proxy" }], "checkedAt": "ago:1800", "availableSince": "ago:21600", "pinning": { "kind": "floating", "risk": "latest moves without notice" } },
+  { "environmentId": "e1", "environment": "nas-01", "image": "restic/restic:0.17", "state": "current", "remoteDigest": "", "message": "", "containers": ["backup-job"], "outdated": [], "targets": [{ "kind": "container", "id": "e1/backup-job", "name": "backup-job" }], "checkedAt": "ago:1800", "availableSince": null, "pinning": { "kind": "version" } },
+  { "environmentId": "e2", "environment": "media-02", "image": "postgres:16.4@sha256:4a9e", "state": "current", "remoteDigest": "", "message": "", "containers": ["db"], "outdated": [], "targets": [{ "kind": "container", "id": "e2/db", "name": "db" }], "checkedAt": "ago:1800", "availableSince": null, "pinning": { "kind": "digest", "pinned": "sha256:4a9e" } },
+  { "environmentId": "e1", "environment": "nas-01", "image": "acme/internal-tool:dev", "state": "local", "remoteDigest": "", "message": "Built on this Server", "containers": ["tool"], "outdated": [], "targets": [], "checkedAt": "ago:1800", "availableSince": null, "pinning": { "kind": "version" } },
+  { "environmentId": "e2", "environment": "media-02", "image": "harbor.lan:5000/ops/agent:2", "state": "error", "remoteDigest": "", "message": "registry harbor.lan:5000: unauthorized", "containers": ["agent"], "outdated": [], "targets": [], "checkedAt": "ago:1800", "availableSince": null, "pinning": { "kind": "version" } }
+ ],
+ "risky": 1,
+ "policies": [{ "id": "pol1", "kind": "stack", "environmentId": "e1", "environment": "nas-01", "target": "s1", "targetName": "media", "excluded": ["sonarr"], "owner": "kyle" }],
+ "events": [
+  { "at": "ago:10800", "environment": "nas-01", "kind": "stack", "target": "media", "image": "jellyfin/jellyfin:10.9", "outcome": "found", "message": "New digest published", "jobId": "" },
+  { "at": "ago:86400", "environment": "nas-01", "kind": "stack", "target": "media", "image": "linuxserver/radarr:5", "outcome": "updated", "message": "Redeployed with the new image", "jobId": "j2" },
+  { "at": "ago:172800", "environment": "media-02", "kind": "container", "target": "proxy", "image": "nginx:latest", "outcome": "notified", "message": "Sent to ntfy", "jobId": "" }
+ ],
+ "decisions": []
+}

@@ -905,7 +905,7 @@ mod tests {
                 UpdateTarget { kind: "container".into(), id: "pg".into(), name: "pg".into() },
                 UpdateTarget { kind: "stack".into(), id: "s1".into(), name: "gitlab".into() },
             ],
-            pinning: Pinning { kind: "floating".into(), risk: "moves".into() },
+            pinning: Pinning { kind: "floating".into(), risk: "moves".into(), ..Default::default() },
             ..Default::default()
         };
         let r = update_row(&u, true);

@@ -18,6 +18,7 @@ mod detail;
 mod docker;
 mod engine;
 mod forms;
+mod imageupdates;
 mod infra;
 mod menus;
 mod nav;

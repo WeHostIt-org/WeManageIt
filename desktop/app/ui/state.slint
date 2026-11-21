@@ -151,6 +151,58 @@ export struct DetailItem {
     at: string,
 }
 
+// Image Updates (src/imageupdates.rs): an image's row, a target with its
+// automatic-update box, a policy, an activity line and a data decision.
+export struct UpdTarget {
+    label: string,
+    on: bool,
+    can-update: bool,
+}
+
+export struct UpdRow {
+    image: string,
+    chip: string,
+    line: string,
+    risk: string,
+    pin: string,
+    state: string,
+    tone: int,
+    since: string,
+    error: string,
+    // tone 1: runs the older image.
+    used: [Chip],
+    targets: [UpdTarget],
+    none: string,
+}
+
+export struct UpdPolicy {
+    title: string,
+    line: string,
+    field: string,
+    excluded: string,
+    stack: bool,
+}
+
+export struct UpdEvent {
+    outcome: string,
+    tone: int,
+    text: string,
+    place: string,
+    at: string,
+    job: bool,
+}
+
+export struct UpdDecision {
+    badge: string,
+    tone: int,
+    title: string,
+    text: string,
+    sub: string,
+    at: string,
+    job: bool,
+    pending: bool,
+}
+
 export struct DetailPanel {
     title: string,
     meta: string,
@@ -629,6 +681,24 @@ export global AppState {
     in property <string> list-footer-right;
     // The Infrastructure Overview's own body (infra.slint).
     in property <bool> infra-on;
+    // Image Updates' own body (updates.slint).
+    in property <bool> updates-on;
+    in property <bool> upd-admin;
+    in property <bool> upd-busy;
+    in property <bool> upd-empty;
+    in property <string> upd-message;
+    in property <string> upd-notice;
+    in property <[Stat]> upd-stats;
+    in property <[UpdRow]> upd-rows;
+    in property <[UpdPolicy]> upd-policies;
+    in property <[UpdEvent]> upd-events;
+    in property <[UpdDecision]> upd-decisions;
+    callback upd-toggle(int, int);
+    callback upd-apply(int, int);
+    callback upd-exclude(int, string);
+    callback upd-job(int);
+    callback upd-decision-job(int);
+    callback upd-decide(int, string, string);
     in property <[AttentionRow]> infra-items;
     in property <string> infra-meta;
     in property <string> infra-more;
@@ -673,7 +743,8 @@ export global AppState {
     in property <bool> list-side-off;
     // Tabs drawn as the web's navigation down the left (Marketplace).
     in property <bool> list-tabs-side;
-    // Where an inline form sits: 0 beside the list, 1 under it, 2 above it.
+    // Where an inline form sits: 0 beside the list, 1 under it, 2 above it,
+    // 3 in place of it, 4 in the page's own body (Image Updates).
     in property <int> form-place;
     // The toolbar filter shows only where the web page has one.
     in property <bool> list-filter-off;

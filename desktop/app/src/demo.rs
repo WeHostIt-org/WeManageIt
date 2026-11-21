@@ -462,56 +462,32 @@ fn hardware_page(s: &AppState) {
     s.set_section(Section::Hardware);
 }
 
-/// The Images page's Image Updates tab (mockup 11), two ticked.
+/// Image Updates as the web's page, from the records the web harness
+/// serves too (imageupdates-demo.json).
 fn updates_page(s: &AppState) {
-    use wmi_desktop_core::models::{ImageUpdate, Pinning, UpdateTarget};
-    let update = |image: &str, env: &str, pin: &str, risk: &str, stack: &str| ImageUpdate {
-        environment_id: env.into(),
-        environment: env.into(),
-        image: image.into(),
-        state: "available".into(),
-        remote_digest: "sha256:9f2c41d07be3a65c8e1d".into(),
-        containers: vec![format!("{}-1", if stack.is_empty() { "dovecot" } else { stack })],
-        outdated: vec![format!("{}-1", if stack.is_empty() { "dovecot" } else { stack })],
-        targets: if stack.is_empty() { vec![] } else { vec![UpdateTarget { kind: "stack".into(), id: stack.into(), name: stack.into() }] },
-        checked_at: "2026-11-17T13:48:00Z".into(),
-        available_since: Some("2026-11-16T22:10:00Z".into()),
-        pinning: Pinning { kind: pin.into(), risk: risk.into() },
-        ..Default::default()
-    };
-    let list = [
-        update("ghcr.io/goauthentik/server:2026.8", "docker-01", "floating", "moves with patch releases", "authentik"),
-        update("gitlab/gitlab-ce:18.5-ce.0", "docker-01", "floating", "moves with patch releases", "gitlab"),
-        update("postgres:17-alpine", "docker-01", "floating", "moves with minor releases", "gitlab"),
-        update("grafana/grafana:latest", "docker-02", "floating", "latest moves with every release", "monitoring"),
-        update("valkey/valkey:8.1", "docker-02", "floating", "", "cache"),
-        update("mailcow/dovecot:2.3", "mail-01", "version", "", ""),
-    ];
+    let now = crate::operations::now();
+    let v = crate::imageupdates::demo(now);
     let act = |id: &str, label: &str, primary: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    s.set_section(Section::ImageUpdates);
     s.set_list_area("Infrastructure".into());
-    s.set_list_title("Images".into());
-    s.set_list_description("Every image on every server, and the newer images their registries offer.".into());
+    s.set_list_title("Image Updates".into());
+    s.set_list_description("Know when the images you run change in their registries, and update containers and Stacks automatically where you choose.".into());
     s.set_list_tag(Default::default());
-    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("images-check", "Check Now", false), act("images-update", "Update 2 Stacks", true)])));
-    s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::IMAGE_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
-    s.set_list_tab_counts(ModelRc::new(VecModel::from(["96", "6", "14", "5"].map(slint::SharedString::from).to_vec())));
-    s.set_list_tab(1);
-    crate::pages::images_heading(s, 1);
+    s.set_list_tabs(ModelRc::default());
+    crate::docker::clear(s);
+    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("updates-check", "Check Now", true)])));
+    s.set_list_side_off(true);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
     s.set_list_actions(ModelRc::default());
-    s.set_list_filter_placeholder("Filter images".into());
-    s.set_list_columns(rows::update_columns());
-    s.set_list_rows(rows::model(list.iter().enumerate().map(|(i, u)| rows::update_row(u, i < 2)).collect()));
-    s.set_stats(crate::pages::update_stats(&list));
-    s.set_list_selected(0);
-    s.set_list_summary("Checked 2026-11-17 13:48 · 6 updates".into());
-    s.set_list_side_columns(rows::pane_columns());
-    s.set_list_side_width(360.0);
-    s.set_list_side_title(list[0].image.as_str().into());
-    s.set_list_side_rows(rows::model(rows::update_details(&list[0])));
-    s.set_list_hint("Space ticks an update · Enter opens its stack · updating pulls the new image and redeploys, with live output".into());
-    s.set_image_update_count(6);
-    crate::pages::set_row_extras(s, Section::Images, 1);
-    s.set_section(Section::Images);
+    s.set_list_summary(slint::SharedString::new());
+    s.set_list_hint("Update Now pulls the new image and redeploys, with live output · settings save with Save Settings".into());
+    s.set_image_update_count(3);
+    crate::imageupdates::draw(s, &v, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    let f = crate::imageupdates::settings_form(&v, true);
+    crate::forms::paint(s, &f, true);
+    s.set_form_open(true);
 }
 
 /// The Infrastructure Overview, from the records the web harness serves

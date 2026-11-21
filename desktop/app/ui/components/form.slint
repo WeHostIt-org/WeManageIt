@@ -150,6 +150,15 @@ export component FormBody inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 10px;
+        // A form in a page's own panel (form-place 4) saves from the left, as the web's.
+        if AppState.form-place == 4 && AppState.form-submit-label != "": Button {
+            primary: true;
+            text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
+            enabled: !AppState.form-busy && !AppState.form-loading;
+            clicked => {
+                AppState.form-submit();
+            }
+        }
         for b in AppState.form-buttons: Button {
             text: b.label;
             primary: b.primary;
@@ -167,7 +176,7 @@ export component FormBody inherits VerticalLayout {
                 AppState.form-cancel();
             }
         }
-        if AppState.form-submit-label != "": Button {
+        if AppState.form-place != 4 && AppState.form-submit-label != "": Button {
             primary: true;
             text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
             enabled: !AppState.form-busy && !AppState.form-loading;

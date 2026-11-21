@@ -276,6 +276,7 @@ pub fn render(s: &AppState, list: &[(Environment, ContainerItem)], filter: &str,
 /// Clears what the Containers page sets.
 pub fn clear(s: &AppState) {
     crate::infra::clear(s);
+    crate::imageupdates::clear(s);
     crate::detail::clear(s);
     s.set_list_pickers(ModelRc::default());
     s.set_list_pickers_after(ModelRc::default());

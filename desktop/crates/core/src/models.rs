@@ -912,6 +912,8 @@ pub struct UpdateTarget {
 pub struct Pinning {
     pub kind: String,
     pub risk: String,
+    /// The digest last seen, to pin a floating reference to.
+    pub pinned: String,
 }
 
 #[cfg(test)]
