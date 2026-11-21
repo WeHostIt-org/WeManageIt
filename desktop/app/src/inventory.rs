@@ -19,7 +19,7 @@ use crate::{AppState, InvAsset, InvBack, InvChip, InvChipRow, InvHardware, InvMa
 pub const LIMIT: usize = 50;
 pub const STAGES: [&str; 4] = ["production", "staging", "development", "test"];
 const LIFECYCLES: [&str; 7] = ["planned", "ordered", "in-stock", "deployed", "maintenance", "retired", "disposed"];
-const CRITICALITY: [&str; 5] = ["", "Critical", "High", "Medium", "Low"];
+pub(crate) const CRITICALITY: [&str; 5] = ["", "Critical", "High", "Medium", "Low"];
 const HEALTH: [(&str, &str); 5] = [("down", "Down"), ("degraded", "Degraded"), ("maintenance", "Maintenance"), ("ok", "OK"), ("unknown", "Unknown")];
 const GROUP_BY: [(&str, &str); 8] = [
     ("", "No grouping"),

@@ -50,16 +50,20 @@ export component Button inherits Rectangle {
     in property <bool> flat;
     // The web's danger button: filled red.
     in property <bool> danger;
+    // The web's open disclosure (Filters while its panel shows): a cyan
+    // edge on the selected tint; and a count in a cyan pill after the words.
+    in property <bool> pressed;
+    in property <string> count;
     callback clicked;
     height: Tokens.control-height;
     // As wide as its words in a row, as the web's; a column still fills.
     horizontal-stretch: 0;
-    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding + (root.lead != "" ? 24px : 0px);
+    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding + (root.lead != "" ? 24px : 0px) + (root.count != "" ? pill.width + 6px : 0px);
     border-radius: Tokens.radius;
     border-width: root.primary || root.flat || root.danger ? 0px : 1px;
-    border-color: Graphite.edge;
+    border-color: root.pressed ? Graphite.cyan : Graphite.edge;
     opacity: root.enabled ? 1 : 0.5;
-    background: root.danger ? (touch.has-hover && root.enabled ? Tokens.danger-fill.darker(0.15) : Tokens.danger-fill) : root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : root.flat ? transparent : Graphite.panel);
+    background: root.danger ? (touch.has-hover && root.enabled ? Tokens.danger-fill.darker(0.15) : Tokens.danger-fill) : root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : root.pressed ? Graphite.selected : (touch.has-hover && root.enabled ? Graphite.panel-raised : root.flat ? transparent : Graphite.panel);
     accessible-role: AccessibleRole.button;
     accessible-label: root.icon != "" ? root.label-for-icon : root.text;
     accessible-action-default => {
@@ -104,7 +108,7 @@ export component Button inherits Rectangle {
     }
     label := Text {
         x: root.lead != "" && root.icon == "" ? 24px : 0px;
-        width: parent.width - self.x;
+        width: parent.width - self.x - (root.count != "" ? pill.width + 6px : 0px);
         height: parent.height;
         text: root.icon != "" ? "" : root.text;
         color: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
@@ -113,6 +117,23 @@ export component Button inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: AccessibleRole.none;
+    }
+    pill := Rectangle {
+        visible: root.count != "";
+        width: max(20px, pc.preferred-width + 12px);
+        height: 20px;
+        x: parent.width - self.width - Tokens.button-padding + 4px;
+        y: (parent.height - 20px) / 2;
+        border-radius: 10px;
+        background: Graphite.cyan;
+        pc := Text {
+            text: root.count;
+            color: Tokens.pill-ink;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
     touch := TouchArea {
         enabled: root.enabled;

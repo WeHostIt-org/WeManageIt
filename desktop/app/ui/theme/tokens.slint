@@ -25,9 +25,17 @@ export global Tokens {
     // The web's danger button (button.danger).
     out property <color> danger-fill: #a63935;
     out property <color> danger-ink: #ffffff;
+    // Words on a cyan count pill (the web's --surface-ffffff).
+    out property <color> pill-ink: #ffffff;
     out property <color> neutral-tint: Graphite.dark-mode ? #20262c : #edf1f4;
     out property <color> dimmed: Graphite.dark-mode ? #5d6873 : #9aa5af;
     out property <color> terminal-bg: #0b0e11;
+    // Code boxes (web .editor-title and .code-editor): dark in both themes.
+    out property <color> code-bg: Graphite.dark-mode ? #202223 : #28292b;
+    out property <color> code-bar: Graphite.dark-mode ? #202223 : #353738;
+    out property <color> code-ink: #e0e2e4;
+    out property <color> code-bar-ink: #bfc1c4;
+    out property <color> code-tag-ink: #9ea0a2;
     // Page descriptions (web .section-title p).
     out property <color> description: Graphite.dark-mode ? #c3ccd5 : #53606c;
 

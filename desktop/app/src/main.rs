@@ -21,6 +21,7 @@ mod environments;
 mod forms;
 mod hosts;
 mod imageupdates;
+mod impact;
 mod infra;
 mod inventory;
 mod menus;
@@ -146,6 +147,9 @@ struct App {
     nav: RefCell<nav::Nav>,
     // The open form (forms/mod.rs) and a secret shown once.
     form: RefCell<Option<forms::Form>>,
+    /// A page's own form (the Stack settings) kept while a dialog shows
+    /// over it, with the page it belongs to.
+    form_under: RefCell<Option<(Section, forms::Form)>>,
     secret: RefCell<Option<String>>,
     web_bounds: std::cell::Cell<(f32, f32, f32, f32)>,
     web_timer: slint::Timer,
@@ -249,6 +253,7 @@ fn main() {
         web_failed: Cell::new(false),
         nav: RefCell::new(nav::Nav::default()),
         form: RefCell::new(None),
+        form_under: RefCell::new(None),
         secret: RefCell::new(None),
         web_bounds: Cell::new((0.0, 0.0, 0.0, 0.0)),
         web_timer: slint::Timer::default(),

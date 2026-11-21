@@ -115,7 +115,7 @@ use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::stepup::Retry;
-use crate::{on_ui, ActionItem, App, AppState, FormCheck, FormField};
+use crate::{on_ui, ActionItem, App, AppState, FormCheck, FormField, FormIndex};
 
 /// A rule a text field must follow, and what to say when it does not.
 pub type Rule = (fn(&str) -> bool, &'static str);
@@ -180,11 +180,32 @@ pub struct Field {
     /// them on the same line.
     pub button: String,
     pub button2: String,
-    /// Buttons shown but not usable: 1 the first, 2 the second.
+    pub button3: String,
+    /// Which rows a form shows together (its adjust reads it); not drawn.
+    pub group: &'static str,
+    /// Buttons shown but not usable: 1 the first, 2 the second, 4 the third.
     pub button_off: u8,
     /// The web's fieldset frame round several rows: 1 opens it, 2 is
     /// inside, 3 closes it; 4 frames one row alone.
     pub frame: u8,
+    /// A settings form's row starts here: its title and what it is for,
+    /// drawn on the left (the web's Stack settings).
+    pub setting: String,
+    pub about: String,
+    /// A settings form's card starts here, under this heading.
+    pub card: String,
+    /// A code box: monospace, with its label and this tag in a bar over it.
+    pub mono: bool,
+    pub tag: String,
+    /// A table under the field: heads, rows, and each row's badge tone.
+    pub table_head: Vec<String>,
+    pub table: Vec<Vec<String>>,
+    pub table_tones: Vec<i32>,
+    /// Small words under a row's badge.
+    pub table_notes: Vec<String>,
+    /// 1: a row of a list (bold label, hint and mono tag under it, buttons
+    /// at the end, a rule under it); 2: a heading inside the form.
+    pub item: i32,
 }
 
 impl Field {
@@ -213,9 +234,41 @@ impl Field {
             across: false,
             button: String::new(),
             button2: String::new(),
+            button3: String::new(),
+            group: "",
             button_off: 0,
             frame: 0,
+            setting: String::new(),
+            about: String::new(),
+            card: String::new(),
+            mono: false,
+            tag: String::new(),
+            table_head: vec![],
+            table: vec![],
+            table_tones: vec![],
+            table_notes: vec![],
+            item: 0,
         }
+    }
+    /// Starts a settings row with its title and what it is for.
+    pub fn setting(mut self, title: &str, about: &str) -> Field {
+        self.setting = title.into();
+        self.about = about.into();
+        self
+    }
+    /// A line of styled pieces (the web's lists of bold names, mono
+    /// images, muted words and badges): each piece with its style, 0 plain,
+    /// 1 bold, 2 mono, 3 mono muted, 4 small muted, 5 a heading, 10-13 a
+    /// badge (neutral, good, warn, bad), 20 a link, 21 a folder link, 22 a
+    /// secret link, 24 a closed disclosure, 25 an open one; a link or
+    /// disclosure presses the
+    /// field's button with its piece's place.
+    pub fn line(key: &'static str, pieces: &[(&str, i32)]) -> Field {
+        let mut f = Field::new(key, "", Kind::Note);
+        f.item = 3;
+        f.table = vec![pieces.iter().map(|p| p.0.to_string()).collect()];
+        f.table_tones = pieces.iter().map(|p| p.1).collect();
+        f
     }
     pub fn half(mut self) -> Field {
         self.half = true;
@@ -359,10 +412,27 @@ impl Field {
             across: self.across,
             button: self.button.as_str().into(),
             button2: self.button2.as_str().into(),
+            button3: self.button3.as_str().into(),
             button_off: self.button_off as i32,
             frame: self.frame as i32,
             step: 0,
             beside: -1,
+            setting: self.setting.as_str().into(),
+            about: self.about.as_str().into(),
+            card: self.card.as_str().into(),
+            mono: self.mono,
+            tag: self.tag.as_str().into(),
+            follow: 0,
+            table_head: ModelRc::new(VecModel::from(self.table_head.iter().map(|h| SharedString::from(h.as_str())).collect::<Vec<_>>())),
+            table: ModelRc::new(VecModel::from(
+                self.table
+                    .iter()
+                    .map(|r| ModelRc::new(VecModel::from(r.iter().map(|c| SharedString::from(c.as_str())).collect::<Vec<_>>())))
+                    .collect::<Vec<ModelRc<SharedString>>>(),
+            )),
+            table_tones: ModelRc::new(VecModel::from(self.table_tones.clone())),
+            table_notes: ModelRc::new(VecModel::from(self.table_notes.iter().map(|n| SharedString::from(n.as_str())).collect::<Vec<_>>())),
+            item: self.item,
         }
     }
 }
@@ -405,6 +475,15 @@ pub struct Form {
     pub inline: bool,
     /// Buttons beside Save: (id, label).
     pub buttons: Vec<(&'static str, String)>,
+    /// The buttons after Cancel, and their icons (Lucide paths).
+    pub buttons_right: bool,
+    pub button_leads: Vec<&'static str>,
+    /// Buttons on the right before Cancel (the web's New Secret): id,
+    /// label and icon (a Lucide path, or "").
+    pub buttons_mid: Vec<(&'static str, String, &'static str)>,
+    /// A dialog that a dialog opened over it comes back to (Shared Values
+    /// under Choose an OpenBao Secret).
+    pub keep: bool,
     /// Keeps the fields consistent after a change (presets, what shows).
     pub adjust: fn(&mut Form),
     /// The last changes before sending, on the body.
@@ -424,6 +503,17 @@ pub struct Form {
     pub ready: fn(&Form) -> bool,
     /// Runs here instead of sending a request (a filter form).
     pub local: Option<fn(&App, Value)>,
+    /// Runs after any change, with the app (to read what a choice needs).
+    pub watch: Option<fn(&App)>,
+    /// Runs after a save that succeeded (to read a list again).
+    pub saved: Option<fn(&App)>,
+    /// A field's button runs this with the app instead of `press` (to send
+    /// a request or open another dialog): the field's index, then 0 or 1.
+    pub act: Option<fn(&App, usize, usize)>,
+    /// A settings form: rows titled on the left, in cards, under an index
+    /// of (group, rows) whose links jump to a row.
+    pub settings: bool,
+    pub index: Vec<(String, Vec<String>)>,
     pub editing: bool,
     pub error: String,
     pub notice: String,
@@ -458,6 +548,10 @@ impl Form {
             reveal: None,
             inline: false,
             buttons: vec![],
+            buttons_right: false,
+            button_leads: vec![],
+            buttons_mid: vec![],
+            keep: false,
             adjust: no_adjust,
             shape: no_shape,
             answer: None,
@@ -466,6 +560,11 @@ impl Form {
             plain: false,
             ready: always,
             local: None,
+            watch: None,
+            saved: None,
+            act: None,
+            settings: false,
+            index: vec![],
             editing: method != "POST",
             error: String::new(),
             notice: String::new(),
@@ -574,15 +673,24 @@ pub fn wire(app: &Rc<App>, ui: &crate::AppWindow) {
     s.on_form_button(move |id| a.form_button(&id));
     let a = app.clone();
     s.on_form_field_button(move |row, which| {
-        {
+        let act = {
             let mut slot = a.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
             let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
             f.notice.clear();
-            (f.press)(f, i, which.max(0) as usize);
-            (f.adjust)(f);
+            match f.act {
+                Some(run) => Some((run, i)),
+                None => {
+                    (f.press)(f, i, which.max(0) as usize);
+                    (f.adjust)(f);
+                    None
+                }
+            }
+        };
+        match act {
+            Some((run, i)) => run(&a, i, which.max(0) as usize),
+            None => a.form_paint(true),
         }
-        a.form_paint(true);
     });
     let a = app.clone();
     s.on_secret_copy(move || a.secret_copy());
@@ -594,6 +702,14 @@ impl App {
     /// Opens a form; an edit form reads its record first.
     pub fn open_form(&self, mut form: Form) {
         let Some(ui) = self.ui.upgrade() else { return };
+        // A dialog over a page's own form keeps that form for afterwards.
+        if !form.inline {
+            let mut slot = self.form.borrow_mut();
+            if slot.as_ref().is_some_and(|f| (f.inline && f.stay) || f.keep) {
+                let under = slot.take().expect("a form");
+                *self.form_under.borrow_mut() = Some((ui.global::<AppState>().get_section(), under));
+            }
+        }
         (form.adjust)(&mut form);
         let load = form.load.clone();
         form.loading = load.is_some();
@@ -622,11 +738,25 @@ impl App {
 
     pub fn close_form(&self) {
         *self.form.borrow_mut() = None;
-        if let Some(ui) = self.ui.upgrade() {
-            let s = ui.global::<AppState>();
-            s.set_form_open(false);
-            s.set_form_fields(ModelRc::default());
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        // The page's own form comes back when its dialog closes.
+        let under = self.form_under.borrow_mut().take();
+        if let Some((section, f)) = under {
+            if section == s.get_section() {
+                *self.form.borrow_mut() = Some(f);
+                self.form_paint(true);
+                return;
+            }
         }
+        s.set_form_open(false);
+        s.set_form_fields(ModelRc::default());
+    }
+
+    /// Closes a page's own form and any dialog over it.
+    pub fn drop_forms(&self) {
+        *self.form_under.borrow_mut() = None;
+        self.close_form();
     }
 
     /// Draws the form; `all` redraws every field (after a choice, which can
@@ -641,7 +771,7 @@ impl App {
     }
     /// A field changed: keep it, let the form adjust, and redraw what moved.
     fn form_change(&self, row: i32, change: impl FnOnce(&mut Field), redraw: bool) {
-        let all = {
+        let (all, watch) = {
             let mut slot = self.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
             let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
@@ -653,9 +783,12 @@ impl App {
             (f.adjust)(f);
             let after: Vec<(bool, bool, String, String)> = f.fields.iter().map(|x| (x.hidden, x.disabled, x.label.clone(), x.hint.clone())).collect();
             let moved = f.fields.iter().enumerate().any(|(j, x)| j != i && x.value != values[j]);
-            redraw || before != after || moved
+            (redraw || before != after || moved, f.watch)
         };
         self.form_paint(all);
+        if let Some(run) = watch {
+            run(self);
+        }
     }
 
     /// Checks and sends the form (with a step-up proof after Confirm It's You).
@@ -697,6 +830,7 @@ impl App {
 
     fn form_answer(&self, result: wemanageit::Result<Value>, asked: bool) {
         let mut reveal = None;
+        let saved = if result.is_ok() { self.form.borrow().as_ref().and_then(|f| f.saved) } else { None };
         let close = {
             let mut slot = self.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
@@ -762,6 +896,9 @@ impl App {
         }
         if let Some((r, secret)) = reveal {
             self.reveal_secret(r.title, r.note, secret);
+        }
+        if let Some(run) = saved {
+            run(self);
         }
         self.load();
     }
@@ -903,6 +1040,16 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_submit_off(!(f.ready)(f));
     s.set_form_inline(f.inline);
     s.set_form_wide(f.wide);
+    s.set_form_settings(f.settings);
+    let index: Vec<FormIndex> = f
+        .index
+        .iter()
+        .map(|(t, items)| FormIndex {
+            title: t.as_str().into(),
+            items: ModelRc::new(VecModel::from(items.iter().map(|x| SharedString::from(x.as_str())).collect::<Vec<_>>())),
+        })
+        .collect();
+    s.set_form_index(ModelRc::new(VecModel::from(index)));
     s.set_form_loading(f.loading);
     s.set_form_busy(f.busy);
     s.set_form_error(f.error.as_str().into());
@@ -914,6 +1061,17 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
         // needs_row marks a danger button (Disconnect), drawn red as the web's.
         f.buttons.iter().map(|(id, label)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: id.ends_with("disconnect") }).collect();
     s.set_form_buttons(ModelRc::new(VecModel::from(buttons)));
+    s.set_form_buttons_right(f.buttons_right);
+    s.set_form_buttons_mid(ModelRc::new(VecModel::from(
+        f.buttons_mid
+            .iter()
+            .map(|(id, label, _)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: false })
+            .collect::<Vec<_>>(),
+    )));
+    s.set_form_button_mid_leads(ModelRc::new(VecModel::from(f.buttons_mid.iter().map(|(_, _, l)| SharedString::from(*l)).collect::<Vec<_>>())));
+    s.set_form_button_leads(ModelRc::new(VecModel::from(
+        f.buttons.iter().enumerate().map(|(i, _)| SharedString::from(f.button_leads.get(i).copied().unwrap_or(""))).collect::<Vec<_>>(),
+    )));
     if all {
         // Two half fields in a row: the second goes beside the first.
         let shown = f.shown();
@@ -935,6 +1093,26 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
             }
             rows.push(row);
             r += 1;
+        }
+        // A settings form's cards: each frames its rows, from its heading
+        // to the next card's.
+        if f.settings {
+            let n = rows.len();
+            for k in 0..n {
+                let opens = !rows[k].card.is_empty();
+                let closes = k + 1 == n || !rows[k + 1].card.is_empty();
+                rows[k].frame = match (opens, closes) {
+                    (true, true) => 4,
+                    (true, false) => 1,
+                    (false, true) => 3,
+                    _ => 2,
+                };
+            }
+            for k in 0..n {
+                if !rows[k].setting.is_empty() {
+                    rows[k].follow = rows[k + 1..].iter().take_while(|r| r.setting.is_empty() && r.card.is_empty()).count() as i32;
+                }
+            }
         }
         s.set_form_fields(ModelRc::new(VecModel::from(rows)));
         s.set_form_side(ModelRc::new(VecModel::from(side)));

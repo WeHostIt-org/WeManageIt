@@ -27,11 +27,14 @@ export struct FormField {
     checks: [FormCheck],
     // Lines a several-line box shows; 0 for the dialog's default.
     rows: int,
-    // Check boxes side by side; a button after the field; the fieldset
+    // Check boxes side by side (on a text box: no label, its button a trash
+    // icon beside it; on a note: its button across the form); a button
+    // after the field; the fieldset
     // frame round rows (1 opens, 2 inside, 3 closes, 4 one row alone).
     across: bool,
     button: string,
     button2: string,
+    button3: string,
     // 1: the first button is shown but not usable; 2: the second.
     button-off: int,
     frame: int,
@@ -39,6 +42,43 @@ export struct FormField {
     // into form-side), or -1.
     step: int,
     beside: int,
+    // A settings form (the web's Stack settings): a row's title and words
+    // on the left, a card's heading, a code box and the tag over it.
+    setting: string,
+    about: string,
+    card: string,
+    mono: bool,
+    tag: string,
+    // How many rows after a settings row carry on its setting: its words on
+    // the left run on beside them rather than pushing them down.
+    follow: int,
+    // A table under the field (the web's table in a dialog): its heads,
+    // rows of cells, and each row's last cell drawn as a badge of a tone
+    // (0 neutral, 1 good, 2 warn, 3 bad) when tones are given, its first
+    // cell bold then. On a table, rows is a mask of the mono columns (bit
+    // n for column n).
+    table-head: [string],
+    table: [[string]],
+    table-tones: [int],
+    // Small words under a row's badge (the web's "Runs an older image").
+    table-notes: [string],
+    // 1: a row of a list (the web's item list): the label bold, the hint
+    // under it with the tag after it in mono, the buttons at the end of the
+    // line (a first button that is off shows as a badge, the web's "Already
+    // a Stack") and a rule under it (4: over it too). 2: a
+    // heading inside the form. 3: a line of pieces (table's first row),
+    // each drawn by its table-tones style: 0 plain, 1 bold, 2 mono, 3 mono
+    // muted, 4 small muted, 5 a heading, 10-13 a badge (neutral, good,
+    // warn, bad), 20 a link, 21 a folder link, 22 a secret link, 24 a
+    // closed disclosure, 25 an open one (a link or disclosure presses the field's button with its
+    // piece's place).
+    item: int,
+}
+
+// A group of a settings form's index: its title and the rows it jumps to.
+export struct FormIndex {
+    title: string,
+    items: [string],
 }
 
 export struct Chip {
@@ -972,6 +1012,13 @@ export global AppState {
     in property <string> form-intro;
     in property <[FormField]> form-fields;
     in property <[FormField]> form-side;
+    // A settings form: rows with their title on the left, in cards, under
+    // an index whose links jump to a row (form-jump-y, its place in the
+    // window; the page scrolls to it).
+    in property <bool> form-settings;
+    in property <[FormIndex]> form-index;
+    in-out property <string> form-jump;
+    in-out property <length> form-jump-y: -1px;
     in property <bool> form-wide;
     in property <string> form-error;
     in property <string> form-notice;
@@ -983,6 +1030,13 @@ export global AppState {
     in property <bool> form-submit-off;
     in property <string> form-cancel-label: "Cancel";
     in property <[ActionItem]> form-buttons;
+    // The buttons go after Cancel, before Save (the web's Pull Images), with
+    // these icons (Lucide paths), one a button.
+    in property <bool> form-buttons-right;
+    in property <[string]> form-button-leads;
+    // Buttons on the right before Cancel, with their icons.
+    in property <[ActionItem]> form-buttons-mid;
+    in property <[string]> form-button-mid-leads;
     callback form-edited(int, string);
     callback form-chosen(int, int);
     callback form-toggled(int, bool);

@@ -6,7 +6,16 @@ import { LineEdit, TextEdit, ComboBox, CheckBox, ScrollView } from "std-widgets.
 import { Button } from "basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { AppState, ActionItem, FormField, FormCheck } from "../state.slint";
+import { AppState, ActionItem, FormField, FormCheck, FormIndex } from "../state.slint";
+
+// Lucide's trash-2.
+global FormIcons {
+    // Lucide's folder, file-key and vault.
+    out property <string> folder: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z";
+    out property <string> file-key: "M10.65 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v10.1 M14 2v5a1 1 0 0 0 1 1h5 M10 16a2 2 0 1 0-4 0 2 2 0 0 0 4 0 M7 17.3 3.5 20.8 M5.5 18.8l1.5 1.5";
+    out property <string> vault: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7.9 7.9l2.7 2.7 M16.1 7.9l-2.7 2.7 M7.9 16.1l2.7-2.7 M16.1 16.1l-2.7-2.7 M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5";
+    out property <string> trash: "M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2 M10 11v6 M14 11v6";
+}
 
 component Label inherits Text {
     color: Graphite.foreground;
@@ -28,14 +37,134 @@ component FieldRow inherits VerticalLayout {
     spacing: 6px;
     // Side by side with a taller field, this one keeps to the top.
     alignment: start;
-    if f.kind != 4 && f.label != "" && !(f.kind == 8 && f.button != ""): Label {
-        text: f.label + (f.required ? " *" : "");
+    // A row of a list, as the web's: name, what it is, its buttons, a rule.
+    if f.item == 1 || f.item == 4: VerticalLayout {
+        spacing: 12px;
+        if f.item == 4: Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 4px;
+                Text {
+                    text: f.label;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Text {
+                        text: f.hint;
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                    if f.tag != "": Text {
+                        text: f.tag;
+                        color: Graphite.foreground;
+                        font-family: Tokens.mono;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 8px;
+                    if f.button != "" && f.button-off == 1: Rectangle {
+                        width: bt.preferred-width + 31px;
+                        background: Tokens.neutral-tint;
+                        border-radius: 4px;
+                        height: 26px;
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 5px;
+                                    height: 5px;
+                                    border-radius: 2.5px;
+                                    background: Graphite.secondary;
+                                }
+                            }
+                            bt := Text {
+                                text: f.button;
+                                color: Graphite.secondary;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    if f.button != "" && f.button-off != 1: Button {
+                        text: f.button;
+                        enabled: !AppState.form-busy && f.button-off != 3;
+                        clicked => {
+                            AppState.form-field-button(step, 0);
+                        }
+                    }
+                    if f.button2 != "": Button {
+                        text: f.button2;
+                        enabled: !AppState.form-busy && f.button-off != 2 && f.button-off != 3;
+                        clicked => {
+                            AppState.form-field-button(step, 1);
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+    }
+    if f.item == 2: Text {
+        text: f.label;
+        color: Graphite.foreground;
+        font-size: 16px;
+        font-weight: 700;
+    }
+    if f.item == 0 && f.kind != 4 && f.label != "" && f.tag == "" && !(f.kind == 0 && f.across) && !(f.kind == 8 && f.button != "" && f.placeholder == ""): Label {
+        // A settings form marks nothing required, as the web's.
+        text: f.label + (f.required && !AppState.form-settings ? " *" : "");
     }
     // Check boxes say what they are for first, as the web's fieldset.
     if f.kind == 5 && f.error == "" && f.hint != "": Hint {
         text: f.hint;
     }
-    if f.kind == 0 || f.kind == 6: LineEdit {
+    // A box of a list of boxes (the web's quick links): no label above, its
+    // button a trash icon beside it.
+    if f.kind == 0 && f.across: HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            height: Tokens.control-height;
+            text: f.value;
+            placeholder-text: f.placeholder;
+            enabled: !f.disabled;
+            accessible-label: f.label;
+            edited(text) => {
+                AppState.form-edited(step, text);
+            }
+        }
+        if f.button != "": Button {
+            icon: FormIcons.trash;
+            flat: true;
+            label-for-icon: f.button;
+            enabled: !AppState.form-busy;
+            clicked => {
+                AppState.form-field-button(step, 0);
+            }
+        }
+    }
+    if (f.kind == 0 && !f.across) || f.kind == 6: LineEdit {
         height: Tokens.control-height;
         text: f.value;
         placeholder-text: f.placeholder;
@@ -60,8 +189,67 @@ component FieldRow inherits VerticalLayout {
             AppState.form-edited(step, text);
         }
     }
-    if f.kind == 2: TextEdit {
+    // A code box (the web's .editor-title over .code-editor): dark in both
+    // themes, its file name and whether it is saved in a bar on top, the
+    // box growing with what it holds.
+    if f.kind == 2 && f.mono && f.tag != "": VerticalLayout {
+        if f.tag != "": Rectangle {
+            height: 44px;
+            background: Tokens.code-bar;
+            border-top-left-radius: 7px;
+            border-top-right-radius: 7px;
+            HorizontalLayout {
+                padding-left: 17px;
+                padding-right: 17px;
+                Text {
+                    text: f.label;
+                    color: Tokens.code-bar-ink;
+                    font-family: Tokens.mono;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: f.tag;
+                    color: Tokens.code-tag-ink;
+                    font-family: Tokens.mono;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        Rectangle {
+            height: max(360px, code.preferred-height + 44px);
+            background: Tokens.code-bg;
+            border-radius: f.tag != "" ? 0 : 7px;
+            border-bottom-left-radius: 7px;
+            border-bottom-right-radius: 7px;
+            code := TextInput {
+                x: 22px;
+                y: 22px;
+                width: parent.width - 44px;
+                height: parent.height - 44px;
+                single-line: false;
+                wrap: word-wrap;
+                text: f.value;
+                read-only: f.disabled;
+                color: Tokens.code-ink;
+                selection-background-color: Graphite.cyan.with-alpha(0.35);
+                font-family: Tokens.mono;
+                font-size: 14px;
+                accessible-label: f.label;
+                edited => {
+                    AppState.form-edited(step, self.text);
+                }
+            }
+        }
+    }
+    if f.kind == 2 && !(f.mono && f.tag != ""): TextEdit {
         height: f.rows > 0 ? f.rows * 22px + 20px : AppState.form-wide ? 236px : 96px;
+        font-family: f.mono ? Tokens.mono : "";
+        font-size: 14px;
         text: f.value;
         placeholder-text: f.placeholder;
         enabled: !f.disabled;
@@ -134,15 +322,160 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if !(f.kind == 5 && f.across) && f.button != "": HorizontalLayout {
+    // A table (the web's table in a dialog), its last cell a badge when
+    // the rows have tones.
+    if f.item == 3: HorizontalLayout {
         alignment: start;
+        spacing: 6px;
+        for c[ci] in f.table[0]: Rectangle {
+            property <int> st: f.table-tones[ci];
+            property <bool> icon: st == 21 || st == 22 || st == 23 || st == 24 || st == 25;
+            width: st >= 10 && st < 20 ? lt.preferred-width + 16px : icon ? lt.preferred-width + 22px : lt.preferred-width;
+            height: st == 5 ? 26px : 28px;
+            border-radius: 4px;
+            background: st == 11 ? Tokens.good-tint : st == 12 ? Tokens.warn-tint : st == 13 ? Tokens.bad-tint : st == 10 ? Tokens.neutral-tint : transparent;
+            if icon: Path {
+                x: 0px;
+                width: 15px;
+                height: 15px;
+                commands: st == 21 ? FormIcons.folder : st == 22 ? FormIcons.file-key : st == 24 ? "M8 6L17 12L8 18Z" : st == 25 ? "M6 8L18 8L12 17Z" : FormIcons.vault;
+                stroke: st >= 24 ? transparent : st == 23 ? Graphite.secondary : Graphite.cyan;
+                stroke-width: 1.6px;
+                fill: st >= 24 ? Graphite.foreground : transparent;
+                viewbox-width: 24;
+                viewbox-height: 24;
+            }
+            lt := Text {
+                x: icon ? 22px : (parent.width - self.preferred-width) / 2;
+                text: st >= 10 && st < 20 ? "•  " + c : c;
+                color: st == 11 ? Tokens.good : st == 12 ? Tokens.warn : st == 13 ? Tokens.bad : (st >= 20 && st < 23) ? Graphite.cyan : (st == 3 || st == 4 || st == 10 || st == 23) ? Graphite.secondary : Graphite.foreground;
+                font-family: st == 2 || st == 3 || st == 20 ? Tokens.mono : "";
+                font-size: st == 5 ? 15px : st == 2 || st == 3 ? 15px : st == 4 || st == 23 || (st >= 10 && st < 20) ? 13px : 14px;
+                font-weight: st == 1 || st == 5 || st == 20 ? 700 : st >= 10 && st < 20 ? 600 : 400;
+                vertical-alignment: center;
+            }
+            if (st >= 20 && st < 23) || st >= 24: TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.form-field-button(step, ci);
+                }
+            }
+        }
+    }
+    if f.item != 3 && f.table.length > 0: Rectangle {
+        border-width: 1px;
+        border-color: Graphite.edge;
+        border-radius: Tokens.table-radius;
+        VerticalLayout {
+            // The web's table head: tinted, its words plain.
+            if f.table-head.length > 0: Rectangle {
+                background: Tokens.neutral-tint;
+                border-top-left-radius: Tokens.table-radius;
+                border-top-right-radius: Tokens.table-radius;
+                HorizontalLayout {
+                    padding: 14px;
+                    padding-left: 18px;
+                    spacing: 12px;
+                    for h in f.table-head: Text {
+                        horizontal-stretch: 1;
+                        text: h;
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 500;
+                    }
+                }
+            }
+            for r[ri] in f.table: VerticalLayout {
+                if f.table-head.length > 0 || ri > 0: Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
+                HorizontalLayout {
+                    padding: 14px;
+                    padding-left: 18px;
+                    spacing: 12px;
+                    for c[ci] in r: HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: start;
+                        if !(f.table-tones.length > ri && ci == r.length - 1): Text {
+                            text: c;
+                            color: Graphite.foreground;
+                            property <bool> mono: Math.mod(Math.floor(f.rows / Math.pow(2, ci)), 2) == 1;
+                            font-family: mono ? Tokens.mono : "";
+                            font-size: mono ? 13px : 14px;
+                            font-weight: ci == 0 && f.table-tones.length > 0 ? 700 : 400;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        if f.table-tones.length > ri && ci == r.length - 1: VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            Rectangle {
+                                height: 22px;
+                                width: tb.preferred-width + 16px;
+                                border-radius: 11px;
+                                background: f.table-tones[ri] == 1 ? Tokens.good-tint : f.table-tones[ri] == 2 ? Tokens.warn-tint : f.table-tones[ri] == 3 ? Tokens.bad-tint : Tokens.neutral-tint;
+                                // The web's badge, its dot before the words.
+                                tb := Text {
+                                    text: "•  " + c;
+                                    color: f.table-tones[ri] == 1 ? Tokens.good : f.table-tones[ri] == 2 ? Tokens.warn : f.table-tones[ri] == 3 ? Tokens.bad : Graphite.secondary;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                }
+                            }
+                            if f.table-notes.length > ri && f.table-notes[ri] != "": Text {
+                                text: f.table-notes[ri];
+                                color: Graphite.secondary;
+                                font-size: 12px;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // A file picker (a note with a button and words for what is chosen):
+    // the web's file input, the button and the file's name in one box.
+    if f.kind == 8 && f.button != "" && f.placeholder != "": Rectangle {
+        height: Tokens.control-height + 12px;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        border-radius: Tokens.radius;
+        HorizontalLayout {
+            padding: 6px;
+            spacing: 10px;
+            alignment: start;
+            Button {
+                text: f.button;
+                enabled: !AppState.form-busy && f.button-off != 1 && f.button-off != 3;
+                clicked => {
+                    AppState.form-field-button(step, 0);
+                }
+            }
+            Text {
+                text: f.placeholder;
+                color: Graphite.foreground;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if f.item == 0 && !((f.kind == 5 || f.kind == 0) && f.across) && f.button != "" && !(f.kind == 8 && f.placeholder != ""): HorizontalLayout {
+        // A note's button across the form is the web's full-width Add Link.
+        alignment: (AppState.form-settings && f.kind == 8 && f.label != "") || (f.kind == 8 && f.across) ? LayoutAlignment.stretch : LayoutAlignment.start;
         spacing: 8px;
-        // A note's label sits before its buttons (the web's order list).
+        // A note's label sits before its buttons (the web's order list);
+        // in a settings form it is a sub-heading with its button at the end
+        // of the line (the web's .stack-subheading), or a mono address.
         if f.kind == 8 && f.label != "": Text {
             min-width: 160px;
+            horizontal-stretch: AppState.form-settings ? 1 : 0;
             text: f.label;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-family: f.mono ? Tokens.mono : "";
+            font-size: f.mono ? 13px : 14px;
+            font-weight: AppState.form-settings && !f.mono ? 700 : 400;
+            wrap: word-wrap;
             vertical-alignment: center;
         }
         Button {
@@ -154,9 +487,16 @@ component FieldRow inherits VerticalLayout {
         }
         if f.button2 != "": Button {
             text: f.button2;
-            enabled: !AppState.form-busy && f.button-off < 2;
+            enabled: !AppState.form-busy && f.button-off != 2 && f.button-off != 3 && f.button-off < 6;
             clicked => {
                 AppState.form-field-button(step, 1);
+            }
+        }
+        if f.button3 != "": Button {
+            text: f.button3;
+            enabled: !AppState.form-busy && f.button-off < 4;
+            clicked => {
+                AppState.form-field-button(step, 2);
             }
         }
     }
@@ -273,7 +613,7 @@ component FieldRow inherits VerticalLayout {
             text: f.hint;
         }
     }
-    if f.kind != 5 && f.kind != 4 && f.error == "" && f.hint != "": Hint {
+    if f.item == 0 && f.kind != 5 && f.kind != 4 && f.error == "" && f.hint != "": Hint {
         text: f.hint;
     }
 }
@@ -287,7 +627,48 @@ export component FormBody inherits VerticalLayout {
         font-size: Tokens.small-font;
         wrap: word-wrap;
     }
+    // A settings form's index: jump links in their groups.
+    if AppState.form-index.length > 0: VerticalLayout {
+        spacing: 14px;
+        padding-bottom: 8px;
+        for g in AppState.form-index: VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: g.title;
+                color: Graphite.foreground;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+            }
+            HorizontalLayout {
+                spacing: 18px;
+                padding-left: 8px;
+                alignment: start;
+                for it in g.items: Text {
+                    text: it;
+                    color: jt.has-hover ? Graphite.cyan : Graphite.foreground;
+                    font-size: 13px;
+                    font-weight: 600;
+                    accessible-role: AccessibleRole.button;
+                    jt := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.form-jump = it;
+                        }
+                    }
+                }
+            }
+        }
+    }
     for f in AppState.form-fields: Rectangle {
+        // An index link chose this row: say where it is.
+        property <bool> hit: AppState.form-jump != "" && AppState.form-jump == f.setting;
+        changed hit => {
+            if self.hit {
+                AppState.form-jump-y = self.absolute-position.y;
+                AppState.form-jump = "";
+            }
+        }
         // The web's fieldset round a group of rows: its sides run on through
         // the gap to the next row; the first row draws the rounded top, the
         // last the rounded bottom.
@@ -300,26 +681,81 @@ export component FormBody inherits VerticalLayout {
                 height: parent.height + (f.frame == 2 ? 40px : f.frame == 4 ? 0px : 20px);
                 border-width: 1px;
                 border-color: Graphite.edge;
-                border-radius: Tokens.radius;
+                border-radius: AppState.form-settings ? Tokens.panel-radius : Tokens.radius;
             }
         }
-        HorizontalLayout {
-            spacing: 16px;
-            padding-left: f.frame > 0 ? 15px : 0px;
-            padding-right: f.frame > 0 ? 15px : 0px;
-            padding-top: f.frame == 1 || f.frame == 4 ? 15px : 0px;
-            padding-bottom: f.frame >= 3 ? 15px : 0px;
-            FieldRow {
-                horizontal-stretch: 1;
-                min-width: 0px;
-                f: f;
-                step: f.step;
+        // A settings row after the first in its card: the line above it.
+        if AppState.form-settings && f.setting != "" && f.card == "": Rectangle {
+            y: 0px;
+            height: 1px;
+            background: Graphite.edge;
+        }
+        VerticalLayout {
+            // A card's heading and the line under it.
+            if AppState.form-settings && f.card != "": VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 20px;
+                    height: 54px;
+                    Text {
+                        text: f.card;
+                        color: Graphite.foreground;
+                        font-size: 17px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
             }
-            if f.beside >= 0: FieldRow {
-                horizontal-stretch: 1;
-                min-width: 0px;
-                f: AppState.form-side[f.beside];
-                step: AppState.form-side[f.beside].step;
+            HorizontalLayout {
+                spacing: AppState.form-settings ? 24px : 16px;
+                padding-left: f.frame > 0 ? (AppState.form-settings ? 20px : 15px) : 0px;
+                padding-right: f.frame > 0 ? (AppState.form-settings ? 20px : 15px) : 0px;
+                padding-top: AppState.form-settings && f.setting != "" ? 20px : f.frame == 1 || f.frame == 4 ? 15px : 0px;
+                padding-bottom: f.frame >= 3 ? (AppState.form-settings ? 20px : 15px) : 0px;
+                // A settings row's title and what it is for.
+                if AppState.form-settings: Rectangle {
+                    width: 200px;
+                    // Rows after this one keep to the right, as the web's,
+                    // so only what they cannot hold sets this row's height
+                    // (each holds at least a label and its box).
+                    min-height: max(st.preferred-height, about.preferred-height - f.follow * 70px);
+                    about := VerticalLayout {
+                        y: 0px;
+                        height: self.preferred-height;
+                        alignment: start;
+                        spacing: 6px;
+                        st := Text {
+                        text: f.setting;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+                    if f.about != "": Text {
+                        text: f.about;
+                        color: Graphite.foreground;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    }
+                }
+                FieldRow {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    f: f;
+                    step: f.step;
+                }
+                // The second of a pair whose button sits beside it takes
+                // twice the room (the web's link title and address).
+                if f.beside >= 0: FieldRow {
+                    horizontal-stretch: AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across ? 2.6 : 1;
+                    min-width: 0px;
+                    f: AppState.form-side[f.beside];
+                    step: AppState.form-side[f.beside].step;
+                }
             }
         }
     }
@@ -355,23 +791,49 @@ export component FormBody inherits VerticalLayout {
                 AppState.form-submit();
             }
         }
-        for b in AppState.form-buttons: Button {
-            text: b.label;
-            primary: b.primary;
-            // A form button's needs-row marks it as a danger button.
-            danger: b.needs-row;
-            enabled: !AppState.form-busy;
-            clicked => {
-                AppState.form-button(b.id);
+        if !AppState.form-buttons-right: HorizontalLayout {
+            spacing: 10px;
+            for b in AppState.form-buttons: Button {
+                text: b.label;
+                primary: b.primary;
+                // A form button's needs-row marks it as a danger button.
+                danger: b.needs-row;
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.form-button(b.id);
+                }
             }
         }
         Rectangle {
             horizontal-stretch: 1;
         }
+        if AppState.form-buttons-mid.length > 0: HorizontalLayout {
+            spacing: 10px;
+            for b[bi] in AppState.form-buttons-mid: Button {
+                text: b.label;
+                lead: AppState.form-button-mid-leads[bi];
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.form-button(b.id);
+                }
+            }
+        }
         if AppState.form-cancel-label != "": Button {
             text: AppState.form-cancel-label;
             clicked => {
                 AppState.form-cancel();
+            }
+        }
+        if AppState.form-buttons-right: HorizontalLayout {
+            spacing: 10px;
+            for b[bi] in AppState.form-buttons: Button {
+                text: b.label;
+                primary: b.primary;
+                lead: AppState.form-button-leads[bi];
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.form-button(b.id);
+                }
             }
         }
         if AppState.form-place != 4 && AppState.form-submit-label != "": Button {
@@ -440,6 +902,9 @@ export component FormDialog inherits Rectangle {
             accessible-label: AppState.form-title;
             ScrollView {
                 inner := VerticalLayout {
+                    // Measured at the card's width, so wrapped words count
+                    // every line they take.
+                    width: card.width;
                     padding: Tokens.dialog-padding;
                     spacing: 14px;
                     HorizontalLayout {
