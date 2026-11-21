@@ -44,7 +44,6 @@ mod pipelines;
 mod versions;
 mod workspaces;
 // Infrastructure.
-mod environments;
 mod resources;
 // Security.
 mod activity;

@@ -1,0 +1,615 @@
+// Environments as the web's page: a card for each engine (its state, how
+// it connects, what it refuses, its tags and details, and how much it runs)
+// three to a row, then Talos Clusters From Sidero Omni. src/environments.rs
+// fills it; its forms are the shared form layer's dialogs.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Icons, Tag } from "basics.slint";
+import { Icon, InfraIcons, Rule, Status } from "infra.slint";
+import { AppState, EnvCard } from "../state.slint";
+
+// Lucide's shield-check, trash-2, plus and external-link.
+global EnvIcons {
+    out property <string> shield: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M9 12l2 2 4-4";
+    out property <string> trash: "M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2 M10 11v6 M14 11v6";
+    out property <string> plus: "M5 12h14 M12 5v14";
+    out property <string> link: "M15 3h6v6 M10 14L21 3 M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6";
+}
+
+component Muted inherits Text {
+    color: Graphite.secondary;
+    font-size: 14px;
+}
+
+// The web's tag chip on a card.
+component Chip inherits Rectangle {
+    in property <string> text;
+    height: 28px;
+    width: t.preferred-width + 14px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    background: Graphite.panel-raised;
+    t := Text {
+        text: root.text;
+        color: Graphite.secondary;
+        font-size: 14px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+// A button with an icon after or before its label, at the web's height.
+component IconTextButton inherits Rectangle {
+    in property <string> text;
+    in property <string> before;
+    in property <string> after;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: Tokens.control-height;
+    width: label.preferred-width + (root.before != "" || root.after != "" ? 24px : 0px) + 30px;
+    border-radius: Tokens.radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    opacity: root.enabled ? 1 : 0.5;
+    background: touch.has-hover ? Graphite.panel-raised : Graphite.panel;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    HorizontalLayout {
+        x: 15px;
+        width: parent.width - 30px;
+        spacing: 8px;
+        if root.before != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 16px;
+                d: root.before;
+            }
+        }
+        label := Text {
+            text: root.text;
+            color: Graphite.foreground;
+            font-size: Tokens.control-font;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        if root.after != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 16px;
+                d: root.after;
+            }
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A quick link in a card's details: its title, green, with the link mark.
+component QuickLink inherits HorizontalLayout {
+    in property <string> text;
+    callback clicked;
+    spacing: 4px;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    Text {
+        text: root.text;
+        color: Graphite.green;
+        font-size: 14px;
+        font-weight: 600;
+        vertical-alignment: center;
+        Rectangle {
+            y: parent.height / 2 + 9px;
+            height: 1px;
+            background: Graphite.green;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            size: 12px;
+            d: EnvIcons.link;
+            ink: Graphite.green;
+        }
+    }
+}
+
+// One environment's card, as the web's environment-card.
+component Card inherits Rectangle {
+    in property <EnvCard> c;
+    in property <int> index;
+    in property <bool> admin;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    VerticalLayout {
+        padding: 22px;
+        alignment: start;
+        HorizontalLayout {
+            height: 39px;
+            Rectangle {
+                width: 39px;
+                height: 39px;
+                border-radius: 9px;
+                background: Graphite.selected;
+                Icon {
+                    x: 9px;
+                    y: 9px;
+                    size: 21px;
+                    d: Icons.server;
+                    ink: Graphite.cyan;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Tag {
+                    text: root.c.badge;
+                    tone: root.c.tone;
+                }
+            }
+        }
+        Rectangle {
+            height: 18px;
+        }
+        Text {
+            height: 24px;
+            text: root.c.name;
+            color: Graphite.foreground;
+            font-size: 17px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Rectangle {
+            height: 8px;
+        }
+        Text {
+            height: 20px;
+            text: root.c.endpoint;
+            color: Graphite.secondary;
+            font-family: Tokens.mono;
+            font-size: 14px;
+            overflow: elide;
+        }
+        Rectangle {
+            height: 10px;
+        }
+        Muted {
+            height: 20px;
+            text: root.c.kind;
+            overflow: elide;
+        }
+        Rectangle {
+            height: 8px;
+        }
+        if root.c.asleep != "": Muted {
+            height: root.c.asleep-lines * 20px;
+            text: root.c.asleep;
+            wrap: word-wrap;
+        }
+        if root.c.refuses != "": HorizontalLayout {
+            padding-bottom: 2px;
+            spacing: 6px;
+            VerticalLayout {
+                padding-top: 2px;
+                alignment: start;
+                Icon {
+                    size: 16px;
+                    d: EnvIcons.shield;
+                    ink: Graphite.cyan;
+                }
+            }
+            Muted {
+                horizontal-stretch: 1;
+                height: root.c.refuses-lines * 20px;
+                text: root.c.refuses;
+                wrap: word-wrap;
+            }
+        }
+        if root.c.tags.length > 0: HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            for t in root.c.tags: Chip {
+                text: t;
+            }
+        }
+        Rectangle {
+            height: 20px;
+        }
+        if root.c.description != "": Text {
+            height: root.c.description-lines * 21px;
+            text: root.c.description;
+            color: Graphite.foreground;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if root.c.description != "": Rectangle {
+            height: 7px;
+        }
+        if root.c.links.length > 0 || root.c.details != "": HorizontalLayout {
+            height: Tokens.control-height;
+            spacing: 6px;
+            alignment: start;
+            for l[k] in root.c.links: QuickLink {
+                text: l;
+                clicked => {
+                    AppState.env-link(root.index, k);
+                }
+            }
+            if root.c.details != "": IconTextButton {
+                text: root.c.details;
+                before: Icons.pencil;
+                clicked => {
+                    AppState.env-details(root.index);
+                }
+            }
+        }
+        if root.c.links.length > 0 || root.c.details != "" || root.c.description != "": Rectangle {
+            height: 12px;
+        }
+        Rectangle {
+            height: 15px;
+        }
+        if root.c.facts: HorizontalLayout {
+            height: 26px;
+            spacing: 16px;
+            alignment: start;
+            for f in [
+                { n: root.c.running, label: root.c.running-label },
+                { n: root.c.cpus, label: "CPUs" },
+                { n: root.c.memory, label: "GB RAM" }
+            ]: HorizontalLayout {
+                spacing: 5px;
+                Text {
+                    text: f.n;
+                    color: Graphite.foreground;
+                    font-size: 17px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+                Muted {
+                    text: f.label;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if !root.c.facts: Text {
+            height: root.c.error-lines * 20px;
+            text: root.c.error;
+            color: root.c.tone == 3 ? Tokens.bad : Graphite.secondary;
+            font-size: 14px;
+            wrap: word-wrap;
+            overflow: elide;
+        }
+        Rectangle {
+            height: 15px;
+        }
+        Rule { }
+        Rectangle {
+            height: 14px;
+        }
+        HorizontalLayout {
+            height: Tokens.control-height;
+            spacing: 6px;
+            IconTextButton {
+                text: root.c.kube ? "View Cluster" : "View Containers";
+                after: InfraIcons.external;
+                clicked => {
+                    AppState.env-open(root.index);
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            if root.admin && root.c.secure: Button {
+                icon: EnvIcons.shield;
+                flat: true;
+                label-for-icon: "Security Restrictions for " + root.c.name;
+                clicked => {
+                    AppState.env-secure(root.index);
+                }
+            }
+            if root.admin: Button {
+                icon: Icons.pencil;
+                flat: true;
+                label-for-icon: "Edit " + root.c.name;
+                clicked => {
+                    AppState.env-edit(root.index);
+                }
+            }
+            if root.admin: Button {
+                icon: EnvIcons.trash;
+                flat: true;
+                label-for-icon: "Forget " + root.c.name;
+                clicked => {
+                    AppState.env-forget(root.index);
+                }
+            }
+        }
+    }
+}
+
+// The row menu of a Talos cluster: Check Now, and Delete Cluster (in the
+// browser).
+component RowMenu inherits Rectangle {
+    in property <int> index;
+    in property <bool> provisioning;
+    width: 36px;
+    height: 32px;
+    Button {
+        width: 36px;
+        icon: Icons.more;
+        flat: true;
+        label-for-icon: "Cluster Actions";
+        clicked => {
+            menu.show();
+        }
+    }
+    menu := PopupWindow {
+        x: 36px - 200px;
+        y: 34px;
+        width: 200px;
+        Rectangle {
+            background: Graphite.panel;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #00000080;
+            VerticalLayout {
+                padding-top: 4px;
+                padding-bottom: 4px;
+                for item[k] in [
+                    { label: "Check Now", on: root.provisioning },
+                    { label: "Delete Cluster", on: true }
+                ]: Rectangle {
+                    height: 34px;
+                    opacity: item.on ? 1 : 0.5;
+                    background: touch.has-hover && item.on ? Graphite.selected : transparent;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: item.label;
+                    Text {
+                        x: 12px;
+                        height: parent.height;
+                        text: item.label;
+                        color: k == 1 ? Tokens.bad : touch.has-hover && item.on ? Graphite.cyan : Graphite.foreground;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                    touch := TouchArea {
+                        enabled: item.on;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if (k == 0) {
+                                AppState.omni-check(root.index);
+                            } else {
+                                AppState.omni-delete(root.index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Talos Clusters From Sidero Omni, as the web's OmniPanel.
+component Omni inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    height: body.preferred-height;
+    body := VerticalLayout {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 12px;
+            Text {
+                text: "Talos Clusters From Sidero Omni";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Muted {
+                text: AppState.omni-meta;
+                vertical-alignment: center;
+            }
+            Button {
+                text: AppState.omni-connected ? "Change Connection" : "Connect Omni";
+                clicked => {
+                    AppState.omni-connect();
+                }
+            }
+            if AppState.omni-connected: Button {
+                text: "+  New Cluster";
+                clicked => {
+                    AppState.omni-new();
+                }
+            }
+        }
+        if AppState.omni-error != "": Text {
+            x: 20px;
+            width: parent.width - 40px;
+            height: 30px;
+            text: AppState.omni-error;
+            color: Tokens.bad;
+            font-size: 14px;
+            overflow: elide;
+        }
+        if AppState.omni-note != "": Rule { }
+        if AppState.omni-note != "": Muted {
+            x: 20px;
+            width: parent.width - 40px;
+            height: 52px;
+            text: AppState.omni-note;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if AppState.omni-rows.length > 0: Rectangle {
+            height: 52px;
+            background: Graphite.panel-raised;
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 16px;
+                for h[k] in ["Cluster", "State", "Created", ""]: Text {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: k == 0 ? 2.3 : k == 1 ? 4.25 : k == 2 ? 3 : 0.6;
+                    text: h;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        for r[i] in AppState.omni-rows: VerticalLayout {
+            Rule { }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 16px;
+                Text {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 2.3;
+                    text: r.name;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                VerticalLayout {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 4.25;
+                    spacing: 6px;
+                    alignment: start;
+                    Status {
+                        level: r.level;
+                        text: r.state;
+                        size: 15px;
+                        weight: 500;
+                    }
+                    if r.message != "": Muted {
+                        text: r.message;
+                        overflow: elide;
+                    }
+                }
+                Text {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 3;
+                    text: r.created;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 0.6;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: start;
+                        RowMenu {
+                            index: i;
+                            provisioning: r.provisioning;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component EnvironmentsBody inherits VerticalLayout {
+    alignment: start;
+    spacing: 20px;
+    if AppState.envs-error != "": Text {
+        text: AppState.envs-error;
+        color: Tokens.bad;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+    if AppState.envs-loaded && AppState.envs-rows.length == 0: Rectangle {
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        height: 190px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: "Your First Connection Starts Here";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: "Connect a Docker engine to see its containers, health, and configuration.";
+                horizontal-alignment: center;
+            }
+            if AppState.envs-admin: HorizontalLayout {
+                alignment: center;
+                Button {
+                    text: "+  Connect Environment";
+                    primary: true;
+                    clicked => {
+                        AppState.env-connect();
+                    }
+                }
+            }
+        }
+    }
+    for row in AppState.envs-rows: HorizontalLayout {
+        spacing: 20px;
+        for c[i] in row.cards: Card {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            c: c;
+            index: row.first + i;
+            admin: AppState.envs-admin;
+        }
+        for f in row.fill: Rectangle {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+        }
+    }
+    if AppState.envs-loaded && AppState.envs-admin: Omni { }
+}

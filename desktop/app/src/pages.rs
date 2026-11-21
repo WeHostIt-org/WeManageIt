@@ -132,9 +132,15 @@ pub enum Pane {
 /// The live-update key whose changes refresh each section.
 fn live_key(section: Section) -> &'static str {
     match section {
-        Section::Servers | Section::Server | Section::Hosts | Section::Containers | Section::Infra | Section::Images | Section::Networks | Section::Volumes => {
-            "api:/environments"
-        }
+        Section::Environments
+        | Section::Servers
+        | Section::Server
+        | Section::Hosts
+        | Section::Containers
+        | Section::Infra
+        | Section::Images
+        | Section::Networks
+        | Section::Volumes => "api:/environments",
         Section::Stacks | Section::Stack => "api:/stacks",
         Section::Executions => "api:/jobs",
         Section::Overview | Section::Alerts => "api:/alerts",
@@ -387,6 +393,28 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_host_tp_recording(move |i| a.host_tp_link(i, true));
     let a = app.clone();
+    s.on_env_open(move |i| a.env_open(i));
+    let a = app.clone();
+    s.on_env_secure(move |i| a.env_secure(i));
+    let a = app.clone();
+    s.on_env_edit(move |i| a.env_edit(i));
+    let a = app.clone();
+    s.on_env_forget(move |_| a.open_browser("/#Environments"));
+    let a = app.clone();
+    s.on_env_details(move |i| a.env_details(i));
+    let a = app.clone();
+    s.on_env_link(move |i, k| a.env_link(i, k));
+    let a = app.clone();
+    s.on_env_connect(move || a.env_connect());
+    let a = app.clone();
+    s.on_omni_connect(move || a.omni_connect());
+    let a = app.clone();
+    s.on_omni_new(move || a.omni_new());
+    let a = app.clone();
+    s.on_omni_check(move |i| a.omni_check(i));
+    let a = app.clone();
+    s.on_omni_delete(move |_| a.open_browser("/#Environments"));
+    let a = app.clone();
     s.on_upd_toggle(move |r, t| a.upd_toggle(r, t));
     let a = app.clone();
     s.on_upd_apply(move |r, t| a.upd_apply(r, t));
@@ -603,6 +631,7 @@ impl App {
             Section::Stacks => vec![action("browser", "+  New Stack", true, false)],
             Section::Proxmox => vec![action("browser", "+  Add Cluster", true, false)],
             Section::Azure => vec![action("browser", "+  Connect Azure", true, false)],
+            Section::Environments if crate::operations::is_admin(&s) => vec![action("env-connect", "+  Connect Environment", true, false)],
             Section::Terminals => vec![
                 action("term-ssh", "SSH Logins", false, false),
                 action("term-settings", "Terminal Settings", false, false),
@@ -697,6 +726,7 @@ impl App {
                 vec![],
                 "Choose a check to follow its service's logs beside it · add and edit checks in the browser",
             ),
+            Section::Environments => ("Infrastructure", "Environments", "A clear view of every engine you manage.", &[], vec![], ""),
             Section::Hosts => ("Inventory & Maps", "Hosts", "What each engine runs on, and the hardware underneath it.", &[], vec![], ""),
             Section::Inventory => (
                 "Inventory & Maps",
@@ -1488,6 +1518,7 @@ impl App {
             Some(Section::Images) => "/#Images".to_string(),
             Some(Section::Networks) => "/#Networks".to_string(),
             Some(Section::Hosts) => "/#Hosts".to_string(),
+            Some(Section::Environments) => "/#Environments".to_string(),
             Some(Section::Monitoring) => "/#Monitors".to_string(),
             Some(Section::Templates) => "/#App%20templates".to_string(),
             Some(Section::Servicemap) => "/#Service%20map".to_string(),
@@ -1562,6 +1593,7 @@ impl App {
                                 Section::Terminals => "No terminal sessions. Open one from Servers or Containers.",
                                 Section::Stacks => "No Compose stacks match.",
                                 Section::Hosts => "No hosts yet.",
+                                Section::Environments => "No environments yet.",
                                 Section::Templates => "No templates yet. Add a template source in the browser.",
                                 Section::Servicemap => "The inventory has no services yet.",
                                 Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => "None connected yet. Connect one in the browser.",
@@ -1955,6 +1987,13 @@ impl App {
         }
         if s.get_section() == Section::ImageUpdates {
             self.draw_updates(&s);
+        }
+        if s.get_section() == Section::Environments {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            s.set_list_summary(SharedString::new());
+            self.redraw_envs();
         }
         if s.get_section() == Section::Hosts {
             s.set_list_cards(true);
@@ -2451,6 +2490,125 @@ impl App {
 
     /// Sends a Hosts request, then reads the page again; done shows under
     /// Update Packages, an error where the web shows it.
+    /// Draws Environments from what is kept.
+    fn redraw_envs(&self) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        crate::environments::draw(
+            &s,
+            &crate::environments::view(),
+            crate::operations::is_admin(&s),
+            crate::operations::now(),
+            wmi_desktop_platform::utc_offset_minutes() as i64,
+        );
+    }
+
+    /// View Containers (the Server's page) or View Cluster.
+    fn env_open(&self, i: i32) {
+        let Some(e) = crate::environments::env(i) else { return };
+        if e["kind"] == "kubernetes" {
+            self.open_platform(crate::platforms::cluster(crate::platforms::Kind::Kubernetes, &e));
+        } else if let Ok(env) = serde_json::from_value::<Environment>(e) {
+            self.open_server(env);
+        }
+    }
+
+    fn env_connect(&self) {
+        let origin = self.client().map(|c| c.base_url().trim_end_matches('/').to_string()).unwrap_or_default();
+        self.open_form(crate::environments::connect_form(&origin));
+    }
+
+    fn env_edit(&self, i: i32) {
+        if let Some(e) = crate::environments::env(i) {
+            self.open_form(crate::environments::edit_form(&e));
+        }
+    }
+
+    fn env_secure(&self, i: i32) {
+        if let Some(e) = crate::environments::env(i) {
+            self.open_form(crate::environments::security_form(&e));
+        }
+    }
+
+    fn env_details(&self, i: i32) {
+        let Some(e) = crate::environments::env(i) else { return };
+        let id = e["id"].as_str().unwrap_or_default().to_string();
+        if let Some(d) = crate::environments::view().details.get(&id) {
+            self.open_form(crate::environments::details_form(d));
+        }
+    }
+
+    /// A quick link opens in the system browser (web addresses only).
+    fn env_link(&self, i: i32, k: i32) {
+        let Some(e) = crate::environments::env(i) else { return };
+        let id = e["id"].as_str().unwrap_or_default().to_string();
+        let url =
+            crate::environments::view().details.get(&id).and_then(|d| d["links"].get(k.max(0) as usize).and_then(|l| l["url"].as_str()).map(str::to_string));
+        if let Some(u) = url.filter(|u| u.starts_with("https://") || u.starts_with("http://")) {
+            let _ = wmi_desktop_platform::open_url(&u);
+        }
+    }
+
+    fn omni_connect(&self) {
+        let o = crate::environments::view().omni.unwrap_or_default();
+        self.open_form(crate::environments::omni_form(o["endpoint"].as_str().unwrap_or_default(), o["connected"].as_bool() == Some(true)));
+    }
+
+    fn omni_new(&self) {
+        let o = crate::environments::view().omni.unwrap_or_default();
+        let classes: Vec<String> = o["machineClasses"].as_array().into_iter().flatten().filter_map(|c| c.as_str()).map(str::to_string).collect();
+        self.open_form(crate::environments::cluster_form(&classes));
+    }
+
+    /// Check Now on a Talos cluster being provisioned.
+    fn omni_check(&self, i: i32) {
+        let (Some(c), Some(client)) = (crate::environments::cluster(i), self.client()) else { return };
+        let p = format!("/api/kubernetes/omni/clusters/{}/check", crate::search::encode(c["id"].as_str().unwrap_or_default()));
+        let name = c["name"].as_str().unwrap_or_default().to_string();
+        self.summary(format!("Checking {name}…"));
+        self.rt.spawn(async move {
+            let result = client.call("POST", &p, &[], None).await;
+            on_ui(move |app, _| {
+                match result {
+                    Ok(_) => app.summary(format!("Checked {name}.")),
+                    Err(e) => app.summary(format!("Not checked: {}", explain(&e))),
+                }
+                app.load();
+            });
+        });
+    }
+
+    /// Read Contexts in Connect an Environment: Core lists the kubeconfig's
+    /// contexts, which fill the Context choice.
+    pub(crate) fn env_contexts(&self) {
+        let Some(client) = self.client() else { return };
+        let kubeconfig = self.form.borrow().as_ref().and_then(|f| f.get("kubeconfig").map(|x| x.value.clone())).unwrap_or_default();
+        if kubeconfig.trim().is_empty() {
+            if let Some(f) = self.form.borrow_mut().as_mut() {
+                f.error = "Paste the kubeconfig first.".into();
+            }
+            return self.form_paint(true);
+        }
+        if let Some(f) = self.form.borrow_mut().as_mut() {
+            f.busy = true;
+            f.error.clear();
+        }
+        self.form_paint(false);
+        self.rt.spawn(async move {
+            let result = client.call("POST", "/api/kubeconfig/contexts", &[], Some(json!({ "kubeconfig": kubeconfig }))).await;
+            on_ui(move |app, _| {
+                if let Some(f) = app.form.borrow_mut().as_mut() {
+                    f.busy = false;
+                    match result {
+                        Ok(list) => crate::environments::contexts(f, &list),
+                        Err(e) => f.error = explain(&e),
+                    }
+                }
+                app.form_paint(true);
+            });
+        });
+    }
+
     fn host_call(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &'static str, then: fn(&App, serde_json::Value)) {
         let Some(client) = self.client() else { return };
         crate::hosts::change(|v| {
@@ -2872,6 +3030,7 @@ impl App {
             return;
         }
         match id {
+            "env-connect" => return self.env_connect(),
             "term-new" => return self.term_new(),
             "term-settings" => return self.term_settings(),
             "term-ssh" => return self.term_ssh(),
@@ -4019,6 +4178,10 @@ async fn fetch(
             let mut list: Vec<Monitor> = client.call_as("GET", "/api/uptime/monitors", &[("recent", "1")], None).await?;
             list.sort_by_key(|m| (rows::check_state(&m.state.status).2, m.name.to_lowercase()));
             (Data::Checks(list), None)
+        }
+        Section::Environments => {
+            crate::environments::keep(crate::environments::fetch(client).await);
+            (Data::Detail, None)
         }
         Section::Hosts => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;

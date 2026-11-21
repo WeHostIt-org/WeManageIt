@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|hosts|hosts-off|hosts-devices|hosts-disks|server-host|host|hardware|monitoring|kubernetes|templates|servicemap|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|environments|hosts|hosts-off|hosts-devices|hosts-disks|server-host|host|hardware|monitoring|kubernetes|templates|servicemap|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -6,6 +6,49 @@ use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentCon
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
+
+/// Environments as the web's page, from the records the web harness serves
+/// too (environments-demo.json).
+fn environments_page(s: &AppState, which: &str) {
+    let v = crate::environments::demo(crate::operations::now());
+    s.set_section(Section::Environments);
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("Environments".into());
+    s.set_list_description("A clear view of every engine you manage.".into());
+    s.set_list_tag(Default::default());
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_header_actions(ModelRc::new(slint::VecModel::from(vec![crate::pages::action("env-connect", "+  Connect Environment", true, false)])));
+    crate::docker::clear(s);
+    s.set_list_side_off(true);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_summary(slint::SharedString::new());
+    s.set_list_hint(slint::SharedString::new());
+    crate::environments::draw(s, &v, true, crate::operations::now(), wmi_desktop_platform::utc_offset_minutes() as i64);
+    // Its dialogs: environments-<form>.
+    let e = v.envs.first().cloned().unwrap_or_default();
+    let mut form = match which {
+        "environments-connect" => Some(crate::environments::connect_form("https://core.example.com")),
+        "environments-docker" | "environments-kubernetes" | "environments-cloud" | "environments-kubeconfig" | "environments-socket" => {
+            let mut f = crate::environments::connect_form("https://core.example.com");
+            f.fields[0].choose(which.trim_start_matches("environments-"));
+            Some(f)
+        }
+        "environments-edit" => Some(crate::environments::edit_form(&v.envs[1])),
+        "environments-security" => Some(crate::environments::security_form(&e)),
+        "environments-details" => v.details.get("e1").map(crate::environments::details_form),
+        "environments-omni" => Some(crate::environments::omni_form("https://acme.omni.siderolabs.io", true)),
+        "environments-cluster" => Some(crate::environments::cluster_form(&["small".into(), "large".into()])),
+        _ => None,
+    };
+    if let Some(f) = form.as_mut() {
+        (f.adjust)(f);
+        crate::forms::paint(s, f, true);
+        s.set_form_open(true);
+    }
+}
 
 /// Hosts as the web's page, from the records the web harness serves too
 /// (hosts-demo.json): nas-01 with Host Management on, on its Files, PCI
@@ -670,6 +713,20 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "host"
                 | "hosts"
                 | "hosts-off"
+                | "environments"
+                | "environments-connect"
+                | "environments-docker"
+                | "environments-kubernetes"
+                | "environments-cloud"
+                | "environments-kubeconfig"
+                | "environments-socket"
+                | "environments-edit"
+                | "environments-security"
+                | "environments-details"
+                | "environments-omni"
+                | "environments-cluster"
+                | "hosts-enable"
+                | "hosts-windows"
                 | "hosts-devices"
                 | "hosts-disks"
                 | "server-host"
@@ -881,6 +938,18 @@ pub fn show(ui: &AppWindow, which: &str) {
                 (f.adjust)(&mut f);
                 crate::forms::paint(&s, &f, true);
                 s.set_form_open(true);
+            }
+            if which.starts_with("environments") {
+                environments_page(&s, which);
+            }
+            if which == "hosts-enable" || which == "hosts-windows" {
+                hosts_page(&s, "hosts");
+                let v = crate::hosts::demo("e1", 0, crate::operations::now());
+                let f = if which == "hosts-enable" { Some(crate::hosts::enable_form("e2")) } else { v.windows.as_ref().map(crate::hosts::windows_form) };
+                if let Some(f) = f {
+                    crate::forms::paint(&s, &f, true);
+                    s.set_form_open(true);
+                }
             }
             if matches!(which, "host" | "hosts" | "hosts-off" | "hosts-devices" | "hosts-disks") {
                 hosts_page(&s, which);

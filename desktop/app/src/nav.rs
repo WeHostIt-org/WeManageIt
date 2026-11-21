@@ -111,7 +111,7 @@ pub static ITEMS: &[Item] = &[
     item("Overview", "Overview", "layout-dashboard", OVERVIEW, E, S(Section::Overview, -1)),
     item("Search", "Search", "search", OVERVIEW, E, W),
     item("Infrastructure overview", "Overview", "activity", INFRA, E, S(Section::Infra, -1)),
-    item("Environments", "Environments", "server", INFRA, E, C("environments", -1)),
+    item("Environments", "Environments", "server", INFRA, E, S(Section::Environments, -1)),
     item("Inventory", "Inventory", "tags", INFRA, E, S(Section::Inventory, -1)),
     item("Service map", "Service Map", "network", INFRA, E, S(Section::Servicemap, -1)),
     item("Hardware", "Hardware", "cpu", INFRA, E, S(Section::Hardware, -1)),

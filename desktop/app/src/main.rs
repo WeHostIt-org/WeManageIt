@@ -17,6 +17,7 @@ mod demo;
 mod detail;
 mod docker;
 mod engine;
+mod environments;
 mod forms;
 mod hosts;
 mod imageupdates;

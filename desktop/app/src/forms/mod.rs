@@ -708,6 +708,20 @@ impl App {
         if security::button(self, id) {
             return;
         }
+        // Environments: Read Contexts; Disconnect (Omni) is in the browser.
+        if id == "env-contexts" {
+            return self.env_contexts();
+        }
+        if id == "env-add-link" {
+            if let Some(f) = self.form.borrow_mut().as_mut() {
+                crate::environments::add_link(f);
+            }
+            return self.form_paint(true);
+        }
+        if id == "omni-disconnect" {
+            self.close_form();
+            return self.open_browser("/#Environments");
+        }
         // SSH Logins: edit the chosen rule, or remove it in the browser.
         if id == "ssh-edit" || id == "ssh-remove" {
             let rule = self.form.borrow().as_ref().and_then(crate::terminals::chosen_rule);

@@ -78,6 +78,10 @@ What the agent does and is allowed to do:
 
 To protect a cluster's persistent volumes with CSI snapshots, restore drills and restores, see [Kubernetes volume protection](KUBERNETES-PROTECTION.md).
 
+## In the desktop app
+
+The desktop app's **Environments** page connects environments the same ways: the agent install command (shown once), a Docker engine, a Kubernetes API, an imported kubeconfig, or a managed EKS, AKS or GKE cluster. Editing, security restrictions, details and Sidero Omni's connection and new Talos clusters are in the app as well. Forgetting an environment opens the browser. See [the desktop app](DESKTOP.md).
+
 ## API
 
 - `GET /api/environments` includes each environment's `kind` (`docker` or `kubernetes`) and, for agents, `connection` (mode, check-in interval, snapshot time, asleep).

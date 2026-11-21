@@ -222,7 +222,6 @@ pub static PAGES: &[&Spec] = &[
     &super::httproutes::HTTP_ROUTES,
     &super::versions::VERSIONS,
     &super::resources::RESOURCES,
-    &super::environments::ENVIRONMENTS,
     &super::activity::ACTIVITY,
     &super::ingestion::INGESTION,
     &super::telemetry::TELEMETRY_STORAGE,

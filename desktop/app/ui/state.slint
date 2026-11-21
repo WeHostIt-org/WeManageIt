@@ -166,6 +166,52 @@ export struct HostPlugin {
     types: string,
 }
 
+// An environment's card on the Environments page (environments.slint).
+// The *-lines fields are how many lines a wrapped text takes, so the card
+// is measured without wrapping at zero width.
+export struct EnvCard {
+    name: string,
+    endpoint: string,
+    kind: string,
+    asleep: string,
+    asleep-lines: int,
+    refuses: string,
+    refuses-lines: int,
+    tags: [string],
+    badge: string,
+    tone: int,
+    description: string,
+    description-lines: int,
+    links: [string],
+    details: string,
+    facts: bool,
+    running: string,
+    running-label: string,
+    cpus: string,
+    memory: string,
+    error: string,
+    error-lines: int,
+    kube: bool,
+    secure: bool,
+}
+
+// A row of up to three cards, and the empty places after them.
+export struct EnvRow {
+    cards: [EnvCard],
+    first: int,
+    fill: [int],
+}
+
+// A Talos cluster from Sidero Omni; level as Status's.
+export struct OmniRow {
+    name: string,
+    state: string,
+    level: int,
+    message: string,
+    created: string,
+    provisioning: bool,
+}
+
 export struct HostTag {
     label: string,
     chips: [string],
@@ -346,7 +392,7 @@ export struct SearchRow {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web }
+export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web }
 
 // A service on the Service Map (mockup 16), placed in canvas pixels; tone
 // 2 or 3 for a degraded or down service.
@@ -937,6 +983,28 @@ export global AppState {
     callback host-windows();
     callback host-tp-open(int);
     callback host-tp-recording(int);
+    // Environments as the web's page (environments.slint).
+    in property <bool> envs-on;
+    in property <bool> envs-loaded;
+    in property <bool> envs-admin;
+    in property <string> envs-error;
+    in property <[EnvRow]> envs-rows;
+    in property <string> omni-meta;
+    in property <bool> omni-connected;
+    in property <string> omni-note;
+    in property <string> omni-error;
+    in property <[OmniRow]> omni-rows;
+    callback env-open(int);
+    callback env-secure(int);
+    callback env-edit(int);
+    callback env-forget(int);
+    callback env-details(int);
+    callback env-link(int, int);
+    callback env-connect();
+    callback omni-connect();
+    callback omni-new();
+    callback omni-check(int);
+    callback omni-delete(int);
     // The Terminals page as the web's (terminals.slint).
     in property <bool> terms-on;
     in property <[TermItem]> term-items;
