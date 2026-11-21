@@ -17,6 +17,8 @@ global Inv {
     out property <color> good: Graphite.dark-mode ? #c2c4c6 : #727476;
     out property <color> bad: Graphite.dark-mode ? #feb0a2 : #a55143;
     out property <color> warn: Graphite.dark-mode ? #ddb46a : #a78034;
+    // A plain link, as the browser draws one.
+    out property <color> link: Graphite.dark-mode ? #9e9eff : #0000ee;
     out property <string> ok: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M9 12l2 2 4-4";
     out property <string> down: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M15 9l-6 6 M9 9l6 6";
     out property <string> degraded: "M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3 M12 9v4 M12 17h.01";
@@ -875,7 +877,7 @@ component Matches inherits VerticalLayout {
                         preferred-width: 0px;
                         LinkText {
                             text: m.a;
-                            color: Graphite.cyan;
+                            color: Inv.link;
                             clicked => {
                                 AppState.inv-match(i, "a");
                             }
@@ -888,7 +890,7 @@ component Matches inherits VerticalLayout {
                         }
                         LinkText {
                             text: m.b;
-                            color: Graphite.cyan;
+                            color: Inv.link;
                             clicked => {
                                 AppState.inv-match(i, "b");
                             }
@@ -1146,6 +1148,182 @@ component Settings inherits VerticalLayout {
                     }
                 }
             }
+        }
+    }
+}
+
+component HwCell inherits Text {
+    min-width: 0px;
+    preferred-width: 0px;
+    color: Graphite.foreground;
+    font-size: 15px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Hardware as the web's page: its lifecycle filter, then the table.
+export component HardwareBody inherits VerticalLayout {
+    alignment: start;
+    spacing: 20px;
+    HorizontalLayout {
+        ComboBox {
+            width: 140px;
+            height: Tokens.control-height + 10px;
+            model: AppState.hw-lifecycles;
+            current-index: AppState.hw-lifecycle;
+            accessible-label: "Lifecycle";
+            selected(value) => {
+                AppState.hw-pick(self.current-index);
+            }
+        }
+        Rectangle { }
+    }
+    if AppState.hw-error != "": Rectangle {
+        height: hw-err.preferred-height + 20px;
+        border-radius: Tokens.radius;
+        background: Tokens.bad-tint;
+        hw-err := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: AppState.hw-error;
+            color: Tokens.bad;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    if AppState.hw-empty: Panel {
+        height: 150px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: "No Hardware Yet";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: "Servers with host management report their vendor, model and serial; add other equipment by hand or import a CSV.";
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if !AppState.hw-empty: Table {
+        height: 46px + AppState.hw-rows.length * 47px;
+        Flickable {
+          content-width: max(self.width, 1327px);
+          content-height: self.height;
+          VerticalLayout {
+            width: parent.content-width;
+            HorizontalLayout {
+                height: 46px;
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 0px;
+                Head {
+                    width: 150px;
+                    text: "NAME";
+                }
+                Head {
+                    width: 146px;
+                    text: "MANUFACTURER";
+                }
+                Head {
+                    width: 158px;
+                    text: "MODEL";
+                }
+                Head {
+                    width: 126px;
+                    text: "SERIAL";
+                }
+                Head {
+                    width: 107px;
+                    text: "ASSET TAG";
+                }
+                Head {
+                    width: 158px;
+                    text: "SITE / RACK";
+                }
+                Head {
+                    width: 107px;
+                    text: "LIFECYCLE";
+                }
+                Head {
+                    width: 226px;
+                    text: "WARRANTY END";
+                }
+                Head {
+                    width: 126px;
+                    text: "END OF LIFE";
+                }
+            }
+            for r[i] in AppState.hw-rows: VerticalLayout {
+                Line { }
+                HorizontalLayout {
+                    height: 46px;
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    spacing: 0px;
+                    HorizontalLayout {
+                        width: 150px;
+                        spacing: 5px;
+                        LinkText {
+                            text: r.name;
+                            color: Inv.link;
+                            clicked => {
+                                AppState.hw-open(i);
+                            }
+                        }
+                        Text {
+                            text: r.kind;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    HwCell {
+                        width: 146px;
+                        text: r.maker;
+                    }
+                    HwCell {
+                        width: 158px;
+                        text: r.model;
+                    }
+                    HwCell {
+                        width: 126px;
+                        text: r.serial;
+                        font-family: "Consolas";
+                        font-size: 14px;
+                        color: Graphite.secondary;
+                    }
+                    HwCell {
+                        width: 107px;
+                        text: r.tag;
+                    }
+                    HwCell {
+                        width: 158px;
+                        text: r.place;
+                    }
+                    HwCell {
+                        width: 107px;
+                        text: r.life;
+                    }
+                    HwCell {
+                        width: 226px;
+                        text: r.warranty;
+                        color: r.tone == 1 ? Inv.bad : r.tone == 2 ? Inv.warn : Graphite.foreground;
+                    }
+                    HwCell {
+                        width: 126px;
+                        text: r.end;
+                    }
+                }
+            }
+          }
         }
     }
 }

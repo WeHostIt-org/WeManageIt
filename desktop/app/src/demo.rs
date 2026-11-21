@@ -464,49 +464,6 @@ fn monitoring_page(s: &AppState) {
     s.set_section(Section::Monitoring);
 }
 
-/// The Hardware page (mockup 12): one warranty ending soon, one ended.
-fn hardware_page(s: &AppState) {
-    use wmi_desktop_core::models::{AssetAttributes, AssetDetail, AssetSummary};
-    let asset = |name: &str, kind: &str, make: &str, model: &str, serial: &str, tag: &str, site: &str, rack: &str, life: &str, warranty: &str| AssetDetail {
-        summary: AssetSummary { id: name.into(), kind: kind.into(), name: name.into(), ..Default::default() },
-        attributes: AssetAttributes {
-            manufacturer: make.into(),
-            model: model.into(),
-            serial: serial.into(),
-            asset_tag: tag.into(),
-            site: site.into(),
-            rack: rack.into(),
-            lifecycle: life.into(),
-            warranty_end: warranty.into(),
-            ..Default::default()
-        },
-    };
-    let list = [
-        asset("docker-01", "Server", "Dell", "PowerEdge R650xs", "7GK2XR3", "WM-0142", "Amsterdam", "R3 U12", "in_use", "2027-03-01"),
-        asset("docker-02", "Server", "Dell", "PowerEdge R650xs", "7GK2XR4", "WM-0143", "Amsterdam", "R3 U14", "in_use", "2027-03-01"),
-        asset("pve-01", "Server", "Supermicro", "SYS-1029P-WTR", "S41239810", "WM-0098", "Amsterdam", "R2 U20", "in_use", "2027-01-15"),
-        asset("backup-01", "Server", "HPE", "ProLiant DL380 Gen10", "CZJ9310K2L", "WM-0061", "Rotterdam", "R1 U08", "in_use", "2026-08-31"),
-        asset("core-sw-01", "Switch", "Ubiquiti", "USW-Pro-48-PoE", "F4E2C6A1B0D3", "WM-0120", "Amsterdam", "R3 U42", "in_use", "2028-05-20"),
-        asset("ups-01", "UPS", "APC", "SMT3000RMI2U", "AS2041123456", "WM-0077", "Amsterdam", "R3 U01", "in_use", "2026-12-31"),
-        asset("old-nas", "Storage", "Synology", "RS1219+", "1980PEN012345", "WM-0034", "Rotterdam", "R1 U30", "retired", "2025-02-28"),
-    ];
-    let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false };
-    s.set_list_area("Inventory & Maps".into());
-    s.set_list_title("Hardware".into());
-    s.set_list_description("Servers and equipment with their lifecycle, warranty and location.".into());
-    s.set_list_tag(Default::default());
-    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("inventory-browser", "Import CSV"), act("inventory-browser", "Export CSV")])));
-    s.set_list_tabs(ModelRc::default());
-    s.set_list_actions(ModelRc::default());
-    s.set_list_filter_placeholder("Filter hardware".into());
-    s.set_list_columns(rows::hardware_columns());
-    s.set_list_rows(rows::model(list.iter().map(|a| rows::hardware_row(a, &a.summary.kind, "2026-11-18")).collect()));
-    s.set_list_summary(slint::SharedString::new());
-    s.set_list_hint("Warranty dates turn amber 90 days before they end · Enter opens the asset in the browser".into());
-    crate::pages::set_row_extras(s, Section::Hardware, 0);
-    s.set_section(Section::Hardware);
-}
-
 /// Terminals as the web's page, from the records the web harness serves
 /// too (terminals-demo.json), with the first session's terminal shown.
 fn terminals_page(s: &AppState) {
@@ -1009,7 +966,23 @@ pub fn show(ui: &AppWindow, which: &str) {
                 hosts_page(&s, which);
             }
             if which == "hardware" {
-                hardware_page(&s);
+                s.set_section(Section::Hardware);
+                s.set_list_area("Infrastructure".into());
+                s.set_list_title("Hardware".into());
+                s.set_list_description("Servers and equipment with their lifecycle, warranty and location.".into());
+                s.set_list_tabs(ModelRc::default());
+                s.set_list_hint(slint::SharedString::new());
+                crate::docker::clear(&s);
+                s.set_list_header_actions(ModelRc::new(slint::VecModel::from(vec![
+                    crate::pages::action("hw-import", "Import CSV", false, false),
+                    crate::pages::action("hw-export", "Export CSV", false, false),
+                ])));
+                s.set_list_cards(true);
+                s.set_list_filter_off(true);
+                s.set_list_side_off(true);
+                s.set_list_rows(ModelRc::default());
+                let now = crate::operations::now();
+                crate::inventory::draw_hardware(&s, &crate::inventory::hardware_demo(now), &crate::rows::date(now.div_euclid(86_400)));
             }
             if which.starts_with("inventory") {
                 inventory_page(&s, which);

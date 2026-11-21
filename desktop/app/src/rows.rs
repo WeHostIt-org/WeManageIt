@@ -2,8 +2,7 @@
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
-    Alert, AssetDetail, AssetSummary, ContainerItem, DockerNetwork, DockerVolume, Environment, ImageUpdate, InboxItem, Job, LocalImage, Monitor, Stack,
-    StackStatus, UptimeBeat,
+    Alert, ContainerItem, DockerNetwork, DockerVolume, Environment, ImageUpdate, InboxItem, Job, LocalImage, Monitor, Stack, StackStatus, UptimeBeat,
 };
 use wmi_desktop_terminal::Row;
 
@@ -226,7 +225,6 @@ pub fn attention_card_columns() -> ModelRc<TableColumn> {
     columns(&[("What", 380.0), ("", 120.0)])
 }
 
-/// The stack page's Overview: a label and a value per row.
 /// Amber within 90 days of a warranty's end, red after it.
 pub fn warranty_tone(end: &str, today: &str) -> i32 {
     if end.is_empty() || today.is_empty() {
@@ -277,19 +275,6 @@ fn add_days(date_text: &str, n: i64) -> String {
     days_from(date_text).map(|x| date(x + n)).unwrap_or_default()
 }
 
-pub fn asset_columns() -> ModelRc<TableColumn> {
-    columns(&[
-        ("Health", 120.0),
-        ("Name", 240.0),
-        ("Kind", 140.0),
-        ("Where", 180.0),
-        ("Owner", 140.0),
-        ("Project", 140.0),
-        ("Stage", 110.0),
-        ("Criticality", 100.0),
-    ])
-}
-
 pub fn health(h: &str) -> (String, i32) {
     match h {
         "ok" => ("OK".into(), 1),
@@ -298,56 +283,6 @@ pub fn health(h: &str) -> (String, i32) {
         "maintenance" => ("Maintenance".into(), 4),
         other => (title_case(if other.is_empty() { "unknown" } else { other }), 0),
     }
-}
-
-pub fn asset_row(a: &AssetSummary, kind: &str) -> TableRow {
-    let (h, tone) = health(&a.health);
-    row(
-        &a.id,
-        vec![
-            cell(h, "", tone),
-            cell(a.name.as_str(), a.tags.as_deref().unwrap_or_default().join(", "), 0),
-            cell(kind, "", 0),
-            cell(or_dash(&a.location), "", 0),
-            cell(a.owner.as_ref().map(|o| o.name.as_str()).unwrap_or("—"), "", 0),
-            cell(a.project.as_ref().map(|o| o.name.as_str()).unwrap_or("—"), "", 0),
-            cell(or_dash(&a.stage), "", 0),
-            cell(if a.effective_criticality > 0 { a.effective_criticality.to_string() } else { "—".into() }, "", 0),
-        ],
-    )
-}
-
-pub fn hardware_columns() -> ModelRc<TableColumn> {
-    columns(&[
-        ("Name", 220.0),
-        ("Manufacturer", 140.0),
-        ("Model", 180.0),
-        ("Serial", 150.0),
-        ("Asset Tag", 120.0),
-        ("Site / Rack", 160.0),
-        ("Lifecycle", 120.0),
-        ("Warranty End", 140.0),
-    ])
-}
-
-pub fn hardware_row(a: &AssetDetail, kind: &str, today: &str) -> TableRow {
-    let t = &a.attributes;
-    let place = [t.site.as_str(), t.rack.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-    // A retired machine's ended warranty needs no one.
-    let tone = if matches!(t.lifecycle.as_str(), "retired" | "disposed") { 0 } else { warranty_tone(&t.warranty_end, today) };
-    row(
-        &a.summary.id,
-        vec![
-            cell(a.summary.name.as_str(), kind, 0),
-            cell(or_dash(&t.manufacturer), "", 0),
-            cell(or_dash(&t.model), "", 0),
-            cell(or_dash(&t.serial), "", 0),
-            cell(or_dash(&t.asset_tag), "", 0),
-            cell(or_dash(&place), "", 0),
-            cell(or_dash(&title_case(&t.lifecycle)), "", 0),
-            cell(or_dash(&t.warranty_end), "", tone),
-        ],
-    )
 }
 
 pub fn check_columns() -> ModelRc<TableColumn> {

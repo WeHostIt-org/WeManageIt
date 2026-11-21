@@ -13,8 +13,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
-    Alert, AssetDetail, AssetKinds, AssetPage, ContainerItem, ContainerPage, DockerNetwork, DockerVolume, Environment, ImageUpdate, ImageUpdates, Inbox,
-    InboxItem, InfraOverview, Job, JobPage, LocalImage, Logs, Monitor, Stack, StackStatus, TerminalSession,
+    Alert, ContainerItem, ContainerPage, DockerNetwork, DockerVolume, Environment, ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview, Job, JobPage,
+    LocalImage, Logs, Monitor, Stack, StackStatus, TerminalSession,
 };
 use wmi_desktop_core::settings::Visit;
 use wmi_desktop_terminal::transport::{self, Output};
@@ -40,8 +40,6 @@ pub enum Data {
     Infra(Box<Infra>),
     /// Images, Networks or Volumes on every server (mockup 11).
     Fleet(Box<Fleet>),
-    /// Inventory or Hardware: assets with their kind's label (mockup 12).
-    Assets(Box<Assets>),
     /// Monitoring's health checks, failing first (mockup 13).
     Checks(Vec<Monitor>),
     /// A platform's clusters, or a cluster tab's rows, as the API sent
@@ -79,14 +77,6 @@ fn section_of(kind: Kind) -> Section {
 
 /// The Monitoring page's tabs.
 pub const MONITOR_TABS: [&str; 2] = ["Checks", "Service Logs"];
-
-/// What the Inventory and Hardware pages list.
-#[derive(Default)]
-pub struct Assets {
-    pub items: Vec<(AssetDetail, String)>,
-    pub hardware: bool,
-    pub today: String,
-}
 
 /// What the fleet-wide Images, Networks and Volumes pages list. Each item
 /// carries the index of its server in envs.
@@ -392,6 +382,10 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_host_tp_open(move |i| a.host_tp_link(i, false));
     let a = app.clone();
     s.on_host_tp_recording(move |i| a.host_tp_link(i, true));
+    let a = app.clone();
+    s.on_hw_pick(move |i| a.hw_pick(i));
+    let a = app.clone();
+    s.on_hw_open(move |i| a.hw_open(i));
     let a = app.clone();
     s.on_inv_tab_chosen(move |i| a.inv_tab(i));
     let a = app.clone();
@@ -765,14 +759,7 @@ impl App {
             Section::Inventory => {
                 ("Inventory & Maps", "Inventory", "Everything WeManageIt knows, how it relates, who owns it and how critical it is.", &[], vec![], "")
             }
-            Section::Hardware => (
-                "Inventory & Maps",
-                "Hardware",
-                "Servers and equipment with their lifecycle, warranty and location.",
-                &[],
-                vec![],
-                "Warranty dates turn amber 90 days before they end · Enter opens the asset in the browser",
-            ),
+            Section::Hardware => ("Inventory & Maps", "Hardware", "Servers and equipment with their lifecycle, warranty and location.", &[], vec![], ""),
             Section::Servers => (
                 "Infrastructure",
                 "Your Server Fleet",
@@ -868,13 +855,11 @@ impl App {
             Section::Networks => rows::fleet_columns(rows::network_columns()),
             Section::Volumes => rows::fleet_columns(rows::volume_columns()),
             Section::Servers | Section::Hosts => rows::server_columns(),
-            Section::Inventory => rows::asset_columns(),
             Section::Monitoring => rows::check_columns(),
             Section::Servicemap => crate::servicemap::table_columns(),
             Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => {
                 platforms::columns(platforms::list(kind_of(section).unwrap_or(Kind::Swarm)))
             }
-            Section::Hardware => rows::hardware_columns(),
             Section::Containers => rows::container_columns(),
             Section::Executions => rows::job_columns(),
             Section::Alerts => rows::alert_columns(),
@@ -903,9 +888,14 @@ impl App {
         }
         if section == Section::Hardware {
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
-                action("inventory-browser", "Import CSV", false, false),
-                action("inventory-browser", "Export CSV", false, false),
+                action("hw-import", "Import CSV", false, false),
+                action("hw-export", "Export CSV", false, false),
             ])));
+            crate::inventory::hardware_lifecycle("");
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_hardware();
         }
         if section == Section::Inventory {
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("inventory-map", "Service Map", false, false)])));
@@ -1684,7 +1674,6 @@ impl App {
             Data::Terminals(l) => l.len(),
             Data::Stacks(l) => l.len(),
             Data::Infra(i) => i.overview.servers.len(),
-            Data::Assets(a) => a.items.len(),
             Data::Checks(l) => l.len(),
             Data::Platform(l) => l.len(),
             Data::Templates(t) => t.items.len(),
@@ -1868,15 +1857,6 @@ impl App {
                 s.set_list_tab_counts(ModelRc::new(VecModel::from(counts.to_vec())));
                 checks_summary = Some(format!("{} failing · {} pending · {} passing", count("down"), count("pending"), count("up")));
             }
-            Data::Assets(a) => {
-                for (i, (x, kind)) in a.items.iter().enumerate() {
-                    let (sm, at) = (&x.summary, &x.attributes);
-                    if keep(format!("{} {kind} {} {} {} {}", sm.name, sm.location, at.manufacturer, at.model, at.serial)) {
-                        visible.push(i);
-                        table.push(if a.hardware { rows::hardware_row(x, kind, &a.today) } else { rows::asset_row(sm, kind) });
-                    }
-                }
-            }
             Data::Ops(o) => self.ops_rows(&s, o, &keep, &mut visible, &mut table),
             Data::Infra(infra) => {
                 visible = crate::infra::render(&s, infra, crate::operations::is_admin(&s), crate::operations::now());
@@ -2015,6 +1995,12 @@ impl App {
         }
         if s.get_section() == Section::ImageUpdates {
             self.draw_updates(&s);
+        }
+        if s.get_section() == Section::Hardware {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_hardware();
         }
         if s.get_section() == Section::Inventory {
             s.set_list_cards(true);
@@ -2170,7 +2156,6 @@ impl App {
             Attach(TerminalSession),
             Stack(StackPage),
             ServerTab(Environment, &'static str),
-            Page(String),
         }
         let next = match &*self.data.borrow() {
             Data::Servers(l) => l.get(i).map(|e| Next::Server(e.clone())),
@@ -2201,7 +2186,6 @@ impl App {
                     _ => fl.images.get(i).and_then(|(e, _)| server(*e, "images")),
                 }
             }
-            Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
             Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::Ops(_) | Data::None | Data::Detail => None,
         };
         match next {
@@ -2209,7 +2193,6 @@ impl App {
             Some(Next::Logs(e, c)) => self.show_logs(&e, &c),
             Some(Next::Job(j)) => self.show_job(&j),
             Some(Next::Browser) => self.open_browser(""),
-            Some(Next::Page(page)) => self.open_browser(&page),
             Some(Next::Read(id)) => {
                 self.post(path("/api/notifications/{id}/read", &[("id", &id.to_string())]), None, "Marked read.");
                 self.open_browser("");
@@ -3032,6 +3015,8 @@ impl App {
             "vol-add" => return self.with_servers(crate::forms::infra::volume_form),
             "infra-review" => return self.side_activated(row),
             "inventory-map" => return self.choose_section(Section::Servicemap),
+            "hw-import" => return self.open_form(crate::inventory::import_form()),
+            "hw-export" => return self.hw_export(),
             "srv-edit" => {
                 let env = match (&*self.data.borrow(), self.index(row)) {
                     (Data::Servers(list), Some(i)) => list.get(i).cloned(),
@@ -4125,52 +4110,6 @@ async fn cluster_tab(client: &Client, page: &Cluster, tab: i32) -> wemanageit::R
     Ok((Data::Platform(platforms::items(answer, spec.items)), None))
 }
 
-/// The most hardware assets the Hardware page reads in detail.
-const HARDWARE_CAP: usize = 200;
-
-/// The Inventory page (every asset) or the Hardware page (assets of the
-/// hardware kinds, each read in detail for its manufacturer and warranty).
-async fn assets(client: &Client, hardware: bool) -> wemanageit::Result<(Data, Option<String>)> {
-    let kinds: AssetKinds = client.call_as("GET", "/api/inventory/kinds", &[], None).await.unwrap_or_default();
-    let label = |k: &str| kinds.kinds.iter().find(|x| x.kind == k).map(|x| x.label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| rows::title_case(k));
-    let today = rows::today();
-    if !hardware {
-        let page: AssetPage = client.call_as("GET", "/api/inventory/assets", &[("limit", "500")], None).await?;
-        let note = (page.total > page.items.len() as i64).then(|| format!("the first {} of {}", page.items.len(), page.total));
-        let items = page
-            .items
-            .into_iter()
-            .map(|a| {
-                let l = label(&a.kind);
-                (AssetDetail { summary: a, ..Default::default() }, l)
-            })
-            .collect();
-        return Ok((Data::Assets(Box::new(Assets { items, hardware, today })), note));
-    }
-    let mut summaries = Vec::new();
-    for k in kinds.kinds.iter().filter(|k| k.hardware) {
-        let page: AssetPage = client.call_as("GET", "/api/inventory/assets", &[("kind", k.kind.as_str()), ("limit", "500")], None).await?;
-        summaries.extend(page.items);
-    }
-    summaries.sort_by_key(|a| a.name.to_lowercase());
-    let note = (summaries.len() > HARDWARE_CAP).then(|| format!("the first {HARDWARE_CAP} of {}", summaries.len()));
-    summaries.truncate(HARDWARE_CAP);
-    let details = futures_util::future::join_all(summaries.iter().map(|a| {
-        let p = path("/api/inventory/assets/{id}", &[("id", &a.id)]);
-        async move { client.call_as::<AssetDetail>("GET", &p, &[], None).await }
-    }))
-    .await;
-    let items = summaries
-        .into_iter()
-        .zip(details)
-        .map(|(sm, d)| {
-            let l = label(&sm.kind);
-            (d.unwrap_or(AssetDetail { summary: sm, ..Default::default() }), l)
-        })
-        .collect();
-    Ok((Data::Assets(Box::new(Assets { items, hardware, today })), note))
-}
-
 async fn fetch(
     client: &Client,
     section: Section,
@@ -4229,7 +4168,10 @@ async fn fetch(
             crate::inventory::keep(crate::inventory::fetch(client, v.tab, v.f).await);
             (Data::Detail, None)
         }
-        Section::Hardware => assets(client, true).await?,
+        Section::Hardware => {
+            crate::inventory::keep_hardware(crate::inventory::fetch_hardware(client, crate::inventory::hardware().lifecycle).await);
+            (Data::Detail, None)
+        }
         Section::Containers => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
             crate::docker::set_servers(&envs);

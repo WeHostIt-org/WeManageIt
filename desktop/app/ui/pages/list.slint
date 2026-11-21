@@ -14,7 +14,7 @@ import { InfraBody, Status } from "../components/infra.slint";
 import { UpdatesBody } from "../components/updates.slint";
 import { HostsBody } from "../components/hosts.slint";
 import { EnvironmentsBody } from "../components/environments.slint";
-import { InventoryBody } from "../components/inventory.slint";
+import { InventoryBody, HardwareBody } from "../components/inventory.slint";
 import { TerminalsBody } from "../components/terminals.slint";
 import { DetailBody, DetailPanelView } from "../components/detail.slint";
 
@@ -949,6 +949,13 @@ export component ListPage inherits VerticalLayout {
                     width: parent.width;
                 }
             }
+            if AppState.hw-on: Flickable {
+                vertical-stretch: 1;
+                content-height: hw-body.preferred-height + 24px;
+                hw-body := HardwareBody {
+                    width: parent.width;
+                }
+            }
             if AppState.hosts-on: Flickable {
                 vertical-stretch: 1;
                 content-height: hosts-body.preferred-height + 24px;
@@ -1267,7 +1274,7 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

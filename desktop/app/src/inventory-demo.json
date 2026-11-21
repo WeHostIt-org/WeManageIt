@@ -374,5 +374,55 @@
   "matches": 1,
   "conflicts": 0,
   "staleEdges": 0
+ },
+ "hardware": {
+  "a1": {
+   "manufacturer": "Supermicro",
+   "model": "SYS-5019C-M",
+   "serial": "S41249871",
+   "assetTag": "WMI-0001",
+   "site": "Home lab",
+   "rack": "A",
+   "rackUnit": 12,
+   "lifecycle": "deployed",
+   "warrantyEnd": "day:45",
+   "endOfLife": "day:900"
+  },
+  "a2": {
+   "manufacturer": "Dell",
+   "model": "OptiPlex 7090 Micro",
+   "serial": "8HQ2LK3",
+   "assetTag": "WMI-0002",
+   "site": "Home lab",
+   "rack": "A",
+   "rackUnit": 14,
+   "lifecycle": "deployed",
+   "warrantyEnd": "day:410",
+   "endOfLife": "day:1500"
+  },
+  "a8": {
+   "manufacturer": "APC",
+   "model": "Smart-UPS 1500",
+   "serial": "AS1844123456",
+   "assetTag": "WMI-0010",
+   "site": "Home lab",
+   "rack": "A",
+   "rackUnit": 1,
+   "lifecycle": "deployed",
+   "warrantyEnd": "day:-30",
+   "endOfLife": "day:300"
+  },
+  "a9": {
+   "manufacturer": "Ubiquiti",
+   "model": "USW-Pro-24",
+   "serial": "F4E2C61A9B10",
+   "assetTag": "WMI-0011",
+   "site": "Home lab",
+   "rack": "A",
+   "rackUnit": 20,
+   "lifecycle": "maintenance",
+   "warrantyEnd": "",
+   "endOfLife": ""
+  }
  }
 }

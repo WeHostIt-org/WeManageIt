@@ -13,7 +13,7 @@ use slint::{ModelRc, SharedString, VecModel};
 use wemanageit::Client;
 
 use crate::forms::{Field, Form, Kind};
-use crate::{AppState, InvAsset, InvBack, InvChip, InvChipRow, InvMatch, InvProject, InvSource, Picker};
+use crate::{AppState, InvAsset, InvBack, InvChip, InvChipRow, InvHardware, InvMatch, InvProject, InvSource, Picker};
 
 /// Assets on a page, as the web's.
 pub const LIMIT: usize = 50;
@@ -556,6 +556,7 @@ pub fn draw(st: &AppState, v: &View, admin: bool, offset: i64) {
 
 pub fn clear(st: &AppState) {
     st.set_inv_on(false);
+    st.set_hw_on(false);
 }
 
 /// Backstage Catalog Import's rows, edited in place until Save Import.
@@ -1151,6 +1152,214 @@ impl crate::App {
     }
 }
 
+/// Hardware as the web's page: servers and equipment of the hardware kinds,
+/// with lifecycle, warranty and location, soonest warranty end first.
+#[derive(Clone, Default)]
+pub struct Hardware {
+    pub rows: Vec<Value>,
+    pub kinds: Vec<Value>,
+    pub lifecycle: String,
+    pub error: String,
+    pub loaded: bool,
+}
+
+static HW: Mutex<Option<Hardware>> = Mutex::new(None);
+
+pub fn hardware() -> Hardware {
+    HW.lock().ok().and_then(|v| v.clone()).unwrap_or_default()
+}
+
+/// Keeps what was read for this lifecycle; an older answer is dropped.
+pub fn keep_hardware(h: Hardware) {
+    if let Ok(mut slot) = HW.lock() {
+        if slot.as_ref().is_some_and(|old| old.lifecycle != h.lifecycle) {
+            return;
+        }
+        *slot = Some(h);
+    }
+}
+
+/// Starts the page afresh, or with another lifecycle.
+pub fn hardware_lifecycle(l: &str) {
+    if let Ok(mut slot) = HW.lock() {
+        let mut h = slot.take().unwrap_or_default();
+        h.lifecycle = l.to_string();
+        h.loaded = false;
+        *slot = Some(h);
+    }
+}
+
+/// The lifecycle filter's choices: (value, label).
+pub fn lifecycles() -> Vec<(String, String)> {
+    let mut o = vec![(String::new(), "Any lifecycle".to_string())];
+    o.extend(LIFECYCLES.iter().map(|l| (l.to_string(), l.to_string())));
+    o
+}
+
+fn sort_hardware(rows: &mut [Value]) {
+    rows.sort_by(|a, b| {
+        let w = |x: &Value| Some(s(&x["attributes"], "warrantyEnd")).filter(|w| !w.is_empty()).unwrap_or_else(|| "9999".into());
+        w(a).cmp(&w(b))
+    });
+}
+
+/// Reads the assets of the hardware kinds, each in detail.
+pub async fn fetch_hardware(client: &Client, lifecycle: String) -> Hardware {
+    let mut h = Hardware { lifecycle: lifecycle.clone(), loaded: true, ..Default::default() };
+    h.kinds = get(client, "/api/inventory/kinds", &[]).await.ok().and_then(|k| k["kinds"].as_array().cloned()).unwrap_or_default();
+    let hw: Vec<String> = h.kinds.iter().filter(|k| k["hardware"] == true).map(|k| s(k, "kind")).collect();
+    let mut q: Vec<(&str, &str)> = vec![("limit", "500")];
+    q.extend(hw.iter().map(|k| ("kind", k.as_str())));
+    if !lifecycle.is_empty() {
+        q.push(("lifecycle", lifecycle.as_str()));
+    }
+    let page = match get(client, "/api/inventory/assets", &q).await {
+        Ok(p) => p,
+        Err(e) => {
+            h.error = e;
+            return h;
+        }
+    };
+    let ids: Vec<String> = page["items"].as_array().into_iter().flatten().map(|a| s(a, "id")).collect();
+    let details = futures_util::future::join_all(ids.iter().map(|id| {
+        let p = format!("/api/inventory/assets/{}", crate::search::encode(id));
+        async move { client.call("GET", &p, &[], None).await.ok() }
+    }))
+    .await;
+    h.rows = details.into_iter().flatten().collect();
+    sort_hardware(&mut h.rows);
+    h
+}
+
+pub fn draw_hardware(st: &AppState, h: &Hardware, today: &str) {
+    st.set_hw_on(true);
+    st.set_hw_error(h.error.as_str().into());
+    let life = lifecycles();
+    st.set_hw_lifecycles(ModelRc::new(VecModel::from(life.iter().map(|x| SharedString::from(x.1.as_str())).collect::<Vec<_>>())));
+    st.set_hw_lifecycle(life.iter().position(|x| x.0 == h.lifecycle).unwrap_or(0) as i32);
+    let dash = |x: String| if x.is_empty() { "—".to_string() } else { x };
+    let rows: Vec<InvHardware> = h
+        .rows
+        .iter()
+        .map(|r| {
+            let a = &r["attributes"];
+            let w = s(a, "warrantyEnd");
+            // Ended (1) or within 90 days (2).
+            let tone = match crate::rows::warranty_tone(&w, today) {
+                3 => 1,
+                2 => 2,
+                _ => 0,
+            };
+            let unit = n(a, "rackUnit");
+            let place = [s(a, "site"), s(a, "rack"), if unit > 0 { format!("U{unit}") } else { String::new() }]
+                .into_iter()
+                .filter(|x| !x.is_empty())
+                .collect::<Vec<_>>()
+                .join(" / ");
+            let kind = h.kinds.iter().find(|k| k["kind"] == r["kind"]).map(|k| s(k, "label")).unwrap_or_default();
+            InvHardware {
+                name: s(r, "name").into(),
+                kind: kind.into(),
+                maker: dash(s(a, "manufacturer")).into(),
+                model: dash(s(a, "model")).into(),
+                serial: dash(s(a, "serial")).into(),
+                tag: dash(s(a, "assetTag")).into(),
+                place: dash(place).into(),
+                life: dash(s(a, "lifecycle")).into(),
+                warranty: if w.is_empty() {
+                    "—".into()
+                } else {
+                    format!(
+                        "{w}{}",
+                        match tone {
+                            1 => " · ended",
+                            2 => " · within 90 days",
+                            _ => "",
+                        }
+                    )
+                }
+                .into(),
+                tone,
+                end: dash(s(a, "endOfLife")).into(),
+            }
+        })
+        .collect();
+    st.set_hw_empty(h.loaded && rows.is_empty() && h.error.is_empty());
+    st.set_hw_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+/// The hardware asset in this row.
+pub fn hardware_row(i: i32) -> Option<Value> {
+    hardware().rows.get(i.max(0) as usize).cloned()
+}
+
+/// The demo: the web harness's hardware (days from today as day:N).
+pub fn hardware_demo(now: i64) -> Hardware {
+    let d: Value = serde_json::from_str(include_str!("inventory-demo.json")).unwrap_or_default();
+    let today = now.div_euclid(86_400);
+    let attrs = |id: &str| {
+        let mut a = d["hardware"][id].clone();
+        if let Some(o) = a.as_object_mut() {
+            for v in o.values_mut() {
+                if let Some(n) = v.as_str().and_then(|x| x.strip_prefix("day:")).and_then(|x| x.parse::<i64>().ok()) {
+                    *v = json!(crate::rows::date(today + n));
+                }
+            }
+        }
+        a
+    };
+    let mut rows: Vec<Value> = d["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|a| a["kind"] == "server" || a["kind"] == "hardware")
+        .map(|a| {
+            let mut r = a.clone();
+            r["attributes"] = attrs(&s(a, "id"));
+            r
+        })
+        .collect();
+    sort_hardware(&mut rows);
+    Hardware { rows, kinds: d["kinds"].as_array().cloned().unwrap_or_default(), lifecycle: String::new(), error: String::new(), loaded: true }
+}
+
+/// Import CSV and Export CSV on Hardware, and its lifecycle filter.
+impl crate::App {
+    pub(crate) fn redraw_hardware(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = slint::ComponentHandle::global::<AppState>(&ui);
+        draw_hardware(&s, &hardware(), &crate::rows::today());
+    }
+
+    pub(crate) fn hw_pick(&self, i: i32) {
+        let l = lifecycles().get(i.max(0) as usize).map(|x| x.0.clone()).unwrap_or_default();
+        hardware_lifecycle(&l);
+        self.load();
+    }
+
+    pub(crate) fn hw_open(&self, i: i32) {
+        if let Some(a) = hardware_row(i) {
+            self.open_browser(&format!("/#inventory/asset/{}", crate::search::encode(&s(&a, "id"))));
+        }
+    }
+
+    /// Export CSV: the hardware and servers, saved to Downloads.
+    pub(crate) fn hw_export(&self) {
+        let Some(client) = self.client() else { return };
+        self.summary("Exporting hardware.csv…");
+        self.rt.spawn(async move {
+            let result = client.download("/api/inventory/export", &[("format", "csv"), ("kind", "hardware"), ("kind", "server")]).await;
+            crate::on_ui(move |app, _| match result {
+                Ok(bytes) => match wmi_desktop_platform::save_download("hardware.csv", &bytes) {
+                    Ok(name) => app.summary(format!("Saved {name} to Downloads.")),
+                    Err(e) => app.summary(format!("Not saved: {e}")),
+                },
+                Err(e) => app.summary(format!("Not exported: {}", crate::pages::explain(&e))),
+            });
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1172,6 +1381,19 @@ mod tests {
         let p = pickers(&v);
         assert_eq!(p[0].1[1].1, "Compose stack (1)");
         assert_eq!(p[5].1[1].1, "1 · Critical or higher");
+    }
+
+    #[test]
+    fn hardware_reads_as_the_web() {
+        let now = 1_800_000_000;
+        let h = hardware_demo(now);
+        assert_eq!(h.rows.len(), 4);
+        // Soonest warranty end first; none last.
+        assert_eq!(h.rows[0]["name"], "ups-01");
+        assert_eq!(h.rows[3]["name"], "sw-core");
+        let today = crate::rows::date(now.div_euclid(86_400));
+        let ended = &h.rows[0]["attributes"]["warrantyEnd"];
+        assert!(ended.as_str().unwrap_or_default() < today.as_str());
     }
 
     #[test]

@@ -232,6 +232,21 @@ export struct InvSource {
     problem: string,
 }
 
+// A Hardware row: tone 1 ended, 2 within 90 days.
+export struct InvHardware {
+    name: string,
+    kind: string,
+    maker: string,
+    model: string,
+    serial: string,
+    tag: string,
+    place: string,
+    life: string,
+    warranty: string,
+    tone: int,
+    end: string,
+}
+
 export struct InvBack {
     repo: int,
     paths: string,
@@ -1120,6 +1135,15 @@ export global AppState {
     callback inv-back-remove(int);
     callback inv-back-add();
     callback inv-back-save();
+    // Hardware as the web's page (inventory.slint).
+    in property <bool> hw-on;
+    in property <string> hw-error;
+    in property <[string]> hw-lifecycles;
+    in property <int> hw-lifecycle;
+    in property <[InvHardware]> hw-rows;
+    in property <bool> hw-empty;
+    callback hw-pick(int);
+    callback hw-open(int);
     // The Terminals page as the web's (terminals.slint).
     in property <bool> terms-on;
     in property <[TermItem]> term-items;
