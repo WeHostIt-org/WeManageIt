@@ -1,0 +1,73 @@
+{
+ "hosts": {
+  "e1": {
+   "hostname": "nas-01", "operatingSystem": "Debian GNU/Linux 12 (bookworm)", "osType": "linux", "kernel": "6.1.0-28-amd64", "architecture": "x86_64",
+   "cpus": 8, "memory": 34359738368, "engine": "Docker", "engineVersion": "27.3.1", "apiVersion": "1.47", "storageDriver": "overlay2",
+   "driverStatus": [["Backing Filesystem", "extfs"], ["Supports d_type", "true"], ["Using metacopy", "false"]],
+   "loggingDriver": "json-file", "cgroupDriver": "systemd", "cgroupVersion": "2", "rootDir": "/var/lib/docker", "defaultRuntime": "runc",
+   "runtimes": ["io.containerd.runc.v2", "runc"], "securityOptions": ["name=apparmor", "name=seccomp,profile=builtin", "name=cgroupns"],
+   "containers": 14, "images": 22,
+   "plugins": { "volume": ["local"], "network": ["bridge", "host", "ipvlan", "macvlan", "null", "overlay"], "log": ["awslogs", "fluentd", "gelf", "journald", "json-file", "local", "syslog"], "authorization": [],
+    "managed": [{ "name": "grafana/loki-docker-driver:3.1", "enabled": true, "types": ["docker.logdriver/1.0"] }] },
+   "management": { "enabled": true, "available": true, "reason": "" },
+   "status": { "uptimeSeconds": 1036920, "bootTime": "ago:1036920", "runningKernel": "6.1.0-27-amd64", "rebootRequired": true, "rebootReasons": ["a newer kernel is installed"], "rebootPackages": ["linux-image-6.1.0-28-amd64"] }
+  },
+  "e2": {
+   "hostname": "media-02", "operatingSystem": "Fedora Linux 40", "osType": "linux", "kernel": "6.11.4-201.fc40.x86_64", "architecture": "x86_64",
+   "cpus": 4, "memory": 17179869184, "engine": "Podman", "engineVersion": "5.2.5", "apiVersion": "1.41", "storageDriver": "overlay",
+   "driverStatus": [["Backing Filesystem", "xfs"], ["Native Overlay Diff", "true"]],
+   "loggingDriver": "journald", "cgroupDriver": "systemd", "cgroupVersion": "2", "rootDir": "/var/lib/containers/storage", "defaultRuntime": "crun",
+   "runtimes": ["crun", "runc"], "securityOptions": ["name=selinux", "name=seccomp,profile=default"],
+   "containers": 6, "images": 9,
+   "plugins": { "volume": ["local"], "network": ["bridge", "macvlan"], "log": ["journald", "k8s-file"], "authorization": [], "managed": [] },
+   "management": { "enabled": false, "available": true, "reason": "" },
+   "status": null
+  }
+ },
+ "devices": [
+  { "address": "0000:00:00.0", "class": "0600", "className": "Host bridge", "vendorId": "8086", "deviceId": "4c43", "vendorName": "Intel Corporation", "deviceName": "Rocket Lake 6-Core Host Bridge/DRAM Registers", "driver": "" },
+  { "address": "0000:00:02.0", "class": "0300", "className": "VGA compatible controller", "vendorId": "8086", "deviceId": "4c8a", "vendorName": "Intel Corporation", "deviceName": "RocketLake-S GT1 [UHD Graphics 750]", "driver": "i915" },
+  { "address": "0000:00:17.0", "class": "0106", "className": "SATA controller", "vendorId": "8086", "deviceId": "43d2", "vendorName": "Intel Corporation", "deviceName": "Tiger Lake-H SATA Controller", "driver": "ahci" },
+  { "address": "0000:01:00.0", "class": "0108", "className": "Non-Volatile memory controller", "vendorId": "144d", "deviceId": "a80a", "vendorName": "Samsung Electronics Co Ltd", "deviceName": "NVMe SSD Controller PM9A1/980PRO", "driver": "nvme" },
+  { "address": "0000:03:00.0", "class": "0200", "className": "Ethernet controller", "vendorId": "8086", "deviceId": "15f3", "vendorName": "Intel Corporation", "deviceName": "Ethernet Controller I225-V", "driver": "igc" }
+ ],
+ "disks": [
+  { "name": "nvme0n1", "path": "/dev/nvme0n1", "sizeBytes": 1000204886016, "model": "Samsung SSD 980 PRO 1TB", "vendor": "", "serial": "S5GXNX0T512345", "transport": "nvme", "rotational": false, "removable": false,
+   "partitions": [{ "name": "nvme0n1p1", "sizeBytes": 536870912 }, { "name": "nvme0n1p2", "sizeBytes": 999666991104 }] },
+  { "name": "sda", "path": "/dev/sda", "sizeBytes": 8001563222016, "model": "WDC WD80EFZZ-68BTXN0", "vendor": "ATA", "serial": "WD-CA1234AB", "transport": "sata", "rotational": true, "removable": false,
+   "partitions": [{ "name": "sda1", "sizeBytes": 8001561124864 }] },
+  { "name": "sdb", "path": "/dev/sdb", "sizeBytes": 31004295168, "model": "Ultra Fit", "vendor": "SanDisk", "serial": "", "transport": "usb", "rotational": false, "removable": true, "partitions": [] }
+ ],
+ "updates": {
+  "distribution": "Debian GNU/Linux 12 (bookworm)", "manager": "apt",
+  "updates": [
+   { "name": "openssl", "current": "3.0.14-1~deb12u2", "available": "3.0.15-1~deb12u1", "repository": "bookworm-security", "security": true },
+   { "name": "libssl3", "current": "3.0.14-1~deb12u2", "available": "3.0.15-1~deb12u1", "repository": "bookworm-security", "security": true },
+   { "name": "curl", "current": "7.88.1-10+deb12u7", "available": "7.88.1-10+deb12u8", "repository": "bookworm", "security": false },
+   { "name": "tzdata", "current": "2024a-0+deb12u1", "available": "2024b-0+deb12u1", "repository": "bookworm-updates", "security": false }
+  ],
+  "security": 2, "rebootRequired": true, "rebootReasons": ["a newer kernel is installed"],
+  "metadataAt": "ago:7200", "checkedAt": "ago:1800", "command": "apt list --upgradable",
+  "evidence": "Listing...\ncurl/stable 7.88.1-10+deb12u8 amd64 [upgradable from: 7.88.1-10+deb12u7]\nlibssl3/stable-security 3.0.15-1~deb12u1 amd64 [upgradable from: 3.0.14-1~deb12u2]\nopenssl/stable-security 3.0.15-1~deb12u1 amd64 [upgradable from: 3.0.14-1~deb12u2]\ntzdata/stable-updates 2024b-0+deb12u1 all [upgradable from: 2024a-0+deb12u1]"
+ },
+ "plans": [
+  { "id": "hp1", "packages": [{ "name": "openssl", "current": "3.0.14-1~deb12u2", "available": "3.0.15-1~deb12u1", "security": true }, { "name": "libssl3", "current": "3.0.14-1~deb12u2", "available": "3.0.15-1~deb12u1", "security": true }],
+   "reboot": "if-required", "procedureId": "", "commands": ["apt-get update", "DEBIAN_FRONTEND=noninteractive apt-get install --only-upgrade -y openssl libssl3"],
+   "digest": "sha256:5d1c", "createdBy": "kyle", "createdAt": "ago:1500", "stale": false,
+   "runs": [
+    { "id": "hr1", "status": "succeeded", "jobId": "j-hr1", "requestedBy": "kyle", "override": "", "scheduledFor": null, "finishedAt": "ago:86000", "message": "", "createdAt": "ago:86400",
+     "evidence": { "gate": "", "upgraded": ["tzdata"], "remaining": [], "rebootRequired": false, "rebooted": false, "bootBefore": null, "bootAfter": null, "rebootRequiredAfter": false, "procedureState": "", "verified": false } }
+   ] }
+ ],
+ "settings": { "windows": [{ "name": "Nightly", "days": [1, 2, 3, 4, 5], "start": "02:00", "end": "04:00", "timezone": "Europe/London" }], "requireWindow": false, "rebootMinutes": 10, "version": 3, "open": false, "nextWindow": "ahead:43200" },
+ "files": { "path": "/", "truncated": false, "entries": [
+   { "name": "boot", "type": "directory", "size": 4096, "mode": "drwxr-xr-x", "modified": "ago:1036920" },
+   { "name": "etc", "type": "directory", "size": 4096, "mode": "drwxr-xr-x", "modified": "ago:7200" },
+   { "name": "home", "type": "directory", "size": 4096, "mode": "drwxr-xr-x", "modified": "ago:604800" },
+   { "name": "opt", "type": "directory", "size": 4096, "mode": "drwxr-xr-x", "modified": "ago:2592000" },
+   { "name": "srv", "type": "directory", "size": 4096, "mode": "drwxr-xr-x", "modified": "ago:86400" },
+   { "name": "var", "type": "directory", "size": 4096, "mode": "drwxr-xr-x", "modified": "ago:3600" }
+ ] },
+ "fileSettings": { "hostManagement": true, "allowChanges": false, "updatedBy": "kyle" },
+ "procedures": [{ "id": "p1", "name": "Patch Docker hosts" }, { "id": "p2", "name": "Smoke test web" }]
+}

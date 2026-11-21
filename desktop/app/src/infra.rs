@@ -106,7 +106,7 @@ fn pct(n: f64) -> String {
 }
 
 /// Bytes in binary units, as the web's hosts page (`3.1 GiB`).
-fn bytes(n: i64) -> String {
+pub(crate) fn bytes(n: i64) -> String {
     if n <= 0 {
         return "0 B".into();
     }

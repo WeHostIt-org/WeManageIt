@@ -153,6 +153,52 @@ export struct DetailItem {
 
 // Image Updates (src/imageupdates.rs): an image's row, a target with its
 // automatic-update box, a policy, an activity line and a data decision.
+// Hosts (src/hosts.rs): a line of the Plugins or Engine panel (chips,
+// managed plugins, driver status lines or text), a pending package, a
+// package update run, and a Teleport session.
+export struct HostPlugin {
+    name: string,
+    on: bool,
+    types: string,
+}
+
+export struct HostTag {
+    label: string,
+    chips: [string],
+    // Chips that wrap to a second line, as the web's.
+    more: [string],
+    none: string,
+    extra: string,
+    text: string,
+    plugins: [HostPlugin],
+    lines: [DetailFact],
+}
+
+export struct HostPkg {
+    name: string,
+    security: bool,
+    version: string,
+    from: string,
+    chosen: bool,
+}
+
+export struct HostRun {
+    status: string,
+    tone: int,
+    text: string,
+    at: string,
+    job: bool,
+    cancel: bool,
+}
+
+export struct HostSession {
+    user: string,
+    via: string,
+    login: string,
+    started: string,
+    ended: string,
+}
+
 // A terminal session in the Terminals list (src/terminals.rs).
 export struct TermItem {
     name: string,
@@ -818,6 +864,74 @@ export global AppState {
     in property <[string]> term-tabs;
     in property <int> term-current;
     in property <string> term-viewers;
+    // Hosts as the web's page, and a Server's Host tab (hosts.slint).
+    in property <bool> hosts-on;
+    in property <bool> host-picker;
+    in property <[string]> host-envs;
+    in property <int> host-env;
+    in property <bool> host-none;
+    in property <bool> host-loaded;
+    in property <string> host-error;
+    in property <bool> host-admin;
+    in property <bool> host-busy;
+    in property <string> host-notice;
+    in property <[HostTag]> host-fact-rows;
+    in property <string> host-restart;
+    in property <[HostTag]> host-plugins;
+    in property <[HostTag]> host-engine;
+    in property <bool> host-mgmt-on;
+    in property <bool> host-mgmt-available;
+    in property <string> host-mgmt-text;
+    in property <int> host-tab;
+    in property <string> host-tab-error;
+    in property <bool> host-table-on;
+    in property <DetailPanel> host-table;
+    in property <bool> host-pkg-on;
+    in property <bool> host-pkg-checked;
+    in property <string> host-pkg-error;
+    in property <string> host-pkg-system;
+    in property <string> host-pkg-line;
+    in property <string> host-pkg-failed;
+    in property <string> host-pkg-summary;
+    in property <string> host-pkg-age;
+    in property <bool> host-pkg-age-warn;
+    in property <[HostPkg]> host-pkgs;
+    in property <string> host-pkg-chosen;
+    in property <[string]> host-restarts;
+    in property <int> host-restart-index;
+    in property <[string]> host-procedures;
+    in property <int> host-procedure-index;
+    in property <string> host-evidence;
+    in property <bool> host-plan-on;
+    in property <string> host-plan-by;
+    in property <bool> host-plan-stale;
+    in property <string> host-plan-commands;
+    in property <bool> host-plan-runnable;
+    in property <bool> host-plan-reason;
+    in property <string> host-plan-window;
+    in property <[HostRun]> host-runs;
+    in property <bool> host-windows-on;
+    in property <string> host-windows-line;
+    in property <bool> host-tp-on;
+    in property <[DetailFact]> host-tp-nodes;
+    in property <bool> host-tp-terminals;
+    in property <[HostSession]> host-tp-sessions;
+    callback host-env-pick(int);
+    callback host-refresh();
+    callback host-enable();
+    callback host-disable();
+    callback host-tab-pick(int);
+    callback host-reload();
+    callback host-files();
+    callback host-check();
+    callback host-pkg-toggle(int);
+    callback host-review(int, int);
+    callback host-run(bool, string);
+    callback host-run-job(int);
+    callback host-run-cancel(int);
+    callback host-windows();
+    callback host-tp-open(int);
+    callback host-tp-recording(int);
     // The Terminals page as the web's (terminals.slint).
     in property <bool> terms-on;
     in property <[TermItem]> term-items;

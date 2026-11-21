@@ -1,0 +1,954 @@
+// Hosts as the web's page (and a Server's Host tab): the engine picker,
+// the host's facts four to a row, a restart notice, Package Updates with a
+// reviewed plan and its runs, Teleport Access, Plugins beside Engine, and
+// Host Management with PCI Devices and Physical Disks. src/hosts.rs fills
+// it; the Files tab is the web's file manager, in the in-app web view.
+import { LineEdit, ComboBox, CheckBox } from "std-widgets.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Icons, Tag } from "basics.slint";
+import { Icon, InfraIcons, LinkButton, Rule } from "infra.slint";
+import { DetailTable } from "detail.slint";
+import { AppState, HostTag, HostPkg, HostRun } from "../state.slint";
+
+component Box inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+}
+
+component Title inherits Text {
+    color: Graphite.foreground;
+    font-size: 17px;
+    font-weight: 700;
+    vertical-alignment: center;
+}
+
+component Body inherits Text {
+    color: Graphite.foreground;
+    font-size: 15px;
+    wrap: word-wrap;
+}
+
+component Muted inherits Text {
+    color: Graphite.secondary;
+    font-size: 15px;
+    wrap: word-wrap;
+}
+
+component Label inherits Text {
+    color: Graphite.secondary;
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.6px;
+}
+
+// The web's tag chip: a bordered word.
+component Chip inherits Rectangle {
+    in property <string> text;
+    height: 26px;
+    width: t.preferred-width + 14px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    t := Text {
+        text: root.text;
+        color: Graphite.secondary;
+        font-size: 13px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+// A panel's heading with the line under it.
+component Heading inherits VerticalLayout {
+    in property <string> text;
+    spacing: 14px;
+    Title {
+        text: root.text;
+    }
+    Rule { }
+}
+
+// A line of the Plugins or Engine list: its label, then chips, plugins,
+// driver lines or text.
+component TagLine inherits HorizontalLayout {
+    in property <HostTag> t;
+    spacing: 16px;
+    Label {
+        width: 120px;
+        text: root.t.label;
+        vertical-alignment: top;
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        spacing: 6px;
+        if root.t.chips.length > 0: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for c in root.t.chips: Chip {
+                text: c;
+            }
+        }
+        if root.t.more.length > 0: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for c in root.t.more: Chip {
+                text: c;
+            }
+        }
+        if root.t.extra != "": Muted {
+            text: root.t.extra;
+            font-size: 14px;
+        }
+        for l in root.t.lines: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Muted {
+                text: l.label;
+                font-size: 14px;
+                wrap: no-wrap;
+            }
+            Text {
+                text: l.value;
+                color: Graphite.foreground;
+                font-family: Tokens.mono;
+                font-size: 14px;
+                font-weight: 600;
+            }
+        }
+        for p in root.t.plugins: VerticalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text {
+                text: p.name;
+                color: Graphite.foreground;
+                font-family: Tokens.mono;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Tag {
+                    text: p.on ? "Enabled" : "Disabled";
+                    tone: p.on ? 1 : 0;
+                }
+            }
+            Muted {
+                text: p.types;
+                font-size: 14px;
+            }
+        }
+        if root.t.text != "": Body {
+            text: root.t.text;
+        }
+        if root.t.none != "": Muted {
+            text: root.t.none;
+        }
+    }
+}
+
+component PkgLine inherits Rectangle {
+    in property <HostPkg> p;
+    height: l.preferred-height;
+    l := HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 16px;
+        HorizontalLayout {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 25;
+            spacing: 8px;
+            alignment: start;
+            Body {
+                text: root.p.name;
+                wrap: no-wrap;
+                vertical-alignment: center;
+            }
+            if root.p.security: VerticalLayout {
+                alignment: center;
+                Tag {
+                    text: "Security";
+                    tone: 3;
+                }
+            }
+        }
+        Text {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 50;
+            text: root.p.version;
+            color: Graphite.secondary;
+            font-family: Tokens.mono;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Body {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 25;
+            text: root.p.from;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component RunLine inherits HorizontalLayout {
+    in property <HostRun> r;
+    in property <int> index;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    spacing: 12px;
+    VerticalLayout {
+        alignment: center;
+        Tag {
+            text: root.r.status;
+            tone: root.r.tone;
+        }
+    }
+    Text {
+        horizontal-stretch: 1;
+        min-width: 0px;
+        text: root.r.text;
+        color: Graphite.foreground;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Text {
+        text: root.r.at;
+        color: Graphite.secondary;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+    if root.r.job: Button {
+        text: "Execution";
+        clicked => {
+            AppState.host-run-job(root.index);
+        }
+    }
+    if root.r.cancel: Button {
+        text: "Cancel";
+        enabled: !AppState.host-busy;
+        clicked => {
+            AppState.host-run-cancel(root.index);
+        }
+    }
+}
+
+// A line that opens or closes what is under it (the web's <details>).
+component Disclosure inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> open;
+    callback clicked;
+    spacing: 8px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Path {
+            width: 8px;
+            height: 8px;
+            viewbox-width: 8;
+            viewbox-height: 8;
+            commands: root.open ? "M0 1 L8 1 L4 7 Z" : "M1 0 L7 4 L1 8 Z";
+            fill: Graphite.foreground;
+        }
+    }
+    Text {
+        text: root.text;
+        color: Graphite.foreground;
+        font-size: 15px;
+        accessible-role: AccessibleRole.button;
+        accessible-action-default => {
+            root.clicked();
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component Packages inherits VerticalLayout {
+    property <bool> evidence-open;
+    property <string> reason;
+    padding: 20px;
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 12px;
+        Title {
+            horizontal-stretch: 1;
+            text: "Package Updates";
+            font-size: 15px;
+        }
+        Button {
+            text: AppState.host-busy ? "Checking…" : "Check for Updates";
+            enabled: !AppState.host-busy;
+            clicked => {
+                AppState.host-check();
+            }
+        }
+    }
+    Rule { }
+    if AppState.host-pkg-error != "": Text {
+        text: AppState.host-pkg-error;
+        color: Tokens.bad;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    if !AppState.host-pkg-checked: Muted {
+        text: "Not checked yet. Checking lists pending updates with the Server's package manager, from its package lists, changing nothing.";
+    }
+    if AppState.host-pkg-checked: VerticalLayout {
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: start;
+            Text {
+                text: AppState.host-pkg-system;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            Body {
+                text: AppState.host-pkg-line;
+                wrap: no-wrap;
+            }
+        }
+        if AppState.host-pkg-failed != "": Body {
+            text: AppState.host-pkg-failed;
+        }
+        if AppState.host-pkg-failed == "": Body {
+            text: AppState.host-pkg-summary;
+        }
+        if AppState.host-pkg-age != "": Text {
+            text: AppState.host-pkg-age;
+            color: AppState.host-pkg-age-warn ? Tokens.warn : Graphite.secondary;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        if AppState.host-pkgs.length > 0: Box {
+            clip: true;
+            height: pk.preferred-height;
+            pk := VerticalLayout {
+                HorizontalLayout {
+                    height: 52px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 16px;
+                    for h[j] in ["PACKAGE", "VERSION", "FROM"]: Label {
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        horizontal-stretch: j == 1 ? 50 : 25;
+                        text: h;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                }
+                for p in AppState.host-pkgs: VerticalLayout {
+                    Rule { }
+                    PkgLine {
+                        p: p;
+                    }
+                }
+            }
+        }
+        if AppState.host-pkg-failed == "": VerticalLayout {
+            spacing: 14px;
+            Text {
+                text: "Update Packages";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+            }
+            if AppState.host-notice != "": Text {
+                text: AppState.host-notice;
+                color: Tokens.good;
+                font-size: 15px;
+            }
+            if AppState.host-pkgs.length > 0: Box {
+                background: transparent;
+                height: review.preferred-height;
+                review := VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+                    Text {
+                        text: "Review an update";
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: 600;
+                    }
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: start;
+                        for p[i] in AppState.host-pkgs: CheckBox {
+                            text: p.name;
+                            checked: p.chosen;
+                            toggled => {
+                                AppState.host-pkg-toggle(i);
+                            }
+                        }
+                    }
+                    Muted {
+                        text: AppState.host-pkg-chosen;
+                        font-size: 14px;
+                    }
+                    HorizontalLayout {
+                        spacing: 20px;
+                        VerticalLayout {
+                            min-width: 0px;
+                            preferred-width: 0px;
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            alignment: start;
+                            Text {
+                                text: "Restart";
+                                color: Graphite.foreground;
+                                font-size: Tokens.small-font;
+                                font-weight: 600;
+                            }
+                            restart := ComboBox {
+                                height: Tokens.control-height;
+                                model: AppState.host-restarts;
+                                current-index: AppState.host-restart-index;
+                                accessible-label: "Restart";
+                            }
+                        }
+                        VerticalLayout {
+                            min-width: 0px;
+                            preferred-width: 0px;
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            alignment: start;
+                            Text {
+                                text: "Verify with a Procedure";
+                                color: Graphite.foreground;
+                                font-size: Tokens.small-font;
+                                font-weight: 600;
+                            }
+                            procedure := ComboBox {
+                                height: Tokens.control-height;
+                                model: AppState.host-procedures;
+                                current-index: AppState.host-procedure-index;
+                                accessible-label: "Verify with a Procedure";
+                            }
+                            Muted {
+                                text: "Runs after the upgrade (and restart); the update fails if it fails.";
+                                font-size: 13px;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "Review Plan";
+                            enabled: !AppState.host-busy;
+                            clicked => {
+                                AppState.host-review(restart.current-index, procedure.current-index);
+                            }
+                        }
+                    }
+                }
+            }
+            if AppState.host-plan-on: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 0px;
+                    Text {
+                        text: "Plan";
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: 700;
+                    }
+                    Body {
+                        text: AppState.host-plan-by;
+                        wrap: no-wrap;
+                    }
+                    if AppState.host-plan-stale: HorizontalLayout {
+                        padding-left: 8px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            alignment: center;
+                            Tag {
+                                text: "Stale";
+                                tone: 2;
+                            }
+                        }
+                        Body {
+                            text: "a newer check replaced the one it reviewed";
+                            wrap: no-wrap;
+                        }
+                    }
+                }
+                Text {
+                    text: AppState.host-plan-commands;
+                    color: Graphite.foreground;
+                    font-family: Tokens.mono;
+                    font-size: 14px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if AppState.host-plan-runnable: HorizontalLayout {
+                    spacing: 0px;
+                    alignment: start;
+                    if AppState.host-plan-reason: LineEdit {
+                        width: 360px;
+                        height: Tokens.control-height;
+                        placeholder-text: "Reason to run outside the maintenance windows";
+                        accessible-label: "Reason to run outside the windows";
+                        edited(t) => {
+                            root.reason = t;
+                        }
+                    }
+                    Button {
+                        text: "Run Now";
+                        primary: true;
+                        enabled: !AppState.host-busy;
+                        clicked => {
+                            AppState.host-run(false, root.reason);
+                        }
+                    }
+                    if AppState.host-plan-window != "": Button {
+                        text: AppState.host-plan-window;
+                        enabled: !AppState.host-busy;
+                        clicked => {
+                            AppState.host-run(true, root.reason);
+                        }
+                    }
+                }
+            }
+            if AppState.host-runs.length > 0: VerticalLayout {
+                for r[i] in AppState.host-runs: VerticalLayout {
+                    Rule { }
+                    RunLine {
+                        r: r;
+                        index: i;
+                    }
+                }
+            }
+            if AppState.host-windows-on: Disclosure {
+                text: AppState.host-windows-line;
+                clicked => {
+                    AppState.host-windows();
+                }
+            }
+        }
+        Disclosure {
+            text: "Evidence";
+            open: root.evidence-open;
+            clicked => {
+                root.evidence-open = !root.evidence-open;
+            }
+        }
+        if root.evidence-open: Text {
+            text: AppState.host-evidence;
+            color: Graphite.foreground;
+            font-family: Tokens.mono;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component Teleport inherits VerticalLayout {
+    padding: 20px;
+    spacing: 14px;
+    Heading {
+        text: "Teleport Access";
+    }
+    for n[i] in AppState.host-tp-nodes: HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Text {
+            text: n.label;
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Muted {
+            text: n.value;
+            font-size: 14px;
+            wrap: no-wrap;
+            vertical-alignment: center;
+        }
+        LinkButton {
+            text: "Open in Teleport";
+            after: InfraIcons.external;
+            clicked => {
+                AppState.host-tp-open(i);
+            }
+        }
+    }
+    if AppState.host-tp-terminals: Muted {
+        text: "Open a Teleport Terminal from Terminals › New Terminal.";
+        font-size: 14px;
+    }
+    Text {
+        text: "Recent Sessions";
+        color: Graphite.foreground;
+        font-size: 16px;
+        font-weight: 700;
+    }
+    if AppState.host-tp-sessions.length == 0: Muted {
+        text: "No Teleport sessions on this Server yet.";
+    }
+    if AppState.host-tp-sessions.length > 0: VerticalLayout {
+        HorizontalLayout {
+            height: 40px;
+            spacing: 16px;
+            for h in ["User", "Login", "Started", "Ended", ""]: Label {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                text: h;
+                vertical-alignment: center;
+            }
+        }
+        for x[i] in AppState.host-tp-sessions: VerticalLayout {
+            Rule { }
+            HorizontalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 16px;
+                for c in [x.via == "" ? x.user : x.user + " " + x.via, x.login, x.started, x.ended]: Body {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    text: c;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                HorizontalLayout {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    alignment: start;
+                    LinkButton {
+                        text: "Recording";
+                        after: InfraIcons.external;
+                        clicked => {
+                            AppState.host-tp-recording(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Management inherits VerticalLayout {
+    padding: 20px;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 12px;
+        Title {
+            horizontal-stretch: 1;
+            text: "Host Management";
+            font-size: 15px;
+        }
+        VerticalLayout {
+            alignment: center;
+            Tag {
+                text: AppState.host-mgmt-on ? "Enabled" : "Disabled";
+                tone: AppState.host-mgmt-on ? 2 : 0;
+            }
+        }
+    }
+    Rule { }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 20px;
+                ink: Graphite.cyan;
+                // Lucide's shield-alert when on, shield-check when off.
+                d: AppState.host-mgmt-on
+                    ? "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M12 8v4 M12 16h.01"
+                    : "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M9 12l2 2 4-4";
+            }
+        }
+        Body {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: AppState.host-mgmt-text;
+            vertical-alignment: center;
+        }
+        if AppState.host-mgmt-available: VerticalLayout {
+            alignment: center;
+            Button {
+                text: AppState.host-mgmt-on ? "Disable" : "Enable";
+                primary: !AppState.host-mgmt-on;
+                enabled: !AppState.host-busy;
+                clicked => {
+                    if AppState.host-mgmt-on {
+                        AppState.host-disable();
+                    } else {
+                        AppState.host-enable();
+                    }
+                }
+            }
+        }
+    }
+    if AppState.host-mgmt-on: VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 4px;
+            for t[i] in ["Files", "PCI Devices", "Physical Disks"]: Rectangle {
+                width: tl.preferred-width + 24px;
+                height: 40px;
+                accessible-role: AccessibleRole.tab;
+                accessible-label: t;
+                accessible-action-default => {
+                    AppState.host-tab-pick(i);
+                }
+                tl := Text {
+                    text: t;
+                    color: AppState.host-tab == i ? Graphite.cyan : Graphite.foreground;
+                    font-size: 15px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                if AppState.host-tab == i: Rectangle {
+                    y: parent.height - 2px;
+                    height: 2px;
+                    background: Graphite.cyan;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.host-tab-pick(i);
+                    }
+                }
+            }
+            // The reload button sits at the row's end, as the web's.
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            if AppState.host-tab != 0: Rectangle {
+                width: 40px;
+                height: 40px;
+                accessible-role: AccessibleRole.button;
+                accessible-label: "Reload host data";
+                accessible-action-default => {
+                    AppState.host-reload();
+                }
+                Icon {
+                    size: 16px;
+                    d: InfraIcons.refresh;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.host-reload();
+                    }
+                }
+            }
+        }
+        if AppState.host-tab-error != "": Text {
+            text: AppState.host-tab-error;
+            color: Tokens.bad;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        if AppState.host-tab == 0: HorizontalLayout {
+            spacing: 16px;
+            Muted {
+                horizontal-stretch: 1;
+                text: "Browse, download and change this Server's files in the file manager, in the in-app web view. Changes need Allow File Changes there.";
+                vertical-alignment: center;
+            }
+            Button {
+                text: "Open Files";
+                clicked => {
+                    AppState.host-files();
+                }
+            }
+        }
+        if AppState.host-tab != 0 && AppState.host-table-on: Box {
+            clip: true;
+            height: tb.preferred-height;
+            tb := VerticalLayout {
+                if AppState.host-table.rows.length > 0: DetailTable {
+                    p: AppState.host-table;
+                    index: -1;
+                }
+                if AppState.host-table.empty != "": VerticalLayout {
+                    padding: 20px;
+                    Muted {
+                        text: AppState.host-table.empty;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component HostsBody inherits VerticalLayout {
+    spacing: 20px;
+    alignment: start;
+    if AppState.host-none: Box {
+        height: 120px;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 8px;
+            Title {
+                text: "Connect an Environment First";
+            }
+            Muted {
+                text: "Host details appear here once an engine is connected.";
+            }
+        }
+    }
+    if !AppState.host-none: HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        if AppState.host-picker: ComboBox {
+            width: 180px;
+            height: Tokens.control-height;
+            model: AppState.host-envs;
+            current-index: AppState.host-env;
+            accessible-label: "Environment";
+            selected => {
+                AppState.host-env-pick(self.current-index);
+            }
+        }
+        Button {
+            icon: Icons.refresh;
+            label-for-icon: "Refresh host details";
+            clicked => {
+                AppState.host-refresh();
+            }
+        }
+    }
+    if AppState.host-error != "": Text {
+        text: AppState.host-error;
+        color: Tokens.bad;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    if AppState.host-loaded: Box {
+        height: fl.preferred-height;
+        fl := VerticalLayout {
+            padding: 20px;
+            spacing: 22px;
+            for row in AppState.host-fact-rows: HorizontalLayout {
+                spacing: 20px;
+                for f in row.lines: VerticalLayout {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    alignment: start;
+                    Label {
+                        height: 18px;
+                        text: f.label;
+                    }
+                    // Two lines for a row with a long value: wrapped text is
+                    // measured at no width inside a stretching row.
+                    Text {
+                        height: row.extra == "tall" ? 44px : 22px;
+                        text: f.value;
+                        color: Graphite.foreground;
+                        font-family: f.mono ? Tokens.mono : Tokens.font;
+                        font-size: 15px;
+                        font-weight: f.mono ? 700 : 500;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+    if AppState.host-loaded && AppState.host-restart != "": Rectangle {
+        background: Graphite.panel;
+        border-radius: Tokens.radius;
+        height: notice.preferred-height + 28px;
+        notice := Text {
+            x: 16px;
+            width: parent.width - 32px;
+            text: AppState.host-restart;
+            color: Graphite.foreground;
+            font-size: 14px;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+    if AppState.host-loaded && AppState.host-pkg-on: Box {
+        height: pk.preferred-height;
+        pk := Packages { }
+    }
+    if AppState.host-loaded && AppState.host-tp-on: Box {
+        height: tp.preferred-height;
+        tp := Teleport { }
+    }
+    if AppState.host-loaded: cols := HorizontalLayout {
+        spacing: 20px;
+        property <length> left-height: 100px;
+        property <length> right-height: 100px;
+        height: max(self.left-height, self.right-height);
+        Box {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            height: max(cols.left-height, cols.right-height);
+            VerticalLayout {
+                y: 0px;
+                alignment: start;
+                padding: 20px;
+                spacing: 16px;
+                init => {
+                    cols.left-height = self.preferred-height;
+                }
+                changed preferred-height => {
+                    cols.left-height = self.preferred-height;
+                }
+                Heading {
+                    text: "Plugins";
+                }
+                for t in AppState.host-plugins: TagLine {
+                    t: t;
+                }
+            }
+        }
+        Box {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            height: max(cols.left-height, cols.right-height);
+            VerticalLayout {
+                y: 0px;
+                alignment: start;
+                padding: 20px;
+                spacing: 16px;
+                init => {
+                    cols.right-height = self.preferred-height;
+                }
+                changed preferred-height => {
+                    cols.right-height = self.preferred-height;
+                }
+                Heading {
+                    text: "Engine";
+                }
+                for t in AppState.host-engine: TagLine {
+                    t: t;
+                }
+            }
+        }
+    }
+    if AppState.host-loaded && AppState.host-admin: Box {
+        height: mg.preferred-height;
+        mg := Management { }
+    }
+}

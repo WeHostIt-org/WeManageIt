@@ -355,6 +355,38 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_term_reconnect(move || a.term_reconnect());
     let a = app.clone();
+    s.on_host_env_pick(move |i| a.host_env_pick(i));
+    let a = app.clone();
+    s.on_host_refresh(move || a.load());
+    let a = app.clone();
+    s.on_host_enable(move || a.host_enable());
+    let a = app.clone();
+    s.on_host_disable(move || a.host_disable());
+    let a = app.clone();
+    s.on_host_tab_pick(move |i| a.host_tab_pick(i));
+    let a = app.clone();
+    s.on_host_reload(move || a.load());
+    let a = app.clone();
+    s.on_host_files(move || a.host_files());
+    let a = app.clone();
+    s.on_host_check(move || a.host_check());
+    let a = app.clone();
+    s.on_host_pkg_toggle(move |i| a.host_pkg_toggle(i));
+    let a = app.clone();
+    s.on_host_review(move |r, p| a.host_review(r, p));
+    let a = app.clone();
+    s.on_host_run(move |w, r| a.host_run(w, r.to_string()));
+    let a = app.clone();
+    s.on_host_run_job(move |i| a.host_run_job(i));
+    let a = app.clone();
+    s.on_host_run_cancel(move |i| a.host_run_cancel(i));
+    let a = app.clone();
+    s.on_host_windows(move || a.host_windows());
+    let a = app.clone();
+    s.on_host_tp_open(move |i| a.host_tp_link(i, false));
+    let a = app.clone();
+    s.on_host_tp_recording(move |i| a.host_tp_link(i, true));
+    let a = app.clone();
     s.on_upd_toggle(move |r, t| a.upd_toggle(r, t));
     let a = app.clone();
     s.on_upd_apply(move |r, t| a.upd_apply(r, t));
@@ -665,14 +697,7 @@ impl App {
                 vec![],
                 "Choose a check to follow its service's logs beside it · add and edit checks in the browser",
             ),
-            Section::Hosts => (
-                "Inventory & Maps",
-                "Hosts",
-                "What each engine runs on, and the hardware underneath it.",
-                &[],
-                vec![action("terminal", "Open Terminal", false, true)],
-                "Enter opens a host's Overview, Host and Hardware tabs",
-            ),
+            Section::Hosts => ("Inventory & Maps", "Hosts", "What each engine runs on, and the hardware underneath it.", &[], vec![], ""),
             Section::Inventory => (
                 "Inventory & Maps",
                 "Inventory",
@@ -1123,7 +1148,7 @@ impl App {
         let Some(env) = self.server.borrow().clone() else { return };
         let tabs = crate::detail::server_tabs(&env);
         let id = tabs.get(tab.max(0) as usize).map(|t| t.0).unwrap_or("overview");
-        if !matches!(id, "overview" | "containers" | "networks" | "volumes" | "images") {
+        if !matches!(id, "overview" | "containers" | "networks" | "volumes" | "images" | "host") {
             s.set_list_tab(self.server_tab.get());
             return self.open_browser(&format!("/#server/{}/{id}", crate::search::encode(&env.id)));
         }
@@ -1135,15 +1160,15 @@ impl App {
         self.close_form();
         crate::docker::clear(&s);
         s.set_empty_title(SharedString::new());
-        s.set_list_cards(id == "overview");
+        s.set_list_cards(id == "overview" || id == "host");
         s.set_list_card_buttons(ModelRc::default());
         s.set_list_sections(ModelRc::default());
         s.set_list_flat(false);
         s.set_list_side_off(true);
         s.set_list_tabs_side(false);
         s.set_stats_compact(false);
-        s.set_list_filter_off(id == "overview");
-        s.set_list_filter_wide(id != "overview");
+        s.set_list_filter_off(id == "overview" || id == "host");
+        s.set_list_filter_wide(id != "overview" && id != "host");
         s.set_list_filter_label(SharedString::new());
         s.set_list_main_title(SharedString::new());
         s.set_list_filter_placeholder(
@@ -1160,6 +1185,7 @@ impl App {
             match id {
                 "overview" => "Choose a workload to open it · Refresh reads the Server again",
                 "containers" => "Enter opens a container's logs · the buttons act on its row",
+                "host" => "Files open in the in-app web view",
                 _ => "Removing and pruning stay in the browser",
             }
             .into(),
@@ -1196,6 +1222,13 @@ impl App {
         if id == "overview" {
             crate::detail::server_overview(s, &v, crate::operations::now());
             s.set_detail_after(ModelRc::default());
+        } else if id == "host" {
+            s.set_detail_on(false);
+            s.set_detail_after(ModelRc::default());
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            crate::hosts::draw(s, &crate::hosts::view(), crate::operations::is_admin(s), false, wmi_desktop_platform::utc_offset_minutes() as i64);
         } else {
             s.set_detail_on(false);
             s.set_detail_after(ModelRc::new(VecModel::from(crate::detail::relationships(v.relations.as_ref()).into_iter().collect::<Vec<_>>())));
@@ -1923,6 +1956,13 @@ impl App {
         if s.get_section() == Section::ImageUpdates {
             self.draw_updates(&s);
         }
+        if s.get_section() == Section::Hosts {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            s.set_list_summary(SharedString::new());
+            crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), true, wmi_desktop_platform::utc_offset_minutes() as i64);
+        }
         if let Some(first) = auto_attach {
             // After this drawing: attaching chooses the page again.
             on_ui(move |app, _| {
@@ -2402,6 +2442,157 @@ impl App {
                 app.load();
             });
         });
+    }
+
+    /// The engine whose host shows (the Hosts page's choice, or the Server).
+    fn host_env(&self) -> String {
+        crate::hosts::view().env
+    }
+
+    /// Sends a Hosts request, then reads the page again; done shows under
+    /// Update Packages, an error where the web shows it.
+    fn host_call(&self, method: &'static str, p: String, body: Option<serde_json::Value>, done: &'static str, then: fn(&App, serde_json::Value)) {
+        let Some(client) = self.client() else { return };
+        crate::hosts::change(|v| {
+            v.busy = true;
+            v.check_error.clear();
+        });
+        self.redraw_hosts();
+        self.rt.spawn(async move {
+            let result = client.call(method, &p, &[], body).await;
+            on_ui(move |app, _| {
+                crate::hosts::change(|v| {
+                    v.busy = false;
+                    match &result {
+                        Ok(_) if !done.is_empty() => v.notice = done.into(),
+                        Ok(_) => {}
+                        Err(e) => v.check_error = explain(e),
+                    }
+                });
+                if let Ok(answer) = result {
+                    then(app, answer);
+                }
+                app.redraw_hosts();
+                app.load();
+            });
+        });
+    }
+
+    /// Draws Hosts again from what is kept (a choice, or busy).
+    fn redraw_hosts(&self) {
+        let Some(ui) = self.state() else { return };
+        let s = ui.global::<AppState>();
+        let picker = s.get_section() == Section::Hosts;
+        crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), picker, wmi_desktop_platform::utc_offset_minutes() as i64);
+    }
+
+    fn host_env_pick(&self, i: i32) {
+        let v = crate::hosts::view();
+        if let Some(e) = v.envs.get(i.max(0) as usize) {
+            let id = e.0.clone();
+            crate::hosts::change(|v| v.env = id);
+            self.load();
+        }
+    }
+
+    fn host_enable(&self) {
+        self.open_form(crate::hosts::enable_form(&self.host_env()));
+    }
+
+    fn host_disable(&self) {
+        let p = format!("/api/environments/{}/host/settings", crate::search::encode(&self.host_env()));
+        self.host_call("PUT", p, Some(serde_json::json!({ "enabled": false })), "", |_, _| {});
+    }
+
+    fn host_tab_pick(&self, i: i32) {
+        crate::hosts::change(|v| v.tab = i.clamp(0, 2) as usize);
+        self.redraw_hosts();
+        if i > 0 {
+            self.load();
+        }
+    }
+
+    fn host_files(&self) {
+        self.open_browser(&format!("/#server/{}/host", crate::search::encode(&self.host_env())));
+    }
+
+    fn host_check(&self) {
+        let p = format!("/api/environments/{}/host/updates/check", crate::search::encode(&self.host_env()));
+        self.host_call("POST", p, None, "", |_, _| {});
+    }
+
+    fn host_pkg_toggle(&self, i: i32) {
+        let v = crate::hosts::view();
+        let Some(name) = v.check.as_ref().and_then(|c| c.updates.get(i.max(0) as usize)).map(|u| u.name.clone()) else { return };
+        crate::hosts::change(|v| {
+            if let Some(at) = v.chosen.iter().position(|n| *n == name) {
+                v.chosen.remove(at);
+            } else {
+                v.chosen.push(name);
+            }
+        });
+        self.redraw_hosts();
+    }
+
+    fn host_review(&self, restart: i32, procedure: i32) {
+        let v = crate::hosts::view();
+        let reboot = crate::hosts::RESTARTS.get(restart.max(0) as usize).map(|r| r.0).unwrap_or("if-required");
+        let procedure_id = if procedure > 0 { v.procedures.get(procedure as usize - 1).map(|p| p.id.clone()).unwrap_or_default() } else { String::new() };
+        crate::hosts::change(|v| {
+            v.reboot = restart.max(0) as usize;
+            v.procedure = procedure.max(0) as usize;
+        });
+        let p = format!("/api/environments/{}/host/update-plans", crate::search::encode(&v.env));
+        let body = serde_json::json!({ "packages": v.chosen, "reboot": reboot, "procedureId": procedure_id });
+        self.host_call("POST", p, Some(body), "Plan ready to review.", |_, _| {});
+    }
+
+    fn host_run(&self, window: bool, reason: String) {
+        let v = crate::hosts::view();
+        let Some(plan) = v.plans.first() else { return };
+        let p = path("/api/host-update-plans/{id}/run", &[("id", &plan.id)]);
+        let body = serde_json::json!({ "digest": plan.digest, "when": if window { "window" } else { "now" }, "override": reason });
+        if window {
+            self.host_call("POST", p, Some(body), "Scheduled for the next window.", |_, _| {});
+        } else {
+            self.host_call("POST", p, Some(body), "Package update started.", |app, answer| {
+                if let Some(id) = answer["id"].as_str() {
+                    app.show_job_id(id.to_string());
+                }
+            });
+        }
+    }
+
+    fn host_run_job(&self, i: i32) {
+        let v = crate::hosts::view();
+        if let Some((_, r)) = crate::hosts::runs(&v).get(i.max(0) as usize) {
+            self.show_job_id(r.job_id.clone());
+        }
+    }
+
+    fn host_run_cancel(&self, i: i32) {
+        let v = crate::hosts::view();
+        let Some(id) = crate::hosts::runs(&v).get(i.max(0) as usize).map(|(_, r)| r.id.clone()) else { return };
+        self.host_call("POST", path("/api/host-update-runs/{id}/cancel", &[("id", &id)]), None, "Cancelled.", |_, _| {});
+    }
+
+    fn host_windows(&self) {
+        if let Some(w) = crate::hosts::view().windows {
+            self.open_form(crate::hosts::windows_form(&w));
+        }
+    }
+
+    fn host_tp_link(&self, i: i32, recording: bool) {
+        let v = crate::hosts::view();
+        let Some(t) = v.teleport else { return };
+        let url = if recording {
+            t.sessions.get(i.max(0) as usize).map(|s| s.recording_url.clone())
+        } else {
+            t.nodes.get(i.max(0) as usize).map(|n| n.web_url.clone())
+        };
+        if let Some(u) = url.filter(|u| u.starts_with("https://") || u.starts_with("http://")) {
+            let _ = wmi_desktop_platform::open_url(&u);
+        }
     }
 
     /// An execution named by id, in the split pane.
@@ -3809,6 +4000,10 @@ async fn fetch(
                 "networks" => fleet(client, Section::Networks, Some(&env)).await?.0,
                 "volumes" => fleet(client, Section::Volumes, Some(&env)).await?.0,
                 "images" => fleet(client, Section::Images, Some(&env)).await?.0,
+                "host" => {
+                    crate::hosts::keep(crate::hosts::fetch(client, vec![(env.id.clone(), env.name.clone())], env.id.clone()).await);
+                    Data::Detail
+                }
                 _ => Data::Detail,
             };
             crate::detail::keep_server(view);
@@ -3827,7 +4022,10 @@ async fn fetch(
         }
         Section::Hosts => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
-            (Data::Servers(envs.into_iter().filter(|e| e.kind != "kubernetes").collect()), None)
+            let list: Vec<(String, String)> = envs.into_iter().filter(|e| e.kind != "kubernetes").map(|e| (e.id, e.name)).collect();
+            let env = crate::hosts::chosen_env(&list);
+            crate::hosts::keep(crate::hosts::fetch(client, list, env).await);
+            (Data::Detail, None)
         }
         Section::Inventory | Section::Hardware => assets(client, section == Section::Hardware).await?,
         Section::Containers => {

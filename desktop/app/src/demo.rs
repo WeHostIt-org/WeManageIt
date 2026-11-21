@@ -1,4 +1,4 @@
-//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
+//! `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|hosts|hosts-off|hosts-devices|hosts-disks|server-host|host|hardware|monitoring|kubernetes|templates|servicemap|inbox|alerts|about|search|appearance|light`: the pages with sample data and no
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
@@ -7,75 +7,32 @@ use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
 
-/// A server page's Overview tab (mockup 12).
-fn host_page(s: &AppState) {
-    use wmi_desktop_core::models::{DiskUsage, HostDetails, HostManagement, HostStatus, InfraServer, Thresholds, TimelineEntry, UsageSample};
-    let host = HostDetails {
-        hostname: "docker-01".into(),
-        operating_system: "Debian GNU/Linux 13 (trixie)".into(),
-        architecture: "x86_64".into(),
-        kernel: "6.12.48+deb13-amd64".into(),
-        cpus: 16,
-        memory: 68_719_476_736,
-        engine: "Docker".into(),
-        engine_version: "28.3.2".into(),
-        containers: 42,
-        images: 96,
-        management: HostManagement { enabled: true, available: true, reason: String::new() },
-        status: Some(HostStatus {
-            uptime_seconds: 41 * 86_400 + 3600,
-            boot_time: "2026-10-08T06:12:00Z".into(),
-            running_kernel: "6.12.48+deb13-amd64".into(),
-            reboot_required: true,
-            reboot_reasons: vec!["linux-image".into()],
-        }),
-        ..Default::default()
+/// Hosts as the web's page, from the records the web harness serves too
+/// (hosts-demo.json): nas-01 with Host Management on, on its Files, PCI
+/// Devices or Physical Disks tab.
+fn hosts_page(s: &AppState, which: &str) {
+    let tab = match which {
+        "hosts-devices" => 1,
+        "hosts-disks" => 2,
+        _ => 0,
     };
-    let disk = |mount: &str, total: i64, used: i64| DiskUsage { mount: mount.into(), fs_type: "ext4".into(), total, used };
-    let usage = InfraServer {
-        environment_id: "e1".into(),
-        name: "docker-01".into(),
-        kind: "docker".into(),
-        latest: Some(UsageSample {
-            cpu: 64.0,
-            memory_used: 41_000_000_000,
-            memory_total: 68_719_476_736,
-            disks: vec![disk("/", 250_000_000_000, 120_000_000_000), disk("/var/lib/docker", 2_000_000_000_000, 1_660_000_000_000)],
-            ..Default::default()
-        }),
-        thresholds: Thresholds { cpu_warning: 60.0, cpu_critical: 90.0, ..Default::default() },
-        ..Default::default()
-    };
-    let change = |at: &str, kind: &str, title: &str, level: &str| TimelineEntry { at: at.into(), kind: kind.into(), title: title.into(), level: level.into() };
-    let changes = [
-        change("2026-11-17T09:12:00Z", "change", "Package openssl 3.5.1 → 3.5.4", "info"),
-        change("2026-11-16T22:40:00Z", "alert", "Disk /var/lib/docker above 80%", "warning"),
-        change("2026-11-15T14:03:00Z", "change", "Container gitlab image changed", "info"),
-        change("2026-11-12T08:14:00Z", "change", "Docker 28.3.1 → 28.3.2", "info"),
-        change("2026-11-02T03:00:00Z", "change", "Kernel 6.12.43 → 6.12.48", "info"),
-    ];
-    let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false };
-    s.set_list_area("Infrastructure › Servers".into());
-    s.set_list_title("docker-01".into());
-    s.set_list_description("tcp://10.0.20.11:2376 · Docker · Agent · last heard 2026-11-17 13:48".into());
-    s.set_list_tag("Online".into());
-    s.set_list_tag_tone(1);
-    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("server-terminal", "Open Terminal")])));
+    let v = crate::hosts::demo(if which == "hosts-off" { "e2" } else { "e1" }, tab, crate::operations::now());
+    s.set_section(Section::Hosts);
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("Hosts".into());
+    s.set_list_description("What each engine runs on, and the hardware underneath it.".into());
+    s.set_list_tag(Default::default());
     s.set_list_tabs(ModelRc::default());
-    s.set_list_tab(0);
+    s.set_list_header_actions(ModelRc::default());
+    crate::docker::clear(s);
+    s.set_list_side_off(true);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
     s.set_list_actions(ModelRc::default());
-    s.set_list_filter_placeholder("Filter details".into());
-    s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(Some(&usage), Some(&host)))));
-    s.set_list_main_title("Host".into());
-    s.set_list_columns(rows::detail_columns());
-    s.set_list_rows(rows::model(rows::host_summary(&host).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
-    s.set_list_side_title("Recent Changes".into());
-    s.set_list_side_columns(rows::change_columns());
-    s.set_list_side_rows(rows::model(changes.iter().enumerate().map(|(i, c)| rows::change_row(c, i)).collect()));
     s.set_list_summary(slint::SharedString::new());
-    s.set_list_hint("Usage is sampled every minute · recent changes come from the inventory".into());
-    crate::pages::set_row_extras(s, Section::Server, 0);
-    s.set_section(Section::Server);
+    s.set_list_hint(slint::SharedString::new());
+    crate::hosts::draw(s, &v, true, true, wmi_desktop_platform::utc_offset_minutes() as i64);
 }
 
 /// The Service Map (mockup 16), authentik-server chosen.
@@ -599,6 +556,13 @@ fn server_page(s: &AppState, which: &str) {
         s.set_list_actions(ModelRc::new(VecModel::from(acts)));
         s.set_list_pickers(ModelRc::default());
         s.set_detail_after(ModelRc::new(VecModel::from(crate::detail::relationships(v.relations.as_ref()).into_iter().collect::<Vec<_>>())));
+    } else if which == "server-host" {
+        s.set_list_cards(true);
+        s.set_list_filter_off(true);
+        s.set_list_rows(ModelRc::default());
+        let mut h = crate::hosts::demo("e1", 0, now);
+        h.envs.retain(|e| e.0 == "e1");
+        crate::hosts::draw(s, &h, true, false, wmi_desktop_platform::utc_offset_minutes() as i64);
     } else {
         s.set_list_cards(true);
         s.set_list_filter_off(true);
@@ -606,7 +570,16 @@ fn server_page(s: &AppState, which: &str) {
         crate::detail::server_overview(s, &v, now);
     }
     crate::detail::server_header(s, &v, true, now);
-    let tab = crate::detail::server_tabs(&v.env).iter().position(|t| t.0 == if which == "images" { "images" } else { "overview" }).unwrap_or(0);
+    let tab = crate::detail::server_tabs(&v.env)
+        .iter()
+        .position(|t| {
+            t.0 == match which {
+                "images" => "images",
+                "server-host" => "host",
+                _ => "overview",
+            }
+        })
+        .unwrap_or(0);
     s.set_list_tab(tab as i32);
     crate::pages::set_row_extras(s, Section::Server, tab as i32);
 }
@@ -695,6 +668,11 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "terminal-settings"
                 | "ssh-logins"
                 | "host"
+                | "hosts"
+                | "hosts-off"
+                | "hosts-devices"
+                | "hosts-disks"
+                | "server-host"
                 | "hardware"
                 | "monitoring"
                 | "kubernetes"
@@ -904,8 +882,8 @@ pub fn show(ui: &AppWindow, which: &str) {
                 crate::forms::paint(&s, &f, true);
                 s.set_form_open(true);
             }
-            if which == "host" {
-                host_page(&s);
+            if matches!(which, "host" | "hosts" | "hosts-off" | "hosts-devices" | "hosts-disks") {
+                hosts_page(&s, which);
             }
             if which == "hardware" {
                 hardware_page(&s);
@@ -934,7 +912,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             if crate::operations::catalog::index_of(which).is_some() {
                 crate::operations::demo::catalog(&s, which);
             }
-            if matches!(which, "server" | "images") {
+            if matches!(which, "server" | "images" | "server-host") {
                 server_page(&s, which);
             }
             if matches!(which, "stack" | "compose") {

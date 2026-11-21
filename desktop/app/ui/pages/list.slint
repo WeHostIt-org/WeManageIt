@@ -12,6 +12,7 @@ import { FormPanel } from "../components/form.slint";
 import { EmptyState, CardGrid, RichCards, SideTabs } from "../components/layout.slint";
 import { InfraBody, Status } from "../components/infra.slint";
 import { UpdatesBody } from "../components/updates.slint";
+import { HostsBody } from "../components/hosts.slint";
 import { TerminalsBody } from "../components/terminals.slint";
 import { DetailBody, DetailPanelView } from "../components/detail.slint";
 
@@ -928,6 +929,14 @@ export component ListPage inherits VerticalLayout {
                     width: parent.width;
                 }
             }
+            // Hosts' own body (and a Server's Host tab), scrolling as one page.
+            if AppState.hosts-on: Flickable {
+                vertical-stretch: 1;
+                content-height: hosts-body.preferred-height + 24px;
+                hosts-body := HostsBody {
+                    width: parent.width;
+                }
+            }
             // App Templates (mockup 15) shows cards, three to a row.
             if AppState.section == Section.templates && AppState.list-rows.length == 0: Text {
                 vertical-stretch: 1;
@@ -1239,7 +1248,7 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if !AppState.infra-on && !AppState.updates-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

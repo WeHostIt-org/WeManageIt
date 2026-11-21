@@ -2,12 +2,12 @@
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
-    Alert, AssetDetail, AssetSummary, ContainerItem, DockerNetwork, DockerVolume, Environment, HostDetails, ImageUpdate, InboxItem, InfraServer, Job,
-    LocalImage, Monitor, Stack, StackStatus, TimelineEntry, UptimeBeat,
+    Alert, AssetDetail, AssetSummary, ContainerItem, DockerNetwork, DockerVolume, Environment, ImageUpdate, InboxItem, Job, LocalImage, Monitor, Stack,
+    StackStatus, UptimeBeat,
 };
 use wmi_desktop_terminal::Row;
 
-use crate::{Stat, TableCell, TableColumn, TableRow, TermRow, TermRun};
+use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
 
 pub(crate) fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
     TableCell { text: text.into(), sub: sub.into(), tone }
@@ -227,43 +227,6 @@ pub fn attention_card_columns() -> ModelRc<TableColumn> {
 }
 
 /// The stack page's Overview: a label and a value per row.
-/// `3542400` seconds as `41 days`.
-pub fn uptime(seconds: i64) -> String {
-    match seconds {
-        s if s <= 0 => "—".into(),
-        s if s < 3600 => format!("{} min", s / 60),
-        s if s < 86_400 => format!("{} h", s / 3600),
-        s if s < 172_800 => "1 day".into(),
-        s => format!("{} days", s / 86_400),
-    }
-}
-
-type Detail = (String, String, i32);
-
-fn d(label: &str, value: impl Into<String>, tone: i32) -> Detail {
-    (label.to_string(), value.into(), tone)
-}
-
-/// The host page's Host panel (mockup 12).
-pub fn host_summary(h: &HostDetails) -> Vec<Detail> {
-    let system = [h.operating_system.as_str(), h.architecture.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-    let mut out = vec![
-        d("Hostname", h.hostname.clone(), 0),
-        d("System", system, 0),
-        d("Kernel", h.status.as_ref().map(|s| s.running_kernel.clone()).filter(|k| !k.is_empty()).unwrap_or_else(|| h.kernel.clone()), 0),
-        d("Engine", format!("{} {}", h.engine, h.engine_version).trim().to_string(), 0),
-        d("Containers", format!("{} · {} images", h.containers, h.images), 0),
-    ];
-    if let Some(s) = &h.status {
-        out.push(d("Up", uptime(s.uptime_seconds), 0));
-        if s.reboot_required {
-            let why = if s.reboot_reasons.is_empty() { "Restart needed".to_string() } else { format!("Restart needed: {}", s.reboot_reasons.join(", ")) };
-            out.push(d("Restart", why, 2));
-        }
-    }
-    out
-}
-
 /// Amber within 90 days of a warranty's end, red after it.
 pub fn warranty_tone(end: &str, today: &str) -> i32 {
     if end.is_empty() || today.is_empty() {
@@ -312,75 +275,6 @@ pub(crate) fn days_from(date: &str) -> Option<i64> {
 
 fn add_days(date_text: &str, n: i64) -> String {
     days_from(date_text).map(|x| date(x + n)).unwrap_or_default()
-}
-
-/// The host page's resource cards: CPU, memory, the fullest disk and uptime.
-pub fn host_stats(usage: Option<&InfraServer>, h: Option<&HostDetails>) -> Vec<Stat> {
-    let card = |label: &str, value: String, detail: String, tone: i32| Stat { label: label.into(), value: value.into(), detail: detail.into(), tone };
-    let latest = usage.and_then(|u| u.latest.as_ref());
-    let cores = h.map(|h| format!("{} cores", h.cpus)).unwrap_or_default();
-    let mut out = vec![match (latest, usage) {
-        (Some(l), Some(u)) => {
-            let tone = if u.thresholds.cpu_critical > 0.0 && l.cpu >= u.thresholds.cpu_critical {
-                3
-            } else if u.thresholds.cpu_warning > 0.0 && l.cpu >= u.thresholds.cpu_warning {
-                2
-            } else {
-                0
-            };
-            card("CPU", format!("{:.0}%", l.cpu), cores, tone)
-        }
-        _ => card("CPU", "—".into(), cores, 0),
-    }];
-    out.push(match latest {
-        Some(l) if l.memory_total > 0 => card("Memory", bytes(l.memory_used), format!("of {}", bytes(l.memory_total)), 0),
-        _ => card("Memory", "—".into(), h.map(|h| format!("{} installed", bytes(h.memory))).unwrap_or_default(), 0),
-    });
-    let fullest = latest
-        .and_then(|l| l.disks.iter().filter(|x| x.total > 0).max_by(|a, b| (a.used as f64 / a.total as f64).total_cmp(&(b.used as f64 / b.total as f64))));
-    out.push(match fullest {
-        Some(x) => {
-            let pct = x.used as f64 * 100.0 / x.total as f64;
-            card(
-                "Fullest Disk",
-                format!("{pct:.0}%"),
-                format!("{} · {} of {}", x.mount, bytes(x.used), bytes(x.total)),
-                if pct >= 90.0 {
-                    3
-                } else if pct >= 80.0 {
-                    2
-                } else {
-                    0
-                },
-            )
-        }
-        None => card("Fullest Disk", "—".into(), "No sample".into(), 0),
-    });
-    let up = h.and_then(|h| h.status.as_ref());
-    out.push(card(
-        "Up",
-        up.map(|s| uptime(s.uptime_seconds)).unwrap_or_else(|| "—".into()),
-        match up {
-            Some(s) if s.reboot_required => "Restart needed".into(),
-            Some(s) => format!("since {}", short_time(&s.boot_time)),
-            None => "Needs host management".into(),
-        },
-        if up.is_some_and(|s| s.reboot_required) { 2 } else { 0 },
-    ));
-    out
-}
-
-pub fn change_columns() -> ModelRc<TableColumn> {
-    columns(&[("When", 120.0), ("Change", 300.0)])
-}
-
-pub fn change_row(t: &TimelineEntry, i: usize) -> TableRow {
-    let tone = match (t.kind.as_str(), t.level.as_str()) {
-        (_, "critical") => 3,
-        ("alert" | "incident", _) => 2,
-        _ => 0,
-    };
-    row(&i.to_string(), vec![cell(short_time(&t.at), "", 0), cell(t.title.as_str(), if tone == 3 { "Critical".to_string() } else { title_case(&t.kind) }, 0)])
 }
 
 pub fn asset_columns() -> ModelRc<TableColumn> {
@@ -847,8 +741,6 @@ mod tests {
         assert_eq!(warranty_tone("2027-01-15", "2026-11-18"), 2);
         assert_eq!(warranty_tone("2027-03-01", "2026-11-18"), 0);
         assert_eq!(warranty_tone("", "2026-11-18"), 0);
-        assert_eq!(uptime(41 * 86_400), "41 days");
-        assert_eq!(uptime(90), "1 min");
     }
     use slint::Model;
     use wmi_desktop_core::models::EnvironmentConnection;

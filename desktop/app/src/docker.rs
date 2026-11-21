@@ -277,6 +277,7 @@ pub fn render(s: &AppState, list: &[(Environment, ContainerItem)], filter: &str,
 pub fn clear(s: &AppState) {
     crate::infra::clear(s);
     crate::imageupdates::clear(s);
+    crate::hosts::clear(s);
     s.set_terms_on(false);
     crate::detail::clear(s);
     s.set_list_pickers(ModelRc::default());
