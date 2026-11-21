@@ -489,14 +489,14 @@ mod tests {
 
     #[test]
     fn cards_read_as_the_web() {
-        let a: Agent = serde_json::from_value(json!({"id": "e1", "name": "nas-01", "tags": ["home"], "online": true, "kind": "docker", "mode": "standard", "transport": "mtls", "certificateExpires": "2027-02-01T00:00:00Z"})).unwrap();
+        let a: Agent = serde_json::from_value(json!({"id": "e1", "name": "nas-01", "tags": ["home"], "online": true, "kind": "docker", "mode": "standard", "transport": "mtls", "certificateExpires": "2027-02-01T12:00:00Z"})).unwrap();
         assert!(a.approved, "approved unless Core says otherwise");
         assert_eq!(state(&a), ("Online", 1));
         let r = card(&a);
         let texts: Vec<String> = r.cells.iter().map(|c| c.text.to_string()).collect();
         assert!(texts.contains(&"home".to_string()));
         assert!(texts.contains(&"Mutual TLS".to_string()));
-        assert!(texts.contains(&"2027-02-01".to_string()));
+        assert!(texts.contains(&"2/1/2027".to_string()), "the browser's date: {texts:?}");
         let b = buttons(&a, true);
         let ids: Vec<String> = b.items.iter().map(|x| x.id.to_string()).collect();
         assert_eq!(ids, ["open", "srv-edit", "srv-ssh", "srv-revoke"]);
