@@ -687,6 +687,7 @@ export component ListPage inherits VerticalLayout {
     }
     if !AppState.list-text-only && AppState.list-card-title == "" && AppState.section != Section.infra && (AppState.cal-days.length > 0 || AppState.list-actions.length > 0 || (AppState.list-filter-label == "" && !AppState.list-filter-off)): HorizontalLayout {
         spacing: 10px;
+        vertical-stretch: 0;
         if AppState.cal-days.length > 0: HorizontalLayout {
             spacing: 8px;
             Button {

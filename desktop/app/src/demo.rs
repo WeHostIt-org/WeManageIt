@@ -274,12 +274,15 @@ fn platform_empty(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_tabs(ModelRc::default());
     let header = match kind {
-        Kind::Proxmox => vec![crate::pages::action("proxmox-add", "+  Add Cluster", true, false)],
         Kind::Azure => vec![crate::pages::action("aci-connect", "+  Connect Azure", true, false)],
         _ => vec![],
     };
     s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
     s.set_list_filter_off(true);
+    if kind == Kind::Proxmox {
+        s.set_list_actions(ModelRc::new(VecModel::from(vec![crate::pages::action("proxmox-add", "+  Add Cluster", true, false)])));
+        s.set_list_filter_wide(true);
+    }
     s.set_list_rows(ModelRc::default());
     let (title, text, button) = platforms::empty(kind);
     s.set_empty_title(title.into());

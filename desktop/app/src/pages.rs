@@ -658,7 +658,6 @@ impl App {
             Section::Networks => vec![action("net-add", "+  Create Network", true, false)],
             Section::Volumes => vec![action("vol-add", "+  Create Volume", true, false)],
             Section::Stacks => vec![action("browser", "+  New Stack", true, false)],
-            Section::Proxmox => vec![action("proxmox-add", "+  Add Cluster", true, false)],
             Section::Azure => vec![action("aci-connect", "+  Connect Azure", true, false)],
             Section::Environments if crate::operations::is_admin(&s) => vec![action("env-connect", "+  Connect Environment", true, false)],
             Section::Terminals => vec![
@@ -830,6 +829,11 @@ impl App {
         s.set_list_tabs(strings(tabs));
         s.set_list_tab(0);
         s.set_list_actions(ModelRc::new(VecModel::from(actions)));
+        // The web puts Add Cluster under the description, on the left.
+        if section == Section::Proxmox {
+            s.set_list_actions(ModelRc::new(VecModel::from(vec![action("proxmox-add", "+  Add Cluster", true, false)])));
+            s.set_list_filter_wide(true);
+        }
         set_row_extras(&s, section, 0);
         s.set_stats(ModelRc::default());
         s.set_list_hint(hint.into());
