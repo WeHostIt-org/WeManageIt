@@ -175,9 +175,13 @@ pub struct Field {
     pub rows: u32,
     /// Check boxes side by side, as the web's row of days.
     pub across: bool,
-    /// A button after the field (Remove, Add Window); the form's `press`
-    /// handles it.
+    /// Buttons after the field (Remove, Add Window; Earlier and Later);
+    /// the form's `press` handles them. On a note, its label sits before
+    /// them on the same line.
     pub button: String,
+    pub button2: String,
+    /// Buttons shown but not usable: 1 the first, 2 the second.
+    pub button_off: u8,
     /// The web's fieldset frame round several rows: 1 opens it, 2 is
     /// inside, 3 closes it.
     pub frame: u8,
@@ -208,6 +212,8 @@ impl Field {
             rows: 0,
             across: false,
             button: String::new(),
+            button2: String::new(),
+            button_off: 0,
             frame: 0,
         }
     }
@@ -352,6 +358,8 @@ impl Field {
             rows: self.rows as i32,
             across: self.across,
             button: self.button.as_str().into(),
+            button2: self.button2.as_str().into(),
+            button_off: self.button_off as i32,
             frame: self.frame as i32,
             step: 0,
             beside: -1,
@@ -406,10 +414,14 @@ pub struct Form {
     pub answer: Option<Answer>,
     /// Stays open after saving (an editor), showing `done`.
     pub stay: bool,
-    /// A field's own button was pressed (its index in `fields`).
-    pub press: fn(&mut Form, usize),
+    /// A field's own button was pressed: its index in `fields`, then 0
+    /// for its first button or 1 for its second.
+    pub press: fn(&mut Form, usize, usize),
     /// Save drawn as a plain button, as the web's Save Windows.
     pub plain: bool,
+    /// Whether Save can be used yet (the web's disabled Connect until a
+    /// manager is chosen).
+    pub ready: fn(&Form) -> bool,
     /// Runs here instead of sending a request (a filter form).
     pub local: Option<fn(&App, Value)>,
     pub editing: bool,
@@ -420,7 +432,10 @@ pub struct Form {
 }
 
 fn no_adjust(_: &mut Form) {}
-fn no_press(_: &mut Form, _: usize) {}
+fn no_press(_: &mut Form, _: usize, _: usize) {}
+fn always(_: &Form) -> bool {
+    true
+}
 fn no_shape(_: &Form, _: &mut Value) {}
 
 impl Form {
@@ -449,6 +464,7 @@ impl Form {
             stay: false,
             press: no_press,
             plain: false,
+            ready: always,
             local: None,
             editing: method != "POST",
             error: String::new(),
@@ -557,13 +573,13 @@ pub fn wire(app: &Rc<App>, ui: &crate::AppWindow) {
     let a = app.clone();
     s.on_form_button(move |id| a.form_button(&id));
     let a = app.clone();
-    s.on_form_field_button(move |row| {
+    s.on_form_field_button(move |row, which| {
         {
             let mut slot = a.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
             let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
             f.notice.clear();
-            (f.press)(f, i);
+            (f.press)(f, i, which.max(0) as usize);
             (f.adjust)(f);
         }
         a.form_paint(true);
@@ -648,7 +664,7 @@ impl App {
         let request = {
             let mut slot = self.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
-            if f.busy || f.loading {
+            if f.busy || f.loading || !(f.ready)(f) {
                 return;
             }
             f.notice.clear();
@@ -884,6 +900,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_submit_label(f.submit.as_str().into());
     s.set_form_submit_lead(f.lead.into());
     s.set_form_submit_plain(f.plain);
+    s.set_form_submit_off(!(f.ready)(f));
     s.set_form_inline(f.inline);
     s.set_form_wide(f.wide);
     s.set_form_loading(f.loading);
@@ -909,6 +926,10 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
                 let mut next = f.fields[shown[r + 1]].row();
                 next.step = r as i32 + 1;
                 row.beside = side.len() as i32;
+                // The pair closes a frame when either field does.
+                if next.frame == 3 {
+                    row.frame = 3;
+                }
                 side.push(next);
                 r += 1;
             }

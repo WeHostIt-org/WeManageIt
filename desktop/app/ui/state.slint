@@ -31,6 +31,9 @@ export struct FormField {
     // frame round rows (1 opens, 2 inside, 3 closes).
     across: bool,
     button: string,
+    button2: string,
+    // 1: the first button is shown but not usable; 2: the second.
+    button-off: int,
     frame: int,
     // Its place among the shown fields, and the field beside it (an index
     // into form-side), or -1.
@@ -925,6 +928,8 @@ export global AppState {
     // An icon before the submit button's words, as the web's (a path).
     in property <string> form-submit-lead;
     in property <bool> form-submit-plain;
+    // Save shown but not usable until the form is ready.
+    in property <bool> form-submit-off;
     in property <string> form-cancel-label: "Cancel";
     in property <[ActionItem]> form-buttons;
     callback form-edited(int, string);
@@ -932,7 +937,7 @@ export global AppState {
     callback form-toggled(int, bool);
     callback form-checked(int, int, bool);
     callback form-button(string);
-    callback form-field-button(int);
+    callback form-field-button(int, int);
     callback form-submit();
     callback form-cancel();
     // A secret Core shows once (forms.rs): cleared when the dialog closes.

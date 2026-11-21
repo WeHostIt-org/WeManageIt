@@ -863,7 +863,7 @@ fn windows_of(f: &Form) -> Vec<Window> {
 
 /// Remove takes its window's fields out; Add Window adds the web's
 /// default window (weekday nights, UTC) before the button.
-fn windows_press(f: &mut Form, i: usize) {
+fn windows_press(f: &mut Form, i: usize, _: usize) {
     if f.fields[i].button == "Add Window" {
         let w = Window { name: "Nightly".into(), days: vec![1, 2, 3, 4, 5], start: "02:00".into(), end: "04:00".into(), timezone: "UTC".into() };
         for (k, x) in window_fields(&w).into_iter().enumerate() {
@@ -978,11 +978,11 @@ mod tests {
         let mut f = windows_form(&w);
         assert_eq!(windows_of(&f)[0].days, vec![1, 2, 3, 4, 5]);
         let add = f.fields.iter().position(|x| x.button == "Add Window").unwrap();
-        windows_press(&mut f, add);
+        windows_press(&mut f, add, 0);
         let ws = windows_of(&f);
         assert_eq!(ws.len(), 2);
         assert_eq!(ws[1].timezone, "UTC");
-        windows_press(&mut f, PER_WINDOW - 1);
+        windows_press(&mut f, PER_WINDOW - 1, 0);
         let ws = windows_of(&f);
         assert_eq!(ws.len(), 1);
         assert_eq!(ws[0].timezone, "UTC");

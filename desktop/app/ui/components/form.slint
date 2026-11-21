@@ -28,7 +28,7 @@ component FieldRow inherits VerticalLayout {
     spacing: 6px;
     // Side by side with a taller field, this one keeps to the top.
     alignment: start;
-    if f.kind != 4 && f.label != "": Label {
+    if f.kind != 4 && f.label != "" && !(f.kind == 8 && f.button != ""): Label {
         text: f.label + (f.required ? " *" : "");
     }
     // Check boxes say what they are for first, as the web's fieldset.
@@ -130,17 +130,33 @@ component FieldRow inherits VerticalLayout {
             text: f.button;
             enabled: !AppState.form-busy;
             clicked => {
-                AppState.form-field-button(step);
+                AppState.form-field-button(step, 0);
             }
         }
     }
     if !(f.kind == 5 && f.across) && f.button != "": HorizontalLayout {
         alignment: start;
+        spacing: 8px;
+        // A note's label sits before its buttons (the web's order list).
+        if f.kind == 8 && f.label != "": Text {
+            min-width: 160px;
+            text: f.label;
+            color: Graphite.foreground;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
         Button {
             text: f.button;
-            enabled: !AppState.form-busy;
+            enabled: !AppState.form-busy && f.button-off != 1 && f.button-off != 3;
             clicked => {
-                AppState.form-field-button(step);
+                AppState.form-field-button(step, 0);
+            }
+        }
+        if f.button2 != "": Button {
+            text: f.button2;
+            enabled: !AppState.form-busy && f.button-off < 2;
+            clicked => {
+                AppState.form-field-button(step, 1);
             }
         }
     }
@@ -212,7 +228,14 @@ component FieldRow inherits VerticalLayout {
         font-size: 13px;
         wrap: word-wrap;
     }
-    if f.kind != 5 && f.error == "" && f.hint != "": Hint {
+    // A check box's hint sits under its words, as the web's.
+    if f.kind == 4 && f.error == "" && f.hint != "": HorizontalLayout {
+        padding-left: 26px;
+        Hint {
+            text: f.hint;
+        }
+    }
+    if f.kind != 5 && f.kind != 4 && f.error == "" && f.hint != "": Hint {
         text: f.hint;
     }
 }
@@ -317,7 +340,7 @@ export component FormBody inherits VerticalLayout {
             primary: true;
             text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
             lead: AppState.form-busy ? "" : AppState.form-submit-lead;
-            enabled: !AppState.form-busy && !AppState.form-loading;
+            enabled: !AppState.form-busy && !AppState.form-loading && !AppState.form-submit-off;
             clicked => {
                 AppState.form-submit();
             }
@@ -381,12 +404,46 @@ export component FormDialog inherits Rectangle {
                 inner := VerticalLayout {
                     padding: Tokens.dialog-padding;
                     spacing: 14px;
-                    Text {
-                        text: AppState.form-title;
-                        color: Graphite.foreground;
-                        font-size: 21px;
-                        font-weight: 700;
-                        wrap: word-wrap;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: AppState.form-title;
+                            color: Graphite.foreground;
+                            font-size: 21px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                        // The web's close button in the dialog's corner.
+                        if AppState.form-cancel-label != "": Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            border-radius: Tokens.radius;
+                            background: close.has-hover ? Graphite.panel-raised : transparent;
+                            accessible-role: AccessibleRole.button;
+                            accessible-label: "Close";
+                            accessible-action-default => {
+                                AppState.form-cancel();
+                            }
+                            Path {
+                                x: 7px;
+                                y: 7px;
+                                width: 16px;
+                                height: 16px;
+                                viewbox-width: 24;
+                                viewbox-height: 24;
+                                commands: "M18 6 L6 18 M6 6 L18 18";
+                                stroke: Graphite.foreground;
+                                stroke-width: 2px;
+                                fill: transparent;
+                            }
+                            close := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    AppState.form-cancel();
+                                }
+                            }
+                        }
                     }
                     if AppState.form-loading: Text {
                         text: "Loading…";
