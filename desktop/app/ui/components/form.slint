@@ -55,7 +55,7 @@ component FieldRow inherits VerticalLayout {
         }
     }
     if f.kind == 2: TextEdit {
-        height: 96px;
+        height: AppState.form-wide ? 236px : 96px;
         text: f.value;
         enabled: !f.disabled;
         wrap: word-wrap;
@@ -280,7 +280,7 @@ export component FormDialog inherits Rectangle {
             reject
         }
         card := Rectangle {
-            width: min(Tokens.dialog-width + 60px, root.width - 48px);
+            width: min(AppState.form-wide ? 836px : Tokens.dialog-width + 60px, root.width - 48px);
             height: min(inner.preferred-height, root.height - 48px);
             x: (root.width - self.width) / 2;
             y: (root.height - self.height) / 2;

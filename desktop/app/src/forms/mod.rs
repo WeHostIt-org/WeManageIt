@@ -352,6 +352,10 @@ pub struct Form {
     pub title: String,
     pub intro: String,
     pub submit: String,
+    /// The dismiss button's label: Cancel, or Close where the web says so.
+    pub cancel: String,
+    /// A wide dialog with a tall text box, as the web's wide Modal.
+    pub wide: bool,
     pub method: &'static str,
     pub path: String,
     pub fields: Vec<Field>,
@@ -398,6 +402,8 @@ impl Form {
         Form {
             title: title.into(),
             intro: String::new(),
+            cancel: "Cancel".into(),
+            wide: false,
             submit: "Save".into(),
             method,
             path: path.into(),
@@ -685,7 +691,7 @@ impl App {
                 }
             }
         };
-        let done = self.form.borrow().as_ref().map(|f| f.done.clone()).unwrap_or_default();
+        let done = self.form.borrow().as_ref().map(|f| f.notice.clone()).unwrap_or_default();
         if close {
             self.close_form();
             self.summary(done);
@@ -825,13 +831,14 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_intro(f.intro.as_str().into());
     s.set_form_submit_label(f.submit.as_str().into());
     s.set_form_inline(f.inline);
+    s.set_form_wide(f.wide);
     s.set_form_loading(f.loading);
     s.set_form_busy(f.busy);
     s.set_form_error(f.error.as_str().into());
     s.set_form_notice(f.notice.as_str().into());
     // The web's editors beside a list have no Cancel: another row or Add
     // replaces them.
-    s.set_form_cancel_label(if f.inline && f.stay { SharedString::new() } else { "Cancel".into() });
+    s.set_form_cancel_label(if f.inline && f.stay { SharedString::new() } else { f.cancel.as_str().into() });
     let buttons: Vec<ActionItem> =
         // needs_row marks a danger button (Disconnect), drawn red as the web's.
         f.buttons.iter().map(|(id, label)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: id.ends_with("disconnect") }).collect();
