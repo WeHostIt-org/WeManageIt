@@ -15,6 +15,49 @@ export const workspaceAreas = [
   "Observe",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
+/** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
+ * the enum of PluginAreaInput.area in docs/openapi.json; workspaces.test.ts
+ * checks they agree). Keyed by area, so a new area needs an id. */
+export const areaIds: Record<WorkspaceArea, string> = {
+  Dashboard: "dashboard",
+  Overview: "overview",
+  Infrastructure: "infrastructure",
+  Automation: "automation",
+  "Backup & recovery": "backup-recovery",
+  "Security & access": "security-access",
+  Integrations: "integrations",
+  Websites: "websites",
+  "Web views": "web-views",
+  "File sharing": "file-sharing",
+  Status: "status",
+  Incidents: "incidents",
+  Notifications: "notifications",
+  Observe: "observe",
+};
+/** The area an id names; Integrations for an id this web does not know. */
+export const areaById = (id: string | undefined): WorkspaceArea =>
+  workspaceAreas.find((a) => areaIds[a] === id) ?? "Integrations";
+/** The area whose sidebar lists an installed plugin in its Plugins group,
+ * besides Integrations, which lists every plugin: the plugin's area
+ * (Core's choice or the manifest's) when this web knows it and the person
+ * can open it, else Integrations only. */
+export function pluginArea(
+  plugin: { area?: string },
+  available: readonly WorkspaceArea[],
+): WorkspaceArea {
+  const a = areaById(plugin.area);
+  return available.includes(a) ? a : "Integrations";
+}
+/** The area a plugin's page opens in: the current one when its sidebar
+ * lists the plugin (Integrations lists all), else the plugin's own. */
+export function pluginOpensIn(
+  plugin: { area?: string } | undefined,
+  current: WorkspaceArea,
+  available: readonly WorkspaceArea[],
+): WorkspaceArea {
+  if (!plugin || current === "Integrations") return "Integrations";
+  return pluginArea(plugin, available);
+}
 export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",

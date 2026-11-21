@@ -66,6 +66,7 @@ import {
   matchesAddon,
   type AddonList,
 } from "./Addons";
+import AppearsIn from "./AppearsIn";
 import "./marketplace.css";
 
 type View =
@@ -270,6 +271,7 @@ export default function Marketplace({
             pluginsChanged();
             close();
           }}
+          onChanged={load}
         />
       )}
       {addon && (
@@ -845,12 +847,15 @@ function PluginDetail({
   onReview,
   onOpen,
   onRemoved,
+  onChanged,
 }: {
   entry: Entry;
   onBack: () => void;
   onReview: () => void;
   onOpen: () => void;
   onRemoved: () => Promise<void>;
+  // onChanged reads the Marketplace again after a setting is saved.
+  onChanged: () => Promise<void>;
 }) {
   const [tab, setTab] = useState("overview"),
     [removing, setRemoving] = useState(false);
@@ -920,6 +925,9 @@ function PluginDetail({
             <div className="plugin-overview-main">
               <p className="plugin-description">{m.description || m.summary}</p>
               <LandsIn manifest={m} />
+              {i && i.manifest.page && (
+                <AppearsIn plugin={i} onSaved={() => void onChanged()} />
+              )}
             </div>
             <Panel title="Facts">
               <Facts

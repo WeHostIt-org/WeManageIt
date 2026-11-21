@@ -173,6 +173,8 @@ export type Manifest = {
   license: string;
   homepage?: string;
   api: number;
+  // area: the workspace area the plugin suggests (plugin API 9).
+  area?: string;
   connection: { fields: Field[] | null; test?: string; multiple?: boolean };
   egress: string[] | null;
   permissions?: { operations?: string[] | null } | null;
@@ -385,6 +387,11 @@ export type Installed = {
   testError: string;
   revision: number;
   operations: Operation[] | null;
+  // Where the page is listed besides Integrations: area (areaChosen, an
+  // administrator's choice, else suggestedArea, the manifest's).
+  area?: string;
+  areaChosen?: string;
+  suggestedArea?: string;
 };
 
 export type Catalog = {

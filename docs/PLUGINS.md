@@ -101,6 +101,18 @@ How a catalog is checked:
 
 Installed plugins appear in the Integrations navigation with their page title. A plugin's address is `#plugin/<id>/<tab>`, so tabs can be linked to.
 
+### Where a plugin appears
+
+Integrations always lists every installed plugin. A plugin can also appear in one other workspace area, such as Infrastructure for a hypervisor or Backup & Recovery for a backup service:
+
+- That area's sidebar gets a **Plugins** group at the bottom, listing the plugins placed there with their page title.
+- Opening a plugin from there keeps you in that area: the area menu and sidebar stay on it, and the plugin is highlighted. Opened from Integrations, it stays in Integrations.
+- Under Integrations, a plugin placed elsewhere shows a small tag with its area's name.
+- The plugin's manifest may suggest the area (`area`, plugin API 9). Without a suggestion it appears under Integrations only.
+- An administrator chooses another with **Appears In**: on the plugin's page with its connection settings open, or on its Marketplace page. The list offers each area, marks the plugin's own choice **(Suggested by Plugin)**, and offers **Integrations Only**. **Save** applies it for everyone; it is recorded in Activity as `plugin.area` with the area before and after.
+- Choosing the plugin's suggestion follows it, so an update that suggests another area moves the plugin. Any other choice stays through updates.
+- A plugin someone may not open is never listed for them, in any area. An area someone cannot open (such as Websites without a site) leaves the plugin under Integrations for them.
+
 - **Setup.** Until the plugin is connected, its page shows the setup panel.
   - **Save and test** saves the settings and runs the plugin's connection test.
   - Settings are encrypted at rest.
@@ -241,12 +253,13 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for `area`. WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
+| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications` or `observe`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
 
@@ -1038,6 +1051,7 @@ Existing API 4 events and `ctx.alerts.raise` keep working: they arrive as events
 | `POST /api/plugins/install` | Queue an install or update of a reviewed offer (source, id, version, digest) |
 | `GET /api/plugins`, `GET/DELETE /api/plugins/{id}` | Installed plugins |
 | `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
+| `PUT /api/plugins/{id}/area` | Where the plugin appears besides Integrations (`{ area }`: an area id, or `integrations` for Integrations only; administrators; audited as `plugin.area`). Installed plugins carry `area`, `areaChosen` and `suggestedArea`. |
 | `POST /api/plugins/{id}/call/{handler}` | Run a handler (also for options, capabilities and form values) |
 | `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
 | `GET/POST /api/plugins/{id}/connections`, `PUT/DELETE …/connections/{conn}`, `POST …/{conn}/test` | Named connections (API 3) |
