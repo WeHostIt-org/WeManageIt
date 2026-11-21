@@ -2545,6 +2545,16 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/plugins/{id}/connection", {"id": id}), None, body)
 
+    def choose_where_plugin_appears(self, id: str, body: Any) -> Any:
+        """Choose where a plugin appears.
+
+        Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
+
+        ``PUT /api/plugins/{id}/area`` · requires administrator.
+        Body schema: ``PluginAreaInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/plugins/{id}/area", {"id": id}), None, body)
+
     def test_plugin_s_connection(self, id: str) -> Any:
         """Test a plugin's connection.
 

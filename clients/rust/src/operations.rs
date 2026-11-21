@@ -2651,6 +2651,17 @@ impl Client {
         self.call("PUT", &crate::path("/api/plugins/{id}/connection", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Choose where a plugin appears.
+    ///
+    /// Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
+    ///
+    /// `PUT /api/plugins/{id}/area` · requires administrator.
+    ///
+    /// Body schema: `PluginAreaInput` in the OpenAPI contract.
+    pub async fn choose_where_plugin_appears<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/plugins/{id}/area", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Test a plugin's connection.
     ///
     /// Runs the manifest's test handler and records the outcome.

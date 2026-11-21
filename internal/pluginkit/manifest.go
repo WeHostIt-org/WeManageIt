@@ -28,8 +28,9 @@ import (
 // credentials and contributions to Core's own features (see api6.go);
 // version 7 adds Builder nodes, credential types and icons (see api7.go);
 // version 8 adds Notifications event types, sources, providers and
-// templates (see api8.go).
-const API = 8
+// templates (see api8.go); version 9 adds the workspace area a plugin's
+// page suggests appearing in (see area.go).
+const API = 9
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -82,6 +83,10 @@ type Manifest struct {
 	Icon        string           `json:"icon,omitempty"`
 	Credentials []CredentialType `json:"credentials,omitempty"`
 	Nodes       []Node           `json:"nodes,omitempty"`
+	// Area is the workspace area the plugin suggests its page appears in
+	// besides Integrations, by id (Areas); an administrator may choose
+	// another (API 9, area.go).
+	Area string `json:"area,omitempty"`
 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
@@ -570,6 +575,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api6Problems(conn, handler, fields, bad)
 	m.api7Problems(files, handler, fields, bad)
 	m.api8Problems(files, handler, bad)
+	m.areaProblems(bad)
 	sort.Strings(out)
 	return out
 }

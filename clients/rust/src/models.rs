@@ -31957,6 +31957,10 @@ pub struct MarketplaceCatalogsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct MarketplaceInstalledItem {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "areaChosen")]
+    pub area_chosen: ::std::string::String,
     #[serde(rename = "configured")]
     pub configured: bool,
     #[serde(rename = "digest")]
@@ -31981,6 +31985,8 @@ pub struct MarketplaceInstalledItem {
     pub source: ::std::string::String,
     #[serde(rename = "sourceName")]
     pub source_name: ::std::string::String,
+    #[serde(rename = "suggestedArea")]
+    pub suggested_area: ::std::string::String,
     #[serde(rename = "testError")]
     pub test_error: ::std::string::String,
     #[serde(rename = "testOk", skip_serializing_if = "::std::option::Option::is_none")]
@@ -32004,6 +32010,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
@@ -33615,6 +33623,8 @@ pub struct MarketplaceOffersItemManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
@@ -41868,6 +41878,10 @@ pub struct PlanSelection {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct Plugin {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "areaChosen")]
+    pub area_chosen: ::std::string::String,
     #[serde(rename = "configured")]
     pub configured: bool,
     #[serde(rename = "digest")]
@@ -41892,6 +41906,8 @@ pub struct Plugin {
     pub source: ::std::string::String,
     #[serde(rename = "sourceName")]
     pub source_name: ::std::string::String,
+    #[serde(rename = "suggestedArea")]
+    pub suggested_area: ::std::string::String,
     #[serde(rename = "testError")]
     pub test_error: ::std::string::String,
     #[serde(rename = "testOk", skip_serializing_if = "::std::option::Option::is_none")]
@@ -41946,6 +41962,14 @@ pub struct PluginApprovalRequest {
     pub state: ::std::string::String,
     #[serde(rename = "workspace")]
     pub workspace: ::std::string::String,
+}
+
+/// `PluginAreaInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginAreaInput {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
 }
 
 pub type PluginBundle = ::std::string::String;
@@ -42253,6 +42277,8 @@ pub struct PluginManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
@@ -44150,6 +44176,8 @@ pub struct PluginUploadManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
