@@ -71,7 +71,7 @@ fn title(s: &str) -> String {
 /// The state filter's options with their counts, and their values.
 fn state_options(counts: &std::collections::BTreeMap<String, usize>, chosen: &str) -> (Vec<String>, Vec<String>) {
     let all: usize = counts.values().sum();
-    let mut labels = vec![format!("All States ({all})")];
+    let mut labels = vec![format!("All states ({all})")];
     let mut values = vec!["all".to_string()];
     for s in STATES.iter().filter(|s| counts.get(**s).copied().unwrap_or(0) > 0 || **s == chosen || **s == "running") {
         labels.push(format!("{} ({})", title(s), counts.get(*s).copied().unwrap_or(0)));
@@ -121,14 +121,15 @@ pub fn sort_clicked(column: i32) {
 static COUNTS: Mutex<std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>>> = Mutex::new(std::collections::BTreeMap::new());
 
 pub fn columns_web() -> ModelRc<crate::TableColumn> {
-    columns(&[("Container", 300.0), ("State", 220.0), ("Created", 140.0), ("Ports", 170.0)])
+    // The web writes these headings in capitals.
+    columns(&[("CONTAINER", 300.0), ("STATE", 220.0), ("CREATED", 140.0), ("PORTS", 170.0)])
 }
 
 fn day(created: i64) -> String {
     if created <= 0 {
         "—".into()
     } else {
-        crate::rows::date(created.div_euclid(86_400))
+        crate::imageupdates::local(&crate::infra::iso(created), wmi_desktop_platform::utc_offset_minutes() as i64).0
     }
 }
 
@@ -261,7 +262,7 @@ pub fn render(s: &AppState, list: &[(Environment, ContainerItem)], filter: &str,
     s.set_list_columns(columns_web());
     s.set_list_row_actions(ModelRc::new(VecModel::from(acts)));
     s.set_list_row_menus(ModelRc::new(VecModel::from(menus)));
-    s.set_list_actions_title("Actions".into());
+    s.set_list_actions_title("ACTIONS".into());
     s.set_list_actions_width(170.0);
     s.set_list_row_height(80.0);
     s.set_list_sortable(3);
