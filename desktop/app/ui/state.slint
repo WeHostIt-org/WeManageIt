@@ -134,6 +134,23 @@ export struct DetailRow {
     cells: [DetailCell],
 }
 
+// A part of a heading's line: plain (tone -1) or a Status.
+export struct MetaPart {
+    text: string,
+    tone: int,
+}
+
+// A line of a panel's list: what needs attention, or a page to go back
+// to. An icon, a title, a line, and a Status with when it happened.
+export struct DetailItem {
+    icon: image,
+    title: string,
+    text: string,
+    reason: string,
+    tone: int,
+    at: string,
+}
+
 export struct DetailPanel {
     title: string,
     meta: string,
@@ -147,12 +164,14 @@ export struct DetailPanel {
     empty: string,
     buttons: [string],
     chart: bool,
-}
-
-// A part of a heading's line: plain (tone -1) or a Status.
-export struct MetaPart {
-    text: string,
-    tone: int,
+    // A list, each line with this button (or, without one, the whole line
+    // is the button).
+    items: [DetailItem],
+    item-button: string,
+    // A Status in the good tone before the empty line, for a quiet panel.
+    quiet: string,
+    // Lines after the list: plain (tone -1) or a Status.
+    notes: [MetaPart],
 }
 
 export struct ChartTick {
@@ -642,6 +661,7 @@ export global AppState {
     callback detail-link(int, int);
     callback detail-cell(int, int, int, int);
     callback detail-button(int, int);
+    callback detail-item(int, int);
     // The web's breadcrumbs over a resource page's title, and its line of
     // facts with Status parts.
     in property <[string]> list-crumbs;

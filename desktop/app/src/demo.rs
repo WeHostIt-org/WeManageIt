@@ -516,6 +516,23 @@ fn updates_page(s: &AppState) {
 
 /// The Infrastructure Overview, from the records the web harness serves
 /// too (infra-demo.json).
+/// The workspace Overview from the records the web harness serves too.
+fn overview_page(s: &AppState) {
+    let now = crate::operations::now();
+    let (v, recent) = crate::overview::demo(now);
+    s.set_section(Section::Overview);
+    s.set_list_area(slint::SharedString::new());
+    s.set_list_description(slint::SharedString::new());
+    crate::docker::clear(s);
+    s.set_list_side_off(true);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_summary(slint::SharedString::new());
+    crate::overview::draw(s, &v, &recent, true, now);
+}
+
 fn infra_page(s: &AppState) {
     let now = crate::operations::now();
     let infra = crate::pages::Infra { overview: crate::infra::demo(now), ..Default::default() };
@@ -651,6 +668,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "stack"
                 | "compose"
                 | "infra"
+                | "overview"
                 | "updates"
                 | "host"
                 | "hardware"
@@ -850,6 +868,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "infra" {
                 infra_page(&s);
+            }
+            if which == "overview" {
+                overview_page(&s);
             }
             if which == "updates" {
                 updates_page(&s);

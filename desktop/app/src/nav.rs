@@ -75,6 +75,13 @@ const INCIDENTS: usize = 11;
 const NOTIFY: usize = 12;
 const OBSERVE: usize = 13;
 
+impl Item {
+    /// The area it is in, as the web's areaTitle.
+    pub fn area_name(&self) -> &'static str {
+        AREAS[self.area].name
+    }
+}
+
 pub struct Item {
     /// The web app's page name, which its links use (#Service%20map).
     pub page: &'static str,
@@ -297,6 +304,7 @@ icons!(
     "image",
     "import",
     "inbox",
+    "key-round",
     "layers",
     "layout-dashboard",
     "layout-grid",
@@ -536,6 +544,12 @@ impl App {
     pub fn open_item(self: &Rc<Self>, i: usize) {
         let it = &ITEMS[i];
         self.nav.borrow_mut().last.insert(it.area, i);
+        self.remember_visit(wmi_desktop_core::settings::Visit {
+            hash: it.page.into(),
+            title: it.label.into(),
+            kind: it.area_name().into(),
+            ..Default::default()
+        });
         match it.go {
             Go::Section(Section::Images, 1) => self.choose_section(Section::ImageUpdates),
             Go::Section(section, tab) => {

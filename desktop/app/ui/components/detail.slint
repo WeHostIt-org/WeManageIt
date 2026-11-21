@@ -4,7 +4,7 @@
 // or the Resource Use chart.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { AppState, DetailPanel, DetailCell } from "../state.slint";
+import { AppState, DetailPanel, DetailCell, DetailItem } from "../state.slint";
 import { Icon, InfraIcons, LinkButton, Rule, Status } from "infra.slint";
 
 component Link inherits Text {
@@ -20,6 +20,123 @@ component Link inherits Text {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
+        }
+    }
+}
+
+// The web's button with a trailing arrow (Review →).
+component ArrowButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 44px;
+    width: label.preferred-width + 62px;
+    border-radius: Tokens.radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    background: touch.has-hover ? Graphite.panel-raised : Graphite.panel;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 9px;
+        label := Text {
+            text: root.text;
+            color: Graphite.foreground;
+            font-size: 15px;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 15px;
+                d: InfraIcons.arrow;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A line of a panel's list.
+component ItemLine inherits Rectangle {
+    in property <DetailItem> it;
+    in property <string> button;
+    callback chosen;
+    height: line.preferred-height;
+    background: root.button == "" && touch.has-hover ? Graphite.panel-raised : transparent;
+    touch := TouchArea {
+        enabled: root.button == "";
+        mouse-cursor: root.button == "" ? pointer : default;
+        clicked => {
+            root.chosen();
+        }
+    }
+    line := HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        spacing: 14px;
+        if root.it.icon.width > 0: VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Image {
+                source: root.it.icon;
+                width: 19px;
+                height: 19px;
+                colorize: Tokens.link;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 5px;
+            alignment: start;
+            Text {
+                text: root.it.title;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            if root.it.text != "": Text {
+                text: root.it.text;
+                color: root.button == "" ? Graphite.secondary : Graphite.foreground;
+                font-size: root.button == "" ? 14px : 15px;
+                overflow: elide;
+            }
+            if root.it.reason != "": HorizontalLayout {
+                spacing: 14px;
+                alignment: start;
+                Status {
+                    level: root.it.tone;
+                    text: root.it.reason;
+                    size: 14px;
+                    weight: 600;
+                }
+                Text {
+                    text: root.it.at;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if root.button != "": VerticalLayout {
+            alignment: start;
+            ArrowButton {
+                text: root.button;
+                clicked => {
+                    root.chosen();
+                }
+            }
         }
     }
 }
@@ -337,11 +454,54 @@ export component DetailPanelView inherits Rectangle {
                 }
             }
         }
+        if root.p.quiet != "": VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            Status {
+                level: 3;
+                text: root.p.quiet;
+                size: 15px;
+                weight: 600;
+            }
+            if root.p.empty != "": Text {
+                text: root.p.empty;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+        for it[i] in root.p.items: VerticalLayout {
+            if i > 0: Rule { }
+            ItemLine {
+                it: it;
+                button: root.p.item-button;
+                chosen => {
+                    AppState.detail-item(root.index, i);
+                }
+            }
+        }
+        if root.p.notes.length > 0: VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            for n in root.p.notes: HorizontalLayout {
+                alignment: start;
+                if n.tone >= 0: Status {
+                    level: n.tone;
+                    text: n.text;
+                    size: 15px;
+                }
+                if n.tone < 0: Text {
+                    text: n.text;
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                }
+            }
+        }
         if root.p.columns.length > 0 && root.p.rows.length > 0: DetailTable {
             p: root.p;
             index: root.index;
         }
-        if root.p.empty-title != "" || root.p.empty != "": VerticalLayout {
+        if root.p.quiet == "" && (root.p.empty-title != "" || root.p.empty != ""): VerticalLayout {
             padding: 20px;
             spacing: 8px;
             if root.p.empty-title != "": Text {

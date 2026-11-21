@@ -687,6 +687,36 @@ pub struct Summary {
     pub backups: Option<SummaryBackups>,
 }
 
+/// `GET /api/attention`: what needs action, critical first, then newest.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Attention {
+    pub items: Vec<AttentionItem>,
+    /// Sources that could not be read.
+    pub unavailable: Vec<String>,
+    pub generated_at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AttentionItem {
+    /// alert, approval, vulnerabilities, executions or certificates.
+    pub source: String,
+    pub id: String,
+    /// critical or warning.
+    pub level: String,
+    pub title: String,
+    pub detail: String,
+    pub reason: String,
+    /// The web app's page that handles it.
+    pub page: String,
+    pub environment_id: String,
+    pub resource_kind: String,
+    pub resource_id: String,
+    pub resource_name: String,
+    pub at: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct SummaryAlerts {

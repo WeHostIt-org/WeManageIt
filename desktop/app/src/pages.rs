@@ -14,8 +14,9 @@ use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
     Alert, AssetDetail, AssetKinds, AssetPage, ContainerItem, ContainerPage, DockerNetwork, DockerVolume, Environment, ImageUpdate, ImageUpdates, Inbox,
-    InboxItem, InfraOverview, Job, JobPage, LocalImage, Logs, Monitor, Stack, StackStatus, Summary, TerminalSession,
+    InboxItem, InfraOverview, Job, JobPage, LocalImage, Logs, Monitor, Stack, StackStatus, TerminalSession,
 };
+use wmi_desktop_core::settings::Visit;
 use wmi_desktop_terminal::transport::{self, Output};
 
 use crate::platforms::{self, Cluster, Kind};
@@ -351,6 +352,8 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_detail_button(move |p, i| a.detail_button(p, i));
     let a = app.clone();
+    s.on_detail_item(move |p, i| a.detail_item(p, i));
+    let a = app.clone();
     s.on_list_crumb(move |i| a.crumb(i));
     let a = app.clone();
     s.on_list_picker_chosen(move |id, index| {
@@ -600,14 +603,7 @@ impl App {
                 vec![],
                 "Enter opens a server · each Needs Attention button opens what needs you",
             ),
-            Section::Overview => (
-                "",
-                "Overview",
-                "What needs you, across every server you can see.",
-                &[],
-                vec![action("resolve", "Resolve", false, true)],
-                "The table lists open alerts · Enter opens one in your browser",
-            ),
+            Section::Overview => ("", "Operations Overview", "", &[], vec![], "Review opens what needs you · choose a page to pick up where you left off"),
             Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => {
                 let kind = kind_of(section).unwrap_or(Kind::Swarm);
                 (
@@ -757,7 +753,6 @@ impl App {
         s.set_list_selected(-1);
         s.set_list_rows(ModelRc::default());
         s.set_list_columns(match section {
-            Section::Overview => rows::alert_columns(),
             Section::Infra => rows::attention_card_columns(),
             Section::Images => rows::fleet_columns(rows::image_columns()),
             Section::Networks => rows::fleet_columns(rows::network_columns()),
@@ -818,10 +813,12 @@ impl App {
         }
         // Executions and terminals change without list events; poll them.
         // The overview's usage is sampled live while someone looks at it.
-        if matches!(section, Section::Executions | Section::Terminals | Section::Infra | Section::Monitoring) {
+        if matches!(section, Section::Executions | Section::Terminals | Section::Infra | Section::Monitoring | Section::Overview) {
             let weak = self.ui.clone();
             let every = match section {
                 Section::Infra => 10,
+                // The web checks engines every refreshSeconds (15 by default).
+                Section::Overview => crate::overview::view().refresh_seconds.clamp(5, 3600) as u64,
                 Section::Monitoring => 15,
                 _ => 5,
             };
@@ -856,6 +853,7 @@ impl App {
         s.set_list_description(SharedString::new());
         s.set_list_text_only(false);
         clear_side(&s);
+        self.remember_visit(Visit { hash: format!("server/{}", env.id), title: env.name.clone(), kind: "Server".into(), ..Default::default() });
         *self.server.borrow_mut() = Some(env);
         self.show_server_tab(0);
     }
@@ -1194,6 +1192,13 @@ impl App {
         if !same {
             self.stack_tab.set(0);
         }
+        self.remember_visit(Visit {
+            hash: format!("stack/{}", page.stack.id),
+            title: page.stack.name.clone(),
+            kind: "Stack".into(),
+            context: page.server.clone(),
+            ..Default::default()
+        });
         *self.stack.borrow_mut() = Some(page);
         self.show_stack_tab(self.stack_tab.get());
     }
@@ -1447,9 +1452,6 @@ impl App {
         let Some(ui) = self.state() else { return };
         let Some(client) = self.client() else { return };
         let section = ui.global::<AppState>().get_section();
-        if section == Section::Overview {
-            self.load_stats(client.clone());
-        }
         let server = self.server.borrow().clone();
         let stack = self.stack.borrow().clone();
         let tab = match section {
@@ -1485,7 +1487,6 @@ impl App {
                         *app.data.borrow_mut() = data;
                         s.set_list_empty(
                             match section {
-                                Section::Overview => "No open alerts. All quiet.",
                                 Section::Infra => "No servers yet.",
                                 Section::Images => match s.get_list_tab() {
                                     1 => "Every image is current.",
@@ -1532,22 +1533,6 @@ impl App {
                         s.set_list_empty(text.clone().into());
                         s.set_list_summary(text.into());
                     }
-                }
-            });
-        });
-    }
-
-    /// The Overview's counts (`/api/summary`).
-    fn load_stats(&self, client: Client) {
-        self.rt.spawn(async move {
-            let summary: wemanageit::Result<Summary> = client.call_as("GET", "/api/summary", &[], None).await;
-            on_ui(move |_, ui| {
-                let s = ui.global::<AppState>();
-                if s.get_section() != Section::Overview {
-                    return;
-                }
-                if let Ok(summary) = summary {
-                    s.set_stats(ModelRc::new(VecModel::from(stats(&summary))));
                 }
             });
         });
@@ -1892,6 +1877,15 @@ impl App {
             self.stack_chrome(&s);
             s.set_list_summary(SharedString::new());
         }
+        if s.get_section() == Section::Overview {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            s.set_list_description(SharedString::new());
+            let recent = self.recent();
+            crate::overview::draw(&s, &crate::overview::view(), &recent, crate::operations::is_admin(&s), crate::operations::now());
+            s.set_list_summary(SharedString::new());
+        }
         if redraw_map {
             self.draw_map();
         }
@@ -2167,6 +2161,14 @@ impl App {
     /// related asset.
     fn detail_cell(&self, panel: i32, row: i32, col: i32, k: i32) {
         let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        if section == Some(Section::Overview) {
+            if panel == 2 && col == 0 {
+                if let Some(env) = crate::overview::view().envs.get(row.max(0) as usize).cloned() {
+                    self.open_server(env);
+                }
+            }
+            return;
+        }
         let rels = match section {
             Some(Section::Stack) => self.stack.borrow().as_ref().map(|p| crate::detail::stack_view(&p.stack, &p.server).relations).unwrap_or_default(),
             _ => self.server.borrow().as_ref().map(|e| crate::detail::server_view(e).relations).unwrap_or_default(),
@@ -2227,6 +2229,62 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// A line of the Overview's Needs Attention (Review) or Continue
+    /// Working.
+    fn detail_item(self: &Rc<Self>, panel: i32, i: i32) {
+        let v = crate::overview::view();
+        if panel == 1 {
+            let recent = self.recent();
+            if let Some(visit) = recent.get(i.max(0) as usize) {
+                self.open_hash(&visit.hash.clone());
+            }
+            return;
+        }
+        let targets = crate::overview::targets(&v);
+        match targets.get(i.max(0) as usize) {
+            Some(crate::overview::Target::Engine(e)) => self.open_server((*e).clone()),
+            Some(crate::overview::Target::Item(item)) => {
+                if item.page == "Containers" && !item.environment_id.is_empty() {
+                    self.choose_section(Section::Containers);
+                    if let Some(ui) = self.state() {
+                        ui.global::<AppState>().set_list_filter(item.resource_name.as_str().into());
+                    }
+                    self.render();
+                } else if item.page == "Compose stacks" && !item.resource_id.is_empty() {
+                    self.open_hash(&format!("stack/{}", item.resource_id));
+                } else {
+                    let page = if crate::nav::ITEMS.iter().any(|it| it.page == item.page) { item.page.as_str() } else { "Alerts" };
+                    self.open_hash(page);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// Opens a visit's place: a sidebar page, "server/<id>" or "stack/<id>".
+    pub fn open_hash(self: &Rc<Self>, hash: &str) {
+        if let Some(i) = crate::nav::ITEMS.iter().position(|it| it.page == hash) {
+            return self.open_item(i);
+        }
+        let Some(client) = self.client() else { return };
+        let (kind, id) = hash.split_once('/').unwrap_or(("", ""));
+        let (kind, id) = (kind.to_string(), id.to_string());
+        self.rt.spawn(async move {
+            let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
+            if kind == "server" {
+                if let Some(env) = envs.into_iter().find(|e| e.id == id) {
+                    on_ui(move |app, _| app.open_server(env));
+                }
+                return;
+            }
+            let stacks: Vec<Stack> = client.call_as("GET", "/api/stacks", &[], None).await.unwrap_or_default();
+            if let Some(stack) = stacks.into_iter().find(|s| s.id == id) {
+                let server = envs.iter().find(|e| e.id == stack.environment_id).map(|e| e.name.clone()).unwrap_or_default();
+                on_ui(move |app, _| app.open_stack(StackPage { stack, server }));
+            }
+        });
     }
 
     /// Open in Inventory or Show on Service Map.
@@ -2452,7 +2510,7 @@ impl App {
             }
             _ => {}
         }
-        if id == "server-refresh" {
+        if id == "server-refresh" || id == "overview-refresh" {
             return self.load();
         }
         if id == "server-terminal" || id == "server-host-terminal" {
@@ -3163,45 +3221,6 @@ impl App {
     }
 }
 
-/// The Overview's cards: servers, alerts, executions, image updates and
-/// backups (the server sends executions and backups to administrators only).
-pub fn stats(s: &Summary) -> Vec<Stat> {
-    let stat = |label: &str, value: i64, detail: String, tone: i32| Stat { label: label.into(), value: value.to_string().into(), detail: detail.into(), tone };
-    let mut out = vec![
-        stat(
-            "Servers Online",
-            s.servers.online,
-            format!("of {} · {} offline · {} asleep", s.servers.total, s.servers.offline, s.servers.asleep),
-            if s.servers.offline > 0 { 2 } else { 1 },
-        ),
-        stat(
-            "Open Alerts",
-            s.alerts.open,
-            format!("{} critical", s.alerts.critical),
-            if s.alerts.critical > 0 {
-                3
-            } else if s.alerts.open > 0 {
-                2
-            } else {
-                1
-            },
-        ),
-    ];
-    if let Some(e) = &s.executions {
-        out.push(stat("Running Executions", e.running, format!("{} queued · {} failed recently", e.queued, e.failed), if e.failed > 0 { 2 } else { 4 }));
-    }
-    out.push(stat(
-        "Image Updates",
-        s.image_updates.containers,
-        format!("containers on {} images", s.image_updates.images),
-        if s.image_updates.containers > 0 { 4 } else { 0 },
-    ));
-    if let Some(b) = &s.backups {
-        out.push(stat("Backups Failing", b.failing, format!("{} need attention · {} policies", b.attention, b.policies), if b.failing > 0 { 3 } else { 1 }));
-    }
-    out
-}
-
 /// The items not in `seen`, which now remembers them all. `seen` is cut
 /// back to the current unread items so it does not grow forever.
 fn new_items(seen: &mut std::collections::HashSet<i64>, items: Vec<InboxItem>) -> Vec<InboxItem> {
@@ -3228,7 +3247,7 @@ pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
     };
     let items: Vec<TableMenuItem> = menu.iter().map(|(id, label)| TableMenuItem { id: (*id).into(), label: (*label).into() }).collect();
     s.set_list_menu(ModelRc::new(VecModel::from(items)));
-    let buttons = matches!(section, Section::Alerts | Section::Overview);
+    let buttons = section == Section::Alerts;
     s.set_list_button_width(if buttons { 170.0 } else { 0.0 });
 }
 
@@ -3547,7 +3566,10 @@ async fn fetch(
             let (list, note) = jobs(client).await?;
             (Data::Jobs(list), note)
         }
-        Section::Overview => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("state", "open"), ("limit", "500")], None).await?), None),
+        Section::Overview => {
+            crate::overview::keep(crate::overview::fetch(client).await);
+            (Data::Detail, None)
+        }
         Section::Alerts => (Data::Alerts(client.call_as("GET", "/api/alerts", &[("limit", "500")], None).await?), None),
         Section::Notifications => {
             let inbox: Inbox = client.call_as("GET", "/api/notifications", &[("limit", "200")], None).await?;
@@ -3562,22 +3584,6 @@ async fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wmi_desktop_core::models::{SummaryAlerts, SummaryExecutions, SummaryServers};
-
-    #[test]
-    fn counts_what_needs_attention() {
-        let s = Summary {
-            servers: SummaryServers { total: 5, online: 4, offline: 1, asleep: 0 },
-            alerts: SummaryAlerts { open: 3, critical: 1 },
-            executions: Some(SummaryExecutions { running: 2, queued: 1, failed: 0 }),
-            ..Default::default()
-        };
-        let cards = stats(&s);
-        let labels: Vec<String> = cards.iter().map(|c| c.label.to_string()).collect();
-        assert_eq!(labels, ["Servers Online", "Open Alerts", "Running Executions", "Image Updates"]);
-        assert_eq!((cards[0].value.as_str(), cards[0].tone), ("4", 2));
-        assert_eq!(cards[1].tone, 3);
-    }
 
     #[test]
     fn follows_the_right_live_key() {

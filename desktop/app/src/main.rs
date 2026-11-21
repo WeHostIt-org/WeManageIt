@@ -22,6 +22,7 @@ mod infra;
 mod menus;
 mod nav;
 mod operations;
+mod overview;
 mod pages;
 mod password;
 mod platforms;
@@ -439,6 +440,32 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
 }
 
 impl App {
+    /// Remembers a page or resource opened on this server, for the
+    /// Overview's Continue Working.
+    pub fn remember_visit(&self, mut visit: wmi_desktop_core::settings::Visit) {
+        let Some(address) = self.conn.borrow().as_ref().map(|c| c.address.clone()) else { return };
+        visit.at = crate::operations::now();
+        let changed = {
+            let mut settings = self.settings.borrow_mut();
+            match settings.servers.iter_mut().find(|s| s.address == address) {
+                Some(saved) => {
+                    saved.visit(visit);
+                    true
+                }
+                None => false,
+            }
+        };
+        if changed {
+            self.save_settings();
+        }
+    }
+
+    /// This server's visits, newest first.
+    pub fn recent(&self) -> Vec<wmi_desktop_core::settings::Visit> {
+        let Some(address) = self.conn.borrow().as_ref().map(|c| c.address.clone()) else { return vec![] };
+        self.settings.borrow().servers.iter().find(|s| s.address == address).map(|s| s.recent.clone()).unwrap_or_default()
+    }
+
     fn save_settings(&self) {
         if let Some(path) = &self.settings_file {
             if let Err(e) = self.settings.borrow().save(path) {

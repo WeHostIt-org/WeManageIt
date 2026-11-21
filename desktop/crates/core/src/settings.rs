@@ -26,6 +26,37 @@ pub struct SavedServer {
     pub username: String,
     /// The workspace area shown last, such as "Infrastructure".
     pub area: String,
+    /// Pages and resources opened on this server, newest first, for the
+    /// Overview's Continue Working (the web keeps its own per browser).
+    pub recent: Vec<Visit>,
+}
+
+/// A page or resource opened, as the web's recent visits.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Visit {
+    /// Where to return to: a sidebar page ("Monitoring"), "server/<id>" or
+    /// "stack/<id>".
+    pub hash: String,
+    pub title: String,
+    /// The page's area, or Server or Stack.
+    pub kind: String,
+    /// A stack's server.
+    pub context: String,
+    /// Unix seconds.
+    pub at: i64,
+}
+
+impl SavedServer {
+    /// Puts a visit first, keeping eight.
+    pub fn visit(&mut self, visit: Visit) {
+        if visit.hash.is_empty() || visit.hash == "Overview" {
+            return;
+        }
+        self.recent.retain(|v| v.hash != visit.hash);
+        self.recent.insert(0, visit);
+        self.recent.truncate(8);
+    }
 }
 
 /// Light, dark or the system's choice. Dark by default, as in the web app.
@@ -93,7 +124,9 @@ impl Settings {
             // A sign-in keeps the area the server showed last.
             Some(existing) => {
                 let area = if server.area.is_empty() { std::mem::take(&mut existing.area) } else { server.area.clone() };
-                *existing = SavedServer { area, ..server };
+                // Visits belong to the account that made them.
+                let recent = if existing.username == server.username { std::mem::take(&mut existing.recent) } else { vec![] };
+                *existing = SavedServer { area, recent, ..server };
             }
             None => self.servers.push(server),
         }

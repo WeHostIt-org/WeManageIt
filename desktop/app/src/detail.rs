@@ -17,11 +17,11 @@ use wemanageit::{path, Client};
 
 use crate::{AppState, ChartTick, DetailCell, DetailFact, DetailLink, DetailPanel, DetailRow, MetaPart, Stat};
 
-fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
+pub(crate) fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
 
-fn strings<S: AsRef<str>>(v: &[S]) -> ModelRc<SharedString> {
+pub(crate) fn strings<S: AsRef<str>>(v: &[S]) -> ModelRc<SharedString> {
     model(v.iter().map(|s| SharedString::from(s.as_ref())).collect())
 }
 
@@ -49,11 +49,11 @@ pub fn is_agent(env: &Environment) -> bool {
     env.endpoint.starts_with("agent://")
 }
 
-fn stat(label: &str, value: String, detail: String) -> Stat {
+pub(crate) fn stat(label: &str, value: String, detail: String) -> Stat {
     Stat { label: label.into(), value: value.into(), detail: detail.into(), tone: 0 }
 }
 
-fn plain(text: &str) -> MetaPart {
+pub(crate) fn plain(text: &str) -> MetaPart {
     MetaPart { text: text.into(), tone: -1 }
 }
 
@@ -65,7 +65,7 @@ fn fact(label: &str, value: &str, mono: bool) -> DetailFact {
     DetailFact { label: label.into(), value: value.into(), mono }
 }
 
-fn text(t: &str) -> DetailCell {
+pub(crate) fn text(t: &str) -> DetailCell {
     DetailCell { text: t.into(), tone: -1, ..Default::default() }
 }
 
@@ -73,15 +73,15 @@ fn mono(t: &str) -> DetailCell {
     DetailCell { text: t.into(), tone: -1, mono: true, ..Default::default() }
 }
 
-fn tone_cell(t: &str, tone: i32) -> DetailCell {
+pub(crate) fn tone_cell(t: &str, tone: i32) -> DetailCell {
     DetailCell { text: t.into(), tone, ..Default::default() }
 }
 
-fn panel(title: &str) -> DetailPanel {
+pub(crate) fn panel(title: &str) -> DetailPanel {
     DetailPanel { title: title.into(), ..Default::default() }
 }
 
-fn table(p: &mut DetailPanel, columns: &[&str], widths: &[f32], rows: Vec<Vec<DetailCell>>) {
+pub(crate) fn table(p: &mut DetailPanel, columns: &[&str], widths: &[f32], rows: Vec<Vec<DetailCell>>) {
     p.columns = strings(columns);
     // Fractions of the row, as the cells are sized from them.
     let sum: f32 = widths.iter().sum::<f32>().max(0.001);
