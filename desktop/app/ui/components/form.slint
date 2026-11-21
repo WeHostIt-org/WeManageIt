@@ -26,8 +26,14 @@ component FieldRow inherits VerticalLayout {
     in property <FormField> f;
     in property <int> step;
     spacing: 6px;
+    // Side by side with a taller field, this one keeps to the top.
+    alignment: start;
     if f.kind != 4 && f.label != "": Label {
         text: f.label + (f.required ? " *" : "");
+    }
+    // Check boxes say what they are for first, as the web's fieldset.
+    if f.kind == 5 && f.error == "" && f.hint != "": Hint {
+        text: f.hint;
     }
     if f.kind == 0 || f.kind == 6: LineEdit {
         height: Tokens.control-height;
@@ -149,7 +155,7 @@ component FieldRow inherits VerticalLayout {
         font-size: 13px;
         wrap: word-wrap;
     }
-    if f.error == "" && f.hint != "": Hint {
+    if f.kind != 5 && f.error == "" && f.hint != "": Hint {
         text: f.hint;
     }
 }

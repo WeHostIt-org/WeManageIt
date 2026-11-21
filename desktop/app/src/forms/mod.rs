@@ -297,6 +297,7 @@ impl Field {
             Kind::Secret if self.required && empty => Some(format!("{} is required.", self.label)),
             Kind::Text | Kind::Multi | Kind::Lines if self.required && empty => Some(format!("{} is required.", self.label)),
             Kind::Number if self.required && empty => Some(format!("{} is required.", self.label)),
+            Kind::Checks(_) if self.required && !self.picked.contains(&true) => Some(format!("Choose at least one of {}.", self.label)),
             Kind::Number if !empty && self.value.trim().parse::<f64>().is_err() => Some(format!("{} must be a number.", self.label)),
             Kind::Select(_) if self.required && self.choice().is_empty() => Some(format!("Choose {}.", self.label.to_lowercase())),
             Kind::Check if self.required && !self.on => Some(format!("Tick “{}” first.", self.label)),
