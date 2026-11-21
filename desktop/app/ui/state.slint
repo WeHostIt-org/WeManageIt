@@ -27,6 +27,11 @@ export struct FormField {
     checks: [FormCheck],
     // Lines a several-line box shows; 0 for the dialog's default.
     rows: int,
+    // Check boxes side by side; a button after the field; the fieldset
+    // frame round rows (1 opens, 2 inside, 3 closes).
+    across: bool,
+    button: string,
+    frame: int,
     // Its place among the shown fields, and the field beside it (an index
     // into form-side), or -1.
     step: int,
@@ -919,6 +924,7 @@ export global AppState {
     in property <string> form-submit-label: "Save";
     // An icon before the submit button's words, as the web's (a path).
     in property <string> form-submit-lead;
+    in property <bool> form-submit-plain;
     in property <string> form-cancel-label: "Cancel";
     in property <[ActionItem]> form-buttons;
     callback form-edited(int, string);
@@ -926,6 +932,7 @@ export global AppState {
     callback form-toggled(int, bool);
     callback form-checked(int, int, bool);
     callback form-button(string);
+    callback form-field-button(int);
     callback form-submit();
     callback form-cancel();
     // A secret Core shows once (forms.rs): cleared when the dialog closes.

@@ -173,6 +173,14 @@ pub struct Field {
     pub half: bool,
     /// Lines a several-line box shows; 0 for the dialog's default.
     pub rows: u32,
+    /// Check boxes side by side, as the web's row of days.
+    pub across: bool,
+    /// A button after the field (Remove, Add Window); the form's `press`
+    /// handles it.
+    pub button: String,
+    /// The web's fieldset frame round several rows: 1 opens it, 2 is
+    /// inside, 3 closes it.
+    pub frame: u8,
 }
 
 impl Field {
@@ -198,6 +206,9 @@ impl Field {
             valid: None,
             half: false,
             rows: 0,
+            across: false,
+            button: String::new(),
+            frame: 0,
         }
     }
     pub fn half(mut self) -> Field {
@@ -339,6 +350,9 @@ impl Field {
             disabled: self.disabled,
             checks: ModelRc::new(VecModel::from(checks)),
             rows: self.rows as i32,
+            across: self.across,
+            button: self.button.as_str().into(),
+            frame: self.frame as i32,
             step: 0,
             beside: -1,
         }
@@ -392,6 +406,10 @@ pub struct Form {
     pub answer: Option<Answer>,
     /// Stays open after saving (an editor), showing `done`.
     pub stay: bool,
+    /// A field's own button was pressed (its index in `fields`).
+    pub press: fn(&mut Form, usize),
+    /// Save drawn as a plain button, as the web's Save Windows.
+    pub plain: bool,
     /// Runs here instead of sending a request (a filter form).
     pub local: Option<fn(&App, Value)>,
     pub editing: bool,
@@ -402,6 +420,7 @@ pub struct Form {
 }
 
 fn no_adjust(_: &mut Form) {}
+fn no_press(_: &mut Form, _: usize) {}
 fn no_shape(_: &Form, _: &mut Value) {}
 
 impl Form {
@@ -428,6 +447,8 @@ impl Form {
             shape: no_shape,
             answer: None,
             stay: false,
+            press: no_press,
+            plain: false,
             local: None,
             editing: method != "POST",
             error: String::new(),
@@ -535,6 +556,18 @@ pub fn wire(app: &Rc<App>, ui: &crate::AppWindow) {
     s.on_form_cancel(move || a.close_form());
     let a = app.clone();
     s.on_form_button(move |id| a.form_button(&id));
+    let a = app.clone();
+    s.on_form_field_button(move |row| {
+        {
+            let mut slot = a.form.borrow_mut();
+            let Some(f) = slot.as_mut() else { return };
+            let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
+            f.notice.clear();
+            (f.press)(f, i);
+            (f.adjust)(f);
+        }
+        a.form_paint(true);
+    });
     let a = app.clone();
     s.on_secret_copy(move || a.secret_copy());
     let a = app.clone();
@@ -850,6 +883,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_intro(f.intro.as_str().into());
     s.set_form_submit_label(f.submit.as_str().into());
     s.set_form_submit_lead(f.lead.into());
+    s.set_form_submit_plain(f.plain);
     s.set_form_inline(f.inline);
     s.set_form_wide(f.wide);
     s.set_form_loading(f.loading);

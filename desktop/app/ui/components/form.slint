@@ -111,7 +111,40 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 5: VerticalLayout {
+    // Side by side (the web's row of days), with the field's button after.
+    if f.kind == 5 && f.across: HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+        for c[ci] in f.checks: VerticalLayout {
+            alignment: center;
+            CheckBox {
+                text: c.label;
+                checked: c.on;
+                enabled: !f.disabled;
+                toggled => {
+                    AppState.form-checked(step, ci, self.checked);
+                }
+            }
+        }
+        if f.button != "": Button {
+            text: f.button;
+            enabled: !AppState.form-busy;
+            clicked => {
+                AppState.form-field-button(step);
+            }
+        }
+    }
+    if !(f.kind == 5 && f.across) && f.button != "": HorizontalLayout {
+        alignment: start;
+        Button {
+            text: f.button;
+            enabled: !AppState.form-busy;
+            clicked => {
+                AppState.form-field-button(step);
+            }
+        }
+    }
+    if f.kind == 5 && !f.across: VerticalLayout {
         spacing: 2px;
         for c[ci] in f.checks: CheckBox {
             text: c.label;
@@ -193,19 +226,40 @@ export component FormBody inherits VerticalLayout {
         font-size: Tokens.small-font;
         wrap: word-wrap;
     }
-    for f in AppState.form-fields: HorizontalLayout {
-        spacing: 16px;
-        FieldRow {
-            horizontal-stretch: 1;
-            min-width: 0px;
-            f: f;
-            step: f.step;
+    for f in AppState.form-fields: Rectangle {
+        // The web's fieldset round a group of rows: its sides run on through
+        // the gap to the next row; the first row draws the rounded top, the
+        // last the rounded bottom.
+        if f.frame > 0: Rectangle {
+            y: 0px;
+            height: parent.height + (f.frame == 3 ? 0px : 14px);
+            clip: true;
+            Rectangle {
+                y: f.frame == 1 ? 0px : -20px;
+                height: parent.height + (f.frame == 2 ? 40px : 20px);
+                border-width: 1px;
+                border-color: Graphite.edge;
+                border-radius: Tokens.radius;
+            }
         }
-        if f.beside >= 0: FieldRow {
-            horizontal-stretch: 1;
-            min-width: 0px;
-            f: AppState.form-side[f.beside];
-            step: AppState.form-side[f.beside].step;
+        HorizontalLayout {
+            spacing: 16px;
+            padding-left: f.frame > 0 ? 15px : 0px;
+            padding-right: f.frame > 0 ? 15px : 0px;
+            padding-top: f.frame == 1 ? 15px : 0px;
+            padding-bottom: f.frame == 3 ? 15px : 0px;
+            FieldRow {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                f: f;
+                step: f.step;
+            }
+            if f.beside >= 0: FieldRow {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                f: AppState.form-side[f.beside];
+                step: AppState.form-side[f.beside].step;
+            }
         }
     }
     if AppState.form-error != "": Rectangle {
@@ -232,7 +286,7 @@ export component FormBody inherits VerticalLayout {
         spacing: 10px;
         // A form in a page's own panel (form-place 4) saves from the left, as the web's.
         if AppState.form-place == 4 && AppState.form-submit-label != "": Button {
-            primary: true;
+            primary: !AppState.form-submit-plain;
             text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
             lead: AppState.form-busy ? "" : AppState.form-submit-lead;
             enabled: !AppState.form-busy && !AppState.form-loading;
