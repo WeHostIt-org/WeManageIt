@@ -483,9 +483,11 @@ export component ListPage inherits VerticalLayout {
         }
         for action in AppState.list-header-actions: VerticalLayout {
             alignment: center;
+            horizontal-stretch: 0;
             Button {
                 text: Icons.name(action.label);
                 icon: Icons.of(action.label);
+                lead: Icons.lead(action.label);
                 label-for-icon: Icons.name(action.label);
                 primary: action.primary;
                 clicked => {
@@ -497,6 +499,7 @@ export component ListPage inherits VerticalLayout {
         // neither button.
         VerticalLayout {
             alignment: center;
+            horizontal-stretch: 0;
             more := Button {
                 text: "···";
                 accessible-label: "More: Refresh, Open Web Page";

@@ -23,6 +23,13 @@ export global Icons {
         return label == "@refresh" ? refresh : label == "@edit" ? pencil : label == "@stop" ? stop : label == "@start" || label == "@unpause" ? play
             : label == "@restart" ? restart : label == "@logs" ? logs : label == "@more" ? more : label == "@layers" ? layers : label == "@inspect" ? code : "";
     }
+    // Lucide's upload, download and map: the icon before a header button's
+    // words, as the web's (Import CSV, Export CSV and JSON, Service Map).
+    public pure function lead(label: string) -> string {
+        return label == "Import CSV" ? "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12"
+            : label == "Export CSV" || label == "Export JSON" ? "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3"
+            : label == "Service Map" ? "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z M15 5.764v15 M9 3.236v15" : "";
+    }
     public pure function name(label: string) -> string {
         return label == "@refresh" ? "Refresh" : label == "@edit" ? "Edit" : label == "@stop" ? "Stop" : label == "@start" ? "Start" : label == "@unpause" ? "Unpause"
             : label == "@restart" ? "Restart" : label == "@logs" ? "Logs" : label == "@more" ? "More Actions" : label == "@layers" ? "Layers" : label == "@inspect" ? "Inspect" : label;
@@ -36,13 +43,15 @@ export component Button inherits Rectangle {
     // An icon instead of the text (Icons.of).
     in property <string> icon;
     in property <string> label-for-icon;
+    // An icon before the text (Icons.lead).
+    in property <string> lead;
     // The web's icon button in a table row: no frame until hovered.
     in property <bool> flat;
     // The web's danger button: filled red.
     in property <bool> danger;
     callback clicked;
     height: Tokens.control-height;
-    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding;
+    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding + (root.lead != "" ? 24px : 0px);
     border-radius: Tokens.radius;
     border-width: root.primary || root.flat || root.danger ? 0px : 1px;
     border-color: Graphite.edge;
@@ -68,6 +77,18 @@ export component Button inherits Rectangle {
         stroke-width: 2px;
         fill: transparent;
     }
+    if root.lead != "" && root.icon == "": Path {
+        x: Tokens.button-padding;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.lead;
+        stroke: root.primary ? Tokens.action-ink : Graphite.foreground;
+        stroke-width: 2px;
+        fill: transparent;
+    }
     focus := FocusScope {
         key-pressed(event) => {
             if (root.enabled && (event.text == Key.Return || event.text == " ")) {
@@ -78,7 +99,8 @@ export component Button inherits Rectangle {
         }
     }
     label := Text {
-        width: parent.width;
+        x: root.lead != "" && root.icon == "" ? 24px : 0px;
+        width: parent.width - self.x;
         height: parent.height;
         text: root.icon != "" ? "" : root.text;
         color: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
