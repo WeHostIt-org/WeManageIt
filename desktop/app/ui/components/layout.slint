@@ -13,15 +13,18 @@ export component EmptyState inherits Rectangle {
     in property <string> text;
     in property <ActionItem> action;
     callback clicked(string);
-    background: Graphite.panel;
+    // Unframed near the top, as the web's empty page.
+    in property <bool> bare;
+    background: root.bare ? transparent : Graphite.panel;
     border-radius: Tokens.panel-radius;
-    border-width: 1px;
+    border-width: root.bare ? 0px : 1px;
     border-color: Graphite.edge;
     accessible-role: AccessibleRole.groupbox;
     accessible-label: root.title;
     VerticalLayout {
-        alignment: center;
+        alignment: root.bare ? start : center;
         padding: 32px;
+        padding-top: root.bare ? 48px : 32px;
         spacing: 12px;
         HorizontalLayout {
             alignment: center;
@@ -55,7 +58,7 @@ export component EmptyState inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             Text {
-                max-width: 440px;
+                max-width: root.bare ? 300px : 440px;
                 text: root.text;
                 color: Tokens.description;
                 font-size: Tokens.small-font;

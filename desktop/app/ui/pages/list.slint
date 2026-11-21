@@ -1153,6 +1153,7 @@ export component ListPage inherits VerticalLayout {
             // An empty page with something to start: the web's empty panel.
             if AppState.empty-title != "" && AppState.list-rows.length == 0: EmptyState {
                 vertical-stretch: 1;
+                bare: true;
                 title: AppState.empty-title;
                 text: AppState.empty-text;
                 action: AppState.empty-action;
