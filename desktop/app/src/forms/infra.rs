@@ -199,26 +199,106 @@ pub fn fleet_counts(agents: &Value) -> (usize, usize, usize) {
 /// Connect a Swarm, as the web's: its name, an optional description and the
 /// Docker Servers on its manager nodes, tried in the order shown.
 pub fn swarm_form(envs: &Value) -> Form {
-    let docker = servers(envs);
-    let mut managers = Field::new("managers", "Manager Servers", Kind::Checks(docker.clone())).hint(
+    let docker: Vec<(String, String, String)> = envs
+        .as_array()
+        .or_else(|| envs["items"].as_array())
+        .into_iter()
+        .flatten()
+        .filter(|e| e["kind"] != "kubernetes")
+        .map(|e| {
+            let s = |k: &str| e[k].as_str().unwrap_or_default().to_string();
+            (s("id"), s("name"), s("endpoint"))
+        })
+        .collect();
+    let mut fields = vec![Field::text("name", "Name").required().half(), Field::text("description", "Description").hint("Optional.").half()];
+    // The web's fieldset: what it is for, a box per Docker Server with its
+    // address, then the order they are tried in.
+    let mut legend = Field::new("", "Manager Servers", Kind::Note).hint(
         "Docker Servers on the Swarm's manager nodes. WeManageIt tries them in this order and uses the first that answers. Each must be a manager of the same Swarm.",
     );
-    managers.required = true;
-    let mut fields = vec![Field::text("name", "Name").required().half(), Field::text("description", "Description").hint("Optional.").half()];
+    legend.frame = 1;
+    fields.push(legend);
     if docker.is_empty() {
-        fields.push(Field::new("", "Manager Servers", Kind::Note).hint("Add the manager nodes as Docker Servers under Environments first."));
-    } else {
-        fields.push(managers);
+        let mut none = Field::new("", "", Kind::Note).hint("Add the manager nodes as Docker Servers under Environments first.");
+        none.frame = 3;
+        fields.push(none);
+    }
+    for (_, name, endpoint) in &docker {
+        let mut c = Field::new("", name, Kind::Check).hint(endpoint).half();
+        c.frame = 2;
+        fields.push(c);
     }
     let mut f = Form::new("swarm-connect", "Connect a Swarm", "POST", "/api/swarms", fields);
     f.editing = false;
     f.wide = true;
     f.submit = "Connect".into();
+    f.data = serde_json::json!({
+        "ids": docker.iter().map(|d| d.0.clone()).collect::<Vec<_>>(),
+        "order": [],
+    });
+    f.adjust = swarm_order;
+    f.ready = |f| f.data["order"].as_array().is_some_and(|o| !o.is_empty());
+    f.press = |f, i, which| {
+        let Some(k) = order_row(f, i) else { return };
+        let mut order: Vec<String> = serde_json::from_value(f.data["order"].clone()).unwrap_or_default();
+        let to = if which == 0 { k.checked_sub(1) } else { (k + 1 < order.len()).then_some(k + 1) };
+        if let Some(to) = to {
+            order.swap(k, to);
+            f.data["order"] = serde_json::json!(order);
+        }
+    };
+    f.shape = |f, body| {
+        body["managers"] = f.data["order"].clone();
+    };
     f.answer = Some(|v| {
         let warnings: Vec<String> = v["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(String::from)).collect();
         Ok(if warnings.is_empty() { "Swarm connected.".into() } else { format!("Swarm saved with warnings: {}", warnings.join(" ")) })
     });
+    swarm_order(&mut f);
     f
+}
+
+/// Which place in the order an order line holds.
+fn order_row(f: &Form, i: usize) -> Option<usize> {
+    let first = f.fields.iter().position(|x| x.button == "Earlier")?;
+    i.checked_sub(first)
+}
+
+/// Keeps the order to the ticked Servers (newly ticked ones last), draws an
+/// order line for each when there are two or more, and closes the frame.
+fn swarm_order(f: &mut Form) {
+    let ids: Vec<String> = serde_json::from_value(f.data["ids"].clone()).unwrap_or_default();
+    let first = f.fields.iter().position(|x| x.kind == Kind::Check).unwrap_or(f.fields.len());
+    let ticked: Vec<String> = ids.iter().enumerate().filter(|(k, _)| f.fields.get(first + k).is_some_and(|x| x.on)).map(|(_, id)| id.clone()).collect();
+    let mut order: Vec<String> = serde_json::from_value(f.data["order"].clone()).unwrap_or_default();
+    order.retain(|id| ticked.contains(id));
+    for id in &ticked {
+        if !order.contains(id) {
+            order.push(id.clone());
+        }
+    }
+    f.data["order"] = serde_json::json!(order);
+    f.fields.retain(|x| x.button != "Earlier");
+    if order.len() > 1 {
+        for (k, id) in order.iter().enumerate() {
+            let name = ids.iter().position(|x| x == id).and_then(|p| f.fields.get(first + p)).map(|x| x.label.clone()).unwrap_or_default();
+            let mut line = Field::new("", &format!("{}. {name}", k + 1), Kind::Note);
+            line.button = "Earlier".into();
+            line.button2 = "Later".into();
+            line.button_off = u8::from(k == 0) | if k + 1 == order.len() { 2 } else { 0 };
+            line.frame = 2;
+            f.fields.push(line);
+        }
+    }
+    let n = f.fields.len();
+    if let Some(last) = f.fields.last_mut() {
+        if n > 3 {
+            last.frame = 3;
+        }
+    }
+    for x in f.fields.iter_mut().take(n.saturating_sub(1)).skip(3) {
+        x.frame = 2;
+    }
 }
 
 /// Add a Proxmox Cluster, as the web's: a read-only API token.
@@ -323,10 +403,20 @@ mod tests {
         let envs = json!([{"id": "e1", "name": "m1", "kind": "docker"}, {"id": "e2", "name": "m2", "kind": "docker"}]);
         let mut s = swarm_form(&envs);
         s.field("name").unwrap().value = "prod".into();
-        assert!(!s.check(), "a manager is required");
-        s.field("managers").unwrap().picked = vec![true, true];
-        assert!(s.check());
-        assert_eq!(s.body(), json!({"name": "prod", "description": "", "managers": ["e1", "e2"]}));
+        assert_eq!(s.body()["managers"], json!([]), "none ticked yet");
+        assert!(!(s.ready)(&s), "Connect waits for a manager");
+        // Each tick is adjusted as it happens, as in the app.
+        s.field("m2").unwrap().on = true;
+        (s.adjust)(&mut s);
+        assert!((s.ready)(&s));
+        s.field("m1").unwrap().on = true;
+        (s.adjust)(&mut s);
+        assert_eq!(s.body(), json!({"name": "prod", "description": "", "managers": ["e2", "e1"]}), "tried in the order ticked");
+        let later = s.fields.iter().position(|x| x.button == "Earlier").unwrap();
+        (s.press)(&mut s, later, 1);
+        (s.adjust)(&mut s);
+        assert_eq!(s.body()["managers"], json!(["e1", "e2"]), "Later moves it down");
+        assert_eq!(s.fields.last().unwrap().frame, 3);
         let mut p = proxmox_form();
         for (k, v) in [("name", "pve"), ("url", "https://pve:8006"), ("tokenId", "w@pve!d"), ("tokenSecret", "x")] {
             p.field(k).unwrap().value = v.into();

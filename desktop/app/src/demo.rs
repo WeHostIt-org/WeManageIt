@@ -948,9 +948,19 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if matches!(which, "swarm" | "proxmox" | "azure" | "swarm-connect" | "proxmox-add" | "aci-connect") {
                 platform_empty(&s, which);
-                let envs = serde_json::json!([{"id": "e1", "name": "nas-01", "kind": "docker"}, {"id": "e2", "name": "media-02", "kind": "docker"}]);
+                let envs = serde_json::json!([{"id": "e1", "name": "nas-01", "kind": "docker", "endpoint": "tcp://10.0.0.21:2376"}, {"id": "e2", "name": "media-02", "kind": "docker", "endpoint": "tcp://10.0.0.22:2376"}, {"id": "e3", "name": "edge-ber-1", "kind": "docker", "endpoint": "agent://edge-ber-1"}]);
                 let dialog = match which {
-                    "swarm-connect" => Some(crate::forms::infra::swarm_form(&envs)),
+                    "swarm-connect" => {
+                        // Two managers ticked, so the order they are tried in shows.
+                        let mut f = crate::forms::infra::swarm_form(&envs);
+                        for n in ["media-02", "nas-01"] {
+                            if let Some(c) = f.field(n) {
+                                c.on = true;
+                            }
+                            (f.adjust)(&mut f);
+                        }
+                        Some(f)
+                    }
                     "proxmox-add" => Some(crate::forms::infra::proxmox_form()),
                     "aci-connect" => Some(crate::forms::infra::azure_form()),
                     _ => None,
