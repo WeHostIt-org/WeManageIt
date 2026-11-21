@@ -139,6 +139,8 @@ pub enum Kind {
     Select(Vec<(String, String)>),
     /// A choice shown as buttons side by side.
     Choice(Vec<(String, String)>),
+    /// A choice shown as radio buttons, one a line (the web's radio group).
+    Radio(Vec<(String, String)>),
     Check,
     /// Several check boxes, sent as the list of the chosen values.
     Checks(Vec<(String, String)>),
@@ -166,6 +168,9 @@ pub struct Field {
     pub error: String,
     /// A rule the text must follow, and what to say when it does not.
     pub valid: Option<Rule>,
+    /// Half the width: two half fields in a row sit side by side, as the
+    /// web's form grid.
+    pub half: bool,
 }
 
 impl Field {
@@ -189,7 +194,12 @@ impl Field {
             picked,
             error: String::new(),
             valid: None,
+            half: false,
         }
+    }
+    pub fn half(mut self) -> Field {
+        self.half = true;
+        self
     }
     pub fn text(key: &'static str, label: &str) -> Field {
         Field::new(key, label, Kind::Text)
@@ -218,14 +228,14 @@ impl Field {
     /// The chosen value of a Select or Choice.
     pub fn choice(&self) -> &str {
         match &self.kind {
-            Kind::Select(o) | Kind::Choice(o) => o.get(self.chosen).map(|x| x.0.as_str()).unwrap_or_default(),
+            Kind::Select(o) | Kind::Choice(o) | Kind::Radio(o) => o.get(self.chosen).map(|x| x.0.as_str()).unwrap_or_default(),
             _ => "",
         }
     }
 
     /// Chooses the option with this value, if there is one.
     pub fn choose(&mut self, value: &str) {
-        if let Kind::Select(o) | Kind::Choice(o) = &self.kind {
+        if let Kind::Select(o) | Kind::Choice(o) | Kind::Radio(o) = &self.kind {
             if let Some(i) = o.iter().position(|x| x.0 == value) {
                 self.chosen = i;
             }
@@ -239,7 +249,7 @@ impl Field {
             Kind::Text | Kind::Multi => self.value = v.as_str().map(str::to_string).unwrap_or_else(|| if v.is_null() { String::new() } else { v.to_string() }),
             Kind::Number => self.value = if v.is_null() { String::new() } else { v.to_string().trim_matches('"').to_string() },
             Kind::Lines => self.value = v.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")).unwrap_or_default(),
-            Kind::Select(_) | Kind::Choice(_) => {
+            Kind::Select(_) | Kind::Choice(_) | Kind::Radio(_) => {
                 let s = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
                 self.choose(&s);
             }
@@ -266,7 +276,7 @@ impl Field {
                 }
             }
             Kind::Lines => Some(Value::Array(self.value.lines().map(str::trim).filter(|l| !l.is_empty()).map(|l| json!(l)).collect())),
-            Kind::Select(_) | Kind::Choice(_) => Some(json!(self.choice())),
+            Kind::Select(_) | Kind::Choice(_) | Kind::Radio(_) => Some(json!(self.choice())),
             Kind::Check => Some(json!(self.on)),
             Kind::Checks(o) => Some(Value::Array(o.iter().zip(&self.picked).filter(|(_, p)| **p).map(|(x, _)| json!(x.0)).collect())),
         }
@@ -296,7 +306,7 @@ impl Field {
 
     fn row(&self) -> FormField {
         let (options, checks): (Vec<SharedString>, Vec<FormCheck>) = match &self.kind {
-            Kind::Select(o) | Kind::Choice(o) => (o.iter().map(|x| x.1.as_str().into()).collect(), vec![]),
+            Kind::Select(o) | Kind::Choice(o) | Kind::Radio(o) => (o.iter().map(|x| x.1.as_str().into()).collect(), vec![]),
             Kind::Checks(o) => (vec![], o.iter().zip(&self.picked).map(|(x, p)| FormCheck { label: x.1.as_str().into(), on: *p }).collect()),
             _ => (vec![], vec![]),
         };
@@ -311,6 +321,7 @@ impl Field {
                 Kind::Number => 6,
                 Kind::Choice(_) => 7,
                 Kind::Note => 8,
+                Kind::Radio(_) => 9,
             },
             label: self.label.as_str().into(),
             hint: self.hint.as_str().into(),
@@ -323,6 +334,8 @@ impl Field {
             required: self.required,
             disabled: self.disabled,
             checks: ModelRc::new(VecModel::from(checks)),
+            step: 0,
+            beside: -1,
         }
     }
 }
@@ -806,19 +819,40 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     // replaces them.
     s.set_form_cancel_label(if f.inline && f.stay { SharedString::new() } else { "Cancel".into() });
     let buttons: Vec<ActionItem> =
-        f.buttons.iter().map(|(id, label)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: false }).collect();
+        // needs_row marks a danger button (Disconnect), drawn red as the web's.
+        f.buttons.iter().map(|(id, label)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: id.ends_with("disconnect") }).collect();
     s.set_form_buttons(ModelRc::new(VecModel::from(buttons)));
     if all {
-        let rows: Vec<FormField> = f.shown().iter().map(|i| f.fields[*i].row()).collect();
+        // Two half fields in a row: the second goes beside the first.
+        let shown = f.shown();
+        let (mut rows, mut side) = (Vec::<FormField>::new(), Vec::<FormField>::new());
+        let mut r = 0;
+        while r < shown.len() {
+            let mut row = f.fields[shown[r]].row();
+            row.step = r as i32;
+            if f.fields[shown[r]].half && r + 1 < shown.len() && f.fields[shown[r + 1]].half {
+                let mut next = f.fields[shown[r + 1]].row();
+                next.step = r as i32 + 1;
+                row.beside = side.len() as i32;
+                side.push(next);
+                r += 1;
+            }
+            rows.push(row);
+            r += 1;
+        }
         s.set_form_fields(ModelRc::new(VecModel::from(rows)));
+        s.set_form_side(ModelRc::new(VecModel::from(side)));
     } else {
         // Only the messages under the fields.
-        let model = s.get_form_fields();
-        for (r, i) in f.shown().iter().enumerate() {
-            if let Some(mut row) = slint::Model::row_data(&model, r) {
-                if row.error.as_str() != f.fields[*i].error {
-                    row.error = f.fields[*i].error.as_str().into();
-                    slint::Model::set_row_data(&model, r, row);
+        let shown = f.shown();
+        for model in [s.get_form_fields(), s.get_form_side()] {
+            for r in 0..slint::Model::row_count(&model) {
+                if let Some(mut row) = slint::Model::row_data(&model, r) {
+                    let Some(i) = shown.get(row.step.max(0) as usize) else { continue };
+                    if row.error.as_str() != f.fields[*i].error {
+                        row.error = f.fields[*i].error.as_str().into();
+                        slint::Model::set_row_data(&model, r, row);
+                    }
                 }
             }
         }

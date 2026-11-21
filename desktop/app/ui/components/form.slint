@@ -92,6 +92,45 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
+    if f.kind == 9: VerticalLayout {
+        spacing: 10px;
+        for o[oi] in f.options: Rectangle {
+            height: 22px;
+            accessible-role: AccessibleRole.radio-button;
+            accessible-label: o;
+            accessible-checked: oi == f.chosen;
+            HorizontalLayout {
+                spacing: 9px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 8px;
+                        border-width: oi == f.chosen ? 5px : 1px;
+                        border-color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
+                        background: Graphite.panel;
+                    }
+                }
+                Text {
+                    text: o;
+                    color: Graphite.foreground;
+                    font-size: Tokens.small-font + 1px;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+            TouchArea {
+                enabled: !f.disabled;
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.form-chosen(step, oi);
+                }
+            }
+        }
+    }
     if f.kind == 7: HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -124,9 +163,20 @@ export component FormBody inherits VerticalLayout {
         font-size: Tokens.small-font;
         wrap: word-wrap;
     }
-    for f[i] in AppState.form-fields: FieldRow {
-        f: f;
-        step: i;
+    for f in AppState.form-fields: HorizontalLayout {
+        spacing: 16px;
+        FieldRow {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            f: f;
+            step: f.step;
+        }
+        if f.beside >= 0: FieldRow {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            f: AppState.form-side[f.beside];
+            step: AppState.form-side[f.beside].step;
+        }
     }
     if AppState.form-error != "": Rectangle {
         height: err.preferred-height + 20px;
@@ -162,6 +212,8 @@ export component FormBody inherits VerticalLayout {
         for b in AppState.form-buttons: Button {
             text: b.label;
             primary: b.primary;
+            // A form button's needs-row marks it as a danger button.
+            danger: b.needs-row;
             enabled: !AppState.form-busy;
             clicked => {
                 AppState.form-button(b.id);

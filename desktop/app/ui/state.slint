@@ -25,6 +25,10 @@ export struct FormField {
     required: bool,
     disabled: bool,
     checks: [FormCheck],
+    // Its place among the shown fields, and the field beside it (an index
+    // into form-side), or -1.
+    step: int,
+    beside: int,
 }
 
 export struct Chip {
@@ -681,6 +685,7 @@ export global AppState {
     in property <string> form-title;
     in property <string> form-intro;
     in property <[FormField]> form-fields;
+    in property <[FormField]> form-side;
     in property <string> form-error;
     in property <string> form-notice;
     in property <string> form-submit-label: "Save";
