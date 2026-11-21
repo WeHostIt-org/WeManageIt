@@ -183,7 +183,7 @@ pub struct Field {
     /// Buttons shown but not usable: 1 the first, 2 the second.
     pub button_off: u8,
     /// The web's fieldset frame round several rows: 1 opens it, 2 is
-    /// inside, 3 closes it.
+    /// inside, 3 closes it; 4 frames one row alone.
     pub frame: u8,
 }
 

@@ -171,7 +171,7 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 9: VerticalLayout {
+    if f.kind == 9 && !f.across: VerticalLayout {
         spacing: 10px;
         for o[oi] in f.options: Rectangle {
             height: 22px;
@@ -199,6 +199,44 @@ component FieldRow inherits VerticalLayout {
                 }
                 Rectangle {
                     horizontal-stretch: 1;
+                }
+            }
+            TouchArea {
+                enabled: !f.disabled;
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.form-chosen(step, oi);
+                }
+            }
+        }
+    }
+    // Side by side, as the web's choice of source.
+    if f.kind == 9 && f.across: HorizontalLayout {
+        spacing: 22px;
+        alignment: start;
+        for o[oi] in f.options: Rectangle {
+            height: 22px;
+            accessible-role: AccessibleRole.radio-button;
+            accessible-label: o;
+            accessible-checked: oi == f.chosen;
+            HorizontalLayout {
+                spacing: 9px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 8px;
+                        border-width: oi == f.chosen ? 5px : 1px;
+                        border-color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
+                        background: Graphite.panel;
+                    }
+                }
+                Text {
+                    text: o;
+                    color: Graphite.foreground;
+                    font-size: Tokens.small-font + 1px;
+                    vertical-alignment: center;
                 }
             }
             TouchArea {
@@ -255,11 +293,11 @@ export component FormBody inherits VerticalLayout {
         // last the rounded bottom.
         if f.frame > 0: Rectangle {
             y: 0px;
-            height: parent.height + (f.frame == 3 ? 0px : 14px);
+            height: parent.height + (f.frame >= 3 ? 0px : 14px);
             clip: true;
             Rectangle {
-                y: f.frame == 1 ? 0px : -20px;
-                height: parent.height + (f.frame == 2 ? 40px : 20px);
+                y: f.frame == 1 || f.frame == 4 ? 0px : -20px;
+                height: parent.height + (f.frame == 2 ? 40px : f.frame == 4 ? 0px : 20px);
                 border-width: 1px;
                 border-color: Graphite.edge;
                 border-radius: Tokens.radius;
@@ -269,8 +307,8 @@ export component FormBody inherits VerticalLayout {
             spacing: 16px;
             padding-left: f.frame > 0 ? 15px : 0px;
             padding-right: f.frame > 0 ? 15px : 0px;
-            padding-top: f.frame == 1 ? 15px : 0px;
-            padding-bottom: f.frame == 3 ? 15px : 0px;
+            padding-top: f.frame == 1 || f.frame == 4 ? 15px : 0px;
+            padding-bottom: f.frame >= 3 ? 15px : 0px;
             FieldRow {
                 horizontal-stretch: 1;
                 min-width: 0px;
