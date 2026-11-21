@@ -222,6 +222,7 @@ component SectionCard inherits Rectangle {
                 Button {
                     text: action.label;
                     primary: action.primary;
+                    lead: Icons.lead(action.label);
                     clicked => {
                         AppState.list-action(action.id, AppState.list-selected);
                     }

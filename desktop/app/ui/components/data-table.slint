@@ -238,7 +238,41 @@ export component DataTable inherits Rectangle {
                         // 42 warning, 43 bad): coloured text, no badge; and
                         // its mono text (44: addresses, paths); 45 a link and 46 a bold name,
                         // each with a mono line under it (an id, an image).
-                        if cell.tone >= 40 && cell.tone < 50: VerticalLayout {
+                        // 47: a link with the web's Edge chip after it (a fleet group).
+                        if cell.tone == 47: VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: start;
+                                Text {
+                                    text: cell.text;
+                                    color: Graphite.action;
+                                    font-weight: 600;
+                                    font-size: Tokens.cell-font;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: edge.preferred-width + 14px;
+                                    height: 24px;
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: Graphite.edge;
+                                    edge := Text {
+                                        text: "Edge";
+                                        color: Graphite.foreground;
+                                        font-size: 13px;
+                                    }
+                                }
+                            }
+                            if cell.sub != "": Text {
+                                text: cell.sub;
+                                color: Graphite.secondary;
+                                font-size: Tokens.cell-font;
+                                overflow: elide;
+                            }
+                        }
+                        if cell.tone >= 40 && cell.tone < 50 && cell.tone != 47: VerticalLayout {
                             alignment: center;
                             spacing: 2px;
                             Text {

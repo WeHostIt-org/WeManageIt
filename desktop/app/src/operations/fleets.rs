@@ -171,19 +171,17 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
                 .flatten()
                 .collect::<Vec<_>>()
                 .join(" · ");
-                let sub = match (g.kind == "edge", g.description.is_empty()) {
-                    (true, true) => "Edge".to_string(),
-                    (true, false) => format!("Edge · {}", g.description),
-                    _ => g.description.clone(),
-                };
-                if !keep(format!("{} {sub} {chosen}", g.name)) {
+                let edge = g.kind == "edge";
+                let sub = g.description.clone();
+                if !keep(format!("{} {} {sub} {chosen}", g.name, if edge { "Edge" } else { "" })) {
                     continue;
                 }
                 visible.push(i);
                 table.push(row(
                     &g.id,
                     vec![
-                        cell(g.name.as_str(), sub, 40),
+                        // An Edge group's name carries the web's Edge chip.
+                        cell(g.name.as_str(), sub, if edge { 47 } else { 40 }),
                         cell(purpose(&g.purpose), "", 0),
                         cell(g.members.len().to_string(), "", 0),
                         cell(or_dash(&chosen), "", 0),
