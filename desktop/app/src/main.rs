@@ -128,7 +128,6 @@ struct App {
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
     // The service chosen on the Service Map (mockup 16), or -1.
-    map_selected: Cell<i32>,
     // The open Deploy dialog (mockup 15); dropped when it closes.
     // A platform cluster's page (mockup 14) and its tab.
     platform: RefCell<Option<platforms::Cluster>>,
@@ -241,7 +240,6 @@ fn main() {
         stack_tab: Cell::new(0),
         checked: RefCell::default(),
         preview_ids: RefCell::default(),
-        map_selected: Cell::new(-1),
         platform: RefCell::new(None),
         platform_tab: Cell::new(0),
         paused: Cell::new(false),

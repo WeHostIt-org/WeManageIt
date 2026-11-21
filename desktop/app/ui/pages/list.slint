@@ -17,6 +17,7 @@ import { EnvironmentsBody } from "../components/environments.slint";
 import { InventoryBody, HardwareBody } from "../components/inventory.slint";
 import { MonitoringBody } from "../components/monitoring.slint";
 import { TemplatesBody } from "../components/templates.slint";
+import { ServiceMapBody } from "../components/servicemap.slint";
 import { TerminalsBody } from "../components/terminals.slint";
 import { DetailBody, DetailPanelView } from "../components/detail.slint";
 
@@ -982,119 +983,13 @@ export component ListPage inherits VerticalLayout {
                     width: parent.width;
                 }
             }
-            // The Service Map's Map tab (mockup 16): frames, edges, services.
-            if AppState.section == Section.servicemap && AppState.list-tab == 0: Rectangle {
+            // The Service Map, as the web's (servicemap.slint).
+            if AppState.sm-on: Flickable {
                 vertical-stretch: 1;
-                background: Graphite.panel;
-                border-radius: Tokens.panel-radius;
-                border-width: 1px;
-                border-color: Graphite.edge;
-                clip: true;
-                accessible-role: AccessibleRole.list;
-                accessible-label: "Service Map. Arrow keys move between services; the Table tab lists them.";
-                keys := FocusScope {
-                    key-pressed(event) => {
-                        if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
-                            AppState.map-step(1);
-                            return accept;
-                        }
-                        if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
-                            AppState.map-step(-1);
-                            return accept;
-                        }
-                        if (event.text == Key.Return) {
-                            AppState.map-opened();
-                            return accept;
-                        }
-                        reject
-                    }
-                    Flickable {
-                        content-width: AppState.map-width * 1px + 48px;
-                        content-height: AppState.map-height * 1px + 48px;
-                        for frame in AppState.map-frames: Rectangle {
-                            x: frame.x * 1px + 24px;
-                            y: frame.y * 1px + 24px;
-                            width: frame.w * 1px;
-                            height: frame.h * 1px;
-                            border-radius: 10px;
-                            border-width: 1px;
-                            border-color: Graphite.edge;
-                            Text {
-                                x: 16px;
-                                y: 9px;
-                                text: frame.label;
-                                color: Graphite.muted;
-                                font-size: 12px;
-                                font-weight: 600;
-                            }
-                        }
-                        if AppState.map-cold != "": Path {
-                            x: 24px;
-                            y: 24px;
-                            width: AppState.map-width * 1px;
-                            height: AppState.map-height * 1px;
-                            viewbox-width: AppState.map-width;
-                            viewbox-height: AppState.map-height;
-                            commands: AppState.map-cold;
-                            stroke: Graphite.muted;
-                            stroke-width: 1.2px;
-                            fill: transparent;
-                        }
-                        if AppState.map-hot != "": Path {
-                            x: 24px;
-                            y: 24px;
-                            width: AppState.map-width * 1px;
-                            height: AppState.map-height * 1px;
-                            viewbox-width: AppState.map-width;
-                            viewbox-height: AppState.map-height;
-                            commands: AppState.map-hot;
-                            stroke: Graphite.cyan;
-                            stroke-width: 2px;
-                            fill: transparent;
-                        }
-                        for node[i] in AppState.map-nodes: Rectangle {
-                            x: node.x * 1px + 24px;
-                            y: node.y * 1px + 24px;
-                            width: 200px;
-                            height: 54px;
-                            border-radius: 8px;
-                            background: node.selected ? Graphite.selected : Graphite.panel-raised;
-                            border-width: node.selected ? 2px : 1px;
-                            border-color: node.selected ? Graphite.cyan : node.tone == 3 ? Tokens.bad : node.tone == 2 ? Tokens.warn : Graphite.edge;
-                            accessible-role: AccessibleRole.list-item;
-                            accessible-label: node.title + ", " + node.sub;
-                            VerticalLayout {
-                                padding-left: 14px;
-                                padding-right: 10px;
-                                alignment: center;
-                                spacing: 2px;
-                                Text {
-                                    text: node.title;
-                                    color: Graphite.foreground;
-                                    font-size: 14px;
-                                    font-weight: 600;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: node.sub;
-                                    color: Graphite.muted;
-                                    font-size: 12px;
-                                    overflow: elide;
-                                }
-                            }
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    keys.focus();
-                                    AppState.map-chosen(i);
-                                }
-                                double-clicked => {
-                                    AppState.map-chosen(i);
-                                    AppState.map-opened();
-                                }
-                            }
-                        }
-                    }
+                content-height: sm-body.preferred-height + 24px;
+                sm-body := ServiceMapBody {
+                    width: parent.width;
+                    height: self.preferred-height;
                 }
             }
             if AppState.lanes.length > 0: Lanes { }
@@ -1226,7 +1121,7 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.mon-on && !AppState.tpl-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.mon-on && !AppState.tpl-on && !AppState.sm-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
@@ -1244,7 +1139,7 @@ export component ListPage inherits VerticalLayout {
                 }
             }
             if AppState.form-open && AppState.form-inline && AppState.form-place == 1: FormPanel { }
-            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
+            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && !AppState.sm-on && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: AppState.list-footer != "" || AppState.list-actions-width > 0 ? 0 : 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

@@ -280,16 +280,6 @@ fn add_days(date_text: &str, n: i64) -> String {
     days_from(date_text).map(|x| date(x + n)).unwrap_or_default()
 }
 
-pub fn health(h: &str) -> (String, i32) {
-    match h {
-        "ok" => ("OK".into(), 1),
-        "degraded" => ("Degraded".into(), 2),
-        "down" => ("Down".into(), 3),
-        "maintenance" => ("Maintenance".into(), 4),
-        other => (title_case(if other.is_empty() { "unknown" } else { other }), 0),
-    }
-}
-
 /// Keeps the log lines that contain `filter`, ignoring case.
 pub fn filter_lines(text: &str, filter: &str) -> String {
     if filter.is_empty() {

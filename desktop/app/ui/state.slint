@@ -527,24 +527,37 @@ export enum Page { connect, waiting, shell }
 
 export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web }
 
-// A service on the Service Map (mockup 16), placed in canvas pixels; tone
-// 2 or 3 for a degraded or down service.
-export struct MapNode {
+// A box on the Service Map, in canvas pixels (servicemap.rs): health
+// tone 1 good, 2 warning, 3 bad; outlined at risk, with its dashed
+// outline as path commands.
+export struct SmNode {
     x: float,
     y: float,
     title: string,
-    sub: string,
+    kind: string,
+    health: string,
     tone: int,
+    badge: string,
     selected: bool,
+    down: bool,
+    outlined: bool,
+    dash: string,
 }
 
-// A frame around the services of one stack or kind.
-export struct MapFrame {
-    label: string,
+// An edge's words on the Service Map.
+export struct SmLabel {
     x: float,
     y: float,
-    w: float,
-    h: float,
+    text: string,
+}
+
+// A row of the Service Map as a table.
+export struct SmRow {
+    name: string,
+    kind: string,
+    health: string,
+    tone: int,
+    rels: string,
 }
 
 // A template parameter in the Deploy dialog: kind 0 text, 1 secret,
@@ -803,17 +816,55 @@ export global AppState {
     // Sidebar pages the app does not have yet open in the web app; the
     // argument is the web app's page name.
     callback open-web-page(string);
-    // The Service Map (mockup 16): edges as path commands, the chosen
-    // service's in map-hot.
-    in property <[MapNode]> map-nodes;
-    in property <[MapFrame]> map-frames;
-    in property <string> map-hot;
-    in property <string> map-cold;
-    in property <float> map-width: 400;
-    in property <float> map-height: 200;
-    callback map-chosen(int);
-    callback map-step(int);
-    callback map-opened();
+    // The Service Map as the web's (servicemap.slint): boxes, edge paths,
+    // the toolbar's choices, the table and the chosen asset's panel.
+    in property <bool> sm-on;
+    in property <string> sm-error;
+    in property <bool> sm-truncated;
+    in property <bool> sm-empty;
+    in property <[SmNode]> sm-nodes;
+    in property <[SmLabel]> sm-labels;
+    in property <string> sm-solid;
+    in property <string> sm-dashed;
+    in property <string> sm-faint;
+    in property <string> sm-arrows;
+    in property <float> sm-width: 400;
+    in property <float> sm-height: 200;
+    in property <float> sm-zoom: 1;
+    in property <string> sm-focus-name;
+    in property <int> sm-depth;
+    in property <int> sm-direction;
+    in property <int> sm-group-by;
+    in property <[string]> sm-owners;
+    in property <int> sm-owner;
+    in property <[string]> sm-projects;
+    in property <int> sm-project;
+    in property <int> sm-stage;
+    in property <int> sm-health;
+    in property <[string]> sm-views;
+    in property <bool> sm-incidents;
+    in property <bool> sm-findings;
+    in property <bool> sm-changes;
+    in property <bool> sm-protection;
+    in property <bool> sm-suggested;
+    in property <bool> sm-automation;
+    in property <bool> sm-table;
+    in property <[SmRow]> sm-rows;
+    in property <bool> sm-side-on;
+    in property <string> sm-side-title;
+    in property <string> sm-side-kind;
+    in property <string> sm-side-health;
+    in property <int> sm-side-health-tone;
+    in property <string> sm-side-crit;
+    in property <int> sm-side-crit-tone;
+    in property <[string]> sm-side-lines;
+    in property <string> sm-side-changed;
+    in property <[string]> sm-side-rels;
+    callback sm-pick(string, int);
+    callback sm-toggle(string, bool);
+    callback sm-select(int);
+    callback sm-zoom-by(int);
+    callback sm-act(string);
     // App Templates as the web's page (templates.slint).
     in property <bool> tpl-on;
     in property <int> tpl-tab;

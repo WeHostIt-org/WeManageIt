@@ -73,7 +73,7 @@ Attribute changes, relationships, merges, imports, exports and settings are audi
 
 ## In the desktop app
 
-The desktop app's Inventory page has the same tabs, filters and table as the browser's. **New Asset**, **Import CSV**, **Change N Selected**, **New Project**, **Edit**, **Merge**, **Keep Apart**, **Dismiss**, the settings, **Collect Now** and Backstage Catalog Import all work in the app. **Export CSV** and **Export JSON** save the file to your Downloads folder. Deleting a project, and an asset's own page, open in your browser.
+The desktop app's Inventory page has the same tabs, filters and table as the browser's. **New Asset**, **Import CSV**, **Change N Selected**, **New Project**, **Edit**, **Merge**, **Keep Apart**, **Dismiss**, the settings, **Collect Now** and Backstage Catalog Import all work in the app. **Export CSV** and **Export JSON** save the file to your Downloads folder. Deleting a project, and an asset's own page, open in your browser. The Service Map is native too, with the same grouping, filters, layers, saved views, table and Focus Here as the browser's.
 
 The Hardware page is the browser's too: its lifecycle filter and table, **Import CSV** as a dialog, and **Export CSV** saved as `hardware.csv` to your Downloads folder.
 

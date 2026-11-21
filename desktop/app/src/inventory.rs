@@ -559,6 +559,7 @@ pub fn clear(st: &AppState) {
     st.set_hw_on(false);
     crate::monitoring::clear(st);
     crate::templates::clear(st);
+    crate::servicemap::clear(st);
 }
 
 /// Backstage Catalog Import's rows, edited in place until Save Import.
