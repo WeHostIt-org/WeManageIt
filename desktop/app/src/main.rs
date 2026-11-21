@@ -14,6 +14,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod demo;
+mod detail;
 mod docker;
 mod engine;
 mod forms;
@@ -115,7 +116,6 @@ struct App {
     // whose values the person chose to show.
     stack: RefCell<Option<pages::StackPage>>,
     stack_tab: Cell<i32>,
-    revealed: RefCell<std::collections::HashSet<String>>,
     // The image updates ticked on the Images page, by server and reference.
     checked: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
@@ -233,7 +233,6 @@ fn main() {
         server_tab: Cell::new(0),
         stack: RefCell::new(None),
         stack_tab: Cell::new(0),
-        revealed: RefCell::default(),
         checked: RefCell::default(),
         preview_ids: RefCell::default(),
         deploy: RefCell::new(None),
@@ -833,7 +832,6 @@ impl App {
         // Nothing of the last server stays in memory, shown values included.
         *self.data.borrow_mut() = pages::Data::None;
         *self.stack.borrow_mut() = None;
-        self.revealed.borrow_mut().clear();
         self.checked.borrow_mut().clear();
         self.close_deploy();
         self.close_restore();

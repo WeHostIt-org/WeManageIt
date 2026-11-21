@@ -104,6 +104,62 @@ export struct ServerCardRow {
     edit: bool,
 }
 
+// A resource page's Overview panels (detail.slint), as the web's Panel:
+// facts, a paragraph, links with a line each, a table, or an empty note.
+export struct DetailFact {
+    label: string,
+    value: string,
+    mono: bool,
+}
+
+export struct DetailLink {
+    label: string,
+    text: string,
+}
+
+// A table cell: plain or mono text, a link with a line under it and more
+// links, or Status lines. tone: -1 none, else Status levels (0 info,
+// 1 warning, 2 bad, 3 good, 4 neutral).
+export struct DetailCell {
+    text: string,
+    sub: string,
+    link: bool,
+    mono: bool,
+    tone: int,
+    links: [string],
+    lines: [string],
+}
+
+export struct DetailRow {
+    cells: [DetailCell],
+}
+
+export struct DetailPanel {
+    title: string,
+    meta: string,
+    facts: [DetailFact],
+    note: string,
+    links: [DetailLink],
+    columns: [string],
+    widths: [float],
+    rows: [DetailRow],
+    empty-title: string,
+    empty: string,
+    buttons: [string],
+    chart: bool,
+}
+
+// A part of a heading's line: plain (tone -1) or a Status.
+export struct MetaPart {
+    text: string,
+    tone: int,
+}
+
+export struct ChartTick {
+    at: float,
+    text: string,
+}
+
 export struct Picker {
     id: string,
     options: [string],
@@ -568,6 +624,29 @@ export global AppState {
     callback infra-server-open(int);
     callback infra-thresholds(int);
     callback infra-incident(int);
+    // A resource page's Overview (detail.slint): two panels side by side,
+    // then full-width panels. Panels count from 0 for the left, 1 for the
+    // right, then 2 on.
+    in property <bool> detail-on;
+    in property <DetailPanel> detail-left;
+    in property <DetailPanel> detail-right;
+    in property <[DetailPanel]> detail-panels;
+    // Panels under a tab's list; they count from 100.
+    in property <[DetailPanel]> detail-after;
+    // The Resource Use chart: paths over 1000 × 300, time ticks, legend.
+    in property <string> detail-chart-a;
+    in property <string> detail-chart-b;
+    in property <[ChartTick]> detail-chart-ticks;
+    in property <[string]> detail-chart-legend;
+    in property <DetailPanel> detail-chart-data;
+    callback detail-link(int, int);
+    callback detail-cell(int, int, int, int);
+    callback detail-button(int, int);
+    // The web's breadcrumbs over a resource page's title, and its line of
+    // facts with Status parts.
+    in property <[string]> list-crumbs;
+    in property <[MetaPart]> list-meta;
+    callback list-crumb(int);
     // The web's plain stacked list: rows split by a rule.
     in property <bool> list-flat;
     // The page has no detail panel beside the list, as on the web.

@@ -13,9 +13,8 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
-    Alert, AssetDetail, AssetKinds, AssetPage, ContainerItem, ContainerPage, DeployRecord, Disk, DockerNetwork, DockerVolume, Environment, HostDetails,
-    ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview, InfraServer, Job, JobPage, LocalImage, Logs, Monitor, Stack, StackGitInfo, StackService,
-    StackServices, StackStatus, Summary, TerminalSession, TimelineEntry,
+    Alert, AssetDetail, AssetKinds, AssetPage, ContainerItem, ContainerPage, DockerNetwork, DockerVolume, Environment, ImageUpdate, ImageUpdates, Inbox,
+    InboxItem, InfraOverview, Job, JobPage, LocalImage, Logs, Monitor, Stack, StackStatus, Summary, TerminalSession,
 };
 use wmi_desktop_terminal::transport::{self, Output};
 
@@ -36,23 +35,10 @@ pub enum Data {
     Terminals(Vec<TerminalSession>),
     /// Each stack with its state and its server's name.
     Stacks(Vec<(Stack, Option<StackStatus>, String)>),
-    /// The server page's Images, Networks and Volumes tabs (read-only).
-    Images(Vec<LocalImage>),
-    Networks(Vec<DockerNetwork>),
-    Volumes(Vec<DockerVolume>),
-    /// The stack page's Overview: a label, a value and its tone.
-    Details(Vec<(String, String, i32)>),
-    Services(Vec<StackService>),
-    /// The stack's environment; written values are masked until revealed.
-    Env(Vec<rows::EnvEntry>),
-    /// A Git Stack's deploy records, newest first.
-    Deploys(Vec<DeployRecord>),
     /// The Infrastructure Overview (mockup 10).
     Infra(Box<Infra>),
     /// Images, Networks or Volumes on every server (mockup 11).
     Fleet(Box<Fleet>),
-    /// The server page's Overview or Hardware tab (mockup 12).
-    Host(Box<HostPage>),
     /// Inventory or Hardware: assets with their kind's label (mockup 12).
     Assets(Box<Assets>),
     /// Monitoring's health checks, failing first (mockup 13).
@@ -66,6 +52,8 @@ pub enum Data {
     Map(Box<crate::servicemap::ServiceMap>),
     /// An Operations page (mockups 17–23).
     Ops(Box<crate::operations::Ops>),
+    /// A Server's or a Stack's page, drawn from its view (detail.rs).
+    Detail,
 }
 
 /// The platform a section lists, if it is one.
@@ -90,19 +78,6 @@ fn section_of(kind: Kind) -> Section {
 
 /// The Monitoring page's tabs.
 pub const MONITOR_TABS: [&str; 2] = ["Checks", "Service Logs"];
-
-/// What the server page's Overview and Hardware tabs show.
-#[derive(Default)]
-pub struct HostPage {
-    pub host: Option<HostDetails>,
-    pub usage: Option<InfraServer>,
-    /// The last 30 days of the server's inventory timeline, newest first.
-    pub changes: Vec<TimelineEntry>,
-    pub asset: Option<AssetDetail>,
-    pub disks: Vec<Disk>,
-    pub hardware: bool,
-    pub today: String,
-}
 
 /// What the Inventory and Hardware pages list.
 #[derive(Default)]
@@ -147,14 +122,8 @@ pub struct Infra {
 #[derive(Clone)]
 pub struct StackPage {
     pub stack: Stack,
-    pub status: Option<StackStatus>,
     pub server: String,
 }
-
-/// The stack page's tabs.
-pub const STACK_TABS: [&str; 6] = ["Overview", "Services", "Compose File", "Environment", "Executions", "History"];
-/// The web app's stack tab that matches each of the desktop's.
-const STACK_WEB_TABS: [&str; 6] = ["overview", "overview", "configuration", "configuration", "overview", "info"];
 
 /// What the split pane under the list shows.
 pub enum Pane {
@@ -375,6 +344,14 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
             a.open_incident(&n);
         }
     });
+    let a = app.clone();
+    s.on_detail_link(move |p, i| a.detail_link(p, i));
+    let a = app.clone();
+    s.on_detail_cell(move |p, r, c, k| a.detail_cell(p, r, c, k));
+    let a = app.clone();
+    s.on_detail_button(move |p, i| a.detail_button(p, i));
+    let a = app.clone();
+    s.on_list_crumb(move |i| a.crumb(i));
     let a = app.clone();
     s.on_list_picker_chosen(move |id, index| {
         if id == "images" {
@@ -868,35 +845,25 @@ impl App {
         self.load();
     }
 
-    /// A server's page (mockup 04): its state and address in the heading,
-    /// and tabs for its containers, stacks and executions.
+    /// A Server's page as the web's: breadcrumbs, its kind, a line of facts,
+    /// the metric strip and the web's tabs (detail.rs).
     pub fn open_server(&self, env: Environment) {
         let Some(ui) = self.state() else { return };
         self.close_pane();
         let s = ui.global::<AppState>();
         s.set_section(Section::Server);
-        let (state, tone) = match &env.connection {
-            Some(c) if c.asleep => ("Asleep", 2),
-            _ => ("Online", 1),
-        };
-        let (connection, _) = rows::connection(&env);
-        let mut about = vec![env.endpoint.clone(), rows::kind_label(&env.kind), connection];
-        if let Some(seen) = env.connection.as_ref().map(|c| c.last_seen.as_str()).filter(|s| !s.is_empty()) {
-            about.push(format!("last heard {}", rows::short_time(seen)));
-        }
-        about.retain(|p| !p.is_empty() && p != "—");
         s.set_list_area("Infrastructure › Servers".into());
-        s.set_list_title(env.name.as_str().into());
-        s.set_list_description(about.join(" · ").into());
-        s.set_list_tag(state.into());
-        s.set_list_tag_tone(tone);
-        s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("server-terminal", "Open Terminal", false, false)])));
-        s.set_list_tabs(strings(&SERVER_TABS));
+        s.set_list_description(SharedString::new());
         s.set_list_text_only(false);
         clear_side(&s);
-        s.set_stats(ModelRc::default());
         *self.server.borrow_mut() = Some(env);
         self.show_server_tab(0);
+    }
+
+    /// The id of the Server page's chosen tab.
+    fn server_tab_id(&self) -> &'static str {
+        let tab = self.server_tab.get().max(0) as usize;
+        self.server.borrow().as_ref().and_then(|e| crate::detail::server_tabs(e).get(tab).map(|t| t.0)).unwrap_or("overview")
     }
 
     fn tab_chosen(&self, tab: i32) {
@@ -1124,185 +1091,182 @@ impl App {
         s.set_output_text(rows::filter_lines(&self.log_raw.borrow(), &s.get_output_filter()).into());
     }
 
-    /// Shows one of the server page's tabs. Images, Networks and Volumes
-    /// are read-only here: pulling, pruning and removing stay in the browser.
+    /// Shows one of the Server page's tabs. Overview, Containers,
+    /// Networking, Storage and Images are drawn here; the others are the
+    /// web's own tabs, shown inside the window.
     fn show_server_tab(&self, tab: i32) {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
+        let Some(env) = self.server.borrow().clone() else { return };
+        let tabs = crate::detail::server_tabs(&env);
+        let id = tabs.get(tab.max(0) as usize).map(|t| t.0).unwrap_or("overview");
+        if !matches!(id, "overview" | "containers" | "networks" | "volumes" | "images") {
+            s.set_list_tab(self.server_tab.get());
+            return self.open_browser(&format!("/#server/{}/{id}", crate::search::encode(&env.id)));
+        }
         self.close_pane();
+        self.poll.stop();
         self.server_tab.set(tab);
         s.set_list_tab(tab);
         clear_side(&s);
-        s.set_stats(ModelRc::default());
-        let (columns, actions, hint, what) = match tab {
-            0 => (rows::detail_columns(), vec![], "Usage is sampled every minute · recent changes come from the inventory", "details"),
-            1 => (
-                rows::container_columns(),
-                vec![
-                    action("start", "Start", false, true),
-                    action("stop", "Stop", false, true),
-                    action("restart", "Restart", false, true),
-                    action("logs", "Logs", false, true),
-                    action("terminal", "Open Terminal", false, true),
-                ],
-                "Enter shows a container's logs",
-                "containers",
-            ),
-            2 => (
-                rows::stack_columns(),
-                vec![
-                    action("deploy", "Deploy", true, true),
-                    action("redeploy", "Pull and Redeploy", false, true),
-                    action("pull", "Pull Images", false, true),
-                    action("stop", "Stop", false, true),
-                    action("compose", "Compose File", false, true),
-                ],
-                "Enter opens a stack · actions show their live output underneath",
-                "stacks",
-            ),
-            3 => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
-            4 => (rows::detail_columns(), vec![], "Read-only · the engine's settings as the server reports them", "settings"),
-            5 => (rows::disk_columns(), vec![], "Disks come from the agent · the Hardware panel from the inventory", "disks"),
-            6 => (rows::image_columns(), vec![], READ_ONLY, "images"),
-            7 => (rows::network_columns(), vec![], READ_ONLY, "networks"),
-            _ => (rows::volume_columns(), vec![], READ_ONLY, "volumes"),
-        };
-        s.set_list_columns(columns);
-        s.set_list_actions(ModelRc::new(VecModel::from(actions)));
-        set_row_extras(&s, Section::Server, tab);
-        s.set_list_hint(hint.into());
-        s.set_list_filter_placeholder(format!("Filter {what}").into());
+        self.close_form();
+        crate::docker::clear(&s);
+        s.set_empty_title(SharedString::new());
+        s.set_list_cards(id == "overview");
+        s.set_list_card_buttons(ModelRc::default());
+        s.set_list_sections(ModelRc::default());
+        s.set_list_flat(false);
+        s.set_list_side_off(true);
+        s.set_list_tabs_side(false);
+        s.set_stats_compact(false);
+        s.set_list_filter_off(id == "overview");
+        s.set_list_filter_wide(id != "overview");
+        s.set_list_filter_label(SharedString::new());
+        s.set_list_main_title(SharedString::new());
+        s.set_list_filter_placeholder(
+            match id {
+                "containers" => "Find a container or image…",
+                "networks" => "Find a network…",
+                "volumes" => "Find a volume…",
+                "images" => "Find an image…",
+                _ => "",
+            }
+            .into(),
+        );
+        s.set_list_hint(
+            match id {
+                "overview" => "Choose a workload to open it · Refresh reads the Server again",
+                "containers" => "Enter opens a container's logs · the buttons act on its row",
+                _ => "Removing and pruning stay in the browser",
+            }
+            .into(),
+        );
+        s.set_list_actions(ModelRc::default());
         s.set_list_filter(SharedString::new());
         s.set_list_selected(-1);
         s.set_list_rows(ModelRc::default());
+        set_row_extras(&s, Section::Server, tab);
+        let admin = crate::operations::is_admin(&s);
+        crate::detail::server_header(&s, &crate::detail::server_view(&env), admin, crate::operations::now());
         *self.data.borrow_mut() = Data::None;
         self.visible.borrow_mut().clear();
-        if tab == 0 {
-            s.set_list_main_title("Host".into());
-            s.set_list_side_title("Recent Changes".into());
-            s.set_list_side_columns(rows::change_columns());
-            s.set_list_side_empty("No changes in the last 30 days.".into());
-        }
-        if tab == 5 {
-            s.set_list_main_title("Disks".into());
-            s.set_list_side_title("Hardware".into());
-            s.set_list_side_columns(rows::pane_columns());
-            s.set_list_side_width(360.0);
-            s.set_list_side_empty("This server is not in the inventory yet.".into());
-        }
-        if tab == 3 {
-            let weak = self.ui.clone();
-            self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
-                if weak.upgrade().is_some() {
-                    on_ui(|app, _| app.load());
-                }
-            });
-        } else {
-            self.poll.stop();
-        }
-        s.set_list_summary("Loading…".into());
+        s.set_list_summary(SharedString::new());
         s.set_list_empty("Loading…".into());
         self.load();
     }
 
-    /// A stack's page (mockup 05): its state, server and source in the
-    /// heading, its actions as header buttons, and six tabs.
+    /// Redraws the Server page's heading, and Relationships under a list
+    /// tab, from its view.
+    fn server_chrome(&self, s: &AppState) {
+        let Some(env) = self.server.borrow().clone() else { return };
+        let v = crate::detail::server_view(&env);
+        let id = self.server_tab_id();
+        // A scoped list's own buttons sit in its toolbar, as the web's.
+        if matches!(id, "networks" | "volumes" | "images") {
+            let mut acts: Vec<ActionItem> = slint::Model::iter(&s.get_list_header_actions()).collect();
+            acts.extend(slint::Model::iter(&s.get_list_actions()));
+            s.set_list_actions(ModelRc::new(VecModel::from(acts)));
+        }
+        s.set_list_pickers(ModelRc::default());
+        crate::detail::server_header(s, &v, crate::operations::is_admin(s), crate::operations::now());
+        s.set_list_tab(self.server_tab.get());
+        if id == "overview" {
+            crate::detail::server_overview(s, &v, crate::operations::now());
+            s.set_detail_after(ModelRc::default());
+        } else {
+            s.set_detail_on(false);
+            s.set_detail_after(ModelRc::new(VecModel::from(crate::detail::relationships(v.relations.as_ref()).into_iter().collect::<Vec<_>>())));
+        }
+    }
+
+    /// A Compose Stack's page as the web's: breadcrumbs, its source, a line
+    /// of facts, the metric strip and the web's tabs (detail.rs).
     pub fn open_stack(&self, page: StackPage) {
         let Some(ui) = self.state() else { return };
         self.close_pane();
         let s = ui.global::<AppState>();
         s.set_section(Section::Stack);
-        let state = page.status.as_ref().map(|x| x.state.as_str()).unwrap_or("");
-        let (tag, tone) = rows::stack_state(state);
-        let c = &page.stack.configuration;
-        let mut about = vec![format!("On {}", if page.server.is_empty() { "an unknown server" } else { &page.server })];
-        match (c.source.as_str(), &c.git) {
-            ("git", Some(g)) => {
-                let commit: String = page.stack.git_commit.chars().take(7).collect();
-                about.push(if commit.is_empty() { format!("from Git ({})", g.branch) } else { format!("from Git ({} @ {commit})", g.branch) });
-            }
-            ("host", _) => about.push("files on the server".into()),
-            _ => {}
-        }
-        if page.stack.version > 0 {
-            about.push(format!("version {}", page.stack.version));
-        }
         s.set_list_area("Infrastructure › Compose Stacks".into());
-        s.set_list_title(page.stack.name.as_str().into());
-        s.set_list_description(about.join(" · ").into());
-        s.set_list_tag(tag.into());
-        s.set_list_tag_tone(tone);
-        s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
-            action("stack-pull", "Pull Images", false, false),
-            action("stack-stop", "Stop", false, false),
-            action("stack-redeploy", "Redeploy", true, false),
-        ])));
-        s.set_list_tabs(strings(&STACK_TABS));
+        s.set_list_description(SharedString::new());
+        s.set_list_text_only(false);
         clear_side(&s);
-        s.set_stats(ModelRc::default());
         let same = self.stack.borrow().as_ref().is_some_and(|p| p.stack.id == page.stack.id);
         if !same {
-            self.revealed.borrow_mut().clear();
             self.stack_tab.set(0);
         }
         *self.stack.borrow_mut() = Some(page);
         self.show_stack_tab(self.stack_tab.get());
     }
 
-    /// Shows one of the stack page's tabs. The Compose File is text that
-    /// fills the page; editing stays in the browser.
+    /// The id of the Stack page's chosen tab.
+    fn stack_tab_id(&self) -> &'static str {
+        let tab = self.stack_tab.get().max(0) as usize;
+        self.stack.borrow().as_ref().and_then(|p| crate::detail::stack_tabs(&p.stack).get(tab).map(|t| t.0)).unwrap_or("overview")
+    }
+
+    /// Shows one of the Stack page's tabs. The Overview is drawn here and
+    /// Logs follows every service in the log viewer; Info (the Git file
+    /// viewer), Configuration (the Compose editor), Software, Observe and
+    /// Cost are the web's own tabs, shown inside the window.
     fn show_stack_tab(&self, tab: i32) {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
+        let Some(page) = self.stack.borrow().clone() else { return };
+        let tabs = crate::detail::stack_tabs(&page.stack);
+        let id = tabs.get(tab.max(0) as usize).map(|t| t.0).unwrap_or("overview");
+        if id == "logs" {
+            s.set_list_tab(self.stack_tab.get());
+            return self.show_stack_logs(&page.stack, &page.server);
+        }
+        if id != "overview" {
+            s.set_list_tab(self.stack_tab.get());
+            return self.open_browser(&format!("/#stack/{}/{id}", crate::search::encode(&page.stack.id)));
+        }
         self.close_pane();
+        self.poll.stop();
         self.stack_tab.set(tab);
         s.set_list_tab(tab);
-        s.set_list_text_only(tab == 2);
-        let git = self.stack.borrow().as_ref().is_some_and(|p| p.stack.configuration.source == "git");
-        let (columns, actions, hint, what) = match tab {
-            0 => (rows::detail_columns(), vec![], "Open in Browser for links, drift and cost", "details"),
-            1 => (rows::service_columns(), vec![action("logs", "Logs", false, true)], "Enter follows a service's logs", "services"),
-            2 => (ModelRc::default(), vec![], "Read-only here · edit the Compose file in the browser", ""),
-            3 => (
-                rows::env_columns(),
-                vec![action("reveal", "Show Value", false, true), action("copy-value", "Copy Value", false, true)],
-                "Values written in the stack stay masked until you show one · edit them in the browser",
-                "variables",
-            ),
-            4 => (rows::job_columns(), vec![action("cancel", "Cancel", false, true)], "Choose an execution to follow its output", "executions"),
-            _ if git => (rows::deploy_columns(), vec![], "Each deploy, newest first · Enter shows the configuration it ran, values masked", "deploys"),
-            _ => (rows::job_columns(), vec![], "Each deploy, newest first · Enter shows its output", "deploys"),
-        };
-        s.set_list_columns(columns);
-        s.set_list_actions(ModelRc::new(VecModel::from(actions)));
-        set_row_extras(&s, Section::Stack, tab);
-        s.set_list_hint(hint.into());
-        s.set_list_filter_placeholder(format!("Filter {what}").into());
+        clear_side(&s);
+        self.close_form();
+        crate::docker::clear(&s);
+        s.set_empty_title(SharedString::new());
+        s.set_list_cards(true);
+        s.set_list_card_buttons(ModelRc::default());
+        s.set_list_sections(ModelRc::default());
+        s.set_list_flat(false);
+        s.set_list_side_off(true);
+        s.set_list_tabs_side(false);
+        s.set_stats_compact(false);
+        s.set_list_filter_off(true);
+        s.set_list_filter_wide(false);
+        s.set_list_filter_label(SharedString::new());
+        s.set_list_main_title(SharedString::new());
+        s.set_list_filter_placeholder(SharedString::new());
+        s.set_list_hint("Choose a container to follow its logs · Review and Deploy opens the Compose editor".into());
+        s.set_list_actions(ModelRc::default());
+        s.set_list_pickers(ModelRc::default());
         s.set_list_filter(SharedString::new());
         s.set_list_selected(-1);
         s.set_list_rows(ModelRc::default());
+        s.set_list_columns(ModelRc::default());
+        set_row_extras(&s, Section::Stack, tab);
+        crate::detail::stack_header(&s, &crate::detail::stack_view(&page.stack, &page.server), crate::operations::now());
         *self.data.borrow_mut() = Data::None;
         self.visible.borrow_mut().clear();
-        if tab == 4 {
-            let weak = self.ui.clone();
-            self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(5), move || {
-                if weak.upgrade().is_some() {
-                    on_ui(|app, _| app.load());
-                }
-            });
-        } else {
-            self.poll.stop();
-        }
-        if tab == 2 {
-            let page = self.stack.borrow().clone();
-            if let Some(p) = page {
-                self.show_text("Compose File", &format!("{} · read-only; edit it in the browser", p.stack.name), &p.stack.definition);
-            }
-            return;
-        }
-        s.set_list_summary("Loading…".into());
+        s.set_list_summary(SharedString::new());
         s.set_list_empty("Loading…".into());
         self.load();
+    }
+
+    /// Redraws the Stack page's heading and Overview from its view.
+    fn stack_chrome(&self, s: &AppState) {
+        let Some(p) = self.stack.borrow().clone() else { return };
+        let v = crate::detail::stack_view(&p.stack, &p.server);
+        s.set_list_pickers(ModelRc::default());
+        crate::detail::stack_header(s, &v, crate::operations::now());
+        s.set_list_tab(self.stack_tab.get());
+        crate::detail::stack_overview(s, &v);
+        s.set_detail_after(ModelRc::default());
     }
 
     /// A Needs Attention item's button or Enter: opens the server, stack or
@@ -1330,7 +1294,7 @@ impl App {
                 ("threshold", ..) => Go::Section(Section::Monitoring),
                 ("image-updates", ..) => Go::Section(Section::ImageUpdates),
                 ("deployment", ..) if job.is_some() => Go::Job(job.unwrap_or_default()),
-                (_, "stack", _, Some((st, status, server))) => Go::Stack(StackPage { stack: st.clone(), status: status.clone(), server: server.clone() }),
+                (_, "stack", _, Some((st, _, server))) => Go::Stack(StackPage { stack: st.clone(), server: server.clone() }),
                 (_, "container", Some(_), _) if item.category == "Kubernetes" => Go::Section(Section::Kubernetes),
                 (_, "container", Some(env), _) => {
                     let id = if item.resource_id.is_empty() { item.resource_name.clone() } else { item.resource_id.clone() };
@@ -1473,12 +1437,7 @@ impl App {
             Some(Section::Hardware) => "/#Hardware".to_string(),
             Some(Section::Volumes) => "/#Volumes".to_string(),
             Some(Section::Server) => self.server.borrow().as_ref().map(|e| format!("/#server/{}/overview", e.id)).unwrap_or_default(),
-            Some(Section::Stack) => self
-                .stack
-                .borrow()
-                .as_ref()
-                .map(|p| format!("/#stack/{}/{}", p.stack.id, STACK_WEB_TABS[self.stack_tab.get().clamp(0, 5) as usize]))
-                .unwrap_or_default(),
+            Some(Section::Stack) => self.stack.borrow().as_ref().map(|p| format!("/#stack/{}/{}", p.stack.id, self.stack_tab_id())).unwrap_or_default(),
             _ => String::new(),
         }
     }
@@ -1552,22 +1511,12 @@ impl App {
                                 Section::Monitoring => "No health checks yet. Add them in the browser under Monitors.",
                                 Section::Inventory => "The inventory is empty.",
                                 Section::Hardware => "No hardware in the inventory yet. Add machines in the browser.",
-                                Section::Server => match app.server_tab.get() {
-                                    0 | 4 => "This server did not send its host details.",
-                                    1 => "No containers on this server match.",
-                                    2 => "No Compose stacks on this server match.",
-                                    3 => "No executions on this server match.",
-                                    5 => "No disks reported. Disks need host management on the agent.",
-                                    6 => "No images on this server match.",
-                                    7 => "No networks on this server match.",
-                                    _ => "No volumes on this server match.",
-                                },
-                                Section::Stack => match app.stack_tab.get() {
-                                    0 => "Nothing to show.",
-                                    1 => "No services are running. Deploy the stack to start them.",
-                                    3 => "This stack sets no environment variables.",
-                                    4 => "No executions for this stack match.",
-                                    _ => "No deploys recorded yet.",
+                                Section::Server => match app.server_tab_id() {
+                                    "containers" => "No containers on this Server match.",
+                                    "networks" => "No networks on this Server match.",
+                                    "volumes" => "No volumes on this Server match.",
+                                    "images" => "No images on this Server match.",
+                                    _ => "",
                                 },
                                 section => crate::operations::empty(section, s.get_list_tab()),
                             }
@@ -1630,22 +1579,14 @@ impl App {
             Data::Inbox(l) => l.len(),
             Data::Terminals(l) => l.len(),
             Data::Stacks(l) => l.len(),
-            Data::Images(l) => l.len(),
-            Data::Networks(l) => l.len(),
-            Data::Volumes(l) => l.len(),
-            Data::Details(l) => l.len(),
-            Data::Services(l) => l.len(),
-            Data::Env(l) => l.len(),
-            Data::Deploys(l) => l.len(),
             Data::Infra(i) => i.overview.servers.len(),
-            Data::Host(h) if h.hardware => h.disks.len(),
-            Data::Host(h) => h.host.as_ref().map(|x| rows::host_summary(x).len()).unwrap_or(0),
             Data::Assets(a) => a.items.len(),
             Data::Checks(l) => l.len(),
             Data::Platform(l) => l.len(),
             Data::Templates(t) => t.items.len(),
             Data::Map(m) => m.nodes.len(),
             Data::Ops(o) => o.len(),
+            Data::Detail => 0,
             Data::Fleet(fl) => match s.get_section() {
                 Section::Networks => fl.networks.len(),
                 Section::Volumes => fl.volumes.len(),
@@ -1658,11 +1599,10 @@ impl App {
             },
         };
         let checked = self.checked.borrow();
-        let revealed = self.revealed.borrow();
         let mut checks_summary = None;
         let mut redraw_map = false;
         match &*data {
-            Data::None => {}
+            Data::None | Data::Detail => {}
             Data::Stacks(list) => {
                 for (i, (stack, status, server)) in list.iter().enumerate() {
                     let state = status.as_ref().map(|s| s.state.as_str()).unwrap_or("");
@@ -1702,7 +1642,12 @@ impl App {
                     }
                 }
             }
-            Data::Containers(list) if s.get_section() == Section::Containers => {
+            Data::Containers(list) if matches!(s.get_section(), Section::Containers | Section::Server) => {
+                if s.get_section() == Section::Server {
+                    if let Some(e) = self.server.borrow().as_ref() {
+                        crate::docker::set_servers(std::slice::from_ref(e));
+                    }
+                }
                 let role = if crate::operations::is_admin(&s) {
                     "admin"
                 } else if s.get_role_label() == "Viewer" {
@@ -1766,84 +1711,6 @@ impl App {
                     }
                 }
             }
-            Data::Images(list) => {
-                for (i, im) in list.iter().enumerate() {
-                    if keep(format!("{} {}", im.tags.as_deref().unwrap_or_default().join(" "), im.id)) {
-                        visible.push(i);
-                        table.push(rows::image_row(im));
-                    }
-                }
-            }
-            Data::Networks(list) => {
-                for (i, n) in list.iter().enumerate() {
-                    if keep(format!("{} {} {}", n.name, n.driver, n.id)) {
-                        visible.push(i);
-                        table.push(rows::network_row(n));
-                    }
-                }
-            }
-            Data::Volumes(list) => {
-                for (i, v) in list.iter().enumerate() {
-                    if keep(format!("{} {} {}", v.name, v.driver, v.mountpoint)) {
-                        visible.push(i);
-                        table.push(rows::volume_row(v));
-                    }
-                }
-            }
-            Data::Details(list) => {
-                for (i, (label, value, tone)) in list.iter().enumerate() {
-                    if keep(format!("{label} {value}")) {
-                        visible.push(i);
-                        table.push(rows::detail_row(label, value, *tone));
-                    }
-                }
-            }
-            Data::Services(list) => {
-                for (i, sv) in list.iter().enumerate() {
-                    if keep(format!("{} {}", sv.name, sv.containers.iter().map(|c| c.image.as_str()).collect::<Vec<_>>().join(" "))) {
-                        visible.push(i);
-                        table.push(rows::service_row(sv));
-                    }
-                }
-            }
-            Data::Env(list) => {
-                // Only names are searched, so a filter cannot find a hidden value.
-                for (i, e) in list.iter().enumerate() {
-                    if keep(e.key.clone()) {
-                        visible.push(i);
-                        table.push(rows::env_row(e, revealed.contains(&e.key)));
-                    }
-                }
-            }
-            Data::Deploys(list) => {
-                for (i, d) in list.iter().enumerate() {
-                    if keep(format!("{} {} {}", d.commit, d.branch, d.actor)) {
-                        visible.push(i);
-                        table.push(rows::deploy_row(d));
-                    }
-                }
-            }
-            Data::Host(h) if h.hardware => {
-                for (i, x) in h.disks.iter().enumerate() {
-                    if keep(format!("{} {} {} {}", x.name, x.vendor, x.model, x.serial)) {
-                        visible.push(i);
-                        table.push(rows::disk_row(x));
-                    }
-                }
-                let pane = rows::hardware_details(h.asset.as_ref().map(|a| &a.attributes), h.host.as_ref(), &h.today);
-                s.set_list_side_rows(rows::model(pane.iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
-            }
-            Data::Host(h) => {
-                let details = h.host.as_ref().map(rows::host_summary).unwrap_or_default();
-                for (i, (label, value, tone)) in details.iter().enumerate() {
-                    if keep(format!("{label} {value}")) {
-                        visible.push(i);
-                        table.push(rows::detail_row(label, value, *tone));
-                    }
-                }
-                s.set_list_side_rows(rows::model(h.changes.iter().enumerate().map(|(i, t)| rows::change_row(t, i)).collect()));
-                s.set_stats(ModelRc::new(VecModel::from(rows::host_stats(h.usage.as_ref(), h.host.as_ref()))));
-            }
             Data::Map(m) => {
                 for (i, n) in m.nodes.iter().enumerate() {
                     if keep(format!("{} {}", n.name, n.kind)) {
@@ -1904,7 +1771,9 @@ impl App {
                 s.set_list_card_buttons(ModelRc::default());
                 s.set_image_update_count(infra.overview.counts.image_updates as i32);
             }
-            Data::Fleet(fl) if matches!(s.get_section(), Section::Networks | Section::Volumes) || (s.get_section() == Section::Images && tab != 1) => {
+            Data::Fleet(fl)
+                if matches!(s.get_section(), Section::Networks | Section::Volumes | Section::Server) || (s.get_section() == Section::Images && tab != 1) =>
+            {
                 let role = if crate::operations::is_admin(&s) {
                     "admin"
                 } else if s.get_role_label() == "Viewer" {
@@ -1912,7 +1781,17 @@ impl App {
                 } else {
                     "operator"
                 };
-                let (v, t) = match s.get_section() {
+                let page = match (s.get_section(), self.server_tab_id()) {
+                    (Section::Server, "networks") | (Section::Networks, _) => Section::Networks,
+                    (Section::Server, "volumes") | (Section::Volumes, _) => Section::Volumes,
+                    _ => Section::Images,
+                };
+                if s.get_section() == Section::Server {
+                    if let Some(e) = self.server.borrow().as_ref() {
+                        crate::docker::set_servers(std::slice::from_ref(e));
+                    }
+                }
+                let (v, t) = match page {
                     Section::Networks => crate::engine::networks(&s, fl, role),
                     Section::Volumes => crate::engine::volumes(&s, fl, role),
                     _ => {
@@ -1978,7 +1857,6 @@ impl App {
             }
         }
         drop(checked);
-        drop(revealed);
         drop(data);
         // Keep the same row selected when it is still shown.
         let mut reselect = selected_id.and_then(|id| table.iter().position(|r| r.id == id.as_str())).map(|i| i as i32).unwrap_or(-1);
@@ -2005,6 +1883,14 @@ impl App {
         );
         if s.get_section() == Section::Platform {
             self.platform_pane(reselect);
+        }
+        if s.get_section() == Section::Server {
+            self.server_chrome(&s);
+            s.set_list_summary(SharedString::new());
+        }
+        if s.get_section() == Section::Stack {
+            self.stack_chrome(&s);
+            s.set_list_summary(SharedString::new());
         }
         if redraw_map {
             self.draw_map();
@@ -2131,32 +2017,17 @@ impl App {
             Read(i64),
             Attach(TerminalSession),
             Stack(StackPage),
-            ServerTab(Environment, i32),
-            ServiceLogs(String),
-            Reveal(String),
-            Text(String, String),
+            ServerTab(Environment, &'static str),
             Page(String),
         }
-        let server_page = |tab: &str| self.server.borrow().as_ref().map(|e| Next::Page(format!("/#server/{}/{tab}", e.id)));
         let next = match &*self.data.borrow() {
             Data::Servers(l) => l.get(i).map(|e| Next::Server(e.clone())),
             Data::Containers(l) => l.get(i).map(|(e, c)| Next::Logs(e.clone(), c.clone())),
             Data::Jobs(l) => l.get(i).map(|j| Next::Job(j.clone())),
             Data::Alerts(_) => Some(Next::Browser),
-            // Read-only here; the server's page in the browser has the actions.
-            Data::Images(_) => server_page("images"),
-            Data::Networks(_) => server_page("networks"),
-            Data::Volumes(_) => server_page("volumes"),
             Data::Inbox(l) => l.get(i).map(|n| Next::Read(n.id)),
             Data::Terminals(l) => l.get(i).map(|t| Next::Attach(t.clone())),
-            Data::Stacks(l) => l.get(i).map(|(s, status, server)| Next::Stack(StackPage { stack: s.clone(), status: status.clone(), server: server.clone() })),
-            Data::Services(l) => l.get(i).map(|sv| Next::ServiceLogs(sv.name.clone())),
-            Data::Env(l) => l.get(i).map(|e| Next::Reveal(e.key.clone())),
-            Data::Deploys(l) => l.get(i).map(|d| {
-                let commit: String = d.commit.chars().take(10).collect();
-                let config = if d.rendered { d.config.clone() } else { "The server did not render a configuration for this deploy.".to_string() };
-                Next::Text(format!("Deploy {commit} · {}", rows::short_time(&d.deployed_at)), config)
-            }),
+            Data::Stacks(l) => l.get(i).map(|(s, _, server)| Next::Stack(StackPage { stack: s.clone(), server: server.clone() })),
             Data::Infra(infra) => {
                 let id = infra.overview.servers.get(i).map(|sv| sv.environment_id.clone()).unwrap_or_default();
                 infra.envs.iter().find(|e| e.id == id).map(|e| Next::Server(e.clone()))
@@ -2164,23 +2035,22 @@ impl App {
             Data::Fleet(fl) => {
                 let section = self.state().map(|ui| ui.global::<AppState>().get_section());
                 let tab = self.state().map(|ui| ui.global::<AppState>().get_list_tab()).unwrap_or(0);
-                let server = |e: usize, t: i32| fl.envs.get(e).map(|env| Next::ServerTab(env.clone(), t));
+                let server = |e: usize, t: &'static str| fl.envs.get(e).map(|env| Next::ServerTab(env.clone(), t));
                 match section {
-                    Some(Section::Networks) => fl.networks.get(i).and_then(|(e, _)| server(*e, 7)),
-                    Some(Section::Volumes) => fl.volumes.get(i).and_then(|(e, _)| server(*e, 8)),
+                    Some(Section::Networks) => fl.networks.get(i).and_then(|(e, _)| server(*e, "networks")),
+                    Some(Section::Volumes) => fl.volumes.get(i).and_then(|(e, _)| server(*e, "volumes")),
                     _ if tab == 1 => fl.updates.get(i).and_then(|u| {
                         let stack = u.targets.iter().find(|t| t.kind == "stack").and_then(|t| fl.stacks.iter().find(|(st, _, _)| st.id == t.id));
                         match stack {
-                            Some((st, status, server)) => Some(Next::Stack(StackPage { stack: st.clone(), status: status.clone(), server: server.clone() })),
-                            None => fl.envs.iter().find(|e| e.id == u.environment_id).map(|e| Next::ServerTab(e.clone(), 1)),
+                            Some((st, _, server)) => Some(Next::Stack(StackPage { stack: st.clone(), server: server.clone() })),
+                            None => fl.envs.iter().find(|e| e.id == u.environment_id).map(|e| Next::ServerTab(e.clone(), "containers")),
                         }
                     }),
-                    _ => fl.images.get(i).and_then(|(e, _)| server(*e, 6)),
+                    _ => fl.images.get(i).and_then(|(e, _)| server(*e, "images")),
                 }
             }
             Data::Assets(a) => a.items.get(i).map(|(x, _)| Next::Page(format!("/#inventory/asset/{}", x.summary.id))),
-            Data::Host(h) => h.asset.as_ref().filter(|_| h.hardware).map(|a| Next::Page(format!("/#inventory/asset/{}", a.summary.id))),
-            Data::Details(_) | Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::Ops(_) | Data::None => None,
+            Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::Ops(_) | Data::None | Data::Detail => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -2194,16 +2064,11 @@ impl App {
             }
             Some(Next::Attach(t)) => self.attach_terminal(t),
             Some(Next::Stack(page)) => self.open_stack(page),
-            Some(Next::ServerTab(env, tab)) => {
+            Some(Next::ServerTab(env, id)) => {
+                let tab = crate::detail::server_tabs(&env).iter().position(|t| t.0 == id).unwrap_or(0) as i32;
                 self.open_server(env);
-                if let Some(ui) = self.state() {
-                    ui.global::<AppState>().set_list_tab(tab);
-                }
                 self.show_server_tab(tab);
             }
-            Some(Next::ServiceLogs(service)) => self.show_service_logs(&service),
-            Some(Next::Reveal(key)) => self.toggle_reveal(&key),
-            Some(Next::Text(title, text)) => self.show_text(&title, "As rendered on the server before up, with every value masked", &text),
             None => {}
         }
     }
@@ -2252,6 +2117,124 @@ impl App {
     }
 
     /// A Server card on the overview: its page, or its alert thresholds.
+    /// The page's asset key in the inventory (server:… or stack:…).
+    fn asset_key(&self) -> String {
+        let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        match section {
+            Some(Section::Stack) => self.stack.borrow().as_ref().map(|p| format!("stack:{}", p.stack.id)).unwrap_or_default(),
+            _ => self.server.borrow().as_ref().map(|e| format!("server:{}", e.id)).unwrap_or_default(),
+        }
+    }
+
+    /// A breadcrumb on a Server's or Stack's page.
+    fn crumb(&self, i: i32) {
+        let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        match (section, i) {
+            (Some(Section::Stack), 1) => self.open_server_of_stack(),
+            (Some(Section::Stack), _) => self.choose_section(Section::Stacks),
+            _ => self.open_browser("/#Environments"),
+        }
+    }
+
+    /// Opens the Server a Stack runs on.
+    fn open_server_of_stack(&self) {
+        let Some(page) = self.stack.borrow().clone() else { return };
+        let Some(client) = self.client() else { return };
+        let id = page.stack.environment_id.clone();
+        self.rt.spawn(async move {
+            let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
+            if let Some(env) = envs.into_iter().find(|e| e.id == id) {
+                on_ui(move |app, _| app.open_server(env));
+            }
+        });
+    }
+
+    /// An Operational Context link.
+    fn detail_link(&self, panel: i32, i: i32) {
+        let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        if panel != 2 {
+            return;
+        }
+        match (section, i) {
+            (_, 0) => self.choose_section(Section::Backups),
+            (_, 1) => self.open_browser("/#Vulnerabilities"),
+            (Some(Section::Stack), 2) => self.choose_section(Section::Executions),
+            _ => {}
+        }
+    }
+
+    /// A link in an Overview table: a workload, a service's container or a
+    /// related asset.
+    fn detail_cell(&self, panel: i32, row: i32, col: i32, k: i32) {
+        let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        let rels = match section {
+            Some(Section::Stack) => self.stack.borrow().as_ref().map(|p| crate::detail::stack_view(&p.stack, &p.server).relations).unwrap_or_default(),
+            _ => self.server.borrow().as_ref().map(|e| crate::detail::server_view(e).relations).unwrap_or_default(),
+        };
+        let is_rels = panel >= 100 || (section == Some(Section::Stack) && panel == 3) || (section == Some(Section::Server) && panel == 4);
+        if is_rels {
+            // The rows run: a heading, its edges, a heading, its edges.
+            let Some(r) = rels else { return };
+            let mut list = vec![];
+            for out in [true, false] {
+                let edges: Vec<_> = r.edges.iter().filter(|e| if out { e.from == r.asset } else { e.to == r.asset }).collect();
+                if !edges.is_empty() {
+                    list.push(None);
+                    list.extend(edges.into_iter().map(|e| Some(if out { e.to.clone() } else { e.from.clone() })));
+                }
+            }
+            if let Some(Some(id)) = list.get(row.max(0) as usize) {
+                self.open_browser(&format!("/#inventory/asset/{}", crate::search::encode(id)));
+            }
+            return;
+        }
+        match section {
+            Some(Section::Server) if panel == 3 && col == 0 => {
+                let Some(env) = self.server.borrow().clone() else { return };
+                let v = crate::detail::server_view(&env);
+                let Some(list) = v.containers.as_ref() else { return };
+                let groups = crate::detail::workloads(list, &v.stacks, &env.id);
+                let Some(g) = groups.get(row.max(0) as usize) else { return };
+                match (g.project, g.stack, g.containers.first()) {
+                    (true, Some(st), _) => {
+                        let page = StackPage { stack: st.clone(), server: env.name.clone() };
+                        self.open_stack(page);
+                    }
+                    (_, _, Some(c)) => {
+                        let c = (*c).clone();
+                        self.show_logs(&env, &c);
+                    }
+                    _ => {}
+                }
+            }
+            Some(Section::Stack) if panel == 0 && col == 0 && k >= 0 => {
+                let Some(p) = self.stack.borrow().clone() else { return };
+                let v = crate::detail::stack_view(&p.stack, &p.server);
+                let declared = p.stack.services.clone().unwrap_or_default();
+                let Some(d) = declared.get(row.max(0) as usize) else { return };
+                let live = v.services.as_ref().and_then(|x| x.services.iter().find(|s| s.name == d.name).cloned());
+                let Some(c) = live.and_then(|l| l.containers.get(k as usize).cloned()) else { return };
+                let env = Environment { id: p.stack.environment_id.clone(), name: p.server.clone(), ..Default::default() };
+                let item = ContainerItem {
+                    id: c.id.clone(),
+                    names: c.names.clone(),
+                    image: c.image.clone(),
+                    state: c.state.clone(),
+                    status: c.status.clone(),
+                    ..Default::default()
+                };
+                self.show_logs(&env, &item);
+            }
+            _ => {}
+        }
+    }
+
+    /// Open in Inventory or Show on Service Map.
+    fn detail_button(&self, _panel: i32, i: i32) {
+        let key = crate::search::encode(&self.asset_key());
+        self.open_browser(&if i == 0 { format!("/#inventory/asset/{key}") } else { format!("/#inventory/map?focus={key}") });
+    }
+
     fn infra_server(&self, n: i32, thresholds: bool) {
         let Some(id) = crate::infra::shown_server(n) else { return };
         let found = match &*self.data.borrow() {
@@ -2469,7 +2452,10 @@ impl App {
             }
             _ => {}
         }
-        if id == "server-terminal" {
+        if id == "server-refresh" {
+            return self.load();
+        }
+        if id == "server-terminal" || id == "server-host-terminal" {
             let env = self.server.borrow().clone();
             if let Some(e) = env {
                 let body = json!({"target": "server", "environmentId": e.id, "cols": term::COLS, "rows": term::ROWS});
@@ -2500,19 +2486,11 @@ impl App {
             self.render();
             return;
         }
-        if let Some(verb) = id.strip_prefix("stack-") {
+        if id == "stack-review" {
+            // The web's Review and Deploy is its Compose editor's review.
             let page = self.stack.borrow().clone();
             if let Some(p) = page {
-                let (action, body, label) = match verb {
-                    "redeploy" => ("deploy", json!({}), "Redeploy"),
-                    "pull" => ("pull", json!({}), "Pull Images"),
-                    _ => ("stop", json!({}), "Stop"),
-                };
-                // Its output follows under the Executions tab (mockup 05).
-                if self.stack_tab.get() != 4 {
-                    self.show_stack_tab(4);
-                }
-                self.run_stack(path("/api/stacks/{id}/{action}", &[("id", &p.stack.id), ("action", action)]), &p.stack.name, body, label);
+                self.open_browser(&format!("/#stack/{}/configuration", crate::search::encode(&p.stack.id)));
             }
             return;
         }
@@ -2533,9 +2511,6 @@ impl App {
             Stack(String, String, serde_json::Value, String),
             Text(String, String),
             History(String),
-            ServiceLogs(String),
-            Reveal(String),
-            Copy(String, String),
         }
         let todo = {
             let data = self.data.borrow();
@@ -2586,9 +2561,6 @@ impl App {
                 }),
                 (Data::Stacks(l), "compose", Some(i)) => l.get(i).map(|(s, _, _)| Do::Text(s.name.clone(), s.definition.clone())),
                 (Data::Stacks(l), "history", Some(i)) => l.get(i).map(|(s, _, _)| Do::History(s.name.clone())),
-                (Data::Services(l), "logs", Some(i)) => l.get(i).map(|sv| Do::ServiceLogs(sv.name.clone())),
-                (Data::Env(l), "reveal", Some(i)) => l.get(i).map(|e| Do::Reveal(e.key.clone())),
-                (Data::Env(l), "copy-value", Some(i)) => l.get(i).map(|e| Do::Copy(e.key.clone(), e.value.clone())),
                 _ => None,
             }
         };
@@ -2601,14 +2573,6 @@ impl App {
             Some(Do::Attach(t)) => self.attach_terminal(t),
             Some(Do::Stack(p, name, body, label)) => self.run_stack(p, &name, body, &label),
             Some(Do::Text(name, definition)) => self.show_text(&format!("Compose File · {name}"), "Read-only; edit it in the browser.", &definition),
-            Some(Do::ServiceLogs(service)) => self.show_service_logs(&service),
-            Some(Do::Reveal(key)) => self.toggle_reveal(&key),
-            Some(Do::Copy(key, value)) => {
-                if let Ok(mut clip) = arboard::Clipboard::new() {
-                    let _ = clip.set_text(value);
-                    self.summary(format!("Copied the value of {key}."));
-                }
-            }
             Some(Do::History(name)) => {
                 self.choose_section(Section::Executions);
                 if let Some(ui) = self.state() {
@@ -2926,25 +2890,6 @@ impl App {
     fn show_logs(&self, env: &Environment, c: &ContainerItem) {
         let p = path("/api/environments/{id}/containers/{container}/logs", &[("id", &env.id), ("container", &c.id)]);
         self.follow_logs(&format!("Logs · {}", c.name()), &format!("{} · last 500 lines, following", env.name), p, &[], c.id.clone());
-    }
-
-    /// A stack service's merged container logs, following them.
-    fn show_service_logs(&self, service: &str) {
-        let Some(p) = self.stack.borrow().clone() else { return };
-        let url = path("/api/stacks/{id}/logs", &[("id", &p.stack.id)]);
-        let key = format!("stack:{}:{service}", p.stack.id);
-        self.follow_logs(&format!("Logs · {service}"), &format!("{} · last 500 lines, following", p.stack.name), url, &[("service", service)], key);
-    }
-
-    /// Asks for the selected variable's value to be shown or masked again.
-    fn toggle_reveal(&self, key: &str) {
-        {
-            let mut revealed = self.revealed.borrow_mut();
-            if !revealed.remove(key) {
-                revealed.insert(key.to_string());
-            }
-        }
-        self.render();
     }
 
     /// Follows logs at `p` in the split pane; `key` names what they belong to.
@@ -3278,10 +3223,7 @@ pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
             ("stop", "Stop"),
             ("browser", "Open in Browser"),
         ],
-        (Section::Stacks, _) | (Section::Server, 2) => {
-            &[("open", "Open"), ("redeploy", "Pull and Redeploy"), ("pull", "Pull Images"), ("stop", "Stop"), ("compose", "Compose File")]
-        }
-        (Section::Stack, 1) => &[("logs", "Logs")],
+        (Section::Stacks, _) => &[("open", "Open"), ("redeploy", "Pull and Redeploy"), ("pull", "Pull Images"), ("stop", "Stop"), ("compose", "Compose File")],
         _ => &[],
     };
     let items: Vec<TableMenuItem> = menu.iter().map(|(id, label)| TableMenuItem { id: (*id).into(), label: (*label).into() }).collect();
@@ -3363,18 +3305,6 @@ async fn jobs(client: &Client) -> wemanageit::Result<(Vec<Job>, Option<String>)>
     Ok((page.items, more.then(|| "the newest 50".to_string())))
 }
 
-/// Whether an execution's resource ("docker-01 › authentik", or the server
-/// name alone) is on `server`.
-fn on_server(resource: &str, server: &str) -> bool {
-    resource == server || resource.strip_prefix(server).is_some_and(|rest| rest.starts_with(" ›") || rest.starts_with(" /"))
-}
-
-/// The server page's tabs that live in the desktop app; the rest open in
-/// the browser.
-pub const SERVER_TABS: [&str; 9] = ["Overview", "Containers", "Compose Stacks", "Executions", "Host", "Hardware", "Images", "Networks", "Volumes"];
-/// The hint under the server page's read-only tabs.
-const READ_ONLY: &str = "Read-only here · Open in Browser to pull, prune or remove";
-
 /// The Infrastructure Overview: the overview itself, then counts the cards
 /// need. Only the overview is required; the rest show as unknown without.
 async fn infra(client: &Client) -> wemanageit::Result<(Data, Option<String>)> {
@@ -3389,8 +3319,11 @@ async fn infra(client: &Client) -> wemanageit::Result<(Data, Option<String>)> {
 /// Images, Networks or Volumes from every server that has a Docker engine,
 /// with a note when some could not be read. Images also reads the image
 /// updates and the stacks they redeploy.
-async fn fleet(client: &Client, section: Section) -> wemanageit::Result<(Data, Option<String>)> {
-    let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
+async fn fleet(client: &Client, section: Section, only: Option<&Environment>) -> wemanageit::Result<(Data, Option<String>)> {
+    let envs: Vec<Environment> = match only {
+        Some(e) => vec![e.clone()],
+        None => client.call_as("GET", "/api/environments", &[], None).await?,
+    };
     let what = match section {
         Section::Networks => "networks",
         Section::Volumes => "volumes",
@@ -3498,68 +3431,6 @@ pub(crate) fn clear_side(s: &AppState) {
     s.set_list_side_width(0.0);
 }
 
-/// The rows of a stack's Overview tab.
-fn stack_details(p: &StackPage, services: Option<&StackServices>) -> Vec<(String, String, i32)> {
-    let mut out = Vec::new();
-    let mut add = |label: &str, value: String, tone: i32| out.push((label.to_string(), value, tone));
-    let st = p.status.as_ref();
-    let (state, tone) = rows::stack_state(st.map(|x| x.state.as_str()).unwrap_or(""));
-    add("State", state, tone);
-    if let Some(x) = st {
-        add("Containers", format!("{} of {} running", x.running, x.containers), 0);
-    }
-    if let Some(sv) = services {
-        let (health, tone) = match sv.health.as_str() {
-            "healthy" => ("Healthy".to_string(), 1),
-            "starting" => ("Starting".to_string(), 2),
-            "unhealthy" => ("Unhealthy".to_string(), 3),
-            other => (rows::title_case(if other.is_empty() { "unknown" } else { other }), 0),
-        };
-        add("Health", health, tone);
-    }
-    if let Some(d) = st.and_then(|x| x.last_deploy.as_ref()) {
-        add("Last Deploy", format!("{} {}", rows::title_case(&d.state), rows::short_time(&d.finished)), if d.state == "failed" { 3 } else { 0 });
-    }
-    add("Server", p.server.clone(), 0);
-    let c = &p.stack.configuration;
-    let source = match c.source.as_str() {
-        "git" => "Git repository",
-        "host" => "Files on the server",
-        _ => "Edited in WeManageIt",
-    };
-    add("Source", source.to_string(), 0);
-    if let Some(g) = &c.git {
-        add("Branch", g.branch.clone(), 0);
-        add("Deployed Commit", p.stack.git_commit.chars().take(10).collect(), 0);
-        if !p.stack.git_latest.is_empty() && p.stack.git_latest != p.stack.git_commit {
-            add("Latest Commit", format!("{} (not deployed)", p.stack.git_latest.chars().take(10).collect::<String>()), 2);
-        }
-    }
-    let declared: Vec<String> = p.stack.services.iter().flatten().map(|d| d.name.clone()).collect();
-    add("Services", declared.join(", "), 0);
-    if let Some(ignored) = c.ignored_services.as_ref().filter(|i| !i.is_empty()) {
-        add("Ignored Services", ignored.join(", "), 0);
-    }
-    add("Version", p.stack.version.to_string(), 0);
-    add("Updated", rows::short_time(&p.stack.updated), 0);
-    out
-}
-
-/// A stack's executions (its job resource is compose:<endpoint>:<name>),
-/// or only its deploys.
-async fn stack_jobs(client: &Client, p: &StackPage, deploys_only: bool) -> wemanageit::Result<(Data, Option<String>)> {
-    let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
-    let Some(env) = envs.into_iter().find(|e| e.id == p.stack.environment_id) else { return Ok((Data::Jobs(vec![]), None)) };
-    let resource = format!("compose:{}:{}", env.endpoint.trim_end_matches('/'), p.stack.name);
-    let mut query = vec![("resource", resource.as_str())];
-    if deploys_only {
-        query.push(("kind", "compose.deploy"));
-    }
-    let page: JobPage = client.call_as("GET", "/api/jobs", &query, None).await?;
-    let more = page.next_cursor != 0;
-    Ok((Data::Jobs(page.items), more.then(|| "the newest 50".to_string())))
-}
-
 /// A platform's clusters.
 async fn clusters(client: &Client, kind: Kind) -> wemanageit::Result<(Data, Option<String>)> {
     let spec = platforms::list(kind);
@@ -3576,27 +3447,6 @@ async fn cluster_tab(client: &Client, page: &Cluster, tab: i32) -> wemanageit::R
     let Some(spec) = platforms::tabs(page.kind).get(tab.max(0) as usize) else { return Ok((Data::None, None)) };
     let answer: serde_json::Value = client.call_as("GET", &path(spec.path, &[("id", &page.id)]), &[], None).await?;
     Ok((Data::Platform(platforms::items(answer, spec.items)), None))
-}
-
-/// The server page's Overview (hardware false) or Hardware tab. Each part
-/// is optional: a server without host management still shows its usage.
-async fn host_page(client: &Client, env: &Environment, hardware: bool) -> HostPage {
-    let key = format!("server:{}", env.id);
-    let asset_path = path("/api/inventory/assets/{id}", &[("id", &key)]);
-    let mut p = HostPage { hardware, today: rows::today(), ..Default::default() };
-    p.host = client.call_as("GET", &path("/api/environments/{id}/host", &[("id", &env.id)]), &[], None).await.ok();
-    if hardware {
-        p.disks = client.call_as("GET", &path("/api/environments/{id}/host/disks", &[("id", &env.id)]), &[], None).await.unwrap_or_default();
-        p.asset = client.call_as("GET", &asset_path, &[], None).await.ok();
-    } else {
-        let overview: Option<InfraOverview> = client.call_as("GET", "/api/infrastructure/overview", &[], None).await.ok();
-        p.usage = overview.and_then(|o| o.servers.into_iter().find(|x| x.environment_id == env.id));
-        let mut changes: Vec<TimelineEntry> = client.call_as("GET", &format!("{asset_path}/timeline"), &[], None).await.unwrap_or_default();
-        changes.sort_by(|a, b| b.at.cmp(&a.at));
-        changes.truncate(25);
-        p.changes = changes;
-    }
-    p
 }
 
 /// The most hardware assets the Hardware page reads in detail.
@@ -3655,46 +3505,25 @@ async fn fetch(
     Ok(match section {
         Section::Stack => {
             let Some(p) = stack else { return Ok((Data::None, None)) };
-            let services_path = path("/api/stacks/{id}/services", &[("id", &p.stack.id)]);
-            let services = || client.call_as::<StackServices>("GET", &services_path, &[], None);
-            match tab {
-                0 => {
-                    // The services make the health line; the page shows without them.
-                    let sv = services().await.ok();
-                    (Data::Details(stack_details(&p, sv.as_ref())), None)
-                }
-                1 => (Data::Services(services().await?.services), None),
-                3 => (Data::Env(rows::env_entries(&p.stack.configuration)), None),
-                4 => stack_jobs(client, &p, false).await?,
-                5 if p.stack.configuration.source == "git" => {
-                    let info: StackGitInfo = client.call_as("GET", &path("/api/stacks/{id}/git", &[("id", &p.stack.id)]), &[], None).await?;
-                    (Data::Deploys(info.deployments), None)
-                }
-                5 => stack_jobs(client, &p, true).await?,
-                _ => (Data::None, None),
-            }
+            crate::detail::keep_stack(crate::detail::fetch_stack(client, &p.stack, &p.server).await);
+            (Data::Detail, None)
         }
         Section::Server => {
             let Some(env) = server else { return Ok((Data::None, None)) };
-            match tab {
-                0 | 5 => (Data::Host(Box::new(host_page(client, &env, tab == 5).await)), None),
-                1 => containers_on(client, std::slice::from_ref(&env)).await,
-                2 => (Data::Stacks(stacks(client).await?.into_iter().filter(|(s, _, _)| s.environment_id == env.id).collect()), None),
-                3 => {
-                    let (list, note) = jobs(client).await?;
-                    (Data::Jobs(list.into_iter().filter(|j| on_server(&j.resource, &env.name)).collect()), note.map(|n| format!("of {n}")))
-                }
-                4 => {
-                    let host: HostDetails = client.call_as("GET", &path("/api/environments/{id}/host", &[("id", &env.id)]), &[], None).await?;
-                    (Data::Details(rows::engine_details(&host)), None)
-                }
-                6 => (Data::Images(client.call_as("GET", &path("/api/environments/{id}/images", &[("id", &env.id)]), &[], None).await?), None),
-                7 => (Data::Networks(client.call_as("GET", &path("/api/environments/{id}/networks", &[("id", &env.id)]), &[], None).await?), None),
-                _ => (Data::Volumes(client.call_as("GET", &path("/api/environments/{id}/volumes", &[("id", &env.id)]), &[], None).await?), None),
-            }
+            let id = crate::detail::server_tabs(&env).get(tab.max(0) as usize).map(|t| t.0).unwrap_or("overview");
+            let view = crate::detail::fetch_server(client, &env, id == "overview", crate::operations::now()).await;
+            let data = match id {
+                "containers" => Data::Containers(view.containers.clone().unwrap_or_default().into_iter().map(|c| (env.clone(), c)).collect()),
+                "networks" => fleet(client, Section::Networks, Some(&env)).await?.0,
+                "volumes" => fleet(client, Section::Volumes, Some(&env)).await?.0,
+                "images" => fleet(client, Section::Images, Some(&env)).await?.0,
+                _ => Data::Detail,
+            };
+            crate::detail::keep_server(view);
+            (data, None)
         }
         Section::Infra => infra(client).await?,
-        Section::Images | Section::Networks | Section::Volumes => fleet(client, section).await?,
+        Section::Images | Section::Networks | Section::Volumes => fleet(client, section, None).await?,
         Section::Servers => (Data::Servers(crate::servers::fetch(client).await?), None),
         Section::Templates => crate::templates::fetch(client).await?,
         Section::Servicemap => crate::servicemap::fetch(client).await?,
@@ -3772,19 +3601,5 @@ mod notify_tests {
         // Read items drop out of the set.
         new_items(&mut seen, vec![item(3)]);
         assert_eq!(seen.len(), 1);
-    }
-}
-
-#[cfg(test)]
-mod server_tests {
-    use super::*;
-
-    #[test]
-    fn matches_executions_to_their_server() {
-        assert!(on_server("docker-01", "docker-01"));
-        assert!(on_server("docker-01 › authentik", "docker-01"));
-        assert!(!on_server("docker-011 › web", "docker-01"));
-        assert!(!on_server("", "docker-01"));
-        assert_eq!(SERVER_TABS.len(), 9);
     }
 }

@@ -2,8 +2,8 @@
 
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
-    Alert, AssetAttributes, AssetDetail, AssetSummary, ContainerItem, DeployRecord, Disk, DockerNetwork, DockerVolume, Environment, HostDetails, ImageUpdate,
-    InboxItem, InfraServer, Job, LocalImage, Monitor, Stack, StackConfiguration, StackService, StackStatus, TerminalSession, TimelineEntry, UptimeBeat,
+    Alert, AssetDetail, AssetSummary, ContainerItem, DockerNetwork, DockerVolume, Environment, HostDetails, ImageUpdate, InboxItem, InfraServer, Job,
+    LocalImage, Monitor, Stack, StackStatus, TerminalSession, TimelineEntry, UptimeBeat,
 };
 use wmi_desktop_terminal::Row;
 
@@ -289,53 +289,6 @@ pub fn host_summary(h: &HostDetails) -> Vec<Detail> {
     out
 }
 
-/// The host page's Host tab: the engine's settings.
-pub fn engine_details(h: &HostDetails) -> Vec<Detail> {
-    let management = match (h.management.enabled, h.management.available) {
-        (true, _) => "On".to_string(),
-        (false, true) => "Off".to_string(),
-        (false, false) => format!("Not available{}", if h.management.reason.is_empty() { String::new() } else { format!(": {}", h.management.reason) }),
-    };
-    vec![
-        d("Engine", format!("{} {} · API {}", h.engine, h.engine_version, or_dash(&h.api_version)), 0),
-        d("Storage Driver", h.storage_driver.clone(), 0),
-        d("Logging Driver", h.logging_driver.clone(), 0),
-        d(
-            "Cgroup",
-            format!("{} {}", h.cgroup_driver, if h.cgroup_version.is_empty() { String::new() } else { format!("v{}", h.cgroup_version) }).trim().to_string(),
-            0,
-        ),
-        d("Root Directory", h.root_dir.clone(), 0),
-        d("Runtimes", format!("{} (default {})", h.runtimes.join(", "), or_dash(&h.default_runtime)), 0),
-        d("Security", h.security_options.iter().map(|o| o.trim_start_matches("name=")).collect::<Vec<_>>().join(", "), 0),
-        d("CPUs", h.cpus.to_string(), 0),
-        d("Memory", bytes(h.memory), 0),
-        d("Host Management", management, 0),
-    ]
-}
-
-/// The host page's Hardware panel: the inventory's facts about the machine.
-pub fn hardware_details(a: Option<&AssetAttributes>, h: Option<&HostDetails>, today: &str) -> Vec<Detail> {
-    let mut out = Vec::new();
-    if let Some(a) = a {
-        let place = [a.site.as_str(), a.location.as_str(), a.rack.as_str()].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-        out.extend([
-            d("Manufacturer", a.manufacturer.clone(), 0),
-            d("Model", a.model.clone(), 0),
-            d("Serial", a.serial.clone(), 0),
-            d("Asset Tag", a.asset_tag.clone(), 0),
-            d("Site / Rack", place, 0),
-            d("Lifecycle", title_case(&a.lifecycle), 0),
-            d("Warranty End", a.warranty_end.clone(), warranty_tone(&a.warranty_end, today)),
-        ]);
-    }
-    if let Some(h) = h {
-        out.push(d("CPU", format!("{} cores · {}", h.cpus, or_dash(&h.architecture)), 0));
-        out.push(d("Memory", bytes(h.memory), 0));
-    }
-    out
-}
-
 /// Amber within 90 days of a warranty's end, red after it.
 pub fn warranty_tone(end: &str, today: &str) -> i32 {
     if end.is_empty() || today.is_empty() {
@@ -453,29 +406,6 @@ pub fn change_row(t: &TimelineEntry, i: usize) -> TableRow {
         _ => 0,
     };
     row(&i.to_string(), vec![cell(short_time(&t.at), "", 0), cell(t.title.as_str(), if tone == 3 { "Critical".to_string() } else { title_case(&t.kind) }, 0)])
-}
-
-pub fn disk_columns() -> ModelRc<TableColumn> {
-    columns(&[("Disk", 200.0), ("Model", 260.0), ("Size", 120.0), ("Type", 140.0), ("Serial", 200.0)])
-}
-
-pub fn disk_row(x: &Disk) -> TableRow {
-    let model = [x.vendor.as_str(), x.model.as_str()].iter().filter(|v| !v.is_empty()).copied().collect::<Vec<_>>().join(" ");
-    let kind = format!(
-        "{}{}",
-        if x.rotational { "HDD" } else { "SSD" },
-        if x.transport.is_empty() { String::new() } else { format!(" · {}", x.transport.to_uppercase()) }
-    );
-    row(
-        &x.path,
-        vec![
-            cell(x.name.as_str(), x.path.as_str(), 0),
-            cell(or_dash(&model), "", 0),
-            cell(bytes(x.size_bytes), "", 0),
-            cell(kind, "", 0),
-            cell(or_dash(&x.serial), "", 0),
-        ],
-    )
 }
 
 pub fn asset_columns() -> ModelRc<TableColumn> {
@@ -656,105 +586,6 @@ pub fn detail_columns() -> ModelRc<TableColumn> {
 
 pub fn detail_row(label: &str, value: &str, tone: i32) -> TableRow {
     row(label, vec![cell(label, "", 0), cell(or_dash(value), "", tone)])
-}
-
-pub fn service_columns() -> ModelRc<TableColumn> {
-    columns(&[("Service", 260.0), ("Health", 140.0), ("Containers", 130.0), ("Image", 380.0), ("Status", 220.0)])
-}
-
-pub fn service_row(s: &StackService) -> TableRow {
-    let (health, tone) = match s.state.as_str() {
-        _ if s.ignored => ("Ignored".to_string(), 0),
-        "healthy" => ("Healthy".to_string(), 1),
-        "starting" => ("Starting".to_string(), 2),
-        "unhealthy" => ("Unhealthy".to_string(), 3),
-        other => (title_case(or_dash(other)), 0),
-    };
-    let running = s.containers.iter().filter(|c| c.state == "running").count();
-    let first = s.containers.first();
-    row(
-        &s.name,
-        vec![
-            cell(s.name.as_str(), "", 0),
-            cell(health, "", tone),
-            cell(format!("{running} of {}", s.containers.len()), "", 0),
-            cell(or_dash(first.map(|c| c.image.as_str()).unwrap_or("")), "", 0),
-            cell(or_dash(first.map(|c| c.status.as_str()).unwrap_or("")), "", 0),
-        ],
-    )
-}
-
-/// Where an environment variable's value comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnvSource {
-    /// Written in the stack's environment: may be a secret, so masked.
-    Value,
-    /// A bao:// reference to OpenBao; the reference itself is not secret.
-    Secret,
-    /// Bound to a Shared Value by name.
-    Shared,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EnvEntry {
-    pub key: String,
-    pub value: String,
-    pub source: EnvSource,
-}
-
-/// The variables of a stack's environment, in file order, then its Shared
-/// Value bindings by name. Comments and blank lines are left out.
-pub fn env_entries(c: &StackConfiguration) -> Vec<EnvEntry> {
-    let mut out: Vec<EnvEntry> = c
-        .env_file
-        .lines()
-        .filter_map(|line| {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                return None;
-            }
-            let line = line.strip_prefix("export ").unwrap_or(line);
-            let (key, value) = line.split_once('=').unwrap_or((line, ""));
-            let value = value.trim().trim_matches(|q| q == '"' || q == '\'').to_string();
-            let source = if value.starts_with("bao://") { EnvSource::Secret } else { EnvSource::Value };
-            Some(EnvEntry { key: key.trim().to_string(), value, source })
-        })
-        .collect();
-    for (key, name) in c.bindings.iter().flatten() {
-        out.push(EnvEntry { key: key.clone(), value: name.clone(), source: EnvSource::Shared });
-    }
-    out
-}
-
-pub fn env_columns() -> ModelRc<TableColumn> {
-    columns(&[("Variable", 300.0), ("Value", 440.0), ("Source", 200.0)])
-}
-
-/// The mask the server uses for env values.
-pub const MASK: &str = "••••••";
-
-/// A variable's row. Written values stay masked unless `revealed`.
-pub fn env_row(e: &EnvEntry, revealed: bool) -> TableRow {
-    let (value, source) = match e.source {
-        EnvSource::Value if e.value.is_empty() => ("Empty".to_string(), "Stack environment"),
-        EnvSource::Value if !revealed => (MASK.to_string(), "Stack environment"),
-        EnvSource::Value => (e.value.clone(), "Stack environment"),
-        EnvSource::Secret => (e.value.clone(), "OpenBao secret"),
-        EnvSource::Shared => (e.value.clone(), "Shared Value"),
-    };
-    row(&e.key, vec![cell(e.key.as_str(), "", 0), cell(value, "", 0), cell(source, "", 0)])
-}
-
-pub fn deploy_columns() -> ModelRc<TableColumn> {
-    columns(&[("Commit", 200.0), ("Branch", 200.0), ("Deployed By", 200.0), ("Deployed", 200.0)])
-}
-
-pub fn deploy_row(d: &DeployRecord) -> TableRow {
-    let commit: String = d.commit.chars().take(10).collect();
-    row(
-        &d.id.to_string(),
-        vec![cell(or_dash(&commit), "", 0), cell(or_dash(&d.branch), "", 0), cell(or_dash(&d.actor), "", 0), cell(short_time(&d.deployed_at), "", 0)],
-    )
 }
 
 /// A size in bytes as `1.4 GB` (decimal units, as the web app shows them);
@@ -1088,25 +919,6 @@ mod tests {
     }
 
     #[test]
-    fn masks_written_values_in_a_stack_environment() {
-        let c = StackConfiguration {
-            env_file: "# comment\n\nexport DB_PASSWORD=\"hunter2\"\nAPI=bao://secret/web#key\nEMPTY=\n".into(),
-            bindings: Some([("SMTP".to_string(), "smtp_password".to_string())].into()),
-            ..Default::default()
-        };
-        let e = env_entries(&c);
-        let keys: Vec<&str> = e.iter().map(|x| x.key.as_str()).collect();
-        assert_eq!(keys, ["DB_PASSWORD", "API", "EMPTY", "SMTP"]);
-        assert_eq!(e[0].value, "hunter2");
-        let value = |x: &EnvEntry, shown| env_row(x, shown).cells.row_data(1).unwrap().text.to_string();
-        assert_eq!(value(&e[0], false), MASK);
-        assert_eq!(value(&e[0], true), "hunter2");
-        assert_eq!(value(&e[1], false), "bao://secret/web#key");
-        assert_eq!(value(&e[2], false), "Empty");
-        assert_eq!(value(&e[3], false), "smtp_password");
-    }
-
-    #[test]
     fn shows_images_networks_and_volumes() {
         let text = |r: &TableRow, i: usize| r.cells.row_data(i).unwrap();
         let img = LocalImage {
@@ -1155,6 +967,7 @@ mod tests {
             kind: "docker".into(),
             tags: Some(vec!["prod".into(), "eu".into()]),
             connection: Some(EnvironmentConnection { mode: "agent".into(), last_seen: "2026-11-15T10:00:00Z".into(), ..Default::default() }),
+            ..Default::default()
         };
         let row = server_row(&env);
         let texts: Vec<String> = row.cells.iter().map(|c| c.text.to_string()).collect();

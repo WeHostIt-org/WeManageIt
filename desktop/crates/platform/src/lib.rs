@@ -65,3 +65,59 @@ mod tests {
         assert!(!name.is_empty() && name.chars().count() <= 80);
     }
 }
+
+/// How many minutes local time is ahead of UTC now (0 where unknown), for
+/// times of day the web shows in the viewer's time zone.
+pub fn utc_offset_minutes() -> i32 {
+    #[cfg(target_os = "windows")]
+    {
+        #[repr(C)]
+        struct SystemTime([u16; 8]);
+        #[repr(C)]
+        struct ZoneInfo {
+            bias: i32,
+            standard_name: [u16; 32],
+            standard_date: SystemTime,
+            standard_bias: i32,
+            daylight_name: [u16; 32],
+            daylight_date: SystemTime,
+            daylight_bias: i32,
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetTimeZoneInformation(info: *mut ZoneInfo) -> u32;
+        }
+        let mut z = ZoneInfo {
+            bias: 0,
+            standard_name: [0; 32],
+            standard_date: SystemTime([0; 8]),
+            standard_bias: 0,
+            daylight_name: [0; 32],
+            daylight_date: SystemTime([0; 8]),
+            daylight_bias: 0,
+        };
+        // SAFETY: z is a TIME_ZONE_INFORMATION the call fills in.
+        let r = unsafe { GetTimeZoneInformation(&mut z) };
+        -match r {
+            1 => z.bias + z.standard_bias,
+            2 => z.bias + z.daylight_bias,
+            0 => z.bias,
+            _ => 0,
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        // date prints ±HHMM.
+        let out = std::process::Command::new("date").arg("+%z").output().ok();
+        let s = out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let (sign, digits) = match s.as_bytes().first() {
+            Some(b'-') => (-1, &s[1..]),
+            Some(b'+') => (1, &s[1..]),
+            _ => return 0,
+        };
+        match (digits.get(0..2).and_then(|h| h.parse::<i32>().ok()), digits.get(2..4).and_then(|m| m.parse::<i32>().ok())) {
+            (Some(h), Some(m)) => sign * (h * 60 + m),
+            _ => 0,
+        }
+    }
+}

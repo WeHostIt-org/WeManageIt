@@ -2,7 +2,7 @@
 //! server, for screenshots and smoke runs in CI.
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentConnection, InboxItem, Job, LocalImage};
+use wmi_desktop_core::models::{Alert, ContainerItem, Environment, EnvironmentConnection, InboxItem, Job};
 use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
@@ -61,7 +61,7 @@ fn host_page(s: &AppState) {
     s.set_list_tag("Online".into());
     s.set_list_tag_tone(1);
     s.set_list_header_actions(ModelRc::new(VecModel::from(vec![act("server-terminal", "Open Terminal")])));
-    s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::SERVER_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
+    s.set_list_tabs(ModelRc::default());
     s.set_list_tab(0);
     s.set_list_actions(ModelRc::default());
     s.set_list_filter_placeholder("Filter details".into());
@@ -535,75 +535,61 @@ fn infra_page(s: &AppState) {
     s.set_section(Section::Infra);
 }
 
-/// The stack page (mockup 05) on its Environment tab, or its Compose File.
-fn stack_page(s: &AppState, compose: bool) {
-    let act = |id: &str, label: &str, primary: bool, needs_row: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row };
-    s.set_list_area("Infrastructure › Compose Stacks".into());
-    s.set_list_title("authentik".into());
-    s.set_list_description("On docker-01 · from Git (main @ 4c1e9a2) · version 18".into());
-    s.set_list_tag("Running".into());
-    s.set_list_tag_tone(1);
-    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
-        act("stack-pull", "Pull Images", false, false),
-        act("stack-stop", "Stop", false, false),
-        act("stack-redeploy", "Redeploy", true, false),
-    ])));
-    s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::STACK_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
-    s.set_section(Section::Stack);
-    crate::pages::set_row_extras(s, Section::Stack, if compose { 2 } else { 3 });
-    if compose {
-        s.set_list_tab(2);
-        s.set_list_text_only(true);
-        s.set_list_hint("Read-only here · edit the Compose file in the browser".into());
-        s.set_output_title("Compose File".into());
-        s.set_output_subtitle("authentik · read-only; edit it in the browser".into());
-        s.set_output_actions(ModelRc::new(VecModel::from(vec![act("copy", "Copy", false, false)])));
-        s.set_output_text(
-            "services:
-  server:
-    image: ghcr.io/goauthentik/server:2026.8.2
-    command: server
-    env_file: .env
-    ports:
-      - \"9000:9000\"
-    depends_on:
-      - postgresql
-  worker:
-    image: ghcr.io/goauthentik/server:2026.8.2
-    command: worker
-    env_file: .env
-  postgresql:
-    image: postgres:17-alpine
-    volumes:
-      - database:/var/lib/postgresql/data
-volumes:
-  database:
-"
-            .into(),
-        );
-        s.set_output_visible(true);
-        return;
-    }
-    let c = wmi_desktop_core::models::StackConfiguration {
-        env_file: "AUTHENTIK_SECRET_KEY=not-shown
-PG_PASS=not-shown
-AUTHENTIK_EMAIL__HOST=smtp.example.com
-AUTHENTIK_EMAIL__PASSWORD=bao://secret/authentik/smtp#password
-AUTHENTIK_ERROR_REPORTING__ENABLED=
-"
-        .into(),
-        bindings: Some([("PG_USER".to_string(), "authentik_db_user".to_string())].into()),
-        ..Default::default()
-    };
-    let env = rows::env_entries(&c);
-    s.set_list_tab(3);
-    s.set_list_actions(ModelRc::new(VecModel::from(vec![act("reveal", "Show Value", false, true), act("copy-value", "Copy Value", false, true)])));
-    s.set_list_hint("Values written in the stack stay masked until you show one · edit them in the browser".into());
-    s.set_list_filter_placeholder("Filter variables".into());
-    s.set_list_columns(rows::env_columns());
-    s.set_list_rows(rows::model(env.iter().map(|e| rows::env_row(e, e.key == "AUTHENTIK_EMAIL__HOST")).collect()));
-    s.set_list_selected(2);
+/// A Server's page from the records the web harness serves too: its
+/// Overview, or its Images tab.
+fn server_page(s: &AppState, which: &str) {
+    let now = crate::operations::now();
+    let v = crate::detail::demo_server(now);
+    s.set_section(Section::Server);
+    s.set_list_area("Infrastructure › Servers".into());
+    s.set_list_description(slint::SharedString::new());
+    crate::docker::clear(s);
+    s.set_list_side_off(true);
     s.set_list_summary(slint::SharedString::new());
+    if which == "images" {
+        let docker: serde_json::Value = serde_json::from_str(include_str!("docker-demo.json")).unwrap_or_default();
+        let mut fl = crate::pages::Fleet { envs: vec![v.env.clone()], ..Default::default() };
+        for item in docker["images"][&v.env.id].as_array().into_iter().flatten() {
+            fl.images.extend(serde_json::from_value(item.clone()).ok().map(|im| (0, im)));
+        }
+        crate::docker::set_servers(std::slice::from_ref(&v.env));
+        s.set_list_filter_wide(true);
+        s.set_list_filter_placeholder("Find an image…".into());
+        let (_, rows) = crate::engine::images(s, &fl, "", "admin");
+        s.set_list_rows(rows::model(rows));
+        let mut acts: Vec<ActionItem> = slint::Model::iter(&s.get_list_header_actions()).collect();
+        acts.extend(slint::Model::iter(&s.get_list_actions()));
+        s.set_list_actions(ModelRc::new(VecModel::from(acts)));
+        s.set_list_pickers(ModelRc::default());
+        s.set_detail_after(ModelRc::new(VecModel::from(crate::detail::relationships(v.relations.as_ref()).into_iter().collect::<Vec<_>>())));
+    } else {
+        s.set_list_cards(true);
+        s.set_list_filter_off(true);
+        s.set_list_rows(ModelRc::default());
+        crate::detail::server_overview(s, &v, now);
+    }
+    crate::detail::server_header(s, &v, true, now);
+    let tab = crate::detail::server_tabs(&v.env).iter().position(|t| t.0 == if which == "images" { "images" } else { "overview" }).unwrap_or(0);
+    s.set_list_tab(tab as i32);
+    crate::pages::set_row_extras(s, Section::Server, tab as i32);
+}
+
+/// The stack page (mockup 05) on its Environment tab, or its Compose File.
+fn stack_page(s: &AppState) {
+    let now = crate::operations::now();
+    let v = crate::detail::demo_stack(now);
+    s.set_section(Section::Stack);
+    s.set_list_area("Infrastructure › Compose Stacks".into());
+    s.set_list_description(slint::SharedString::new());
+    crate::docker::clear(s);
+    s.set_list_side_off(true);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
+    s.set_list_summary(slint::SharedString::new());
+    crate::detail::stack_header(s, &v, now);
+    crate::detail::stack_overview(s, &v);
+    s.set_list_tab(0);
 }
 
 fn sample_servers() -> Vec<Environment> {
@@ -613,7 +599,8 @@ fn sample_servers() -> Vec<Environment> {
         endpoint: endpoint.into(),
         kind: kind.into(),
         tags: Some(tags.iter().map(|t| t.to_string()).collect()),
-        connection: Some(EnvironmentConnection { mode: mode.into(), asleep, last_seen: "2026-11-15 09:41".into() }),
+        connection: Some(EnvironmentConnection { mode: mode.into(), asleep, last_seen: "2026-11-15 09:41".into(), ..Default::default() }),
+        has_tls: false,
     };
     vec![
         server("1", "core-01", "unix:///var/run/docker.sock", "local", "direct", false, &["core"]),
@@ -897,83 +884,11 @@ pub fn show(ui: &AppWindow, which: &str) {
             if crate::operations::catalog::index_of(which).is_some() {
                 crate::operations::demo::catalog(&s, which);
             }
-            if matches!(which, "server" | "images" | "stack" | "compose") {
-                let container = |id: &str, name: &str, image: &str, state: &str, status: &str, stack: &str| ContainerItem {
-                    id: id.into(),
-                    names: vec![format!("/{name}")],
-                    image: image.into(),
-                    state: state.into(),
-                    status: status.into(),
-                    labels: [("com.docker.compose.project".to_string(), stack.to_string())].into_iter().filter(|(_, v)| !v.is_empty()).collect(),
-                    ..Default::default()
-                };
-                let list = [
-                    container("a3f91c2e7b10", "authentik-server", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days", "authentik"),
-                    container("9e02d1a4c5f3", "authentik-worker", "ghcr.io/goauthentik/server:2026.8.2", "running", "Up 6 days", "authentik"),
-                    container("c4e8f1027d66", "gitlab", "gitlab/gitlab-ce:18.5.1-ce.0", "running", "Up 2 hours (unhealthy)", "gitlab"),
-                    container("0d71c6e2b893", "uptime-probe", "wemanageit/probe:3.42", "exited", "Exited (0) 3 days ago", ""),
-                ];
-                s.set_list_area("Infrastructure › Servers".into());
-                s.set_list_title("web-01".into());
-                s.set_list_description("tcp://10.0.0.11:2376 · Docker · Agent · last heard 09:41".into());
-                s.set_list_tag("Online".into());
-                s.set_list_tag_tone(1);
-                s.set_list_header_actions(ModelRc::new(VecModel::from(vec![ActionItem {
-                    id: "server-terminal".into(),
-                    label: "Open Terminal".into(),
-                    primary: false,
-                    needs_row: false,
-                }])));
-                s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::SERVER_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
-                let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: true };
-                s.set_list_actions(ModelRc::new(VecModel::from(vec![
-                    act("start", "Start"),
-                    act("stop", "Stop"),
-                    act("restart", "Restart"),
-                    act("logs", "Logs"),
-                    act("terminal", "Open Terminal"),
-                ])));
-                s.set_list_filter_placeholder("Filter containers".into());
-                s.set_list_columns(rows::container_columns());
-                s.set_list_rows(rows::model(list.iter().map(|c| rows::container_row("web-01", c)).collect()));
-                s.set_list_summary(slint::SharedString::new());
-                s.set_list_tab(1);
-                crate::pages::set_row_extras(&s, Section::Server, 1);
-                s.set_section(Section::Server);
-                if which == "images" {
-                    let image = |id: &str, tags: &[&str], size: i64, containers: i64, created: &str| LocalImage {
-                        id: format!("sha256:{id}"),
-                        tags: Some(tags.iter().map(|t| t.to_string()).collect()),
-                        size,
-                        created: created.into(),
-                        containers,
-                        dangling: tags.is_empty(),
-                    };
-                    let list = [
-                        image("4b1e0c9a7d21", &["gitlab/gitlab-ce:18.5.1-ce.0"], 3_412_000_000, 1, "2026-11-12T08:14:00Z"),
-                        image(
-                            "8c2f61d0e3a4",
-                            &["ghcr.io/goauthentik/server:2026.8.2", "ghcr.io/goauthentik/server:latest"],
-                            712_000_000,
-                            2,
-                            "2026-11-03T16:40:00Z",
-                        ),
-                        image("e90a1f2b3c55", &["wemanageit/probe:3.42"], 38_600_000, 0, "2026-10-28T11:02:00Z"),
-                        image("17d4c8e2f6b0", &["postgres:17-alpine"], 274_000_000, 1, "2026-10-21T09:30:00Z"),
-                        image("a6b39e1d0c72", &[], 1_190_000_000, 0, "2026-09-30T22:15:00Z"),
-                    ];
-                    s.set_list_tab(6);
-                    s.set_list_actions(ModelRc::default());
-                    s.set_list_hint("Read-only here · Open in Browser to pull, prune or remove".into());
-                    s.set_list_filter_placeholder("Filter images".into());
-                    s.set_list_columns(rows::image_columns());
-                    s.set_list_rows(rows::model(list.iter().map(rows::image_row).collect()));
-                    s.set_list_summary(slint::SharedString::new());
-                    crate::pages::set_row_extras(&s, Section::Server, 6);
-                }
-                if which == "stack" || which == "compose" {
-                    stack_page(&s, which == "compose");
-                }
+            if matches!(which, "server" | "images") {
+                server_page(&s, which);
+            }
+            if matches!(which, "stack" | "compose") {
+                stack_page(&s);
             }
             s.set_page(Page::Shell);
         }

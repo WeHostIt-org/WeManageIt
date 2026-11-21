@@ -358,20 +358,22 @@ pub fn thresholds_form(sv: &InfraServer) -> Form {
 /// The overview the web harness serves too (infra-demo.json), its
 /// "ago:N" times made N seconds before `now`.
 pub fn demo(now: i64) -> wmi_desktop_core::models::InfraOverview {
-    fn times(v: &mut serde_json::Value, now: i64) {
-        match v {
-            serde_json::Value::String(s) if s.starts_with("ago:") => {
-                let n: i64 = s[4..].parse().unwrap_or(0);
-                *s = iso(now - n);
-            }
-            serde_json::Value::Array(a) => a.iter_mut().for_each(|x| times(x, now)),
-            serde_json::Value::Object(o) => o.values_mut().for_each(|x| times(x, now)),
-            _ => {}
-        }
-    }
     let mut v: serde_json::Value = serde_json::from_str(include_str!("infra-demo.json")).unwrap_or_default();
     times(&mut v, now);
     serde_json::from_value(v).unwrap_or_default()
+}
+
+/// A shared fixture's "ago:N" strings as times N seconds before `now`.
+pub fn times(v: &mut serde_json::Value, now: i64) {
+    match v {
+        serde_json::Value::String(s) if s.starts_with("ago:") => {
+            let n: i64 = s[4..].parse().unwrap_or(0);
+            *s = iso(now - n);
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|x| times(x, now)),
+        serde_json::Value::Object(o) => o.values_mut().for_each(|x| times(x, now)),
+        _ => {}
+    }
 }
 
 /// Unix seconds as RFC 3339 (UTC).

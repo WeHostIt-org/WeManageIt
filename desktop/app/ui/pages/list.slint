@@ -10,7 +10,8 @@ import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
 import { FormPanel } from "../components/form.slint";
 import { EmptyState, CardGrid, RichCards, SideTabs } from "../components/layout.slint";
-import { InfraBody } from "../components/infra.slint";
+import { InfraBody, Status } from "../components/infra.slint";
+import { DetailBody, DetailPanelView } from "../components/detail.slint";
 
 // The web's tabs: text with a cyan underline on the chosen one and a
 // small count chip after the label.
@@ -412,6 +413,32 @@ export component ListPage inherits VerticalLayout {
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
+            // The web's breadcrumbs: the area, then links, then this page.
+            if AppState.list-crumbs.length > 0: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for c[i] in AppState.list-crumbs: HorizontalLayout {
+                    spacing: 8px;
+                    if i > 0: Text {
+                        text: "/";
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                    }
+                    Text {
+                        text: c;
+                        color: i > 0 && i < AppState.list-crumbs.length - 1 ? Tokens.link : Graphite.secondary;
+                        font-size: 13px;
+                        font-weight: i > 0 && i < AppState.list-crumbs.length - 1 ? 600 : 400;
+                        TouchArea {
+                            enabled: i > 0 && i < AppState.list-crumbs.length - 1;
+                            mouse-cursor: self.enabled ? pointer : default;
+                            clicked => {
+                                AppState.list-crumb(i);
+                            }
+                        }
+                    }
+                }
+            }
             HorizontalLayout {
                 spacing: 10px;
                 alignment: start;
@@ -426,8 +453,27 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            Body {
+            if AppState.list-meta.length == 0: Body {
                 text: AppState.list-description;
+            }
+            // A line with Status parts, as the web's resource headers.
+            if AppState.list-meta.length > 0: HorizontalLayout {
+                spacing: 0px;
+                alignment: start;
+                for m in AppState.list-meta: HorizontalLayout {
+                    padding-right: 6px;
+                    if m.tone < 0: Text {
+                        text: m.text;
+                        color: Tokens.description;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+                    if m.tone >= 0: Status {
+                        level: m.tone;
+                        text: m.text;
+                        size: 15px;
+                    }
+                }
             }
         }
         for action in AppState.list-header-actions: VerticalLayout {
@@ -850,6 +896,16 @@ export component ListPage inherits VerticalLayout {
                 font-weight: 600;
                 font-size: 15px;
             }
+            // A resource page's Overview, scrolling under its tabs.
+            if AppState.detail-on: Flickable {
+                vertical-stretch: 1;
+                content-height: detail-body.preferred-height + 24px;
+                detail-body := DetailBody {
+                    y: 16px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                }
+            }
             // The Infrastructure Overview's own body, scrolling as one page.
             if AppState.infra-on: Flickable {
                 vertical-stretch: 1;
@@ -1169,7 +1225,7 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if !AppState.infra-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if !AppState.infra-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
@@ -1245,6 +1301,13 @@ export component ListPage inherits VerticalLayout {
                     color: Graphite.foreground;
                     font-size: 13px;
                 }
+            }
+            // Panels the web shows under a tab's list (a resource's Relationships).
+            for p[i] in AppState.detail-after: DetailPanelView {
+                p: p;
+                vertical-stretch: 0;
+                max-height: self.preferred-height;
+                index: 100 + i;
             }
             if AppState.list-footer != "" || AppState.list-actions-width > 0: Rectangle {
                 vertical-stretch: 1;

@@ -54,10 +54,12 @@ pub fn env(a: &Agent) -> Environment {
     Environment {
         id: a.id.clone(),
         name: a.name.clone(),
-        endpoint: String::new(),
+        // An agent-managed Server's endpoint, as Core keeps it.
+        endpoint: format!("agent://{}", a.id),
         kind: a.kind.clone(),
         tags: a.tags.clone(),
-        connection: Some(EnvironmentConnection { asleep: a.asleep, last_seen: a.last_seen.clone(), mode: a.mode.clone() }),
+        connection: Some(EnvironmentConnection { asleep: a.asleep, last_seen: a.last_seen.clone(), mode: a.mode.clone(), ..Default::default() }),
+        has_tls: false,
     }
 }
 

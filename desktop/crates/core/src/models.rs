@@ -51,6 +51,8 @@ pub struct Environment {
     pub kind: String,
     pub tags: Option<Vec<String>>,
     pub connection: Option<EnvironmentConnection>,
+    #[serde(rename = "hasTLS")]
+    pub has_tls: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -59,6 +61,108 @@ pub struct EnvironmentConnection {
     pub asleep: bool,
     pub last_seen: String,
     pub mode: String,
+    pub checkin_seconds: i64,
+}
+
+/// `GET /api/environments/{id}/health`: the engine's answer.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EngineHealth {
+    pub name: String,
+    pub version: String,
+    pub engine: String,
+    pub api_version: String,
+    pub os: String,
+    pub cpus: i64,
+    pub memory: i64,
+    pub containers: i64,
+    pub running: i64,
+}
+
+/// `GET /api/monitoring/history`: usage in buckets, per Server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MetricHistory {
+    pub range: String,
+    pub bucket_seconds: i64,
+    pub series: Vec<MetricSeries>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MetricSeries {
+    pub environment_id: String,
+    pub points: Vec<MetricPoint>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct MetricPoint {
+    pub at: String,
+    pub cpu: f64,
+    pub memory: f64,
+    pub disk: Option<f64>,
+}
+
+/// `POST /api/changes/check`: whether a freeze window holds a change.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ChangeDecision {
+    /// allow, warn, approval or block.
+    pub outcome: String,
+    pub reason: String,
+    pub until: Option<String>,
+}
+
+/// `GET /api/inventory/assets/{id}/relationships`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Relationships {
+    pub asset: String,
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub truncated: bool,
+}
+
+/// `GET /api/stacks/{id}/source`: where a Stack's Compose files come from.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackSource {
+    /// editor, host or git.
+    pub mode: String,
+    pub version: i64,
+    pub updated: String,
+    pub files: Vec<String>,
+    pub host_files: Vec<String>,
+    pub owner: Option<SourceOwner>,
+    pub git: Option<SourceGit>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SourceOwner {
+    /// sync or repository.
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    pub repository: String,
+    pub branch: String,
+    pub path: String,
+    pub applied_commit: String,
+    pub applied_at: String,
+    pub git_only: bool,
+    pub drift: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SourceGit {
+    pub repository: String,
+    pub branch: String,
+    pub pinned: String,
+    pub run_directory: String,
+    pub deployed: String,
+    pub latest: String,
 }
 
 /// An execution: `GET /api/jobs` (as a [`JobPage`]) and `GET /api/jobs/{id}`.
@@ -519,6 +623,8 @@ pub struct StackService {
 pub struct ServiceContainer {
     #[serde(rename = "Id")]
     pub id: String,
+    #[serde(rename = "Names")]
+    pub names: Vec<String>,
     #[serde(rename = "Image")]
     pub image: String,
     #[serde(rename = "State")]
