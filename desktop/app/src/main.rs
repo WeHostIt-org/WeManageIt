@@ -22,6 +22,7 @@ mod forms;
 mod hosts;
 mod imageupdates;
 mod infra;
+mod inventory;
 mod menus;
 mod nav;
 mod operations;

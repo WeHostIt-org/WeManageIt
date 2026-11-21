@@ -718,6 +718,12 @@ impl App {
         if id == "env-contexts" {
             return self.env_contexts();
         }
+        if id == "inv-import-file" {
+            return self.inv_import_file();
+        }
+        if id == "inv-import-check" {
+            return self.inv_import_check();
+        }
         if id == "env-add-link" {
             if let Some(f) = self.form.borrow_mut().as_mut() {
                 crate::environments::add_link(f);

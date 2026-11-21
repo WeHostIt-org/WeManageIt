@@ -393,6 +393,40 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_host_tp_recording(move |i| a.host_tp_link(i, true));
     let a = app.clone();
+    s.on_inv_tab_chosen(move |i| a.inv_tab(i));
+    let a = app.clone();
+    s.on_inv_query_edited(move |t| a.inv_query(&t));
+    let a = app.clone();
+    s.on_inv_pick(move |id, i| a.inv_pick(&id, i));
+    let a = app.clone();
+    s.on_inv_sort_by(move |f| a.inv_sort(&f));
+    let a = app.clone();
+    s.on_inv_check(move |i, on| a.inv_check(i, on));
+    let a = app.clone();
+    s.on_inv_open(move |i| a.inv_open(i));
+    let a = app.clone();
+    s.on_inv_attend(move |w| a.inv_attend(&w));
+    let a = app.clone();
+    s.on_inv_act(move |w| a.inv_act(&w));
+    let a = app.clone();
+    s.on_inv_page(move |d| a.inv_page(d));
+    let a = app.clone();
+    s.on_inv_project(move |i, w| a.inv_project(i, &w));
+    let a = app.clone();
+    s.on_inv_match(move |i, w| a.inv_match(i, &w));
+    let a = app.clone();
+    s.on_inv_collect(move |i| a.inv_collect(i));
+    let a = app.clone();
+    s.on_inv_back_repo(move |i, r| a.inv_back("repo", i, Some(r), None));
+    let a = app.clone();
+    s.on_inv_back_paths(move |i, p| a.inv_back("paths", i, None, Some(p.to_string())));
+    let a = app.clone();
+    s.on_inv_back_remove(move |i| a.inv_back("remove", i, None, None));
+    let a = app.clone();
+    s.on_inv_back_add(move || a.inv_back("add", -1, None, None));
+    let a = app.clone();
+    s.on_inv_back_save(move || a.inv_back_save());
+    let a = app.clone();
     s.on_env_open(move |i| a.env_open(i));
     let a = app.clone();
     s.on_env_secure(move |i| a.env_secure(i));
@@ -728,14 +762,9 @@ impl App {
             ),
             Section::Environments => ("Infrastructure", "Environments", "A clear view of every engine you manage.", &[], vec![], ""),
             Section::Hosts => ("Inventory & Maps", "Hosts", "What each engine runs on, and the hardware underneath it.", &[], vec![], ""),
-            Section::Inventory => (
-                "Inventory & Maps",
-                "Inventory",
-                "Everything WeManageIt knows, how it relates, who owns it and how critical it is.",
-                &[],
-                vec![],
-                "Enter opens an asset in the browser · edit, import and export there",
-            ),
+            Section::Inventory => {
+                ("Inventory & Maps", "Inventory", "Everything WeManageIt knows, how it relates, who owns it and how critical it is.", &[], vec![], "")
+            }
             Section::Hardware => (
                 "Inventory & Maps",
                 "Hardware",
@@ -880,13 +909,12 @@ impl App {
         }
         if section == Section::Inventory {
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![action("inventory-map", "Service Map", false, false)])));
-            s.set_list_actions(ModelRc::new(VecModel::from(vec![
-                action("inventory-browser", "Export CSV", false, false),
-                action("inventory-browser", "Export JSON", false, false),
-                action("inventory-browser", "Import CSV", false, false),
-                action("inventory-browser", "+  New Asset", true, false),
-            ])));
-            s.set_list_filter_placeholder("Name, key, serial, MAC, IP…".into());
+            // A fresh page each visit, as the web's.
+            crate::inventory::change(|v| *v = crate::inventory::View::default());
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_inv();
         }
         if section == Section::Infra {
             infra_look(&s);
@@ -1987,6 +2015,12 @@ impl App {
         }
         if s.get_section() == Section::ImageUpdates {
             self.draw_updates(&s);
+        }
+        if s.get_section() == Section::Inventory {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_inv();
         }
         if s.get_section() == Section::Environments {
             s.set_list_cards(true);
@@ -4190,7 +4224,12 @@ async fn fetch(
             crate::hosts::keep(crate::hosts::fetch(client, list, env).await);
             (Data::Detail, None)
         }
-        Section::Inventory | Section::Hardware => assets(client, section == Section::Hardware).await?,
+        Section::Inventory => {
+            let v = crate::inventory::view();
+            crate::inventory::keep(crate::inventory::fetch(client, v.tab, v.f).await);
+            (Data::Detail, None)
+        }
+        Section::Hardware => assets(client, true).await?,
         Section::Containers => {
             let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
             crate::docker::set_servers(&envs);

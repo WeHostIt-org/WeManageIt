@@ -7,6 +7,51 @@ use wmi_desktop_terminal::Terminal;
 
 use crate::{rows, ActionItem, AppState, AppWindow, Chip, Page, SavedServerItem, Section};
 
+/// Inventory as the web's page, from the records the web harness serves too
+/// (inventory-demo.json): inventory, inventory-<tab> or inventory-<dialog>.
+fn inventory_page(s: &AppState, which: &str) {
+    let tab = match which {
+        "inventory-projects" | "inventory-project" => 1,
+        "inventory-matches" => 2,
+        "inventory-settings" => 3,
+        _ => 0,
+    };
+    let mut v = crate::inventory::demo(tab, crate::operations::now());
+    if which == "inventory-bulk" || which == "inventory-selected" {
+        v.selected = vec!["a1".into(), "a2".into()];
+    }
+    s.set_section(Section::Inventory);
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("Inventory".into());
+    s.set_list_description("Everything WeManageIt knows, how it relates, who owns it and how critical it is.".into());
+    s.set_list_tag(Default::default());
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_header_actions(ModelRc::new(slint::VecModel::from(vec![crate::pages::action("inventory-map", "Service Map", false, false)])));
+    crate::docker::clear(s);
+    s.set_list_side_off(true);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_summary(slint::SharedString::new());
+    s.set_list_hint(slint::SharedString::new());
+    crate::inventory::draw(s, &v, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    let dialog = match which {
+        "inventory-new" => Some(crate::inventory::new_asset_form(&v.groups)),
+        "inventory-import" => Some(crate::inventory::import_form()),
+        "inventory-bulk" => Some(crate::inventory::bulk_form(&v.selected, &v.groups, &v.projects)),
+        "inventory-project" => Some(crate::inventory::project_form(v.projects.first(), &v.groups)),
+        _ => None,
+    };
+    if let Some(mut f) = dialog {
+        (f.adjust)(&mut f);
+        crate::forms::paint(s, &f, true);
+        s.set_form_open(true);
+    } else if tab == 3 {
+        crate::forms::paint(s, &crate::inventory::settings_form(&v.settings), true);
+    }
+}
+
 /// Environments as the web's page, from the records the web harness serves
 /// too (environments-demo.json).
 fn environments_page(s: &AppState, which: &str) {
@@ -731,6 +776,15 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "hosts-disks"
                 | "server-host"
                 | "hardware"
+                | "inventory"
+                | "inventory-projects"
+                | "inventory-matches"
+                | "inventory-settings"
+                | "inventory-new"
+                | "inventory-import"
+                | "inventory-bulk"
+                | "inventory-selected"
+                | "inventory-project"
                 | "monitoring"
                 | "kubernetes"
                 | "templates"
@@ -956,6 +1010,9 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "hardware" {
                 hardware_page(&s);
+            }
+            if which.starts_with("inventory") {
+                inventory_page(&s, which);
             }
             if which == "monitoring" {
                 monitoring_page(&s);

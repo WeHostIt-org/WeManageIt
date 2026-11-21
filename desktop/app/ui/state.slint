@@ -167,6 +167,77 @@ export struct HostPlugin {
 }
 
 // An environment's card on the Environments page (environments.slint).
+// Inventory (inventory.slint): an attention item or a group, as the web's
+// "<strong>lead</strong> rest", with what clicking it does (link) and the
+// group's down and degraded counts.
+export struct InvChip {
+    lead: string,
+    rest: string,
+    link: string,
+    bad: string,
+    warn: string,
+}
+
+export struct InvChipRow {
+    items: [InvChip],
+}
+
+// An asset's row: tone 0 good, 1 bad, 2 warn, 3 neutral; crit-tone is the
+// criticality shown (1 and 2 stand out), -1 for none.
+export struct InvAsset {
+    health: string,
+    tone: int,
+    risk: bool,
+    name: string,
+    sources: string,
+    removed: bool,
+    kind: string,
+    place: string,
+    owner: string,
+    project: string,
+    stage: string,
+    crit: string,
+    crit-tone: int,
+    crit-note: string,
+    tags: [string],
+    more: string,
+    checked: bool,
+}
+
+export struct InvProject {
+    name: string,
+    description: string,
+    owner: string,
+    assets: string,
+}
+
+export struct InvMatch {
+    a: string,
+    a-kind: string,
+    b: string,
+    b-kind: string,
+    ids: string,
+    state: string,
+    conflict: bool,
+    open: bool,
+}
+
+export struct InvSource {
+    name: string,
+    last: string,
+    ms: string,
+    assets: string,
+    edges: string,
+    error: string,
+    problem: string,
+}
+
+export struct InvBack {
+    repo: int,
+    paths: string,
+    note: string,
+}
+
 // The *-lines fields are how many lines a wrapped text takes, so the card
 // is measured without wrapping at zero width.
 export struct EnvCard {
@@ -1006,6 +1077,49 @@ export global AppState {
     callback omni-new();
     callback omni-check(int);
     callback omni-delete(int);
+    // Inventory as the web's page (inventory.slint).
+    in property <bool> inv-on;
+    in property <bool> inv-loaded;
+    in property <bool> inv-admin;
+    in property <[string]> inv-tabs;
+    in property <int> inv-tab;
+    in property <string> inv-error;
+    in property <[Picker]> inv-pickers;
+    in-out property <string> inv-query;
+    in property <[InvChipRow]> inv-attention;
+    in property <[InvChipRow]> inv-groups;
+    in property <[InvAsset]> inv-rows;
+    in property <bool> inv-all;
+    in property <int> inv-selected;
+    in property <string> inv-sort;
+    in property <bool> inv-desc;
+    in property <string> inv-empty;
+    in property <string> inv-pager;
+    in property <bool> inv-prev;
+    in property <bool> inv-next;
+    in property <[InvProject]> inv-projects;
+    in property <[InvMatch]> inv-matches;
+    in property <bool> inv-match-empty;
+    in property <[InvSource]> inv-sources;
+    in property <[string]> inv-repos;
+    in property <[InvBack]> inv-backstage;
+    callback inv-tab-chosen(int);
+    callback inv-query-edited(string);
+    callback inv-pick(string, int);
+    callback inv-sort-by(string);
+    callback inv-check(int, bool);
+    callback inv-open(int);
+    callback inv-attend(string);
+    callback inv-act(string);
+    callback inv-page(int);
+    callback inv-project(int, string);
+    callback inv-match(int, string);
+    callback inv-collect(int);
+    callback inv-back-repo(int, int);
+    callback inv-back-paths(int, string);
+    callback inv-back-remove(int);
+    callback inv-back-add();
+    callback inv-back-save();
     // The Terminals page as the web's (terminals.slint).
     in property <bool> terms-on;
     in property <[TermItem]> term-items;

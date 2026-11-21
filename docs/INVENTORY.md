@@ -71,6 +71,10 @@ Stopping, restarting or removing a container, and stopping, deploying or taking 
 
 Attribute changes, relationships, merges, imports, exports and settings are audited. History is kept as long as the audit trail.
 
+## In the desktop app
+
+The desktop app's Inventory page has the same tabs, filters and table as the browser's. **New Asset**, **Import CSV**, **Change N Selected**, **New Project**, **Edit**, **Merge**, **Keep Apart**, **Dismiss**, the settings, **Collect Now** and Backstage Catalog Import all work in the app. **Export CSV** and **Export JSON** save the file to your Downloads folder. Deleting a project, and an asset's own page, open in your browser.
+
 ## API
 
 Every route is in the API catalog (`GET /api/openapi.json`): `/api/inventory/assets`, `…/assets/{id}` (an ID or a key; escape `/` in keys), `…/attributes`, `…/relationships`, `…/history`, `…/timeline`, `…/notes`, `…/split`, `/api/inventory/bulk`, `/lookup`, `/edges`, `/matches`, `/graph`, `/health`, `/impact`, `/export` (CSV or JSON), `/import`, `/kinds`, `/projects`, `/views`, `/sources`, `/backstage` and `/settings`.

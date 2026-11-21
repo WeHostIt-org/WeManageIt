@@ -279,6 +279,7 @@ pub fn clear(s: &AppState) {
     crate::imageupdates::clear(s);
     crate::hosts::clear(s);
     crate::environments::clear(s);
+    crate::inventory::clear(s);
     s.set_terms_on(false);
     crate::detail::clear(s);
     s.set_list_pickers(ModelRc::default());

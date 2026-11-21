@@ -1,0 +1,378 @@
+{
+ "kinds": [
+  {
+   "kind": "server",
+   "label": "Server",
+   "hardware": true
+  },
+  {
+   "kind": "stack",
+   "label": "Compose stack",
+   "hardware": false
+  },
+  {
+   "kind": "container",
+   "label": "Container",
+   "hardware": false
+  },
+  {
+   "kind": "website",
+   "label": "Website",
+   "hardware": false
+  },
+  {
+   "kind": "volume",
+   "label": "Volume",
+   "hardware": false
+  },
+  {
+   "kind": "hardware",
+   "label": "Hardware",
+   "hardware": true
+  }
+ ],
+ "groups": [
+  {
+   "id": "grp1",
+   "name": "Platform"
+  },
+  {
+   "id": "grp2",
+   "name": "Media team"
+  }
+ ],
+ "projects": [
+  {
+   "id": "p1",
+   "name": "Home media",
+   "description": "Streaming and downloads",
+   "ownerGroup": "grp2",
+   "assets": 6,
+   "createdBy": "kyle",
+   "createdAt": "ago:864000"
+  }
+ ],
+ "matches": [
+  {
+   "id": "m1",
+   "a": {
+    "id": "a2",
+    "name": "media-02"
+   },
+   "b": {
+    "id": "a10",
+    "name": "media-02.lan"
+   },
+   "aKind": "server",
+   "bKind": "hardware",
+   "identifiers": [
+    {
+     "scheme": "mac",
+     "value": "3c:ec:ef:12:9a:01"
+    }
+   ],
+   "conflict": false,
+   "state": "suggested",
+   "decidedBy": "",
+   "createdAt": "ago:7200"
+  }
+ ],
+ "settings": {
+  "collectSeconds": 300,
+  "inference": true,
+  "networkInference": false,
+  "dnsEnrichment": true,
+  "warrantyAlertDays": [
+   90,
+   30
+  ],
+  "requireOwnerFor": 0,
+  "impactPolicy": {
+   "typedConfirmation": 0,
+   "blockUnattended": false,
+   "requireReason": false
+  }
+ },
+ "sources": [
+  {
+   "source": "agent",
+   "lastStarted": "ago:125",
+   "lastFinished": "ago:120",
+   "durationMs": 412,
+   "assets": 3,
+   "edges": 4,
+   "error": "",
+   "unreachable": []
+  },
+  {
+   "source": "docker",
+   "lastStarted": "ago:125",
+   "lastFinished": "ago:121",
+   "durationMs": 1290,
+   "assets": 18,
+   "edges": 22,
+   "error": "",
+   "unreachable": [
+    "media-02"
+   ]
+  },
+  {
+   "source": "websites",
+   "lastStarted": "ago:310",
+   "lastFinished": "ago:300",
+   "durationMs": 88,
+   "assets": 1,
+   "edges": 1,
+   "error": "",
+   "unreachable": []
+  }
+ ],
+ "backstage": {
+  "repositories": [
+   {
+    "repositoryId": "r1",
+    "paths": [
+     "catalog-info.yaml"
+    ],
+    "entities": 4,
+    "errors": []
+   }
+  ]
+ },
+ "repositories": [
+  {
+   "id": "r1",
+   "name": "platform/catalog"
+  },
+  {
+   "id": "r2",
+   "name": "media/stack"
+  }
+ ],
+ "assets": [
+  {
+   "id": "a1",
+   "key": "server:e1",
+   "kind": "server",
+   "name": "nas-01",
+   "source": "agent",
+   "state": "present",
+   "health": "ok",
+   "atRisk": false,
+   "location": "Home lab · Rack A",
+   "owner": {
+    "id": "grp1",
+    "name": "Platform"
+   },
+   "project": {
+    "id": "p1",
+    "name": "Home media"
+   },
+   "criticality": 1,
+   "effectiveCriticality": 1,
+   "stage": "production",
+   "tags": [
+    "home",
+    "storage"
+   ],
+   "facets": 3
+  },
+  {
+   "id": "a2",
+   "key": "server:e2",
+   "kind": "server",
+   "name": "media-02",
+   "source": "agent",
+   "state": "present",
+   "health": "down",
+   "atRisk": true,
+   "location": "Home lab · Rack A",
+   "owner": {
+    "id": "grp1",
+    "name": "Platform"
+   },
+   "project": {
+    "id": "p1",
+    "name": "Home media"
+   },
+   "criticality": 2,
+   "effectiveCriticality": 1,
+   "stage": "production",
+   "tags": [
+    "media"
+   ],
+   "facets": 2
+  },
+  {
+   "id": "a3",
+   "key": "stack:e1/media",
+   "kind": "stack",
+   "name": "media",
+   "source": "stacks",
+   "state": "present",
+   "health": "degraded",
+   "atRisk": false,
+   "location": "nas-01",
+   "owner": {
+    "id": "grp2",
+    "name": "Media team"
+   },
+   "project": {
+    "id": "p1",
+    "name": "Home media"
+   },
+   "criticality": 2,
+   "effectiveCriticality": 2,
+   "stage": "production",
+   "tags": [
+    "media"
+   ],
+   "facets": 1
+  },
+  {
+   "id": "a4",
+   "key": "container:e1/jellyfin",
+   "kind": "container",
+   "name": "jellyfin",
+   "source": "docker",
+   "state": "present",
+   "health": "ok",
+   "atRisk": false,
+   "location": "nas-01",
+   "owner": {
+    "id": "grp2",
+    "name": "Media team"
+   },
+   "project": {
+    "id": "p1",
+    "name": "Home media"
+   },
+   "criticality": 0,
+   "effectiveCriticality": 2,
+   "stage": "production",
+   "tags": [],
+   "facets": 1
+  },
+  {
+   "id": "a5",
+   "key": "container:e1/sonarr",
+   "kind": "container",
+   "name": "sonarr",
+   "source": "docker",
+   "state": "present",
+   "health": "ok",
+   "atRisk": false,
+   "location": "nas-01",
+   "owner": null,
+   "project": {
+    "id": "p1",
+    "name": "Home media"
+   },
+   "criticality": 0,
+   "effectiveCriticality": 3,
+   "stage": "production",
+   "tags": [],
+   "facets": 1
+  },
+  {
+   "id": "a6",
+   "key": "website:media.lan",
+   "kind": "website",
+   "name": "media.lan",
+   "source": "websites",
+   "state": "present",
+   "health": "ok",
+   "atRisk": false,
+   "location": "",
+   "owner": {
+    "id": "grp2",
+    "name": "Media team"
+   },
+   "project": {
+    "id": "p1",
+    "name": "Home media"
+   },
+   "criticality": 2,
+   "effectiveCriticality": 2,
+   "stage": "production",
+   "tags": [
+    "public"
+   ],
+   "facets": 1
+  },
+  {
+   "id": "a7",
+   "key": "volume:e1/media_config",
+   "kind": "volume",
+   "name": "media_config",
+   "source": "docker",
+   "state": "present",
+   "health": "unknown",
+   "atRisk": true,
+   "location": "nas-01",
+   "owner": null,
+   "project": null,
+   "criticality": 0,
+   "effectiveCriticality": 2,
+   "stage": "",
+   "tags": [],
+   "facets": 1
+  },
+  {
+   "id": "a8",
+   "key": "hardware:ups-01",
+   "kind": "hardware",
+   "name": "ups-01",
+   "source": "manual",
+   "state": "present",
+   "health": "ok",
+   "atRisk": false,
+   "location": "Home lab · Rack A",
+   "owner": {
+    "id": "grp1",
+    "name": "Platform"
+   },
+   "project": null,
+   "criticality": 2,
+   "effectiveCriticality": 1,
+   "stage": "production",
+   "tags": [
+    "power"
+   ],
+   "facets": 1
+  },
+  {
+   "id": "a9",
+   "key": "hardware:sw-core",
+   "kind": "hardware",
+   "name": "sw-core",
+   "source": "manual",
+   "state": "present",
+   "health": "ok",
+   "atRisk": false,
+   "location": "Home lab · Rack A",
+   "owner": {
+    "id": "grp1",
+    "name": "Platform"
+   },
+   "project": null,
+   "criticality": 1,
+   "effectiveCriticality": 1,
+   "stage": "production",
+   "tags": [
+    "network"
+   ],
+   "facets": 1
+  }
+ ],
+ "attention": {
+  "noOwner": 1,
+  "unprotected": 1,
+  "unwatched": 0,
+  "warrantyEnding": 1,
+  "suggestedEdges": 2,
+  "matches": 1,
+  "conflicts": 0,
+  "staleEdges": 0
+ }
+}
