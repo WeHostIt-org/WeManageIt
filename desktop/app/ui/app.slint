@@ -3,7 +3,7 @@
 // The wordmark font, embedded (SIL Open Font License, fonts/OFL.txt).
 import "fonts/PressStart2P-Regular.ttf";
 import { Graphite } from "theme/graphite.slint";
-import { AppState, Page, Section, FormField, FormCheck, DeployParam, SmNode, SmLabel, SmRow, Chip, NavEntry, AreaEntry, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
+import { AppState, Page, Section, FormField, FormCheck, FormIndex, DeployParam, SmNode, SmLabel, SmRow, StkRow, StkCtr, StkSvc, StkFilter, Chip, NavEntry, AreaEntry, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
 import { TableColumn, TableCell, TableRow, TableMenuItem } from "components/data-table.slint";
 import { TermRun, TermRow } from "components/terminal-view.slint";
 import { ConnectPage } from "pages/connect.slint";
@@ -16,7 +16,7 @@ import { FormDialog, SecretDialog } from "components/form.slint";
 import { Palette } from "std-widgets.slint";
 import { Tokens } from "theme/tokens.slint";
 
-export { Graphite, AppState, Page, Section, Chip, NavEntry, AreaEntry, FormField, FormCheck, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
+export { Graphite, AppState, Page, Section, Chip, NavEntry, AreaEntry, FormField, FormCheck, FormIndex, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
 
 export component AppWindow inherits Window {
     title: AppState.page == Page.shell ? "WeManageIt — " + AppState.server-label + " (" + AppState.server-host + ")" : "WeManageIt";

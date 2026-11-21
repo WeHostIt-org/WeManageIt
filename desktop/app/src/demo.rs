@@ -144,6 +144,99 @@ fn service_map_page(s: &AppState, which: &str) {
     s.set_section(Section::Servicemap);
 }
 
+/// Compose Stacks as the web's: the saved Stacks and the workspace, a new
+/// Stack (stacks), authentik (stacks-sel) or the Git Stack media
+/// (stacks-git) chosen, or one of the page's dialogs over it.
+fn stacks_page(s: &AppState, which: &str) {
+    use crate::stacks::{self, dialogs};
+    use serde_json::json;
+    stacks::reset();
+    let now = crate::operations::now();
+    let v = stacks::demo(now);
+    stacks::keep(v.clone());
+    let sel = match which {
+        "stacks" => "",
+        "stacks-git" | "stacks-move" => "s1",
+        _ => "s3",
+    };
+    stacks::set_choice(|c| {
+        c.selected = sel.into();
+        c.services = stacks::demo_services(sel);
+        c.services_for = sel.into();
+        c.form_for = Some(sel.into());
+        c.filters_open = which == "stacks-filters";
+    });
+    crate::pages::fleet_heading(s, Section::Stacks);
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_hint(slint::SharedString::new());
+    s.set_list_summary(slint::SharedString::new());
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_side_off(true);
+    s.set_side_empty_title(slint::SharedString::new());
+    s.set_section(Section::Stacks);
+    stacks::draw(s, &v, &stacks::choice(), now);
+    let x = stacks::stack(&v, sel).cloned().unwrap_or_default();
+    let raw: serde_json::Value = serde_json::from_str(include_str!("stacks-demo.json")).unwrap_or_default();
+    let dialog = match which {
+        "stacks-confirm" => {
+            let mut f = dialogs::confirm_form(&x, "deploy", None);
+            let at = f.fields.iter().position(|y| y.key == "_impact").unwrap_or(f.fields.len());
+            f.fields.retain(|y| y.key != "_impact");
+            f.fields.splice(at..at, crate::impact::rows(Some(&json!({"down": [], "hidden": 0, "policy": {}})), "authentik"));
+            Some(f)
+        }
+        "stacks-pull" | "stacks-pull-result" => {
+            let mut f = dialogs::pull_form(&x, &v, None);
+            f.fields.retain(|y| y.key != "_impact");
+            f.fields.extend(crate::impact::rows(Some(&json!({"down": [], "hidden": 0, "policy": {}})), "authentik"));
+            if which == "stacks-pull-result" {
+                let r = json!({"services": [
+                    {"service": "redis", "image": "redis:7-alpine", "running": {"id": "sha256:3f1c9a07be52d4e8"}, "before": {"digest": "sha256:9d2b5e61fa0c7a33"}, "after": {"digest": "sha256:9d2b5e61fa0c7a33"}, "state": "current", "recreate": false},
+                    {"service": "server", "image": "ghcr.io/goauthentik/server:2024.10", "running": {"digest": "sha256:a81c40d2e9b7f615"}, "before": {"digest": "sha256:a81c40d2e9b7f615"}, "after": {"digest": "sha256:c0e7d93b14a2f860"}, "state": "updated", "recreate": true}
+                ]});
+                crate::stacks::pull::done(&mut f, &r, &json!({"state": "succeeded", "output": "Pulling server ... done"}));
+            }
+            Some(f)
+        }
+        "stacks-shared" => Some(dialogs::shared_form(raw["sharedValues"].as_array().map(Vec::as_slice).unwrap_or(&[]), None)),
+        "stacks-shared-value" => {
+            let list = raw["sharedValues"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+            Some(dialogs::shared_form(list, list.get(2)))
+        }
+        "stacks-import" => Some(dialogs::import_form("media-02", raw["projects"].as_array().map(Vec::as_slice), &["authentik".to_string()])),
+        "stacks-adopt" => Some(dialogs::adopt_form(
+            Some(&[json!({"id": "s1", "name": "media", "workingDirectory": "/etc/komodo/stacks/media/deploy", "outcome": "found"})]),
+            false,
+        )),
+        "stacks-details" => Some(dialogs::details_form(&x, v.resources.iter().find(|r| r["id"] == "s3"))),
+        "stacks-move" => {
+            let mut f = dialogs::move_form(&x, &v);
+            dialogs::demo_plan(&mut f);
+            Some(f)
+        }
+        "stacks-bao" => {
+            let mut f = dialogs::reference_form();
+            dialogs::demo_bao(&mut f);
+            Some(f)
+        }
+        _ => None,
+    };
+    match dialog {
+        Some(f) => {
+            crate::forms::paint(s, &f, true);
+            s.set_form_open(true);
+        }
+        None => {
+            let f = stacks::settings_form(&v, stacks::stack(&v, sel), "", "https://wmi.example");
+            s.set_form_place(4);
+            crate::forms::paint(s, &f, true);
+            s.set_form_open(true);
+        }
+    }
+}
+
 /// The fleet pages (Containers, Images, Networks, Volumes, Compose Stacks)
 /// with the web's heading, header buttons and search.
 fn fleet_page(s: &AppState, which: &str) {
@@ -586,6 +679,19 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "networks"
                 | "volumes"
                 | "stacks"
+                | "stacks-sel"
+                | "stacks-git"
+                | "stacks-filters"
+                | "stacks-confirm"
+                | "stacks-pull"
+                | "stacks-pull-result"
+                | "stacks-shared"
+                | "stacks-shared-value"
+                | "stacks-import"
+                | "stacks-adopt"
+                | "stacks-move"
+                | "stacks-details"
+                | "stacks-bao"
                 | "swarm"
                 | "proxmox"
                 | "azure"
@@ -896,8 +1002,11 @@ pub fn show(ui: &AppWindow, which: &str) {
             if which.starts_with("templates") {
                 templates_page(&s, which);
             }
-            if matches!(which, "containers" | "fleet-images" | "networks" | "volumes" | "stacks") {
+            if matches!(which, "containers" | "fleet-images" | "networks" | "volumes") {
                 fleet_page(&s, which);
+            }
+            if which.starts_with("stacks") {
+                stacks_page(&s, which);
             }
             if matches!(which, "swarm" | "proxmox" | "azure" | "swarm-connect" | "proxmox-add" | "aci-connect") {
                 platform_empty(&s, which);

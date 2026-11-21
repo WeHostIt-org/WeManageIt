@@ -130,7 +130,7 @@ pub fn demo(now: i64) -> View {
     }
 }
 
-fn ago(v: Value, now: i64) -> Value {
+pub(crate) fn ago(v: Value, now: i64) -> Value {
     match v {
         Value::String(s) if s.starts_with("ago:") => Value::String(crate::infra::iso(now - s[4..].parse::<i64>().unwrap_or(0))),
         Value::Array(a) => Value::Array(a.into_iter().map(|x| ago(x, now)).collect()),

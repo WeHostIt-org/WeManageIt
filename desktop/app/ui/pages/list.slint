@@ -18,6 +18,7 @@ import { InventoryBody, HardwareBody } from "../components/inventory.slint";
 import { MonitoringBody } from "../components/monitoring.slint";
 import { TemplatesBody } from "../components/templates.slint";
 import { ServiceMapBody } from "../components/servicemap.slint";
+import { StacksBody } from "../components/stacks.slint";
 import { TerminalsBody } from "../components/terminals.slint";
 import { DetailBody, DetailPanelView } from "../components/detail.slint";
 
@@ -983,6 +984,23 @@ export component ListPage inherits VerticalLayout {
                     width: parent.width;
                 }
             }
+            // Compose Stacks, as the web's (stacks.slint); an index link of
+            // its settings scrolls to that row.
+            if AppState.stk-on: Flickable {
+                vertical-stretch: 1;
+                content-height: stk-body.preferred-height + 24px;
+                property <length> jy: AppState.form-jump-y;
+                changed jy => {
+                    if self.jy >= 0px {
+                        self.content-y = max(-(self.content-height - self.height), min(0px, -(self.jy - self.absolute-position.y - self.content-y - 12px)));
+                        AppState.form-jump-y = -1px;
+                    }
+                }
+                stk-body := StacksBody {
+                    width: parent.width;
+                    height: self.preferred-height;
+                }
+            }
             // The Service Map, as the web's (servicemap.slint).
             if AppState.sm-on: Flickable {
                 vertical-stretch: 1;
@@ -1121,7 +1139,7 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.mon-on && !AppState.tpl-on && !AppState.sm-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.mon-on && !AppState.tpl-on && !AppState.sm-on && !AppState.stk-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
@@ -1139,7 +1157,7 @@ export component ListPage inherits VerticalLayout {
                 }
             }
             if AppState.form-open && AppState.form-inline && AppState.form-place == 1: FormPanel { }
-            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && !AppState.sm-on && AppState.cal-days.length == 0: DataTable {
+            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && !AppState.sm-on && !AppState.stk-on && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: AppState.list-footer != "" || AppState.list-actions-width > 0 ? 0 : 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

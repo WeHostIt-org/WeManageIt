@@ -37,6 +37,7 @@ mod rows;
 mod search;
 mod servers;
 mod servicemap;
+mod stacks;
 mod stepup;
 mod templates;
 mod term;

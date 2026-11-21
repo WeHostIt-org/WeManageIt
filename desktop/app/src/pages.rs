@@ -34,8 +34,6 @@ pub enum Data {
     Alerts(Vec<Alert>),
     Inbox(Vec<InboxItem>),
     Terminals(Vec<TerminalSession>),
-    /// Each stack with its state and its server's name.
-    Stacks(Vec<(Stack, Option<StackStatus>, String)>),
     /// The Infrastructure Overview (mockup 10).
     Infra(Box<Infra>),
     /// Images, Networks or Volumes on every server (mockup 11).
@@ -199,7 +197,12 @@ pub(crate) fn fleet_heading(s: &AppState, section: Section) {
         _ => (
             "Compose Stacks",
             "A definition, a few services, and a home on your infrastructure.",
-            vec![action("browser", "+  New Stack", true, false)],
+            vec![
+                action("stk-shared", "Shared Values", false, false),
+                action("stk-adopt", "Adopt Running Directories", false, false),
+                action("stk-import", "Import Project", false, false),
+                action("stk-new", "+  New Stack", true, false),
+            ],
             "Find a Stack…",
         ),
     };
@@ -489,6 +492,7 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_output_filter_edited(move |_| a.refilter());
     crate::templates::wire(app, &s);
     crate::servicemap::wire(app, &s);
+    crate::stacks::wire(app, &s);
     crate::operations::wire(app, &s);
     let a = app.clone();
     s.on_output_close(move || a.close_pane());
@@ -612,7 +616,7 @@ impl App {
         s.set_section(section);
         s.set_list_text_only(false);
         clear_side(&s);
-        self.close_form();
+        self.drop_forms();
         s.set_empty_title(SharedString::new());
         s.set_side_empty_title(SharedString::new());
         s.set_list_cards(section == Section::Servers);
@@ -643,7 +647,12 @@ impl App {
             Section::Containers => vec![action("img-pull", "Pull Image", false, false), action("browser", "+  Create Container", true, false)],
             Section::Networks => vec![action("net-add", "+  Create Network", true, false)],
             Section::Volumes => vec![action("vol-add", "+  Create Volume", true, false)],
-            Section::Stacks => vec![action("browser", "+  New Stack", true, false)],
+            Section::Stacks => vec![
+                action("stk-shared", "Shared Values", false, false),
+                action("stk-adopt", "Adopt Running Directories", false, false),
+                action("stk-import", "Import Project", false, false),
+                action("stk-new", "+  New Stack", true, false),
+            ],
             Section::Azure => vec![action("aci-connect", "+  Connect Azure", true, false)],
             Section::Environments if crate::operations::is_admin(&s) => vec![action("env-connect", "+  Connect Environment", true, false)],
             Section::Terminals => vec![
@@ -870,6 +879,17 @@ impl App {
             s.set_list_filter_off(true);
             s.set_list_side_off(true);
             self.redraw_map();
+        }
+        if section == Section::Stacks {
+            crate::stacks::reset();
+            s.set_list_tabs(ModelRc::default());
+            s.set_list_actions(ModelRc::default());
+            s.set_list_hint(SharedString::new());
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            s.set_side_empty_title(SharedString::new());
+            self.redraw_stacks();
         }
         if section == Section::Templates {
             crate::templates::reset();
@@ -1581,7 +1601,6 @@ impl App {
             Data::Alerts(l) => l.len(),
             Data::Inbox(l) => l.len(),
             Data::Terminals(l) => l.len(),
-            Data::Stacks(l) => l.len(),
             Data::Infra(i) => i.overview.servers.len(),
             Data::Platform(l) => l.len(),
             Data::Ops(o) => o.len(),
@@ -1600,20 +1619,6 @@ impl App {
         let checked = self.checked.borrow();
         match &*data {
             Data::None | Data::Detail => {}
-            Data::Stacks(list) => {
-                for (i, (stack, status, server)) in list.iter().enumerate() {
-                    let state = status.as_ref().map(|s| s.state.as_str()).unwrap_or("");
-                    let tab_ok = match tab {
-                        1 => matches!(state, "running" | "partial"),
-                        2 => state == "stopped",
-                        _ => true,
-                    };
-                    if tab_ok && keep(format!("{} {server}", stack.name)) {
-                        visible.push(i);
-                        table.push(rows::stack_row(stack, status.as_ref(), server));
-                    }
-                }
-            }
             Data::Servers(list) if s.get_section() == Section::Servers => {
                 let fleet = crate::servers::fleet();
                 let admin = crate::operations::is_admin(&s);
@@ -1876,6 +1881,12 @@ impl App {
             s.set_list_side_off(true);
             self.redraw_map();
         }
+        if s.get_section() == Section::Stacks {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_stacks();
+        }
         if s.get_section() == Section::Monitoring {
             s.set_list_cards(true);
             s.set_list_filter_off(true);
@@ -2011,7 +2022,6 @@ impl App {
             Data::Alerts(_) => Some(Next::Browser),
             Data::Inbox(l) => l.get(i).map(|n| Next::Read(n.id)),
             Data::Terminals(l) => l.get(i).map(|t| Next::Attach(t.clone())),
-            Data::Stacks(l) => l.get(i).map(|(s, _, server)| Next::Stack(StackPage { stack: s.clone(), server: server.clone() })),
             Data::Infra(infra) => {
                 let id = infra.overview.servers.get(i).map(|sv| sv.environment_id.clone()).unwrap_or_default();
                 infra.envs.iter().find(|e| e.id == id).map(|e| Next::Server(e.clone()))
@@ -2874,6 +2884,10 @@ impl App {
             "infra-review" => return self.side_activated(row),
             "inventory-map" => return self.choose_section(Section::Servicemap),
             "sm-inventory" => return self.choose_section(Section::Inventory),
+            "stk-shared" => return self.stk_act("shared"),
+            "stk-adopt" => return self.stk_act("adopt"),
+            "stk-import" => return self.stk_act("import"),
+            "stk-new" => return self.stk_act("new"),
             "hw-import" => return self.open_form(crate::inventory::import_form()),
             "hw-export" => return self.hw_export(),
             "srv-edit" => {
@@ -2955,9 +2969,6 @@ impl App {
             Logs(Environment, ContainerItem),
             Open(serde_json::Value, String),
             Attach(TerminalSession),
-            Stack(String, String, serde_json::Value, String),
-            Text(String, String),
-            History(String),
         }
         let todo = {
             let data = self.data.borrow();
@@ -2997,17 +3008,6 @@ impl App {
                 (Data::Inbox(_), "read-all", _) => Some(Do::Post("/api/notifications/read".into(), None, "All marked read.".into())),
                 (Data::Terminals(l), "attach", Some(i)) => l.get(i).map(|t| Do::Attach(t.clone())),
                 (Data::Terminals(l), "close", Some(i)) => l.get(i).map(|t| Do::Delete(path("/api/terminals/{id}", &[("id", &t.id)]), "Session closed.".into())),
-                (Data::Stacks(l), verb @ ("deploy" | "redeploy" | "pull" | "stop"), Some(i)) => l.get(i).map(|(s, _, _)| {
-                    let (action, body, label) = match verb {
-                        "deploy" => ("deploy", json!({}), "Deploy"),
-                        "redeploy" => ("deploy", json!({"pull": true}), "Pull and Redeploy"),
-                        "pull" => ("pull", json!({}), "Pull Images"),
-                        _ => ("stop", json!({}), "Stop"),
-                    };
-                    Do::Stack(path("/api/stacks/{id}/{action}", &[("id", &s.id), ("action", action)]), s.name.clone(), body, label.to_string())
-                }),
-                (Data::Stacks(l), "compose", Some(i)) => l.get(i).map(|(s, _, _)| Do::Text(s.name.clone(), s.definition.clone())),
-                (Data::Stacks(l), "history", Some(i)) => l.get(i).map(|(s, _, _)| Do::History(s.name.clone())),
                 _ => None,
             }
         };
@@ -3018,14 +3018,6 @@ impl App {
             Some(Do::Inspect(e, c)) => self.inspect(&e, &c),
             Some(Do::Open(body, title)) => self.open_terminal(body, title),
             Some(Do::Attach(t)) => self.attach_terminal(t),
-            Some(Do::Stack(p, name, body, label)) => self.run_stack(p, &name, body, &label),
-            Some(Do::Text(name, definition)) => self.show_text(&format!("Compose File · {name}"), "Read-only; edit it in the browser.", &definition),
-            Some(Do::History(name)) => {
-                self.choose_section(Section::Executions);
-                if let Some(ui) = self.state() {
-                    ui.global::<AppState>().set_list_filter(name.into());
-                }
-            }
             None => {}
         }
     }
@@ -3423,7 +3415,7 @@ impl App {
 
     // Terminals --------------------------------------------------------------
 
-    fn open_terminal(&self, body: serde_json::Value, title: String) {
+    pub(crate) fn open_terminal(&self, body: serde_json::Value, title: String) {
         let Some(client) = self.client() else { return };
         self.summary("Opening a terminal…");
         self.rt.spawn(async move {
@@ -4057,7 +4049,10 @@ async fn fetch(
             let inbox: Inbox = client.call_as("GET", "/api/notifications", &[("limit", "200")], None).await?;
             (Data::Inbox(inbox.items.unwrap_or_default()), None)
         }
-        Section::Stacks => (Data::Stacks(stacks(client).await?), None),
+        Section::Stacks => {
+            crate::stacks::keep(crate::stacks::fetch(client).await);
+            (Data::Detail, None)
+        }
         Section::Terminals => {
             if let Ok(s) = client.call_as::<crate::terminals::Settings>("GET", "/api/terminals/settings", &[], None).await {
                 on_ui(move |_, _| crate::terminals::keep_settings(Some(s)));

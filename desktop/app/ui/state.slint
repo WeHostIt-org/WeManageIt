@@ -584,6 +584,49 @@ export struct SmNode {
     dash: string,
 }
 
+// A row of the Compose Stacks list (stacks.rs): a Server's heading when
+// grouped, or a saved Stack with its state dot (0 not read, 1 running,
+// 2 partly running, 3 stopped, 4 unknown) and its matching services.
+export struct StkRow {
+    header: bool,
+    id: string,
+    name: string,
+    server: string,
+    drift: bool,
+    lines: [string],
+    state: int,
+    selected: bool,
+    count: int,
+}
+
+// A container of a Stack's service.
+export struct StkCtr {
+    name: string,
+    image: string,
+    status: string,
+    running: bool,
+}
+
+// A group of the Compose Stacks Filters panel: checks with counts (kind
+// 0), a select (1, chosen), or one check (2).
+export struct StkFilter {
+    legend: string,
+    kind: int,
+    labels: [string],
+    counts: [string],
+    on: [bool],
+    chosen: int,
+}
+
+// A service of the chosen Stack, its badge tone 0 neutral, 1 good, 2 warn.
+export struct StkSvc {
+    name: string,
+    badge: string,
+    tone: int,
+    ignored: bool,
+    containers: [StkCtr],
+}
+
 // An edge's words on the Service Map.
 export struct SmLabel {
     x: float,
@@ -858,6 +901,46 @@ export global AppState {
     callback open-web-page(string);
     // The Service Map as the web's (servicemap.slint): boxes, edge paths,
     // the toolbar's choices, the table and the chosen asset's panel.
+    // Compose Stacks as the web's (stacks.slint): the saved Stacks, and the
+    // chosen one's workspace around the settings form.
+    in property <bool> stk-on;
+    in property <string> stk-error;
+    in property <bool> stk-no-env;
+    in property <[StkRow]> stk-rows;
+    in property <int> stk-total;
+    in property <string> stk-count-text;
+    in property <string> stk-empty;
+    in property <string> stk-search;
+    in property <[string]> stk-sorts;
+    in property <int> stk-sort;
+    in property <bool> stk-filtered;
+    in property <bool> stk-filters-open;
+    in property <[StkFilter]> stk-filters;
+    callback stk-filter-check(int, int, bool);
+    callback stk-filter-pick(int, int);
+    in property <[string]> stk-chips;
+    in property <bool> stk-dirty;
+    in property <string> stk-selected;
+    in property <bool> stk-has-details;
+    in property <string> stk-desc;
+    in property <[string]> stk-tags;
+    in property <[string]> stk-links;
+    in property <string> stk-import;
+    in property <bool> stk-update;
+    in property <string> stk-output;
+    in property <string> stk-save;
+    in property <bool> stk-services-on;
+    in property <bool> stk-services-loading;
+    in property <string> stk-health;
+    in property <int> stk-health-tone;
+    in property <[StkSvc]> stk-svcs;
+    callback stk-act(string);
+    callback stk-pick(int);
+    callback stk-search-edited(string);
+    callback stk-sort-chosen(int);
+    callback stk-chip(int);
+    callback stk-svc(string, int);
+    callback stk-terminal(int, int);
     in property <bool> sm-on;
     in property <string> sm-error;
     in property <bool> sm-truncated;

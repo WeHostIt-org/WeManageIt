@@ -912,6 +912,9 @@ impl App {
         if id == "env-contexts" {
             return self.env_contexts();
         }
+        if crate::stacks::button(self, id) {
+            return;
+        }
         if id == "inv-import-file" {
             return self.inv_import_file();
         }

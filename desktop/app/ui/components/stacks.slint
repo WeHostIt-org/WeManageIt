@@ -1,0 +1,790 @@
+// Compose Stacks as the web's page (stacks.rs): the saved Stacks in a
+// column with their search, filters and sort; beside them the chosen
+// Stack's workspace: its page link, details, the settings form, the
+// actions bar, the output and its services.
+import { LineEdit, ComboBox, ScrollView, CheckBox } from "std-widgets.slint";
+import { Button, Icons } from "basics.slint";
+import { FormBody } from "form.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { AppState, StkRow, StkSvc, StkCtr } from "../state.slint";
+
+global StkIcons {
+    // Lucide's arrow-up-right, funnel, check, upload, download, square,
+    // arrow-right-left, trash-2, scroll-text, terminal, search.
+    out property <string> open: "M7 7h10v10 M7 17L17 7";
+    out property <string> pencil: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M15 5l4 4";
+    out property <string> filter: "M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z";
+    out property <string> check: "M20 6L9 17l-5-5";
+    out property <string> upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12";
+    out property <string> download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
+    out property <string> move: "M8 3L4 7l4 4 M4 7h16 M16 21l4-4-4-4 M20 17H4";
+    out property <string> trash: "M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2 M10 11v6 M14 11v6";
+    out property <string> terminal: "M4 17l6-6-6-6 M12 19h8";
+    out property <string> search: "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M21 21l-4.3-4.3";
+    out property <string> plus: "M5 12h14 M12 5v14";
+    public pure function dot(state: int) -> color {
+        return state == 1 ? Tokens.good : state == 2 ? Tokens.warn : state == 3 ? Tokens.bad : Graphite.secondary;
+    }
+    public pure function tone(t: int) -> color {
+        return t == 1 ? Tokens.good : t == 2 ? Tokens.warn : t == 3 ? Tokens.bad : Graphite.secondary;
+    }
+    public pure function tint(t: int) -> color {
+        return t == 1 ? Tokens.good-tint : t == 2 ? Tokens.warn-tint : t == 3 ? Tokens.bad-tint : Tokens.neutral-tint;
+    }
+}
+
+component Glyph inherits Path {
+    in property <string> d;
+    in property <color> ink: Graphite.foreground;
+    width: 16px;
+    height: 16px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: d;
+    stroke: ink;
+    stroke-width: 1.8px;
+    fill: transparent;
+}
+
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <int> tone;
+    height: 22px;
+    width: bt.preferred-width + 16px;
+    border-radius: 11px;
+    background: StkIcons.tint(tone);
+    bt := Text {
+        text: root.text;
+        color: StkIcons.tone(tone);
+        font-size: 12px;
+        font-weight: 600;
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 26px;
+    width: ct.preferred-width + 34px;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    background: Graphite.panel-raised;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 6px;
+        ct := Text {
+            text: root.text;
+            color: Graphite.foreground;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+        Text {
+            text: "×";
+            color: Graphite.secondary;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The left column: SAVED STACKS.
+component SavedStacks inherits Rectangle {
+    width: 332px;
+    background: Graphite.panel;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: Tokens.panel-radius;
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 18px;
+        spacing: 10px;
+        alignment: start;
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            Text {
+                text: "SAVED STACKS";
+                color: Graphite.foreground;
+                font-size: 13px;
+                font-weight: 700;
+                letter-spacing: 1.4px;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: AppState.stk-total;
+                color: Graphite.foreground;
+                font-size: 13px;
+                font-weight: 700;
+            }
+        }
+        if AppState.stk-total > 0: VerticalLayout {
+            spacing: 10px;
+            Rectangle {
+                height: Tokens.control-height;
+                LineEdit {
+                    width: 100%;
+                    height: 100%;
+                    text: AppState.stk-search;
+                    placeholder-text: "      Stack, service, image or path…";
+                    accessible-label: "Search Stacks and services";
+                    edited(t) => {
+                        AppState.stk-search-edited(t);
+                    }
+                }
+                Glyph {
+                    x: 12px;
+                    y: (parent.height - 16px) / 2;
+                    d: StkIcons.search;
+                    ink: Graphite.secondary;
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: "Filters";
+                    lead: StkIcons.filter;
+                    pressed: AppState.stk-filters-open;
+                    count: AppState.stk-chips.length > 0 ? "" + AppState.stk-chips.length : "";
+                    clicked => {
+                        AppState.stk-act("filters");
+                    }
+                }
+                Text {
+                    text: "Sort By";
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                ComboBox {
+                    horizontal-stretch: 1;
+                    height: Tokens.control-height;
+                    model: AppState.stk-sorts;
+                    current-index: AppState.stk-sort;
+                    selected => {
+                        AppState.stk-sort-chosen(self.current-index);
+                    }
+                }
+            }
+            // The web's Filters panel: each change applies at once.
+            if AppState.stk-filters-open: Rectangle {
+                border-width: 1px;
+                border-color: Graphite.edge;
+                border-radius: Tokens.radius;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 14px;
+                    for g[gi] in AppState.stk-filters: VerticalLayout {
+                        spacing: 4px;
+                        if g.kind != 2: Text {
+                            text: g.legend;
+                            color: Graphite.foreground;
+                            font-size: 14px;
+                            font-weight: 700;
+                        }
+                        if g.kind == 0: VerticalLayout {
+                            spacing: 8px;
+                            for o[oi] in g.labels: HorizontalLayout {
+                                CheckBox {
+                                    text: o;
+                                    checked: g.on[oi];
+                                    toggled => {
+                                        AppState.stk-filter-check(gi, oi, self.checked);
+                                    }
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+                                Text {
+                                    text: g.counts[oi];
+                                    color: Graphite.secondary;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        if g.kind == 1: ComboBox {
+                            height: Tokens.control-height;
+                            model: g.labels;
+                            current-index: g.chosen;
+                            selected => {
+                                AppState.stk-filter-pick(gi, self.current-index);
+                            }
+                        }
+                        if g.kind == 2: CheckBox {
+                            text: g.legend;
+                            checked: g.on[0];
+                            toggled => {
+                                AppState.stk-filter-check(gi, 0, self.checked);
+                            }
+                        }
+                    }
+                }
+            }
+            if AppState.stk-chips.length > 0: HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for c[i] in AppState.stk-chips: Chip {
+                    text: c;
+                    clicked => {
+                        AppState.stk-chip(i);
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-left: 4px;
+                spacing: 10px;
+                Text {
+                    text: AppState.stk-count-text;
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                if AppState.stk-filtered: Text {
+                    text: "Clear";
+                    color: Tokens.link;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.stk-act("clear");
+                        }
+                    }
+                }
+            }
+        }
+        if AppState.stk-dirty: Text {
+            text: "Save your changes before switching Stacks.";
+            color: Tokens.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        for r[i] in AppState.stk-rows: Rectangle {
+            border-radius: 6px;
+            background: r.selected ? Tokens.neutral-tint : rt.has-hover && !AppState.stk-dirty && !r.header ? Tokens.neutral-tint.with-alpha(0.5) : transparent;
+            HorizontalLayout {
+                padding: 8px;
+                padding-left: 10px;
+                spacing: 8px;
+                if r.header: HorizontalLayout {
+                    Text {
+                        text: r.name;
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 700;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: r.count;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                    }
+                }
+                if !r.header: VerticalLayout {
+                    alignment: start;
+                    padding-top: 2px;
+                    Glyph {
+                        d: Icons.layers;
+                        ink: Graphite.foreground;
+                    }
+                }
+                if !r.header: VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        text: r.name;
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+                    if r.server != "": Text {
+                        text: r.server;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                    }
+                    if r.drift: Text {
+                        text: "Running config differs from Git";
+                        color: Tokens.warn;
+                        font-size: 12px;
+                    }
+                    for l in r.lines: Text {
+                        text: l;
+                        color: Graphite.secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+                if !r.header && r.state > 0: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 9px;
+                        height: 9px;
+                        border-radius: 4.5px;
+                        background: StkIcons.dot(r.state);
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: r.state == 1 ? "Running" : r.state == 2 ? "Partly running" : r.state == 3 ? "Stopped" : "Unknown";
+                    }
+                }
+            }
+            rt := TouchArea {
+                enabled: !r.header && !AppState.stk-dirty;
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.stk-pick(i);
+                }
+            }
+        }
+        if AppState.stk-empty != "": Text {
+            text: AppState.stk-empty;
+            color: Graphite.secondary;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// The actions bar under the settings, as the web's.
+component Actions inherits HorizontalLayout {
+    property <bool> on: AppState.stk-selected != "" && !AppState.stk-dirty && !AppState.form-busy;
+    spacing: 8px;
+    alignment: start;
+    Button {
+        text: AppState.form-busy ? "Working…" : AppState.stk-save;
+        primary: true;
+        enabled: !AppState.form-busy && !AppState.form-submit-off;
+        clicked => {
+            AppState.stk-act("save");
+        }
+    }
+    Button {
+        text: "Validate";
+        lead: StkIcons.check;
+        enabled: on;
+        clicked => {
+            AppState.stk-act("validate");
+        }
+    }
+    Button {
+        text: "Deploy";
+        lead: StkIcons.upload;
+        enabled: on;
+        clicked => {
+            AppState.stk-act("deploy");
+        }
+    }
+    Button {
+        text: "Pull Images";
+        lead: StkIcons.download;
+        enabled: on;
+        clicked => {
+            AppState.stk-act("pull");
+        }
+    }
+    Button {
+        icon: Icons.play;
+        label-for-icon: "Start Stack";
+        enabled: on;
+        clicked => {
+            AppState.stk-act("start");
+        }
+    }
+    Button {
+        icon: Icons.stop;
+        label-for-icon: "Stop Stack";
+        enabled: on;
+        clicked => {
+            AppState.stk-act("stop");
+        }
+    }
+    Button {
+        text: "Tear Down";
+        enabled: on;
+        clicked => {
+            AppState.stk-act("down");
+        }
+    }
+    Button {
+        text: "Move";
+        lead: StkIcons.move;
+        enabled: on;
+        clicked => {
+            AppState.stk-act("move");
+        }
+    }
+    Button {
+        icon: StkIcons.trash;
+        label-for-icon: "Forget Stack";
+        danger: true;
+        enabled: on;
+        clicked => {
+            AppState.stk-act("forget");
+        }
+    }
+}
+
+// The chosen Stack's services.
+component Services inherits VerticalLayout {
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Text {
+            text: "Services";
+            color: Graphite.foreground;
+            font-size: 17px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        if AppState.stk-health != "": VerticalLayout {
+            alignment: center;
+            Badge {
+                text: AppState.stk-health;
+                tone: AppState.stk-health-tone;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "Refresh Services";
+            lead: Icons.refresh;
+            clicked => {
+                AppState.stk-act("services");
+            }
+        }
+        Button {
+            text: "All Logs";
+            lead: Icons.logs;
+            clicked => {
+                AppState.stk-act("page");
+            }
+        }
+    }
+    Text {
+        text: "Health reflects discovered containers, excluding one-off containers and ignored services. Services without containers are not represented.";
+        color: Graphite.secondary;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    if AppState.stk-services-loading: Text {
+        text: "Loading…";
+        color: Graphite.secondary;
+        font-size: 13px;
+    }
+    if !AppState.stk-services-loading && AppState.stk-svcs.length == 0: Text {
+        text: "No service containers discovered.";
+        color: Graphite.secondary;
+        font-size: 13px;
+    }
+    for sv[si] in AppState.stk-svcs: Rectangle {
+        border-width: 1px;
+        border-color: Graphite.edge;
+        border-radius: 8px;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Text {
+                    text: sv.name;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Badge {
+                        text: sv.badge;
+                        tone: sv.tone;
+                    }
+                }
+            }
+            for k[ki] in sv.containers: HorizontalLayout {
+                spacing: 14px;
+                Text {
+                    text: k.name;
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: k.image;
+                    color: Graphite.secondary;
+                    font-family: Tokens.mono;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                Text {
+                    text: k.status;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                if k.running: Button {
+                    icon: StkIcons.terminal;
+                    label-for-icon: "Open terminal in " + sv.name;
+                    clicked => {
+                        AppState.stk-terminal(si, ki);
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Button {
+                    text: "Logs";
+                    clicked => {
+                        AppState.stk-svc("logs", si);
+                    }
+                }
+                Button {
+                    text: "Deploy " + sv.name;
+                    enabled: !AppState.stk-dirty;
+                    clicked => {
+                        AppState.stk-svc("deploy", si);
+                    }
+                }
+                Button {
+                    text: "Start " + sv.name;
+                    enabled: !AppState.stk-dirty;
+                    clicked => {
+                        AppState.stk-svc("start", si);
+                    }
+                }
+                Button {
+                    text: "Stop " + sv.name;
+                    enabled: !AppState.stk-dirty;
+                    clicked => {
+                        AppState.stk-svc("stop", si);
+                    }
+                }
+                Button {
+                    text: "Pull " + sv.name;
+                    enabled: !AppState.stk-dirty;
+                    clicked => {
+                        AppState.stk-svc("pull", si);
+                    }
+                }
+                Button {
+                    text: sv.ignored ? "Include in Health" : "Ignore for Health";
+                    clicked => {
+                        AppState.stk-svc("ignore", si);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The workspace beside the list.
+component Workspace inherits Rectangle {
+    background: Graphite.panel;
+    clip: true;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: Tokens.panel-radius;
+    VerticalLayout {
+        padding: 22px;
+        spacing: 16px;
+        alignment: start;
+        if AppState.stk-error != "": Rectangle {
+            height: et.preferred-height + 20px;
+            border-radius: Tokens.radius;
+            background: Tokens.bad-tint;
+            et := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: AppState.stk-error;
+                color: Tokens.bad;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        if AppState.stk-selected != "": HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Open " + AppState.stk-selected + "'s Page";
+                lead: StkIcons.open;
+                clicked => {
+                    AppState.stk-act("page");
+                }
+            }
+        }
+        if AppState.stk-selected != "" && AppState.stk-has-details: VerticalLayout {
+            spacing: 8px;
+            if AppState.stk-desc != "": Text {
+                text: AppState.stk-desc;
+                color: Graphite.foreground;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+            // Tags, links and the details button on one line, as the web's.
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for t in AppState.stk-tags: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 26px;
+                        width: tt.preferred-width + 14px;
+                        border-radius: 4px;
+                        background: Tokens.neutral-tint;
+                        tt := Text {
+                            text: t;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                        }
+                    }
+                }
+                for l[li] in AppState.stk-links: VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 3px;
+                        padding-right: 4px;
+                        Text {
+                            text: l;
+                            color: Tokens.link;
+                            font-size: 14px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            Rectangle {
+                                y: parent.height - 2px;
+                                height: 1px;
+                                background: Tokens.link;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    AppState.stk-act("link:" + li);
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Glyph {
+                                width: 12px;
+                                height: 12px;
+                                d: StkIcons.open;
+                                ink: Tokens.link;
+                            }
+                        }
+                    }
+                }
+                Button {
+                    text: AppState.stk-desc == "" && AppState.stk-tags.length + AppState.stk-links.length == 0 ? "Add Details" : "Edit Details";
+                    lead: StkIcons.pencil;
+                    clicked => {
+                        AppState.stk-act("details");
+                    }
+                }
+            }
+        }
+        if AppState.stk-import != "": Text {
+            text: "Importing existing project " + AppState.stk-import + ". Supply its Compose definition, host file paths or Git repository. Saving does not change running containers; a later deploy may recreate them.";
+            color: Graphite.foreground;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if AppState.form-open && AppState.form-inline && AppState.form-place == 4: FormBody { }
+        Text {
+            text: "Editor files use an isolated temporary directory. Host files use the first file’s directory for relative paths. Git Stacks keep the commit's files in a project directory on the Server. Deploying manages the exact project name on the selected engine. Upgrade agents before using advanced Stack settings.";
+            color: Graphite.secondary;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if AppState.stk-update: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Text {
+                text: "A newer image is available for this Stack.";
+                color: Graphite.foreground;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "Pull Images";
+                color: Tokens.link;
+                font-size: 14px;
+                vertical-alignment: center;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.stk-act("pull");
+                    }
+                }
+            }
+        }
+        Actions { }
+        if AppState.stk-output != "": Rectangle {
+            height: ot.preferred-height + 24px;
+            border-radius: 6px;
+            background: Tokens.terminal-bg;
+            ot := Text {
+                x: 12px;
+                width: parent.width - 24px;
+                text: AppState.stk-output;
+                color: Graphite.foreground;
+                font-family: Tokens.mono;
+                font-size: 13px;
+                wrap: word-wrap;
+                accessible-role: AccessibleRole.text;
+            }
+        }
+        if AppState.stk-services-on: Services { }
+    }
+}
+
+export component StacksBody inherits VerticalLayout {
+    if AppState.stk-no-env: Rectangle {
+        height: 220px;
+        background: Graphite.panel;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        border-radius: Tokens.panel-radius;
+        VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            Text {
+                text: "An Environment Comes First";
+                color: Graphite.foreground;
+                font-size: 18px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: "Connect a Docker engine before creating a Stack.";
+                color: Graphite.secondary;
+                font-size: 14px;
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if !AppState.stk-no-env: HorizontalLayout {
+        spacing: 22px;
+        alignment: stretch;
+        SavedStacks { }
+        Workspace {
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+    }
+}
