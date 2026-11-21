@@ -738,6 +738,11 @@ impl App {
             }
             return self.form_paint(true);
         }
+        // Deleting a catalog is permanent: the browser does it.
+        if id == "tpl-catalog-delete" {
+            self.close_form();
+            return self.open_browser("/#App%20templates");
+        }
         if id == "omni-disconnect" {
             self.close_form();
             return self.open_browser("/#Environments");

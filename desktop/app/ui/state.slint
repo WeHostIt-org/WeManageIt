@@ -541,6 +541,44 @@ export struct MapFrame {
 
 // A template parameter in the Deploy dialog: kind 0 text, 1 secret,
 // 2 a choice from options.
+// App Templates: an application to deploy.
+export struct TplApp {
+    initial: string,
+    title: string,
+    text: string,
+    meta: string,
+}
+
+// A self-service deployment; tones 1 good, 2 warning, 3 bad, 0 neutral.
+export struct TplDeployed {
+    name: string,
+    sub: string,
+    place: string,
+    place-sub: string,
+    state: string,
+    tone: int,
+    exec: string,
+    exec-tone: int,
+    note: string,
+    who: string,
+    when: string,
+    approve: bool,
+    remove: string,
+    confirming: bool,
+}
+
+// A template or catalog row: a linked title over its description, then
+// three columns (the last with a tone).
+export struct TplRow {
+    title: string,
+    sub: string,
+    b: string,
+    c: string,
+    c-sub: string,
+    d: string,
+    tone: int,
+}
+
 export struct DeployParam {
     label: string,
     hint: string,
@@ -768,23 +806,41 @@ export global AppState {
     callback map-chosen(int);
     callback map-step(int);
     callback map-opened();
-    // Deploy a template (mockup 15).
-    in-out property <bool> deploy-open;
-    in property <string> deploy-title;
-    in property <string> deploy-text;
-    in property <string> deploy-note;
-    in-out property <string> deploy-name;
-    in property <[string]> deploy-servers;
-    in-out property <int> deploy-server;
-    in property <[DeployParam]> deploy-params;
-    in property <string> deploy-error;
-    in property <bool> deploy-busy;
-    callback deploy-param-edited(int, string);
-    callback deploy-param-chosen(int, int);
-    callback deploy-generate(int);
-    callback deploy-submit();
-    callback deploy-cancel();
-    callback deploy-view-file();
+    // App Templates as the web's page (templates.slint).
+    in property <bool> tpl-on;
+    in property <int> tpl-tab;
+    in property <[string]> tpl-tabs;
+    in property <[string]> tpl-counts;
+    in property <bool> tpl-admin;
+    in property <string> tpl-error;
+    in property <string> tpl-notice;
+    in property <string> tpl-pending;
+    in property <[string]> tpl-categories;
+    in property <int> tpl-category;
+    in property <string> tpl-search;
+    in property <bool> tpl-no-offers;
+    in property <[TplApp]> tpl-apps;
+    in property <string> tpl-deployed-title;
+    in property <string> tpl-deployed-meta;
+    in property <bool> tpl-confirming;
+    in property <[TplDeployed]> tpl-deployed;
+    in property <[string]> tpl-sources;
+    in property <int> tpl-source;
+    in property <[TplRow]> tpl-templates;
+    in property <[TplRow]> tpl-catalogs;
+    callback tpl-deploy(int);
+    callback tpl-search-edited(string);
+    callback tpl-category-picked(int);
+    callback tpl-source-picked(int);
+    callback tpl-review();
+    callback tpl-approve(int);
+    callback tpl-reject(int);
+    callback tpl-remove(int);
+    callback tpl-open-template(int);
+    callback tpl-open-catalog(int);
+    callback tpl-new-catalog();
+    callback tpl-new-template();
+    callback tpl-import();
     // Operations (mockups 17-23). A banner over the page (On-Call now),
     // a form and buttons under the side table, a note box under the main
     // table, the week's lanes and the calendar.

@@ -192,7 +192,6 @@ fn service_map_page(s: &AppState) {
     s.set_section(Section::Servicemap);
 }
 
-/// App Templates (mockup 15) with the Deploy dialog open.
 /// The fleet pages (Containers, Images, Networks, Volumes, Compose Stacks)
 /// with the web's heading, header buttons and search.
 fn fleet_page(s: &AppState, which: &str) {
@@ -292,62 +291,49 @@ fn platform_empty(s: &AppState, which: &str) {
     s.set_section(section);
 }
 
-fn templates_page(s: &AppState) {
+fn templates_page(s: &AppState, which: &str) {
     crate::pages::reset_look(s);
-    s.set_list_description(
-        "Built-in, community and custom application templates for Compose and Kubernetes, and the catalogs that let operators deploy them themselves.".into(),
-    );
-    use wmi_desktop_core::models::AppTemplate;
-    let t = |title: &str, what: &str| AppTemplate {
-        id: title.into(),
-        name: title.to_lowercase(),
-        title: title.into(),
-        categories: vec![what.into()],
-        kind: "compose".into(),
-        ..Default::default()
-    };
-    let list = [
-        t("Vaultwarden", "Password manager"),
-        t("Nextcloud", "Files and collaboration"),
-        t("Uptime Kuma", "Status monitoring"),
-        t("Gitea", "Git hosting"),
-        t("Paperless-ngx", "Documents"),
-        t("Immich", "Photos"),
-    ];
+    crate::docker::clear(s);
+    s.set_section(Section::Templates);
     s.set_list_area("Infrastructure".into());
     s.set_list_title("App Templates".into());
     s.set_list_description(
         "Built-in, community and custom application templates for Compose and Kubernetes, and the catalogs that let operators deploy them themselves.".into(),
     );
-    s.set_list_tag(Default::default());
-    s.set_list_header_actions(ModelRc::default());
     s.set_list_tabs(ModelRc::default());
-    s.set_list_actions(ModelRc::default());
-    s.set_list_filter_placeholder("Filter app templates".into());
-    s.set_list_rows(rows::model(list.iter().map(crate::templates::card).collect()));
-    s.set_list_summary(slint::SharedString::new());
-    s.set_list_hint("Choose a template to deploy it · add sources and edit templates in the browser".into());
-    s.set_section(Section::Templates);
-    let param = |label: &str, kind: i32, value: &str| crate::DeployParam {
-        label: label.into(),
-        hint: Default::default(),
-        kind,
-        value: value.into(),
-        options: ModelRc::default(),
-        chosen: 0,
-        required: kind == 1,
+    s.set_list_header_actions(ModelRc::default());
+    s.set_list_hint(slint::SharedString::new());
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_side_off(true);
+    s.set_list_rows(ModelRc::default());
+    let tab = match which {
+        "templates-deployed" | "templates-reject" | "templates-confirm" => 1,
+        "templates-templates" | "templates-import" => 2,
+        "templates-catalogs" | "templates-catalog" => 3,
+        _ => 0,
     };
-    s.set_deploy_title("Deploy Vaultwarden".into());
-    s.set_deploy_text("Creates a Compose stack from the template and deploys it. Its output follows live.".into());
-    s.set_deploy_name("vaultwarden".into());
-    s.set_deploy_servers(ModelRc::new(VecModel::from(vec![slint::SharedString::from("docker-02"), "docker-01".into()])));
-    s.set_deploy_server(0);
-    s.set_deploy_params(ModelRc::new(VecModel::from(vec![
-        param("Domain", 0, "vault.example.com"),
-        param("Admin token", 1, "k3Jq9vTzP2mWx7Lr"),
-        param("Data volume", 0, "vaultwarden-data"),
-    ])));
-    s.set_deploy_open(true);
+    s.set_list_tab(tab);
+    let v = crate::templates::demo(crate::operations::now());
+    let mut c = crate::templates::Choice::default();
+    if which == "templates-confirm" {
+        c.confirm = "d2".into();
+    }
+    crate::templates::draw(s, &v, &c, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    let dialog = match which {
+        "templates-deploy" => {
+            let t = &v.templates[2];
+            Some(crate::templates::deploy_form(t, None, &crate::templates::targets(&v, t, None, true), true))
+        }
+        "templates-reject" => Some(crate::templates::reject_form(&v.deployments[0])),
+        "templates-import" => Some(crate::templates::import_form()),
+        "templates-catalog" => Some(crate::templates::catalog_form(Some(&v.catalogs[0]), &v)),
+        _ => None,
+    };
+    if let Some(f) = dialog {
+        crate::forms::paint(s, &f, true);
+        s.set_form_open(true);
+    }
 }
 
 /// A Kubernetes cluster's Workloads tab (mockup 14), nextcloud chosen.
@@ -693,6 +679,14 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "monitoring"
                 | "kubernetes"
                 | "templates"
+                | "templates-deployed"
+                | "templates-templates"
+                | "templates-catalogs"
+                | "templates-deploy"
+                | "templates-reject"
+                | "templates-import"
+                | "templates-catalog"
+                | "templates-confirm"
                 | "servicemap"
                 | "backups"
                 | "restore"
@@ -941,8 +935,8 @@ pub fn show(ui: &AppWindow, which: &str) {
             if which == "kubernetes" {
                 kubernetes_page(&s);
             }
-            if which == "templates" {
-                templates_page(&s);
+            if which.starts_with("templates") {
+                templates_page(&s, which);
             }
             if matches!(which, "containers" | "fleet-images" | "networks" | "volumes" | "stacks") {
                 fleet_page(&s, which);

@@ -43,8 +43,6 @@ pub enum Data {
     /// A platform's clusters, or a cluster tab's rows, as the API sent
     /// them (mockup 14).
     Platform(Vec<serde_json::Value>),
-    /// App Templates and the servers they can go to (mockup 15).
-    Templates(Box<crate::templates::TemplateList>),
     /// The Service Map, laid out (mockup 16).
     Map(Box<crate::servicemap::ServiceMap>),
     /// An Operations page (mockups 17–23).
@@ -750,7 +748,7 @@ impl App {
                 "Built-in, community and custom application templates for Compose and Kubernetes, and the catalogs that let operators deploy them themselves.",
                 &[],
                 vec![],
-                "Choose a template to deploy it · add sources and edit templates in the browser",
+                "",
             ),
             Section::Monitoring => {
                 ("Infrastructure", "Monitoring", "CPU, memory and disk across your Servers, with the history to see what changed.", &[], vec![], "")
@@ -885,6 +883,14 @@ impl App {
             s.set_list_side_title("Choose a service".into());
             s.set_list_side_empty("Choose a service to see what it reaches and what reaches it.".into());
             s.set_list_filter_placeholder("Find a service".into());
+        }
+        if section == Section::Templates {
+            crate::templates::reset();
+            s.set_list_tab(0);
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_templates();
         }
         if section == Section::Monitoring {
             crate::monitoring::set_range(2);
@@ -1575,7 +1581,6 @@ impl App {
                                 Section::Stacks => "No Compose stacks match.",
                                 Section::Hosts => "No hosts yet.",
                                 Section::Environments => "No environments yet.",
-                                Section::Templates => "No templates yet. Add a template source in the browser.",
                                 Section::Servicemap => "The inventory has no services yet.",
                                 Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => "None connected yet. Connect one in the browser.",
                                 Section::Platform => "Nothing here.",
@@ -1636,7 +1641,6 @@ impl App {
             Data::Stacks(l) => l.len(),
             Data::Infra(i) => i.overview.servers.len(),
             Data::Platform(l) => l.len(),
-            Data::Templates(t) => t.items.len(),
             Data::Map(m) => m.nodes.len(),
             Data::Ops(o) => o.len(),
             Data::Detail => 0,
@@ -1785,14 +1789,6 @@ impl App {
                     }
                 }
                 redraw_map = true;
-            }
-            Data::Templates(list) => {
-                for (i, (t, _)) in list.items.iter().enumerate() {
-                    if keep(format!("{} {} {} {}", t.title, t.name, t.description, t.categories.join(" "))) {
-                        visible.push(i);
-                        table.push(crate::templates::card(t));
-                    }
-                }
             }
             Data::Platform(list) => {
                 if let Some(spec) = spec {
@@ -1943,6 +1939,12 @@ impl App {
         if s.get_section() == Section::ImageUpdates {
             self.draw_updates(&s);
         }
+        if s.get_section() == Section::Templates {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_templates();
+        }
         if s.get_section() == Section::Monitoring {
             s.set_list_cards(true);
             s.set_list_filter_off(true);
@@ -2065,12 +2067,6 @@ impl App {
             }
             return;
         }
-        if section == Some(Section::Templates) {
-            if let Some(i) = self.index(row) {
-                self.open_deploy(i);
-            }
-            return;
-        }
         if let Some(kind) = section.and_then(kind_of) {
             let item = self.index(row).and_then(|i| match &*self.data.borrow() {
                 Data::Platform(list) => list.get(i).cloned(),
@@ -2121,7 +2117,7 @@ impl App {
                     _ => fl.images.get(i).and_then(|(e, _)| server(*e, "images")),
                 }
             }
-            Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::Ops(_) | Data::None | Data::Detail => None,
+            Data::Platform(_) | Data::Map(_) | Data::Ops(_) | Data::None | Data::Detail => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -4082,7 +4078,10 @@ async fn fetch(
         Section::Infra => infra(client).await?,
         Section::Images | Section::Networks | Section::Volumes => fleet(client, section, None).await?,
         Section::Servers => (Data::Servers(crate::servers::fetch(client).await?), None),
-        Section::Templates => crate::templates::fetch(client).await?,
+        Section::Templates => {
+            crate::templates::keep(crate::templates::fetch(client).await);
+            (Data::Detail, None)
+        }
         Section::Servicemap => crate::servicemap::fetch(client).await?,
         Section::Monitoring => {
             crate::monitoring::keep(crate::monitoring::fetch(client, crate::monitoring::view().range).await);

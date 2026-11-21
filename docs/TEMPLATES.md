@@ -51,6 +51,10 @@ Enforced policies also check the rendered definition (registries, Docker setup a
 
 **My Applications** (**Deployed**, with all deployments, for administrators) lists each deployment with its state: waiting for approval, deploying, deployed, deployment failed, rejected or removed. Administrators open the execution for its output. **Remove** withdraws a pending request, or takes the application down: `docker compose down` (named volumes are kept) and the stack is forgotten, or the Kubernetes objects it applied are deleted (the namespace is kept). The person who deployed it can remove it while they still operate the environment; administrators always can. Removed deployments stay listed for 7 days.
 
+## In the desktop app
+
+The desktop app shows App Templates as the browser does, with the same tabs and counts. Deploying, approving, rejecting, withdrawing and removing deployments, importing a community list, and creating and editing catalogs all happen in the app. The template editor opens in the app's web view, and deleting a template or a catalog stays in the browser because it is permanent.
+
 ## API
 
 Routes are under `/api/templates` (templates, `import`, `{id}/preview`, `catalogs`, `deploy`, `deployments`); see the [API reference](API.md) and `docs/openapi.json`.

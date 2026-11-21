@@ -130,7 +130,6 @@ struct App {
     // The service chosen on the Service Map (mockup 16), or -1.
     map_selected: Cell<i32>,
     // The open Deploy dialog (mockup 15); dropped when it closes.
-    deploy: RefCell<Option<templates::DeployForm>>,
     // A platform cluster's page (mockup 14) and its tab.
     platform: RefCell<Option<platforms::Cluster>>,
     platform_tab: Cell<i32>,
@@ -242,7 +241,6 @@ fn main() {
         stack_tab: Cell::new(0),
         checked: RefCell::default(),
         preview_ids: RefCell::default(),
-        deploy: RefCell::new(None),
         map_selected: Cell::new(-1),
         platform: RefCell::new(None),
         platform_tab: Cell::new(0),
@@ -866,7 +864,8 @@ impl App {
         *self.data.borrow_mut() = pages::Data::None;
         *self.stack.borrow_mut() = None;
         self.checked.borrow_mut().clear();
-        self.close_deploy();
+        templates::keep(templates::View::default());
+        templates::reset();
         self.close_restore();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
