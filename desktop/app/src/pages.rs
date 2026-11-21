@@ -4065,8 +4065,8 @@ pub(crate) fn update_stats(list: &[ImageUpdate]) -> ModelRc<Stat> {
         stat("Images with updates", waiting.len().to_string(), format!("{old} container(s) run an older image")),
         stat(
             "Last check",
-            if last.is_empty() { "Never".into() } else { rows::short_time(last).split(' ').next().unwrap_or_default().to_string() },
-            rows::short_time(last).split(' ').nth(1).unwrap_or_default().to_string(),
+            if last.is_empty() { "Never".into() } else { crate::imageupdates::local(last, wmi_desktop_platform::utc_offset_minutes() as i64).0 },
+            crate::imageupdates::local(last, wmi_desktop_platform::utc_offset_minutes() as i64).1,
         ),
     ]))
 }

@@ -449,7 +449,7 @@ fn group_side(s: &AppState, g: &FleetGroup) {
                 },
             ),
             ("People with access", people),
-            ("Updated", format!("{} by {}", when(&g.updated_at, now()), or_dash(&g.updated_by))),
+            ("Updated", format!("{} by {}", crate::rows::short_time(&g.updated_at), or_dash(&g.updated_by))),
         ],
     );
     s.set_list_side_columns(columns(&[("Environment", 300.0), ("Type", 200.0), ("Member because", 200.0)]));
@@ -480,7 +480,7 @@ fn job_side(s: &AppState, j: &EdgeJob, runs: Option<&[EdgeRun]>) {
         &[
             ("Runs in", if j.host_access { "The host (privileged, host namespaces, chroot)".into() } else { format!("A container of {}", or_dash(&j.image)) }),
             ("Timeout", format!("{} min", (j.timeout_seconds as f64 / 60.0).round() as i64)),
-            ("Updated", format!("{} by {}", when(&j.updated_at, n), or_dash(&j.updated_by))),
+            ("Updated", format!("{} by {}", crate::rows::short_time(&j.updated_at), or_dash(&j.updated_by))),
         ],
     );
     // Every run, newest first, one row per server.

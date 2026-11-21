@@ -28,12 +28,19 @@ pub(crate) fn or_dash(s: &str) -> &str {
     }
 }
 
-/// `2026-11-15T10:04:31.5Z` as `2026-11-15 10:04`.
+/// A time as the web shows one (the browser's en-US toLocaleString), in
+/// local time: `2026-11-15T10:04:31.5Z` as `11/15/2026, 10:04:31 AM` in UTC.
 pub fn short_time(t: &str) -> String {
-    if t.len() >= 16 && t.as_bytes()[10] == b'T' {
-        format!("{} {}", &t[..10], &t[11..16])
-    } else {
+    local_time(t, wmi_desktop_platform::utc_offset_minutes() as i64)
+}
+
+/// short_time at a given offset from UTC, in minutes.
+pub fn local_time(t: &str, offset: i64) -> String {
+    let (d, h) = crate::imageupdates::local(t, offset);
+    if d.is_empty() {
         or_dash(t).to_string()
+    } else {
+        format!("{d}, {h}")
     }
 }
 
@@ -780,7 +787,8 @@ mod tests {
 
     #[test]
     fn formats_times_and_titles() {
-        assert_eq!(short_time("2026-11-15T10:04:31.5Z"), "2026-11-15 10:04");
+        assert_eq!(local_time("2026-11-15T10:04:31.5Z", 0), "11/15/2026, 10:04:31 AM");
+        assert_eq!(local_time("2026-11-15T10:04:31Z", -300), "11/15/2026, 5:04:31 AM");
         assert_eq!(short_time(""), "—");
         assert_eq!(title_case("stack.deploy"), "Stack Deploy");
         assert_eq!(container_state("running", "Up 2 hours (unhealthy)"), ("Unhealthy".to_string(), 2));

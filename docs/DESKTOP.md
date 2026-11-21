@@ -36,6 +36,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 - **Top bar**: the Workspace Area switcher, search, the server switcher, the Wiki (the documentation), the notifications bell and your account menu.
 - **Search** (`Ctrl+K`, or `⌘K` on a Mac): type to search servers, stacks, containers, executions and more. Use the arrow keys and `Enter` to open a result. Servers, containers and stacks open in their own pages, and anything else opens as a web page in the app. `Ctrl+Enter` opens the full search page.
 - **Status bar**: whether live updates are connected, the server's version, and an update when one is ready.
+- **Times** read as in the browser, in your computer's time zone, such as 11/20/2026, 4:41:00 AM.
 - **Open in Browser** in the account menu opens the page you are on in your browser. **Open Web Page**, in the **···** menu beside a page's buttons, opens it from the web app inside the window; **Refresh** is in the same menu.
 - Pages follow the web app's layout: the same title, description and main button, cards where the web shows cards, a plain list where it shows one, and a filter box only where the web page has one. A filtered list says how many rows it shows.
 
