@@ -79,8 +79,9 @@ export component Button inherits Rectangle {
         stroke-width: 2px;
         fill: transparent;
     }
+    // Just before the words, which sit centred after it.
     if root.lead != "" && root.icon == "": Path {
-        x: Tokens.button-padding;
+        x: (root.width - 24px - label.preferred-width) / 2;
         y: (parent.height - 16px) / 2;
         width: 16px;
         height: 16px;
