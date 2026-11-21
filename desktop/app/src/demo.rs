@@ -265,8 +265,8 @@ fn fleet_page(s: &AppState, which: &str) {
 fn platform_empty(s: &AppState, which: &str) {
     use crate::platforms::{self, Kind};
     let (kind, section) = match which {
-        "swarm" => (Kind::Swarm, Section::Swarm),
-        "proxmox" => (Kind::Proxmox, Section::Proxmox),
+        "swarm" | "swarm-connect" => (Kind::Swarm, Section::Swarm),
+        "proxmox" | "proxmox-add" => (Kind::Proxmox, Section::Proxmox),
         _ => (Kind::Azure, Section::Azure),
     };
     crate::pages::reset_look(s);
@@ -275,8 +275,8 @@ fn platform_empty(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_tabs(ModelRc::default());
     let header = match kind {
-        Kind::Proxmox => vec![crate::pages::action("browser", "+  Add Cluster", true, false)],
-        Kind::Azure => vec![crate::pages::action("browser", "+  Connect Azure", true, false)],
+        Kind::Proxmox => vec![crate::pages::action("proxmox-add", "+  Add Cluster", true, false)],
+        Kind::Azure => vec![crate::pages::action("aci-connect", "+  Connect Azure", true, false)],
         _ => vec![],
     };
     s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
@@ -285,7 +285,10 @@ fn platform_empty(s: &AppState, which: &str) {
     let (title, text, button) = platforms::empty(kind);
     s.set_empty_title(title.into());
     s.set_empty_text(text.into());
-    s.set_empty_action(if button.is_empty() { ActionItem::default() } else { crate::pages::action("browser", button, true, false) });
+    s.set_empty_action(if button.is_empty() { ActionItem::default() } else { crate::pages::action("swarm-connect", button, true, false) });
+    if kind == Kind::Swarm {
+        s.set_list_crumbs(ModelRc::new(VecModel::from(vec![slint::SharedString::from("Infrastructure"), slint::SharedString::from("Docker Swarm")])));
+    }
     s.set_section(section);
 }
 
@@ -703,6 +706,9 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "swarm"
                 | "proxmox"
                 | "azure"
+                | "swarm-connect"
+                | "proxmox-add"
+                | "aci-connect"
                 | "stack"
                 | "compose"
                 | "infra"
@@ -999,8 +1005,19 @@ pub fn show(ui: &AppWindow, which: &str) {
             if matches!(which, "containers" | "fleet-images" | "networks" | "volumes" | "stacks") {
                 fleet_page(&s, which);
             }
-            if matches!(which, "swarm" | "proxmox" | "azure") {
+            if matches!(which, "swarm" | "proxmox" | "azure" | "swarm-connect" | "proxmox-add" | "aci-connect") {
                 platform_empty(&s, which);
+                let envs = serde_json::json!([{"id": "e1", "name": "nas-01", "kind": "docker"}, {"id": "e2", "name": "media-02", "kind": "docker"}]);
+                let dialog = match which {
+                    "swarm-connect" => Some(crate::forms::infra::swarm_form(&envs)),
+                    "proxmox-add" => Some(crate::forms::infra::proxmox_form()),
+                    "aci-connect" => Some(crate::forms::infra::azure_form()),
+                    _ => None,
+                };
+                if let Some(f) = dialog {
+                    crate::forms::paint(&s, &f, true);
+                    s.set_form_open(true);
+                }
             }
             if which == "servicemap" {
                 service_map_page(&s);

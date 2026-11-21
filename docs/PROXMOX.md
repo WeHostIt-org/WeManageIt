@@ -22,6 +22,8 @@ In **Infrastructure → Proxmox**, **Add Cluster**:
 | Token secret | Write-only: it is sealed like other credentials and never returned. Leave it empty when editing to keep it |
 | Certificate fingerprint | For the default self-signed certificate: its SHA-256 fingerprint (node → System → Certificates), with or without colons. WeManageIt then trusts that certificate alone. Empty: the certificate must be publicly trusted |
 
+The desktop app has the same **Add Cluster** form, on the Proxmox page.
+
 ## Polling and health
 
 Core polls every cluster **every 30 seconds** (only the active Core, with [high availability](HIGH-AVAILABILITY.md)). Each poll reads the cluster's resources and health; each Guest's configuration is read again every 10 minutes, when a Guest appears or moves, and on **Refresh**, which polls now. The page follows each poll as it lands.

@@ -657,8 +657,8 @@ impl App {
             Section::Networks => vec![action("net-add", "+  Create Network", true, false)],
             Section::Volumes => vec![action("vol-add", "+  Create Volume", true, false)],
             Section::Stacks => vec![action("browser", "+  New Stack", true, false)],
-            Section::Proxmox => vec![action("browser", "+  Add Cluster", true, false)],
-            Section::Azure => vec![action("browser", "+  Connect Azure", true, false)],
+            Section::Proxmox => vec![action("proxmox-add", "+  Add Cluster", true, false)],
+            Section::Azure => vec![action("aci-connect", "+  Connect Azure", true, false)],
             Section::Environments if crate::operations::is_admin(&s) => vec![action("env-connect", "+  Connect Environment", true, false)],
             Section::Terminals => vec![
                 action("term-ssh", "SSH Logins", false, false),
@@ -681,6 +681,9 @@ impl App {
             .into(),
         );
         s.set_list_header_actions(ModelRc::new(VecModel::from(header)));
+        if section == Section::Swarm {
+            s.set_list_crumbs(ModelRc::new(VecModel::from(vec![SharedString::from("Infrastructure"), SharedString::from("Docker Swarm")])));
+        }
         if section == Section::Terminals && !self.terms.borrow().is_empty() {
             s.set_term_open(true);
         }
@@ -1962,7 +1965,7 @@ impl App {
             let (title, text, button) = platforms::empty(kind);
             s.set_empty_title(title.into());
             s.set_empty_text(text.into());
-            s.set_empty_action(if button.is_empty() { ActionItem::default() } else { action("browser", button, true, false) });
+            s.set_empty_action(if button.is_empty() { ActionItem::default() } else { action("swarm-connect", button, true, false) });
         }
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
@@ -3012,6 +3015,9 @@ impl App {
             }
             "img-pull" => return self.with_servers(crate::forms::infra::pull_form),
             "net-add" => return self.with_servers(crate::forms::infra::network_form),
+            "swarm-connect" => return self.with_servers(crate::forms::infra::swarm_form),
+            "proxmox-add" => return self.open_form(crate::forms::infra::proxmox_form()),
+            "aci-connect" => return self.open_form(crate::forms::infra::azure_form()),
             "vol-add" => return self.with_servers(crate::forms::infra::volume_form),
             "infra-review" => return self.side_activated(row),
             "inventory-map" => return self.choose_section(Section::Servicemap),

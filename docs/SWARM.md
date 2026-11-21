@@ -14,6 +14,8 @@ Administrators choose **Connect a Swarm**, name it and pick one or more manager 
 
 Every request uses the first manager in the list that answers, is still a manager and still belongs to the recorded Swarm. When none does, the request fails with each manager's reason. The page header says which manager answered.
 
+The desktop app has the same **Connect a Swarm** form, on the Docker Swarm page.
+
 ## Health
 
 The Swarm's page opens on **Overview** and checks the Swarm then. Core also checks every Swarm once a minute.

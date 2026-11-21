@@ -196,6 +196,80 @@ pub fn fleet_counts(agents: &Value) -> (usize, usize, usize) {
     (online, offline, revoked)
 }
 
+/// Connect a Swarm, as the web's: its name, an optional description and the
+/// Docker Servers on its manager nodes, tried in the order shown.
+pub fn swarm_form(envs: &Value) -> Form {
+    let docker = servers(envs);
+    let mut managers = Field::new("managers", "Manager Servers", Kind::Checks(docker.clone())).hint(
+        "Docker Servers on the Swarm's manager nodes. WeManageIt tries them in this order and uses the first that answers. Each must be a manager of the same Swarm.",
+    );
+    managers.required = true;
+    let mut fields = vec![Field::text("name", "Name").required().half(), Field::text("description", "Description").hint("Optional.").half()];
+    if docker.is_empty() {
+        fields.push(Field::new("", "Manager Servers", Kind::Note).hint("Add the manager nodes as Docker Servers under Environments first."));
+    } else {
+        fields.push(managers);
+    }
+    let mut f = Form::new("swarm-connect", "Connect a Swarm", "POST", "/api/swarms", fields);
+    f.editing = false;
+    f.wide = true;
+    f.submit = "Connect".into();
+    f.answer = Some(|v| {
+        let warnings: Vec<String> = v["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(String::from)).collect();
+        Ok(if warnings.is_empty() { "Swarm connected.".into() } else { format!("Swarm saved with warnings: {}", warnings.join(" ")) })
+    });
+    f
+}
+
+/// Add a Proxmox Cluster, as the web's: a read-only API token.
+pub fn proxmox_form() -> Form {
+    let mut f = Form::new(
+        "proxmox-add",
+        "Add a Proxmox Cluster",
+        "POST",
+        "/api/proxmox",
+        vec![
+            Field::text("name", "Name").required(),
+            Field::text("url", "Address").required().hint("Such as https://pve.example.org:8006."),
+            Field::text("tokenId", "Token ID").required().hint("user@realm!name, such as wemanageit@pve!discovery."),
+            Field::new("tokenSecret", "Token secret", Kind::Secret).required(),
+            Field::text("fingerprint", "Certificate fingerprint")
+                .hint("SHA-256, for a self-signed cluster certificate (Datacenter → nodes → Certificates). Empty: trust public certificates."),
+        ],
+    );
+    f.intro = "Create an API token for a user with the PVEAuditor role on /, with privilege separation off or the same role on the token. It can read the cluster's inventory and change nothing.".into();
+    f.editing = false;
+    f.submit = "Save".into();
+    f.base = serde_json::json!({"version": 0});
+    f.done = "Proxmox cluster added.".into();
+    f
+}
+
+/// Connect Azure, as the web's: a service principal for Container Instances.
+pub fn azure_form() -> Form {
+    let mut f = Form::new(
+        "aci-connect",
+        "Connect Azure",
+        "POST",
+        "/api/aci/connections",
+        vec![
+            Field::text("name", "Name").required().half(),
+            Field::text("subscriptionId", "Subscription ID").required().half(),
+            Field::text("tenantId", "Tenant ID").required().half(),
+            Field::text("clientId", "Client (application) ID").required().half(),
+            Field::new("clientSecret", "Client secret", Kind::Secret).required().hint("Stored encrypted and never shown again.").half(),
+            Field::text("resourceGroup", "Default resource group").hint("For new container groups.").half(),
+            Field::text("location", "Default region").hint("Such as eastus or westeurope.").half(),
+        ],
+    );
+    f.intro = "Use a service principal (app registration) with the Contributor role, or a custom role allowing Microsoft.ContainerInstance, on the resource groups you deploy to.".into();
+    f.editing = false;
+    f.wide = true;
+    f.submit = "Save Connection".into();
+    f.done = "Azure connected.".into();
+    f
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,6 +316,26 @@ mod tests {
         (v.adjust)(&mut v);
         v.field("name").unwrap().value = "data".into();
         assert_eq!(v.body(), json!({"name": "data", "driver": "local", "options": {}, "labels": {}}));
+    }
+
+    #[test]
+    fn connect_forms_send_the_web_bodies() {
+        let envs = json!([{"id": "e1", "name": "m1", "kind": "docker"}, {"id": "e2", "name": "m2", "kind": "docker"}]);
+        let mut s = swarm_form(&envs);
+        s.field("name").unwrap().value = "prod".into();
+        assert!(!s.check(), "a manager is required");
+        s.field("managers").unwrap().picked = vec![true, true];
+        assert!(s.check());
+        assert_eq!(s.body(), json!({"name": "prod", "description": "", "managers": ["e1", "e2"]}));
+        let mut p = proxmox_form();
+        for (k, v) in [("name", "pve"), ("url", "https://pve:8006"), ("tokenId", "w@pve!d"), ("tokenSecret", "x")] {
+            p.field(k).unwrap().value = v.into();
+        }
+        assert!(p.check());
+        assert_eq!(p.body(), json!({"version": 0, "name": "pve", "url": "https://pve:8006", "tokenId": "w@pve!d", "tokenSecret": "x", "fingerprint": ""}));
+        let mut a = azure_form();
+        assert!(!a.check());
+        assert_eq!(a.path, "/api/aci/connections");
     }
 
     #[test]
