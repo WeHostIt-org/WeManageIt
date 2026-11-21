@@ -946,6 +946,11 @@
   right: 0;
   background: var(--panel);
 }
+/* Each sticky cell is its own layer, so the cells of later rows would
+   paint over an open menu: the cell holding it comes forward. */
+.plugin-row-actions:has(.action-menu-list) {
+  z-index: 2;
+}
 .plugin-fields.inline .field {
   margin: 0;
 }
