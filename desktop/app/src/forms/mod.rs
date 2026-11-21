@@ -171,6 +171,8 @@ pub struct Field {
     /// Half the width: two half fields in a row sit side by side, as the
     /// web's form grid.
     pub half: bool,
+    /// Lines a several-line box shows; 0 for the dialog's default.
+    pub rows: u32,
 }
 
 impl Field {
@@ -195,6 +197,7 @@ impl Field {
             error: String::new(),
             valid: None,
             half: false,
+            rows: 0,
         }
     }
     pub fn half(mut self) -> Field {
@@ -335,6 +338,7 @@ impl Field {
             required: self.required,
             disabled: self.disabled,
             checks: ModelRc::new(VecModel::from(checks)),
+            rows: self.rows as i32,
             step: 0,
             beside: -1,
         }
@@ -353,6 +357,8 @@ pub struct Form {
     pub title: String,
     pub intro: String,
     pub submit: String,
+    /// An icon before the submit button's words (a Lucide path), or empty.
+    pub lead: &'static str,
     /// The dismiss button's label: Cancel, or Close where the web says so.
     pub cancel: String,
     /// A wide dialog with a tall text box, as the web's wide Modal.
@@ -406,6 +412,7 @@ impl Form {
             cancel: "Cancel".into(),
             wide: false,
             submit: "Save".into(),
+            lead: "",
             method,
             path: path.into(),
             fields,
@@ -837,6 +844,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_title(f.title.as_str().into());
     s.set_form_intro(f.intro.as_str().into());
     s.set_form_submit_label(f.submit.as_str().into());
+    s.set_form_submit_lead(f.lead.into());
     s.set_form_inline(f.inline);
     s.set_form_wide(f.wide);
     s.set_form_loading(f.loading);

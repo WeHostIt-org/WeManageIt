@@ -61,8 +61,9 @@ component FieldRow inherits VerticalLayout {
         }
     }
     if f.kind == 2: TextEdit {
-        height: AppState.form-wide ? 236px : 96px;
+        height: f.rows > 0 ? f.rows * 22px + 20px : AppState.form-wide ? 236px : 96px;
         text: f.value;
+        placeholder-text: f.placeholder;
         enabled: !f.disabled;
         wrap: word-wrap;
         accessible-label: f.label;
@@ -79,12 +80,35 @@ component FieldRow inherits VerticalLayout {
             AppState.form-chosen(step, self.current-index);
         }
     }
-    if f.kind == 4: CheckBox {
-        text: f.label;
-        checked: f.on;
-        enabled: !f.disabled;
-        toggled => {
-            AppState.form-toggled(step, self.checked);
+    // The label wraps, as the web's long check box sentences do.
+    if f.kind == 4: HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: start;
+            CheckBox {
+                checked: f.on;
+                enabled: !f.disabled;
+                accessible-label: f.label;
+                toggled => {
+                    AppState.form-toggled(step, self.checked);
+                }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: f.label;
+            color: Graphite.foreground;
+            font-size: 15px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+            TouchArea {
+                enabled: !f.disabled;
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.form-toggled(step, !f.on);
+                }
+            }
         }
     }
     if f.kind == 5: VerticalLayout {
@@ -210,6 +234,7 @@ export component FormBody inherits VerticalLayout {
         if AppState.form-place == 4 && AppState.form-submit-label != "": Button {
             primary: true;
             text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
+            lead: AppState.form-busy ? "" : AppState.form-submit-lead;
             enabled: !AppState.form-busy && !AppState.form-loading;
             clicked => {
                 AppState.form-submit();
@@ -237,6 +262,7 @@ export component FormBody inherits VerticalLayout {
         if AppState.form-place != 4 && AppState.form-submit-label != "": Button {
             primary: true;
             text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
+            lead: AppState.form-busy ? "" : AppState.form-submit-lead;
             enabled: !AppState.form-busy && !AppState.form-loading;
             clicked => {
                 AppState.form-submit();

@@ -25,6 +25,8 @@ export struct FormField {
     required: bool,
     disabled: bool,
     checks: [FormCheck],
+    // Lines a several-line box shows; 0 for the dialog's default.
+    rows: int,
     // Its place among the shown fields, and the field beside it (an index
     // into form-side), or -1.
     step: int,
@@ -859,6 +861,8 @@ export global AppState {
     in property <string> form-error;
     in property <string> form-notice;
     in property <string> form-submit-label: "Save";
+    // An icon before the submit button's words, as the web's (a path).
+    in property <string> form-submit-lead;
     in property <string> form-cancel-label: "Cancel";
     in property <[ActionItem]> form-buttons;
     callback form-edited(int, string);
