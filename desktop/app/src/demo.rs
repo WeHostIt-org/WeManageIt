@@ -389,82 +389,24 @@ fn kubernetes_page(s: &AppState) {
     s.set_section(Section::Platform);
 }
 
-/// Monitoring (mockup 13): gitlab failing, its logs beside the checks.
+/// Monitoring as the web's page, from the Servers the web harness serves
+/// (infra-demo.json) and the same hour of samples.
 fn monitoring_page(s: &AppState) {
-    use wmi_desktop_core::models::{Monitor, MonitorResource, MonitorState, UptimeBeat};
-    let beats = |ms: &[i64], down_from: usize| {
-        ms.iter()
-            .enumerate()
-            .map(|(i, m)| UptimeBeat { status: if i >= down_from { 0 } else { 1 }, latency_ms: Some(*m), ..Default::default() })
-            .collect::<Vec<_>>()
-    };
-    let check = |name: &str, kind: &str, spec: serde_json::Value, env: &str, status: &str, ms: Option<i64>, recent: Vec<UptimeBeat>| Monitor {
-        id: name.into(),
-        name: name.into(),
-        kind: kind.into(),
-        spec,
-        active: true,
-        resource: Some(MonitorResource { kind: "stack".into(), environment_id: env.into(), id: name.into(), ..Default::default() }),
-        state: MonitorState { status: status.into(), latency_ms: ms, recent, ..Default::default() },
-    };
-    let curve = [120, 118, 124, 119, 121, 140, 122, 118, 160, 210, 260, 300];
-    let list = [
-        check("gitlab", "http", serde_json::json!({"url": "http://gitlab/-/health"}), "docker-01", "down", None, beats(&curve, 9)),
-        check("backup-01", "push", serde_json::json!({}), "backup-01", "down", None, beats(&[30, 31, 30, 29, 30, 31, 30, 30, 0, 0, 0, 0], 8)),
-        check(
-            "mail-01 smtp",
-            "smtp",
-            serde_json::json!({"hostname": "mail-01", "port": 25}),
-            "mail-01",
-            "pending",
-            Some(840),
-            beats(&[400, 420, 450, 520, 600, 640, 700, 760, 800, 820, 830, 840], 99),
-        ),
-        check(
-            "authentik",
-            "http",
-            serde_json::json!({"url": "http://authentik:9000/-/health/live/"}),
-            "docker-01",
-            "up",
-            Some(42),
-            beats(&[40, 44, 41, 39, 42, 45, 40, 43, 41, 42, 44, 42], 99),
-        ),
-        check("postgres-authentik", "docker", serde_json::json!({}), "docker-01", "up", Some(8), beats(&[8, 8, 9, 8, 8, 8, 9, 8, 8, 8, 8, 8], 99)),
-    ];
-    let logs = "14:21:07 puma     Booting Puma, 4 workers
-14:21:09 sidekiq  Redis connection established
-14:21:12 puma     Worker 2 (pid 811) timed out after 60 s
-14:21:12 nginx    upstream gitlab-workhorse: 502
-14:21:15 gitaly   disk usage at 86% on /var/opt/gitlab
-14:21:21 puma     Worker 2 (pid 902) booted
-14:21:30 nginx    upstream gitlab-workhorse: 502
-14:21:44 puma     Worker 0 (pid 802) timed out after 60 s
-14:21:46 sidekiq  Job PipelineScheduleWorker done: 0.41 s
-14:21:52 nginx    upstream gitlab-workhorse: 502";
-    let act = |id: &str, label: &str| ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false };
+    crate::pages::reset_look(s);
+    crate::docker::clear(s);
+    s.set_section(Section::Monitoring);
     s.set_list_area("Infrastructure".into());
     s.set_list_title("Monitoring".into());
-    s.set_list_description("Health checks and logs for every service, as the agents report them.".into());
-    s.set_list_tag(Default::default());
+    s.set_list_description("CPU, memory and disk across your Servers, with the history to see what changed.".into());
+    s.set_list_tabs(ModelRc::default());
     s.set_list_header_actions(ModelRc::default());
-    s.set_list_tabs(ModelRc::new(VecModel::from(crate::pages::MONITOR_TABS.iter().map(|t| slint::SharedString::from(*t)).collect::<Vec<_>>())));
-    s.set_list_tab_counts(ModelRc::new(VecModel::from(["58", ""].map(slint::SharedString::from).to_vec())));
-    s.set_list_tab(0);
-    s.set_list_actions(ModelRc::default());
-    s.set_list_filter_placeholder("Filter checks".into());
-    s.set_list_columns(rows::check_columns());
-    s.set_list_rows(rows::model(list.iter().map(rows::check_row).collect()));
-    s.set_list_selected(0);
-    s.set_list_summary("2 failing · 1 pending · 55 passing".into());
-    s.set_list_hint("Choose a check to follow its service's logs beside it · add and edit checks in the browser".into());
-    s.set_output_title("gitlab".into());
-    s.set_output_subtitle("Failing · HTTP 502 from http://gitlab/-/health".into());
-    s.set_output_actions(ModelRc::new(VecModel::from(vec![act("pause", "Pause"), act("copy", "Copy")])));
-    s.set_output_filterable(true);
-    s.set_output_text(logs.into());
-    s.set_output_visible(true);
-    crate::pages::set_row_extras(s, Section::Monitoring, 0);
-    s.set_section(Section::Monitoring);
+    s.set_list_hint(slint::SharedString::new());
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_side_off(true);
+    s.set_list_rows(ModelRc::default());
+    let now = crate::operations::now();
+    crate::monitoring::draw(s, &crate::monitoring::demo(now), true, now, wmi_desktop_platform::utc_offset_minutes() as i64);
 }
 
 /// Terminals as the web's page, from the records the web harness serves

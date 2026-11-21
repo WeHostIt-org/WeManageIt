@@ -179,8 +179,10 @@ component Meter inherits VerticalLayout {
     }
 }
 
-component ServerCard inherits Rectangle {
+export component ServerCard inherits Rectangle {
     in property <ServerCardRow> card;
+    // The name opens the Server; Monitoring's cards show it plain.
+    in property <bool> link: true;
     callback open;
     callback thresholds;
     background: Graphite.panel;
@@ -199,13 +201,13 @@ component ServerCard inherits Rectangle {
                     color: Graphite.foreground;
                     font-size: 15px;
                     font-weight: 700;
-                    TouchArea {
+                    if root.link: TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
                             root.open();
                         }
                     }
-                    Rectangle {
+                    if root.link: Rectangle {
                         x: 0;
                         y: parent.height - 1px;
                         width: name.preferred-width;
@@ -251,7 +253,15 @@ component ServerCard inherits Rectangle {
             color: Graphite.muted;
             font-size: 14px;
         }
-        if root.card.edit: HorizontalLayout {
+        // Monitoring's cards end with a full-width button, as the web's.
+        if root.card.edit && !root.link: Button {
+            text: "Edit Thresholds";
+            lead: "M21 4h-7 M10 4H3 M21 12h-9 M8 12H3 M21 20h-5 M12 20H3 M14 2v4 M8 10v4 M16 18v4";
+            clicked => {
+                root.thresholds();
+            }
+        }
+        if root.card.edit && root.link: HorizontalLayout {
             alignment: start;
             LinkButton {
                 text: "Edit Thresholds";

@@ -1,9 +1,7 @@
 //! Turns API models into table and terminal rows for the UI.
 
 use slint::{Color, ModelRc, SharedString, VecModel};
-use wmi_desktop_core::models::{
-    Alert, ContainerItem, DockerNetwork, DockerVolume, Environment, ImageUpdate, InboxItem, Job, LocalImage, Monitor, Stack, StackStatus, UptimeBeat,
-};
+use wmi_desktop_core::models::{Alert, ContainerItem, DockerNetwork, DockerVolume, Environment, ImageUpdate, InboxItem, Job, LocalImage, Stack, StackStatus};
 use wmi_desktop_terminal::Row;
 
 use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
@@ -292,91 +290,6 @@ pub fn health(h: &str) -> (String, i32) {
     }
 }
 
-pub fn check_columns() -> ModelRc<TableColumn> {
-    columns(&[("Check", 300.0), ("State", 130.0), ("Recent", 140.0), ("Latency", 100.0)])
-}
-
-/// A check's state as a tag, and its place in the list: failing first.
-pub fn check_state(status: &str) -> (String, i32, u8) {
-    match status {
-        "down" => ("Failing".into(), 3, 0),
-        "pending" => ("Pending".into(), 2, 1),
-        "maintenance" => ("Maintenance".into(), 4, 2),
-        "up" => ("Passing".into(), 1, 4),
-        "paused" => ("Paused".into(), 0, 5),
-        _ => ("Unknown".into(), 0, 3),
-    }
-}
-
-/// What a check looks at: `HTTP · gitlab/-/health`.
-pub fn check_target(m: &Monitor) -> String {
-    let spec = |k: &str| m.spec.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
-    let port = m.spec.get("port").and_then(|v| v.as_i64());
-    let what = match (spec("url"), spec("hostname")) {
-        (url, _) if !url.is_empty() => url.trim_start_matches("https://").trim_start_matches("http://").to_string(),
-        (_, host) if !host.is_empty() => port.map(|p| format!("{host}:{p}")).unwrap_or(host),
-        _ => m.resource.as_ref().map(|r| if r.label.is_empty() { r.name.clone() } else { r.label.clone() }).unwrap_or_default(),
-    };
-    let kind = match m.kind.as_str() {
-        "http" | "tcp" | "dns" | "smtp" | "ssh" => m.kind.to_uppercase(),
-        k => title_case(k),
-    };
-    if what.is_empty() {
-        kind
-    } else {
-        format!("{kind} · {what}")
-    }
-}
-
-/// Recent latencies as path commands in a 100 × 24 box; failed checks sit
-/// on the floor.
-pub fn sparkline(beats: &[UptimeBeat]) -> String {
-    let values: Vec<f64> = beats.iter().map(|b| if b.status == 0 { 0.0 } else { b.latency_ms.unwrap_or(0) as f64 }).collect();
-    if values.len() < 2 {
-        return String::new();
-    }
-    let top = values.iter().copied().fold(1.0, f64::max);
-    let step = 100.0 / (values.len() - 1) as f64;
-    values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| format!("{} {:.1} {:.1}", if i == 0 { "M" } else { "L" }, i as f64 * step, 22.0 - v / top * 20.0))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-pub fn check_row(m: &Monitor) -> TableRow {
-    let (state, tone, _) = check_state(&m.state.status);
-    let latency = match (m.state.status.as_str(), m.state.latency_ms) {
-        ("down", _) | (_, None) => "—".to_string(),
-        (_, Some(ms)) => format!("{ms} ms"),
-    };
-    let line = if m.state.status == "down" { 31 } else { 30 };
-    row(&m.id, vec![cell(m.name.as_str(), check_target(m), 0), cell(state, "", tone), cell("", sparkline(&m.state.recent), line), cell(latency, "", 0)])
-}
-
-/// A check's facts, for checks with no logs to follow.
-pub fn check_text(m: &Monitor) -> String {
-    let (state, _, _) = check_state(&m.state.status);
-    let mut out = vec![format!("State: {state}"), format!("Checks: {}", check_target(m))];
-    if !m.state.message.is_empty() {
-        out.push(format!("Last result: {}", m.state.message));
-    }
-    if let Some(at) = &m.state.last_check {
-        out.push(format!("Last checked: {}", short_time(at)));
-    }
-    if let Some(at) = &m.state.last_change {
-        out.push(format!("In this state since: {}", short_time(at)));
-    }
-    if let Some(u) = m.state.uptime24h {
-        out.push(format!("Uptime, 24 h: {:.2}%", u * 100.0));
-    }
-    if let Some(l) = m.state.avg_latency24h {
-        out.push(format!("Average latency, 24 h: {l:.0} ms"));
-    }
-    out.join("\n")
-}
-
 /// Keeps the log lines that contain `filter`, ignoring case.
 pub fn filter_lines(text: &str, filter: &str) -> String {
     if filter.is_empty() {
@@ -662,14 +575,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn checks_and_sparklines() {
-        let beat = |status, ms| UptimeBeat { status, latency_ms: Some(ms), ..Default::default() };
-        assert_eq!(sparkline(&[beat(1, 10), beat(1, 20)]), "M 0.0 12.0 L 100.0 2.0");
-        assert_eq!(sparkline(&[beat(0, 50), beat(1, 50)]), "M 0.0 22.0 L 100.0 2.0");
-        assert_eq!(sparkline(&[beat(1, 5)]), "");
-        assert_eq!(check_state("down").0, "Failing");
-        let m = Monitor { kind: "http".into(), spec: serde_json::json!({"url": "http://gitlab/-/health"}), ..Default::default() };
-        assert_eq!(check_target(&m), "HTTP · gitlab/-/health");
+    fn filters_log_lines() {
         assert_eq!(filter_lines("a puma\nb nginx\nc PUMA", "puma"), "a puma\nc PUMA");
     }
 

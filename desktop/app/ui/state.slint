@@ -247,6 +247,43 @@ export struct InvHardware {
     end: string,
 }
 
+// Monitoring (monitoring.slint): an alert line, a chart and its parts.
+export struct MonAlert {
+    critical: bool,
+    name: string,
+    text: string,
+}
+
+export struct MonLine {
+    commands: string,
+    slot: int,
+}
+
+// x is a fraction of the plot's width, y px in the web's 220 high frame.
+export struct MonText {
+    x: float,
+    y: float,
+    text: string,
+    slot: int,
+}
+
+export struct MonRow {
+    cells: [string],
+}
+
+export struct MonChart {
+    title: string,
+    legend: [MonText],
+    lines: [MonLine],
+    labels: [MonText],
+    ticks: [MonText],
+    // Where the plot ends, as a fraction of its width.
+    right: float,
+    empty: bool,
+    heads: [string],
+    rows: [MonRow],
+}
+
 export struct InvBack {
     repo: int,
     paths: string,
@@ -1144,6 +1181,24 @@ export global AppState {
     in property <bool> hw-empty;
     callback hw-pick(int);
     callback hw-open(int);
+    // Monitoring as the web's page (monitoring.slint).
+    in property <bool> mon-on;
+    in property <int> mon-range;
+    in property <string> mon-error;
+    in property <bool> mon-empty;
+    in property <[MonAlert]> mon-alerts;
+    in property <string> mon-notice;
+    in property <[MonChart]> mon-charts;
+    in property <[ServerCardRow]> mon-cards;
+    in property <bool> mon-settings-on;
+    in property <string> mon-interval;
+    in property <string> mon-retention;
+    in property <string> mon-saved;
+    in property <string> mon-settings-error;
+    callback mon-range-chosen(int);
+    callback mon-refresh();
+    callback mon-thresholds(int);
+    callback mon-save(string, string);
     // The Terminals page as the web's (terminals.slint).
     in property <bool> terms-on;
     in property <[TermItem]> term-items;

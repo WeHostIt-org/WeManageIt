@@ -24,6 +24,7 @@ mod imageupdates;
 mod infra;
 mod inventory;
 mod menus;
+mod monitoring;
 mod nav;
 mod operations;
 mod overview;

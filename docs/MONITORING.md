@@ -50,6 +50,10 @@ Everyone sees only the Servers, Stacks and Swarms they may read. Counts include 
 
 While anyone has the overview open, the active Core samples standard agents every 10 seconds, on top of the collection interval. These live samples replace each Server's latest value only. History, retention and threshold alerts stay on the collection interval, so the page adds no rows and opens no alerts. Asynchronous servers still report at check-in. The page polls `GET /api/infrastructure/overview` every 5 seconds while the tab is visible, and its header shows **Live** with how fresh the data is (**Live paused · retrying** when a refresh fails). Each poll keeps live sampling on for 30 seconds, through `monitoring_settings.live_until`, so it also works when another Core replica serves the page.
 
+## In the desktop app
+
+The desktop app's Monitoring page is the browser's: the range, the alerts, the three charts (or their tables), the Server cards with **Edit Thresholds**, and **Collection and Retention** for administrators.
+
 ## Roles
 
 Every signed-in role can view monitoring, history and alerts. Only administrators change collection settings or thresholds.

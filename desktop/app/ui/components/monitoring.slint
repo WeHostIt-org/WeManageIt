@@ -1,0 +1,456 @@
+// Monitoring as the web's page: the time range and Refresh, the firing
+// threshold alerts, CPU, Memory and Disk charts (a line per Server in the
+// web's colours and dash patterns, or a table), a card per Server and
+// Collection and Retention.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Tag, Icons } from "basics.slint";
+import { LineEdit } from "std-widgets.slint";
+import { ServerCard } from "infra.slint";
+import { AppState, MonChart } from "../state.slint";
+
+// The web's categorical colours, in fixed order by Server.
+global MonInk {
+    pure public function of(slot: int) -> color {
+        if Graphite.dark-mode {
+            return slot == 0 ? #3987e5 : slot == 1 ? #d95926 : slot == 2 ? #199e70 : slot == 3 ? #c98500 : slot == 4 ? #d55181 : slot == 5 ? #008300 : slot == 6 ? #9085e9 : #e66767;
+        }
+        return slot == 0 ? #2a78d6 : slot == 1 ? #eb6834 : slot == 2 ? #1baf7a : slot == 3 ? #eda100 : slot == 4 ? #e87ba4 : slot == 5 ? #008300 : slot == 6 ? #4a3aa7 : #e34948;
+    }
+}
+
+component Range inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked;
+    width: label.preferred-width + 26px;
+    background: root.on ? Graphite.cyan.transparentize(0.85) : transparent;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-checked: root.on;
+    accessible-action-default => {
+        root.clicked();
+    }
+    label := Text {
+        text: root.text;
+        color: root.on ? Graphite.cyan : Graphite.secondary;
+        font-size: 15px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Plot inherits Rectangle {
+    in property <MonChart> c;
+    height: 220px;
+    // The web's frame is 862 wide; the plot stretches it to this width.
+    property <length> lx: root.width * 56 / 862;
+    property <length> rx: root.width * (1 - root.c.right);
+    for v[i] in [100, 75, 50, 25, 0]: Rectangle {
+        y: (12 + (1 - v / 100) * 176) * 1px;
+        x: root.lx;
+        width: root.rx - root.lx;
+        height: 1px;
+        background: Graphite.edge;
+    }
+    for v[i] in [100, 75, 50, 25, 0]: Text {
+        x: 0;
+        width: root.lx - 8px;
+        y: (12 + (1 - v / 100) * 176) * 1px - 9px;
+        text: v + "%";
+        color: Graphite.secondary;
+        font-size: 13px;
+        horizontal-alignment: right;
+    }
+    for t in root.c.ticks: Text {
+        x: root.width * t.x - 60px;
+        width: 120px;
+        y: t.y * 1px - 15px;
+        text: t.text;
+        color: Graphite.secondary;
+        font-size: 13px;
+        horizontal-alignment: center;
+    }
+    for l in root.c.lines: Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 862;
+        viewbox-height: 220;
+        commands: l.commands;
+        stroke: MonInk.of(l.slot);
+        stroke-width: 2px;
+        fill: transparent;
+    }
+    for n in root.c.labels: Text {
+        x: root.width * n.x;
+        y: n.y * 1px - 13px;
+        text: n.text;
+        color: Graphite.foreground;
+        font-size: 13px;
+    }
+    if root.c.empty: Text {
+        y: root.height * 0.4;
+        width: root.width;
+        text: "No samples in this range yet.";
+        color: Graphite.secondary;
+        font-size: 14px;
+        horizontal-alignment: center;
+    }
+}
+
+component ChartPanel inherits Rectangle {
+    in property <MonChart> c;
+    property <bool> table;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.c.title + " usage";
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        HorizontalLayout {
+            Text {
+                text: root.c.title;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 6px;
+                background: toggle.has-hover ? Graphite.panel-raised : transparent;
+                accessible-role: AccessibleRole.button;
+                accessible-label: (root.table ? "Show chart for " : "Show table for ") + root.c.title;
+                accessible-action-default => {
+                    root.table = !root.table;
+                }
+                // Lucide's table-2, as the web's toggle.
+                Path {
+                    width: 16px;
+                    height: 16px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M3 9h18 M3 15h18 M9 3v18 M15 3v18";
+                    stroke: Graphite.secondary;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+                toggle := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.table = !root.table;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: start;
+            for l in root.c.legend: HorizontalLayout {
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 10px;
+                        height: 3px;
+                        border-radius: 2px;
+                        background: MonInk.of(l.slot);
+                    }
+                }
+                Text {
+                    text: l.text;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                }
+            }
+        }
+        if !root.table: Plot {
+            c: root.c;
+        }
+        if root.table: Flickable {
+            height: min(260px, 36px + root.c.rows.length * 33px);
+            content-height: 36px + root.c.rows.length * 33px;
+            VerticalLayout {
+                HorizontalLayout {
+                    height: 36px;
+                    spacing: 12px;
+                    for h in root.c.heads: Text {
+                        horizontal-stretch: 1;
+                        text: h;
+                        color: Graphite.secondary;
+                        font-size: 12px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                for r in root.c.rows: HorizontalLayout {
+                    height: 33px;
+                    spacing: 12px;
+                    for cell in r.cells: Text {
+                        horizontal-stretch: 1;
+                        text: cell;
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component MonitoringBody inherits VerticalLayout {
+    alignment: start;
+    spacing: 20px;
+    if AppState.mon-error != "": Rectangle {
+        height: err.preferred-height + 20px;
+        border-radius: Tokens.radius;
+        background: Tokens.bad-tint;
+        err := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: AppState.mon-error;
+            color: Tokens.bad;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    if AppState.mon-empty: VerticalLayout {
+        padding-top: 40px;
+        spacing: 10px;
+        Text {
+            text: "No Agent-Managed Servers Yet";
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                max-width: 320px;
+                text: "Metrics are collected from Servers enrolled with the WeManageIt agent. Enroll one in Servers to start collecting.";
+                color: Tokens.description;
+                font-size: 14px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if !AppState.mon-empty: HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Rectangle {
+            height: 44px;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            background: Graphite.panel;
+            clip: true;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: "Time range";
+            HorizontalLayout {
+                for r[i] in ["1h", "6h", "24h", "7d", "30d"]: HorizontalLayout {
+                    if i > 0: Rectangle {
+                        width: 1px;
+                        background: Graphite.edge;
+                    }
+                    Range {
+                        text: r;
+                        on: AppState.mon-range == i;
+                        clicked => {
+                            AppState.mon-range-chosen(i);
+                        }
+                    }
+                }
+            }
+        }
+        Button {
+            height: 44px;
+            min-width: 46px;
+            icon: Icons.of("@refresh");
+            label-for-icon: "Refresh Monitoring";
+            clicked => {
+                AppState.mon-refresh();
+            }
+        }
+    }
+    for a in AppState.mon-alerts: Rectangle {
+        height: 52px;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: a.critical ? Tokens.bad.transparentize(0.7) : Tokens.warn.transparentize(0.7);
+        background: a.critical ? Tokens.bad.transparentize(0.94) : Tokens.warn.transparentize(0.94);
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 12px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Tag {
+                    text: a.critical ? "Critical" : "Warning";
+                    tone: a.critical ? 3 : 2;
+                }
+            }
+            Text {
+                text: a.name;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                text: a.text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    if AppState.mon-notice != "": Text {
+        text: AppState.mon-notice;
+        color: Tokens.description;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+    // The web keeps more room between its charts.
+    if AppState.mon-charts.length > 0: VerticalLayout {
+        spacing: 40px;
+        for c in AppState.mon-charts: ChartPanel {
+            c: c;
+        }
+    }
+    // Three cards to a row, as the web's grid at this width.
+    for r in Math.ceil(AppState.mon-cards.length / 3): HorizontalLayout {
+        spacing: 20px;
+        for j in 3: VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            if r * 3 + j < AppState.mon-cards.length: ServerCard {
+                vertical-stretch: 1;
+                link: false;
+                card: AppState.mon-cards[r * 3 + j];
+                thresholds => {
+                    AppState.mon-thresholds(r * 3 + j);
+                }
+            }
+        }
+    }
+    if AppState.mon-settings-on: Rectangle {
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        accessible-role: AccessibleRole.groupbox;
+        accessible-label: "Collection and Retention";
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            Text {
+                text: "Collection and Retention";
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+            HorizontalLayout {
+                spacing: 20px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: "Collection interval (seconds)";
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 600;
+                    }
+                    interval := LineEdit {
+                        height: Tokens.control-height;
+                        text: AppState.mon-interval;
+                        input-type: InputType.number;
+                        accessible-label: "Collection interval (seconds)";
+                    }
+                    Text {
+                        text: "15–3600";
+                        color: Tokens.description;
+                        font-size: 13px;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: "Keep history (days)";
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 600;
+                    }
+                    retention := LineEdit {
+                        height: Tokens.control-height;
+                        text: AppState.mon-retention;
+                        input-type: InputType.number;
+                        accessible-label: "Keep history (days)";
+                    }
+                    Text {
+                        text: "1–365; older samples are pruned hourly";
+                        color: Tokens.description;
+                        font-size: 13px;
+                    }
+                }
+            }
+            if AppState.mon-settings-error != "": Text {
+                text: AppState.mon-settings-error;
+                color: Tokens.bad;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                if AppState.mon-saved != "": Text {
+                    text: AppState.mon-saved;
+                    color: Tokens.good;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                Button {
+                    primary: true;
+                    text: "Save Settings";
+                    clicked => {
+                        AppState.mon-save(interval.text, retention.text);
+                    }
+                }
+            }
+        }
+    }
+}

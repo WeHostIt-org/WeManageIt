@@ -14,7 +14,7 @@ use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
     Alert, ContainerItem, ContainerPage, DockerNetwork, DockerVolume, Environment, ImageUpdate, ImageUpdates, Inbox, InboxItem, InfraOverview, Job, JobPage,
-    LocalImage, Logs, Monitor, Stack, StackStatus, TerminalSession,
+    LocalImage, Logs, Stack, StackStatus, TerminalSession,
 };
 use wmi_desktop_core::settings::Visit;
 use wmi_desktop_terminal::transport::{self, Output};
@@ -40,8 +40,6 @@ pub enum Data {
     Infra(Box<Infra>),
     /// Images, Networks or Volumes on every server (mockup 11).
     Fleet(Box<Fleet>),
-    /// Monitoring's health checks, failing first (mockup 13).
-    Checks(Vec<Monitor>),
     /// A platform's clusters, or a cluster tab's rows, as the API sent
     /// them (mockup 14).
     Platform(Vec<serde_json::Value>),
@@ -74,9 +72,6 @@ fn section_of(kind: Kind) -> Section {
         Kind::Azure => Section::Azure,
     }
 }
-
-/// The Monitoring page's tabs.
-pub const MONITOR_TABS: [&str; 2] = ["Checks", "Service Logs"];
 
 /// What the fleet-wide Images, Networks and Volumes pages list. Each item
 /// carries the index of its server in envs.
@@ -382,6 +377,14 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_host_tp_open(move |i| a.host_tp_link(i, false));
     let a = app.clone();
     s.on_host_tp_recording(move |i| a.host_tp_link(i, true));
+    let a = app.clone();
+    s.on_mon_range_chosen(move |i| a.mon_range(i));
+    let a = app.clone();
+    s.on_mon_refresh(move || a.load());
+    let a = app.clone();
+    s.on_mon_thresholds(move |i| a.mon_thresholds(i));
+    let a = app.clone();
+    s.on_mon_save(move |i, r| a.mon_save(i, r));
     let a = app.clone();
     s.on_hw_pick(move |i| a.hw_pick(i));
     let a = app.clone();
@@ -749,14 +752,9 @@ impl App {
                 vec![],
                 "Choose a template to deploy it · add sources and edit templates in the browser",
             ),
-            Section::Monitoring => (
-                "Infrastructure",
-                "Monitoring",
-                "CPU, memory and disk across your Servers, with the history to see what changed.",
-                &MONITOR_TABS,
-                vec![],
-                "Choose a check to follow its service's logs beside it · add and edit checks in the browser",
-            ),
+            Section::Monitoring => {
+                ("Infrastructure", "Monitoring", "CPU, memory and disk across your Servers, with the history to see what changed.", &[], vec![], "")
+            }
             Section::Environments => ("Infrastructure", "Environments", "A clear view of every engine you manage.", &[], vec![], ""),
             Section::Hosts => ("Inventory & Maps", "Hosts", "What each engine runs on, and the hardware underneath it.", &[], vec![], ""),
             Section::Inventory => {
@@ -858,7 +856,6 @@ impl App {
             Section::Networks => rows::fleet_columns(rows::network_columns()),
             Section::Volumes => rows::fleet_columns(rows::volume_columns()),
             Section::Servers | Section::Hosts => rows::server_columns(),
-            Section::Monitoring => rows::check_columns(),
             Section::Servicemap => crate::servicemap::table_columns(),
             Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => {
                 platforms::columns(platforms::list(kind_of(section).unwrap_or(Kind::Swarm)))
@@ -888,6 +885,13 @@ impl App {
             s.set_list_side_title("Choose a service".into());
             s.set_list_side_empty("Choose a service to see what it reaches and what reaches it.".into());
             s.set_list_filter_placeholder("Find a service".into());
+        }
+        if section == Section::Monitoring {
+            crate::monitoring::set_range(2);
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_monitoring();
         }
         if section == Section::Hardware {
             s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
@@ -920,7 +924,8 @@ impl App {
                 Section::Infra => 10,
                 // The web checks engines every refreshSeconds (15 by default).
                 Section::Overview => crate::overview::view().refresh_seconds.clamp(5, 3600) as u64,
-                Section::Monitoring => 15,
+                // The web reads Monitoring again every 30 seconds.
+                Section::Monitoring => 30,
                 _ => 5,
             };
             self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(every), move || {
@@ -974,7 +979,6 @@ impl App {
                 self.images_tab(tab);
                 self.render();
             }
-            Some(Section::Monitoring) => self.monitoring_tab(tab),
             Some(Section::Platform) => self.show_platform_tab(tab),
             Some(section) if crate::operations::is_ops(section) => self.ops_tab(tab),
             _ => self.render(),
@@ -1126,50 +1130,6 @@ impl App {
                 &query,
                 format!("platform:{}:{name}", page.id),
             );
-        }
-    }
-
-    /// Monitoring's Checks or Service Logs tab: both follow logs beside
-    /// the list.
-    fn monitoring_tab(&self, tab: i32) {
-        let Some(ui) = self.state() else { return };
-        let s = ui.global::<AppState>();
-        self.close_pane();
-        s.set_list_columns(if tab == 1 { rows::stack_columns() } else { rows::check_columns() });
-        s.set_list_hint(
-            if tab == 1 {
-                "Choose a stack to follow every service's logs in one stream"
-            } else {
-                "Choose a check to follow its service's logs beside it · add and edit checks in the browser"
-            }
-            .into(),
-        );
-        s.set_list_filter_placeholder(if tab == 1 { "Filter stacks" } else { "Filter checks" }.into());
-        s.set_list_filter(SharedString::new());
-        s.set_list_selected(-1);
-        s.set_list_rows(ModelRc::default());
-        *self.data.borrow_mut() = Data::None;
-        self.visible.borrow_mut().clear();
-        s.set_list_summary("Loading…".into());
-        s.set_list_empty("Loading…".into());
-        self.load();
-    }
-
-    /// A check's logs when it watches a stack or a container; otherwise
-    /// its facts.
-    fn show_check(&self, m: &Monitor) {
-        let (state, _, _) = rows::check_state(&m.state.status);
-        let subtitle = if m.state.message.is_empty() { state } else { format!("{state} · {}", m.state.message) };
-        let key = format!("check:{}", m.id);
-        match m.resource.as_ref() {
-            Some(r) if r.kind == "stack" && !r.id.is_empty() => {
-                self.follow_logs(&m.name, &subtitle, path("/api/stacks/{id}/logs", &[("id", &r.id)]), &[], key);
-            }
-            Some(r) if r.kind == "container" && !r.environment_id.is_empty() && !r.name.is_empty() => {
-                let url = path("/api/environments/{id}/containers/{container}/logs", &[("id", &r.environment_id), ("container", &r.name)]);
-                self.follow_logs(&m.name, &subtitle, url, &[], key);
-            }
-            _ => self.show_text(&m.name, &subtitle, &rows::check_text(m)),
         }
     }
 
@@ -1540,7 +1500,7 @@ impl App {
             Some(Section::Networks) => "/#Networks".to_string(),
             Some(Section::Hosts) => "/#Hosts".to_string(),
             Some(Section::Environments) => "/#Environments".to_string(),
-            Some(Section::Monitoring) => "/#Monitors".to_string(),
+            Some(Section::Monitoring) => "/#Monitoring".to_string(),
             Some(Section::Templates) => "/#App%20templates".to_string(),
             Some(Section::Servicemap) => "/#Service%20map".to_string(),
             Some(Section::Platform) => self.platform.borrow().as_ref().map(|p| platforms::web(p.kind).to_string()).unwrap_or_default(),
@@ -1619,8 +1579,6 @@ impl App {
                                 Section::Servicemap => "The inventory has no services yet.",
                                 Section::Swarm | Section::Kubernetes | Section::Proxmox | Section::Azure => "None connected yet. Connect one in the browser.",
                                 Section::Platform => "Nothing here.",
-                                Section::Monitoring if s.get_list_tab() == 1 => "No Compose stacks yet.",
-                                Section::Monitoring => "No health checks yet. Add them in the browser under Monitors.",
                                 Section::Inventory => "The inventory is empty.",
                                 Section::Hardware => "No hardware in the inventory yet. Add machines in the browser.",
                                 Section::Server => match app.server_tab_id() {
@@ -1677,7 +1635,6 @@ impl App {
             Data::Terminals(l) => l.len(),
             Data::Stacks(l) => l.len(),
             Data::Infra(i) => i.overview.servers.len(),
-            Data::Checks(l) => l.len(),
             Data::Platform(l) => l.len(),
             Data::Templates(t) => t.items.len(),
             Data::Map(m) => m.nodes.len(),
@@ -1695,7 +1652,6 @@ impl App {
             },
         };
         let checked = self.checked.borrow();
-        let mut checks_summary = None;
         let mut redraw_map = false;
         match &*data {
             Data::None | Data::Detail => {}
@@ -1848,18 +1804,6 @@ impl App {
                     }
                 }
             }
-            Data::Checks(list) => {
-                for (i, m) in list.iter().enumerate() {
-                    if keep(format!("{} {} {}", m.name, rows::check_target(m), m.state.message)) {
-                        visible.push(i);
-                        table.push(rows::check_row(m));
-                    }
-                }
-                let count = |st: &str| list.iter().filter(|m| m.state.status == st).count();
-                let counts = [list.len().to_string(), String::new()].map(SharedString::from);
-                s.set_list_tab_counts(ModelRc::new(VecModel::from(counts.to_vec())));
-                checks_summary = Some(format!("{} failing · {} pending · {} passing", count("down"), count("pending"), count("up")));
-            }
             Data::Ops(o) => self.ops_rows(&s, o, &keep, &mut visible, &mut table),
             Data::Infra(infra) => {
                 visible = crate::infra::render(&s, infra, crate::operations::is_admin(&s), crate::operations::now());
@@ -1999,6 +1943,12 @@ impl App {
         if s.get_section() == Section::ImageUpdates {
             self.draw_updates(&s);
         }
+        if s.get_section() == Section::Monitoring {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_monitoring();
+        }
         if s.get_section() == Section::Hardware {
             s.set_list_cards(true);
             s.set_list_filter_off(true);
@@ -2035,9 +1985,6 @@ impl App {
         }
         if redraw_map {
             self.draw_map();
-        }
-        if let Some(text) = checks_summary {
-            s.set_list_summary(if shown == total { text } else { format!("{shown} of {total} shown · {text}") }.into());
         }
         if s.get_section() == Section::Images && tab == 1 {
             let checked = match &*self.data.borrow() {
@@ -2082,21 +2029,6 @@ impl App {
         if self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Servicemap) {
             if let Some(i) = self.index(row) {
                 self.choose_service(i as i32);
-            }
-            return;
-        }
-        let monitoring = self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Monitoring);
-        if monitoring {
-            let (check, stack) = match &*self.data.borrow() {
-                Data::Checks(list) => (list.get(i).cloned(), None),
-                Data::Stacks(list) => (None, list.get(i).map(|(st, _, server)| (st.clone(), server.clone()))),
-                _ => (None, None),
-            };
-            if let Some(m) = check {
-                self.show_check(&m);
-            }
-            if let Some((st, server)) = stack {
-                self.show_stack_logs(&st, &server);
             }
             return;
         }
@@ -2189,7 +2121,7 @@ impl App {
                     _ => fl.images.get(i).and_then(|(e, _)| server(*e, "images")),
                 }
             }
-            Data::Checks(_) | Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::Ops(_) | Data::None | Data::Detail => None,
+            Data::Platform(_) | Data::Templates(_) | Data::Map(_) | Data::Ops(_) | Data::None | Data::Detail => None,
         };
         match next {
             Some(Next::Server(env)) => self.open_server(env),
@@ -4152,11 +4084,9 @@ async fn fetch(
         Section::Servers => (Data::Servers(crate::servers::fetch(client).await?), None),
         Section::Templates => crate::templates::fetch(client).await?,
         Section::Servicemap => crate::servicemap::fetch(client).await?,
-        Section::Monitoring if tab == 1 => (Data::Stacks(stacks(client).await?), None),
         Section::Monitoring => {
-            let mut list: Vec<Monitor> = client.call_as("GET", "/api/uptime/monitors", &[("recent", "1")], None).await?;
-            list.sort_by_key(|m| (rows::check_state(&m.state.status).2, m.name.to_lowercase()));
-            (Data::Checks(list), None)
+            crate::monitoring::keep(crate::monitoring::fetch(client, crate::monitoring::view().range).await);
+            (Data::Detail, None)
         }
         Section::Environments => {
             crate::environments::keep(crate::environments::fetch(client).await);
