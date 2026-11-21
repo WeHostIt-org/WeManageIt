@@ -591,7 +591,9 @@ pub fn reject_form(d: &Value) -> Form {
 /// Import Community Templates, as the web's dialog: a list's address or
 /// its JSON pasted.
 pub fn import_form() -> Form {
-    let source = Field::new("", "Source", Kind::Radio(vec![("url".into(), "https URL".into()), ("json".into(), "Paste JSON".into())]));
+    let mut source = Field::new("", "Source", Kind::Radio(vec![("url".into(), "https URL".into()), ("json".into(), "Paste JSON".into())]));
+    source.across = true;
+    source.frame = 4;
     let url = Field::text("url", "Template list URL").required().placeholder("https://…/templates.json");
     let mut list = Field::new("json", "Template list", Kind::Multi).required();
     list.hidden = true;
