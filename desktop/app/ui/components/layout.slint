@@ -391,9 +391,11 @@ component RichCard inherits Rectangle {
         }
         VerticalLayout {
             padding-top: root.server ? 6px : 0px;
-            padding-bottom: root.server ? 6px : 0px;
-            spacing: root.server ? 8px : 12px;
+            padding-bottom: 0px;
+            // Only the label lines take room: the other cells (tags, the
+            // state) add no gap.
             for c in root.entry.cells: VerticalLayout {
+                padding-bottom: c.tone == 51 || c.tone == 52 ? (root.server ? 8px : 12px) : 0px;
                 if c.tone == 51: HorizontalLayout {
                     spacing: 12px;
                     Text {
@@ -455,6 +457,8 @@ component RichCard inherits Rectangle {
                 icon: Icons.of(self.b.label);
                 label-for-icon: Icons.name(self.b.label);
                 primary: self.b.primary;
+                // The web draws an icon-only button (the pencil) without a frame.
+                flat: Icons.of(self.b.label) != "";
                 clicked => {
                     root.pressed(self.b.id);
                 }

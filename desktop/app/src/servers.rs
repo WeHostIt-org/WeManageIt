@@ -105,21 +105,31 @@ fn transport(t: &str) -> &str {
     }
 }
 
+/// A date as the browser shows it (11/20/2026), in this computer's time zone.
 fn day(t: &str) -> String {
-    t.get(..10).unwrap_or(t).to_string()
+    let d = crate::imageupdates::local(t, wmi_desktop_platform::utc_offset_minutes() as i64).0;
+    if d.is_empty() {
+        t.get(..10).unwrap_or(t).to_string()
+    } else {
+        d
+    }
+}
+
+/// A moment as the browser shows it (11/20/2026, 4:41:00 AM).
+fn stamp(t: &str) -> String {
+    crate::rows::local_time(t, wmi_desktop_platform::utc_offset_minutes() as i64)
 }
 
 /// The label and value rows of a card, as the web's.
 fn details(a: &Agent) -> Vec<(&'static str, String)> {
-    let n = now();
     let mut d = vec![
         ("Runs", if a.kind == "kubernetes" { "In a Kubernetes cluster" } else { "Docker host" }.to_string()),
         ("Connection", if a.mode == "async" { format!("Async, checks in every {}", every(a.checkin_seconds)) } else { "Standard, always connected".into() }),
     ];
     if a.mode == "async" {
-        d.push(("Last snapshot", a.snapshot_at.as_deref().map(|t| when(t, n)).unwrap_or_else(|| "None yet".into())));
+        d.push(("Last snapshot", a.snapshot_at.as_deref().map(stamp).unwrap_or_else(|| "None yet".into())));
     }
-    d.push(("Last connected", when(&a.last_seen, n)));
+    d.push(("Last connected", stamp(&a.last_seen)));
     d.push(("Certificate expires", day(&a.certificate_expires)));
     if !a.transport.is_empty() {
         d.push(("Connection", format!("{}{}", transport(&a.transport), if a.require_mtls { " · mutual TLS required" } else { "" })));
