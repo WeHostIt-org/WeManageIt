@@ -153,6 +153,16 @@ export struct DetailItem {
 
 // Image Updates (src/imageupdates.rs): an image's row, a target with its
 // automatic-update box, a policy, an activity line and a data decision.
+// A terminal session in the Terminals list (src/terminals.rs).
+export struct TermItem {
+    name: string,
+    line: string,
+    owner: string,
+    state: string,
+    tone: int,
+    active: bool,
+}
+
 export struct UpdTarget {
     label: string,
     on: bool,
@@ -808,6 +818,15 @@ export global AppState {
     in property <[string]> term-tabs;
     in property <int> term-current;
     in property <string> term-viewers;
+    // The Terminals page as the web's (terminals.slint).
+    in property <bool> terms-on;
+    in property <[TermItem]> term-items;
+    in property <string> term-sub;
+    in property <string> term-hint;
+    in property <bool> term-ended;
+    in property <bool> term-closed;
+    callback term-pick(int);
+    callback term-reconnect();
     callback term-tab-chosen(int);
     callback term-tab-close(int);
     callback term-new();

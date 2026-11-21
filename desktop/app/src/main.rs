@@ -35,6 +35,7 @@ mod servicemap;
 mod stepup;
 mod templates;
 mod term;
+mod terminals;
 mod update;
 mod webpage;
 mod webview;

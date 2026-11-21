@@ -351,6 +351,10 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_detail_item(move |p, i| a.detail_item(p, i));
     let a = app.clone();
+    s.on_term_pick(move |i| a.term_pick(i));
+    let a = app.clone();
+    s.on_term_reconnect(move || a.term_reconnect());
+    let a = app.clone();
     s.on_upd_toggle(move |r, t| a.upd_toggle(r, t));
     let a = app.clone();
     s.on_upd_apply(move |r, t| a.upd_apply(r, t));
@@ -567,6 +571,11 @@ impl App {
             Section::Stacks => vec![action("browser", "+  New Stack", true, false)],
             Section::Proxmox => vec![action("browser", "+  Add Cluster", true, false)],
             Section::Azure => vec![action("browser", "+  Connect Azure", true, false)],
+            Section::Terminals => vec![
+                action("term-ssh", "SSH Logins", false, false),
+                action("term-settings", "Terminal Settings", false, false),
+                action("term-new", "New Terminal", true, false),
+            ],
             _ => vec![],
         };
         // The web's search runs across the page.
@@ -740,8 +749,8 @@ impl App {
                 "Terminals",
                 "Shells on your Servers and inside containers. Sessions keep running when you close the tab, and other administrators can join them.",
                 &[],
-                vec![action("attach", "Attach", true, true), action("close", "Close Session", false, true)],
-                "Enter attaches to a session",
+                vec![],
+                "Choose a session to show its terminal · Ctrl+Shift+C and V copy and paste",
             ),
             section => crate::operations::heading(section),
         };
@@ -786,7 +795,6 @@ impl App {
             Section::Executions => rows::job_columns(),
             Section::Alerts => rows::alert_columns(),
             Section::Notifications => rows::inbox_columns(),
-            Section::Terminals => rows::terminal_columns(),
             Section::Stacks => rows::stack_columns(),
             section => crate::operations::columns(section, 0),
         });
@@ -1572,6 +1580,7 @@ impl App {
         let keep = |hay: String| filter.is_empty() || hay.to_lowercase().contains(&filter);
         let mut visible = Vec::new();
         let mut table = Vec::new();
+        let mut auto_attach: Option<TerminalSession> = None;
         let total = match &*data {
             Data::None => 0,
             Data::Servers(l) => l.len(),
@@ -1706,12 +1715,20 @@ impl App {
                 }
             }
             Data::Terminals(list) => {
-                for (i, t) in list.iter().enumerate() {
-                    if keep(format!("{} {} {} {}", t.name, t.environment, t.container, t.owner)) {
-                        visible.push(i);
-                        table.push(rows::terminal_row(t));
+                visible = (0..list.len()).collect();
+                s.set_terms_on(true);
+                s.set_list_cards(true);
+                s.set_list_filter_off(true);
+                s.set_list_side_off(true);
+                s.set_list_summary(SharedString::new());
+                // As the web: the first running session shows when none is open.
+                if self.terms.borrow().is_empty() {
+                    if let Some(first) = list.iter().find(|t| t.state == "running").cloned() {
+                        auto_attach = Some(first);
                     }
                 }
+                let current = self.terms.borrow().get(self.term_current.get()).map(|x| x.id.clone()).unwrap_or_default();
+                s.set_term_items(ModelRc::new(VecModel::from(crate::terminals::items(list, &current))));
             }
             Data::Map(m) => {
                 for (i, n) in m.nodes.iter().enumerate() {
@@ -1905,6 +1922,14 @@ impl App {
         }
         if s.get_section() == Section::ImageUpdates {
             self.draw_updates(&s);
+        }
+        if let Some(first) = auto_attach {
+            // After this drawing: attaching chooses the page again.
+            on_ui(move |app, _| {
+                if app.terms.borrow().is_empty() {
+                    app.attach_terminal(first);
+                }
+            });
         }
         if redraw_map {
             self.draw_map();
@@ -2655,6 +2680,12 @@ impl App {
             self.open_browser(&self.web_page());
             return;
         }
+        match id {
+            "term-new" => return self.term_new(),
+            "term-settings" => return self.term_settings(),
+            "term-ssh" => return self.term_ssh(),
+            _ => {}
+        }
         if id == "updates-check" {
             self.run_stack("/api/image-updates/check".into(), "every Docker environment", json!({"apply": true}), "Check Now");
             return;
@@ -3196,7 +3227,19 @@ impl App {
             s.set_term_title(t.title.as_str().into());
             s.set_term_status(t.status.as_str().into());
             s.set_term_viewers(term::viewers_text(t.viewers).into());
+            s.set_term_closed(t.status.starts_with("Disconnected") || t.status.starts_with("Could not connect"));
+            s.set_term_ended(false);
+            s.set_term_sub(SharedString::new());
+            if let Data::Terminals(list) = &*self.data.borrow() {
+                if let Some(x) = list.iter().find(|x| x.id == t.id) {
+                    s.set_term_title(if x.name.is_empty() { t.title.as_str() } else { x.name.as_str() }.into());
+                    s.set_term_sub(crate::terminals::sub(x).into());
+                    s.set_term_ended(x.state == "exited");
+                }
+                s.set_term_items(ModelRc::new(VecModel::from(crate::terminals::items(list, &t.id))));
+            }
         }
+        s.set_term_hint(crate::terminals::hint().into());
         s.set_term_open(!terms.is_empty());
     }
 
@@ -3244,13 +3287,108 @@ impl App {
         self.after_terminal_gone();
     }
 
-    /// New Terminal: terminals open from a server or a container.
+    /// New Terminal: the web's dialog, with what it chooses from read first.
     pub(crate) fn term_new(&self) {
-        if let Some(ui) = self.state() {
-            ui.global::<AppState>().set_term_open(false);
+        let Some(client) = self.client() else { return };
+        self.summary("Loading servers and containers…");
+        self.rt.spawn(async move {
+            let settings = client.call_as::<crate::terminals::Settings>("GET", "/api/terminals/settings", &[], None).await.ok();
+            let data = crate::terminals::new_context(&client).await;
+            on_ui(move |app, _| {
+                crate::terminals::keep_settings(settings);
+                match data {
+                    Ok(d) => {
+                        app.summary("");
+                        app.open_form(crate::terminals::new_form(d));
+                    }
+                    Err(e) => app.summary(explain(&e)),
+                }
+            });
+        });
+    }
+
+    /// Terminal Settings, read fresh.
+    fn term_settings(&self) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let answer = client.call_as::<crate::terminals::Settings>("GET", "/api/terminals/settings", &[], None).await;
+            on_ui(move |app, _| match answer {
+                Ok(s) => {
+                    crate::terminals::keep_settings(Some(s.clone()));
+                    app.open_form(crate::terminals::settings_form(&s));
+                }
+                Err(e) => app.summary(explain(&e)),
+            });
+        });
+    }
+
+    /// SSH Logins: the rules, and the groups and users a rule can name.
+    pub(crate) fn term_ssh(&self) {
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let (rules, groups, users) = tokio::join!(
+                client.call("GET", "/api/ssh-logins", &[], None),
+                client.call("GET", "/api/iam/groups", &[], None),
+                client.call("GET", "/api/users", &[], None),
+            );
+            on_ui(move |app, _| match rules {
+                Ok(r) => {
+                    let people = serde_json::json!({"groups": groups.unwrap_or_default(), "users": users.unwrap_or_default()});
+                    app.open_form(crate::terminals::logins_form(r, people));
+                }
+                Err(e) => app.summary(explain(&e)),
+            });
+        });
+    }
+
+    /// Opens the terminal New Terminal asks for, then shows it; an error
+    /// stays in the dialog.
+    pub(crate) fn open_terminal_form(&self, body: serde_json::Value) {
+        let Some(client) = self.client() else { return };
+        if let Some(f) = self.form.borrow_mut().as_mut() {
+            f.busy = true;
         }
-        self.choose_section(Section::Servers);
-        self.summary("Choose a server, then Open Terminal, or open one from a container's ⋮ menu.");
+        self.form_paint(true);
+        self.rt.spawn(async move {
+            let result: wemanageit::Result<TerminalSession> = client.call_as("POST", "/api/terminals", &[], Some(body)).await;
+            on_ui(move |app, _| match result {
+                Ok(session) => {
+                    app.close_form();
+                    app.attach_terminal(session);
+                }
+                Err(e) => {
+                    if let Some(f) = app.form.borrow_mut().as_mut() {
+                        f.busy = false;
+                        f.error = explain(&e);
+                    }
+                    app.form_paint(true);
+                }
+            });
+        });
+    }
+
+    /// A session in the Terminals list: its terminal shows.
+    fn term_pick(&self, i: i32) {
+        let t = match &*self.data.borrow() {
+            Data::Terminals(l) => l.get(i.max(0) as usize).cloned(),
+            _ => None,
+        };
+        if let Some(t) = t {
+            self.attach_terminal(t);
+        }
+    }
+
+    /// Reconnect: attaches the chosen session again.
+    fn term_reconnect(&self) {
+        let id = self.terms.borrow().get(self.term_current.get()).map(|t| t.id.clone());
+        let t = match &*self.data.borrow() {
+            Data::Terminals(l) => l.iter().find(|x| Some(&x.id) == id.as_ref()).cloned(),
+            _ => None,
+        };
+        let Some(t) = t else { return };
+        let i = self.term_current.get() as i32;
+        self.term_tab_close(i);
+        self.attach_terminal(t);
     }
 
     /// Detaches every terminal, on sign-out or switching servers.
@@ -3343,6 +3481,11 @@ impl App {
 
     /// Close Session: ends the chosen tab's session on the server.
     fn close_terminal(&self) {
+        let ended = self.state().map(|ui| ui.global::<AppState>().get_term_ended()).unwrap_or(false);
+        if ended {
+            // Removing an ended session deletes its output: the browser's.
+            return self.open_browser("/#Terminals");
+        }
         let id = self.terms.borrow().get(self.term_current.get()).map(|t| t.id.clone());
         self.detach_terminal();
         if let Some(id) = id {
@@ -3710,7 +3853,12 @@ async fn fetch(
             (Data::Inbox(inbox.items.unwrap_or_default()), None)
         }
         Section::Stacks => (Data::Stacks(stacks(client).await?), None),
-        Section::Terminals => (Data::Terminals(client.call_as("GET", "/api/terminals", &[], None).await?), None),
+        Section::Terminals => {
+            if let Ok(s) = client.call_as::<crate::terminals::Settings>("GET", "/api/terminals/settings", &[], None).await {
+                on_ui(move |_, _| crate::terminals::keep_settings(Some(s)));
+            }
+            (Data::Terminals(client.call_as("GET", "/api/terminals", &[], None).await?), None)
+        }
         _ => (Data::None, None),
     })
 }

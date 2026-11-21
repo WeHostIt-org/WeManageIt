@@ -38,14 +38,16 @@ export component Button inherits Rectangle {
     in property <string> label-for-icon;
     // The web's icon button in a table row: no frame until hovered.
     in property <bool> flat;
+    // The web's danger button: filled red.
+    in property <bool> danger;
     callback clicked;
     height: Tokens.control-height;
     min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding;
     border-radius: Tokens.radius;
-    border-width: root.primary || root.flat ? 0px : 1px;
+    border-width: root.primary || root.flat || root.danger ? 0px : 1px;
     border-color: Graphite.edge;
     opacity: root.enabled ? 1 : 0.5;
-    background: root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : root.flat ? transparent : Graphite.panel);
+    background: root.danger ? (touch.has-hover && root.enabled ? Tokens.danger-fill.darker(0.15) : Tokens.danger-fill) : root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : root.flat ? transparent : Graphite.panel);
     accessible-role: AccessibleRole.button;
     accessible-label: root.icon != "" ? root.label-for-icon : root.text;
     accessible-action-default => {
@@ -79,7 +81,7 @@ export component Button inherits Rectangle {
         width: parent.width;
         height: parent.height;
         text: root.icon != "" ? "" : root.text;
-        color: root.primary ? Tokens.action-ink : Graphite.foreground;
+        color: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
         font-size: Tokens.control-font;
         font-weight: root.primary ? Tokens.primary-weight : 500;
         horizontal-alignment: center;

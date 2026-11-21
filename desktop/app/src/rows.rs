@@ -3,7 +3,7 @@
 use slint::{Color, ModelRc, SharedString, VecModel};
 use wmi_desktop_core::models::{
     Alert, AssetDetail, AssetSummary, ContainerItem, DockerNetwork, DockerVolume, Environment, HostDetails, ImageUpdate, InboxItem, InfraServer, Job,
-    LocalImage, Monitor, Stack, StackStatus, TerminalSession, TimelineEntry, UptimeBeat,
+    LocalImage, Monitor, Stack, StackStatus, TimelineEntry, UptimeBeat,
 };
 use wmi_desktop_terminal::Row;
 
@@ -184,31 +184,6 @@ pub fn inbox_row(n: &InboxItem) -> TableRow {
             cell(or_dash(&n.environment), "", 0),
             cell(short_time(&n.created_at), "", 0),
             cell(read.0, "", read.1),
-        ],
-    )
-}
-
-pub fn terminal_columns() -> ModelRc<TableColumn> {
-    columns(&[("Session", 320.0), ("State", 130.0), ("Target", 260.0), ("Owner", 160.0), ("Last Activity", 170.0), ("Viewers", 100.0)])
-}
-
-pub fn terminal_row(t: &TerminalSession) -> TableRow {
-    let state = match (t.state.as_str(), t.exit_code) {
-        ("running", _) => ("Running".to_string(), 1),
-        (_, Some(code)) => (format!("Ended ({code})"), 0),
-        (s, None) => (title_case(or_dash(s)), 0),
-    };
-    let target = if t.target == "container" { format!("{} › {}", t.environment, t.container) } else { format!("{} (host)", t.environment) };
-    let name = if t.name.is_empty() { t.id.chars().take(8).collect() } else { t.name.clone() };
-    row(
-        &t.id,
-        vec![
-            cell(name, or_dash(&t.shell), 0),
-            cell(state.0, "", state.1),
-            cell(target, "", 0),
-            cell(or_dash(&t.owner), "", 0),
-            cell(short_time(&t.last_activity), "", 0),
-            cell(t.attached.to_string(), "", 0),
         ],
     )
 }

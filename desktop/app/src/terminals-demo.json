@@ -1,0 +1,8 @@
+{
+ "sessions": [
+  { "id": "t1", "name": "nas-01", "environmentId": "e1", "environment": "nas-01", "target": "server", "container": "", "shell": "/bin/bash", "owner": "kyle", "state": "running", "exitCode": null, "attached": 1, "createdAt": "ago:1800", "lastActivity": "ago:30" },
+  { "id": "t2", "name": "jellyfin", "environmentId": "e1", "environment": "nas-01", "target": "container", "container": "jellyfin", "shell": "/bin/sh", "owner": "kim", "state": "running", "exitCode": null, "attached": 0, "createdAt": "ago:5400", "lastActivity": "ago:600" },
+  { "id": "t3", "name": "media-02", "environmentId": "e2", "environment": "media-02", "target": "server", "container": "", "shell": "", "login": "deploy", "owner": "kyle", "state": "exited", "exitCode": 0, "attached": 0, "createdAt": "ago:86400", "lastActivity": "ago:82800" }
+ ],
+ "settings": { "serverEnabled": true, "containerEnabled": true, "defaultShell": "", "idleMinutes": 60 }
+}

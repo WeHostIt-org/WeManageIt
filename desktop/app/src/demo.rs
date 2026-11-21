@@ -462,6 +462,50 @@ fn hardware_page(s: &AppState) {
     s.set_section(Section::Hardware);
 }
 
+/// Terminals as the web's page, from the records the web harness serves
+/// too (terminals-demo.json), with the first session's terminal shown.
+fn terminals_page(s: &AppState) {
+    let (list, settings) = crate::terminals::demo(crate::operations::now());
+    crate::terminals::keep_settings(Some(settings));
+    let act = |id: &str, label: &str, primary: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    s.set_section(Section::Terminals);
+    s.set_list_area("Infrastructure".into());
+    s.set_list_title("Terminals".into());
+    s.set_list_description(
+        "Shells on your Servers and inside containers. Sessions keep running when you close the tab, and other administrators can join them.".into(),
+    );
+    s.set_list_tag(Default::default());
+    s.set_list_tabs(ModelRc::default());
+    crate::docker::clear(s);
+    s.set_list_header_actions(ModelRc::new(VecModel::from(vec![
+        act("term-ssh", "SSH Logins", false),
+        act("term-settings", "Terminal Settings", false),
+        act("term-new", "New Terminal", true),
+    ])));
+    s.set_list_side_off(true);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_rows(ModelRc::default());
+    s.set_list_actions(ModelRc::default());
+    s.set_list_summary(slint::SharedString::new());
+    s.set_list_hint("Choose a session to show its terminal · Ctrl+Shift+C and V copy and paste".into());
+    s.set_terms_on(true);
+    s.set_term_items(ModelRc::new(VecModel::from(crate::terminals::items(&list, &list[0].id))));
+    let mut term = Terminal::new(100, 24);
+    term.feed(b"\x1b[1;32mkyle@nas-01\x1b[0m:\x1b[1;34m~\x1b[0m$ docker ps --format '{{.Names}}  {{.Status}}'\r\n");
+    term.feed(b"jellyfin    \x1b[32mUp 3 days\x1b[0m\r\nsonarr      \x1b[32mUp 3 days\x1b[0m\r\nbackup-job  \x1b[31mExited (1) 12 minutes ago\x1b[0m\r\n");
+    term.feed(b"\x1b[1;32mkyle@nas-01\x1b[0m:\x1b[1;34m~\x1b[0m$ ");
+    let rows: Vec<_> = term.screen().iter().map(rows::term_row).collect();
+    s.set_term_rows(ModelRc::new(VecModel::from(rows)));
+    s.set_term_title(list[0].name.as_str().into());
+    s.set_term_sub(crate::terminals::sub(&list[0]).into());
+    s.set_term_status("Connected".into());
+    s.set_term_hint(crate::terminals::hint().into());
+    s.set_term_ended(false);
+    s.set_term_closed(false);
+    s.set_term_open(true);
+}
+
 /// Image Updates as the web's page, from the records the web harness
 /// serves too (imageupdates-demo.json).
 fn updates_page(s: &AppState) {
@@ -646,6 +690,10 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "infra"
                 | "overview"
                 | "updates"
+                | "terminals"
+                | "terminal-new"
+                | "terminal-settings"
+                | "ssh-logins"
                 | "host"
                 | "hardware"
                 | "monitoring"
@@ -734,24 +782,8 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_rows(rows::server_rows(&list));
             }
             if which == "terminal" {
-                let mut term = Terminal::new(100, 24);
-                term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ docker ps\r\n");
-                term.feed(b"CONTAINER ID   IMAGE          STATUS\r\n");
-                term.feed(b"3f2a9c1d4b5e   nginx:1.27     \x1b[32mUp 3 days\x1b[0m\r\n");
-                term.feed(b"9b8e7d6c5a4f   postgres:17    \x1b[33mRestarting\x1b[0m\r\n");
-                term.feed(b"\x1b[1;32mkim@core-01\x1b[0m:\x1b[1;34m~\x1b[0m$ ");
-                let rows: Vec<_> = term.screen().iter().map(rows::term_row).collect();
-                s.set_term_rows(ModelRc::new(VecModel::from(rows)));
-                s.set_term_tabs(ModelRc::new(VecModel::from(vec![
-                    slint::SharedString::from(crate::term::tab_title("core-01", "", "", "/bin/bash")),
-                    crate::term::tab_title("web-01", "authentik-worker", "", "/bin/sh").into(),
-                ])));
-                s.set_term_current(0);
-                s.set_term_viewers(crate::term::viewers_text(0).into());
-                s.set_term_title("core-01 · Host Shell".into());
-                s.set_term_status("Connected".into());
-                s.set_term_open(true);
-                s.set_section(Section::Terminals);
+                // The terminal shows on the Terminals page, as the web's.
+                terminals_page(&s);
             } else {
                 s.set_section(Section::Servers);
             }
@@ -850,6 +882,27 @@ pub fn show(ui: &AppWindow, which: &str) {
             }
             if which == "updates" {
                 updates_page(&s);
+            }
+            if which == "terminals" {
+                terminals_page(&s);
+            }
+            if matches!(which, "terminal-new" | "terminal-settings" | "ssh-logins") {
+                terminals_page(&s);
+                let mut f = match which {
+                    "terminal-new" => crate::terminals::new_form(serde_json::json!({
+                        "envs": [{"id": "e1", "name": "nas-01", "agent": true}, {"id": "e2", "name": "media-02", "agent": false}],
+                        "containers": {"e1": [{"name": "jellyfin", "image": "jellyfin/jellyfin:10.9"}, {"name": "sonarr", "image": "linuxserver/sonarr:4"}]},
+                        "ssh": {}, "teleport": {}, "logins": {}
+                    })),
+                    "terminal-settings" => crate::terminals::settings_form(&crate::terminals::settings().unwrap_or_default()),
+                    _ => crate::terminals::logins_form(
+                        serde_json::json!([{"id": "r1", "subjectKind": "role", "subject": "admin", "subjectName": "admin", "logins": ["deploy", "www-data"], "serverTags": [], "stepUp": true}]),
+                        serde_json::json!({}),
+                    ),
+                };
+                (f.adjust)(&mut f);
+                crate::forms::paint(&s, &f, true);
+                s.set_form_open(true);
             }
             if which == "host" {
                 host_page(&s);

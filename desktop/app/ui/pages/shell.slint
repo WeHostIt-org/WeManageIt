@@ -9,7 +9,6 @@ import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, D
 import { ListPage } from "list.slint";
 import { SearchPanel } from "menus.slint";
 import { AppearancePage } from "appearance.slint";
-import { TerminalView } from "../components/terminal-view.slint";
 import { AppState, Section } from "../state.slint";
 
 // The notifications bell with the unread count (mockup 07).
@@ -678,186 +677,6 @@ component AboutPage inherits VerticalLayout {
     }
 }
 
-// An attached terminal (mockup 08): the screen, with Detach and Close
-// Session.
-// A terminal tab with its × (detach). The font has no × glyph, so it is
-// drawn.
-component TermTab inherits Rectangle {
-    in property <string> title;
-    in property <bool> current;
-    callback chosen;
-    callback close;
-    height: 32px;
-    width: row.preferred-width;
-    border-radius: Tokens.radius;
-    background: root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
-    accessible-role: AccessibleRole.tab;
-    accessible-label: root.title;
-    accessible-action-default => {
-        root.chosen();
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.chosen();
-        }
-    }
-    row := HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 6px;
-        spacing: 6px;
-        Text {
-            text: root.title;
-            color: root.current ? Graphite.cyan : Graphite.foreground;
-            font-weight: 600;
-            vertical-alignment: center;
-            accessible-role: AccessibleRole.none;
-        }
-        x := Rectangle {
-            width: 20px;
-            accessible-role: AccessibleRole.button;
-            accessible-label: "Detach " + root.title;
-            accessible-action-default => {
-                root.close();
-            }
-            Rectangle {
-                width: 20px;
-                height: 20px;
-                border-radius: 4px;
-                background: close-touch.has-hover ? Graphite.panel-raised : transparent;
-            }
-            Path {
-                width: 8px;
-                height: 8px;
-                viewbox-width: 8;
-                viewbox-height: 8;
-                stroke: close-touch.has-hover ? Graphite.foreground : Graphite.muted;
-                stroke-width: 1.5px;
-                commands: "M 0 0 L 8 8 M 8 0 L 0 8";
-            }
-            close-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    root.close();
-                }
-            }
-        }
-    }
-}
-
-component TerminalPane inherits VerticalLayout {
-    spacing: 10px;
-    Small {
-        text: "Infrastructure › Terminals";
-    }
-    // Tabs: one per open terminal, then New Terminal (mockup 08).
-    HorizontalLayout {
-        spacing: 4px;
-        alignment: start;
-        for tab[i] in AppState.term-tabs: TermTab {
-            title: tab;
-            current: i == AppState.term-current;
-            chosen => {
-                AppState.term-tab-chosen(i);
-                term.focus();
-            }
-            close => {
-                AppState.term-tab-close(i);
-            }
-        }
-        Rectangle {
-            height: 32px;
-            width: new-label.preferred-width + 24px;
-            border-radius: Tokens.radius;
-            background: new-touch.has-hover ? Graphite.panel-raised : transparent;
-            accessible-role: AccessibleRole.button;
-            accessible-label: "New Terminal";
-            accessible-action-default => {
-                AppState.term-new();
-            }
-            new-label := Text {
-                text: "+ New Terminal";
-                color: Graphite.muted;
-                font-weight: 600;
-                vertical-alignment: center;
-                accessible-role: AccessibleRole.none;
-            }
-            new-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
-                    AppState.term-new();
-                }
-            }
-        }
-    }
-    HorizontalLayout {
-        spacing: 10px;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 4px;
-            Heading {
-                text: AppState.term-title;
-            }
-            Small {
-                text: AppState.term-status;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            Small {
-                text: AppState.term-viewers;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            Button {
-                text: "Detach";
-                clicked => {
-                    AppState.term-detach();
-                }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            Button {
-                text: "Close Session";
-                clicked => {
-                    AppState.term-close();
-                }
-            }
-        }
-    }
-    term := TerminalView {
-        vertical-stretch: 1;
-        rows: AppState.term-rows;
-        input(text, ctrl) => {
-            AppState.term-input(text, ctrl);
-        }
-        copy => {
-            AppState.term-copy();
-        }
-        paste => {
-            AppState.term-paste();
-        }
-    }
-    // The footer line (mockup 08).
-    HorizontalLayout {
-        spacing: 10px;
-        Small {
-            horizontal-stretch: 1;
-            text: "120 × 32 · UTF-8 · xterm-256color · Ctrl+Shift+C / V to copy and paste";
-            overflow: elide;
-        }
-        Small {
-            text: "Sessions live on the server: detach and reattach from any client";
-            overflow: elide;
-        }
-    }
-    init => {
-        term.focus();
-    }
-}
-
 export component ShellPage inherits Rectangle {
     // Ctrl/⌘K anywhere in the shell goes to the search box. Keys the
     // focused page leaves unhandled come up to here.
@@ -880,10 +699,7 @@ export component ShellPage inherits Rectangle {
                     vertical-stretch: 1;
                     padding: Tokens.page-padding;
                     padding-top: Tokens.page-padding-top;
-                    if AppState.section == Section.terminals && AppState.term-open: TerminalPane {
-                        vertical-stretch: 1;
-                    }
-                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.image-updates || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.templates || AppState.section == Section.servicemap || AppState.section == Section.backups || AppState.section == Section.status || AppState.section == Section.incidents || AppState.section == Section.incident || AppState.section == Section.oncall || AppState.section == Section.changes || AppState.section == Section.approvals || AppState.section == Section.fleets || AppState.section == Section.catalog || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals) && !(AppState.section == Section.terminals && AppState.term-open): ListPage {
+                    if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.image-updates || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.templates || AppState.section == Section.servicemap || AppState.section == Section.backups || AppState.section == Section.status || AppState.section == Section.incidents || AppState.section == Section.incident || AppState.section == Section.oncall || AppState.section == Section.changes || AppState.section == Section.approvals || AppState.section == Section.fleets || AppState.section == Section.catalog || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals): ListPage {
                         vertical-stretch: 1;
                     }
                     if AppState.section == Section.appearance: AppearancePage {

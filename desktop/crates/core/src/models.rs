@@ -253,6 +253,13 @@ pub struct TerminalSession {
     pub last_activity: String,
     pub attached: i64,
     pub exit_code: Option<i64>,
+    /// "teleport" for a Teleport terminal, where login is its login.
+    pub via: String,
+    /// An SSH Login's (or Teleport's) Unix user.
+    pub login: String,
+    /// A Teleport terminal's identity: user or wemanageit.
+    #[serde(rename = "as")]
+    pub as_identity: String,
 }
 
 /// `POST /api/me/step-up`: how this person can confirm it is them.

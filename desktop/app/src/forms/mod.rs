@@ -695,6 +695,18 @@ impl App {
         if security::button(self, id) {
             return;
         }
+        // SSH Logins: edit the chosen rule, or remove it in the browser.
+        if id == "ssh-edit" || id == "ssh-remove" {
+            let rule = self.form.borrow().as_ref().and_then(crate::terminals::chosen_rule);
+            if id == "ssh-remove" {
+                self.close_form();
+                return self.open_browser("/#Terminals");
+            }
+            if let Some(r) = rule {
+                self.open_form(crate::terminals::rule_form(Some(&r)));
+            }
+            return;
+        }
         integrations::button(self, id);
     }
 

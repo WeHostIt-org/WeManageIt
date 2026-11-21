@@ -60,6 +60,10 @@ Host shells also need the agent's own switch, which is off by default: the agent
 
 The drop-in adds `-terminal` and lifts the default unit's sandbox (`ProtectSystem`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`). Shells inherit the agent's sandbox, so without this the filesystem would be read-only, home directories hidden and `sudo` unusable. If the agent also uses `-host-root`, keep both flags on the `ExecStart` line. Upgrade agents with Core first: older agents reject terminal requests, and the UI says so.
 
+## In the desktop app
+
+The desktop app's **Terminals** page is the same page: the sessions beside the chosen terminal, **New Terminal**, **Terminal Settings** and **SSH Logins** (adding and editing rules) all work in the app. Removing an ended session or an SSH Login rule deletes it, so those open the browser. See [the desktop app](DESKTOP.md).
+
 ## Security
 
 - **Who:** opening, attaching and running commands need an administrator, or execute with the **Terminal** permission on the server (and **Attach** to join other people's sessions there). Changing settings needs an administrator. API keys need the same. Every open, attach, command, close and settings change is audited.
