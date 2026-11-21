@@ -2686,8 +2686,16 @@ impl App {
         self.host_call("POST", path("/api/host-update-runs/{id}/cancel", &[("id", &id)]), None, "Cancelled.", |_, _| {});
     }
 
+    /// The fold-out opens the windows editor in the page; again closes it.
     fn host_windows(&self) {
+        let open = self.form.borrow().as_ref().is_some_and(|f| f.title == "Maintenance Windows");
+        if open {
+            return self.close_form();
+        }
         if let Some(w) = crate::hosts::view().windows {
+            if let Some(ui) = self.ui.upgrade() {
+                ui.global::<AppState>().set_form_place(4);
+            }
             self.open_form(crate::hosts::windows_form(&w));
         }
     }

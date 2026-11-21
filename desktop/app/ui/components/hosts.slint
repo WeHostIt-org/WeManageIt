@@ -9,6 +9,7 @@ import { Tokens } from "../theme/tokens.slint";
 import { Button, Icons, Tag } from "basics.slint";
 import { Icon, InfraIcons, LinkButton, Rule } from "infra.slint";
 import { DetailTable } from "detail.slint";
+import { FormBody } from "form.slint";
 import { AppState, HostTag, HostPkg, HostRun } from "../state.slint";
 
 component Box inherits Rectangle {
@@ -536,10 +537,13 @@ component Packages inherits VerticalLayout {
             }
             if AppState.host-windows-on: Disclosure {
                 text: AppState.host-windows-line;
+                open: AppState.form-open && AppState.form-inline && AppState.form-place == 4;
                 clicked => {
                     AppState.host-windows();
                 }
             }
+            // The web's editor opens in place under its fold-out.
+            if AppState.host-windows-on && AppState.form-open && AppState.form-inline && AppState.form-place == 4: FormBody { }
         }
         Disclosure {
             text: "Evidence";

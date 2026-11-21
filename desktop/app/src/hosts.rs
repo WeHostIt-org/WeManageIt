@@ -808,11 +808,9 @@ pub fn clear(s: &AppState) {
 
 /// The confirmation the web asks before turning Host Management on.
 pub fn enable_form(env: &str) -> Form {
-    let note = Field::new("", "", Kind::Note).hint(
-        "Administrators will be able to browse and download files from this Server's filesystem, and see its PCI devices and disks. Host files can contain credentials. Browsing and downloads are read-only unless Allow File Changes is turned on in the Files tab; downloads and changes are recorded in Activity.",
-    );
-    let mut f =
-        Form::new("host-enable", "Enable Host Management?", "PUT", format!("/api/environments/{}/host/settings", crate::search::encode(env)), vec![note]);
+    let mut f = Form::new("host-enable", "Enable Host Management?", "PUT", format!("/api/environments/{}/host/settings", crate::search::encode(env)), vec![]);
+    f.intro = "Administrators will be able to browse and download files from this Server's filesystem, and see its PCI devices and disks. Host files can contain credentials. Browsing and downloads are read-only unless Allow File Changes is turned on in the Files tab; downloads and changes are recorded in Activity."
+        .into();
     f.submit = "Enable Host Management".into();
     f.base = json!({ "enabled": true });
     f.done = "Host Management enabled.".into();
@@ -821,56 +819,86 @@ pub fn enable_form(env: &str) -> Form {
 
 const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/// A window as one line: `Nightly · Mon Tue Wed · 02:00–04:00 · UTC`.
-pub fn window_line(w: &Window) -> String {
-    let days: Vec<&str> = w.days.iter().filter_map(|d| DAYS.get(*d as usize).copied()).collect();
-    format!("{} · {} · {}–{} · {}", w.name, days.join(" "), w.start, w.end, w.timezone)
+/// A time as the web's time box holds it (02:00).
+fn hhmm(t: &str) -> bool {
+    let Some((h, m)) = t.trim().split_once(':') else { return false };
+    h.len() == 2 && m.len() == 2 && h.parse::<u8>().is_ok_and(|h| h < 24) && m.parse::<u8>().is_ok_and(|m| m < 60)
 }
 
-/// Reads a window line back; None when it is not one.
-pub fn parse_window(line: &str) -> Option<Window> {
-    let parts: Vec<&str> = line.split('·').map(str::trim).collect();
-    if parts.len() != 4 {
-        return None;
+/// Fields a window takes in the editor: name and timezone, starts and
+/// ends, then its days with Remove.
+const PER_WINDOW: usize = 5;
+
+/// One window's fields, framed as the web's fieldset.
+fn window_fields(w: &Window) -> Vec<Field> {
+    let mut name = Field::text("", "Window name").value(&w.name).half();
+    name.frame = 1;
+    let tz = Field::text("", "Window timezone").value(&w.timezone).half();
+    let mut starts = Field::text("", "Starts").value(&w.start).half().valid(hhmm, "Enter a time such as 02:00.");
+    starts.frame = 2;
+    let ends = Field::text("", "Ends").value(&w.end).half().valid(hhmm, "Enter a time such as 04:00.");
+    let mut days = Field::new("", "", Kind::Checks(DAYS.iter().map(|d| (d.to_string(), d.to_string())).collect()));
+    days.picked = (0..7).map(|d| w.days.contains(&d)).collect();
+    days.across = true;
+    days.button = "Remove".into();
+    days.frame = 3;
+    vec![name, tz, starts, ends, days]
+}
+
+/// The windows the editor holds, in order.
+fn windows_of(f: &Form) -> Vec<Window> {
+    let n = f.fields.iter().position(|x| x.button == "Add Window").unwrap_or(0);
+    f.fields[..n]
+        .chunks(PER_WINDOW)
+        .filter(|c| c.len() == PER_WINDOW)
+        .map(|c| Window {
+            name: c[0].value.trim().into(),
+            timezone: c[1].value.trim().into(),
+            start: c[2].value.trim().into(),
+            end: c[3].value.trim().into(),
+            days: c[4].picked.iter().enumerate().filter(|(_, on)| **on).map(|(d, _)| d as i64).collect(),
+        })
+        .collect()
+}
+
+/// Remove takes its window's fields out; Add Window adds the web's
+/// default window (weekday nights, UTC) before the button.
+fn windows_press(f: &mut Form, i: usize) {
+    if f.fields[i].button == "Add Window" {
+        let w = Window { name: "Nightly".into(), days: vec![1, 2, 3, 4, 5], start: "02:00".into(), end: "04:00".into(), timezone: "UTC".into() };
+        for (k, x) in window_fields(&w).into_iter().enumerate() {
+            f.fields.insert(i + k, x);
+        }
+    } else if f.fields[i].button == "Remove" && i + 1 >= PER_WINDOW {
+        f.fields.drain(i + 1 - PER_WINDOW..=i);
     }
-    let days: Vec<i64> = parts[1]
-        .split([' ', ','])
-        .filter(|d| !d.is_empty())
-        .map(|d| DAYS.iter().position(|x| x.eq_ignore_ascii_case(d)).map(|i| i as i64))
-        .collect::<Option<Vec<_>>>()?;
-    let (start, end) = parts[2].split_once(['–', '-'])?;
-    let time = |t: &str| {
-        let (h, m) = t.trim().split_once(':')?;
-        (h.len() == 2 && m.len() == 2 && h.parse::<u8>().ok()? < 24 && m.parse::<u8>().ok()? < 60).then(|| t.trim().to_string())
-    };
-    let mut days = days;
-    days.sort();
-    days.dedup();
-    Some(Window { name: parts[0].into(), days, start: time(start)?, end: time(end)?, timezone: parts[3].into() })
 }
 
-/// Maintenance Windows: one window a line, as the web's editor holds them.
+/// Maintenance Windows, as the web's editor under the fold-out: a framed
+/// group per window, Add Window, then when updates may run.
 pub fn windows_form(w: &Windows) -> Form {
-    let mut lines = Field::new("windows", "Windows", Kind::Lines)
-        .hint("One a line: name · days · start–end · timezone, such as Nightly · Mon Tue Wed Thu Fri · 02:00–04:00 · UTC.")
-        .valid(
-            |t| t.lines().map(str::trim).filter(|l| !l.is_empty()).all(|l| parse_window(l).is_some()),
-            "Write each window as name · days · 02:00–04:00 · timezone.",
-        );
-    lines.value = w.windows.iter().map(window_line).collect::<Vec<_>>().join("\n");
+    let mut fields: Vec<Field> = w.windows.iter().flat_map(window_fields).collect();
+    let mut add = Field::new("", "", Kind::Note);
+    add.button = "Add Window".into();
+    fields.push(add);
     let mut require = Field::new("requireWindow", "Run package updates only in these windows, unless given a reason", Kind::Check);
     require.on = w.require_window;
-    let minutes = Field::new("rebootMinutes", "Allow for a restart (minutes)", Kind::Number)
-        .value(&w.reboot_minutes.to_string())
-        .valid(|t| t.parse::<i64>().map(|n| (2..=120).contains(&n)).unwrap_or(false), "Enter 2 to 120 minutes.");
-    let mut f = Form::new("host-windows", "Maintenance Windows", "PUT", "/api/host-updates/settings", vec![lines, require, minutes]);
+    fields.push(require);
+    fields.push(
+        Field::new("rebootMinutes", "Allow for a restart (minutes)", Kind::Number)
+            .value(&w.reboot_minutes.to_string())
+            .valid(|t| t.parse::<i64>().map(|n| (2..=120).contains(&n)).unwrap_or(false), "Enter 2 to 120 minutes."),
+    );
+    let mut f = Form::new("host-windows", "Maintenance Windows", "PUT", "/api/host-updates/settings", fields);
     f.submit = "Save Windows".into();
     f.done = "Maintenance windows saved.".into();
     f.base = json!({ "version": w.version });
-    f.shape = |_, body: &mut Value| {
-        let windows: Vec<Window> =
-            body["windows"].as_array().map(|a| a.iter().filter_map(Value::as_str).filter_map(parse_window).collect()).unwrap_or_default();
-        body["windows"] = json!(windows);
+    f.inline = true;
+    f.stay = true;
+    f.plain = true;
+    f.press = windows_press;
+    f.shape = |f, body: &mut Value| {
+        body["windows"] = json!(windows_of(f));
         if let Some(n) = body["rebootMinutes"].as_str().and_then(|t| t.parse::<i64>().ok()) {
             body["rebootMinutes"] = json!(n);
         }
@@ -935,14 +963,29 @@ mod tests {
     }
 
     #[test]
-    fn windows_read_back() {
-        let w = Window { name: "Nightly".into(), days: vec![1, 2, 3, 4, 5], start: "02:00".into(), end: "04:00".into(), timezone: "Europe/London".into() };
-        let line = window_line(&w);
-        assert_eq!(line, "Nightly · Mon Tue Wed Thu Fri · 02:00–04:00 · Europe/London");
-        let back = parse_window(&line).unwrap();
-        assert_eq!(back.days, w.days);
-        assert_eq!(back.end, "04:00");
-        assert!(parse_window("Nightly · Funday · 02:00–04:00 · UTC").is_none());
-        assert!(parse_window("Nightly · Mon · 25:00–04:00 · UTC").is_none());
+    fn windows_editor_adds_and_removes() {
+        let w = Windows {
+            windows: vec![Window {
+                name: "Nightly".into(),
+                days: vec![1, 2, 3, 4, 5],
+                start: "02:00".into(),
+                end: "04:00".into(),
+                timezone: "Europe/London".into(),
+            }],
+            reboot_minutes: 10,
+            ..Default::default()
+        };
+        let mut f = windows_form(&w);
+        assert_eq!(windows_of(&f)[0].days, vec![1, 2, 3, 4, 5]);
+        let add = f.fields.iter().position(|x| x.button == "Add Window").unwrap();
+        windows_press(&mut f, add);
+        let ws = windows_of(&f);
+        assert_eq!(ws.len(), 2);
+        assert_eq!(ws[1].timezone, "UTC");
+        windows_press(&mut f, PER_WINDOW - 1);
+        let ws = windows_of(&f);
+        assert_eq!(ws.len(), 1);
+        assert_eq!(ws[0].timezone, "UTC");
+        assert!(hhmm("02:00") && !hhmm("25:00") && !hhmm("2:00"));
     }
 }

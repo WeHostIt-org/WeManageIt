@@ -903,6 +903,8 @@ pub fn show(ui: &AppWindow, which: &str) {
                 let v = crate::hosts::demo("e1", 0, crate::operations::now());
                 let f = if which == "hosts-enable" { Some(crate::hosts::enable_form("e2")) } else { v.windows.as_ref().map(crate::hosts::windows_form) };
                 if let Some(f) = f {
+                    // The windows editor sits in the page, under its fold-out.
+                    s.set_form_place(if which == "hosts-windows" { 4 } else { 0 });
                     crate::forms::paint(&s, &f, true);
                     s.set_form_open(true);
                 }
