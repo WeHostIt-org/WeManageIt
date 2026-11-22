@@ -125,6 +125,10 @@ type Config struct {
 	// Uptime runs uptime checks from the plan Core sends (a vantage point
 	// for Status monitors), and lets Core make this server a watcher.
 	Uptime bool
+	// HostScripts runs scripts Core sends on the host (Host Scripts), as
+	// one of HostScriptUsers (root when empty); Core cannot widen either.
+	HostScripts     bool
+	HostScriptUsers []string
 }
 
 // Options names the opt-in options this agent runs with, by flag name
@@ -153,6 +157,7 @@ func (c Config) Options() []string {
 	add(c.MachineBackups, "machine-backups")
 	add(c.Recovery, "recovery")
 	add(c.OSUpdates, "os-updates")
+	add(c.HostScripts, "host-scripts")
 	add(c.ComplianceTools, "compliance-tools")
 	add(c.PluginRelay, "plugin-relay")
 	add(c.Uptime, "uptime")
@@ -270,6 +275,9 @@ func New(config Config) (*Client, error) {
 		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	if config.HostScriptUsers, err = ParseHostScriptUsers(strings.Join(config.HostScriptUsers, ",")); err != nil {
+		return nil, err
+	}
 	protectOwnFiles(config)
 	useBundled(&config)
 	var caFile []byte
@@ -952,7 +960,7 @@ func (w *resultWriter) Write(p []byte) (int, error) {
 }
 func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	deadline, limit := task.Deadline, 2*time.Hour
-	if task.Kind == "backup" || task.Kind == "os-update" {
+	if task.Kind == "backup" || task.Kind == "os-update" || task.Kind == agentprotocol.HostScriptTask {
 		limit = 24 * time.Hour
 	}
 	if deadline.IsZero() || time.Until(deadline) > limit {
@@ -1160,6 +1168,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.observeTask(task, out)
 	case agentprotocol.SSHHostTask:
 		err = c.sshHost(ctx, task, out)
+	case agentprotocol.HostScriptTask:
+		err = c.hostScript(ctx, task, out, out.header)
 	case FileConnectorInfoTask:
 		out.header.Set("Content-Type", "application/json")
 		err = c.fileConnectorInfo(out)
