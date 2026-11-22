@@ -76,6 +76,7 @@ variables:
   IMAGE_PLATFORMS: linux/amd64,linux/arm64
   SERVER_IMAGE: $CI_REGISTRY_IMAGE/server
   AGENT_IMAGE: $CI_REGISTRY_IMAGE/agent
+  RUNNER_IMAGE: $CI_REGISTRY_IMAGE/runner
   # Gitaly occasionally answers the runner's ref listing with an HTTP 500;
   # retry the checkout instead of failing the job.
   GET_SOURCES_ATTEMPTS: "3"
@@ -562,10 +563,10 @@ images:
   stage: images
   parallel:
     matrix:
-      - IMAGE: [server, agent]
+      - IMAGE: [server, agent, runner]
   script:
     - |
-      if [ "$IMAGE" = server ]; then file=Dockerfile; else file=Dockerfile.agent; fi
+      case $IMAGE in server) file=Dockerfile ;; *) file=Dockerfile.$IMAGE ;; esac
       docker build --file "$file" --build-arg VERSION="0.0.0-git.$CI_COMMIT_SHORT_SHA" --tag "wmi-$IMAGE:ci" .
     - sh scripts/smoke-image.sh "$IMAGE" "wmi-$IMAGE:ci"
   rules:
@@ -610,8 +611,9 @@ release:
     - export REGISTRY="${CI_REGISTRY%:443}"
     - export SERVER_IMAGE="$(echo "$SERVER_IMAGE" | sed 's#^\([^/]*\):443/#\1/#')"
     - export AGENT_IMAGE="$(echo "$AGENT_IMAGE" | sed 's#^\([^/]*\):443/#\1/#')"
-    - echo "Publishing $SERVER_IMAGE and $AGENT_IMAGE"
-    - export RELEASE_IMAGES="$SERVER_IMAGE,$AGENT_IMAGE"
+    - export RUNNER_IMAGE="$(echo "$RUNNER_IMAGE" | sed 's#^\([^/]*\):443/#\1/#')"
+    - echo "Publishing $SERVER_IMAGE, $AGENT_IMAGE and $RUNNER_IMAGE"
+    - export RELEASE_IMAGES="$SERVER_IMAGE,$AGENT_IMAGE,$RUNNER_IMAGE"
     - ./dist/release plan -out release
     # release.env is dotenv, not shell: RELEASE_REASON has unquoted spaces.
     # It is only set when nothing is released, so check before sourcing.
@@ -637,15 +639,15 @@ release:
     # runs every build step of the published images.
     - docker buildx create --use --name wmi --driver docker-container --buildkitd-config /tmp/buildkitd.toml --driver-opt image=moby/buildkit:buildx-stable-1@sha256:c5f8862f52499773af85bc07695b2379ef08e8002352b0df2c4864c91d78dabe
     - |
-      for image in server agent; do
-        if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
+      for image in server agent runner; do
+        case $image in server) file=Dockerfile; name=$SERVER_IMAGE ;; agent) file=Dockerfile.agent; name=$AGENT_IMAGE ;; *) file=Dockerfile.runner; name=$RUNNER_IMAGE ;; esac
         # Smoke-test the native build before publishing anything.
         docker buildx build --file "$file" --build-arg VERSION="$VERSION" --load --tag "wmi-$image:release" .
         sh scripts/smoke-image.sh "$image" "wmi-$image:release" "$VERSION"
       done
     - |
-      for image in server agent; do
-        if [ "$image" = server ]; then file=Dockerfile; name=$SERVER_IMAGE; else file=Dockerfile.agent; name=$AGENT_IMAGE; fi
+      for image in server agent runner; do
+        case $image in server) file=Dockerfile; name=$SERVER_IMAGE ;; agent) file=Dockerfile.agent; name=$AGENT_IMAGE ;; *) file=Dockerfile.runner; name=$RUNNER_IMAGE ;; esac
         # Pushing the multi-platform image in one go makes the registry reject
         # the index with "blob unknown to registry" for a platform manifest it
         # has just received, and keeps rejecting it on retries. Push each
@@ -702,10 +704,11 @@ release:
           sleep 30
         done
         index=$(sh scripts/release-check-index.sh "$name:$VERSION" $built) || exit 1
-        if [ "$image" = server ]; then SERVER_DIGEST=$index; else AGENT_DIGEST=$index; fi
+        case $image in server) SERVER_DIGEST=$index ;; agent) AGENT_DIGEST=$index ;; *) RUNNER_DIGEST=$index ;; esac
       done
-    # The checked index digests, which release-sign.sh signs.
-    - export SERVER_DIGEST AGENT_DIGEST
+    # The checked index digests, which release-sign.sh signs. The runner's
+    # is not signed yet: in-app upgrades do not replace it.
+    - export SERVER_DIGEST AGENT_DIGEST RUNNER_DIGEST
     # Upload WeManageIt Desktop's installers from the desktop jobs and write
     # the manifest's desktop section, which signing includes.
     - sh scripts/release-desktop.sh release dist
@@ -767,3 +770,8 @@ container_scanning_agent:
   extends: container_scanning
   variables:
     CS_IMAGE: $AGENT_IMAGE:latest
+
+container_scanning_runner:
+  extends: container_scanning
+  variables:
+    CS_IMAGE: $RUNNER_IMAGE:latest

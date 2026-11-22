@@ -8,8 +8,9 @@
 !README.md
 !docs/*.md
 !docs/flow-nodes/*.md
-# The server image's entrypoint.
+# The server and runner images' entrypoints.
 !scripts/wmi-entrypoint.sh
+!scripts/runner-entrypoint.sh
 web/node_modules
 web/dist
 web/tests

@@ -57,7 +57,21 @@ type Options struct {
 	// else worker-<name>-<core>.secret in the user's configuration
 	// directory, else in Dir).
 	SecretFile string
-	Log        io.Writer
+	// Sandbox, when set, is the process sandbox every execution runs in
+	// unless its package brings its own: the bundled runner sets it
+	// (--sandbox process), so no script runs unsandboxed there. Without
+	// working process sandboxes such a worker runs nothing.
+	Sandbox *sandbox.Profile
+	Log     io.Writer
+}
+
+// RunnerSandbox is the bundled runner's sandbox (--sandbox process): a
+// process sandbox with outbound network, the run's directory and the
+// system's programs read-only.
+func RunnerSandbox() *sandbox.Profile {
+	p := sandbox.Profile{Mode: "process", Network: "full"}
+	_ = p.Normalize()
+	return &p
 }
 
 // Worker runs executions for Core.
@@ -243,13 +257,41 @@ func runtimes() []string {
 		"sh": {"sh"}, "perl": {"perl"}, "lua": {"lua", "lua5.4"},
 	} {
 		for _, n := range names {
-			if _, err := exec.LookPath(n); err == nil {
+			if has(n) {
 				out = append(out, id)
 				break
 			}
 		}
 	}
 	return out
+}
+
+var (
+	aliasMu sync.Mutex
+	aliases = map[string]bool{}
+)
+
+// has reports whether this host can run the program name. On Windows, an
+// App Execution Alias in WindowsApps may be the Store's stub that only
+// offers to install Python: it is tried once and remembered.
+func has(name string) bool {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return false
+	}
+	if runtime.GOOS != "windows" || !strings.Contains(strings.ToLower(path), `\windowsapps\`) {
+		return true
+	}
+	aliasMu.Lock()
+	defer aliasMu.Unlock()
+	if ok, seen := aliases[path]; seen {
+		return ok
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	ok := exec.CommandContext(ctx, path, "--version").Run() == nil
+	aliases[path] = ok
+	return ok
 }
 
 // heartbeat reports in and refreshes the group's configuration.
@@ -497,13 +539,19 @@ func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *ou
 			return false, nil, nil, 0
 		}
 	}
-	command := p.Command
-	if p.Sandbox != nil {
+	command, prof := p.Command, p.Sandbox
+	if prof != nil {
+		command = p.SandboxedCommand
+	} else if w.o.Sandbox != nil {
+		// This worker sandboxes every run (the bundled runner).
+		own := *w.o.Sandbox
+		prof = &own
+	}
+	if prof != nil {
 		if err := sandbox.Available(); err != nil {
 			fmt.Fprintln(out, "This Action must run in a process sandbox. "+err.Error()+".")
 			return false, nil, nil, 0
 		}
-		command = p.SandboxedCommand
 	}
 	if len(command) == 0 {
 		fmt.Fprintln(out, "Nothing to run")
@@ -514,15 +562,15 @@ func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *ou
 		args[i] = strings.ReplaceAll(c, "{dir}", slash)
 	}
 	name := args[0]
-	if _, err := exec.LookPath(name); err != nil {
+	if !has(name) {
 		for _, alt := range alternatives[name] {
-			if _, err := exec.LookPath(alt); err == nil {
+			if has(alt) {
 				name = alt
 				break
 			}
 		}
 	}
-	if _, err := exec.LookPath(name); err != nil {
+	if !has(name) {
 		fmt.Fprintf(out, "This worker has no %s. Install it on the worker (or in its image), or route the Action to another tag.\n", args[0])
 		return false, nil, nil, 0
 	}
@@ -537,7 +585,7 @@ func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *ou
 		own = append(own, strings.ReplaceAll(e, "{dir}", slash))
 	}
 	env := append(os.Environ(), own...)
-	if p.Sandbox != nil {
+	if prof != nil {
 		// The interpreter's directory is visible read-only; nothing from
 		// the worker's environment but PATH and the locale goes in.
 		resolved, err := exec.LookPath(name)
@@ -548,10 +596,10 @@ func (w *Worker) run(ctx context.Context, p actions.Package, job string, out *ou
 			fmt.Fprintln(out, err)
 			return false, nil, nil, 0
 		}
-		wrapped := sandbox.Wrap(*p.Sandbox, dir, map[string]bool{filepath.Dir(resolved): false}, append([]string{resolved}, args[1:]...), filepath.Base(name) != "deno")
+		wrapped := sandbox.Wrap(*prof, dir, map[string]bool{filepath.Dir(resolved): false}, append([]string{resolved}, args[1:]...), filepath.Base(name) != "deno")
 		name, args = wrapped[0], wrapped
 		env = sandbox.Env(os.Environ(), dir, own)
-		fmt.Fprintln(out, p.Sandbox.Describe())
+		fmt.Fprintln(out, prof.Describe())
 	}
 	cmd := exec.CommandContext(runCtx, name, args[1:]...)
 	cmd.Dir = dir

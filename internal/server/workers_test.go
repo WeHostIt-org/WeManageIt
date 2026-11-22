@@ -22,6 +22,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sandbox"
 	"wemanageit/internal/worker"
 )
 
@@ -209,6 +210,44 @@ func TestWorkers(t *testing.T) {
 			t.Fatalf("powershell on the worker %+v", j)
 		}
 	}
+
+	// The bundled runner: Core enrolls it from the shared token, a script
+	// set to run on WeManageIt goes to it when it offers the language, and
+	// it never runs one unsandboxed.
+	runnerToken := "wmw_" + strings.Repeat("5e", 24)
+	if err := app.Workers.EnsureRunner(ctx, runnerToken); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Workers.EnsureRunner(ctx, runnerToken); err != nil {
+		t.Fatal("enrolling twice:", err)
+	}
+	rctx, stopR := context.WithCancel(ctx)
+	rdone := make(chan error, 1)
+	go func() {
+		rdone <- worker.New(worker.Options{URL: srv.URL, Token: runnerToken, Name: "runner-1", Heartbeat: 200 * time.Millisecond, Poll: 100 * time.Millisecond, Log: io.Discard,
+			SecretFile: filepath.Join(secrets, "runner.secret"), Sandbox: worker.RunnerSandbox()}).Run(rctx)
+	}()
+	var placement struct{ Runner struct{ Workers int } }
+	for deadline := time.Now().Add(10 * time.Second); placement.Runner.Workers == 0 && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		json.Unmarshal(call("GET", "/api/actions/placement", nil, 200), &placement)
+	}
+	if placement.Runner.Workers != 1 {
+		t.Fatalf("the runner did not report in: %+v", placement)
+	}
+	onCoreID, onCoreV := action("on core", "python", "def main():\n    return {'where': 'runner'}\n", nil)
+	j = wait(run(onCoreID, onCoreV, nil))
+	if j.Tag != "wmi-runner" || !j.Remote || !strings.Contains(j.Output, "on worker runner-1") {
+		t.Fatalf("python on WeManageIt did not go to the runner: %+v", j)
+	}
+	if sandbox.Available() == nil {
+		if j.State != "succeeded" || !strings.Contains(j.Output, "process sandbox") {
+			t.Fatalf("runner run %+v", j)
+		}
+	} else if j.State != "failed" || !strings.Contains(j.Output, "must run in a process sandbox") {
+		t.Fatalf("the runner ran a script without a sandbox: %+v", j)
+	}
+	stopR()
+	<-rdone
 
 	// Priorities: with the queue paused, the higher-priority run starts
 	// first on a worker that runs one at a time.

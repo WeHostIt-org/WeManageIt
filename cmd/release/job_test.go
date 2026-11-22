@@ -93,14 +93,14 @@ cat >/dev/null 2>&1 || true
 	write("scripts/release-desktop.sh", "set -u\necho \"desktop $VERSION\"\n")
 	// The index check prints the index digest it checked: 0…1 for the
 	// server, 0…2 for the agent.
-	write("scripts/release-check-index.sh", "echo \"check $*\" >&2\ncase $1 in *server*) printf 'sha256:%064d\\n' 1 ;; *) printf 'sha256:%064d\\n' 2 ;; esac\n")
+	write("scripts/release-check-index.sh", "echo \"check $*\" >&2\ncase $1 in *server*) printf 'sha256:%064d\\n' 1 ;; *runner*) printf 'sha256:%064d\\n' 3 ;; *) printf 'sha256:%064d\\n' 2 ;; esac\n")
 	write("scripts/release-sign.sh", "set -u\necho \"signing $VERSION $SERVER_IMAGE $AGENT_IMAGE $SERVER_DIGEST $AGENT_DIGEST\"\n")
 
 	script := "set -e\n" + strings.Join(lines[start:end+1], "\n") + "\n"
 	cmd := exec.Command(sh, "-c", script)
 	cmd.Dir = dir
 	cmd.Env = releaseJobEnv("PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"SERVER_IMAGE=registry.example.org/wmi/server", "AGENT_IMAGE=registry.example.org/wmi/agent",
+		"SERVER_IMAGE=registry.example.org/wmi/server", "AGENT_IMAGE=registry.example.org/wmi/agent", "RUNNER_IMAGE=registry.example.org/wmi/runner",
 		"REGISTRY=registry.example.org", "CI_REGISTRY=registry.example.org", "IMAGE_PLATFORMS=linux/amd64,linux/arm64")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -121,6 +121,7 @@ cat >/dev/null 2>&1 || true
 	for _, want := range []string{
 		"check registry.example.org/wmi/server:1.19.0 " + a + " " + b,
 		"check registry.example.org/wmi/agent:1.19.0 " + a + " " + b,
+		"check registry.example.org/wmi/runner:1.19.0 " + a + " " + b,
 		"signing 1.19.0 registry.example.org/wmi/server registry.example.org/wmi/agent " + one + " " + two,
 	} {
 		if !strings.Contains(string(out), want) {
@@ -141,12 +142,15 @@ cat >/dev/null 2>&1 || true
 		if strings.Contains(l, "/server:") {
 			repo = "registry.example.org/wmi/server"
 		}
+		if strings.Contains(l, "/runner:") {
+			repo = "registry.example.org/wmi/runner"
+		}
 		if !strings.HasSuffix(l, " "+repo+"@"+a+" "+repo+"@"+b) {
 			t.Errorf("the index is not made from the built digests: %s", l)
 		}
 	}
-	if creates != 2 {
-		t.Fatalf("want two indexes created, got %d:\n%s", creates, log)
+	if creates != 3 {
+		t.Fatalf("want three indexes created (server, agent, runner), got %d:\n%s", creates, log)
 	}
 }
 

@@ -38,7 +38,26 @@ Unknown keys are refused, so a misspelt one is never silently ignored. Give `tok
 
 Actions in Deno and in container runtimes run on workers **natively**: the worker uses the interpreter on its own PATH instead of a container, so install the runtimes your Actions need, for example with the initialization script. PowerShell runs as `pwsh`. Arguments, environment and shared secrets go to the worker inside the run's encrypted package, and the run's API token is valid while it lasts. SQL and SSH runtimes connect out from Core and cannot take a tag. Runs with a process [sandbox](SCRIPT-ISOLATION.md) run inside bubblewrap on Linux workers; other workers, and workers that predate sandboxes, refuse them.
 
-Native Windows workers run PowerShell, Deno, Python and other Windows interpreters. Linux runtimes that need a container image do not run there.
+Native Windows workers run PowerShell, Deno, Python and other Windows interpreters. Linux runtimes that need a container image do not run there. A worker reports an interpreter only when it can run it: on Windows, the Microsoft Store's `python` stub that only offers to install Python is not reported.
+
+`--sandbox process` (`WMI_WORKER_SANDBOX=process`) makes a worker run **every** execution in a process sandbox with outbound network, even one whose Action chose none; without working bubblewrap it runs nothing and says why. `--token-file` (`WMI_WORKER_TOKEN_FILE`) reads the group token from a file, such as a Compose secret. A worker started with `--ca-file` waits for that file to appear.
+
+## The bundled runner
+
+`compose.yaml` ships a worker of its own, the **runner** service (image `…/wemanageit/runner`), so scripts set to run on **WeManageIt** ([Where it runs](ACTIONS.md#where-it-runs)) need no Server: a Python script that calls Authentik's API by its URL runs there.
+
+- **Enrollment.** Core and the runner share a group token, the Compose secret `runner_token` (`.secrets/runner_token`, which `scripts/start.sh` and `start.ps1` create). From `RUNNER_TOKEN_FILE`, Core creates the reserved worker group `wmi-runner` with the tag `wmi-runner` (4 runs at once per worker) and keeps its token equal to the file's, checking again every five minutes; a changed file replaces the token and makes the runner register again. Nothing is issued by hand. Installs from before the runner create the file once, then `docker compose up -d`:
+
+  ```sh
+  (umask 077; printf 'wmw_%s' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" > .secrets/runner_token)
+  ```
+
+- **Trust.** The runner connects to `https://core.wmi.internal:8080`, a name Compose gives Core on its network, for which Core's own authority issues a certificate on demand. Core writes that authority (`ca.pem`) into the `runner-trust` volume (`RUNNER_TRUST_DIR`), which only Core and the runner mount, and the runner trusts only it. With a publicly trusted or uploaded certificate, set `RUNNER_CORE_URL` to Core's public `https://` address.
+- **What it runs.** Bash, BusyBox `sh`, Python 3, Node.js (TypeScript by removing types), Perl 5, Lua 5.4, Ruby and PHP, from Alpine. Core sends a run there only when a live runner reports the interpreter. PowerShell and Bun are not in the image (no Alpine packages; about 180 MB more), nor Go; those, and the runtimes that need a container (any image, browser automation, DuckDB, Ansible, Rust, C#, Java, R, Nushell), run on the **Default Docker Server for Container Runtimes**. Dependencies from a script's requirements block are not installed on the runner yet; such scripts run on a Docker Server.
+- **Isolation.** The runner works as an unprivileged user (uid 10002) and starts every script inside bubblewrap (`--sandbox process`): new user, PID, IPC and UTS namespaces, the system's programs read-only, a private `/tmp`, the run's own directory read-write, and an environment with only `PATH`, the locale and the run's own variables. Outbound network is open, so scripts reach APIs by URL and Core's API with the run's token. The container has no Docker socket, no database socket, no master key and no Core volume; it holds its group token, its worker secret (in the `runner-state` volume) and run directories. Bubblewrap needs user namespaces, so the service relaxes Docker's seccomp, AppArmor and `/proc` masking for this container only (as `compose.yaml` explains for Core); without them the runner refuses every run rather than run one unsandboxed. Memory is limited to `RUNNER_MEMORY` (2 GB) and processes to 512 for the whole runner.
+- **Scaling.** Run more runners with `docker compose up -d --scale runner=3`; each registers under its container's host name. The `wmi-runner` group appears under **Automation → Workers** like any other; leave its tags as they are.
+
+Without a runner, scripts on WeManageIt run on the Default Docker Server, and with neither they fail with a message saying what to set up.
 
 ## Queue controls
 

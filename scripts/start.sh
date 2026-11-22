@@ -6,6 +6,10 @@ mkdir -p .secrets
 if [ ! -f .secrets/db_password ]; then
   od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .secrets/db_password
 fi
+# The bundled runner's worker group token, which Core enrolls it with.
+if [ ! -f .secrets/runner_token ]; then
+  printf 'wmw_%s' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" > .secrets/runner_token
+fi
 docker compose pull
 docker compose up -d --wait
 docker compose logs app
