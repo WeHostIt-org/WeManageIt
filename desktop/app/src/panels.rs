@@ -95,6 +95,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             crate::operations::statusoverview::panel_act(app, sid, id, row, item);
             true
         }
+        "status-pages" | "status-incidents" | "status-maint" => {
+            crate::operations::status::panel_act(app, sid, id, row, item);
+            true
+        }
         _ => true,
     }
 }

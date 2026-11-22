@@ -609,7 +609,7 @@ component FieldRow inherits VerticalLayout {
     }
     if f.item == 0 && f.kind != 20 && !((f.kind == 5 || f.kind == 0) && f.across) && f.button != "" && !(f.kind == 8 && f.placeholder != ""): HorizontalLayout {
         // A note's button across the form is the web's full-width Add Link.
-        alignment: (AppState.form-settings && f.kind == 8 && f.label != "") || (f.kind == 8 && f.across) ? LayoutAlignment.stretch : LayoutAlignment.start;
+        alignment: f.pressed == -2 ? LayoutAlignment.end : (AppState.form-settings && f.kind == 8 && f.label != "") || (f.kind == 8 && f.across) ? LayoutAlignment.stretch : LayoutAlignment.start;
         spacing: 8px;
         // A note's label sits before its buttons (the web's order list);
         // in a settings form it is a sub-heading with its button at the end
@@ -628,6 +628,7 @@ component FieldRow inherits VerticalLayout {
         Button {
             text: f.button;
             lead: f.lead;
+            primary: f.pressed == -2;
             pressed: f.pressed == 0;
             enabled: !AppState.form-busy && f.button-off != 1 && f.button-off != 3;
             clicked => {
@@ -652,8 +653,8 @@ component FieldRow inherits VerticalLayout {
     }
     // Two indented columns without a label (item 7), as the web's chosen
     // namespaces under a radio choice.
-    if f.kind == 5 && (f.item == 7 || f.item == 8): VerticalLayout {
-        property <int> cols: f.item == 7 ? 2 : 5;
+    if f.kind == 5 && (f.item == 7 || f.item == 8 || f.item == 11): VerticalLayout {
+        property <int> cols: f.item == 7 ? 2 : f.item == 11 ? 3 : 5;
         spacing: 6px;
         padding-left: f.item == 7 ? 28px : 0px;
         for i in (f.checks.length + cols - 1) / cols: HorizontalLayout {
@@ -677,7 +678,7 @@ component FieldRow inherits VerticalLayout {
     }
     // One under another, each with its line under it and shut where it
     // cannot be chosen, as the web's.
-    if f.kind == 5 && f.item != 7 && f.item != 8 && !f.across: VerticalLayout {
+    if f.kind == 5 && f.item != 7 && f.item != 8 && f.item != 11 && !f.across: VerticalLayout {
         spacing: 2px;
         for c[ci] in f.checks: VerticalLayout {
             CheckBox {

@@ -13,7 +13,7 @@ mod fleets;
 pub(crate) mod incidents;
 mod oncall;
 mod restore;
-mod status;
+pub(crate) mod status;
 // Incidents.
 mod inbound;
 mod incidentrules;
@@ -503,6 +503,11 @@ pub(crate) fn is_admin(s: &AppState) -> bool {
     s.get_role_label() == "Administrator"
 }
 
+/// An operator or administrator: who may change things on Status pages.
+pub(crate) fn is_operator(s: &AppState) -> bool {
+    matches!(s.get_role_label().as_str(), "Administrator" | "Operator")
+}
+
 /// A tab's toolbar, side pane, hint and anything that is not a table.
 pub fn setup(s: &AppState, section: Section, tab: i32) {
     clear(s);
@@ -511,10 +516,7 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             backups::setup(s, tab);
             s.set_list_hint(if is_admin(s) { backups::hint(tab) } else { "Backups are for administrators." }.into());
         }
-        Section::Status => {
-            status::setup(s, tab);
-            s.set_list_hint(status::hint(tab).into());
-        }
+        Section::Status => status::setup(s, tab),
         Section::Approvals => {
             approvals::setup(s, tab);
             s.set_list_hint(approvals::hint(tab).into());
@@ -636,7 +638,7 @@ impl App {
     pub fn ops_rows(&self, s: &AppState, ops: &Ops, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
         match ops {
             Ops::Backups(p) => backups::rows(s, p, keep, visible, table),
-            Ops::Status(p) => status::rows(p, keep, visible, table),
+            Ops::Status(p) => status::rows(s, p, keep, visible, table),
             Ops::Incidents(p) => incidents::rows(s, p, keep, visible, table),
             Ops::OnCall(p) => oncall::rows(s, p, keep, visible, table),
             Ops::Changes(p) => changes::rows(s, p, keep, visible, table),

@@ -29,6 +29,7 @@ global KTone {
 component Cell inherits VerticalLayout {
     in property <KCell> c;
     callback clicked;
+    callback pressed;
     spacing: 4px;
     alignment: start;
     // A kind tag (tone 5), as the web's SEV1 · critical.
@@ -48,13 +49,32 @@ component Cell inherits VerticalLayout {
             }
         }
     }
-    if root.c.tone > 0 && root.c.tone != 5 && root.c.text != "": Status {
+    // A tag with its tone's mark and colour (the web's Warning and Danger
+    // style tags).
+    if root.c.tone == 6 || root.c.tone == 7: HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            height: 26px;
+            width: tt.preferred-width + 16px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            background: Graphite.panel-raised;
+            tt := Status {
+                level: KTone.level(root.c.tone == 6 ? 2 : 3);
+                text: root.c.text;
+                size: 13px;
+                weight: 600;
+            }
+        }
+    }
+    if root.c.tone > 0 && root.c.tone < 5 && root.c.text != "": Status {
         level: KTone.level(root.c.tone);
         text: root.c.text;
         size: Tokens.cell-font;
         weight: 500;
     }
-    if root.c.tone == 0 && root.c.text != "": Text {
+    if root.c.tone == 0 && root.c.text != "" && root.c.button == "": Text {
         text: root.c.text;
         color: root.c.link ? Tokens.link : Graphite.foreground;
         font-size: root.c.mono ? 14px : Tokens.cell-font;
@@ -66,6 +86,24 @@ component Cell inherits VerticalLayout {
             mouse-cursor: root.c.link ? MouseCursor.pointer : MouseCursor.default;
             clicked => {
                 root.clicked();
+            }
+        }
+    }
+    // Words with a button after them, as the web's address and Open.
+    if root.c.tone == 0 && root.c.text != "" && root.c.button != "": HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        Text {
+            text: root.c.text;
+            color: Graphite.foreground;
+            font-size: root.c.mono ? 14px : Tokens.cell-font;
+            font-family: root.c.mono ? Tokens.mono : Tokens.font;
+            vertical-alignment: center;
+        }
+        Button {
+            text: root.c.button;
+            clicked => {
+                root.pressed();
             }
         }
     }
@@ -289,6 +327,9 @@ component Table inherits VerticalLayout {
                 c: c;
                 clicked => {
                     AppState.kube-act(root.s.id, "link", ri, ci);
+                }
+                pressed => {
+                    AppState.kube-act(root.s.id, "cell-button", ri, ci);
                 }
             }
             if root.s.menu: Rectangle {
@@ -963,10 +1004,22 @@ component Panel inherits Rectangle {
                         horizontal-stretch: 1;
                         alignment: start;
                         spacing: 6px;
-                        Cell {
-                            c: r.cells[0];
-                            clicked => {
-                                AppState.kube-act(root.s.id, "link", ri, 0);
+                        // The first cell, with the tags after the fourth
+                        // beside it.
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            Cell {
+                                c: r.cells[0];
+                                clicked => {
+                                    AppState.kube-act(root.s.id, "link", ri, 0);
+                                }
+                            }
+                            if r.cells.length > 4: Cell {
+                                c: r.cells[4];
+                            }
+                            if r.cells.length > 5: Cell {
+                                c: r.cells[5];
                             }
                         }
                         // A Status line, then words after it.
@@ -985,6 +1038,19 @@ component Panel inherits Rectangle {
                                 font-size: 14px;
                                 vertical-alignment: center;
                             }
+                        }
+                        // Two lines under the status: muted, then plain.
+                        if r.cells.length > 3 && r.cells[3].text != "": Text {
+                            text: r.cells[3].text;
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                        }
+                        if r.cells.length > 3 && r.cells[3].sub != "": Text {
+                            text: r.cells[3].sub;
+                            color: Graphite.foreground;
+                            font-size: 14px;
+                            wrap: word-wrap;
                         }
                     }
                     if r.cells.length > 1 && r.cells[1].text != "": VerticalLayout {

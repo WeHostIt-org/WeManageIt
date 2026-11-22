@@ -11,7 +11,7 @@ use super::{approvals, backups, changes, columns, fleets, heading, incidents, on
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 15] = [
+pub const PAGES: [&str; 19] = [
     "backups",
     "restore",
     "status",
@@ -27,6 +27,10 @@ pub const PAGES: [&str; 15] = [
     "fleets-deployments",
     "fleets-jobs",
     "fleets-policies",
+    "status-incident",
+    "status-new-incident",
+    "maintenance-window",
+    "maintenance-new",
 ];
 
 /// Shows a page with its heading, tab, side pane and rows.
@@ -48,7 +52,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
     let mut table: Vec<TableRow> = Vec::new();
     match ops {
         Ops::Backups(p) => backups::rows(s, p, &keep, &mut visible, &mut table),
-        Ops::Status(p) => status::rows(p, &keep, &mut visible, &mut table),
+        Ops::Status(p) => status::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Incidents(p) => incidents::rows(s, p, &keep, &mut visible, &mut table),
         Ops::OnCall(p) => oncall::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Changes(p) => changes::rows(s, p, &keep, &mut visible, &mut table),
@@ -98,20 +102,48 @@ pub fn page(s: &AppState, which: &str) {
     use serde_json::{from_value, json};
     match which {
         "status-pages" => {
-            let pages = from_value(json!([
-                {"id": "p1", "name": "Home Services", "slug": "home", "published": true, "monitorCount": 6, "updatedAt": "2026-11-18T09:12:00Z"},
-                {"id": "p2", "name": "Lab Status", "slug": "lab", "published": false, "monitorCount": 2, "updatedAt": "2026-11-12T16:40:00Z"}
-            ]))
-            .unwrap_or_default();
+            let pages = status_pages();
             show(s, Section::Status, 0, &Ops::Status(status::Page::Pages(pages)));
         }
-        "maintenance" => {
-            let list = from_value(json!([
-                {"id": "w1", "title": "NAS firmware update", "strategy": "single", "active": true, "starts": "2026-11-20T08:00:00Z", "ends": "2026-11-20T12:00:00Z"},
-                {"id": "w2", "title": "Weekly media restart", "strategy": "recurring-weekday", "active": true, "startTime": "02:00", "endTime": "04:00", "weekdays": [0]}
-            ]))
-            .unwrap_or_default();
-            show(s, Section::Status, 2, &Ops::Status(status::Page::Maintenance(list)));
+        "maintenance" | "maintenance-window" | "maintenance-new" => {
+            // The web harness's windows, their times from now.
+            let at = |secs: i64| oncall::stamp(super::now() + secs);
+            let win = |id: &str, title: &str, description: &str, strategy: &str, extra: serde_json::Value| {
+                let mut w = json!({"id": id, "title": title, "description": description, "strategy": strategy, "active": true, "timezone": "Europe/London",
+                    "starts": null, "ends": null, "startTime": "02:00", "endTime": "04:00", "weekdays": [], "daysOfMonth": [], "intervalDays": 7, "cron": "",
+                    "durationMinutes": 120, "monitorIds": ["m1", "m2"], "version": 1, "on": false, "from": null, "to": null});
+                for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+                    w[k] = v;
+                }
+                w
+            };
+            let list = vec![
+                win(
+                    "w1",
+                    "NAS firmware update",
+                    "Synology DSM 7.2.2 on nas-01",
+                    "single",
+                    json!({"starts": at(-1800), "ends": at(5400), "on": true, "from": at(-1800), "to": at(5400)}),
+                ),
+                win(
+                    "w2",
+                    "Weekly media restart",
+                    "Restarts the media stack",
+                    "recurring-weekday",
+                    json!({"weekdays": [0], "from": at(86400 * 2), "to": at(86400 * 2 + 7200)}),
+                ),
+            ];
+            let second = list[1].clone();
+            show(s, Section::Status, 2, &Ops::Status(status::Page::Maintenance(list, status_monitors())));
+            let form = match which {
+                "maintenance-window" => Some(status::window_form(Some(&second), &status_monitors())),
+                "maintenance-new" => Some(status::window_form(None, &status_monitors())),
+                _ => None,
+            };
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
         }
         "incidents" => {
             // The web harness's incidents, opened minutes and hours ago.
@@ -228,45 +260,7 @@ pub fn page(s: &AppState, which: &str) {
             s.set_restore_step(1);
             s.set_restore_open(true);
         }
-        "status" => {
-            let page = |id: &str, name: &str| StatusPage { id: id.into(), name: name.into(), slug: id.into(), published: true, ..Default::default() };
-            let pages = vec![page("public", "Public Status"), page("internal", "Internal Services")];
-            let upd = |id: i64, state: &str, body: &str, at: String| StatusUpdate { id, state: state.into(), body: body.into(), at, author: "kyle".into() };
-            let inc = |id: &str, title: &str, state: &str, at: String, updates: Vec<StatusUpdate>| StatusIncident {
-                id: id.into(),
-                title: title.into(),
-                style: "warning".into(),
-                state: state.into(),
-                page_ids: vec!["public".into()],
-                started_at: at,
-                updates,
-                ..Default::default()
-            };
-            let list = vec![
-                inc(
-                    "i1",
-                    "Nextcloud uploads failing",
-                    "identified",
-                    today("08:12"),
-                    vec![
-                        upd(2, "identified", "The storage volume on docker-02 is full; we are moving old previews off it.", today("08:40")),
-                        upd(1, "investigating", "Uploads to Nextcloud are failing for some people. We are looking into it.", today("08:12")),
-                    ],
-                ),
-                inc(
-                    "i2",
-                    "Slow Git pushes",
-                    "monitoring",
-                    today("06:05"),
-                    vec![upd(3, "monitoring", "A fix is in; we are watching push times.", today("07:00"))],
-                ),
-                inc("i3", "Mail delivery delayed", "resolved", today("01:30"), vec![upd(4, "resolved", "Mail is flowing normally again.", today("02:10"))]),
-            ];
-            let first = list[0].clone();
-            show(s, Section::Status, 1, &Ops::Status(status::Page::Incidents(list, pages)));
-            let fields = status::incident_side(s, &first);
-            s.set_list_side_form(super::model(fields.iter().map(super::Field::param).collect()));
-        }
+        "status" | "status-incident" | "status-new-incident" => status_incidents(s, which),
         "incident" => {
             let incident: wmi_desktop_core::ops::Incident = serde_json::from_value(serde_json::json!({
                 "id": "u142", "number": 142, "title": "GitLab is down", "severity": 2, "state": "triggered",
@@ -438,4 +432,83 @@ fn clock_after(at: &str, mins: i64) -> String {
     let x = super::secs(at).unwrap_or(0) + mins * 60;
     let d = x.rem_euclid(86_400);
     format!("{:02}:{:02}:{:02}", d / 3600, d / 60 % 60, d % 60)
+}
+
+/// The web harness's status page incidents, and a dialog over them.
+fn status_incidents(s: &AppState, which: &str) {
+    let at = |secs: i64| oncall::stamp(super::now() - secs);
+    let upd = |id: i64, state: &str, body: &str, when: String, author: &str| StatusUpdate {
+        id,
+        state: state.into(),
+        body: body.into(),
+        at: when,
+        author: author.into(),
+    };
+    let list = vec![
+        StatusIncident {
+            id: "si1".into(),
+            title: "Jellyfin is slow to start streams".into(),
+            style: "warning".into(),
+            state: "identified".into(),
+            pinned: true,
+            page_ids: vec!["sp1".into()],
+            monitor_ids: vec!["m1".into()],
+            started_at: at(7200),
+            version: 3,
+            updates: vec![
+                upd(2, "identified", "Transcoding is queued behind a library scan; we have paused the scan.", at(3600), "kyle"),
+                upd(1, "investigating", "Streams take a minute to start. We are looking into it.", at(7200), "kyle"),
+            ],
+            ..Default::default()
+        },
+        StatusIncident {
+            id: "si2".into(),
+            title: "Mail delivery delayed".into(),
+            style: "danger".into(),
+            state: "resolved".into(),
+            page_ids: vec!["sp1".into(), "sp2".into()],
+            started_at: at(86400 * 3),
+            resolved_at: Some(at(86400 * 3 - 5400)),
+            version: 2,
+            updates: vec![upd(4, "resolved", "Mail is flowing normally again.", at(86400 * 3 - 5400), "kim")],
+            ..Default::default()
+        },
+    ];
+    let pages = status_pages();
+    let monitors = status_monitors();
+    let first = list[0].clone();
+    show(s, Section::Status, 1, &Ops::Status(status::Page::Incidents(list, pages.clone(), monitors.clone())));
+    let form = match which {
+        "status-incident" => Some(status::incident_form(&first, &pages, &monitors)),
+        "status-new-incident" => Some(status::new_incident_form(&pages, &monitors)),
+        _ => None,
+    };
+    if let Some(f) = form {
+        crate::forms::paint(s, &f, true);
+        s.set_form_open(true);
+    }
+}
+
+/// The web harness's status pages.
+fn status_pages() -> Vec<StatusPage> {
+    let page = |id: &str, name: &str, title: &str, slug: &str, published: bool, n: i64| StatusPage {
+        id: id.into(),
+        name: name.into(),
+        title: title.into(),
+        slug: slug.into(),
+        published,
+        monitor_count: n,
+        updated_at: oncall::stamp(super::now() - 86400 * 4),
+        ..Default::default()
+    };
+    vec![page("sp1", "public", "Home Services", "home", true, 6), page("sp2", "internal", "Lab Status", "lab", false, 3)]
+}
+
+/// The web harness's monitors.
+fn status_monitors() -> Vec<serde_json::Value> {
+    ["Jellyfin", "Sonarr", "status.lan", "media-02 agent"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| serde_json::json!({"id": format!("m{}", i + 1), "name": n}))
+        .collect()
 }

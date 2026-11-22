@@ -81,7 +81,8 @@ export struct FormField {
     // column drawn as the badge (-1: the last).
     table-details: [[string]],
     badge-col: int,
-    // Which of a note's buttons shows pressed (-1: none).
+    // Which of a note's buttons shows pressed (-1: none; -2: the first
+    // drawn as the primary button, as the web's Post Update).
     pressed: int,
     // 1: a row of a list (the web's item list): the label bold, the hint
     // under it with the tag after it in mono, the buttons at the end of the
@@ -94,7 +95,8 @@ export struct FormField {
     // closed disclosure, 25 an open one (a link or disclosure presses the field's button with its
     // piece's place). 6: a fieldset legend, the label with a rule after it. 7: check
     // boxes in two indented columns without a label, 8: check boxes in
-    // even columns under their label. 9: the hint in a light box of mono
+    // even columns under their label (11: three columns, the web's
+    // monitor pickers). 9: the hint in a light box of mono
     // text, the label (when set) small above it. 10: facts side by side,
     // each table-head word small above its table[0] value, a rule under.
     item: int,
@@ -590,6 +592,9 @@ export struct KCell {
     link: bool,
     bold: bool,
     submono: bool,
+    // A button after the words; it sends kube-act(id, "cell-button", row,
+    // column).
+    button: string,
 }
 
 // An entry of a row's menu.
@@ -631,8 +636,9 @@ export struct KAct {
 // (rows side by side, widths in pixels), 14 the web's empty panel (title,
 // note and its first button), 15 a Status line on the page (note in
 // note-tone, the web's verdict). In list rows (kind 2) a third cell is a
-// Status line under the first (its sub after it) and options are buttons
-// at the end of the row.
+// Status line under the first (its sub after it), a fourth is two lines
+// under that (muted words, then words), the fifth and sixth are tags
+// beside the first (tone 6 a warning tag, 7 a danger tag), and options are buttons at the end of the row.
 export struct KSec {
     id: string,
     kind: int,

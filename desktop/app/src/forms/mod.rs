@@ -208,7 +208,7 @@ pub struct Field {
     /// The column drawn as the badge when tones are given (-1: the last).
     pub badge_col: i32,
     /// Which of a note's buttons shows pressed (-1: none), the web's
-    /// aria-pressed toggles.
+    /// aria-pressed toggles; -2 draws the first as the primary button.
     pub pressed: i32,
     /// 1: a row of a list (bold label, hint and mono tag under it, buttons
     /// at the end, a rule under it); 2: a heading inside the form.
@@ -1215,6 +1215,16 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
             for r in 0..slint::Model::row_count(&model) {
                 if let Some(mut row) = slint::Model::row_data(&model, r) {
                     let Some(i) = shown.get(row.step.max(0) as usize) else { continue };
+                    // Check boxes a filter box narrows (the web's monitor
+                    // pickers) follow the typing without redrawing the box.
+                    if matches!(f.fields[*i].kind, Kind::Checks(_)) {
+                        let new = f.fields[*i].row();
+                        row.checks = new.checks;
+                        row.hint = new.hint;
+                        row.error = f.fields[*i].error.as_str().into();
+                        slint::Model::set_row_data(&model, r, row);
+                        continue;
+                    }
                     if row.error.as_str() != f.fields[*i].error {
                         row.error = f.fields[*i].error.as_str().into();
                         slint::Model::set_row_data(&model, r, row);
