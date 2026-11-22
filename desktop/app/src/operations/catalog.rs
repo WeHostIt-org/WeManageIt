@@ -419,6 +419,8 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
     // The page's chart: its answer, or Core's error as the chart's note.
     let chart = match t.chart.as_ref().filter(|c| !c.side).and_then(|c| (c.request)(&Value::Null)) {
         Some(r) => Some(client.call(r.method, &r.path, &[], r.body).await.unwrap_or_else(|e| serde_json::json!({ "chartError": e.to_string() }))),
+        // A panel page's other answers.
+        None if spec.slug == "incidents-overview" => Some(super::incoverview::extra(client, admin).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -811,7 +813,11 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         _ => vec![],
     };
     let workspace = if scoped(tab_of(spec, tab)) { "Platform".to_string() } else { String::new() };
-    let chart = tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)());
+    let chart = if spec.slug == "incidents-overview" {
+        Some(super::incoverview::demo_extra())
+    } else {
+        tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
+    };
     Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false, workspace, chart })))
 }
 
@@ -1042,7 +1048,9 @@ mod tests {
     #[test]
     fn every_page_has_tabs_and_names() {
         for p in PAGES {
-            assert!(p.tabs.len() == p.tab_names.len() || (p.tab_names.is_empty() && p.tabs.len() == 1), "{}", p.slug);
+            // Incident Reports picks its unnamed tabs with Group by in the heading.
+            let hidden = p.slug == "incident-reports";
+            assert!(p.tabs.len() == p.tab_names.len() || (p.tab_names.is_empty() && (p.tabs.len() == 1 || hidden)), "{}", p.slug);
             for t in p.tabs {
                 for id in t.toolbar {
                     assert!(t.acts.iter().any(|a| a.id == *id), "{} {id}", p.slug);

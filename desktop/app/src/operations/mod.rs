@@ -16,10 +16,10 @@ pub(crate) mod oncall;
 mod restore;
 pub(crate) mod status;
 // Incidents.
-mod inbound;
-mod incidentrules;
-mod incoverview;
-mod increports;
+pub(crate) mod inbound;
+pub(crate) mod incidentrules;
+pub(crate) mod incoverview;
+pub(crate) mod increports;
 // Status.
 pub(crate) mod statusoverview;
 mod statussettings;

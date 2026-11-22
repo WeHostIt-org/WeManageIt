@@ -99,6 +99,122 @@ const ACTS: &[Act] = &[
     },
 ];
 
+thread_local! {
+    /// The new integration's name and format.
+    static NEW: std::cell::RefCell<(String, usize, usize)> = const { std::cell::RefCell::new((String::new(), 0, 0)) };
+}
+
+const FORMATS: [(&str, &str); 4] =
+    [("alertmanager", "Alertmanager"), ("grafana", "Grafana"), ("events_v2", "Events v2 (PagerDuty-shaped)"), ("generic", "Generic")];
+
+/// The page as the web's: each integration on a line, then the add form.
+pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
+    use crate::kube::{one, row, sec, t, Cx};
+    let now = super::now();
+    let mut list = sec("in-list", 7, "Integrations");
+    let mut rows: Vec<_> = p
+        .items
+        .iter()
+        .map(|v| {
+            let last = s(v, "lastEventAt");
+            let mut cells = vec![
+                t(s(v, "name").into_owned()).bold(),
+                t(s(v, "format").into_owned()).tone(5),
+                t(format!("token …{}", s(v, "tokenHint"))).tone(9),
+                t(format!(
+                    "· {} events{}",
+                    n(v, "eventsTotal"),
+                    if last.is_empty() { String::new() } else { format!(", last {}", crate::infra::ago(&last, now)) }
+                ))
+                .tone(9),
+            ];
+            if !s(v, "lastError").is_empty() {
+                cells.push(t(s(v, "lastError").into_owned()).tone(3));
+            }
+            let mut r = row(cells);
+            r.kind = 27;
+            r
+        })
+        .collect();
+    if rows.is_empty() {
+        let mut r = row(vec![t("No integrations")]);
+        r.kind = 27;
+        rows.push(r);
+    }
+    let (name, format, _) = NEW.with(|x| x.borrow().clone());
+    // The boxes come after the lines; typing and choosing count from them.
+    NEW.with(|x| x.borrow_mut().2 = rows.len());
+    let mut a = row(vec![t("").sub("Name").sub2(name)]);
+    a.kind = 1;
+    let mut b = row(vec![t("")]);
+    b.kind = 2;
+    b.options = super::model(FORMATS.iter().map(|f| slint::SharedString::from(f.1)).collect());
+    b.pick = format as i32;
+    rows.push(a);
+    rows.push(b);
+    list.rows = super::model(rows);
+    list.buttons = super::model(vec![crate::kube::act("in-add", "Add", false)]);
+    crate::panels::show(st, "inbound", "Events from Alertmanager, Grafana and other systems", vec![], vec![one(list)]);
+}
+
+/// Add: the endpoint and its token, shown once.
+pub fn panel_act(app: &crate::App, id: &str) {
+    if id != "in-add" {
+        return;
+    }
+    let (name, format, _) = NEW.with(|x| x.borrow().clone());
+    if name.trim().is_empty() {
+        app.summary("Write a name first.");
+        return;
+    }
+    let Some(client) = app.client() else { return };
+    let origin = client.base_url().trim_end_matches('/').to_string();
+    app.summary("Working…");
+    app.rt.spawn(async move {
+        let res = client.call("POST", "/api/incident-integrations", &[], Some(json!({"name": name.trim(), "format": FORMATS[format].0}))).await;
+        crate::on_ui(move |app, _| {
+            match res {
+                Ok(v) => {
+                    NEW.with(|x| x.borrow_mut().0.clear());
+                    let endpoint = s(&v, "endpoint");
+                    let at = if endpoint.starts_with('/') { format!("{origin}{endpoint}") } else { endpoint.into_owned() };
+                    match v["token"].as_str() {
+                        Some(token) => {
+                            app.summary("Integration added. Copy the token now; it is not shown again.");
+                            app.reveal_secret(
+                                "Copy the Token Now",
+                                &format!("Send events to {at} with the header Authorization: Token <this token>. The token is not shown again."),
+                                token.to_string(),
+                            );
+                        }
+                        None => app.summary("Integration added."),
+                    }
+                }
+                Err(e) => app.summary(format!("Not done: {}", crate::pages::explain(&e))),
+            }
+            app.load();
+        });
+    });
+}
+
+pub fn panel_pick(id: &str, i: i32) {
+    NEW.with(|x| {
+        let mut x = x.borrow_mut();
+        if id == format!("row-{}", x.2 + 1) {
+            x.1 = i.clamp(0, 3) as usize;
+        }
+    });
+}
+
+pub fn panel_edit(row: i32, text: &str) {
+    NEW.with(|x| {
+        let mut x = x.borrow_mut();
+        if row as usize == x.2 {
+            x.0 = text.to_string();
+        }
+    });
+}
+
 pub static INBOUND: Spec = Spec {
     slug: "inbound",
     crumb: "Incidents › Inbound Integrations",
@@ -121,10 +237,11 @@ pub static INBOUND: Spec = Spec {
         body: None,
         chart: None,
         demo: || {
+            // The web harness's integrations.
+            let ago = |x: i64| super::oncall::stamp(super::now() - x);
             json!([
-                {"id": "i1", "name": "Prometheus", "format": "alertmanager", "tokenHint": "Q7xa", "enabled": true, "defaultSeverity": 2, "eventsTotal": 1284, "lastEventAt": "2026-11-18T09:40:00Z", "lastError": "", "endpoint": "https://wmi.example.com/hooks/incidents/events/i1", "version": 2},
-                {"id": "i2", "name": "Grafana Cloud", "format": "grafana", "tokenHint": "m2Pk", "enabled": true, "defaultSeverity": 3, "eventsTotal": 52, "lastEventAt": "2026-11-17T21:05:00Z", "lastError": "Unknown alert state \"nodata\"", "endpoint": "https://wmi.example.com/hooks/incidents/events/i2", "version": 1},
-                {"id": "i3", "name": "Old PagerDuty Bridge", "format": "events_v2", "tokenHint": "z9Rr", "enabled": false, "defaultSeverity": 1, "eventsTotal": 0, "endpoint": "https://wmi.example.com/hooks/incidents/events/i3", "version": 4}
+                {"id": "i1", "name": "Prometheus", "format": "alertmanager", "tokenHint": "3f9a", "enabled": true, "defaultSeverity": 2, "eventsTotal": 128, "lastEventAt": ago(1800), "lastError": "", "endpoint": "/api/incident-integrations/ii1/events", "version": 2},
+                {"id": "i2", "name": "Grafana Cloud", "format": "grafana", "tokenHint": "b71c", "enabled": true, "defaultSeverity": 3, "eventsTotal": 4, "lastEventAt": ago(86400 * 2), "lastError": "Unknown alert state \"pending\"", "endpoint": "/api/incident-integrations/ii2/events", "version": 1}
             ])
         },
     }],

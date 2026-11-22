@@ -180,9 +180,13 @@ pub fn state(st: &str) -> (String, i32) {
 
 /// The list as the web's: the filters, then the Incidents panel (or the
 /// empty panel).
+pub(crate) fn sev_words(n: i64) -> String {
+    SEVERITY.get(n as usize).copied().map(String::from).unwrap_or_else(|| format!("SEV{n}"))
+}
+
 fn draw_list(s: &AppState, list: &[Incident], n: i64) {
     use crate::kube::tabs::{check, choose, input};
-    use crate::kube::{one, row as krow, sec, t, table as ktable, Cx};
+    use crate::kube::{one, sec};
     let f = filter();
     let words = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
     let bar = crate::panels::filters(
@@ -201,6 +205,16 @@ fn draw_list(s: &AppState, list: &[Incident], n: i64) {
         e.buttons = super::model(vec![crate::kube::act("inc-declare", "Declare Incident", true)]);
         e
     } else {
+        incident_table("incidents", "Incidents", list, n)
+    };
+    crate::panels::show(s, "incidents", &format!("{} shown", list.len()), list_actions(), vec![one(bar), one(body)]);
+}
+
+/// The web's IncidentRows: incident, severity, state, commander, opened
+/// and signals; a click on an incident opens it.
+pub(crate) fn incident_table(id: &str, title: &str, list: &[Incident], n: i64) -> crate::KSec {
+    use crate::kube::{row as krow, sec, t, table as ktable, Cx};
+    {
         let rows = list
             .iter()
             .map(|x| {
@@ -221,9 +235,8 @@ fn draw_list(s: &AppState, list: &[Incident], n: i64) {
                 ])
             })
             .collect();
-        ktable(sec("incidents", 0, "Incidents"), &["Incident", "Severity", "State", "Commander", "Opened", "Signals"], &[4.0, 1.5, 1.8, 1.2, 1.4, 0.8], rows)
-    };
-    crate::panels::show(s, "incidents", &format!("{} shown", list.len()), list_actions(), vec![one(bar), one(body)]);
+        ktable(sec(id, 0, title), &["Incident", "Severity", "State", "Commander", "Opened", "Signals"], &[4.0, 1.5, 1.8, 1.2, 1.4, 0.8], rows)
+    }
 }
 
 /// The web's Ago: "22 minutes ago".

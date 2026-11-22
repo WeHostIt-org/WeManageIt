@@ -60,7 +60,7 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 1] = ["status-overview"];
+const CATALOG: [&str; 6] = ["status-overview", "incidents-overview", "incident-reports", "incident-rules", "inbound", "incident-settings"];
 
 pub fn is_catalog(slug: &str) -> bool {
     CATALOG.contains(&slug)
@@ -70,6 +70,11 @@ pub fn is_catalog(slug: &str) -> bool {
 pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
     match p.spec.slug {
         "status-overview" => crate::operations::statusoverview::draw(st, p),
+        "incidents-overview" => crate::operations::incoverview::draw(st, p),
+        "incident-reports" => crate::operations::increports::draw(st, p),
+        "incident-rules" => crate::operations::incidentrules::draw(st, p),
+        "inbound" => crate::operations::inbound::draw(st, p),
+        "incident-settings" => crate::operations::incoverview::draw_settings(st, p),
         _ => return false,
     }
     true
@@ -96,6 +101,22 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             crate::operations::statusoverview::panel_act(app, sid, id, row, item);
             true
         }
+        "incidents-overview" => {
+            crate::operations::incoverview::panel_act(app, sid, id, row, item);
+            true
+        }
+        "incident-rules" => {
+            crate::operations::incidentrules::panel_act(app, sid, id, row, item);
+            true
+        }
+        "inbound" => {
+            crate::operations::inbound::panel_act(app, id);
+            true
+        }
+        "incident-settings" => {
+            crate::operations::incoverview::settings_act(app, id);
+            true
+        }
         "my-oncall" => {
             crate::operations::oncall::mine_act(app, sid, id, row, item);
             true
@@ -120,6 +141,18 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
 pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
     match owner(app).as_str() {
         "" => false,
+        "incident-reports" => {
+            crate::operations::increports::pick(app, id, i);
+            true
+        }
+        "incident-rules" => {
+            crate::operations::incidentrules::panel_pick(id, i);
+            true
+        }
+        "inbound" => {
+            crate::operations::inbound::panel_pick(id, i);
+            true
+        }
         "incidents" => {
             crate::operations::incidents::panel_pick(app, sid, id, i);
             true
@@ -134,6 +167,18 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         "" => false,
         "incidents" => {
             crate::operations::incidents::panel_edit(app, sid, row, text);
+            true
+        }
+        "incident-rules" => {
+            crate::operations::incidentrules::panel_edit(row, text);
+            true
+        }
+        "inbound" => {
+            crate::operations::inbound::panel_edit(row, text);
+            true
+        }
+        "incident-settings" => {
+            crate::operations::incoverview::settings_edit(row, text);
             true
         }
         _ => true,
