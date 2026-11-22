@@ -117,7 +117,7 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
     for server in d.coverage["servers"].as_array().into_iter().flatten() {
         bands.push(one(sec("", 19, s(server, "name"))));
         if !s(server, "error").is_empty() {
-            bands.push(one(crate::kube::notice(s(server, "error"), 2)));
+            bands.push(one(crate::kube::notice_on(s(server, "error"), 2, s(server, "id"), s(server, "name"))));
         }
         let shown: Vec<&Value> =
             server["resources"].as_array().into_iter().flatten().filter(|r| !l.problems || !matches!(s(r, "status"), "protected" | "stateless")).collect();
@@ -259,7 +259,9 @@ pub fn demo() -> Data {
             {"id": "e2", "name": "media-02", "resources": [
                 res("host", "media-02", "Server files", "unprotected", "No policy backs up this Server's files", &[], None, None),
                 res("volume", "redis_data", "used by redis", "stale", "Last copy 3 days ago: App databases is failing", &["App databases"], Some(3 * 86400), None),
-                res("container", "postgres", "postgres:16", "unverified", "Copied but never restore-tested", &["App databases"], Some(3 * 86400), None)]}],
+                res("container", "postgres", "postgres:16", "unverified", "Copied but never restore-tested", &["App databases"], Some(3 * 86400), None)]},
+            // A Server whose agent runs without -backups: the web's refusal.
+            {"id": "e3", "name": "build-03", "error": "Backups are off on this Server: restart the agent with -backups.", "resources": []}],
         "totals": {"unprotected": 2, "stale": 1, "unverified": 1, "protected": 3, "stateless": 1},
         "staleHours": 48, "verifyDays": 30});
     let gate = json!({"mode": "warn", "maxAgeHours": 24, "copies": 1, "verifyDays": 30, "version": 1});

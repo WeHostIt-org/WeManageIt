@@ -352,6 +352,11 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     s.on_host_enable(move || a.host_enable());
     let a = app.clone();
+    s.on_host_agent_options(move || {
+        let v = crate::hosts::view();
+        crate::agentopts::open(&a, &v.env, &crate::hosts::server_name(&v), vec![]);
+    });
+    let a = app.clone();
     s.on_host_disable(move || a.host_disable());
     let a = app.clone();
     s.on_host_tab_pick(move |i| a.host_tab_pick(i));
@@ -3483,11 +3488,22 @@ impl App {
             s.set_term_closed(t.status.starts_with("Disconnected") || t.status.starts_with("Could not connect"));
             s.set_term_ended(false);
             s.set_term_sub(SharedString::new());
+            s.set_term_block(SharedString::new());
+            s.set_term_block_key(SharedString::new());
             if let Data::Terminals(list) = &*self.data.borrow() {
                 if let Some(x) = list.iter().find(|x| x.id == t.id) {
                     s.set_term_title(if x.name.is_empty() { t.title.as_str() } else { x.name.as_str() }.into());
                     s.set_term_sub(crate::terminals::sub(x).into());
                     s.set_term_ended(x.state == "exited");
+                    // Closed because an agent option is off: the web's explanation.
+                    if t.status.starts_with("Disconnected") || t.status.starts_with("Could not connect") {
+                        let detail = t.status.split_once(": ").map(|x| x.1).unwrap_or("");
+                        let (text, key) = crate::agentopts::shown(detail, &x.environment_id, &x.environment);
+                        if !key.is_empty() {
+                            s.set_term_block(text.into());
+                            s.set_term_block_key(key.into());
+                        }
+                    }
                 }
                 s.set_term_items(ModelRc::new(VecModel::from(crate::terminals::items(list, &t.id))));
             }
@@ -3504,6 +3520,13 @@ impl App {
         if i == self.term_current.get() {
             if let Some(ui) = self.state() {
                 ui.global::<AppState>().set_term_status(status.into());
+            }
+            // A session closed by a refusal shows the web's explanation.
+            drop(terms);
+            if let Some((_, key)) = self.terms.borrow().get(i).map(|t| crate::agentopts::shown(t.status.split_once(": ").map(|x| x.1).unwrap_or(""), "", "")) {
+                if !key.is_empty() {
+                    self.show_terminals();
+                }
             }
         }
     }

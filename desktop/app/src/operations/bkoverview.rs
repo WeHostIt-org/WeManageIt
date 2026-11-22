@@ -527,7 +527,7 @@ fn recent(d: &Value, now: i64) -> KSec {
             row(vec![
                 t(ago(s(r, "startedAt"), now)).sub(s(r, "trigger")),
                 t(s(r, "policyName")).link().sub(s(r, "server")),
-                t(st).tone(run_tone(st)).sub(s(r, "error")),
+                t(st).tone(run_tone(st)).refusal(s(r, "error"), "", s(r, "server")),
                 t(size(n(r, "bytesAdded"))),
                 output,
             ])

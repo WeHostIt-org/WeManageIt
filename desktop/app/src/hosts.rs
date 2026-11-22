@@ -609,6 +609,18 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(v))
 }
 
+/// An error as shown on the page: a refusal because an agent option is
+/// off on the chosen Server becomes the web's explanation, with the key
+/// of its Change Agent Options.
+fn refusal(v: &View, error: &str) -> (String, String) {
+    crate::agentopts::shown(error, &v.env, &server_name(v))
+}
+
+/// The chosen Server's name.
+pub fn server_name(v: &View) -> String {
+    v.envs.iter().find(|e| e.0 == v.env).map(|e| e.1.clone()).unwrap_or_default()
+}
+
 /// Draws the page. `picker` shows the engine choice (the Hosts page).
 pub fn draw(s: &AppState, v: &View, admin: bool, picker: bool, offset: i64) {
     s.set_hosts_on(true);
@@ -616,7 +628,9 @@ pub fn draw(s: &AppState, v: &View, admin: bool, picker: bool, offset: i64) {
     s.set_host_envs(strs(&v.envs.iter().map(|e| e.1.clone()).collect::<Vec<_>>()));
     s.set_host_env(v.envs.iter().position(|e| e.0 == v.env).map(|i| i as i32).unwrap_or(-1));
     s.set_host_none(v.envs.is_empty());
-    s.set_host_error(v.error.as_str().into());
+    let (e, k) = refusal(v, &v.error);
+    s.set_host_error(e.into());
+    s.set_host_error_key(k.into());
     s.set_host_admin(admin);
     s.set_host_busy(v.busy);
     s.set_host_notice(v.notice.as_str().into());
@@ -650,7 +664,9 @@ pub fn draw(s: &AppState, v: &View, admin: bool, picker: bool, offset: i64) {
         .into(),
     );
     s.set_host_tab(v.tab as i32);
-    s.set_host_tab_error(v.host_error.as_str().into());
+    let (e, k) = refusal(v, &v.host_error);
+    s.set_host_tab_error(e.into());
+    s.set_host_tab_error_key(k.into());
     let t = match v.tab {
         1 => v.devices.as_deref().map(devices_table),
         2 => v.disks.as_deref().map(disks_table),
@@ -695,7 +711,9 @@ pub fn draw(s: &AppState, v: &View, admin: bool, picker: bool, offset: i64) {
 }
 
 fn draw_packages(s: &AppState, v: &View, offset: i64) {
-    s.set_host_pkg_error(v.check_error.as_str().into());
+    let (e, k) = refusal(v, &v.check_error);
+    s.set_host_pkg_error(e.into());
+    s.set_host_pkg_error_key(k.into());
     let Some(c) = &v.check else {
         s.set_host_pkg_checked(false);
         return;
@@ -708,7 +726,9 @@ fn draw_packages(s: &AppState, v: &View, offset: i64) {
     }
     line.push_str(&format!(" · checked {}", when(&c.checked_at, offset)));
     s.set_host_pkg_line(line.into());
-    s.set_host_pkg_failed(c.error.as_str().into());
+    let (e, k) = refusal(v, &c.error);
+    s.set_host_pkg_failed(e.into());
+    s.set_host_pkg_failed_key(k.into());
     let mut summary = if c.updates.is_empty() {
         "Up to date.".to_string()
     } else if c.security > 0 {

@@ -10,6 +10,7 @@ import { Button, Icons, Tag } from "basics.slint";
 import { Icon, InfraIcons, LinkButton, Rule } from "infra.slint";
 import { DetailTable } from "detail.slint";
 import { FormBody } from "form.slint";
+import { Refusal } from "refusal.slint";
 import { AppState, HostTag, HostPkg, HostRun } from "../state.slint";
 
 component Box inherits Rectangle {
@@ -299,11 +300,15 @@ component Packages inherits VerticalLayout {
         }
     }
     Rule { }
-    if AppState.host-pkg-error != "": Text {
+    if AppState.host-pkg-error != "" && AppState.host-pkg-error-key == "": Text {
         text: AppState.host-pkg-error;
         color: Tokens.bad;
         font-size: 15px;
         wrap: word-wrap;
+    }
+    if AppState.host-pkg-error-key != "": Refusal {
+        text: AppState.host-pkg-error;
+        key: AppState.host-pkg-error-key;
     }
     if !AppState.host-pkg-checked: Muted {
         text: "Not checked yet. Checking lists pending updates with the Server's package manager, from its package lists, changing nothing.";
@@ -323,8 +328,12 @@ component Packages inherits VerticalLayout {
                 wrap: no-wrap;
             }
         }
-        if AppState.host-pkg-failed != "": Body {
+        if AppState.host-pkg-failed != "" && AppState.host-pkg-failed-key == "": Body {
             text: AppState.host-pkg-failed;
+        }
+        if AppState.host-pkg-failed-key != "": Refusal {
+            text: AppState.host-pkg-failed;
+            key: AppState.host-pkg-failed-key;
         }
         if AppState.host-pkg-failed == "": Body {
             text: AppState.host-pkg-summary;
@@ -656,7 +665,6 @@ component Management inherits VerticalLayout {
     HorizontalLayout {
         spacing: 12px;
         Title {
-            horizontal-stretch: 1;
             text: "Host Management";
             font-size: 15px;
         }
@@ -665,6 +673,19 @@ component Management inherits VerticalLayout {
             Tag {
                 text: AppState.host-mgmt-on ? "Enabled" : "Disabled";
                 tone: AppState.host-mgmt-on ? 2 : 0;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        // The web's heading action: the option is set on the Server.
+        if AppState.host-mgmt-available: VerticalLayout {
+            alignment: center;
+            Button {
+                text: "Change Agent Options";
+                clicked => {
+                    AppState.host-agent-options();
+                }
             }
         }
     }
@@ -760,11 +781,15 @@ component Management inherits VerticalLayout {
                 }
             }
         }
-        if AppState.host-tab-error != "": Text {
+        if AppState.host-tab-error != "" && AppState.host-tab-error-key == "": Text {
             text: AppState.host-tab-error;
             color: Tokens.bad;
             font-size: 15px;
             wrap: word-wrap;
+        }
+        if AppState.host-tab-error-key != "": Refusal {
+            text: AppState.host-tab-error;
+            key: AppState.host-tab-error-key;
         }
         if AppState.host-tab == 0: HorizontalLayout {
             spacing: 16px;
@@ -836,11 +861,15 @@ export component HostsBody inherits VerticalLayout {
             }
         }
     }
-    if AppState.host-error != "": Text {
+    if AppState.host-error != "" && AppState.host-error-key == "": Text {
         text: AppState.host-error;
         color: Tokens.bad;
         font-size: 15px;
         wrap: word-wrap;
+    }
+    if AppState.host-error-key != "": Refusal {
+        text: AppState.host-error;
+        key: AppState.host-error-key;
     }
     if AppState.host-loaded: Box {
         height: fl.preferred-height;

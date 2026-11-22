@@ -1,0 +1,33 @@
+// A refusal because an agent option is off on a server: the web's
+// explanation in an error box, with Change Agent Options at its end
+// (AgentOptionBlock). key comes from agentopts::block_key.
+import { Tokens } from "../theme/tokens.slint";
+import { Button } from "basics.slint";
+import { AppState } from "../state.slint";
+
+export component Refusal inherits Rectangle {
+    in property <string> text;
+    in property <string> key;
+    height: max(rt.preferred-height, rb.preferred-height) + 20px;
+    border-radius: Tokens.radius;
+    background: Tokens.bad-tint;
+    border-width: 1px;
+    border-color: Tokens.bad.transparentize(0.6);
+    rb := Button {
+        x: parent.width - self.preferred-width - 10px;
+        y: (parent.height - self.preferred-height) / 2;
+        text: "Change Agent Options";
+        clicked => {
+            AppState.agent-block(root.key);
+        }
+    }
+    rt := Text {
+        x: 16px;
+        y: (parent.height - self.preferred-height) / 2;
+        width: parent.width - 32px - rb.preferred-width - 10px;
+        text: root.text;
+        color: Tokens.bad;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+}

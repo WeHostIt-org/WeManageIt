@@ -287,6 +287,7 @@ fn history_form(p: &Value, runs: Option<&[Value]>) -> Form {
     f.cancel = "Close".into();
     f.data = json!({"history": true, "name": s(p, "name")});
     f.act = Some(history_act);
+    f.server = (s(p, "environmentId").to_string(), s(p, "server").to_string());
     fill_history(&mut f, runs);
     f
 }
@@ -310,7 +311,8 @@ fn fill_history(f: &mut Form, runs: Option<&[Value]>) {
         table.table_tones.push(badge(s(r, "status")) - 10);
         let mut notes = vec![];
         if !s(r, "error").is_empty() {
-            notes.push(s(r, "error").to_string());
+            // A refusal reads as the web's explanation.
+            notes.push(crate::agentopts::shown(s(r, "error"), &f.server.0, &f.server.1).0);
         }
         let (added, removed) = (strs(&r["added"]), strs(&r["removed"]));
         if !added.is_empty() {
@@ -1193,7 +1195,8 @@ fn refresh(f: &mut Form, ed: &Ed) {
                     };
                     let mut about = s(it, "source").to_string();
                     if !s(it, "reason").is_empty() {
-                        about += &format!(" · {}", s(it, "reason"));
+                        let name = ed.servers.iter().find(|x| x.0 == d.server).map(|x| x.1.as_str()).unwrap_or("");
+                        about += &format!(" · {}", crate::agentopts::shown(s(it, "reason"), &d.server, name).0);
                     }
                     x.table.push(vec![word.into(), s(it, "target").into(), about]);
                     x.table_tones.push(tone);

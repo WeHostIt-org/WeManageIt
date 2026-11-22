@@ -6,6 +6,7 @@ import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button, Tag } from "basics.slint";
 import { TerminalView } from "terminal-view.slint";
+import { Refusal } from "refusal.slint";
 import { AppState, TermItem } from "../state.slint";
 
 component SessionButton inherits Rectangle {
@@ -190,6 +191,11 @@ export component TerminalsBody inherits HorizontalLayout {
                         }
                     }
                 }
+            }
+            // Closed because an agent option is off (the web's ErrorBox).
+            if AppState.term-block-key != "": Refusal {
+                text: AppState.term-block;
+                key: AppState.term-block-key;
             }
             term := TerminalView {
                 vertical-stretch: 1;
