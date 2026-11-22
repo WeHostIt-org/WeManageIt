@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS action_host_runs (
  runtime text NOT NULL, interpreter text NOT NULL, run_as text NOT NULL, timeout_seconds integer NOT NULL,
  script text NOT NULL, env text NOT NULL, script_sha256 text NOT NULL, digest text NOT NULL,
  trigger text NOT NULL, origin text NOT NULL DEFAULT 'manual', state text NOT NULL, waived boolean NOT NULL DEFAULT false,
- targets jsonb NOT NULL DEFAULT '{}', approval_id uuid, approved_by text NOT NULL DEFAULT '',
+ targets jsonb NOT NULL DEFAULT '{}', approvers jsonb NOT NULL DEFAULT '[]', allow_starter boolean NOT NULL DEFAULT false, approval_id uuid, approved_by text NOT NULL DEFAULT '',
  job_id uuid, error text NOT NULL DEFAULT '', actor_id uuid NOT NULL, actor text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz, finished_at timestamptz
 );
@@ -75,8 +75,8 @@ type HostRun struct {
 	// ScriptSHA256 is the SHA-256 of the script's source, as deployed.
 	ScriptSHA256   string `json:"scriptSha256"`
 	TimeoutSeconds int    `json:"timeoutSeconds"`
-	// Trigger is manual, test, schedule or step (a Procedure step or Flow
-	// node).
+	// Trigger is manual, test, schedule, step (a Procedure step or Flow
+	// node) or automation (an HTTP route, trigger or handler).
 	Trigger string `json:"trigger"`
 	// State is waiting (for its Approval), queued, running, succeeded,
 	// failed, rejected, cancelled or interrupted.
@@ -390,6 +390,7 @@ func (m *Module) beginHost(ctx context.Context, tx pgx.Tx, u platform.User, s ho
 	env, _ := json.Marshal(s.Env)
 	digest := targetsDigest(sha, interpreter, s.Host.RunAs, s.Run)
 	targets, _ := json.Marshal(s.Host.Targets)
+	approvers, _ := json.Marshal(append([]string{}, s.Host.Approvers...))
 	waived := waiverMatches(m.hostWaiver(ctx, tx, s.ActionID), s.Test, s.Trigger, s.Version, sha)
 	state, failure := "waiting", ""
 	switch {
@@ -398,11 +399,11 @@ func (m *Module) beginHost(ctx context.Context, tx pgx.Tx, u platform.User, s ho
 	case waived:
 		state = "queued"
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO action_host_runs(id,action_id,workspace_id,name,version,test,runtime,interpreter,run_as,timeout_seconds,script,env,script_sha256,digest,trigger,origin,state,error,actor_id,actor,targets,waived,finished_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,CASE WHEN $17='failed' THEN now() END)`,
+	if _, err := tx.Exec(ctx, `INSERT INTO action_host_runs(id,action_id,workspace_id,name,version,test,runtime,interpreter,run_as,timeout_seconds,script,env,script_sha256,digest,trigger,origin,state,error,actor_id,actor,targets,waived,approvers,allow_starter,finished_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,CASE WHEN $17='failed' THEN now() END)`,
 		id, s.ActionID, s.WorkspaceID, s.Name, s.Version, s.Test, s.Runtime, interpreter, s.Host.RunAs, s.Host.TimeoutSeconds,
 		m.Vault.Seal(s.Script), m.Vault.Seal(string(env)), sha, digest, s.Trigger,
-		platform.ChangeOrigin(ctx), state, failure, u.ID, u.Username, targets, waived); err != nil {
+		platform.ChangeOrigin(ctx), state, failure, u.ID, u.Username, targets, waived, approvers, s.Host.AllowStarterApproval); err != nil {
 		return "", "", err
 	}
 	position := 0

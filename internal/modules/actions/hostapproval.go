@@ -358,6 +358,7 @@ func (m *Module) syncHostApprovals(ctx context.Context) {
 	if m.Approvals == nil {
 		return
 	}
+	m.openStoredApprovals(ctx)
 	rows, err := m.DB.Query(ctx, `SELECT approval_id::text FROM action_host_runs WHERE state='waiting' AND approval_id IS NOT NULL LIMIT 100`)
 	if err != nil {
 		return

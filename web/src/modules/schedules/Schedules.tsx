@@ -11,6 +11,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
+import { hostSummaryOf } from "./hostSummary";
 import SchemaForm, {
   type InputSchema,
   type Values,
@@ -807,6 +808,9 @@ function Timeline({ workspace }: { workspace?: string }) {
                     </time>
                     <strong>{e.name}</strong>
                     <small>{e.target}</small>
+                    {!e.upcoming && hostSummaryOf(e.detail) && (
+                      <small>{hostSummaryOf(e.detail)}</small>
+                    )}
                     {e.upcoming ? (
                       <Badge>upcoming</Badge>
                     ) : (

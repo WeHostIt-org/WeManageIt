@@ -31,6 +31,18 @@ func TestWaiverBinding(t *testing.T) {
 	}
 }
 
+func TestOnlySchedulesUseTheWaiver(t *testing.T) {
+	w := HostWaiver{Enabled: true, Version: 1, ScriptSHA256: "abc"}
+	sched := automatedTrigger(platform.WithChangeOrigin(context.Background(), platform.OriginSchedule))
+	auto := automatedTrigger(platform.WithChangeOrigin(context.Background(), platform.OriginAutomation))
+	if sched != "schedule" || !waiverMatches(w, false, sched, 1, "abc") {
+		t.Errorf("a Schedule occurrence: %s", sched)
+	}
+	if auto != "automation" || waiverMatches(w, false, auto, 1, "abc") || waiverMatches(w, false, automatedTrigger(context.Background()), 1, "abc") {
+		t.Errorf("a route or trigger ran without approval: %s", auto)
+	}
+}
+
 func TestApprovalNamesScriptAndEveryTarget(t *testing.T) {
 	s := hostStart{ActionID: "act", WorkspaceID: "ws", Name: "Rotate Logs", Runtime: "bash", Version: 7, Host: HostSettings{RunAs: "root"},
 		Run: []HostTarget{{ID: srvA, Name: "web-01"}, {ID: srvB, Name: "web-02"}}, Skipped: []HostTarget{{ID: srvC, Name: "edge", Reason: reasonContainer}}}
