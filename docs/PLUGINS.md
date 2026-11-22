@@ -16,12 +16,17 @@ The Marketplace also lists **Core add-ons** in a section of their own: services 
 
 **Integrations → Marketplace** lists what can be installed:
 
-- **Discover**: a spotlight and one shelf per category.
-- **Installed** and **Updates**.
+- **Discover**: a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
+- **Installed** and **Updates**, with counts.
 - **Catalogs**: where plugins come from.
-- **Categories and trust**: filters.
+- **Categories**, with counts, under four headings: Infrastructure, Security, Communication, and Business and Data (see [Categories](#categories)). A category without plugins is hidden; **Other** comes last, only when it has plugins.
+- **Trust**: filters by where plugins come from.
 
-Search matches names, publishers, summaries, tabs and actions. Each card names its publisher, its trust and where it lands, such as **Integrations › Mailcow**.
+A category's view says what the category covers. **Has a Page** shows the plugins that add a page; **Flow Nodes** those that only add Flow Builder nodes. With neither chosen, both show.
+
+Search matches names, publishers, summaries, descriptions, keywords, categories, tabs, actions and Flow Builder nodes. Lists sort by **Category**, **Name** or **Trust**; catalogs carry no publication dates, so there is no sort by date.
+
+Each card shows the plugin's icon (a Lucide icon it names, or once installed its own image; otherwise its initials), its publisher and trust, and where it lands: **Appears in Infrastructure** for a plugin placed in an area (see [Where a plugin appears](#where-a-plugin-appears)), else **Integrations › Mailcow**, or its handlers only.
 
 A plugin's page has three tabs:
 
@@ -100,6 +105,18 @@ How a catalog is checked:
 ## Using an installed plugin
 
 Installed plugins appear in the Integrations navigation with their page title. A plugin's address is `#plugin/<id>/<tab>`, so tabs can be linked to.
+
+### Where a plugin appears
+
+Integrations always lists every installed plugin. A plugin can also appear in one other workspace area, such as Infrastructure for a hypervisor or Backup & Recovery for a backup service:
+
+- That area's sidebar gets a **Plugins** group at the bottom, listing the plugins placed there with their page title.
+- Opening a plugin from there keeps you in that area: the area menu and sidebar stay on it, and the plugin is highlighted. Opened from Integrations, it stays in Integrations.
+- Under Integrations, a plugin placed elsewhere shows that area's icon beside its name. Point at the icon to see "Appears in" and the area.
+- The plugin's manifest may suggest the area (`area`, plugin API 9). Without a suggestion it appears under Integrations only.
+- An administrator chooses another with **Appears In**: on the plugin's page with its connection settings open, or on its Marketplace page. The list offers each area, marks the plugin's own choice **(Suggested by Plugin)**, and offers **Integrations Only**. **Save** applies it for everyone; it is recorded in Activity as `plugin.area` with the area before and after.
+- Choosing the plugin's suggestion follows it, so an update that suggests another area moves the plugin. Any other choice stays through updates.
+- A plugin someone may not open is never listed for them, in any area. An area someone cannot open (such as Websites without a site) leaves the plugin under Integrations for them.
 
 - **Setup.** Until the plugin is connected, its page shows the setup panel.
   - **Save and test** saves the settings and runs the plugin's connection test.
@@ -240,15 +257,49 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `id` | 3–64 lowercase letters, digits, dots and hyphens. Use a domain you control, such as `dev.example.mailcow`. |
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
-| `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes. |
+| `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
+| `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes. WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
+| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications` or `observe`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
+
+#### Categories
+
+The Marketplace lists categories under four headings, then Other:
+
+| Heading | `category` | Label | For |
+| --- | --- | --- | --- |
+| Infrastructure | `cloud` | Cloud | Public cloud and hosting providers and their managed services. |
+| | `storage` | Storage | Object, block, file and backup storage, and file sync services. |
+| | `dns` | DNS & Networking | DNS, CDNs, VPN and mesh networks, tunnels, routers and load balancers. |
+| | `monitoring` | Monitoring | Metrics, logs, errors, uptime and product analytics. |
+| | `devops` | DevOps | Source control, CI/CD, package registries, deploy platforms and engineering issue trackers. |
+| Security | `security` | Security | SIEM, threat intelligence, incident response, certificates and secret vaults. |
+| | `identity` | Identity | Identity providers, SSO, directories and remote access gateways. |
+| Communication | `notifications` | Notifications | Team chat, community forums and event sources for Notifications. |
+| | `mail` | Mail | Mail servers, mailboxes and transactional email sending. |
+| | `support` | Support Desk | Help desks, ITSM, tickets and customer conversations. |
+| | `events` | Meetings & Scheduling | Booking pages, meetings, webinars and event ticketing. |
+| Business and Data | `billing` | Billing | Payments, subscriptions, invoicing and accounting. |
+| | `crm` | CRM & Business | Customer records, sales pipelines, and business systems (HR, recruiting, ERP). |
+| | `marketing` | Marketing | Email campaigns, audiences, lead finding, social posting and link tracking. |
+| | `commerce` | Commerce | Online shops, orders, delivery and shipping. |
+| | `forms` | Forms | Forms, surveys and their submissions. |
+| | `productivity` | Productivity | Tasks, projects, docs, office suites, design and time tracking. |
+| | `content` | Content | Headless and classic CMSs and website builders. |
+| | `data` | Data | Hosted databases, spreadsheet-style databases, BI queries and no-code app data. |
+| | `utilities` | Utilities | Small single-purpose APIs: documents and images, translation, lookups, media, personal and smart home. |
+| | `other` | Other | Only when nothing above fits. |
+
+- **`access` is deprecated.** It is still accepted, and listed under Identity; new plugins use `identity`.
+- **A category WeManageIt does not list at all is shown as Other** instead of being refused, so a plugin written for a later WeManageIt's category still installs.
+- `dns`, `storage`, `cloud`, `security`, `access` and `identity` change infrastructure: a Flow node's write without its own `action` needs an approval on every run there (see [Flow Builder nodes](#flow-builder-nodes-api-7)). The other categories do not.
 
 **Fields** (in setup, action dialogs, forms and table filters):
 
@@ -1028,16 +1079,42 @@ deliveries to its Channels fail until it is installed again.
 
 Existing API 4 events and `ctx.alerts.raise` keep working: they arrive as events from the WeManageIt source.
 
+## Placement, keywords and categories (API 9)
+
+`"api": 9` adds three things to the manifest. Everything from API 8 still applies.
+
+| Field | |
+| --- | --- |
+| `area` | The workspace area whose sidebar also lists the plugin's page, besides Integrations (see [Where a plugin appears](#where-a-plugin-appears)). Needs a `page`. |
+| `keywords` | Other words people search the Marketplace for. |
+| `category` | Ten more categories: `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` (see [Categories](#categories)). |
+
+A manifest with an earlier `api` that uses any of them is refused with what it needs, such as `area needs api 9`.
+
+WeManageIt is lenient where a later version might add values: an `area` it does not know means Integrations only, and a category it does not list is shown as Other. A catalog entry it cannot use is left out with a note in the Marketplace instead of failing the whole catalog.
+
+Which WeManageIt runs which plugin API:
+
+| WeManageIt | Plugin API |
+| --- | --- |
+| 1.22 and earlier | 6 |
+| 1.23 to 1.25 | 7 |
+| 1.26 and 1.27 | 8 |
+| Later versions | 9 |
+
+WeManageIt leaves out catalog entries for a newer API than it implements, so a catalog can offer an API 9 version beside an API 8 one; each WeManageIt installs the newest it can run. Versions up to 1.27 refuse the whole catalog when an entry for an API they run is invalid for them, for example one with a category they do not know, so a plugin's API 8 and earlier versions keep the older categories and fields. WeManageIt reads catalog indexes up to 32 MiB from 1.25; 1.24 and earlier read up to 4 MiB.
+
 ## API
 
 | Route | Does |
 | --- | --- |
-| `GET /api/marketplace` | Offers, installed plugins, catalogs and notes |
+| `GET /api/marketplace` | Offers, installed plugins, catalogs, notes, and categories with their labels, definitions and headings |
 | `GET/POST /api/marketplace/catalogs`, `DELETE /api/marketplace/catalogs/{id}`, `POST …/{id}/refresh`, `PUT …/{id}/token` | Catalogs and their access tokens |
 | `POST /api/plugins/uploads` | Stage a `.wmip` for review |
 | `POST /api/plugins/install` | Queue an install or update of a reviewed offer (source, id, version, digest) |
 | `GET /api/plugins`, `GET/DELETE /api/plugins/{id}` | Installed plugins |
 | `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
+| `PUT /api/plugins/{id}/area` | Where the plugin appears besides Integrations (`{ area }`: an area id, or `integrations` for Integrations only; administrators; audited as `plugin.area`). Installed plugins carry `area`, `areaChosen` and `suggestedArea`. |
 | `POST /api/plugins/{id}/call/{handler}` | Run a handler (also for options, capabilities and form values) |
 | `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
 | `GET/POST /api/plugins/{id}/connections`, `PUT/DELETE …/connections/{conn}`, `POST …/{conn}/test` | Named connections (API 3) |

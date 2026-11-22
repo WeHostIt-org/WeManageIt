@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS plugin_environments(plugin text NOT NULL REFERENCES p
 func (m *Module) registerExtensions(mux *http.ServeMux) {
 	m.registerConnections(mux)
 	m.registerWorkspaces(mux)
+	m.registerAreas(mux)
 	m.registerCoreCalls(mux)
 	m.registerContributions(mux)
 	m.registerEvents(mux)

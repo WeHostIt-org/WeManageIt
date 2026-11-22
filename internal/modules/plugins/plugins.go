@@ -98,7 +98,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.plugins.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema); err != nil {
+	if _, err = tx.Exec(ctx, schema+accessSchema+storeSchema+connectionsSchema+scheduleSchema+eventsSchema+api6Schema+credentialsSchema+approvalsSchema+importsSchema+managedSchema+nodesSchema+areaSchema); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
@@ -160,20 +160,29 @@ type Installed struct {
 	Revision   int               `json:"revision"`
 	// Operations are the WeManageIt operations the plugin may call.
 	Operations []Operation `json:"operations"`
+	// Area is the workspace area whose sidebar lists the plugin besides
+	// Integrations: AreaChosen, the administrator's choice, else
+	// SuggestedArea, the manifest's (API 9). "integrations" is Integrations
+	// only (areas.go).
+	Area          string `json:"area"`
+	AreaChosen    string `json:"areaChosen"`
+	SuggestedArea string `json:"suggestedArea"`
 }
 
-const installedColumns = `id,version,tier,source,source_name,manifest,digest,sha256,installed_by,installed_at,updated_at,connection,tested_at,test_ok,test_error,revision`
+const installedColumns = `id,version,tier,source,source_name,manifest,digest,sha256,installed_by,installed_at,updated_at,connection,tested_at,test_ok,test_error,revision,area`
 
 func (m *Module) scan(row pgx.Row) (Installed, map[string]string, error) {
 	var p Installed
 	var manifest []byte
 	var sealed string
-	if err := row.Scan(&p.ID, &p.Version, &p.Tier, &p.Source, &p.SourceName, &manifest, &p.Digest, &p.SHA256, &p.InstalledBy, &p.InstalledAt, &p.UpdatedAt, &sealed, &p.TestedAt, &p.TestOK, &p.TestError, &p.Revision); err != nil {
+	var area string
+	if err := row.Scan(&p.ID, &p.Version, &p.Tier, &p.Source, &p.SourceName, &manifest, &p.Digest, &p.SHA256, &p.InstalledBy, &p.InstalledAt, &p.UpdatedAt, &sealed, &p.TestedAt, &p.TestOK, &p.TestError, &p.Revision, &area); err != nil {
 		return p, nil, err
 	}
 	if err := json.Unmarshal(manifest, &p.Manifest); err != nil {
 		return p, nil, err
 	}
+	placeArea(&p, area)
 	values := map[string]string{}
 	if sealed != "" {
 		plain, err := m.Vault.Open(sealed)

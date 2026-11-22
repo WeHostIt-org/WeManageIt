@@ -173,6 +173,14 @@ export type Manifest = {
   license: string;
   homepage?: string;
   api: number;
+  // area: the workspace area the plugin suggests, and keywords: other
+  // words people search for (plugin API 9).
+  area?: string;
+  keywords?: string[] | null;
+  // icon (an .svg in the bundle or lucide:<name>) and Flow Builder nodes
+  // (plugin API 7).
+  icon?: string;
+  nodes?: { id: string; title: string; description?: string }[] | null;
   connection: { fields: Field[] | null; test?: string; multiple?: boolean };
   egress: string[] | null;
   permissions?: { operations?: string[] | null } | null;
@@ -385,6 +393,11 @@ export type Installed = {
   testError: string;
   revision: number;
   operations: Operation[] | null;
+  // Where the page is listed besides Integrations: area (areaChosen, an
+  // administrator's choice, else suggestedArea, the manifest's).
+  area?: string;
+  areaChosen?: string;
+  suggestedArea?: string;
 };
 
 export type Catalog = {
@@ -406,6 +419,8 @@ export type Market = {
   installed: Installed[];
   catalogs: Catalog[];
   notes: string[];
+  // categories are the shelves, in the rail's order.
+  categories: Category[];
 };
 
 export type Upload = {
@@ -465,17 +480,27 @@ export type RecordedEvent = {
   at: string;
 };
 
-export const categories = [
-  { id: "mail", label: "Mail" },
-  { id: "dns", label: "DNS & Networking" },
-  { id: "monitoring", label: "Monitoring" },
-  { id: "storage", label: "Storage" },
-  { id: "notifications", label: "Notifications" },
-  { id: "identity", label: "Identity" },
-  { id: "billing", label: "Billing" },
-  { id: "support", label: "Support Desk" },
-  { id: "other", label: "Other" },
-] as const;
+// Category is a Marketplace shelf as Core lists it with the Marketplace
+// (pluginkit.CategoryList): Core is the one source of ids, labels,
+// definitions and rail headings.
+export type Category = {
+  id: string;
+  label: string;
+  definition: string;
+  // group is the rail's heading; "" for Other.
+  group: string;
+  deprecated?: boolean;
+  replacement?: string;
+};
+
+// shelfOf is the category a plugin is listed under: a deprecated one's
+// replacement (access is shown as identity), and other for one Core does
+// not list.
+export function shelfOf(category: string, list: Category[]) {
+  const c = list.find((x) => x.id === category);
+  if (!c) return "other";
+  return c.deprecated && c.replacement ? c.replacement : c.id;
+}
 
 export const tiers: { id: Tier; label: string; detail: string }[] = [
   {
@@ -501,8 +526,8 @@ export const tiers: { id: Tier; label: string; detail: string }[] = [
 ];
 
 export const tierLabel = (t: Tier) => tiers.find((x) => x.id === t)?.label ?? t;
-export const categoryLabel = (c: string) =>
-  categories.find((x) => x.id === c)?.label ?? "Other";
+export const categoryLabel = (c: string, list: Category[]) =>
+  list.find((x) => x.id === shelfOf(c, list))?.label ?? "Other";
 
 export const writes = (m: Manifest) =>
   Object.values(m.handlers).filter((h) => h.mode !== "read").length;
@@ -588,3 +613,43 @@ export function compareVersions(a: string, b: string) {
 // pluginsChanged tells the shell to reload installed plugins' pages.
 export const pluginsChanged = () =>
   window.dispatchEvent(new Event("wmi-plugins-changed"));
+
+// RailGroup is a heading of the Marketplace rail with its categories that
+// have plugins, each with its count.
+export type RailGroup = {
+  heading: string;
+  items: { category: Category; count: number }[];
+};
+
+// railGroups lists the categories with plugins under their headings, in
+// Core's order; Other comes last under no heading, only when it has
+// plugins. Deprecated categories are counted under their replacement.
+export function railGroups(
+  categories: string[],
+  list: Category[],
+): RailGroup[] {
+  const counts = new Map<string, number>();
+  for (const c of categories) {
+    const s = shelfOf(c, list);
+    counts.set(s, (counts.get(s) ?? 0) + 1);
+  }
+  const out: RailGroup[] = [];
+  for (const c of list) {
+    const count = counts.get(c.id) ?? 0;
+    if (c.deprecated || !count || c.id === "other") continue;
+    let g = out.find((x) => x.heading === c.group);
+    if (!g) out.push((g = { heading: c.group, items: [] }));
+    g.items.push({ category: c, count });
+  }
+  const other = list.find((c) => c.id === "other"),
+    rest = counts.get("other") ?? 0;
+  if (other && rest)
+    out.push({ heading: "", items: [{ category: other, count: rest }] });
+  return out;
+}
+
+// kindOf says what a plugin adds where people look: a page of its own, or
+// only Flow Builder nodes (plugin API 7); neither for one that only runs
+// handlers.
+export const kindOf = (m: Manifest): "page" | "nodes" | "" =>
+  m.page ? "page" : (m.nodes?.length ?? 0) > 0 ? "nodes" : "";

@@ -3670,7 +3670,7 @@
     "Method": "GET",
     "Path": "/api/marketplace",
     "Title": "Read the Marketplace",
-    "Note": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
+    "Note": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
     "Access": "admin",
     "Input": "",
     "Output": "Marketplace",
@@ -3828,6 +3828,20 @@
     "Access": "admin",
     "Input": "PluginConnectionInput",
     "Output": "PluginRevision",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWherePluginAppears",
+    "Method": "PUT",
+    "Path": "/api/plugins/{id}/area",
+    "Title": "Choose where a plugin appears",
+    "Note": "Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.",
+    "Access": "admin",
+    "Input": "PluginAreaInput",
+    "Output": "Plugin",
     "Params": [
       "id"
     ],

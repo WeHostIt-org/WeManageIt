@@ -87,7 +87,7 @@ func TestProblems(t *testing.T) {
 			m.Connection.Fields = append(m.Connection.Fields, Field{ID: "server", Label: "Server", Type: "agent"})
 		},
 		"via v1":         func(m *Manifest) { m.Egress = []string{"{url} via {server}"} },
-		"category":       func(m *Manifest) { m.Category = "games" },
+		"category":       func(m *Manifest) { m.Category = "Games!" },
 		"missing file":   func(m *Manifest) { m.Handlers["ping"] = Handler{File: "other.ts", Export: "ping", Mode: "read"} },
 		"escaping file":  func(m *Manifest) { m.Handlers["ping"] = Handler{File: "../x.ts", Export: "ping", Mode: "read"} },
 		"egress scheme":  func(m *Manifest) { m.Egress = []string{"https://api.example.com"} },

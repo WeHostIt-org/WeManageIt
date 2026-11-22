@@ -63786,12 +63786,52 @@
               }
             ]
           },
+          "categories": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "definition": {
+                      "type": "string"
+                    },
+                    "deprecated": {
+                      "type": "boolean"
+                    },
+                    "group": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "replacement": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "installed": {
             "anyOf": [
               {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "area": {
+                      "type": "string"
+                    },
+                    "areaChosen": {
+                      "type": "string"
+                    },
                     "configured": {
                       "type": "boolean"
                     },
@@ -63816,6 +63856,9 @@
                         },
                         "api": {
                           "type": "integer"
+                        },
+                        "area": {
+                          "type": "string"
                         },
                         "category": {
                           "type": "string"
@@ -66050,6 +66093,19 @@
                         },
                         "install": {
                           "type": "string"
+                        },
+                        "keywords": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "license": {
                           "type": "string"
@@ -67296,6 +67352,9 @@
                     "sourceName": {
                       "type": "string"
                     },
+                    "suggestedArea": {
+                      "type": "string"
+                    },
                     "testError": {
                       "type": "string"
                     },
@@ -67383,6 +67442,9 @@
                         },
                         "api": {
                           "type": "integer"
+                        },
+                        "area": {
+                          "type": "string"
                         },
                         "category": {
                           "type": "string"
@@ -69617,6 +69679,19 @@
                         },
                         "install": {
                           "type": "string"
+                        },
+                        "keywords": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "license": {
                           "type": "string"
@@ -84062,6 +84137,12 @@
       "Plugin": {
         "additionalProperties": false,
         "properties": {
+          "area": {
+            "type": "string"
+          },
+          "areaChosen": {
+            "type": "string"
+          },
           "configured": {
             "type": "boolean"
           },
@@ -84086,6 +84167,9 @@
               },
               "api": {
                 "type": "integer"
+              },
+              "area": {
+                "type": "string"
               },
               "category": {
                 "type": "string"
@@ -86320,6 +86404,19 @@
               },
               "install": {
                 "type": "string"
+              },
+              "keywords": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "license": {
                 "type": "string"
@@ -87566,6 +87663,9 @@
           "sourceName": {
             "type": "string"
           },
+          "suggestedArea": {
+            "type": "string"
+          },
           "testError": {
             "type": "string"
           },
@@ -87678,6 +87778,34 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PluginAreaInput": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "enum": [
+              "dashboard",
+              "overview",
+              "infrastructure",
+              "automation",
+              "backup-recovery",
+              "security-access",
+              "integrations",
+              "websites",
+              "web-views",
+              "file-sharing",
+              "status",
+              "incidents",
+              "notifications",
+              "observe"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "area"
+        ],
         "type": "object"
       },
       "PluginBundle": {
@@ -88819,6 +88947,9 @@
               },
               "api": {
                 "type": "integer"
+              },
+              "area": {
+                "type": "string"
               },
               "category": {
                 "type": "string"
@@ -91053,6 +91184,19 @@
               },
               "install": {
                 "type": "string"
+              },
+              "keywords": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "license": {
                 "type": "string"
@@ -264692,7 +264836,7 @@
     },
     "/api/marketplace": {
       "get": {
-        "description": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
+        "description": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
         "operationId": "get_api_marketplace",
         "parameters": [],
         "responses": {
@@ -300975,6 +301119,158 @@
           "plugins"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/plugins/{id}/area": {
+      "put": {
+        "description": "Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.",
+        "operationId": "put_api_plugins_id_area",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginAreaInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plugin"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Choose where a plugin appears",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/plugins/{id}/call/{handler}": {

@@ -2425,7 +2425,7 @@ class Operations:
     def read_marketplace(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Marketplace.
 
-        Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
+        Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
 
         ``GET /api/marketplace`` · requires administrator.
         """
@@ -2544,6 +2544,16 @@ class Operations:
         Body schema: ``PluginConnectionInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/plugins/{id}/connection", {"id": id}), None, body)
+
+    def choose_where_plugin_appears(self, id: str, body: Any) -> Any:
+        """Choose where a plugin appears.
+
+        Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
+
+        ``PUT /api/plugins/{id}/area`` · requires administrator.
+        Body schema: ``PluginAreaInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/plugins/{id}/area", {"id": id}), None, body)
 
     def test_plugin_s_connection(self, id: str) -> Any:
         """Test a plugin's connection.
