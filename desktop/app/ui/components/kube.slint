@@ -113,6 +113,33 @@ component Lines inherits VerticalLayout {
                 wrap: word-wrap;
             }
         }
+        // A refusal because an agent option is off: the explanation, then
+        // Change Agent Options as a link (the web's compact AgentOptionBlock);
+        // sub is the button's key.
+        if l.kind == 7: VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: l.text;
+                color: Graphite.secondary;
+                font-size: Tokens.cell-sub-font;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Text {
+                    text: "Change Agent Options";
+                    color: Tokens.link;
+                    font-size: Tokens.cell-sub-font;
+                    font-weight: 600;
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            AppState.agent-block(l.sub);
+                        }
+                    }
+                }
+            }
+        }
         // An icon, a link and a kind tag (the web's name with Container).
         if l.kind == 5: HorizontalLayout {
             spacing: 10px;
@@ -1579,11 +1606,24 @@ component Panel inherits Rectangle {
             HorizontalLayout {
                 padding: 12px;
                 padding-left: 16px;
+                spacing: 10px;
                 Text {
+                    horizontal-stretch: 1;
                     text: root.s.note;
                     color: root.s.note-tone == 0 ? Graphite.foreground : KTone.ink(root.s.note-tone);
-                    font-size: 15px;
+                    font-size: root.s.buttons.length > 0 ? 14px : 15px;
                     wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                // A refusal's Change Agent Options (the web's AgentOptionBlock).
+                for b in root.s.buttons: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: b.label;
+                        clicked => {
+                            AppState.kube-act(root.s.id, b.id, -1, -1);
+                        }
+                    }
                 }
             }
         }
@@ -2229,7 +2269,7 @@ component Panel inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && !root.actions: HorizontalLayout {
+        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && !root.actions: HorizontalLayout {
             padding: root.framed ? 20px : 0px;
             padding-top: root.framed ? 0px : 4px;
             Buttons {
@@ -2237,7 +2277,7 @@ component Panel inherits Rectangle {
             }
         }
         // The web's form-actions: plain buttons at the right under a rule.
-        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.actions: VerticalLayout {
+        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.actions: VerticalLayout {
             padding: root.s.kind == 16 ? 0px : 20px;
             padding-top: root.s.kind == 16 ? 16px : 0px;
             spacing: 16px;

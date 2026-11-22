@@ -93,6 +93,9 @@ export struct FormField {
     // tones (Tag's: 0 neutral, 1 good, 2 warning, 3 bad).
     chips: [string],
     chip-tones: [int],
+    // A choice group in a box (item 14): the line each choice sits on, so
+    // they wrap side by side as the web's.
+    wrap: [int],
     // Which of a note's buttons shows pressed (-1: none; -2: the first
     // drawn as the primary button, as the web's Post Update).
     pressed: int,
@@ -1287,6 +1290,9 @@ export global AppState {
     // The web's medium modal (760px): wider than a form, narrower than wide.
     in property <bool> form-medium;
     in property <string> form-error;
+    // When form-error is a refusal because an agent option is off: the
+    // key of its Change Agent Options button (agent-block).
+    in property <string> form-error-key;
     in property <string> form-notice;
     in property <string> form-submit-label: "Save";
     // An icon before the submit button's words, as the web's (a path).
@@ -1305,6 +1311,8 @@ export global AppState {
     in property <[ActionItem]> form-buttons-mid;
     in property <[string]> form-button-mid-leads;
     callback form-edited(int, string);
+    // Change Agent Options from a refusal (a key from agentopts::block_key).
+    callback agent-block(string);
     callback form-chosen(int, int);
     callback form-toggled(int, bool);
     callback form-checked(int, int, bool);
@@ -1478,6 +1486,9 @@ export global AppState {
     in property <bool> term-open;
     in property <string> term-title;
     in property <string> term-status;
+    // A closed session's refusal, explained, and its button's key.
+    in property <string> term-block;
+    in property <string> term-block-key;
     in property <[TermRow]> term-rows;
     // One tab per open terminal; term-current is the chosen one.
     in property <[string]> term-tabs;
@@ -1491,6 +1502,7 @@ export global AppState {
     in property <bool> host-none;
     in property <bool> host-loaded;
     in property <string> host-error;
+    in property <string> host-error-key;
     in property <bool> host-admin;
     in property <bool> host-busy;
     in property <string> host-notice;
@@ -1503,14 +1515,17 @@ export global AppState {
     in property <string> host-mgmt-text;
     in property <int> host-tab;
     in property <string> host-tab-error;
+    in property <string> host-tab-error-key;
     in property <bool> host-table-on;
     in property <DetailPanel> host-table;
     in property <bool> host-pkg-on;
     in property <bool> host-pkg-checked;
     in property <string> host-pkg-error;
+    in property <string> host-pkg-error-key;
     in property <string> host-pkg-system;
     in property <string> host-pkg-line;
     in property <string> host-pkg-failed;
+    in property <string> host-pkg-failed-key;
     in property <string> host-pkg-summary;
     in property <string> host-pkg-age;
     in property <bool> host-pkg-age-warn;
@@ -1538,6 +1553,8 @@ export global AppState {
     callback host-env-pick(int);
     callback host-refresh();
     callback host-enable();
+    // Host Management's Change Agent Options.
+    callback host-agent-options();
     callback host-disable();
     callback host-tab-pick(int);
     callback host-reload();

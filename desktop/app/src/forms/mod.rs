@@ -149,6 +149,26 @@ pub enum Kind {
     Note,
 }
 
+/// The line each choice of a boxed radio group sits on, wrapping as the
+/// web's flex row does in its 540px dialog: about 7.3px a character at
+/// 15px, the 16px circle and 6px gap, 18px between choices, 470px a line.
+pub fn wrap_lines(options: &[&str]) -> Vec<i32> {
+    let (mut line, mut used) = (0, 0.0f32);
+    options
+        .iter()
+        .map(|o| {
+            let w = o.chars().count() as f32 * 7.3 + 22.0;
+            if used > 0.0 && used + 18.0 + w > 470.0 {
+                line += 1;
+                used = w;
+            } else {
+                used += if used > 0.0 { 18.0 + w } else { w };
+            }
+            line
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct Field {
     /// Where the value goes in the body (`a.b` for nested); empty for a
@@ -489,6 +509,14 @@ impl Field {
             table_marks: ModelRc::new(VecModel::from(self.table_marks.clone())),
             chips: ModelRc::new(VecModel::from(self.chips.iter().map(|c| SharedString::from(c.0.as_str())).collect::<Vec<_>>())),
             chip_tones: ModelRc::new(VecModel::from(self.chips.iter().map(|c| c.1).collect::<Vec<_>>())),
+            wrap: ModelRc::new(VecModel::from(if self.item == 14 {
+                wrap_lines(&match &self.kind {
+                    Kind::Radio(o) => o.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(),
+                    _ => vec![],
+                })
+            } else {
+                vec![]
+            })),
             pressed: self.pressed,
             item: self.item,
             notes: ModelRc::new(VecModel::from(self.notes.iter().map(|n| SharedString::from(n.as_str())).collect::<Vec<_>>())),
@@ -520,6 +548,9 @@ pub struct Form {
     pub wide: bool,
     /// The web's medium modal: 760px wide.
     pub medium: bool,
+    /// The server (id, name) the dialog is about, so a refusal in it
+    /// opens Change Agent Options for that server; empty asks which.
+    pub server: (String, String),
     /// The submit button drawn red, as the web's danger buttons.
     pub danger: bool,
     pub method: &'static str,
@@ -605,6 +636,7 @@ impl Form {
             cancel: "Cancel".into(),
             wide: false,
             medium: false,
+            server: Default::default(),
             danger: false,
             submit: "Save".into(),
             lead: "",
@@ -719,6 +751,10 @@ pub fn put(v: &mut Value, key: &str, x: Value) {
 
 pub fn wire(app: &Rc<App>, ui: &crate::AppWindow) {
     let s = ui.global::<AppState>();
+    let a = app.clone();
+    s.on_agent_block(move |key| {
+        crate::agentopts::open_key(&a, &key);
+    });
     let a = app.clone();
     s.on_form_edited(move |row, text| a.form_change(row, |f| f.value = text.to_string(), false));
     let a = app.clone();
@@ -1132,7 +1168,11 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_index(ModelRc::new(VecModel::from(index)));
     s.set_form_loading(f.loading);
     s.set_form_busy(f.busy);
-    s.set_form_error(f.error.as_str().into());
+    // A refusal because an agent option is off reads as the web's
+    // explanation, with Change Agent Options.
+    let (error, key) = crate::agentopts::shown(&f.error, &f.server.0, &f.server.1);
+    s.set_form_error(error.as_str().into());
+    s.set_form_error_key(key.as_str().into());
     s.set_form_notice(f.notice.as_str().into());
     // The web's editors beside a list have no Cancel: another row or Add
     // replaces them.

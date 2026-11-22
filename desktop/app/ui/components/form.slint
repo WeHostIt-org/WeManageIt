@@ -25,9 +25,10 @@ component Label inherits Text {
     wrap: word-wrap;
 }
 
+// The web's field help (.field small, 14px).
 component Hint inherits Text {
     color: Graphite.secondary;
-    font-size: 13px;
+    font-size: 14px;
     wrap: word-wrap;
 }
 
@@ -263,7 +264,11 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if (f.kind == 0 && !f.across) || f.kind == 6: LineEdit {
+    // The web's input border drawn over the box's own faint one.
+    if (f.kind == 0 && !f.across) || f.kind == 6: Rectangle {
+        height: Tokens.control-height;
+        LineEdit {
+        width: parent.width;
         height: Tokens.control-height;
         text: f.value;
         placeholder-text: f.placeholder;
@@ -276,8 +281,17 @@ component FieldRow inherits VerticalLayout {
         accepted(text) => {
             AppState.form-submit();
         }
+        }
+        Rectangle {
+            border-width: 1px;
+            border-color: Tokens.input-edge;
+            border-radius: 6px;
+        }
     }
-    if f.kind == 1: LineEdit {
+    if f.kind == 1: Rectangle {
+        height: Tokens.control-height;
+        LineEdit {
+        width: parent.width;
         height: Tokens.control-height;
         input-type: InputType.password;
         text: f.value;
@@ -286,6 +300,12 @@ component FieldRow inherits VerticalLayout {
         accessible-label: f.label;
         edited(text) => {
             AppState.form-edited(step, text);
+        }
+        }
+        Rectangle {
+            border-width: 1px;
+            border-color: Tokens.input-edge;
+            border-radius: 6px;
         }
     }
     // A code box (the web's .editor-title over .code-editor): dark in both
@@ -430,10 +450,12 @@ component FieldRow inherits VerticalLayout {
         orow := Rectangle {
             property <length> text-x: 30px;
             property <length> text-w: max(80px, self.width - self.text-x - chiprow.preferred-width - 12px);
-            height: max(max(22px, chiprow.preferred-height), oname.preferred-height + 2px + oabout.preferred-height);
+            // The web's 10px row padding and 1.5 line height: a little more
+            // than the dialog's own spacing gives.
+            height: max(max(22px, chiprow.preferred-height), oname.preferred-height + 4px + oabout.preferred-height) + 2px;
             VerticalLayout {
                 x: 0px;
-                y: 0px;
+                y: 1px;
                 width: 20px;
                 height: 20px;
                 CheckBox {
@@ -447,7 +469,7 @@ component FieldRow inherits VerticalLayout {
             }
             oname := Text {
                 x: orow.text-x;
-                y: 0px;
+                y: 1px;
                 width: orow.text-w;
                 text: f.label;
                 color: f.across ? Graphite.secondary : Graphite.foreground;
@@ -457,11 +479,11 @@ component FieldRow inherits VerticalLayout {
             }
             oabout := Text {
                 x: orow.text-x;
-                y: oname.preferred-height + 2px;
+                y: oname.preferred-height + 5px;
                 width: orow.text-w;
                 text: f.hint;
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: 14px;
                 wrap: word-wrap;
             }
             TouchArea {
@@ -475,7 +497,7 @@ component FieldRow inherits VerticalLayout {
             }
             chiprow := HorizontalLayout {
                 x: orow.width - self.preferred-width;
-                y: 0px;
+                y: 1px;
                 width: self.preferred-width;
                 height: self.preferred-height;
                 spacing: 6px;
@@ -853,7 +875,85 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 9 && !f.across: VerticalLayout {
+    // A choice group in a box with its name on the border (item 14), the
+    // choices side by side and wrapping, as the web's fieldset.
+    if f.kind == 9 && f.item == 14: Rectangle {
+        property <int> lines: f.wrap.length > 0 ? f.wrap[f.wrap.length - 1] + 1 : 1;
+        // The legend sits on the top border.
+        height: 10px + self.lines * 22px + (self.lines - 1) * 18px + 24px;
+        Rectangle {
+            y: 10px;
+            height: parent.height - 10px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            border-radius: 10px;
+        }
+        Rectangle {
+            x: 8px;
+            y: 0px;
+            width: legend.preferred-width + 12px;
+            height: 20px;
+            background: Graphite.panel;
+            legend := Text {
+                x: 6px;
+                text: f.label;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            x: 14px;
+            y: 22px;
+            width: parent.width - 28px;
+            height: parent.height - 34px;
+            spacing: 18px;
+            alignment: start;
+            for line in parent.lines: HorizontalLayout {
+                // The 18px gap rides on each shown choice, so hidden ones
+                // take no room.
+                spacing: 0px;
+                alignment: start;
+                for o[oi] in f.options: Rectangle {
+                    visible: oi < f.wrap.length && f.wrap[oi] == line;
+                    width: self.visible ? ol.preferred-width + 18px : 0px;
+                    height: 22px;
+                    accessible-role: AccessibleRole.radio-button;
+                    accessible-label: o;
+                    accessible-checked: oi == f.chosen;
+                    ol := HorizontalLayout {
+                        spacing: 6px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 16px;
+                                height: 16px;
+                                border-radius: 8px;
+                                border-width: oi == f.chosen ? 5px : 1px;
+                                border-color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
+                                background: Graphite.panel;
+                            }
+                        }
+                        Text {
+                            text: o;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea {
+                        enabled: !f.disabled;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.form-chosen(step, oi);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if f.kind == 9 && f.item != 14 && !f.across: VerticalLayout {
         spacing: 10px;
         for o[oi] in f.options: opt := Rectangle {
             property <bool> noted: oi < f.notes.length && f.notes[oi] != "";
@@ -907,7 +1007,7 @@ component FieldRow inherits VerticalLayout {
         }
     }
     // Side by side, as the web's choice of source.
-    if f.kind == 9 && f.across: HorizontalLayout {
+    if f.kind == 9 && f.item != 14 && f.across: HorizontalLayout {
         spacing: 22px;
         alignment: start;
         for o[oi] in f.options: Rectangle {
@@ -1103,8 +1203,10 @@ export component FormBody inherits VerticalLayout {
                 }
                 one := FieldRow {
                     horizontal-stretch: 1;
-                    min-width: root.pair-width > 0 && f.frame == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : 0px;
-                    max-width: root.pair-width > 0 && f.frame == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : 100000px;
+                    // A row alone takes the whole width, pinned so its wrapped
+                    // words count every line they take.
+                    min-width: root.pair-width > 0 && f.frame == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : root.pair-width > 0 && f.frame == 0 && f.beside == -1 ? 2 * root.pair-width + 16px : 0px;
+                    max-width: root.pair-width > 0 && f.frame == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : root.pair-width > 0 && f.frame == 0 && f.beside == -1 ? 2 * root.pair-width + 16px : 100000px;
                     f: f;
                     step: f.step;
                 }
@@ -1127,12 +1229,25 @@ export component FormBody inherits VerticalLayout {
         }
     }
     if AppState.form-error != "": Rectangle {
-        height: err.preferred-height + 20px;
+        // A refusal because an agent option is off carries Change Agent
+        // Options at its end (the web's AgentOptionBlock).
+        property <length> bw: AppState.form-error-key != "" ? eb.preferred-width + 10px : 0px;
+        height: max(err.preferred-height, AppState.form-error-key != "" ? eb.preferred-height : 0px) + 20px;
         border-radius: Tokens.radius;
         background: Tokens.bad-tint;
+        eb := Button {
+            visible: AppState.form-error-key != "";
+            x: parent.width - self.preferred-width - 10px;
+            y: (parent.height - self.preferred-height) / 2;
+            text: "Change Agent Options";
+            clicked => {
+                AppState.agent-block(AppState.form-error-key);
+            }
+        }
         err := Text {
             x: 12px;
-            width: parent.width - 24px;
+            y: (parent.height - self.preferred-height) / 2;
+            width: parent.width - 24px - parent.bw;
             text: AppState.form-error;
             color: Tokens.bad;
             font-size: Tokens.small-font;

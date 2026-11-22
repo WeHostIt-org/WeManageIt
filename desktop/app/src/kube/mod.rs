@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use slint::{ModelRc, SharedString, VecModel};
 use wemanageit::Client;
 
-use crate::{App, AppState, KAct, KBand, KCell, KMenu, KRow, KSec, MetaPart, Stat};
+use crate::{App, AppState, KAct, KBand, KCell, KLine, KMenu, KRow, KSec, MetaPart, Stat};
 
 /// The web's tabs, in order: id and title.
 pub const TABS: [(&str, &str); 14] = [
@@ -432,6 +432,9 @@ pub(crate) trait Cx {
     fn link(self) -> Self;
     fn bold(self) -> Self;
     fn submono(self) -> Self;
+    /// An error under the words; a refusal because an agent option is off
+    /// becomes the web's explanation with Change Agent Options as a link.
+    fn refusal(self, error: &str, server: &str, name: &str) -> Self;
 }
 
 impl Cx for KCell {
@@ -461,6 +464,15 @@ impl Cx for KCell {
     }
     fn submono(mut self) -> Self {
         self.submono = true;
+        self
+    }
+    fn refusal(mut self, error: &str, server: &str, name: &str) -> Self {
+        let (text, key) = crate::agentopts::shown(error, server, name);
+        if key.is_empty() {
+            self.sub = text.into();
+        } else {
+            self.lines = ModelRc::new(VecModel::from(vec![KLine { kind: 7, text: text.into(), sub: key.into(), ..Default::default() }]));
+        }
         self
     }
 }
@@ -522,9 +534,20 @@ pub(crate) fn wide_table(k: KSec, columns: &[&str], widths: &[f32], rows: Vec<KR
 }
 
 pub(crate) fn notice(text: &str, tone: i32) -> KSec {
+    notice_on(text, tone, "", "")
+}
+
+/// A notice about one server: a refusal because an agent option is off
+/// there becomes the web's explanation, as an error, with Change Agent
+/// Options at its end.
+pub(crate) fn notice_on(text: &str, tone: i32, server: &str, name: &str) -> KSec {
     let mut k = sec("", 4, "");
-    k.note = text.into();
-    k.note_tone = tone;
+    let (shown, key) = crate::agentopts::shown(text, server, name);
+    k.note = shown.as_str().into();
+    k.note_tone = if key.is_empty() { tone } else { 3 };
+    if !key.is_empty() {
+        k.buttons = slint::ModelRc::new(slint::VecModel::from(vec![KAct { id: key.into(), label: "Change Agent Options".into(), ..Default::default() }]));
+    }
     k
 }
 
@@ -746,6 +769,10 @@ impl App {
 pub fn wire(app: &std::rc::Rc<App>, s: &AppState) {
     let a = app.clone();
     s.on_kube_act(move |sid, id, row, item| {
+        // A refusal's Change Agent Options, on any panel.
+        if crate::agentopts::open_key(&a, &id) {
+            return;
+        }
         if !crate::panels::act(&a, &sid, &id, row, item) {
             tabs::on_act(&a, &sid, &id, row, item)
         }

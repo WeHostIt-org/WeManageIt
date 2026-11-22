@@ -24,10 +24,12 @@ pub struct Opt {
     pub risk_off: &'static str,
     pub systemd_only: bool,
     pub implies: &'static [&'static str],
+    // A plural name takes "are" ("Backups are not enabled").
+    pub plural: bool,
 }
 
-const fn opt(id: &'static str, name: &'static str, about: &'static str, risk: &'static str, _plural: bool, systemd_only: bool) -> Opt {
-    Opt { id, name, about, risk, risk_off: "", systemd_only, implies: &[] }
+const fn opt(id: &'static str, name: &'static str, about: &'static str, risk: &'static str, plural: bool, systemd_only: bool) -> Opt {
+    Opt { id, name, about, risk, risk_off: "", systemd_only, implies: &[], plural }
 }
 
 /// The agent's opt-in options, in the web's order.
@@ -701,6 +703,107 @@ fn act(app: &App, _i: usize, _which: usize) {
 
 /// The dialog with set records, for screenshots: `servers` as /api/agents,
 /// the first chosen, `result` as Core's answer.
+/// A refusal because agent options are off on a server: the options it
+/// asks for and the words for them ("Backups are").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Block {
+    pub options: Vec<String>,
+    pub title: String,
+}
+
+/// Which agent options a refusal asks for, or None when it is not one
+/// (the web's parseBlock): "Restart the agent with -backups", "an agent
+/// started with -host-root and -os-updates". Options another named one
+/// includes are left out of the title.
+pub fn parse_block(text: &str) -> Option<Block> {
+    let low = text.to_ascii_lowercase();
+    const LEAD: [&str; 8] = ["restarts the agent", "restart the agent", "restarts it", "restart it", "start it", "started", "agents", "agent"];
+    let mut from = 0;
+    while let Some(i) = low[from..].find(" with -") {
+        let at = from + i;
+        let before = &low[..at];
+        let led = LEAD
+            .iter()
+            .any(|l| before.ends_with(l) && before[..before.len() - l.len()].chars().next_back().is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_'));
+        if led {
+            if let Some(b) = block_of(&low[at + 6..]) {
+                return Some(b);
+            }
+        }
+        from = at + 1;
+    }
+    None
+}
+
+/// Reads "-a, -b and -c" from the start of s.
+fn block_of(s: &str) -> Option<Block> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    let mut ids: Vec<String> = vec![];
+    loop {
+        if b.get(i) != Some(&b'-') || !b.get(i + 1).is_some_and(|c| c.is_ascii_lowercase()) {
+            break;
+        }
+        let mut e = i + 1;
+        while e < b.len() && (b[e].is_ascii_lowercase() || b[e] == b'-') {
+            e += 1;
+        }
+        ids.push(s[i + 1..e].to_string());
+        let rest = &s[e..];
+        match [", and -", ", -", " and -", " or -"].iter().find(|sep| rest.starts_with(**sep)) {
+            Some(sep) => i = e + sep.len() - 1,
+            None => break,
+        }
+    }
+    let mut known: Vec<String> = vec![];
+    for id in ids {
+        if by_id(&id).is_some() && !known.contains(&id) {
+            known.push(id);
+        }
+    }
+    if known.is_empty() {
+        return None;
+    }
+    let named: Vec<&Opt> =
+        known.iter().filter(|id| !known.iter().any(|o| by_id(o).is_some_and(|o| o.implies.contains(&id.as_str())))).filter_map(|id| by_id(id)).collect();
+    let are = named.len() > 1 || named.first().is_some_and(|o| o.plural);
+    let title = format!("{} {}", named.iter().map(|o| o.name).collect::<Vec<_>>().join(" and "), if are { "are" } else { "is" });
+    Some(Block { options: known, title })
+}
+
+/// The plain explanation of a block on a server (the web's blockText).
+pub fn block_text(b: &Block, server: &str) -> String {
+    format!("{} not enabled on {}. This is switched on from the server, not from WeManageIt.", b.title, if server.is_empty() { "this Server" } else { server })
+}
+
+/// What to show for an error: the explanation and the key of its Change
+/// Agent Options button when it is a block, or the error as it is and no
+/// key.
+pub fn shown(error: &str, server: &str, name: &str) -> (String, String) {
+    match parse_block(error) {
+        Some(b) => (block_text(&b, name), block_key(&b, server, name)),
+        None => (error.to_string(), String::new()),
+    }
+}
+
+/// The key a Change Agent Options button carries: server id, its name and
+/// the options, so a click opens the dialog with them ticked.
+pub fn block_key(b: &Block, server: &str, name: &str) -> String {
+    format!("agent-block|{}|{}|{}", server.replace('|', ""), name.replace('|', ""), b.options.join(","))
+}
+
+/// Opens Change Agent Options from a block's key; false when it is not one.
+pub fn open_key(app: &App, key: &str) -> bool {
+    let mut p = key.splitn(4, '|');
+    if p.next() != Some("agent-block") {
+        return false;
+    }
+    let (server, name) = (p.next().unwrap_or(""), p.next().unwrap_or(""));
+    let need = p.next().unwrap_or("").split(',').filter(|x| !x.is_empty()).map(str::to_string).collect();
+    open(app, server, name, need);
+    true
+}
+
 pub fn demo_form(servers: &Value, chosen: &str, result: Value, need: &[&str]) -> Form {
     let mut st = State { servers: servers.as_array().cloned().unwrap_or_default(), chosen: chosen.into(), ..Default::default() };
     st.start(&need.iter().map(|x| x.to_string()).collect::<Vec<_>>());
@@ -711,6 +814,26 @@ pub fn demo_form(servers: &Value, chosen: &str, result: Value, need: &[&str]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocks_read_as_the_web() {
+        let b = parse_block("Backups are off on this Server: restart the agent with -backups.").unwrap();
+        assert_eq!(b.options, vec!["backups"]);
+        assert_eq!(block_text(&b, "web-1"), "Backups are not enabled on web-1. This is switched on from the server, not from WeManageIt.");
+        let b = parse_block("Restart it with -host-root and -os-updates").unwrap();
+        assert_eq!(b.options, vec!["host-root", "os-updates"]);
+        assert_eq!(b.title, "OS Updates are");
+        let b = parse_block("needs an agent with -host-root").unwrap();
+        assert_eq!(b.title, "Host Management is");
+        let b = parse_block("Start it with -terminal, -tunnel or -uptime").unwrap();
+        assert_eq!(b.options, vec!["terminal", "tunnel", "uptime"]);
+        assert!(parse_block("reagent with -backups").is_none());
+        assert!(parse_block("restart the agent with -nonsense").is_none());
+        assert!(parse_block("connection refused").is_none());
+        let (text, key) = shown("Restart the agent with -backups", "e1", "web-1");
+        assert!(text.starts_with("Backups are not enabled on web-1."));
+        assert_eq!(key, "agent-block|e1|web-1|backups");
+    }
 
     #[test]
     fn implied_and_tags_follow_the_web() {
