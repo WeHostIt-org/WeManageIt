@@ -255,6 +255,10 @@ func (g *Group) validate() error {
 		return errors.New("Each worker runs 1–64 executions at once")
 	case g.Dedicated != "" && !strings.HasPrefix(g.Dedicated, "action:"):
 		return errors.New("A dedicated group runs one Action: action:<id>")
+	case g.Name == RunnerGroup && (g.InitScript != "" || g.PeriodicScript != ""):
+		// Init and periodic scripts run outside the sandbox, as the worker's
+		// own user; the bundled runner runs nothing unsandboxed.
+		return errors.New("The bundled runner's group runs no init or periodic scripts: they would run outside its sandbox")
 	case len(g.InitScript) > 64<<10 || len(g.PeriodicScript) > 64<<10:
 		return errors.New("Scripts are up to 64 KiB")
 	case g.PeriodicMinutes < 0 || g.PeriodicMinutes > 10080 || (g.PeriodicScript != "" && g.PeriodicMinutes == 0):
@@ -643,6 +647,10 @@ func (m *Module) heartbeat(w http.ResponseWriter, r *http.Request, g Group) {
 		return
 	}
 	config, _ := m.Jobs.Configuration(r.Context())
+	if g.Name == RunnerGroup {
+		// Never sent to the bundled runner, whatever the row holds.
+		g.InitScript, g.PeriodicScript, g.PeriodicMinutes = "", "", 0
+	}
 	platform.JSON(w, 200, Config{WorkerID: id, Group: g.Name, Tags: g.Tags, Concurrency: g.Concurrency, Dedicated: g.Dedicated, InitScript: g.InitScript,
 		PeriodicScript: g.PeriodicScript, PeriodicMinutes: g.PeriodicMinutes, Paused: config.Paused, WorkerSecret: issued})
 }

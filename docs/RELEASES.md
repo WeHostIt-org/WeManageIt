@@ -72,7 +72,7 @@ DOCS_PUBLISH_DRY_RUN=1 VERSION=1.22.1 npm run docs:publish
 - The release job publishes with the job token. If your GitLab version or project settings do not let the job token create releases and tags, add a masked CI/CD variable `RELEASE_TOKEN`: a project access token with the `api` scope and the Maintainer role. Protected tags matching `v*` also need that token.
 - The publish-docs job commits to the website repository with `WEBSITE_DOCS_TOKEN` (see [Docs on the website](#docs-on-the-website)).
 - Set `IMAGE_PLATFORMS` to change the platforms, for example `linux/amd64` alone for faster releases.
-- The release job signs both images and the release's image digests with cosign (`COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` in the protected `release` environment). In-app upgrades install only signed digests. See [security/04-release-integrity.md](security/04-release-integrity.md) for the key and the GitLab settings.
+- The release job signs the server, agent and runner images and the release's image digests (the signed manifest names all three) with cosign (`COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` in the protected `release` environment). In-app upgrades install only signed digests; check a runner image with `cosign verify --key release-signing.pub --insecure-ignore-tlog=true <runner image>@<digest>` from the release notes. See [security/04-release-integrity.md](security/04-release-integrity.md) for the key and the GitLab settings.
 
 ## Using the images
 

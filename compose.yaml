@@ -39,13 +39,13 @@ services:
       # Docker socket's group by itself; set DOCKER_GID (getent group docker)
       # only when that fails, for example with a socket proxy.
       DOCKER_GID: ${DOCKER_GID:-}
-      # The bundled runner (the runner service below) enrolls with this
-      # token, and trusts the authority Core writes into runner-trust.
-      RUNNER_TOKEN_FILE: /run/secrets/runner_token
+      # The bundled runner (the runner service below) enrolls with the token
+      # Core writes here when it is missing, and trusts the authority Core
+      # writes beside it. Only Core and the runner mount runner-trust.
+      RUNNER_TOKEN_FILE: /run/wmi-runner-trust/token
       RUNNER_TRUST_DIR: /run/wmi-runner-trust
     secrets:
       - db_password
-      - runner_token
     volumes:
       - app-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
@@ -53,6 +53,7 @@ services:
       - runner-trust:/run/wmi-runner-trust
     networks:
       default:
+      runner:
         # The runner reaches Core under this name, which Core's own
         # authority issues a certificate for on demand.
         aliases:
@@ -123,24 +124,33 @@ services:
     # only. It has no Docker socket, no database socket and no master key:
     # it reaches Core's worker API over HTTPS like any worker. Without it,
     # those scripts run on the Default Docker Server for Container Runtimes.
+    # In-app upgrades replace Core only; update the runner with
+    #   docker compose pull runner && docker compose up -d runner
     # See docs/WORKERS.md#the-bundled-runner.
     image: registry.wehostit.org/wehostit_staff/wemanageit/runner:latest
     restart: unless-stopped
     environment:
       WMI_URL: ${RUNNER_CORE_URL:-https://core.wmi.internal:8080}
-      WMI_WORKER_TOKEN_FILE: /run/secrets/runner_token
+      WMI_WORKER_TOKEN_FILE: /run/wmi-runner-trust/token
       WMI_CA_FILE: /run/wmi-runner-trust/ca.pem
-    secrets:
-      - runner_token
     volumes:
       - runner-state:/var/lib/wmi-runner
       - runner-trust:/run/wmi-runner-trust:ro
+    # Its own network, shared only with Core: the internet and Core's
+    # listeners, nothing else in this project (the database has no TCP
+    # listener at all; it is reached through db-socket, which the runner
+    # does not mount).
+    networks:
+      - runner
     depends_on:
       - app
     # Each script's sandbox needs user namespaces, which Docker's default
-    # seccomp and AppArmor profiles and its masked /proc block. This
-    # container holds only its worker token and its run directories, and
-    # the runner refuses to run scripts without a working sandbox.
+    # seccomp and AppArmor profiles and its masked /proc block, so this
+    # container runs without them; bubblewrap's namespaces and the
+    # container's dropped capabilities still confine each script
+    # (docs/SCRIPT-ISOLATION.md#the-bundled-runner). This container holds
+    # only its worker token and its run directories, and the runner refuses
+    # to run scripts without a working sandbox.
     security_opt:
       - no-new-privileges:true
       - seccomp=unconfined
@@ -162,13 +172,13 @@ volumes:
   app-data:
   postgres-data:
   db-socket:
+  # Core's authority and the runner's enrollment token, which Core writes;
+  # nothing on the host to create.
   runner-trust:
   runner-state:
+networks:
+  default:
+  runner:
 secrets:
   db_password:
     file: ./.secrets/db_password
-  # A worker group token (wmw_ and 48 hex characters) that scripts/start.sh
-  # creates. For an install from before the runner:
-  #   (umask 077; printf 'wmw_%s' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" > .secrets/runner_token)
-  runner_token:
-    file: ./.secrets/runner_token

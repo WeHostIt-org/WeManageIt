@@ -77,7 +77,7 @@ Applying is recorded in Activity as `instance.config.apply`, beside the record o
 
 A worker's own settings can be a YAML file too: `wmi-worker --config worker.yaml`, or `WMI_WORKER_CONFIG`. See [Workers](WORKERS.md#configuration-file).
 
-The bundled runner is configured by the environment, not by instance configuration: Core's `RUNNER_TOKEN_FILE` (the shared group token; Core creates the reserved `wmi-runner` group from it) and `RUNNER_TRUST_DIR` (where Core writes its authority for the runner), and the runner's `WMI_URL` (`RUNNER_CORE_URL` in `compose.yaml`), `WMI_WORKER_TOKEN_FILE`, `WMI_CA_FILE` and `WMI_WORKER_SANDBOX=process`. The **Default Docker Server for Container Runtimes** is an instance setting (`PUT /api/actions/placement`). See [The bundled runner](WORKERS.md#the-bundled-runner).
+The bundled runner is configured by the environment, not by instance configuration: Core's `RUNNER_TOKEN_FILE` (the shared group token, which Core writes when the file is missing; Core creates the reserved `wmi-runner` group from it) and `RUNNER_TRUST_DIR` (where Core writes its authority for the runner), and the runner's `WMI_URL` (`RUNNER_CORE_URL` in `compose.yaml`), `WMI_WORKER_TOKEN_FILE`, `WMI_CA_FILE` and `WMI_WORKER_SANDBOX=process`. The **Default Docker Server for Container Runtimes** is an instance setting (`PUT /api/actions/placement`). See [The bundled runner](WORKERS.md#the-bundled-runner).
 
 ## Kubernetes
 

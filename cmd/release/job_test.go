@@ -94,7 +94,7 @@ cat >/dev/null 2>&1 || true
 	// The index check prints the index digest it checked: 0…1 for the
 	// server, 0…2 for the agent.
 	write("scripts/release-check-index.sh", "echo \"check $*\" >&2\ncase $1 in *server*) printf 'sha256:%064d\\n' 1 ;; *runner*) printf 'sha256:%064d\\n' 3 ;; *) printf 'sha256:%064d\\n' 2 ;; esac\n")
-	write("scripts/release-sign.sh", "set -u\necho \"signing $VERSION $SERVER_IMAGE $AGENT_IMAGE $SERVER_DIGEST $AGENT_DIGEST\"\n")
+	write("scripts/release-sign.sh", "set -u\necho \"signing $VERSION $SERVER_IMAGE $AGENT_IMAGE $RUNNER_IMAGE $SERVER_DIGEST $AGENT_DIGEST $RUNNER_DIGEST\"\n")
 
 	script := "set -e\n" + strings.Join(lines[start:end+1], "\n") + "\n"
 	cmd := exec.Command(sh, "-c", script)
@@ -106,7 +106,7 @@ cat >/dev/null 2>&1 || true
 	if err != nil {
 		t.Fatalf("release job: %v\n%s", err, out)
 	}
-	if !strings.Contains(string(out), "signing 1.19.0 registry.example.org/wmi/server registry.example.org/wmi/agent") {
+	if !strings.Contains(string(out), "signing 1.19.0 registry.example.org/wmi/server registry.example.org/wmi/agent registry.example.org/wmi/runner") {
 		t.Fatalf("the signing script did not get the release version and images:\n%s", out)
 	}
 	// The desktop section is written before signing, which includes it.
@@ -117,12 +117,12 @@ cat >/dev/null 2>&1 || true
 	// L-20: the index is made from the digests the builds reported, checked
 	// against them, and the checked digests are what signing gets.
 	a, b := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
-	one, two := "sha256:"+strings.Repeat("0", 63)+"1", "sha256:"+strings.Repeat("0", 63)+"2"
+	one, two, three := "sha256:"+strings.Repeat("0", 63)+"1", "sha256:"+strings.Repeat("0", 63)+"2", "sha256:"+strings.Repeat("0", 63)+"3"
 	for _, want := range []string{
 		"check registry.example.org/wmi/server:1.19.0 " + a + " " + b,
 		"check registry.example.org/wmi/agent:1.19.0 " + a + " " + b,
 		"check registry.example.org/wmi/runner:1.19.0 " + a + " " + b,
-		"signing 1.19.0 registry.example.org/wmi/server registry.example.org/wmi/agent " + one + " " + two,
+		"signing 1.19.0 registry.example.org/wmi/server registry.example.org/wmi/agent registry.example.org/wmi/runner " + one + " " + two + " " + three,
 	} {
 		if !strings.Contains(string(out), want) {
 			t.Fatalf("missing %q in the release job's output:\n%s", want, out)
@@ -242,9 +242,10 @@ func TestReleaseSignNamesMissingVariable(t *testing.T) {
 	if err != nil {
 		t.Skip("sh required")
 	}
-	for _, missing := range []string{"VERSION", "SERVER_IMAGE", "AGENT_IMAGE"} {
+	for _, missing := range []string{"VERSION", "SERVER_IMAGE", "AGENT_IMAGE", "RUNNER_IMAGE", "RUNNER_DIGEST"} {
 		env := releaseJobEnv("COSIGN_PRIVATE_KEY=unused")
-		for _, kv := range []string{"VERSION=1.19.0", "SERVER_IMAGE=registry.example.org/wmi/server", "AGENT_IMAGE=registry.example.org/wmi/agent"} {
+		for _, kv := range []string{"VERSION=1.19.0", "SERVER_IMAGE=registry.example.org/wmi/server", "AGENT_IMAGE=registry.example.org/wmi/agent", "RUNNER_IMAGE=registry.example.org/wmi/runner",
+			"SERVER_DIGEST=sha256:" + strings.Repeat("1", 64), "AGENT_DIGEST=sha256:" + strings.Repeat("2", 64)} {
 			if !strings.HasPrefix(kv, missing+"=") {
 				env = append(env, kv)
 			}

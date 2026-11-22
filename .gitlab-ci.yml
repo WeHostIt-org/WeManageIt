@@ -706,13 +706,12 @@ release:
         index=$(sh scripts/release-check-index.sh "$name:$VERSION" $built) || exit 1
         case $image in server) SERVER_DIGEST=$index ;; agent) AGENT_DIGEST=$index ;; *) RUNNER_DIGEST=$index ;; esac
       done
-    # The checked index digests, which release-sign.sh signs. The runner's
-    # is not signed yet: in-app upgrades do not replace it.
+    # The checked index digests, which release-sign.sh signs.
     - export SERVER_DIGEST AGENT_DIGEST RUNNER_DIGEST
     # Upload WeManageIt Desktop's installers from the desktop jobs and write
     # the manifest's desktop section, which signing includes.
     - sh scripts/release-desktop.sh release dist
-    # Sign both images and add their signed digests to the release notes,
+    # Sign the three images and add their signed digests to the release notes,
     # which in-app upgrades require.
     - sh scripts/release-sign.sh release
     - ./dist/release publish -dir release

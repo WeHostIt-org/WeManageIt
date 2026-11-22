@@ -100,3 +100,40 @@ func TestChooseRoute(t *testing.T) {
 		}
 	}
 }
+
+// The Default Docker Server is no way around Server permissions: only an
+// administrator's own run, or an actor with execute on it, may use it.
+func TestDefaultServerAccess(t *testing.T) {
+	asked := false
+	if err := defaultServerAccess(false, func() bool { asked = true; return false }); err != nil || asked {
+		t.Fatalf("administrator: %v (asked %v)", err, asked)
+	}
+	if err := defaultServerAccess(true, func() bool { return true }); err != nil {
+		t.Fatalf("permitted actor: %v", err)
+	}
+	err := defaultServerAccess(true, func() bool { return false })
+	if err == nil || !strings.Contains(err.Error(), "no execute access") {
+		t.Fatalf("unpermitted actor: %v", err)
+	}
+	// Without a permission checker nobody delegated gets through.
+	m := &Module{}
+	if m.Permits != nil {
+		t.Fatal("unexpected checker")
+	}
+	if got := defaultServerAccess(true, func() bool { return m.Permits != nil }); got == nil {
+		t.Fatal("no checker let a delegated run through")
+	}
+}
+
+// Scripts with dependencies are recognised so they skip the runner.
+func TestHasDependencies(t *testing.T) {
+	if hasDependencies(nil) || hasDependencies(&Manifest{}) {
+		t.Fatal("no dependencies reported as some")
+	}
+	if !hasDependencies(&Manifest{Deps: []Dep{{}}}) {
+		t.Fatal("dependencies not seen")
+	}
+	if !strings.Contains(errDependenciesNeedServer.Error(), "Default Docker Server for Container Runtimes") {
+		t.Fatal("error does not say what to set")
+	}
+}

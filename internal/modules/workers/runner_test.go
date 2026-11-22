@@ -25,8 +25,43 @@ func TestRunnerToken(t *testing.T) {
 			t.Errorf("accepted %q", bad)
 		}
 	}
-	if _, err := runnerToken(filepath.Join(dir, "missing")); err == nil {
-		t.Error("accepted a missing file")
+	// A missing file (an install from before the runner) gets a new token,
+	// which later reads return unchanged.
+	missing := filepath.Join(dir, "missing")
+	made, err := runnerToken(missing)
+	if err != nil || !strings.HasPrefix(made, "wmw_") || len(made) != 52 {
+		t.Fatalf("new token: %q %v", made, err)
+	}
+	if again, err := runnerToken(missing); err != nil || again != made {
+		t.Fatalf("token changed: %q %v", again, err)
+	}
+	if fi, err := os.Stat(missing); err != nil || (os.PathSeparator == '/' && fi.Mode().Perm() != 0o600) {
+		t.Fatalf("token file mode: %v %v", fi, err)
+	}
+	// A directory that is not there is an error, not a token.
+	if _, err := runnerToken(filepath.Join(dir, "none", "token")); err == nil {
+		t.Error("made a token without a directory")
+	}
+}
+
+// The reserved group refuses init and periodic scripts, which would run
+// outside the runner's sandbox; other groups keep them.
+func TestRunnerGroupRefusesScripts(t *testing.T) {
+	for _, g := range []Group{
+		{Name: RunnerGroup, Tags: []string{"wmi-runner"}, InitScript: "apk add jq"},
+		{Name: RunnerGroup, Tags: []string{"wmi-runner"}, PeriodicScript: "true", PeriodicMinutes: 5},
+	} {
+		if err := g.validate(); err == nil || !strings.Contains(err.Error(), "outside its sandbox") {
+			t.Errorf("%+v: %v", g, err)
+		}
+	}
+	plain := Group{Name: RunnerGroup, Tags: []string{"wmi-runner"}}
+	if err := plain.validate(); err != nil {
+		t.Errorf("runner group without scripts: %v", err)
+	}
+	other := Group{Name: "build", Tags: []string{"build"}, InitScript: "apk add jq"}
+	if err := other.validate(); err != nil {
+		t.Errorf("other group: %v", err)
 	}
 }
 

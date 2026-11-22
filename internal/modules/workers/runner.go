@@ -2,6 +2,8 @@ package workers
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log"
 	"os"
@@ -12,26 +14,60 @@ import (
 	"wemanageit/internal/modules/actions"
 )
 
-// The bundled runner (the wmi-runner service in compose.yaml) is an ordinary
-// worker in a reserved group. Core enrolls it from a token both share as a
-// Compose secret (RUNNER_TOKEN_FILE), and hands it Core's certificate
-// authority through a volume only the two mount (RUNNER_TRUST_DIR).
+// The bundled runner (the runner service in compose.yaml) is an ordinary
+// worker in a reserved group. Core writes its enrollment token
+// (RUNNER_TOKEN_FILE) and Core's certificate authority into a volume only
+// the two mount (RUNNER_TRUST_DIR), so no file on the host is needed and an
+// install from before the runner starts it without a manual step.
 
 // RunnerGroup is the bundled runner's worker group; its only tag is
 // actions.RunnerTag.
 const RunnerGroup = "wmi-runner"
 
 // runnerToken reads and checks the shared token: a group token (wmw_ and
-// at least 32 more characters, as start.sh writes it).
+// at least 32 more characters). When the file does not exist, Core writes a
+// new random one, readable only by Core's user.
 func runnerToken(file string) (string, error) {
 	raw, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return newRunnerToken(file)
+	}
 	if err != nil {
 		return "", err
 	}
 	token := strings.TrimSpace(string(raw))
 	if !strings.HasPrefix(token, "wmw_") || len(token) < 36 || strings.ContainsAny(token, " \t\r\n") {
-		return "", errors.New("the runner token must be wmw_ followed by at least 32 random characters, as scripts/start.sh writes it")
+		return "", errors.New("the runner token must be wmw_ followed by at least 32 random characters; remove the file and Core writes a new one")
 	}
+	return token, nil
+}
+
+// newRunnerToken writes a new token to file, never replacing one another
+// process wrote meanwhile.
+func newRunnerToken(file string) (string, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	token := "wmw_" + hex.EncodeToString(b)
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		return runnerToken(file)
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err = f.WriteString(token); err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Rename(file, file+".broken")
+		return "", err
+	}
+	log.Printf("Wrote a new enrollment token for the bundled runner to %s", file)
 	return token, nil
 }
 
