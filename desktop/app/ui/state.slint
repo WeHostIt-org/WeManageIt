@@ -86,7 +86,7 @@ export struct FormField {
     table-button: string,
     // The button as an icon (an SVG path; table-button is its label), and
     // per row: 1 the first cell is a link (it presses 200 + the row), 2 no
-    // button in that row.
+    // button in that row, 4 a folder icon, 8 a file icon.
     table-icon: string,
     table-marks: [int],
     // Which of a note's buttons shows pressed (-1: none; -2: the first
@@ -116,6 +116,8 @@ export struct FormField {
     cells: [FormCell],
     // An icon before the field's first button (the web's + Add Port).
     lead: string,
+    // An icon before its second button.
+    lead2: string,
 }
 
 // A group of a settings form's index: its title and the rows it jumps to.
@@ -668,6 +670,8 @@ export struct KAct {
     primary: bool,
     danger: bool,
     lead: string,
+    // An icon after the words (the web's arrow on Choose Where).
+    trail: string,
     options: [string],
     chosen: int,
     off: bool,
@@ -706,6 +710,9 @@ export struct KSec {
     menu: bool,
     buttons: [KAct],
     chart: MonChart,
+    // The buttons at the right under a rule even when the first is
+    // primary (the web's form actions under a settings card).
+    foot: bool,
 }
 
 // Panels side by side when pair is set (the web's two columns).

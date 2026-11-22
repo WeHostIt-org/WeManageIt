@@ -511,6 +511,16 @@ pub(crate) fn table(mut k: KSec, columns: &[&str], widths: &[f32], rows: Vec<KRo
     k
 }
 
+/// A table wider than its panel, scrolled sideways as the web's: widths in
+/// pixels, then their total.
+pub(crate) fn wide_table(k: KSec, columns: &[&str], widths: &[f32], rows: Vec<KRow>) -> KSec {
+    let mut k = table(k, columns, widths, rows);
+    let mut px = widths.to_vec();
+    px.push(widths.iter().sum());
+    k.widths = model(px);
+    k
+}
+
 pub(crate) fn notice(text: &str, tone: i32) -> KSec {
     let mut k = sec("", 4, "");
     k.note = text.into();

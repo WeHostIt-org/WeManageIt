@@ -213,7 +213,7 @@ pub struct Field {
     /// The button as an icon (an SVG path; table_button is its label).
     pub table_icon: String,
     /// Per row: 1 the first cell is a link (pressing 200 + the row), 2 no
-    /// button in that row.
+    /// button in that row, 4 a folder icon, 8 a file icon.
     pub table_marks: Vec<i32>,
     /// Which of a note's buttons shows pressed (-1: none), the web's
     /// aria-pressed toggles; -2 draws the first as the primary button.
@@ -233,6 +233,8 @@ pub struct Field {
     pub weight: f32,
     /// An icon path before the field's first button.
     pub lead: &'static str,
+    /// An icon path before its second button.
+    pub lead2: &'static str,
 }
 
 impl Field {
@@ -286,6 +288,7 @@ impl Field {
             inline: false,
             weight: 1.0,
             lead: "",
+            lead2: "",
         }
     }
     /// Starts a settings row with its title and what it is for.
@@ -486,6 +489,7 @@ impl Field {
             offs: ModelRc::new(VecModel::from(self.offs.clone())),
             cells: ModelRc::default(),
             lead: self.lead.into(),
+            lead2: self.lead2.into(),
         }
     }
 }

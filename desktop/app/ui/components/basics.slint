@@ -46,6 +46,8 @@ export component Button inherits Rectangle {
     in property <string> label-for-icon;
     // An icon before the text (Icons.lead).
     in property <string> lead;
+    // An icon after the text (the web's forward arrow).
+    in property <string> trail;
     // The web's icon button in a table row: no frame until hovered.
     in property <bool> flat;
     // The web's danger button: filled red.
@@ -58,7 +60,7 @@ export component Button inherits Rectangle {
     height: Tokens.control-height;
     // As wide as its words in a row, as the web's; a column still fills.
     horizontal-stretch: 0;
-    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding + (root.lead != "" ? 24px : 0px) + (root.count != "" ? pill.width + 6px : 0px);
+    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding + (root.lead != "" ? 24px : 0px) + (root.trail != "" ? 24px : 0px) + (root.count != "" ? pill.width + 6px : 0px);
     border-radius: Tokens.radius;
     border-width: root.primary || root.flat || root.danger ? 0px : 1px;
     border-color: root.pressed ? Graphite.cyan : Graphite.edge;
@@ -97,6 +99,19 @@ export component Button inherits Rectangle {
         stroke-width: 2px;
         fill: transparent;
     }
+    // Just after the words.
+    if root.trail != "" && root.icon == "": Path {
+        x: (root.width - 24px + label.preferred-width) / 2 + 8px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.trail;
+        stroke: root.primary ? Tokens.action-ink : Graphite.foreground;
+        stroke-width: 2px;
+        fill: transparent;
+    }
     focus := FocusScope {
         key-pressed(event) => {
             if (root.enabled && (event.text == Key.Return || event.text == " ")) {
@@ -108,7 +123,7 @@ export component Button inherits Rectangle {
     }
     label := Text {
         x: root.lead != "" && root.icon == "" ? 24px : 0px;
-        width: parent.width - self.x - (root.count != "" ? pill.width + 6px : 0px);
+        width: parent.width - self.x - (root.count != "" ? pill.width + 6px : 0px) - (root.trail != "" && root.icon == "" ? 24px : 0px);
         height: parent.height;
         text: root.icon != "" ? "" : root.text;
         color: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
