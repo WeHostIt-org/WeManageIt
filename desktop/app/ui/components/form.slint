@@ -512,8 +512,12 @@ component FieldRow inherits VerticalLayout {
                     padding: 14px;
                     padding-left: 18px;
                     spacing: 12px;
+                    // Every column the same width, in the head and the rows.
                     for h in f.table-head: Text {
                         horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        wrap: word-wrap;
                         text: h;
                         color: Graphite.foreground;
                         font-size: 14px;
@@ -532,18 +536,53 @@ component FieldRow inherits VerticalLayout {
                     spacing: 12px;
                     for c[ci] in r: HorizontalLayout {
                         horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
                         alignment: start;
                         property <int> bc: f.badge-col >= 0 ? f.badge-col : r.length - 1;
-                        if !(f.table-tones.length > ri && ci == bc): VerticalLayout {
+                        property <int> mark: f.table-marks.length > ri ? f.table-marks[ri] : 0;
+                        property <bool> btn: f.table-button != "" && ci == r.length - 1;
+                        if btn && Math.mod(Math.floor(mark / 2), 2) == 0: VerticalLayout {
+                            alignment: center;
+                            if f.table-icon != "": Button {
+                                icon: f.table-icon;
+                                label-for-icon: f.table-button;
+                                flat: true;
+                                enabled: !AppState.form-busy;
+                                clicked => {
+                                    AppState.form-field-button(step, 100 + ri);
+                                }
+                            }
+                            if f.table-icon == "": Button {
+                                text: f.table-button;
+                                enabled: !AppState.form-busy;
+                                clicked => {
+                                    AppState.form-field-button(step, 100 + ri);
+                                }
+                            }
+                        }
+                        if !btn && !(f.table-tones.length > ri && ci == bc): VerticalLayout {
                         alignment: center;
                         spacing: 2px;
-                        Text {
+                        if ci == 0 && Math.mod(mark, 2) == 1: Text {
+                            text: c;
+                            color: Tokens.link;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    AppState.form-field-button(step, 200 + ri);
+                                }
+                            }
+                        }
+                        if !(ci == 0 && Math.mod(mark, 2) == 1): Text {
                             text: c;
                             color: Graphite.foreground;
                             property <bool> mono: Math.mod(Math.floor(f.rows / Math.pow(2, ci)), 2) == 1;
                             font-family: mono ? Tokens.mono : "";
                             font-size: mono ? 13px : 14px;
-                            font-weight: ci == 0 && f.table-tones.length > 0 ? 700 : 400;
+                            font-weight: ci == 0 && f.table-tones.length > 0 && f.table-button == "" ? 700 : 400;
                             wrap: word-wrap;
                             vertical-alignment: center;
                         }

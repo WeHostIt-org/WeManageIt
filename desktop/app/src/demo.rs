@@ -772,7 +772,8 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "appearance"
                 | "light"
         ) || crate::operations::catalog::index_of(name).is_some()
-            || name.starts_with("kube-") =>
+            || name.starts_with("kube-")
+            || name.starts_with("bk-") =>
         {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
@@ -1036,7 +1037,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             if which.starts_with("servicemap") {
                 service_map_page(&s, which);
             }
-            if crate::operations::demo::PAGES.contains(&which) {
+            if crate::operations::demo::PAGES.contains(&which) || which.starts_with("bk-") {
                 crate::operations::demo::page(&s, which);
             }
             if crate::operations::catalog::index_of(which).is_some() {

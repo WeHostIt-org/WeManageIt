@@ -175,8 +175,7 @@ impl App {
         if !on {
             self.web_timer.stop();
         }
-        let covered =
-            s.get_search_open() || s.get_inbox_open() || s.get_account_open() || s.get_switcher_open() || s.get_restore_open() || s.get_step_up_open();
+        let covered = s.get_search_open() || s.get_inbox_open() || s.get_account_open() || s.get_switcher_open() || s.get_step_up_open();
         let placed = self.web_bounds.get().2 > 1.0;
         if let Some(p) = self.web.borrow().as_ref() {
             p.set_visible(on && placed && !covered);

@@ -2,12 +2,9 @@
 //! side panes and rows the pages draw from live data.
 
 use slint::{ModelRc, SharedString, VecModel};
-use wmi_desktop_core::ops::{
-    BackupAttention, BackupDashboard, BackupRecentRun, BackupTrendDay, LastTest, RestorePlan, Snapshot, SnapshotHold, SnapshotPage, StatusIncident, StatusPage,
-    StatusUpdate,
-};
+use wmi_desktop_core::ops::{StatusIncident, StatusPage, StatusUpdate};
 
-use super::{approvals, backups, changes, columns, fleets, heading, incidents, oncall, restore, status, Ops};
+use super::{approvals, backups, changes, columns, fleets, heading, incidents, oncall, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
@@ -244,101 +241,36 @@ pub fn page(s: &AppState, which: &str) {
                 s.set_form_open(true);
             }
         }
-        "backups" => {
-            let run = |id: &str, policy: &str, server: &str, trigger: &str, status: &str, at: String, mins: i64, added: i64| BackupRecentRun {
-                id: id.into(),
-                policy_id: id.into(),
-                policy_name: policy.into(),
-                server: server.into(),
-                trigger: trigger.into(),
-                status: status.into(),
-                finished_at: if status == "running" {
-                    None
-                } else {
-                    super::secs(&at).map(|x| crate::rows::date((x + mins * 60) / 86_400) + &format!("T{}Z", clock_after(&at, mins)))
-                },
-                started_at: at,
-                job_id: format!("j-{id}"),
-                bytes_added: added,
-                ..Default::default()
-            };
-            let trend = [9, 7, 8, 6, 8, 9, 7]
-                .iter()
-                .enumerate()
-                .map(|(i, n)| BackupTrendDay { day: format!("d{i}"), succeeded: *n, failed: i64::from(i == 6), ..Default::default() })
-                .collect();
-            let d = BackupDashboard {
-                policies: 9,
-                enabled_policies: 8,
-                servers: 5,
-                repositories: 2,
-                snapshots: 412,
-                stored_bytes: 1_840_000_000_000,
-                trend,
-                recent: vec![
-                    run("r1", "nextcloud-data", "docker-02", "schedule", "failed", today("03:00"), 1, 0),
-                    run("r2", "gitlab", "docker-01", "schedule", "succeeded", today("02:30"), 6, 1_800_000_000),
-                    run("r3", "vaultwarden", "docker-02", "manual", "succeeded", today("01:14"), 0, 4_100_000),
-                    run("r4", "authentik-db", "docker-01", "schedule", "succeeded", today("01:00"), 0, 22_000_000),
-                    run("r5", "proxmox-configs", "pve-1", "schedule", "running", today("01:52"), 2, 0),
-                ],
-                attention: vec![
-                    BackupAttention {
-                        policy_id: "p1".into(),
-                        policy_name: "nextcloud-data".into(),
-                        reason: "Last run failed: repository locked".into(),
-                        ..Default::default()
-                    },
-                    BackupAttention {
-                        policy_id: "p2".into(),
-                        policy_name: "media-archive".into(),
-                        reason: "Overdue: no successful run in 3 days".into(),
-                        ..Default::default()
-                    },
-                    BackupAttention { policy_id: "p3".into(), policy_name: "gitlab".into(), reason: "No restore test in 30 days".into(), ..Default::default() },
-                ],
-            };
-            show(s, Section::Backups, 0, &Ops::Backups(backups::Page::Overview(Box::new(d))));
+        "backups" => show(s, Section::Backups, 0, &Ops::Backups(backups::Page::Overview(Box::new(super::bkoverview::demo())))),
+        // The Policies and Repositories tabs, and a dialog or editor over
+        // them (bk-policies:<which>, bk-repos:<which>).
+        "bk-coverage" => show(s, Section::Backups, 5, &Ops::Backups(backups::Page::Coverage(Box::new(super::bkcoverage::demo())))),
+        "bk-recovery" => show(s, Section::Backups, 3, &Ops::Backups(backups::Page::Recovery(Box::new(super::bkrecovery::demo())))),
+        // The restore wizard over the Recovery tab (bk-wizard:<step>).
+        w if w.starts_with("bk-wizard") => {
+            show(s, Section::Backups, 3, &Ops::Backups(backups::Page::Recovery(Box::new(super::bkrecovery::demo()))));
+            super::bkwizard::demo(s, w.split_once(':').map_or("", |x| x.1));
         }
-        "restore" => {
-            let snap = |id: &str, short: &str, at: String, bytes: i64, files: i64, tested: bool, held: bool| Snapshot {
-                id: id.into(),
-                snapshot: format!("{short}5e7d0c1b"),
-                repository_name: "b2-homelab".into(),
-                time: at.clone(),
-                host: "docker-02".into(),
-                paths: vec!["/srv/vaultwarden/data".into()],
-                bytes,
-                files,
-                policy_name: "vaultwarden".into(),
-                last_test: tested.then(|| LastTest { status: "passed".into(), at: at.clone() }),
-                hold: held.then(|| SnapshotHold { reason: "audit".into(), by: "kyle".into(), expires_at: None }),
-                ..Default::default()
-            };
-            let page = SnapshotPage {
-                items: vec![
-                    snap("s1", "a41f9c02", today("01:14"), 212_000_000, 1482, true, false),
-                    snap("s2", "77be01d4", today("00:00"), 208_000_000, 1479, false, true),
-                ],
-                ..Default::default()
-            };
-            show(s, Section::Backups, 2, &Ops::Backups(backups::Page::Snapshots(Box::new(page))));
-            let plan: RestorePlan = serde_json::from_value(serde_json::json!({
-                "id": "p", "server": "docker-02", "destination": "original", "origin": true, "confirm": "a41f9c02",
-                "plan": {"restored": 1451, "updated": 31, "unchanged": 0, "bytes": 212_000_000i64},
-                "sources": [{"path": "/srv/vaultwarden/data", "status": "planned", "files": 1482, "bytes": 212_000_000i64}]
-            }))
-            .unwrap_or_default();
-            s.set_restore_title("Restore Snapshot a41f9c02".into());
-            s.set_restore_servers(super::model(vec!["docker-02 (where it was made)".into(), "docker-03".into()]));
-            s.set_restore_destinations(super::model(vec!["Original location".into(), "Another folder".into()]));
-            s.set_restore_overwrites(super::model(vec!["Replace changed files".into(), "Keep newer files".into()]));
-            s.set_restore_overwrite(1);
-            s.set_restore_paths("/srv/vaultwarden/data".into());
-            s.set_restore_plan(restore::plan_text(&plan).into());
-            s.set_restore_word("a41f9c02".into());
-            s.set_restore_step(1);
-            s.set_restore_open(true);
+        "bk-core" => show(s, Section::Backups, 6, &Ops::Backups(backups::Page::Core(Box::new(super::bkcore::demo())))),
+        w if w.starts_with("bk-policies") => {
+            let which = w.split_once(':').map_or("", |x| x.1);
+            let d = super::bkpolicies::demo(s, which);
+            show(s, Section::Backups, 1, &Ops::Backups(backups::Page::Policies(Box::new(d))));
+            super::bkpolicies::demo_after(s, which);
+        }
+        w if w.starts_with("bk-repos") => {
+            let which = w.split_once(':').map_or("", |x| x.1);
+            let d = super::bkrepos::demo(s, which);
+            show(s, Section::Backups, 4, &Ops::Backups(backups::Page::Repositories(Box::new(d))));
+            super::bkrepos::demo_after(s, which);
+        }
+        // The Snapshots tab, and a dialog over it (bk-snapshots:<which>);
+        // "restore" is the reviewed restore.
+        w if w == "restore" || w.starts_with("bk-snapshots") => {
+            let which = if w == "restore" { "review" } else { w.split_once(':').map_or("", |x| x.1) };
+            let d = super::bksnapshots::demo(s, which);
+            show(s, Section::Backups, 2, &Ops::Backups(backups::Page::Snapshots(Box::new(d))));
+            super::bksnapshots::demo_after(s, which);
         }
         "status" | "status-incident" | "status-new-incident" => status_incidents(s, which),
         "incident" => {
@@ -505,13 +437,6 @@ pub fn page(s: &AppState, which: &str) {
         }
         _ => {}
     }
-}
-
-/// The clock `mins` minutes after `at`, as `HH:MM:SS`.
-fn clock_after(at: &str, mins: i64) -> String {
-    let x = super::secs(at).unwrap_or(0) + mins * 60;
-    let d = x.rem_euclid(86_400);
-    format!("{:02}:{:02}:{:02}", d / 3600, d / 60 % 60, d % 60)
 }
 
 /// The web harness's status page incidents, and a dialog over them.

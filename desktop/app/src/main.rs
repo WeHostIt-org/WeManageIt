@@ -872,7 +872,6 @@ impl App {
         self.checked.borrow_mut().clear();
         templates::keep(templates::View::default());
         templates::reset();
-        self.close_restore();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

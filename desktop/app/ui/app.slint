@@ -10,7 +10,6 @@ import { ConnectPage } from "pages/connect.slint";
 import { BrowserWaitPage } from "pages/browser-wait.slint";
 import { ShellPage } from "pages/shell.slint";
 import { StepUpDialog } from "pages/step-up.slint";
-import { RestoreDialog } from "pages/restore.slint";
 import { SwitcherMenu, InboxPopover, AccountMenu, AreaMenu } from "pages/menus.slint";
 import { FormDialog, SecretDialog } from "components/form.slint";
 import { Palette } from "std-widgets.slint";
@@ -82,10 +81,6 @@ export component AppWindow inherits Window {
     if AppState.page == Page.shell && AppState.account-open: AccountMenu {
         x: parent.width - self.width - 16px;
         y: Tokens.topbar-height - 10px;
-    }
-    if AppState.page == Page.shell && AppState.restore-open: RestoreDialog {
-        width: parent.width;
-        height: parent.height;
     }
     if AppState.page == Page.shell && AppState.form-open && !AppState.form-inline: FormDialog {
         width: parent.width;

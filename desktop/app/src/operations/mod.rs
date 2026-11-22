@@ -5,7 +5,15 @@
 //! share: the side form, times and the page state.
 
 mod approvals;
-mod backups;
+pub(crate) mod backups;
+pub(crate) mod bkcore;
+pub(crate) mod bkcoverage;
+pub(crate) mod bkoverview;
+pub(crate) mod bkpolicies;
+pub(crate) mod bkrecovery;
+pub(crate) mod bkrepos;
+pub(crate) mod bksnapshots;
+pub(crate) mod bkwizard;
 pub mod catalog;
 mod changes;
 pub(crate) mod contacts;
@@ -13,7 +21,6 @@ pub mod demo;
 mod fleets;
 pub(crate) mod incidents;
 pub(crate) mod oncall;
-mod restore;
 pub(crate) mod status;
 // Incidents.
 pub(crate) mod inbound;
@@ -106,8 +113,6 @@ use wemanageit::Client;
 use crate::pages::{action, clear_side, Data};
 use crate::{ActionItem, App, AppState, DeployParam, Section, TableColumn, TableRow};
 
-pub use restore::RestoreForm;
-
 /// What an Operations page loaded.
 pub enum Ops {
     Backups(backups::Page),
@@ -140,8 +145,6 @@ impl Ops {
 pub struct OpsState {
     /// The side form's fields and what was typed or chosen.
     pub form: Vec<Field>,
-    /// The open Restore dialog (mockup 18).
-    pub restore: Option<RestoreForm>,
     /// What each side-table row opens: an id and a label.
     pub side: Vec<(String, String)>,
     /// The record a detail page shows, such as an incident's id.
@@ -216,14 +219,6 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
     s.on_side_form_edited(move |i, text| a.side_form_edited(i, &text));
     let a = app.clone();
     s.on_side_form_chosen(move |i, c| a.side_form_chosen(i, c));
-    let a = app.clone();
-    s.on_restore_review(move || a.restore_review());
-    let a = app.clone();
-    s.on_restore_back(move || a.restore_back());
-    let a = app.clone();
-    s.on_restore_run(move || a.restore_run());
-    let a = app.clone();
-    s.on_restore_cancel(move || a.close_restore());
     let a = app.clone();
     s.on_compose_sent(move || a.ops_compose());
     let a = app.clone();
@@ -409,6 +404,7 @@ pub async fn open_incidents(client: &Client) -> Option<i32> {
 
 /// Clears what only Operations pages show, when any page opens.
 pub fn clear(s: &AppState) {
+    s.set_list_crumbs(ModelRc::default());
     if !s.get_list_card_title().is_empty() {
         s.set_list_card_title(SharedString::new());
         s.set_empty_title(SharedString::new());
@@ -611,6 +607,8 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let s = ui.global::<AppState>();
         let section = s.get_section();
+        // Another tab closes the restore wizard, as the web's.
+        bkwizard::close();
         clear_side(&s);
         clear(&s);
         {

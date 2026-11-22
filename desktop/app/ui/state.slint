@@ -81,6 +81,14 @@ export struct FormField {
     // column drawn as the badge (-1: the last).
     table-details: [[string]],
     badge-col: int,
+    // A button in each row's last cell (the web's Output); it presses the
+    // field's button with 100 + the row.
+    table-button: string,
+    // The button as an icon (an SVG path; table-button is its label), and
+    // per row: 1 the first cell is a link (it presses 200 + the row), 2 no
+    // button in that row.
+    table-icon: string,
+    table-marks: [int],
     // Which of a note's buttons shows pressed (-1: none; -2: the first
     // drawn as the primary button, as the web's Post Update).
     pressed: int,
@@ -583,6 +591,29 @@ export struct Stat {
 // of a few kinds, built in Rust from what the cluster answers.
 // A cell: words, or a Status when tone is set (1 good, 2 warn, 3 bad,
 // 4 neutral, 5 unknown); a link in cyan; up to two small lines under it.
+// A line inside a cell, as the web's stacked cell contents: kind 0 words,
+// 1 bold words, 2 a Status of tone (sub after it, muted), 3 small muted
+// words, 4 run marks (marks: 1 succeeded, 2 partial, 3 failed, 4 running,
+// 0 an empty slot). gap leaves room above it (a new group).
+export struct KLine {
+    text: string,
+    sub: string,
+    tone: int,
+    kind: int,
+    marks: [int],
+    gap: bool,
+    // Kind 5: an icon (an SVG path) before the link.
+    icon: string,
+}
+
+// An icon button in a cell (the web's icon-button): an SVG path, the
+// words a screen reader says, and whether it is off.
+export struct KIcon {
+    d: string,
+    label: string,
+    off: bool,
+}
+
 export struct KCell {
     text: string,
     sub: string,
@@ -597,6 +628,16 @@ export struct KCell {
     button: string,
     // A red button after that one; it sends "cell-button2".
     button2: string,
+    // The second button plain rather than red.
+    plain2: bool,
+    // Icons (SVG paths) before the two buttons' words.
+    lead: string,
+    lead2: string,
+    // Icon buttons, frameless until hovered; each sends
+    // kube-act(id, "cell-icon", row, column * 100 + index).
+    icons: [KIcon],
+    // Lines under the rest.
+    lines: [KLine],
 }
 
 // An entry of a row's menu.
@@ -1212,27 +1253,6 @@ export global AppState {
     callback cal-chosen(int, int);
     in property <int> approvals-count;
     in property <int> incidents-count;
-    // Restore a snapshot (mockup 18): step 0 choose, 1 review the plan.
-    in-out property <bool> restore-open;
-    in property <string> restore-title;
-    in property <int> restore-step;
-    in property <[string]> restore-servers;
-    in-out property <int> restore-server;
-    in property <[string]> restore-destinations;
-    in-out property <int> restore-destination;
-    in-out property <string> restore-target;
-    in-out property <string> restore-paths;
-    in property <[string]> restore-overwrites;
-    in-out property <int> restore-overwrite;
-    in property <string> restore-plan;
-    in property <string> restore-word;
-    in-out property <string> restore-confirm;
-    in property <string> restore-error;
-    in property <bool> restore-busy;
-    callback restore-review();
-    callback restore-run();
-    callback restore-back();
-    callback restore-cancel();
     // Which platform's list a cluster page belongs to, for the sidebar.
     in property <Section> platform-kind;
     // The shared form (forms.rs): in the page's side panel when form-inline,

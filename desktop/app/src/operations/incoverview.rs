@@ -87,7 +87,7 @@ fn duration(x: f64) -> String {
 }
 
 /// "11/25/2026, 12:44:14 AM": the web's toLocaleString (en-US, local).
-fn us_long(t: &str) -> String {
+pub(crate) fn us_long(t: &str) -> String {
     let Some(x) = crate::operations::secs(t) else { return t.to_string() };
     let s = crate::operations::oncall::stamp(x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60);
     let (y, m, d) = (&s[0..4], s[5..7].parse::<u32>().unwrap_or(1), s[8..10].parse::<u32>().unwrap_or(1));

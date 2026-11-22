@@ -207,6 +207,14 @@ pub struct Field {
     pub table_details: Vec<Vec<String>>,
     /// The column drawn as the badge when tones are given (-1: the last).
     pub badge_col: i32,
+    /// A button in each row's last cell; it presses the field's button
+    /// with 100 + the row.
+    pub table_button: String,
+    /// The button as an icon (an SVG path; table_button is its label).
+    pub table_icon: String,
+    /// Per row: 1 the first cell is a link (pressing 200 + the row), 2 no
+    /// button in that row.
+    pub table_marks: Vec<i32>,
     /// Which of a note's buttons shows pressed (-1: none), the web's
     /// aria-pressed toggles; -2 draws the first as the primary button.
     pub pressed: i32,
@@ -268,6 +276,9 @@ impl Field {
             table_notes: vec![],
             table_details: vec![],
             badge_col: -1,
+            table_button: String::new(),
+            table_icon: String::new(),
+            table_marks: vec![],
             pressed: -1,
             item: 0,
             notes: vec![],
@@ -466,6 +477,9 @@ impl Field {
                     .collect::<Vec<ModelRc<SharedString>>>(),
             )),
             badge_col: self.badge_col,
+            table_button: self.table_button.as_str().into(),
+            table_icon: self.table_icon.as_str().into(),
+            table_marks: ModelRc::new(VecModel::from(self.table_marks.clone())),
             pressed: self.pressed,
             item: self.item,
             notes: ModelRc::new(VecModel::from(self.notes.iter().map(|n| SharedString::from(n.as_str())).collect::<Vec<_>>())),

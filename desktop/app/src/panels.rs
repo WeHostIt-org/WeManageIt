@@ -129,6 +129,38 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             crate::operations::oncall::panel_act(app, sid, id, row, item);
             true
         }
+        "backups" => {
+            crate::operations::backups::panel_act(app, sid, id, row, item);
+            true
+        }
+        "backup-policies" => {
+            crate::operations::bkpolicies::act(app, sid, id, row, item);
+            true
+        }
+        "backup-repos" => {
+            crate::operations::bkrepos::act(app, sid, id, row, item);
+            true
+        }
+        "backup-snapshots" => {
+            crate::operations::bksnapshots::act(app, sid, id, row, item);
+            true
+        }
+        "backup-coverage" => {
+            crate::operations::bkcoverage::act(app, sid, id, row, item);
+            true
+        }
+        "backup-core" => {
+            crate::operations::backups::core_act(app, sid, id, row, item);
+            true
+        }
+        "backup-recovery" => {
+            crate::operations::backups::recovery_act(app, sid, id, row);
+            true
+        }
+        "backup-wizard" => {
+            crate::operations::bkwizard::act(app, sid, id, row, item);
+            true
+        }
         "status-pages" | "status-incidents" | "status-maint" => {
             crate::operations::status::panel_act(app, sid, id, row, item);
             true
@@ -141,6 +173,30 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
 pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
     match owner(app).as_str() {
         "" => false,
+        "backup-policies" => {
+            crate::operations::bkpolicies::pick(app, sid, id, i);
+            true
+        }
+        "backup-repos" => {
+            crate::operations::bkrepos::pick(app, sid, id, i);
+            true
+        }
+        "backup-snapshots" => {
+            crate::operations::bksnapshots::pick(app, sid, id, i);
+            true
+        }
+        "backup-coverage" => {
+            crate::operations::bkcoverage::pick(app, sid, id, i);
+            true
+        }
+        "backup-recovery" => {
+            crate::operations::bkrecovery::pick(sid, id, i);
+            true
+        }
+        "backup-wizard" => {
+            crate::operations::bkwizard::pick(app, sid, id, i);
+            true
+        }
         "incident-reports" => {
             crate::operations::increports::pick(app, id, i);
             true
@@ -165,6 +221,34 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
 pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
     match owner(app).as_str() {
         "" => false,
+        "backup-policies" => {
+            crate::operations::bkpolicies::edit(app, sid, row, text);
+            true
+        }
+        "backup-repos" => {
+            crate::operations::bkrepos::edit(app, sid, row, text);
+            true
+        }
+        "backup-snapshots" => {
+            crate::operations::bksnapshots::edit(app, sid, row, text);
+            true
+        }
+        "backup-coverage" => {
+            crate::operations::bkcoverage::edit(app, sid, row, text);
+            true
+        }
+        "backup-core" => {
+            crate::operations::bkcore::edit(sid, row, text);
+            true
+        }
+        "backup-recovery" => {
+            crate::operations::bkrecovery::edit(sid, row, text);
+            true
+        }
+        "backup-wizard" => {
+            crate::operations::bkwizard::edit(app, sid, row, text);
+            true
+        }
         "incidents" => {
             crate::operations::incidents::panel_edit(app, sid, row, text);
             true
