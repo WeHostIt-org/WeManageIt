@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { parseBlock } from "../agents/agentOptions";
+import { AgentOptionHint } from "../../components/AgentOptionBlock";
 import {
   ArrowDown,
   ArrowUp,
@@ -687,8 +689,13 @@ function Editor({
                       <span className="mono">{item.target}</span>{" "}
                       <small className="muted">
                         {item.source}
-                        {item.reason && " · " + item.reason}
+                        {item.reason &&
+                          !parseBlock(item.reason) &&
+                          " · " + item.reason}
                       </small>
+                      {parseBlock(item.reason) && (
+                        <AgentOptionHint text={item.reason} server={server} />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -1229,7 +1236,11 @@ function Runs({
                     <Badge tone={tones[r.status] ?? "neutral"}>
                       {r.status}
                     </Badge>
-                    {r.error && <small>{r.error}</small>}
+                    <AgentOptionHint
+                      text={r.error}
+                      server={policy.environmentId}
+                      serverName={policy.server}
+                    />
                     {r.added.length > 0 && (
                       <small>New volumes: {r.added.join(", ")}</small>
                     )}

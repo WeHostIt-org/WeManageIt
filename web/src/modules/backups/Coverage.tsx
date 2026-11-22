@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { parseBlock } from "../agents/agentOptions";
+import { AgentServerProvider } from "../../components/AgentOptionBlock";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 
@@ -119,11 +121,16 @@ export default function Coverage() {
         return (
           <section key={s.id} aria-label={"Coverage of " + s.name}>
             <h3>{s.name}</h3>
-            {s.error && (
-              <p className="notice" role="note">
-                {s.error}
-              </p>
-            )}
+            {s.error &&
+              (parseBlock(s.error) ? (
+                <AgentServerProvider id={s.id} name={s.name}>
+                  <ErrorBox error={s.error} />
+                </AgentServerProvider>
+              ) : (
+                <p className="notice" role="note">
+                  {s.error}
+                </p>
+              ))}
             {shown.length === 0 ? (
               <p className="muted">Everything here is protected.</p>
             ) : (

@@ -166,6 +166,10 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS upgrade_note text NOT NULL DEFAULT '
 -- Whether the agent runs with -docker-restricted, as it reports; NULL for
 -- agents from before they reported it (Security 18, 2026-11-17).
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS docker_restricted boolean;
+-- The opt-in options the agent runs with, as it reports them (flag names,
+-- such as backups and host-root); NULL for agents from before they
+-- reported them. Core only shows them: it cannot change them.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS options text[];
 `
 
 // Purposes and the row the agent authority's secrets are sealed for.
@@ -299,6 +303,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/agent-keys", m.createKey)
 	private.HandleFunc("DELETE /api/agent-keys/{id}", m.revokeKey)
 	private.HandleFunc("POST /api/agents/install", m.createInstall)
+	private.HandleFunc("POST /api/agents/{id}/options-command", m.optionsCommand)
 	public.HandleFunc("GET /agent/v1/install.sh", m.serveInstallScript)
 	public.HandleFunc("GET /agent/v1/recovery-hook.sh", m.serveRecoveryHook)
 	public.HandleFunc("GET /agent/v1/download/{platform}", m.serveAgentBinary)
@@ -310,7 +315,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT a.id,e.name,e.tags,a.last_seen,a.revoked,COALESCE((SELECT max(expires_at) FROM agent_certificates WHERE agent_id=a.id),now()),e.kind,a.mode,a.checkin_seconds,a.snapshot_at,a.transport,
- a.approved,a.pending_tags,a.fingerprint,a.purpose,a.require_mtls,a.mtls_seen,a.trust_mode,a.trust_problem,a.trust_problem_at,a.install,a.docker_restricted FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
+ a.approved,a.pending_tags,a.fingerprint,a.purpose,a.require_mtls,a.mtls_seen,a.trust_mode,a.trust_problem,a.trust_problem_at,a.install,a.docker_restricted,a.options,a.container FROM agents a JOIN environments e ON e.id=a.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load servers")
 		return
@@ -327,7 +332,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var seconds int
 		var snapshotAt, mtlsSeen, problemAt *time.Time
 		var dockerRestricted *bool
-		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport, &approved, &pendingTags, &fp, &purpose, &requireMTLS, &mtlsSeen, &trust, &problem, &problemAt, &install, &dockerRestricted) != nil {
+		var options []string
+		var container string
+		if rows.Scan(&id, &name, &tags, &seen, &revoked, &expiry, &kind, &mode, &seconds, &snapshotAt, &transport, &approved, &pendingTags, &fp, &purpose, &requireMTLS, &mtlsSeen, &trust, &problem, &problemAt, &install, &dockerRestricted, &options, &container) != nil {
 			platform.Error(w, 500, "Could not read servers")
 			return
 		}
@@ -342,7 +349,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		c := connection{name: name, mode: mode}
 		out = append(out, map[string]any{"id": id, "name": name, "tags": tags, "lastSeen": seen, "revoked": revoked, "online": !revoked && time.Since(seen) < window, "certificateExpires": expiry, "kind": kind, "mode": mode, "checkinSeconds": seconds, "snapshotAt": snapshotAt, "asleep": m.asleep(c, id), "transport": transport,
 			"approved": approved, "pendingTags": pendingTags, "fingerprint": fp, "recovery": purpose == "recovery", "requireMtls": requireMTLS, "mtlsSeen": mtlsSeen,
-			"trustMode": trust, "trustProblem": currentProblem(problem, problemAt, seen), "install": install, "dockerRestricted": dockerRestricted})
+			"trustMode": trust, "trustProblem": currentProblem(problem, problemAt, seen), "install": install, "dockerRestricted": dockerRestricted,
+			"options": options, "method": installMethod(kind, install, container)})
 	}
 	if rows.Err() != nil {
 		platform.Error(w, 500, "Could not load servers")

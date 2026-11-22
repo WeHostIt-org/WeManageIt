@@ -10,6 +10,8 @@ import {
 } from "react";
 import { X, ArrowUpRight, Layers3 } from "lucide-react";
 import ErrorBoundary from "./ErrorBoundary";
+import { AgentOptionBlock } from "./AgentOptionBlock";
+import { parseBlock } from "../modules/agents/agentOptions";
 export function Brand() {
   return (
     <div className="brand">
@@ -168,7 +170,12 @@ export function LiveNotice({
     </div>
   ) : null;
 }
+// ErrorBox shows an error; a refusal because an agent option is off on the
+// server (such as "Restart the agent with -backups") becomes an
+// explanation with Change Agent Options (AgentOptionBlock).
 export function ErrorBox({ error }: { error: string }) {
+  const block = parseBlock(error);
+  if (block) return <AgentOptionBlock block={block} />;
   return error ? (
     <div className="error" role="alert">
       {error}

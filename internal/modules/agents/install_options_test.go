@@ -249,6 +249,30 @@ func TestInstallUpdateOptionsKeepsDirectories(t *testing.T) {
 	}
 }
 
+// TestInstallUpdateOptionsOnOff: --backup-commands, --compliance-tools and
+// --plugin-relay are kept when not given and turned off with their --no-
+// forms, and --no-projects turns projects off, as Change Agent Options in
+// Core writes them.
+func TestInstallUpdateOptionsOnOff(t *testing.T) {
+	h := newInstallHost(t)
+	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
+	h.write("etc/systemd/system/wemanageit-agent.service.d/install.conf", "[Service]\nExecStart=\n"+prefix+" -backups -backup-commands -projects /var/lib/wemanageit-agent/projects -compliance-tools -checkouts /srv/checkouts\n")
+	if out, err := h.run(nil, "--update-options", "--backups", "--uptime"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	if !strings.Contains(install, prefix+" -backups -backup-commands -projects /var/lib/wemanageit-agent/projects -uptime -compliance-tools -checkouts /srv/checkouts\n") {
+		t.Fatalf("kept:\n%s", install)
+	}
+	if out, err := h.run(nil, "--update-options", "--backups", "--no-backup-commands", "--no-projects", "--no-compliance-tools", "--plugin-relay"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	install = h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	if !strings.Contains(install, prefix+" -backups -plugin-relay -checkouts /srv/checkouts\n") {
+		t.Fatalf("turned off:\n%s", install)
+	}
+}
+
 // TestInstallStackDirsSafety: a --stack-dirs directory that does not exist
 // is refused before anything changes (systemd would refuse to start the
 // agent, 226/NAMESPACE), the sandbox line marks each directory optional,
@@ -528,7 +552,9 @@ func TestInstallDockerRestricted(t *testing.T) {
 	// Kept when not named, also from a hand-written -docker-restricted=true.
 	step(" -host-root / -uptime -docker-restricted", "--host-management", "--uptime")
 	h.write(conf, "[Service]\nExecStart=\n"+prefix+" -host-root / -docker-restricted=true -plugin-relay\n")
-	step(" -host-root / -docker-restricted -plugin-relay", "--host-management")
+	// -plugin-relay is now an option the installer manages, so it moves
+	// before -docker-restricted.
+	step(" -host-root / -plugin-relay -docker-restricted", "--host-management")
 	step(" -host-root / -plugin-relay", "--host-management", "--no-docker-restricted")
 	step(" -host-root / -plugin-relay", "--host-management")
 

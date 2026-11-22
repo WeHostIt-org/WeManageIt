@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AgentOptionHint } from "../../components/AgentOptionBlock";
 import { api, message } from "../../lib/api";
 import { Empty } from "../../components/ui";
 import {
@@ -677,9 +678,11 @@ export default function Overview({
                       <Status tone={runTone[r.status] ?? "neutral"}>
                         {r.status}
                       </Status>
-                      {r.error && (
-                        <small className="row-detail">{r.error}</small>
-                      )}
+                      <AgentOptionHint
+                        text={r.error}
+                        serverName={r.server}
+                        className="row-detail"
+                      />
                     </td>
                     <td>{size(r.bytesAdded)}</td>
                     <td>

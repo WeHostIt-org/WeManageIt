@@ -1,0 +1,231 @@
+package agents
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"slices"
+	"strings"
+
+	"wemanageit/internal/platform"
+)
+
+// Change Agent Options (docs/AGENT-SETUP.md): the agent's opt-in options
+// are set on the server, never by Core, so a compromised Core or
+// administrator account cannot give itself more access to a server. Core
+// only shows what the agent reports (agents.options, from the
+// X-WMI-Agent-Options header) and writes the command an administrator runs
+// on the server, as root, to change them: install.sh --update-options for
+// the systemd service, or the flags to put in compose.yaml for a container.
+// The command carries no key: --update-options works on an enrolled agent
+// without one.
+
+// agentOption is an option the dialog offers, by the agent flag it turns
+// on (as agents report it), with the install.sh argument that sets it.
+type agentOption struct {
+	ID string
+	// Arg is install.sh's argument; Off turns the option off, for options
+	// --update-options keeps when they are not given (empty for options
+	// it sets to exactly the ones given).
+	Arg, Off string
+	// Docker is the flag for a container's compose.yaml; empty when the
+	// option needs the systemd service.
+	Docker string
+}
+
+// agentOptions are in the order the command names them.
+var agentOptions = []agentOption{
+	{ID: "host-root", Arg: "--host-management", Docker: "-host-root=/host"},
+	{ID: "backups", Arg: "--backups", Docker: "-backups"},
+	{ID: "backup-commands", Arg: "--backup-commands", Off: "--no-backup-commands", Docker: "-backup-commands"},
+	{ID: "machine-backups", Arg: "--machine-backups"},
+	{ID: "builds", Arg: "--builds", Docker: "-builds"},
+	{ID: "projects", Arg: "--projects", Off: "--no-projects"},
+	{ID: "terminal", Arg: "--terminal"},
+	{ID: "os-updates", Arg: "--os-updates"},
+	{ID: "compliance-tools", Arg: "--compliance-tools", Off: "--no-compliance-tools"},
+	{ID: "uptime", Arg: "--uptime", Docker: "-uptime"},
+	{ID: "tunnel", Arg: "--ssh-certificates"},
+	{ID: "file-connector", Arg: "--file-connector nfs"},
+	{ID: "plugin-relay", Arg: "--plugin-relay", Off: "--no-plugin-relay", Docker: "-plugin-relay"},
+	{ID: "system-roots", Arg: "--system-roots", Docker: "-system-roots"},
+	{ID: "docker-restricted", Arg: "--docker-restricted", Off: "--no-docker-restricted", Docker: "-docker-restricted"},
+}
+
+// installMethod is how a server's agent is installed, as far as Core can
+// tell: systemd (the installer's service), docker (a container), kubernetes,
+// or unknown (installed by hand, or an agent from before it reported).
+func installMethod(kind, install, container string) string {
+	switch {
+	case kind == "kubernetes":
+		return "kubernetes"
+	case install == "systemd":
+		return "systemd"
+	case container != "" && container != "none":
+		return "docker"
+	}
+	return "unknown"
+}
+
+// OptionsCommand is the answer to POST /api/agents/{id}/options-command.
+type OptionsCommand struct {
+	// Method is installMethod's answer for the server.
+	Method string `json:"method"`
+	// Command runs install.sh --update-options with the options asked for
+	// (systemd, and unknown, where it is a suggestion); empty otherwise.
+	Command string `json:"command"`
+	// Flags are the agent flags for the options asked for, for a
+	// container's compose.yaml or an agent set up by hand.
+	Flags []string `json:"flags"`
+	// Unavailable are options asked for that need the systemd service on a
+	// server whose agent runs in a container; they are left out.
+	Unavailable []string `json:"unavailable"`
+	// PinnedAuthority is set when the command first fetches Core's
+	// certificate authority and checks its digest.
+	PinnedAuthority bool `json:"pinnedAuthority"`
+}
+
+// optionArgs is the install.sh arguments that set an agent's options to
+// want: the options --update-options sets exactly are named when wanted,
+// and those it keeps when not given are turned off only when the agent
+// reports them on (current; nil when unknown, so they are kept).
+func optionArgs(want, current []string) []string {
+	args := []string{"--update-options"}
+	machine := slices.Contains(want, "machine-backups")
+	for _, o := range agentOptions {
+		on := slices.Contains(want, o.ID)
+		switch {
+		case on && o.ID == "backups" && machine:
+			// --machine-backups includes --backups.
+		case on:
+			args = append(args, o.Arg)
+		case o.Off != "" && slices.Contains(current, o.ID):
+			args = append(args, o.Off)
+		}
+	}
+	return args
+}
+
+// dockerFlags is the compose.yaml flags for want, and the options in it
+// that need the systemd service.
+func dockerFlags(want []string) (flags, unavailable []string) {
+	flags, unavailable = []string{}, []string{}
+	for _, o := range agentOptions {
+		if !slices.Contains(want, o.ID) {
+			continue
+		}
+		if o.Docker == "" {
+			unavailable = append(unavailable, o.ID)
+			continue
+		}
+		flags = append(flags, o.Docker)
+	}
+	return flags, unavailable
+}
+
+// manualFlags is the agent flags for want, for an agent set up by hand.
+func manualFlags(want []string) []string {
+	out := []string{}
+	for _, o := range agentOptions {
+		if !slices.Contains(want, o.ID) {
+			continue
+		}
+		switch o.ID {
+		case "host-root":
+			out = append(out, "-host-root /")
+		case "projects":
+			out = append(out, "-projects /var/lib/wemanageit-agent/projects")
+		case "file-connector":
+			out = append(out, "-file-connector nfs")
+		default:
+			out = append(out, "-"+o.ID)
+		}
+	}
+	return out
+}
+
+// optionsCommand writes the command that changes a server's agent options.
+// It needs the same role as an install command (administrator) and the
+// server in reach; it changes nothing and holds no secret, and is recorded
+// in Activity with the options asked for.
+func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	id := r.PathValue("id")
+	if !platform.Reaching(r, "write")("server", id) {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
+	var in struct {
+		Options []string
+		// Core is the address the browser uses, when Settings has no public
+		// address.
+		Core string
+	}
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	want := []string{}
+	for _, o := range in.Options {
+		if !slices.ContainsFunc(agentOptions, func(a agentOption) bool { return a.ID == o }) {
+			platform.Error(w, 400, "Unknown agent option "+o)
+			return
+		}
+		if !slices.Contains(want, o) {
+			want = append(want, o)
+		}
+	}
+	var kind, install, container, purpose string
+	var current []string
+	var revoked bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT e.kind,a.install,a.container,a.options,a.revoked,a.purpose FROM agents a JOIN environments e ON e.id=a.id WHERE a.id::text=$1`, id).
+		Scan(&kind, &install, &container, &current, &revoked, &purpose); err != nil {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
+	if revoked || purpose == "recovery" {
+		platform.Error(w, 409, "This Server's agent cannot change options: it is revoked or a recovery agent")
+		return
+	}
+	out := OptionsCommand{Method: installMethod(kind, install, container), Unavailable: []string{}}
+	switch out.Method {
+	case "docker":
+		out.Flags, out.Unavailable = dockerFlags(want)
+	default:
+		out.Flags = manualFlags(want)
+	}
+	if out.Method == "systemd" || out.Method == "unknown" {
+		var public string
+		_ = m.DB.QueryRow(r.Context(), `SELECT public_url FROM auth_settings`).Scan(&public)
+		core := strings.TrimRight(public, "/")
+		if core == "" {
+			core = strings.TrimRight(strings.TrimSpace(in.Core), "/")
+		}
+		if !httpsOrigin(core) {
+			platform.Error(w, 400, "Agents connect to Core over HTTPS: set Core's public HTTPS address in Settings or open Core over HTTPS")
+			return
+		}
+		out.Command, out.PinnedAuthority = m.updateCommand(r.Context(), core, optionArgs(want, current))
+	}
+	platform.Audit(m.DB, r, "agent.options.command", id+" "+strings.Join(want, ","), "success")
+	platform.JSON(w, 200, out)
+}
+
+// updateCommand is the one-line command that runs Core's install.sh with
+// args as root. When public authorities do not trust Core's certificate it
+// first fetches Core's authority and accepts it only with its digest, as
+// install commands do.
+func (m *Module) updateCommand(ctx context.Context, core string, args []string) (string, bool) {
+	script := "curl -fsSL " + quote(core+"/agent/v1/install.sh") + " | sudo sh -s -- " + strings.Join(args, " ")
+	_, publicCert := m.installTrust(ctx, core)
+	ca := m.coreCA(ctx)
+	if ca == "" || publicCert {
+		return script, false
+	}
+	sum := sha256.Sum256([]byte(ca))
+	hash := hex.EncodeToString(sum[:])
+	return `ca=$(mktemp) && curl -fsSLk -o "$ca" ` + quote(core+"/agent/v1/ca.pem") + ` && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
+		`curl -fsSL --cacert "$ca" ` + quote(core+"/agent/v1/install.sh") + ` | sudo sh -s -- ` + strings.Join(args, " "), true
+}
