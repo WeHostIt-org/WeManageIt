@@ -640,9 +640,16 @@ pub fn setup(s: &AppState, tab: i32) {
     let side = look.and_then(|l| l.side).unwrap_or_default();
     s.set_side_empty_title(side.0.into());
     s.set_side_empty_text(side.1.into());
+    if crate::panels::is_catalog(current().slug) {
+        crate::panels::frame(s);
+    }
 }
 
 pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
+    // Pages that follow the web's own layout draw as panels.
+    if crate::panels::catalog(s, p) {
+        return;
+    }
     let t = tab_of(p.spec, p.tab);
     let n = now();
     s.set_stats(model(t.stats.map(|f| f(&p.items)).unwrap_or_default()));
@@ -929,6 +936,9 @@ impl App {
     }
 
     pub(super) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
+        if crate::panels::header(self, current().slug, id) {
+            return true;
+        }
         if id == "cat-ws" || id == "cat-range" {
             if id == "cat-ws" {
                 next_workspace();
