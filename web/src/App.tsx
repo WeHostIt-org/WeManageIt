@@ -112,7 +112,7 @@ import {
   readMaintenance,
   type Maintenance,
 } from "./components/DatabaseMaintenance";
-import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
+import WorkspaceSwitcher, { areaIcons } from "./components/WorkspaceSwitcher";
 import {
   areaTitle,
   pageAreas,
@@ -1723,7 +1723,9 @@ export default function App() {
           {area === "Integrations" &&
             pagePlugins.map((p) => {
               const current = page === "Plugin" && pluginRoute?.id === p.id,
-                placed = pluginArea(p, available);
+                placed = pluginArea(p, available),
+                PlacedIcon = areaIcons[placed],
+                where = "Appears in " + areaTitle(placed);
               return (
                 <button
                   key={p.id}
@@ -1735,10 +1737,12 @@ export default function App() {
                   {p.manifest.page!.title}
                   {placed !== "Integrations" && (
                     <span
-                      className="nav-count"
-                      title={"Also in " + areaTitle(placed)}
+                      className="nav-area"
+                      role="img"
+                      aria-label={where}
+                      title={where}
                     >
-                      {areaTitle(placed)}
+                      <PlacedIcon size={16} aria-hidden />
                     </span>
                   )}
                 </button>

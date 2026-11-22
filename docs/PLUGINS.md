@@ -112,7 +112,7 @@ Integrations always lists every installed plugin. A plugin can also appear in on
 
 - That area's sidebar gets a **Plugins** group at the bottom, listing the plugins placed there with their page title.
 - Opening a plugin from there keeps you in that area: the area menu and sidebar stay on it, and the plugin is highlighted. Opened from Integrations, it stays in Integrations.
-- Under Integrations, a plugin placed elsewhere shows a small tag with its area's name.
+- Under Integrations, a plugin placed elsewhere shows that area's icon beside its name. Point at the icon to see "Appears in" and the area.
 - The plugin's manifest may suggest the area (`area`, plugin API 9). Without a suggestion it appears under Integrations only.
 - An administrator chooses another with **Appears In**: on the plugin's page with its connection settings open, or on its Marketplace page. The list offers each area, marks the plugin's own choice **(Suggested by Plugin)**, and offers **Integrations Only**. **Save** applies it for everyone; it is recorded in Activity as `plugin.area` with the area before and after.
 - Choosing the plugin's suggestion follows it, so an update that suggests another area moves the plugin. Any other choice stays through updates.

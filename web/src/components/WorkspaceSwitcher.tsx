@@ -26,7 +26,8 @@ import {
 // Keyed by area, so an area added to workspaceAreas without an icon or a
 // description fails the type check instead of rendering an undefined icon,
 // which blanked the page when the list was positional.
-const icons: Record<WorkspaceArea, LucideIcon> = {
+// The Integrations sidebar reuses them to mark where a plugin also appears.
+export const areaIcons: Record<WorkspaceArea, LucideIcon> = {
   Dashboard: LayoutGrid,
   Overview: LayoutDashboard,
   Infrastructure: Server,
@@ -77,7 +78,7 @@ export default function WorkspaceSwitcher({
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
-  const Icon = icons[area];
+  const Icon = areaIcons[area];
   return (
     <div
       className="workspace-switcher"
@@ -133,7 +134,7 @@ export default function WorkspaceSwitcher({
           aria-label="Workspace areas"
         >
           {workspaceAreas.map((name) => {
-            const AreaIcon = icons[name],
+            const AreaIcon = areaIcons[name],
               allowed = available.includes(name);
             return (
               <button

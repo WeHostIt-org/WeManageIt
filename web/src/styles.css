@@ -506,6 +506,12 @@ nav button:hover:not(:disabled) {
   font-size: 0.875rem;
   padding: 2px;
 }
+/* The area a plugin also appears in, beside its name in Integrations. */
+.nav-area {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+}
 .lower {
   margin-top: 33px;
 }
