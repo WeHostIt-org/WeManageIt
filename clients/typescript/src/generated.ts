@@ -44,16 +44,18 @@ export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: 
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
 export type AdoptDirectoriesInput = { apply?: boolean; };
 export type AdoptedDirectory = { id: string; message: string; name: string; outcome: string; workingDirectory: string; };
-export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; dockerRestricted: boolean; id: string; install: string; kind: string; lastSeen: string; mode: "standard" | "async"; name: string; online: boolean; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
+export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; dockerRestricted: boolean; id: string; install: string; kind: string; lastSeen: string; method: string; mode: "standard" | "async"; name: string; online: boolean; options: string[]; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
 export type AgentApprove = { fingerprint?: string; };
 export type AgentDockerRestriction = { restricted: number; servers: ({ asleep: boolean; container: boolean; id: string; install: string; lastSeen: string; name: string; online: boolean; restricted: boolean | null; tags: string[] | null; version: string; })[] | null; unknown: number; unrestricted: number; };
 export type AgentDockerRestrictionCheck = { checkedAt: string; findings: { checkedContainers: number; checkedServices: number; checkedStacks: number; containers: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; services: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; stacks: ({ detail: string; id: string; name: string; reasons: string[] | null; unchecked: string; })[] | null; } | null; server: { asleep: boolean; container: boolean; id: string; install: string; lastSeen: string; name: string; online: boolean; restricted: boolean | null; tags: string[] | null; version: string; }; unchecked: string; };
 export type AgentInput = { name: string; tags?: string[]; };
 export type AgentInstall = { command: string; core: string; expiresAt: string; ipxe: string; keyId: string; name: string; pinnedAuthority: boolean; };
-export type AgentInstallInput = { backups?: boolean; builds?: boolean; core?: string; dockerRestricted?: boolean; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
+export type AgentInstallInput = { backupCommands?: boolean; backups?: boolean; builds?: boolean; complianceTools?: boolean; core?: string; dockerRestricted?: boolean; fileConnector?: boolean; hostManagement?: boolean; hours?: number; initrd?: string; kernel?: string; machineBackups?: boolean; method: string; name?: string; osUpdates?: boolean; pluginRelay?: boolean; projects?: boolean; sshCertificates?: boolean; tags?: string[]; terminal?: boolean; uptime?: boolean; };
 export type AgentKey = { expiresAt: string; id: string; maxUses: number; name: string; revoked: boolean; tags: string[]; uses: number; };
 export type AgentKeyInput = { days: number; maxUses?: number; name: string; tags?: string[]; };
 export type AgentMigration = { builtIn: number; requested: number; servers: number; stepCa: number; };
+export type AgentOptionsCommand = { command: string; flags: string[] | null; method: string; pinnedAuthority: boolean; unavailable: string[] | null; };
+export type AgentOptionsCommandInput = { core?: string; options?: string[]; };
 export type AgentRenewGrace = { days: number; };
 export type AgentRenewal = { servers: number; };
 export type AgentRenewalInput = { all?: boolean; ids?: string[]; tag?: string; };
@@ -4106,6 +4108,12 @@ export interface Operations {
    */
   approveServerWaitingForApproval(id: string, body: AgentApprove): Promise<OK>;
   /**
+   * Write the command that changes a server's agent options.
+   * Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, system-roots and docker-restricted; other flags the agent runs with are kept. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+   * `POST /api/agents/{id}/options-command` · requires administrator.
+   */
+  writeCommandThatChangesServerSAgentOptions(id: string, body: AgentOptionsCommandInput): Promise<AgentOptionsCommand>;
+  /**
    * Wake an asynchronous server.
    * Asks an asynchronous (Edge Async) server to stay connected after its next check-in; next is when that check-in is expected. Executions wake servers automatically.
    * `POST /api/agents/{id}/wake` · requires operator or administrator.
@@ -4131,7 +4139,7 @@ export interface Operations {
   revokeOnboardingKey(id: string): Promise<OK>;
   /**
    * Create an agent install command.
-   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+   * Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
    * `POST /api/agents/install` · requires administrator.
    */
   createAgentInstallCommand(body: AgentInstallInput): Promise<AgentInstall>;
@@ -13019,5 +13027,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   whoIsOnCall: ["GET","/api/oncall/now",[],false],
   whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
   withdrawProposal: ["POST","/api/incidents/{id}/proposals/{proposal}/withdraw",["id","proposal"],false],
+  writeCommandThatChangesServerSAgentOptions: ["POST","/api/agents/{id}/options-command",["id"],true],
   yourOnCall: ["GET","/api/me/oncall",[],false],
 };

@@ -126,6 +126,41 @@ type Config struct {
 	// for Status monitors), and lets Core make this server a watcher.
 	Uptime bool
 }
+
+// Options names the opt-in options this agent runs with, by flag name
+// (without the dash and without values such as paths), for Core's Change
+// Agent Options dialog. Core only shows them; it cannot change them.
+func (c Config) Options() []string {
+	var out []string
+	add := func(on bool, name string) {
+		if on {
+			out = append(out, name)
+		}
+	}
+	add(c.HostRoot != "", "host-root")
+	add(c.Terminal, "terminal")
+	add(c.Tunnel, "tunnel")
+	add(len(c.FileConnector) > 0, "file-connector")
+	add(c.DockerRestricted, "docker-restricted")
+	add(c.Async, "async")
+	add(c.Kubernetes, "kubernetes")
+	add(c.Checkouts != "", "checkouts")
+	add(c.Projects != "", "projects")
+	add(len(c.StackDirs) > 0, "stack-dirs")
+	add(c.Builds, "builds")
+	add(c.Backups, "backups")
+	add(c.BackupCommands, "backup-commands")
+	add(c.MachineBackups, "machine-backups")
+	add(c.Recovery, "recovery")
+	add(c.OSUpdates, "os-updates")
+	add(c.ComplianceTools, "compliance-tools")
+	add(c.PluginRelay, "plugin-relay")
+	add(c.Uptime, "uptime")
+	add(c.SystemRoots, "system-roots")
+	add(c.RequireSignedTasks, "require-signed-tasks")
+	return out
+}
+
 type storedIdentity struct {
 	Core string
 	agentprotocol.Identity
@@ -268,6 +303,7 @@ func New(config Config) (*Client, error) {
 	if config.DockerRestricted {
 		agentprotocol.Restrictions = "docker"
 	}
+	agentprotocol.Options = agentprotocol.FormatOptions(config.Options())
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity

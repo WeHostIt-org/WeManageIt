@@ -185,6 +185,12 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		// SSHCertificates lets sshd trust the SSH Login certificates Core
 		// issues through step-ca (--ssh-certificates; systemd only).
 		SSHCertificates bool
+		// BackupCommands (hooks and command sources), PluginRelay, and,
+		// with the systemd service only, Projects (Git Stack files),
+		// ComplianceTools (Lynis, OpenSCAP and kube-bench as root) and
+		// FileConnector (an NFS LAN connector), as Change Agent Options
+		// names them.
+		BackupCommands, PluginRelay, Projects, ComplianceTools, FileConnector bool
 		// Kernel, Initrd and Squashfs are a live system's for the recovery
 		// method's iPXE script, all HTTPS (the squashfs defaults to
 		// filesystem.squashfs next to the kernel).
@@ -309,7 +315,8 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		for _, f := range []struct {
 			flag string
 			on   bool
-		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--uptime", in.Uptime}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"}} {
+		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--uptime", in.Uptime}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"},
+			{"--backup-commands", in.BackupCommands}, {"--plugin-relay", in.PluginRelay}, {"--projects", in.Projects && in.Method == "systemd"}, {"--compliance-tools", in.ComplianceTools && in.Method == "systemd"}, {"--file-connector nfs", in.FileConnector && in.Method == "systemd"}} {
 			if f.on {
 				args = append(args, f.flag)
 			}

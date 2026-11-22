@@ -23,6 +23,12 @@
 #   --backups           backup policies (restic)
 #   --machine-backups   machine images of this server (implies --backups)
 #   --builds            image builds
+#   --backup-commands   backup hooks, command sources and recovery checks,
+#                       which run as the agent's user
+#   --compliance-tools  compliance scans run Lynis, OpenSCAP and kube-bench
+#                       as root when installed (systemd only)
+#   --plugin-relay      relay installed plugins' HTTP requests through this
+#                       server
 #   --projects          Git Stacks, in /var/lib/wemanageit-agent/projects
 #   --stack-dirs DIRS   comma-separated directories adopted Git Stacks keep
 #                       running in, such as /etc/komodo/stacks or, for Komodo
@@ -57,6 +63,10 @@
 #                       identity and any other flags, and restart it;
 #                       --projects and --stack-dirs replace its projects and
 #                       stack directories, which are kept otherwise;
+#                       --no-projects turns projects off;
+#                       --backup-commands, --compliance-tools and
+#                       --plugin-relay, or their --no- forms, turn those on
+#                       or off, kept otherwise;
 #                       --docker-restricted or --no-docker-restricted turns
 #                       -docker-restricted on or off, kept otherwise
 #   --upgrade           replace the agent with Core's version, keeping the
@@ -84,6 +94,9 @@ set -eu
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
 host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= ssh_certificates= file_connector= projects= stack_dirs= mode=install
+# backup_commands, compliance_tools and plugin_relay are 1 (on), 0 (off) or
+# empty: --update-options keeps what the agent runs with unless given.
+backup_commands= compliance_tools= plugin_relay=
 # docker_restricted is 1 (on), 0 (off) or empty: on for a new install, and
 # what the agent runs with for --update-options (Security 18).
 docker_restricted=
@@ -324,7 +337,8 @@ managed_flags() {
 	[ -z "$backups" ] || f="$f -backups"
 	[ -z "$machine_backups" ] || f="$f -machine-backups"
 	[ -z "$builds" ] || f="$f -builds"
-	[ -z "$projects" ] || f="$f -projects /var/lib/wemanageit-agent/projects"
+	[ "$backup_commands" != 1 ] || f="$f -backup-commands"
+	[ "$projects" != 1 ] || f="$f -projects /var/lib/wemanageit-agent/projects"
 	[ -z "$stack_dirs" ] || f="$f -stack-dirs $stack_dirs"
 	[ -z "$terminal" ] || f="$f -terminal"
 	[ -z "$os_updates" ] || f="$f -os-updates"
@@ -332,6 +346,8 @@ managed_flags() {
 	[ -z "$system_roots" ] || f="$f -system-roots"
 	[ -z "$ssh_certificates" ] || f="$f -tunnel"
 	[ -z "$file_connector" ] || f="$f -file-connector $file_connector"
+	[ "$compliance_tools" != 1 ] || f="$f -compliance-tools"
+	[ "$plugin_relay" != 1 ] || f="$f -plugin-relay"
 	[ "$docker_restricted" != 1 ] || f="$f -docker-restricted"
 	printf '%s' "$f"
 }
@@ -446,6 +462,12 @@ update_options() {
 		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots | -tunnel) ;;
 		-docker-restricted | -docker-restricted=true) [ -n "$docker_restricted" ] || docker_restricted=1 ;;
 		-docker-restricted=*) [ -n "$docker_restricted" ] || docker_restricted=0 ;;
+		-backup-commands | -backup-commands=true) [ -n "$backup_commands" ] || backup_commands=1 ;;
+		-backup-commands=*) [ -n "$backup_commands" ] || backup_commands=0 ;;
+		-compliance-tools | -compliance-tools=true) [ -n "$compliance_tools" ] || compliance_tools=1 ;;
+		-compliance-tools=*) [ -n "$compliance_tools" ] || compliance_tools=0 ;;
+		-plugin-relay | -plugin-relay=true) [ -n "$plugin_relay" ] || plugin_relay=1 ;;
+		-plugin-relay=*) [ -n "$plugin_relay" ] || plugin_relay=0 ;;
 		*) kept="$kept $t" ;;
 		esac
 	done
@@ -665,6 +687,8 @@ install_docker() {
 	[ -z "$ssh_certificates" ] || warn "SSH certificates need the systemd service; skipping --ssh-certificates"
 	[ -z "$file_connector" ] || warn "LAN connectors need the systemd service; skipping --file-connector"
 	[ -z "$os_updates" ] || warn "OS updates need the systemd service here (see docs/AGENT-SETUP.md for containers); skipping --os-updates"
+	[ "$compliance_tools" != 1 ] || warn "compliance tools need the systemd service; skipping --compliance-tools"
+	[ "$projects" != 1 ] || warn "Git Stack files need the systemd service; skipping --projects"
 	dir=/opt/wemanageit-agent
 	if [ -f "$dir/compose.yaml" ]; then
 		[ -n "$force" ] || fail "an agent is already installed in $dir. Rerun with --force to enrol this server again as a new server"
@@ -688,6 +712,8 @@ install_docker() {
 		[ -z "$host_management" ] || echo "      - -host-root=/host"
 		[ -z "$backups" ] || echo "      - -backups"
 		[ -z "$builds" ] || echo "      - -builds"
+		[ "$backup_commands" != 1 ] || echo "      - -backup-commands"
+		[ "$plugin_relay" != 1 ] || echo "      - -plugin-relay"
 		[ -z "$uptime" ] || echo "      - -uptime"
 		[ -z "$system_roots" ] || echo "      - -system-roots"
 		[ "$docker_restricted" != 1 ] || echo "      - -docker-restricted"
@@ -735,6 +761,13 @@ main() {
 		--machine-backups) machine_backups=1 backups=1; shift ;;
 		--builds) builds=1; shift ;;
 		--projects) projects=1; shift ;;
+		--no-projects) projects=0; shift ;;
+		--backup-commands) backup_commands=1; shift ;;
+		--no-backup-commands) backup_commands=0; shift ;;
+		--compliance-tools) compliance_tools=1; shift ;;
+		--no-compliance-tools) compliance_tools=0; shift ;;
+		--plugin-relay) plugin_relay=1; shift ;;
+		--no-plugin-relay) plugin_relay=0; shift ;;
 		--stack-dirs) stack_dirs=${2:-}; shift 2 ;;
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
