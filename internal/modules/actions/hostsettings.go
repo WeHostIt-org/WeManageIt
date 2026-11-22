@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"wemanageit/internal/agentprotocol"
 )
@@ -203,14 +204,91 @@ func hostKey(actionID, serverID string) string { return "action-host:" + actionI
 
 // targetsDigest identifies exactly what an Approval covers: the script's
 // SHA-256, the user and interpreter, and the Servers it runs on.
-func targetsDigest(scriptSHA, interpreter, runAs string, servers []HostTarget) string {
+func targetsDigest(scriptSHA, interpreter, runAs string, servers []HostTarget, inputs string) string {
 	ids := make([]string, 0, len(servers))
 	for _, s := range servers {
 		ids = append(ids, s.ID)
 	}
 	sort.Strings(ids)
-	h := sha256.Sum256([]byte(scriptSHA + "\n" + interpreter + "\n" + runAs + "\n" + strings.Join(ids, ",")))
+	h := sha256.Sum256([]byte(scriptSHA + "\n" + interpreter + "\n" + runAs + "\n" + strings.Join(ids, ",") + "\n" + inputs))
 	return hex.EncodeToString(h[:])
+}
+
+// inputsHash is the SHA-256 of what each host is sent besides the saved
+// script: the script as sent (with its set -- line) and its variables, in
+// a canonical order. An Approval's digest binds it.
+func inputsHash(script string, env map[string]string) string {
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	h := sha256.New()
+	fmt.Fprintf(h, "%d:%s", len(script), script)
+	for _, k := range keys {
+		fmt.Fprintf(h, "\n%d:%s=%d:%s", len(k), k, len(env[k]), env[k])
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// describeInputs lists a run's inputs for its Approval, by name, each value
+// as JSON cut at 200 characters, at most 3000 characters in all; the
+// digest binds every input whatever is shown.
+func describeInputs(env map[string]string) string {
+	var args map[string]any
+	_ = json.Unmarshal([]byte(env["WMI_ARGS"]), &args)
+	if len(args) == 0 {
+		return "- None"
+	}
+	keys := make([]string, 0, len(args))
+	for k := range args {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for i, k := range keys {
+		raw, _ := json.Marshal(args[k])
+		v := string(raw)
+		if r := []rune(v); len(r) > 200 {
+			v = string(r[:200]) + "…"
+		}
+		line := fmt.Sprintf("- %s: `%s`\n", k, strings.ReplaceAll(v, "`", "'"))
+		if b.Len()+len(line) > 3000 {
+			fmt.Fprintf(&b, "- … and %d more\n", len(keys)-i)
+			break
+		}
+		b.WriteString(line)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// hostRunLimit is the longest an action.host execution may take; runs
+// that might take longer are refused (hostFits).
+const hostRunLimit = 72 * time.Hour
+
+// hostDuration is the longest a run on n Servers may take: they run in
+// batches of hostParallel, and in each batch a Server may wait for its
+// agent, run to its timeout and report.
+func hostDuration(n, timeoutSeconds int) time.Duration {
+	batches := (n + hostParallel - 1) / hostParallel
+	if batches < 1 {
+		batches = 1
+	}
+	per := hostAgentWait + time.Duration(timeoutSeconds)*time.Second + 2*time.Minute
+	return time.Duration(batches)*per + 10*time.Minute
+}
+
+// hostAgentWait is the longest a run waits for an offline Server's agent.
+const hostAgentWait = 15 * time.Minute
+
+// hostFits refuses a run that might not finish within hostRunLimit.
+func hostFits(n, timeoutSeconds int) error {
+	if hostDuration(n, timeoutSeconds) <= hostRunLimit {
+		return nil
+	}
+	batches := (n + hostParallel - 1) / hostParallel
+	return fmt.Errorf("%d Servers run in %d batches of %d, and with a timeout of %d seconds that could take longer than %d hours; shorten the timeout or target fewer Servers",
+		n, batches, hostParallel, timeoutSeconds, int(hostRunLimit.Hours()))
 }
 
 // hostScript is what a host runs for a script with arguments: the script

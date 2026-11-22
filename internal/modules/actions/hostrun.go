@@ -1,7 +1,6 @@
 package actions
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -127,6 +126,9 @@ type HostTargetsPreview struct {
 	// with why.
 	Run     []HostTarget `json:"run"`
 	Skipped []HostTarget `json:"skipped"`
+	// Hidden counts matched Servers the caller may not manage, which are
+	// not listed; saving or running the script refuses them.
+	Hidden int `json:"hidden"`
 }
 
 // hostExec is an action.host execution's payload.
@@ -153,15 +155,16 @@ func (m *Module) registerHost(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/actions/{id}/host-waiver", m.putHostWaiver)
 }
 
-// hostLimit bounds an action.host execution: the wait for offline
-// Servers, the longest script and time to report.
-func hostLimit() time.Duration { return 15*time.Minute + hostMaxTimeout*time.Second + 10*time.Minute }
+// hostLimit bounds an action.host execution: the longest run that fits
+// (hostFits), batches of Servers each waiting for offline agents and running
+// to their timeout.
+func hostLimit() time.Duration { return hostRunLimit }
 
 func (m *Module) hostWait() time.Duration {
 	if m.HostWait > 0 {
 		return m.HostWait
 	}
-	return 15 * time.Minute
+	return hostAgentWait
 }
 
 func (m *Module) hostPoll() time.Duration {
@@ -211,6 +214,16 @@ func (m *Module) validateHost(ctx context.Context, in *Input, rt Runtime, s Sett
 		}
 		if err := m.Approvals.Check(ctx, workspace, h.Approvers, 0); err != nil {
 			return errors.New("Approvers: " + err.Error())
+		}
+	}
+	// Refuse at save what could not finish within an execution's limit, as
+	// its targets resolve now (a run checks again when it starts).
+	if m.DB != nil {
+		if servers, err := m.resolveHost(ctx, h.Targets); err == nil {
+			run, _ := splitTargets(servers)
+			if err := hostFits(len(run), h.TimeoutSeconds); err != nil {
+				return err
+			}
 		}
 	}
 	in.Settings = Settings{Placement: PlacementHost, Host: &h}
@@ -307,6 +320,10 @@ func (m *Module) previewHostTargets(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	if !instanceAdmin(r.Context()) {
+		platform.Error(w, 403, errHostAdmin.Error())
+		return
+	}
 	var in HostTargets
 	if !platform.Decode(w, r, &in) {
 		return
@@ -321,8 +338,26 @@ func (m *Module) previewHostTargets(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not resolve the Servers")
 		return
 	}
-	run, skipped := splitTargets(servers)
-	platform.JSON(w, 200, HostTargetsPreview{Run: run, Skipped: skipped})
+	// Only Servers the caller may manage are listed; the others are
+	// counted, and saving or running refuses them.
+	u := platform.CurrentUser(r)
+	shown, hidden := manageable(r.Context(), m, u, servers)
+	run, skipped := splitTargets(shown)
+	platform.JSON(w, 200, HostTargetsPreview{Run: run, Skipped: skipped, Hidden: hidden})
+}
+
+// manageable keeps the Servers u may manage and counts the others.
+func manageable(ctx context.Context, m *Module, u platform.User, servers []hostServer) ([]hostServer, int) {
+	out := make([]hostServer, 0, len(servers))
+	hidden := 0
+	for _, s := range servers {
+		if m.mayManage(ctx, u, []string{s.ID}) == nil {
+			out = append(out, s)
+		} else {
+			hidden++
+		}
+	}
+	return out, hidden
 }
 
 // hostStart is a host run about to start.
@@ -376,6 +411,9 @@ func (m *Module) prepareHost(ctx context.Context, u platform.User, p payload, wo
 		return hostStart{}, err
 	}
 	run, skipped := splitTargets(servers)
+	if err := hostFits(len(run), h.TimeoutSeconds); err != nil {
+		return hostStart{}, err
+	}
 	script, env := hostScript(p.Runtime, p.Script, p.Schema, p.Arguments)
 	return hostStart{ActionID: p.ActionID, WorkspaceID: workspaceID, Name: p.Name, Runtime: p.Runtime, Version: p.Version, Test: p.Test, Host: h,
 		Source: p.Script, Script: script, Env: env, Trigger: trigger, Run: run, Skipped: skipped}, nil
@@ -388,12 +426,22 @@ func (m *Module) beginHost(ctx context.Context, tx pgx.Tx, u platform.User, s ho
 	sha := agentprotocol.HostScriptSHA256(s.Source)
 	interpreter := HostInterpreter(s.Runtime)
 	env, _ := json.Marshal(s.Env)
-	digest := targetsDigest(sha, interpreter, s.Host.RunAs, s.Run)
 	targets, _ := json.Marshal(s.Host.Targets)
 	approvers, _ := json.Marshal(append([]string{}, s.Host.Approvers...))
-	waived := waiverMatches(m.hostWaiver(ctx, tx, s.ActionID), s.Test, s.Trigger, s.Version, sha)
+	waiver := m.hostWaiver(ctx, tx, s.ActionID)
+	waived := waiverMatches(waiver, s.Test, s.Trigger, s.Version, sha)
+	if waived {
+		// Without an Approval it runs only on the Servers the waiver was
+		// confirmed for; Servers matched since are skipped.
+		var notCovered []HostTarget
+		s.Run, notCovered = waiverCover(s.Run, waiver.Servers)
+		s.Skipped = append(notCovered, s.Skipped...)
+	}
+	digest := targetsDigest(sha, interpreter, s.Host.RunAs, s.Run, inputsHash(s.Script, s.Env))
 	state, failure := "waiting", ""
 	switch {
+	case len(s.Run) == 0 && waived && countReason(s.Skipped, reasonNotCovered) > 0:
+		state, failure = "failed", "No Server it runs on now is covered by Run Without Approval; an instance administrator confirms it again to cover them"
 	case len(s.Run) == 0:
 		state, failure = "failed", "No Server could run it"
 	case waived:
@@ -436,9 +484,20 @@ func (m *Module) beginHost(ctx context.Context, tx pgx.Tx, u platform.User, s ho
 	job, err := m.queueHost(ctx, tx, u, id, s.Name, s.Run)
 	if err == nil {
 		err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "action.approval.waived", Resource: "action:" + s.ActionID, Outcome: "success",
-			Category: "execution", Details: map[string]any{"action": s.ActionID, "actionName": s.Name, "run": id, "version": s.Version, "sha256": sha, "trigger": s.Trigger}})
+			Category: "execution", Details: map[string]any{"action": s.ActionID, "actionName": s.Name, "run": id, "version": s.Version, "sha256": sha, "agentSha256": agentprotocol.HostScriptSHA256(s.Script),
+				"trigger": s.Trigger, "servers": len(s.Run), "notCovered": countReason(s.Skipped, reasonNotCovered)}})
 	}
 	return id, job, err
+}
+
+func countReason(ts []HostTarget, reason string) int {
+	n := 0
+	for _, t := range ts {
+		if t.Reason == reason {
+			n++
+		}
+	}
+	return n
 }
 
 func targetIDs(ts []HostTarget) []string {
@@ -900,22 +959,9 @@ func (m *Module) runOnHost(ctx context.Context, runID, actionID, name string, ve
 	set("running", "", ",started_at=now()")
 	var kept tail
 	var exit *agentprotocol.HostScriptEvent
-	lines := &prefixWriter{w: out, prefix: "[" + t.Name + "] "}
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(spec.TimeoutSeconds)*time.Second+2*time.Minute)
-	err := m.HostAgents.Run(runCtx, t.ID, spec, func(e agentprotocol.HostScriptEvent) {
-		switch e.Event {
-		case "output":
-			kept.write(e.Output)
-			_, _ = lines.Write(e.Output)
-		case "truncated":
-			fmt.Fprintf(out, "[%s] More than %d bytes of output; the last %d are kept.\n", t.Name, hostKeptOutput, hostKeptOutput)
-		case "exit":
-			ev := e
-			exit = &ev
-		}
-	})
+	err := m.HostAgents.Run(runCtx, t.ID, spec, hostEvents(out, t.Name, &kept, &exit))
 	cancel()
-	lines.Flush()
 	status, reason := "failed", ""
 	var code *int
 	switch {
@@ -958,7 +1004,25 @@ func (m *Module) runOnHost(ctx context.Context, runID, actionID, name string, ve
 		outcome = "failure"
 	}
 	_ = platform.WriteAudit(c, m.DB, platform.AuditEntry{Actor: actor.Username, ActorID: actor.ID, Action: "action.host.run", Resource: "server:" + t.ID, Outcome: outcome, Category: "execution",
-		Details: map[string]any{"action": actionID, "actionName": name, "run": runID, "version": version, "sha256": sha, "server": t.Name, "status": status, "exitCode": code, "runAs": spec.RunAs, "waived": waived}})
+		Details: map[string]any{"action": actionID, "actionName": name, "run": runID, "version": version, "sha256": sha, "agentSha256": spec.SHA256, "server": t.Name, "status": status, "exitCode": code, "runAs": spec.RunAs, "waived": waived}})
+}
+
+// hostEvents handles what an agent reports of a script on one Server. Its
+// output is kept with the Server's result only, never written to the run's
+// execution, whose output and events more people may read: out gets status
+// lines.
+func hostEvents(out io.Writer, server string, kept *tail, exit **agentprotocol.HostScriptEvent) func(agentprotocol.HostScriptEvent) {
+	return func(e agentprotocol.HostScriptEvent) {
+		switch e.Event {
+		case "output":
+			kept.write(e.Output)
+		case "truncated":
+			fmt.Fprintf(out, "[%s] More than %d bytes of output; the last %d are kept.\n", server, hostKeptOutput, hostKeptOutput)
+		case "exit":
+			ev := e
+			*exit = &ev
+		}
+	}
 }
 
 func nullDuration(exit *agentprotocol.HostScriptEvent, d int64) any {
@@ -995,39 +1059,4 @@ func (s *syncWriter) Write(p []byte) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.w.Write(p)
-}
-
-// prefixWriter writes whole lines, each with a prefix.
-type prefixWriter struct {
-	w       io.Writer
-	prefix  string
-	partial []byte
-}
-
-func (p *prefixWriter) Write(b []byte) (int, error) {
-	p.partial = append(p.partial, b...)
-	for {
-		i := bytes.IndexByte(p.partial, '\n')
-		if i < 0 {
-			break
-		}
-		if _, err := io.WriteString(p.w, p.prefix+string(p.partial[:i+1])); err != nil {
-			return len(b), err
-		}
-		p.partial = p.partial[i+1:]
-	}
-	// A very long line is written in pieces.
-	if len(p.partial) > 16<<10 {
-		_, _ = io.WriteString(p.w, p.prefix+string(p.partial)+"\n")
-		p.partial = nil
-	}
-	return len(b), nil
-}
-
-// Flush writes what is left of the last line.
-func (p *prefixWriter) Flush() {
-	if len(p.partial) > 0 {
-		_, _ = io.WriteString(p.w, p.prefix+string(p.partial)+"\n")
-		p.partial = nil
-	}
 }

@@ -2,6 +2,7 @@ import { assert, test } from "../observe/lib/testing";
 import {
   hostCapable,
   hostLabel,
+  serverList,
   statusTone,
   targetsSummary,
   toggled,
@@ -70,4 +71,33 @@ test("chips toggle and statuses have tones", () => {
   assert.equal(statusTone("failed"), "bad");
   assert.equal(statusTone("offline"), "warn");
   assert.equal(statusTone("running"), "neutral");
+});
+
+test("the picker counts Servers the caller may not manage", () => {
+  assert.equal(
+    targetsSummary(
+      { tags: ["web"] },
+      { run: [{ id: "a", name: "web-01" }], skipped: [], hidden: 2 },
+    ),
+    "Runs on 1 Server. 2 Servers you may not manage also match; saving refuses them.",
+  );
+});
+
+test("the waiver names the Servers it covers", () => {
+  assert.equal(serverList([]), "No Servers");
+  assert.equal(
+    serverList([
+      { id: "a", name: "web-01" },
+      { id: "b", name: "web-02" },
+    ]),
+    "web-01, web-02",
+  );
+  const many = Array.from({ length: 12 }, (_, i) => ({
+    id: `${i}`,
+    name: `s${i}`,
+  }));
+  assert.equal(
+    serverList(many),
+    "s0, s1, s2, s3, s4, s5, s6, s7, s8, s9 and 2 more",
+  );
 });

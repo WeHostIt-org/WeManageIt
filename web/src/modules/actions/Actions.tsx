@@ -1352,6 +1352,7 @@ export default function Actions({
                     <HostWaiverRow
                       actionId={loaded.id}
                       version={loaded.version}
+                      targets={loaded.settings?.host?.targets}
                     />
                   )}
                   <RuntimeHint runtime={draft.runtime} />

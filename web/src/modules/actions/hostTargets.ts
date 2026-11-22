@@ -38,7 +38,12 @@ export const hostMaxTimeout = 86400;
 // HostTarget is a Server a host script would run on, or skip with the
 // reason (POST /api/actions/host-targets).
 export type HostTarget = { id: string; name: string; reason?: string };
-export type HostTargetsPreview = { run: HostTarget[]; skipped: HostTarget[] };
+// hidden counts matched Servers the caller may not manage, not listed.
+export type HostTargetsPreview = {
+  run: HostTarget[];
+  skipped: HostTarget[];
+  hidden?: number;
+};
 
 export const targetCount = (t: HostTargets | undefined) =>
   (t?.servers?.length ?? 0) + (t?.tags?.length ?? 0) + (t?.fleets?.length ?? 0);
@@ -58,14 +63,17 @@ export function targetsSummary(
     preview.run.length === 0
       ? "Runs on no Server."
       : `Runs on ${plural(preview.run.length, "Server", "Servers")}.`;
-  if (preview.skipped.length === 0) return run;
+  const hidden = preview.hidden
+    ? ` ${plural(preview.hidden, "Server", "Servers")} you may not manage also match; saving refuses them.`
+    : "";
+  if (preview.skipped.length === 0) return run + hidden;
   const reasons = new Map<string, number>();
   for (const s of preview.skipped) {
     const r = s.reason ?? "Skipped";
     reasons.set(r, (reasons.get(r) ?? 0) + 1);
   }
   const why = [...reasons].map(([r, n]) => `${n} ${r}`).join(", ");
-  return `${run} Skips ${preview.skipped.length}: ${why}.`;
+  return `${run} Skips ${preview.skipped.length}: ${why}.${hidden}`;
 }
 
 // toggled adds a value to a list, or removes it.
@@ -150,7 +158,19 @@ export type HostWaiver = {
   scriptSha256?: string;
   setBy?: string;
   setAt?: string;
+  // servers are the Servers it was confirmed for; notCovered those the
+  // targets match now that it does not cover (runs skip them).
+  servers?: HostTarget[];
+  notCovered?: HostTarget[];
 };
+
+// serverList names Servers for the waiver: "web-01, web-02 and 3 more".
+export function serverList(servers: HostTarget[] | undefined, max = 10) {
+  const names = (servers ?? []).map((s) => s.name);
+  if (names.length === 0) return "No Servers";
+  if (names.length <= max) return names.join(", ");
+  return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
+}
 
 // waiverNote is the warning beside Run Without Approval.
 export const waiverNote = (version: number) =>

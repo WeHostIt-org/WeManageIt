@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS action_host_waivers (
  action_id uuid PRIMARY KEY, version integer NOT NULL, script_sha256 text NOT NULL,
  set_by_id uuid NOT NULL, set_by text NOT NULL, set_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE action_host_waivers ADD COLUMN IF NOT EXISTS servers jsonb NOT NULL DEFAULT '[]';
 `
 
 // HostWaiver is Run Without Approval on a script's deployed version.
@@ -52,13 +53,66 @@ type HostWaiver struct {
 	ScriptSHA256 string     `json:"scriptSha256,omitempty"`
 	SetBy        string     `json:"setBy,omitempty"`
 	SetAt        *time.Time `json:"setAt,omitempty"`
+	// Servers are the Servers it was turned on for: a waived run runs
+	// without an Approval on these only. Servers its targets match later
+	// are skipped (Not Covered by Run Without Approval) until it is
+	// confirmed again.
+	Servers []HostTarget `json:"servers,omitempty"`
+	// NotCovered are Servers the targets match now, able to run it, that
+	// Servers does not include.
+	NotCovered []HostTarget `json:"notCovered,omitempty"`
 }
 
 // HostWaiverInput turns Run Without Approval on or off; version is the
-// deployed version it applies to.
+// deployed version it applies to, and servers the IDs of the Servers the
+// administrator confirmed (those its targets match now, able to run it).
 type HostWaiverInput struct {
-	Enabled bool `json:"enabled"`
-	Version int  `json:"version"`
+	Enabled bool     `json:"enabled"`
+	Version int      `json:"version"`
+	Servers []string `json:"servers,omitempty"`
+}
+
+// reasonNotCovered skips a Server in a run without Approval that the
+// waiver was not confirmed for.
+const reasonNotCovered = "Not Covered by Run Without Approval"
+
+// waiverCover splits the Servers of a run without Approval: those the
+// waiver was confirmed for run, the others are skipped.
+func waiverCover(run, stored []HostTarget) (covered, notCovered []HostTarget) {
+	in := map[string]bool{}
+	for _, s := range stored {
+		in[s.ID] = true
+	}
+	covered, notCovered = []HostTarget{}, []HostTarget{}
+	for _, t := range run {
+		if in[t.ID] {
+			covered = append(covered, t)
+		} else {
+			notCovered = append(notCovered, HostTarget{ID: t.ID, Name: t.Name, Reason: reasonNotCovered})
+		}
+	}
+	return covered, notCovered
+}
+
+// sameServers reports whether ids name exactly the Servers of ts.
+func sameServers(ts []HostTarget, ids []string) bool {
+	want := map[string]bool{}
+	for _, t := range ts {
+		want[t.ID] = true
+	}
+	got := map[string]bool{}
+	for _, id := range ids {
+		got[strings.ToLower(strings.TrimSpace(id))] = true
+	}
+	if len(got) != len(want) {
+		return false
+	}
+	for id := range got {
+		if !want[id] {
+			return false
+		}
+	}
+	return true
 }
 
 // RegisterHostApprovals lets the approvals module decide who answers host
@@ -84,8 +138,13 @@ func (m *Module) hostWaiver(ctx context.Context, q interface {
 }, actionID string) HostWaiver {
 	var w HostWaiver
 	var at time.Time
-	if err := q.QueryRow(ctx, `SELECT version,script_sha256,set_by,set_at FROM action_host_waivers WHERE action_id::text=$1`, actionID).Scan(&w.Version, &w.ScriptSHA256, &w.SetBy, &at); err == nil {
+	var servers []byte
+	if err := q.QueryRow(ctx, `SELECT version,script_sha256,set_by,set_at,servers FROM action_host_waivers WHERE action_id::text=$1`, actionID).Scan(&w.Version, &w.ScriptSHA256, &w.SetBy, &at, &servers); err == nil {
 		w.Enabled, w.SetAt = true, &at
+		_ = json.Unmarshal(servers, &w.Servers)
+		if w.Servers == nil {
+			w.Servers = []HostTarget{}
+		}
 	}
 	return w
 }
@@ -106,7 +165,37 @@ func (m *Module) getHostWaiver(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, errHostAdmin.Error())
 		return
 	}
-	platform.JSON(w, 200, m.hostWaiver(r.Context(), m.DB, r.PathValue("id")))
+	hw := m.hostWaiver(r.Context(), m.DB, r.PathValue("id"))
+	if hw.Enabled {
+		if a, err := m.load(r, r.PathValue("id")); err == nil && a.Settings.Host != nil {
+			if run, err := m.waiverServers(r.Context(), platform.CurrentUser(r), *a.Settings.Host); err == nil {
+				_, hw.NotCovered = waiverCover(run, hw.Servers)
+			}
+		}
+	}
+	platform.JSON(w, 200, hw)
+}
+
+// waiverServers are the Servers a deployed script's targets match now that
+// can run it, checking that u may manage every Server they match.
+func (m *Module) waiverServers(ctx context.Context, u platform.User, h HostSettings) ([]HostTarget, error) {
+	h, err := h.normalized()
+	if err != nil {
+		return nil, err
+	}
+	servers, err := m.resolveHost(ctx, h.Targets)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(servers))
+	for _, s := range servers {
+		ids = append(ids, s.ID)
+	}
+	if err := m.mayManage(ctx, u, ids); err != nil {
+		return nil, err
+	}
+	run, _ := splitTargets(servers)
+	return run, nil
 }
 
 // putHostWaiver turns Run Without Approval on for the deployed version, or
@@ -146,15 +235,34 @@ func (m *Module) putHostWaiver(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
+	run, err := m.waiverServers(r.Context(), u, *a.Settings.Host)
+	if err != nil {
+		status := 400
+		if strings.HasPrefix(err.Error(), "You may not manage") {
+			status = 403
+		}
+		platform.Error(w, status, err.Error())
+		return
+	}
+	if len(run) == 0 {
+		platform.Error(w, 400, "Its targets match no Server that can run it")
+		return
+	}
+	if !sameServers(run, in.Servers) {
+		platform.Error(w, 409, "The Servers it runs on changed. Review them again before turning this on.")
+		return
+	}
+	servers, _ := json.Marshal(run)
 	sha := agentprotocol.HostScriptSHA256(a.Script)
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO action_host_waivers(action_id,version,script_sha256,set_by_id,set_by) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT (action_id) DO UPDATE SET version=EXCLUDED.version,script_sha256=EXCLUDED.script_sha256,set_by_id=EXCLUDED.set_by_id,set_by=EXCLUDED.set_by,set_at=now()`,
-		a.ID, a.Version, sha, u.ID, u.Username); err != nil {
+	if _, err := m.DB.Exec(r.Context(), `INSERT INTO action_host_waivers(action_id,version,script_sha256,set_by_id,set_by,servers) VALUES($1,$2,$3,$4,$5,$6)
+ ON CONFLICT (action_id) DO UPDATE SET version=EXCLUDED.version,script_sha256=EXCLUDED.script_sha256,set_by_id=EXCLUDED.set_by_id,set_by=EXCLUDED.set_by,servers=EXCLUDED.servers,set_at=now()`,
+		a.ID, a.Version, sha, u.ID, u.Username, servers); err != nil {
 		platform.Error(w, 500, "Could not turn on Run Without Approval")
 		return
 	}
+	names := targetNamesOf(run)
 	_ = platform.WriteAudit(r.Context(), m.DB, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "action.approval.waived", Resource: "action:" + a.ID, Outcome: "success",
-		Category: "change", Details: map[string]any{"action": a.ID, "actionName": a.Name, "version": a.Version, "sha256": sha, "state": "on"}})
+		Category: "change", Details: map[string]any{"action": a.ID, "actionName": a.Name, "version": a.Version, "sha256": sha, "state": "on", "servers": names}})
 	platform.JSON(w, 200, m.hostWaiver(r.Context(), m.DB, a.ID))
 }
 
@@ -170,7 +278,11 @@ func approvalRequest(s hostStart, u platform.User, runID, sha string) approvals.
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s wants to run **%s** (%s, %s) as **%s** on %d Servers.\n\n", u.Username, s.Name, what, HostInterpreter(s.Runtime), s.Host.RunAs, len(s.Run))
-	fmt.Fprintf(&b, "Script SHA-256: `%s`\n\nServers: ", sha)
+	fmt.Fprintf(&b, "Script SHA-256: `%s`\n\n", sha)
+	if sent := agentprotocol.HostScriptSHA256(s.Script); sent != sha {
+		fmt.Fprintf(&b, "SHA-256 of what each host runs (with its inputs as positional arguments): `%s`\n\n", sent)
+	}
+	fmt.Fprintf(&b, "Inputs:\n%s\n\nServers: ", describeInputs(s.Env))
 	list := strings.Join(names, ", ")
 	if len(list) > 8000 {
 		list = list[:8000] + fmt.Sprintf("… (%d Servers; the run lists them all)", len(names))
@@ -179,7 +291,7 @@ func approvalRequest(s hostStart, u platform.User, runID, sha string) approvals.
 	if len(s.Skipped) > 0 {
 		fmt.Fprintf(&b, "\n\nSkipped: %d Servers that cannot run host scripts.", len(s.Skipped))
 	}
-	b.WriteString("\n\nApproving runs exactly this script on exactly these Servers; if either changes first, the run fails.")
+	b.WriteString("\n\nApproving runs exactly this script with exactly these inputs on exactly these Servers; if any of them changes first, the run fails.")
 	q := approvals.Request{WorkspaceID: s.WorkspaceID, Kind: HostApprovalKind, RunID: runID, Key: hostApprovalKey, SourceID: s.ActionID, SourceName: s.Name,
 		Title: truncateTo("Run "+s.Name+" on Server hosts", 200), Description: b.String(), RequireAuth: true, DisallowSelf: !s.Host.AllowStarterApproval,
 		Groups: s.Host.Approvers, Timeout: hostApprovalTimeout, StartedBy: u}
@@ -187,6 +299,14 @@ func approvalRequest(s hostStart, u platform.User, runID, sha string) approvals.
 		q.WorkspaceID = workspaces.DefaultID
 	}
 	return q
+}
+
+func targetNamesOf(ts []HostTarget) []string {
+	out := make([]string, 0, len(ts))
+	for _, t := range ts {
+		out = append(out, t.Name)
+	}
+	return out
 }
 
 func truncateTo(s string, n int) string {
@@ -242,9 +362,11 @@ func (m *Module) permitHostApproval(ctx context.Context, a approvals.Approval, u
 // hostSnapshot is what a waiting run was approved for.
 type hostSnapshot struct {
 	ID, ActionID, Name, Interpreter, RunAs, SHA, Digest, Trigger, Origin, State, ActorID string
-	Version                                                                              int
-	Test                                                                                 bool
-	Targets                                                                              HostTargets
+	// Inputs is the inputsHash of the script and variables stored with it.
+	Inputs  string
+	Version int
+	Test    bool
+	Targets HostTargets
 }
 
 func (m *Module) loadSnapshot(ctx context.Context, q interface {
@@ -252,20 +374,30 @@ func (m *Module) loadSnapshot(ctx context.Context, q interface {
 }, runID string, lock bool) (hostSnapshot, error) {
 	var s hostSnapshot
 	var targets []byte
-	query := `SELECT id::text,action_id::text,name,interpreter,run_as,script_sha256,digest,trigger,origin,state,actor_id::text,version,test,targets FROM action_host_runs WHERE id::text=$1`
+	var sealedScript, sealedEnv string
+	query := `SELECT id::text,action_id::text,name,interpreter,run_as,script_sha256,digest,trigger,origin,state,actor_id::text,version,test,targets,script,env FROM action_host_runs WHERE id::text=$1`
 	if lock {
 		query += ` FOR UPDATE`
 	}
-	err := q.QueryRow(ctx, query, runID).Scan(&s.ID, &s.ActionID, &s.Name, &s.Interpreter, &s.RunAs, &s.SHA, &s.Digest, &s.Trigger, &s.Origin, &s.State, &s.ActorID, &s.Version, &s.Test, &targets)
+	err := q.QueryRow(ctx, query, runID).Scan(&s.ID, &s.ActionID, &s.Name, &s.Interpreter, &s.RunAs, &s.SHA, &s.Digest, &s.Trigger, &s.Origin, &s.State, &s.ActorID, &s.Version, &s.Test, &targets, &sealedScript, &sealedEnv)
 	if err == nil && len(targets) > 0 {
 		err = json.Unmarshal(targets, &s.Targets)
+	}
+	if err == nil {
+		// What the hosts would be sent, as stored: unreadable is a mismatch.
+		script, e1 := m.Vault.Open(sealedScript)
+		envText, e2 := m.Vault.Open(sealedEnv)
+		var env map[string]string
+		if e1 == nil && e2 == nil && json.Unmarshal([]byte(envText), &env) == nil {
+			s.Inputs = inputsHash(script, env)
+		}
 	}
 	return s, err
 }
 
 // errChanged is a run whose script or Servers changed after it asked for
 // approval.
-var errHostChanged = errors.New("The script or its Servers changed after it asked for approval; nothing was run. Start it again to ask for a new Approval")
+var errHostChanged = errors.New("The script, its inputs or its Servers changed after it asked for approval; nothing was run. Start it again to ask for a new Approval")
 
 // checkResume checks, as the run's starter, that an approved run is what
 // was approved: the same deployed version, the same Servers able to run it
@@ -289,7 +421,7 @@ func (m *Module) checkResume(ctx context.Context, s hostSnapshot, starter platfo
 		return nil, err
 	}
 	run, _ := splitTargets(servers)
-	if targetsDigest(s.SHA, s.Interpreter, s.RunAs, run) != s.Digest {
+	if s.Inputs == "" || targetsDigest(s.SHA, s.Interpreter, s.RunAs, run, s.Inputs) != s.Digest {
 		return nil, errHostChanged
 	}
 	return run, nil

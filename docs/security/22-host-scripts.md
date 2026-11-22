@@ -110,16 +110,28 @@ only sender.
   skipped ones included.
 - **What.** Only the deployed version runs, except a test run of the draft by an administrator.
   The script, its environment and its kept output are sealed with the master key at rest. The
-  script's SHA-256 is recorded on the run and in each `action.host.run` audit entry, and the agent
-  checks it again.
-- **Approval.** Each run waits for one Approval naming the script, version, SHA-256, user and
-  every Server, answered by someone other than the starter (unless the script allows it) with a
-  recent sign-in. When it is approved, Core resolves the Servers again as the starter and compares
-  a digest of the SHA-256, interpreter, user and runnable Servers with the one approved; any
-  difference, a newer deployed version, or lost access fails the run. **Run Without Approval** is
-  bound to one deployed version and its SHA-256, needs step-up to turn on, is cleared by the next
-  deploy or save, and never covers drafts or Procedure and Flow steps. The change calendar
-  applies either way.
+  saved script's SHA-256 is recorded on the run; each `action.host.run` audit entry records it
+  (`sha256`) and the SHA-256 of what the agent ran, including the `set --` line (`agentSha256`),
+  which the agent checks again.
+- **Output.** A script's output is kept only with its Server's result (`GET /api/host-runs/{id}`,
+  instance administrators). The run's execution (kind `action.host`) gets one status line per
+  Server and the summary, never script output, and the Executions API (read, details, events,
+  list, cancel, resolve) and run links refuse the kind to anyone but an instance administrator
+  acting as themselves (404, as if it did not exist), so a right such as `deployment.operate`
+  reaches none of it. Notifications, audit entries and the Schedule timeline carry statuses,
+  reasons and the summary only.
+- **Approval.** Each run waits for one Approval naming the script, version, SHA-256, inputs, user
+  and every Server, answered by someone other than the starter (unless the script allows it) with
+  a recent sign-in. When it is approved, Core resolves the Servers again as the starter and
+  compares a digest of the SHA-256, interpreter, user, runnable Servers and a hash of the stored
+  script as sent and its variables (length-prefixed, sorted) with the one approved; any
+  difference, an unreadable stored input, a newer deployed version, or lost access fails the run.
+  **Run Without Approval** is bound to one deployed version, its SHA-256 and the Servers resolved
+  when it was confirmed (the confirmation lists them, and the request must name exactly them);
+  a waived run runs only on those, skipping Servers that resolve later with *Not Covered by Run
+  Without Approval* until an instance administrator confirms it again with step-up. It is cleared
+  by the next deploy or save, and never covers drafts or Procedure and Flow steps. The change
+  calendar applies either way.
 - **Inputs.** Values reach the script only as environment variables (`WMI_ARGS`, and `WMI_ARG_n`
   with a `set -- "$WMI_ARG_1" …` line for shell scripts), never as script text. Secret inputs,
   Shared configuration variables, run tokens, codebases and dependencies are not sent.
@@ -127,7 +139,14 @@ only sender.
   the option, without an agent, with a containerised agent, or Kubernetes clusters are skipped
   with the reason and never sent a task. One run per script per Server (lease
   `action-host:<action>:<server>`); at most 64 Servers at once per run, and at most four host runs
-  at once on a Core.
+  at once on a Core. More Servers run in batches; the execution's limit is 72 hours, and a run
+  whose batches could take longer (15 minutes' wait for offline agents plus the timeout each) is
+  refused at save and at start, so a run is never cut off mid-batch by the execution limit.
+- **Boundaries.** Servers and Fleet groups are instance-wide, not workspace items, so the boundary
+  for targets is the caller's manage (write) access to each Server: saving, running, resuming an
+  approved run and turning on Run Without Approval refuse a target the caller may not manage, and
+  the target preview lists only manageable Servers (counting the others). Deleting a host script
+  or discarding its draft needs an instance administrator too.
 - **Restarts.** Nothing is retried or caught up. A Core restart marks running host runs
   interrupted; agents stop their scripts when Core stops renewing the lease.
 
@@ -153,3 +172,7 @@ and a lost lease, the `systemd-run` command line (no variable value on it), and
 `-host-script-users` parsing. `internal/modules/agents`: the option in the options command and
 compose flags (`TestOptionArgs`) and in `install.sh --update-options` (`TestInstallHostScripts`).
 `web/src/modules/agents/agentOptions.test.ts`: the option's refusal, tags and install field.
+Core side: `internal/modules/actions/hostrun_test.go` and `hostapproval_test.go` (output kept out
+of the execution, batch limits, the inputs in the digest and the Approval, the waiver's stored
+Servers), `internal/modules/jobs/private_test.go` (admin-only execution kinds). The database
+paths (waiver storage, resume, the Executions list filter) are not covered by unit tests.

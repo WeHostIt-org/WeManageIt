@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
@@ -111,16 +112,19 @@ func TestHostOverlapKey(t *testing.T) {
 func TestTargetsDigest(t *testing.T) {
 	ab := []HostTarget{{ID: srvA}, {ID: srvB}}
 	ba := []HostTarget{{ID: srvB}, {ID: srvA}}
-	base := targetsDigest("sha", "bash", "root", ab)
-	if base != targetsDigest("sha", "bash", "root", ba) {
+	in := inputsHash("echo hi", map[string]string{"WMI_ARGS": `{"target":"web"}`})
+	base := targetsDigest("sha", "bash", "root", ab, in)
+	if base != targetsDigest("sha", "bash", "root", ba, in) {
 		t.Error("the order of Servers changed the digest")
 	}
 	for name, d := range map[string]string{
-		"another script": targetsDigest("sha2", "bash", "root", ab),
-		"another user":   targetsDigest("sha", "bash", "deploy", ab),
-		"another shell":  targetsDigest("sha", "sh", "root", ab),
-		"fewer Servers":  targetsDigest("sha", "bash", "root", ab[:1]),
-		"more Servers":   targetsDigest("sha", "bash", "root", append(ab, HostTarget{ID: srvC})),
+		"another script": targetsDigest("sha2", "bash", "root", ab, in),
+		"another user":   targetsDigest("sha", "bash", "deploy", ab, in),
+		"another shell":  targetsDigest("sha", "sh", "root", ab, in),
+		"fewer Servers":  targetsDigest("sha", "bash", "root", ab[:1], in),
+		"more Servers":   targetsDigest("sha", "bash", "root", append(ab, HostTarget{ID: srvC}), in),
+		"another input":  targetsDigest("sha", "bash", "root", ab, inputsHash("echo hi", map[string]string{"WMI_ARGS": `{"target":"db"}`})),
+		"another set --": targetsDigest("sha", "bash", "root", ab, inputsHash("set -- \"$WMI_ARG_1\"\necho hi", map[string]string{"WMI_ARGS": `{"target":"web"}`})),
 	} {
 		if d == base {
 			t.Errorf("%s did not change the digest", name)
@@ -186,14 +190,47 @@ func TestTailKeepsLastMiB(t *testing.T) {
 	}
 }
 
-func TestPrefixWriter(t *testing.T) {
+// A script's output stays with its Server's result: the run's execution,
+// which more people may read, gets status lines only.
+func TestHostOutputNotInExecution(t *testing.T) {
 	var b strings.Builder
-	p := &prefixWriter{w: &b, prefix: "[web] "}
-	_, _ = p.Write([]byte("one\ntw"))
-	_, _ = p.Write([]byte("o\nthree"))
-	p.Flush()
-	if b.String() != "[web] one\n[web] two\n[web] three\n" {
-		t.Errorf("%q", b.String())
+	var kept tail
+	var exit *agentprotocol.HostScriptEvent
+	on := hostEvents(&b, "web-01", &kept, &exit)
+	on(agentprotocol.HostScriptEvent{Event: "output", Output: []byte("password=hunter2\n")})
+	on(agentprotocol.HostScriptEvent{Event: "truncated"})
+	on(agentprotocol.HostScriptEvent{Event: "exit", ExitCode: 3})
+	if strings.Contains(b.String(), "hunter2") || !strings.HasPrefix(b.String(), "[web-01] More than") {
+		t.Errorf("execution output %q", b.String())
+	}
+	if string(kept.b) != "password=hunter2\n" || exit == nil || exit.ExitCode != 3 {
+		t.Errorf("kept %q exit %+v", kept.b, exit)
+	}
+}
+
+func TestHostDurationFits(t *testing.T) {
+	if hostLimit() != hostRunLimit {
+		t.Error("the execution limit is not the longest run that fits")
+	}
+	// One batch at the longest timeout fits, and so do two.
+	if err := hostFits(64, hostMaxTimeout); err != nil {
+		t.Errorf("64 Servers: %v", err)
+	}
+	if err := hostFits(128, hostMaxTimeout); err != nil {
+		t.Errorf("128 Servers: %v", err)
+	}
+	if hostDuration(65, 600) != 2*hostDuration(1, 600)-10*time.Minute {
+		t.Error("65 Servers are not two batches")
+	}
+	err := hostFits(129, hostMaxTimeout)
+	if err == nil || !strings.Contains(err.Error(), "3 batches of 64") {
+		t.Errorf("129 Servers at 24 hours: %v", err)
+	}
+	if err := hostFits(600, 600); err != nil {
+		t.Errorf("600 Servers at 10 minutes: %v", err)
+	}
+	if hostDuration(0, 600) != hostDuration(1, 600) {
+		t.Error("no Servers")
 	}
 }
 

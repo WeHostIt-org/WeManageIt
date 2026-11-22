@@ -23100,6 +23100,8 @@ pub struct HostTargets {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct HostTargetsPreview {
+    #[serde(rename = "hidden")]
+    pub hidden: i64,
     #[serde(rename = "run", skip_serializing_if = "::std::option::Option::is_none")]
     pub run: ::std::option::Option<::std::vec::Vec<HostTargetsPreviewRunItem>>,
     #[serde(rename = "skipped", skip_serializing_if = "::std::option::Option::is_none")]
@@ -23215,8 +23217,12 @@ pub struct HostUploadInput {
 pub struct HostWaiver {
     #[serde(rename = "enabled")]
     pub enabled: bool,
+    #[serde(rename = "notCovered", skip_serializing_if = "::std::option::Option::is_none")]
+    pub not_covered: ::std::option::Option<::std::vec::Vec<HostWaiverNotCoveredItem>>,
     #[serde(rename = "scriptSha256")]
     pub script_sha256: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<HostWaiverServersItem>>,
     #[serde(rename = "setAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub set_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "setBy")]
@@ -23231,8 +23237,32 @@ pub struct HostWaiver {
 pub struct HostWaiverInput {
     #[serde(rename = "enabled")]
     pub enabled: bool,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostWaiverNotCoveredItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostWaiverServersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
 }
 
 /// `ICSFeed` in the OpenAPI contract.

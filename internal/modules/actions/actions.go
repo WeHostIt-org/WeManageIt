@@ -304,6 +304,8 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	m.registerJobs(queue)
 	queue.Handle("action.lock", m.executeLock)
 	queue.HandleLong("action.host", m.executeHost, hostLimit())
+	// Only instance administrators read or cancel host runs' executions.
+	queue.AdminOnly("action.host")
 	return m, nil
 }
 

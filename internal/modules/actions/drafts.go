@@ -190,6 +190,10 @@ func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	if m.hostPlaced(r.Context(), r.PathValue("id")) && !instanceAdmin(r.Context()) {
+		platform.Error(w, 403, errHostAdmin.Error())
+		return
+	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE actions SET draft=NULL WHERE id::text=$1`, r.PathValue("id"))
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "Action not found")

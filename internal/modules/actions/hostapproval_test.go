@@ -2,7 +2,9 @@ package actions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -73,8 +75,9 @@ func TestApprovalMismatchAtResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := agentprotocol.HostScriptSHA256(s.Source)
-	snap := hostSnapshot{ID: "run1", ActionID: "act", Interpreter: "bash", RunAs: s.Host.RunAs, SHA: sha, Version: 3, Targets: s.Host.Targets,
-		Digest: targetsDigest(sha, "bash", s.Host.RunAs, s.Run)}
+	inputs := inputsHash(s.Script, s.Env)
+	snap := hostSnapshot{ID: "run1", ActionID: "act", Interpreter: "bash", RunAs: s.Host.RunAs, SHA: sha, Version: 3, Targets: s.Host.Targets, Inputs: inputs,
+		Digest: targetsDigest(sha, "bash", s.Host.RunAs, s.Run, inputs)}
 	if run, err := m.checkResume(context.Background(), snap, admin, 3); err != nil || len(run) != len(s.Run) {
 		t.Fatalf("unchanged run refused: %v", err)
 	}
@@ -103,9 +106,71 @@ func TestApprovalMismatchAtResume(t *testing.T) {
 	if _, err := m.checkResume(context.Background(), snap, admin, 3); !errors.Is(err, errHostChanged) {
 		t.Errorf("another script: %v", err)
 	}
+	// Other inputs stored with the run than those approved, or none readable.
+	snap.SHA = sha
+	for name, in := range map[string]string{"other inputs": inputsHash(s.Script, map[string]string{"WMI_ARGS": `{"path":"/"}`}), "unreadable": ""} {
+		changed := snap
+		changed.Inputs = in
+		if _, err := m.checkResume(context.Background(), changed, admin, 3); !errors.Is(err, errHostChanged) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 	// Test runs of drafts do not compare the deployed version.
-	snap.SHA, snap.Test = sha, true
+	snap.Test = true
 	if _, err := m.checkResume(context.Background(), snap, admin, 9); err != nil {
 		t.Errorf("test run: %v", err)
+	}
+}
+
+func TestApprovalListsInputs(t *testing.T) {
+	s := hostStart{ActionID: "act", Name: "Rotate Logs", Runtime: "bash", Version: 7, Host: HostSettings{RunAs: "root"}, Run: []HostTarget{{ID: srvA, Name: "web-01"}}}
+	s.Script, s.Env = hostScript("bash", "echo $1", &Schema{Main: true, Order: []string{"path", "note"}},
+		map[string]any{"path": "/var/log", "note": strings.Repeat("x", 500), "count": float64(3)})
+	s.Source = "echo $1"
+	q := approvalRequest(s, platform.User{ID: "u1", Username: "ada"}, "run1", agentprotocol.HostScriptSHA256(s.Source))
+	for _, want := range []string{"Inputs:", "- path: `\"/var/log\"`", "- count: `3`", "…", agentprotocol.HostScriptSHA256(s.Script), "exactly these inputs"} {
+		if !strings.Contains(q.Description, want) {
+			t.Errorf("description lacks %q:\n%s", want, q.Description)
+		}
+	}
+	if strings.Contains(q.Description, strings.Repeat("x", 201)) {
+		t.Error("a long value is not cut")
+	}
+	if got := describeInputs(map[string]string{"WMI_ARGS": "{}"}); got != "- None" {
+		t.Errorf("no inputs: %q", got)
+	}
+	many := map[string]any{}
+	for i := 0; i < 40; i++ {
+		many[fmt.Sprintf("in%02d", i)] = strings.Repeat("y", 300)
+	}
+	raw, _ := json.Marshal(many)
+	if got := describeInputs(map[string]string{"WMI_ARGS": string(raw)}); len(got) > 3200 || !strings.Contains(got, "more") {
+		t.Errorf("many inputs: %d characters", len(got))
+	}
+}
+
+func TestInputsHashUnambiguous(t *testing.T) {
+	a := inputsHash("s", map[string]string{"A": "1\nB=2"})
+	b := inputsHash("s", map[string]string{"A": "1", "B": "2"})
+	if a == b || inputsHash("s", map[string]string{"A": "1", "B": "2"}) != inputsHash("s", map[string]string{"B": "2", "A": "1"}) {
+		t.Error("inputs hash")
+	}
+}
+
+func TestWaiverCoversStoredServersOnly(t *testing.T) {
+	stored := []HostTarget{{ID: srvA, Name: "web-01"}, {ID: srvB, Name: "web-02"}}
+	// web-02 left the tag; db-03 joined it.
+	covered, notCovered := waiverCover([]HostTarget{{ID: srvA, Name: "web-01"}, {ID: srvC, Name: "db-03"}}, stored)
+	if len(covered) != 1 || covered[0].ID != srvA {
+		t.Errorf("covered %+v", covered)
+	}
+	if len(notCovered) != 1 || notCovered[0].ID != srvC || notCovered[0].Reason != "Not Covered by Run Without Approval" {
+		t.Errorf("not covered %+v", notCovered)
+	}
+	if c, n := waiverCover(stored, nil); len(c) != 0 || len(n) != 2 {
+		t.Error("a waiver with no stored Servers covered some")
+	}
+	if !sameServers(stored, []string{strings.ToUpper(srvB), srvA}) || sameServers(stored, []string{srvA}) || sameServers(stored, []string{srvA, srvC}) {
+		t.Error("sameServers")
 	}
 }

@@ -386,6 +386,10 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	if m.hostPlaced(r.Context(), r.PathValue("id")) && !instanceAdmin(r.Context()) {
+		platform.Error(w, 403, errHostAdmin.Error())
+		return
+	}
 	var in struct {
 		Version int `json:"version"`
 	}

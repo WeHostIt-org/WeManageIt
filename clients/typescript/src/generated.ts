@@ -507,13 +507,13 @@ export type HostRun = { actionId: string; actor: string; approvalId: string; app
 export type HostSettings = { enabled: boolean; };
 export type HostStatus = { bootTime: string; rebootPackages: string[] | null; rebootReasons: string[] | null; rebootRequired: boolean; runningKernel: string; uptimeSeconds: number; };
 export type HostTargets = { fleets?: string[] | null; servers?: string[] | null; tags?: string[] | null; };
-export type HostTargetsPreview = { run: ({ id: string; name: string; reason: string; })[] | null; skipped: ({ id: string; name: string; reason: string; })[] | null; };
+export type HostTargetsPreview = { hidden: number; run: ({ id: string; name: string; reason: string; })[] | null; skipped: ({ id: string; name: string; reason: string; })[] | null; };
 export type HostUpdateCheck = { checkedAt: string; command: string; distribution: string; error: string; evidence: string; family: string; manager: string; metadataAt: string | null; rebootReasons: string[] | null; rebootRequired: boolean; security: number; updates: ({ available: string; current: string; name: string; repository: string; security: boolean; })[] | null; };
 export type HostUpload = { id: string; path: string; received: number; size: number; };
 export type HostUploadCommit = { sha256?: string; };
 export type HostUploadInput = { create?: boolean; mode?: string; path: string; size: number; };
-export type HostWaiver = { enabled: boolean; scriptSha256: string; setAt: string | null; setBy: string; version: number; };
-export type HostWaiverInput = { enabled: boolean; version?: number; };
+export type HostWaiver = { enabled: boolean; notCovered: ({ id: string; name: string; reason: string; })[] | null; scriptSha256: string; servers: ({ id: string; name: string; reason: string; })[] | null; setAt: string | null; setBy: string; version: number; };
+export type HostWaiverInput = { enabled: boolean; servers?: string[] | null; version?: number; };
 export type ICSFeed = { url: string; };
 export type ID = { id: string; };
 export type IDList = { ids: string[] | null; };
@@ -6116,13 +6116,13 @@ export interface Operations {
   deleteAction(id: string, body: Version): Promise<OK>;
   /**
    * Run an Action.
-   * Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts. It waits (state waiting) for an Approval of kind hostscript naming the script, version, SHA-256 and every Server, answered by the approver groups in settings.host.approvers or else the workspace's administrators, not by whoever started it unless settings.host.allowStarterApproval; approving fails the run if the deployed version or its Servers changed. Run Without Approval (PUT /api/actions/{id}/host-waiver) skips it.
+   * Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts. It waits (state waiting) for an Approval of kind hostscript naming the script, version, SHA-256, its inputs and every Server, answered by the approver groups in settings.host.approvers or else the workspace's administrators, not by whoever started it unless settings.host.allowStarterApproval; approving fails the run if the deployed version, its inputs as stored or its Servers changed. Run Without Approval (PUT /api/actions/{id}/host-waiver) skips it on the Servers it was confirmed for. A run that might take longer than 72 hours (batches of 64 Servers, each waiting up to 15 minutes for offline agents and running to its timeout) is refused, at save and at start. The run's execution (kind action.host) holds status lines only, never script output, and only instance administrators read, list or cancel it; GET /api/host-runs/{id} has each Server's output.
    * `POST /api/actions/{id}/run` · requires administrator.
    */
   runAction(id: string, body: ActionRun): Promise<Job>;
   /**
    * Preview Server host targets.
-   * Resolves servers, tags and Fleet groups to the Servers a host script would run on, and those it would skip with the reason (Host Scripts Not Enabled, Not Managed by an Agent, Agent Runs in a Container, Kubernetes Clusters Do Not Run Host Scripts).
+   * Resolves servers, tags and Fleet groups to the Servers a host script would run on, and those it would skip with the reason (Host Scripts Not Enabled, Not Managed by an Agent, Agent Runs in a Container, Kubernetes Clusters Do Not Run Host Scripts). Instance administrators; lists only Servers the caller may manage, counting the others in hidden.
    * `POST /api/actions/host-targets` · requires administrator.
    */
   previewServerHostTargets(body: HostTargets): Promise<HostTargetsPreview>;
@@ -6140,13 +6140,13 @@ export interface Operations {
   readHostRun(id: string, query?: Query): Promise<HostRun>;
   /**
    * Read Run Without Approval.
-   * Instance administrators. Whether runs of the deployed version on Server hosts skip their Approval, for which version and script SHA-256, and who turned it on.
+   * Instance administrators. Whether runs of the deployed version on Server hosts skip their Approval, for which version and script SHA-256, on which Servers (servers), and who turned it on. notCovered lists Servers its targets match now that it was not confirmed for: runs skip them (Not Covered by Run Without Approval) until it is turned on again.
    * `GET /api/actions/{id}/host-waiver` · requires administrator.
    */
   readRunWithoutApproval(id: string, query?: Query): Promise<HostWaiver>;
   /**
    * Set Run Without Approval.
-   * Instance administrators, with a recent sign-in to turn it on. Binds to the deployed version (version must be it) and its script SHA-256; deploying or saving a new version turns it off. Test runs of drafts and runs from Procedure steps and Flow nodes always wait for an Approval; the change calendar still applies. Audited as action.approval.waived, and again on each run it covers.
+   * Instance administrators, with a recent sign-in to turn it on. Binds to the deployed version (version must be it), its script SHA-256 and the Servers its targets match now that can run it: servers must list exactly their IDs (from POST /api/actions/host-targets), else 409. Turning it on again refreshes them; deploying or saving a new version turns it off. Test runs of drafts and runs from Procedure steps and Flow nodes always wait for an Approval; the change calendar still applies. Audited as action.approval.waived, and again on each run it covers.
    * `PUT /api/actions/{id}/host-waiver` · requires administrator.
    */
   setRunWithoutApproval(id: string, body: HostWaiverInput): Promise<HostWaiver>;
