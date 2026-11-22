@@ -430,7 +430,13 @@ A run starts one script on each target Server, at most 64 at a time:
 - Inputs arrive as `WMI_ARGS` (JSON). Bash and POSIX Shell scripts whose inputs come from `$1`, `$2` … also get them as positional parameters (and `WMI_ARG_1` …); values are never written into the script. Secret inputs, Shared configuration variables, codebases and dependencies are not sent to hosts.
 - Each Server's run is audited as `action.host.run` with the script's SHA-256, the user and the exit code.
 
-A Procedure step or Flow node can run a host script; the step waits for every Server within its timeout. Inline scripts in a Flow cannot run on hosts, and `POST /api/actions/{id}/call` refuses host scripts. [Fleets](FLEETS.md#edge-jobs-and-host-scripts) compares host scripts with Edge jobs; [the trust model](security/22-host-scripts.md) covers what the agent checks.
+#### Approval and Run Without Approval
+
+Every run on hosts waits for one [Approval](APPROVALS.md#scripts-on-server-hosts) (state **Waiting**) that names the script, its version and SHA-256, the user and every Server. **Approvers** lists the workspace groups that answer it (`settings.host.approvers`); empty means the workspace's administrators. Whoever started a run cannot approve it unless **Let Whoever Starts a Run Approve It** (`allowStarterApproval`) is on. The Approval covers exactly the Servers and script it names: if, when it is approved, the deployed version changed, a Server joined or left the runnable set, or the starter lost access, the run fails and nothing runs. The [change calendar](CHANGE-CALENDAR.md#scripts-on-server-hosts) is asked when the run starts and again when it is approved.
+
+**Run Without Approval**, in **Settings** once the script is deployed on hosts, lets runs of the deployed version start at once. Only an instance administrator turns it on, after a confirmation and a recent sign-in (`PUT /api/actions/{id}/host-waiver`). It applies to that version and its SHA-256 only; deploying or saving a new version turns it off. Test runs of drafts and runs from Procedure steps and Flow nodes always wait for an Approval, and freeze windows still apply. Turning it on, and each run it covers, is audited as `action.approval.waived`.
+
+A Procedure step or Flow node can run a host script; the step waits for every Server, and for the Approval, within its timeout. Inline scripts in a Flow cannot run on hosts, and `POST /api/actions/{id}/call` refuses host scripts. [Fleets](FLEETS.md#edge-jobs-and-host-scripts) compares host scripts with Edge jobs; [the trust model](security/22-host-scripts.md) covers what the agent checks.
 
 ### Container runtimes
 

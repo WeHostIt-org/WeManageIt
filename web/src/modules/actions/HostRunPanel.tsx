@@ -101,6 +101,12 @@ export default function HostRunPanel({
         ) : (
           <>
             {run.error && <p className="drawer-error">{run.error}</p>}
+            {run.state === "waiting" && (
+              <p className="notice" role="status">
+                Waiting for an Approval under Approvals. Nothing runs on any
+                Server until it is approved.
+              </p>
+            )}
             <dl className="drawer-facts">
               <dt>Runs As</dt>
               <dd>{run.runAs}</dd>
@@ -112,6 +118,18 @@ export default function HostRunPanel({
               </dd>
               <dt>Started By</dt>
               <dd>{run.actor}</dd>
+              <dt>Approval</dt>
+              <dd>
+                {run.waived
+                  ? "Ran Without Approval"
+                  : run.approvedBy
+                    ? (run.state === "rejected"
+                        ? "Rejected by "
+                        : "Approved by ") + run.approvedBy
+                    : run.state === "waiting"
+                      ? "Waiting"
+                      : "—"}
+              </dd>
             </dl>
             <table className="drawer-table">
               <caption className="sr-only">Result on each Server</caption>

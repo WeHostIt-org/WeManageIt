@@ -5,6 +5,7 @@ import {
   statusTone,
   targetsSummary,
   toggled,
+  waiverNote,
 } from "./hostTargets";
 
 test("only host languages, labelled for hosts", () => {
@@ -51,6 +52,13 @@ test("the picker summary counts runs and skips by reason", () => {
   assert.equal(
     targetsSummary({ tags: ["x"] }, { run: [], skipped: [] }),
     "Runs on no Server.",
+  );
+});
+
+test("the waiver names the deployed version it applies to", () => {
+  assert.equal(
+    waiverNote(4),
+    "Applies to deployed version 4 only. Deploying a new version turns this off.",
   );
 });
 

@@ -1415,6 +1415,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	approvalModule.Register(private, public)
 	actionModule.Approvals, flowModule.Approvals = approvalModule, approvalModule
+	// Scripts on Server hosts wait for an Approval unless Run Without
+	// Approval, turned on with step-up, covers the deployed version.
+	actionModule.RegisterHostApprovals(approvalModule)
+	actionModule.StepUp = a.Recent
 	// AI Agent tool approvals need an approver who holds the run's rights.
 	approvalModule.RegisterKind("flow", approvals.Kind{Permit: flowModule.PermitApproval})
 	// A webhook trigger node's new secret is shown once, after step-up.

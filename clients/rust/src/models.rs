@@ -23209,6 +23209,32 @@ pub struct HostUploadInput {
     pub size: i64,
 }
 
+/// `HostWaiver` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostWaiver {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "scriptSha256")]
+    pub script_sha256: ::std::string::String,
+    #[serde(rename = "setAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub set_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "setBy")]
+    pub set_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `HostWaiverInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostWaiverInput {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
 /// `ICSFeed` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

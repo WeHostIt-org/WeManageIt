@@ -264,6 +264,10 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Another Action in this workspace has the name "+d.Name)
 		return
 	}
+	if err == nil {
+		// Run Without Approval covers only the version it was turned on for.
+		clearHostWaiver(r.Context(), tx, id)
+	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not deploy the Action")
 		return

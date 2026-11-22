@@ -202,9 +202,41 @@ export function HostFields({
           </ul>
         </details>
       )}
+      <Field
+        label="Approvers"
+        hint="Workspace groups whose members approve each run, separated by commas. Empty: the workspace's administrators."
+      >
+        <input
+          value={(value.approvers ?? []).join(", ")}
+          onChange={(e) => {
+            const approvers = e.target.value
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean);
+            onChange({
+              ...value,
+              approvers: approvers.length ? approvers : undefined,
+            });
+          }}
+        />
+      </Field>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!value.allowStarterApproval}
+          onChange={(e) =>
+            onChange({
+              ...value,
+              allowStarterApproval: e.target.checked || undefined,
+            })
+          }
+        />
+        Let Whoever Starts a Run Approve It
+      </label>
       <p className="muted">
-        Only the deployed version runs on hosts. Testing a draft needs an
-        instance administrator.
+        Each run waits for an Approval naming the script, its version and every
+        Server. Only the deployed version runs on hosts; testing a draft needs
+        an instance administrator and always an Approval.
       </p>
     </fieldset>
   );

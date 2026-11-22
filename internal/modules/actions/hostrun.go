@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS action_host_runs (
  runtime text NOT NULL, interpreter text NOT NULL, run_as text NOT NULL, timeout_seconds integer NOT NULL,
  script text NOT NULL, env text NOT NULL, script_sha256 text NOT NULL, digest text NOT NULL,
  trigger text NOT NULL, origin text NOT NULL DEFAULT 'manual', state text NOT NULL, waived boolean NOT NULL DEFAULT false,
+ targets jsonb NOT NULL DEFAULT '{}', approval_id uuid, approved_by text NOT NULL DEFAULT '',
  job_id uuid, error text NOT NULL DEFAULT '', actor_id uuid NOT NULL, actor text NOT NULL,
  created_at timestamptz NOT NULL DEFAULT now(), started_at timestamptz, finished_at timestamptz
 );
@@ -44,7 +45,7 @@ CREATE TABLE IF NOT EXISTS action_host_targets (
  output text NOT NULL DEFAULT '', truncated boolean NOT NULL DEFAULT false, bytes bigint NOT NULL DEFAULT 0, runner text NOT NULL DEFAULT '',
  started_at timestamptz, finished_at timestamptz, PRIMARY KEY(run_id, environment_id)
 );
-`
+` + hostWaiverSchema
 
 // HostAgentState is what Core knows about a Server's agent.
 type HostAgentState struct {
@@ -148,6 +149,8 @@ func (m *Module) registerHost(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions/{id}/host-runs", m.hostRuns)
 	mux.HandleFunc("GET /api/host-runs/{id}", m.getHostRun)
 	mux.HandleFunc("POST /api/host-runs/{id}/cancel", m.cancelHostRun)
+	mux.HandleFunc("GET /api/actions/{id}/host-waiver", m.getHostWaiver)
+	mux.HandleFunc("PUT /api/actions/{id}/host-waiver", m.putHostWaiver)
 }
 
 // hostLimit bounds an action.host execution: the wait for offline
@@ -385,15 +388,21 @@ func (m *Module) beginHost(ctx context.Context, tx pgx.Tx, u platform.User, s ho
 	sha := agentprotocol.HostScriptSHA256(s.Source)
 	interpreter := HostInterpreter(s.Runtime)
 	env, _ := json.Marshal(s.Env)
-	state, failure := "queued", ""
-	if len(s.Run) == 0 {
+	digest := targetsDigest(sha, interpreter, s.Host.RunAs, s.Run)
+	targets, _ := json.Marshal(s.Host.Targets)
+	waived := waiverMatches(m.hostWaiver(ctx, tx, s.ActionID), s.Test, s.Trigger, s.Version, sha)
+	state, failure := "waiting", ""
+	switch {
+	case len(s.Run) == 0:
 		state, failure = "failed", "No Server could run it"
+	case waived:
+		state = "queued"
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO action_host_runs(id,action_id,workspace_id,name,version,test,runtime,interpreter,run_as,timeout_seconds,script,env,script_sha256,digest,trigger,origin,state,error,actor_id,actor,finished_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,CASE WHEN $17='failed' THEN now() END)`,
+	if _, err := tx.Exec(ctx, `INSERT INTO action_host_runs(id,action_id,workspace_id,name,version,test,runtime,interpreter,run_as,timeout_seconds,script,env,script_sha256,digest,trigger,origin,state,error,actor_id,actor,targets,waived,finished_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,CASE WHEN $17='failed' THEN now() END)`,
 		id, s.ActionID, s.WorkspaceID, s.Name, s.Version, s.Test, s.Runtime, interpreter, s.Host.RunAs, s.Host.TimeoutSeconds,
-		m.Vault.Seal(s.Script), m.Vault.Seal(string(env)), sha, targetsDigest(sha, interpreter, s.Host.RunAs, s.Run), s.Trigger,
-		platform.ChangeOrigin(ctx), state, failure, u.ID, u.Username); err != nil {
+		m.Vault.Seal(s.Script), m.Vault.Seal(string(env)), sha, digest, s.Trigger,
+		platform.ChangeOrigin(ctx), state, failure, u.ID, u.Username, targets, waived); err != nil {
 		return "", "", err
 	}
 	position := 0
@@ -409,20 +418,50 @@ func (m *Module) beginHost(ctx context.Context, tx pgx.Tx, u platform.User, s ho
 		}
 		position++
 	}
-	if state != "queued" {
+	switch state {
+	case "failed":
+		return id, "", nil
+	case "waiting":
+		// The change calendar is asked now, so a freeze refuses the run
+		// before anyone is asked to approve it, and again when approved.
+		if m.Jobs != nil && m.Jobs.Gate != nil && !platform.ChangeChecked(ctx) {
+			b, _ := json.Marshal(hostExec{RunID: id, ServerIDs: targetIDs(s.Run)})
+			if _, err := m.Jobs.Gate(ctx, tx, jobs.Change{Kind: "action.host", Resource: "action-host-run:" + id, Label: "Host Script: " + s.Name, Payload: b, Actor: u}); err != nil {
+				return "", "", err
+			}
+		}
 		return id, "", nil
 	}
 	job, err := m.queueHost(ctx, tx, u, id, s.Name, s.Run)
+	if err == nil {
+		err = platform.WriteAudit(ctx, tx, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "action.approval.waived", Resource: "action:" + s.ActionID, Outcome: "success",
+			Category: "execution", Details: map[string]any{"action": s.ActionID, "actionName": s.Name, "run": id, "version": s.Version, "sha256": sha, "trigger": s.Trigger}})
+	}
 	return id, job, err
+}
+
+func targetIDs(ts []HostTarget) []string {
+	ids := make([]string, 0, len(ts))
+	for _, t := range ts {
+		ids = append(ids, t.ID)
+	}
+	return ids
+}
+
+// afterHostBegin asks for the Approval of a run that waits for one, once
+// the run is stored.
+func (m *Module) afterHostBegin(ctx context.Context, u platform.User, id string, s hostStart) error {
+	var state string
+	if err := m.DB.QueryRow(ctx, `SELECT state FROM action_host_runs WHERE id::text=$1`, id).Scan(&state); err != nil || state != "waiting" {
+		return err
+	}
+	return m.openHostApproval(ctx, u, id, s, agentprotocol.HostScriptSHA256(s.Source))
 }
 
 // queueHost queues a run's coordinator execution in tx. The change
 // calendar checks it there, with every Server it reaches.
 func (m *Module) queueHost(ctx context.Context, tx pgx.Tx, u platform.User, runID, name string, servers []HostTarget) (string, error) {
-	ids := make([]string, 0, len(servers))
-	for _, s := range servers {
-		ids = append(ids, s.ID)
-	}
+	ids := targetIDs(servers)
 	j, err := m.Jobs.EnqueueTx(ctx, tx, u, "action.host", "action-host-run:"+runID, "Host Script: "+name, hostExec{RunID: runID, ServerIDs: ids})
 	if err != nil {
 		return "", err
@@ -469,6 +508,10 @@ func (m *Module) startHost(w http.ResponseWriter, r *http.Request, workspaceID s
 		return
 	}
 	platform.Audit(m.DB, r, "action.host.start", id, "success")
+	if err := m.afterHostBegin(r.Context(), u, id, s); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	run, err := m.hostRun(r.Context(), id, false)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the run")
@@ -506,6 +549,9 @@ func (m *Module) runHostStep(ctx context.Context, p payload, out io.Writer) erro
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	if err = m.afterHostBegin(ctx, u, id, s); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "Started host run %s of %s on %d Servers (%d skipped).\n", id, p.Name, len(s.Run), len(s.Skipped))
@@ -553,6 +599,7 @@ func (m *Module) stopHostRun(ctx context.Context, u platform.User, h HostRun) {
 // settleHostRuns marks runs whose execution ended without finishing them
 // (Core restarted, or it was cancelled before it started): never replayed.
 func (m *Module) settleHostRuns(ctx context.Context) {
+	m.syncHostApprovals(ctx)
 	_, _ = m.DB.Exec(ctx, `WITH lost AS (
  SELECT r.id,j.state AS job FROM action_host_runs r JOIN jobs j ON j.id=r.job_id WHERE r.state IN ('queued','running') AND j.state NOT IN ('pending','running'))
  , t AS (UPDATE action_host_targets x SET status=CASE WHEN lost.job='cancelled' THEN 'cancelled' ELSE 'interrupted' END,
@@ -561,11 +608,11 @@ func (m *Module) settleHostRuns(ctx context.Context) {
  UPDATE action_host_runs r SET state=CASE WHEN lost.job='cancelled' THEN 'cancelled' ELSE 'interrupted' END,finished_at=now() FROM lost WHERE r.id=lost.id`)
 }
 
-const hostRunColumns = `id::text,action_id::text,name,version,test,interpreter,run_as,script_sha256,timeout_seconds,trigger,state,waived,COALESCE(job_id::text,''),error,actor,created_at,started_at,finished_at`
+const hostRunColumns = `id::text,action_id::text,name,version,test,interpreter,run_as,script_sha256,timeout_seconds,trigger,state,waived,COALESCE(approval_id::text,''),approved_by,COALESCE(job_id::text,''),error,actor,created_at,started_at,finished_at`
 
 func scanHostRun(row pgx.Row) (HostRun, error) {
 	var h HostRun
-	err := row.Scan(&h.ID, &h.ActionID, &h.Name, &h.Version, &h.Test, &h.Interpreter, &h.RunAs, &h.ScriptSHA256, &h.TimeoutSeconds, &h.Trigger, &h.State, &h.Waived, &h.JobID, &h.Error, &h.Actor, &h.CreatedAt, &h.StartedAt, &h.FinishedAt)
+	err := row.Scan(&h.ID, &h.ActionID, &h.Name, &h.Version, &h.Test, &h.Interpreter, &h.RunAs, &h.ScriptSHA256, &h.TimeoutSeconds, &h.Trigger, &h.State, &h.Waived, &h.ApprovalID, &h.ApprovedBy, &h.JobID, &h.Error, &h.Actor, &h.CreatedAt, &h.StartedAt, &h.FinishedAt)
 	return h, err
 }
 
@@ -703,9 +750,6 @@ func (m *Module) cancelHostRun(w http.ResponseWriter, r *http.Request) {
 	h, _ = m.hostRun(r.Context(), h.ID, false)
 	platform.JSON(w, 200, h)
 }
-
-// closeHostApproval cancels a run's waiting Approval.
-func (m *Module) closeHostApproval(ctx context.Context, runID string) {}
 
 // executeHost is an action.host execution: the run on each of its Servers.
 func (m *Module) executeHost(ctx context.Context, raw json.RawMessage, out io.Writer) error {

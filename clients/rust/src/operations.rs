@@ -7778,7 +7778,7 @@ impl Client {
 
     /// Run an Action.
     ///
-    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts.
+    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts. It waits (state waiting) for an Approval of kind hostscript naming the script, version, SHA-256 and every Server, answered by the approver groups in settings.host.approvers or else the workspace's administrators, not by whoever started it unless settings.host.allowStarterApproval; approving fails the run if the deployed version or its Servers changed. Run Without Approval (PUT /api/actions/{id}/host-waiver) skips it.
     ///
     /// `POST /api/actions/{id}/run` · requires administrator.
     ///
@@ -7815,6 +7815,26 @@ impl Client {
     /// `GET /api/host-runs/{id}` · requires administrator.
     pub async fn read_host_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/host-runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read Run Without Approval.
+    ///
+    /// Instance administrators. Whether runs of the deployed version on Server hosts skip their Approval, for which version and script SHA-256, and who turned it on.
+    ///
+    /// `GET /api/actions/{id}/host-waiver` · requires administrator.
+    pub async fn read_run_without_approval(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/host-waiver", &[("id", id)]), query, None).await
+    }
+
+    /// Set Run Without Approval.
+    ///
+    /// Instance administrators, with a recent sign-in to turn it on. Binds to the deployed version (version must be it) and its script SHA-256; deploying or saving a new version turns it off. Test runs of drafts and runs from Procedure steps and Flow nodes always wait for an Approval; the change calendar still applies. Audited as action.approval.waived, and again on each run it covers.
+    ///
+    /// `PUT /api/actions/{id}/host-waiver` · requires administrator.
+    ///
+    /// Body schema: `HostWaiverInput` in the OpenAPI contract.
+    pub async fn set_run_without_approval<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/actions/{id}/host-waiver", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Cancel a host run.

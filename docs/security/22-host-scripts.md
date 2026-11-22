@@ -112,6 +112,14 @@ only sender.
   The script, its environment and its kept output are sealed with the master key at rest. The
   script's SHA-256 is recorded on the run and in each `action.host.run` audit entry, and the agent
   checks it again.
+- **Approval.** Each run waits for one Approval naming the script, version, SHA-256, user and
+  every Server, answered by someone other than the starter (unless the script allows it) with a
+  recent sign-in. When it is approved, Core resolves the Servers again as the starter and compares
+  a digest of the SHA-256, interpreter, user and runnable Servers with the one approved; any
+  difference, a newer deployed version, or lost access fails the run. **Run Without Approval** is
+  bound to one deployed version and its SHA-256, needs step-up to turn on, is cleared by the next
+  deploy or save, and never covers drafts or Procedure and Flow steps. The change calendar
+  applies either way.
 - **Inputs.** Values reach the script only as environment variables (`WMI_ARGS`, and `WMI_ARG_n`
   with a `set -- "$WMI_ARG_1" …` line for shell scripts), never as script text. Secret inputs,
   Shared configuration variables, run tokens, codebases and dependencies are not sent.

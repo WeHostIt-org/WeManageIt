@@ -143,5 +143,18 @@ export function statusTone(
   return "neutral";
 }
 
+// HostWaiver is GET /api/actions/{id}/host-waiver: Run Without Approval.
+export type HostWaiver = {
+  enabled: boolean;
+  version?: number;
+  scriptSha256?: string;
+  setBy?: string;
+  setAt?: string;
+};
+
+// waiverNote is the warning beside Run Without Approval.
+export const waiverNote = (version: number) =>
+  `Applies to deployed version ${version} only. Deploying a new version turns this off.`;
+
 export const hostRunDone = (state: string) =>
   !["waiting", "queued", "running"].includes(state);

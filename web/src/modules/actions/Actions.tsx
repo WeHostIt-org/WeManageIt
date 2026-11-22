@@ -52,6 +52,7 @@ import RunPanel, { type ScriptRun } from "./RunPanel";
 import Splitter from "./Splitter";
 import { placementOf, placementSummary } from "./placement";
 import HostRunPanel from "./HostRunPanel";
+import { HostWaiverRow } from "./HostWaiver";
 import WindmillImport from "./WindmillImport";
 import {
   CopyLanguage,
@@ -1347,6 +1348,12 @@ export default function Actions({
                       }
                     />
                   )}
+                  {deployedOnHosts && loaded && (
+                    <HostWaiverRow
+                      actionId={loaded.id}
+                      version={loaded.version}
+                    />
+                  )}
                   <RuntimeHint runtime={draft.runtime} />
                   <LanguageSummary
                     language={languages.find((l) => l.id === draft.runtime)}
@@ -1660,6 +1667,13 @@ export default function Actions({
               The draft becomes version {loaded.version + 1}. Runs, Schedules,
               Procedures and calls use it from now on.
             </p>
+            {deployedOnHosts && (
+              <p className="notice">
+                Deploying turns off Run Without Approval: runs of version{" "}
+                {loaded.version + 1} on Server hosts wait for an Approval until
+                it is turned on again.
+              </p>
+            )}
             {loaded.draft && loaded.draft.baseVersion !== loaded.version && (
               <p className="notice">
                 The draft started from version {loaded.draft.baseVersion}, but

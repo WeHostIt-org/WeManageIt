@@ -364,6 +364,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	action := "action.create"
 	if r.PathValue("id") != "" {
 		action = "action.update"
+		// Saving makes a new version: Run Without Approval turns off.
+		clearHostWaiver(r.Context(), m.DB, id)
 	}
 	platform.Audit(m.DB, r, action, id, "success")
 	m.recordVersion(r, id, strings.TrimSpace(in.Message), user)
@@ -414,6 +416,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The Action is missing or changed since you opened it")
 		return
 	}
+	clearHostWaiver(r.Context(), tx, r.PathValue("id"))
 	if tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not delete the Action")
 		return
