@@ -3609,6 +3609,9 @@
           "lastSeen": {
             "type": "string"
           },
+          "method": {
+            "type": "string"
+          },
           "mode": {
             "enum": [
               "standard",
@@ -3621,6 +3624,12 @@
           },
           "online": {
             "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "revoked": {
             "type": "boolean"
@@ -3994,16 +4003,25 @@
       "AgentInstallInput": {
         "additionalProperties": false,
         "properties": {
+          "backupCommands": {
+            "type": "boolean"
+          },
           "backups": {
             "type": "boolean"
           },
           "builds": {
             "type": "boolean"
           },
+          "complianceTools": {
+            "type": "boolean"
+          },
           "core": {
             "type": "string"
           },
           "dockerRestricted": {
+            "type": "boolean"
+          },
+          "fileConnector": {
             "type": "boolean"
           },
           "hostManagement": {
@@ -4028,6 +4046,12 @@
             "type": "string"
           },
           "osUpdates": {
+            "type": "boolean"
+          },
+          "pluginRelay": {
+            "type": "boolean"
+          },
+          "projects": {
             "type": "boolean"
           },
           "sshCertificates": {
@@ -4120,6 +4144,62 @@
           },
           "stepCa": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "AgentOptionsCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "flags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "type": "string"
+          },
+          "pinnedAuthority": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "AgentOptionsCommandInput": {
+        "additionalProperties": false,
+        "properties": {
+          "core": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -63706,12 +63786,52 @@
               }
             ]
           },
+          "categories": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "definition": {
+                      "type": "string"
+                    },
+                    "deprecated": {
+                      "type": "boolean"
+                    },
+                    "group": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "replacement": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "installed": {
             "anyOf": [
               {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "area": {
+                      "type": "string"
+                    },
+                    "areaChosen": {
+                      "type": "string"
+                    },
                     "configured": {
                       "type": "boolean"
                     },
@@ -63736,6 +63856,9 @@
                         },
                         "api": {
                           "type": "integer"
+                        },
+                        "area": {
+                          "type": "string"
                         },
                         "category": {
                           "type": "string"
@@ -65970,6 +66093,19 @@
                         },
                         "install": {
                           "type": "string"
+                        },
+                        "keywords": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "license": {
                           "type": "string"
@@ -67216,6 +67352,9 @@
                     "sourceName": {
                       "type": "string"
                     },
+                    "suggestedArea": {
+                      "type": "string"
+                    },
                     "testError": {
                       "type": "string"
                     },
@@ -67303,6 +67442,9 @@
                         },
                         "api": {
                           "type": "integer"
+                        },
+                        "area": {
+                          "type": "string"
                         },
                         "category": {
                           "type": "string"
@@ -69537,6 +69679,19 @@
                         },
                         "install": {
                           "type": "string"
+                        },
+                        "keywords": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "license": {
                           "type": "string"
@@ -83982,6 +84137,12 @@
       "Plugin": {
         "additionalProperties": false,
         "properties": {
+          "area": {
+            "type": "string"
+          },
+          "areaChosen": {
+            "type": "string"
+          },
           "configured": {
             "type": "boolean"
           },
@@ -84006,6 +84167,9 @@
               },
               "api": {
                 "type": "integer"
+              },
+              "area": {
+                "type": "string"
               },
               "category": {
                 "type": "string"
@@ -86240,6 +86404,19 @@
               },
               "install": {
                 "type": "string"
+              },
+              "keywords": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "license": {
                 "type": "string"
@@ -87486,6 +87663,9 @@
           "sourceName": {
             "type": "string"
           },
+          "suggestedArea": {
+            "type": "string"
+          },
           "testError": {
             "type": "string"
           },
@@ -87598,6 +87778,34 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "PluginAreaInput": {
+        "additionalProperties": false,
+        "properties": {
+          "area": {
+            "enum": [
+              "dashboard",
+              "overview",
+              "infrastructure",
+              "automation",
+              "backup-recovery",
+              "security-access",
+              "integrations",
+              "websites",
+              "web-views",
+              "file-sharing",
+              "status",
+              "incidents",
+              "notifications",
+              "observe"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "area"
+        ],
         "type": "object"
       },
       "PluginBundle": {
@@ -88739,6 +88947,9 @@
               },
               "api": {
                 "type": "integer"
+              },
+              "area": {
+                "type": "string"
               },
               "category": {
                 "type": "string"
@@ -90973,6 +91184,19 @@
               },
               "install": {
                 "type": "string"
+              },
+              "keywords": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "license": {
                 "type": "string"
@@ -133242,7 +133466,7 @@
     },
     "/api/agents/install": {
       "post": {
-        "description": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). terminal needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).",
+        "description": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).",
         "operationId": "post_api_agents_install",
         "parameters": [
           {
@@ -134639,6 +134863,158 @@
           }
         ],
         "summary": "Check a server against the Docker restriction",
+        "tags": [
+          "agents"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/agents/{id}/options-command": {
+      "post": {
+        "description": "Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, system-roots and docker-restricted; other flags the agent runs with are kept. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).",
+        "operationId": "post_api_agents_id_options_command",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentOptionsCommandInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOptionsCommand"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Write the command that changes a server's agent options",
         "tags": [
           "agents"
         ],
@@ -264460,7 +264836,7 @@
     },
     "/api/marketplace": {
       "get": {
-        "description": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
+        "description": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
         "operationId": "get_api_marketplace",
         "parameters": [],
         "responses": {
@@ -300743,6 +301119,158 @@
           "plugins"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/plugins/{id}/area": {
+      "put": {
+        "description": "Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.",
+        "operationId": "put_api_plugins_id_area",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginAreaInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plugin"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Choose where a plugin appears",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/plugins/{id}/call/{handler}": {

@@ -120,6 +120,9 @@ type Market struct {
 	Installed []Installed `json:"installed"`
 	Catalogs  []Catalog   `json:"catalogs"`
 	Notes     []string    `json:"notes"`
+	// Categories are the shelves, with labels, definitions and rail
+	// headings; a plugin whose category is not listed is shelved as other.
+	Categories []pluginkit.Category `json:"categories"`
 }
 
 // ensureOfficial keeps the official catalog's row in step with this
@@ -287,7 +290,7 @@ func (m *Module) marketplace(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load plugins")
 		return
 	}
-	platform.JSON(w, 200, Market{Offers: offers, Installed: installed, Catalogs: cats, Notes: notes})
+	platform.JSON(w, 200, Market{Offers: offers, Installed: installed, Catalogs: cats, Notes: notes, Categories: pluginkit.CategoryList})
 }
 
 func (m *Module) listCatalogs(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Copy } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
+import { AgentOptionList } from "./AgentOptionList";
+import { agentOptions, available } from "./agentOptions";
+
+// installOptions are the options a new Server can start with.
+const installOptions = agentOptions.filter((o) => o.install);
 
 type Install = {
   command: string;
@@ -28,9 +33,11 @@ export default function AgentInstall({
     [copied, setCopied] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    // New installs restrict Docker unless unticked (Security 18).
-    [restricted, setRestricted] = useState(true),
-    [builds, setBuilds] = useState(false);
+    // New installs restrict Docker unless unticked (Security 18); nothing
+    // else is on by default.
+    [ticked, setTicked] = useState<Set<string>>(
+      () => new Set(["docker-restricted"]),
+    );
   // Servers enrolled before the command was made; a new one is ours.
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -67,15 +74,12 @@ export default function AgentInstall({
           core: window.location.origin,
           method,
           hours: Number(f.get("hours")),
-          hostManagement: f.get("hostManagement") === "on",
-          backups: f.get("backups") === "on",
-          builds,
-          dockerRestricted: restricted,
-          uptime: f.get("uptime") === "on",
-          terminal: method === "systemd" && f.get("terminal") === "on",
-          osUpdates: method === "systemd" && f.get("osUpdates") === "on",
-          sshCertificates:
-            method === "systemd" && f.get("sshCertificates") === "on",
+          ...Object.fromEntries(
+            installOptions.map((o) => [
+              o.install!,
+              ticked.has(o.id) && available(o, method),
+            ]),
+          ),
         }),
       );
       onGenerated?.();
@@ -190,108 +194,31 @@ export default function AgentInstall({
           Docker container
         </label>
       </fieldset>
-      <fieldset className="registry-scope">
-        <legend>Allow</legend>
-        <label className="check">
-          <input type="checkbox" name="hostManagement" />
-          <span>
-            <strong>Host management</strong> · browse the host filesystem, disks
-            and package inventory (read-only)
-          </span>
-        </label>
-        <label className="check">
-          <input type="checkbox" name="backups" />
-          <span>
-            <strong>Backups</strong> · backup policies with restic
-          </span>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={builds}
-            onChange={(e) => setBuilds(e.target.checked)}
-          />
-          <span>
-            <strong>Image builds</strong> · build images on this Server
-            {builds && restricted && (
-              <small className="context-problem">
-                Refused while Docker is restricted; untick Restrict Docker for a
-                build server.
-              </small>
-            )}
-          </span>
-        </label>
-        <label className="check">
-          <input type="checkbox" name="uptime" />
-          <span>
-            <strong>Run uptime checks</strong> · this Server checks Status
-            monitors too and confirms outages before anyone is told
-          </span>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            name="terminal"
-            disabled={method === "docker"}
-          />
-          <span>
-            <strong>Host terminal</strong> · administrators open shells on the
-            Server
-            {method === "docker" && (
-              <small className="context-problem">
-                Needs the system service.
-              </small>
-            )}
-          </span>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            name="osUpdates"
-            disabled={method === "docker"}
-          />
-          <span>
-            <strong>OS updates</strong> · reviewed remediation runs upgrade
-            packages and restart services (includes host management)
-            {method === "docker" && (
-              <small className="context-problem">
-                Needs the system service.
-              </small>
-            )}
-          </span>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            name="sshCertificates"
-            disabled={method === "docker"}
-          />
-          <span>
-            <strong>SSH certificates</strong> · sshd trusts the short-lived
-            certificates of SSH Login terminals (step-ca add-on)
-            {method === "docker" && (
-              <small className="context-problem">
-                Needs the system service.
-              </small>
-            )}
-          </span>
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={restricted}
-            onChange={(e) => setRestricted(e.target.checked)}
-          />
-          <span>
-            <strong>Restrict Docker</strong> · refuse privileged containers,
-            host paths and host namespaces, Docker plugins and image builds from
-            Core (<code>--docker-restricted</code>, the default). Untick to
-            allow them (<code>--no-docker-restricted</code>); needed for
-            containers such as Traefik that mount the Docker socket, and for
-            image builds on this Server.
-          </span>
-        </label>
-      </fieldset>
+      <section
+        className="agent-options-section"
+        aria-labelledby="agent-allow-title"
+      >
+        <h3 id="agent-allow-title">What Should This Server Allow?</h3>
+        <p className="muted small">
+          These are set on the Server, not from WeManageIt: change them later
+          with Change Agent Options on the Server.
+        </p>
+        <AgentOptionList
+          ticked={ticked}
+          onChange={setTicked}
+          current={null}
+          method={method}
+          onboarding
+          options={installOptions}
+          label="What should this Server allow"
+        />
+        {ticked.has("builds") && ticked.has("docker-restricted") && (
+          <small className="context-problem">
+            Image builds are refused while Docker is restricted; untick Restrict
+            Docker for a build server.
+          </small>
+        )}
+      </section>{" "}
       <Field label="Command valid for">
         <select name="hours" defaultValue={24}>
           <option value={1}>1 hour</option>

@@ -28,8 +28,9 @@ import (
 // credentials and contributions to Core's own features (see api6.go);
 // version 7 adds Builder nodes, credential types and icons (see api7.go);
 // version 8 adds Notifications event types, sources, providers and
-// templates (see api8.go).
-const API = 8
+// templates (see api8.go); version 9 adds the workspace area a plugin's
+// page suggests appearing in (see area.go).
+const API = 9
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -82,6 +83,13 @@ type Manifest struct {
 	Icon        string           `json:"icon,omitempty"`
 	Credentials []CredentialType `json:"credentials,omitempty"`
 	Nodes       []Node           `json:"nodes,omitempty"`
+	// Area is the workspace area the plugin suggests its page appears in
+	// besides Integrations, by id (Areas); an administrator may choose
+	// another (API 9, area.go).
+	Area string `json:"area,omitempty"`
+	// Keywords are other words people search the Marketplace for, such as
+	// "ssl" for a certificate service (API 9, categories.go).
+	Keywords []string `json:"keywords,omitempty"`
 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
@@ -278,12 +286,6 @@ var (
 	hostPattern      = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*(:[0-9]{1,5})?$`)
 )
 
-// Categories are the Marketplace's shelves.
-var Categories = []string{"mail", "dns", "monitoring", "storage", "notifications", "identity", "billing", "support", "cloud", "security", "access", "other"}
-
-// newCategories need the api they name: earlier Cores refuse them.
-var newCategories = map[string]int{"billing": 4, "support": 4, "cloud": 6, "security": 6, "access": 6}
-
 var fieldTypes = map[string]bool{"text": true, "url": true, "secret": true, "number": true, "select": true, "textarea": true, "boolean": true, "email": true}
 var formats = map[string]bool{"": true, "text": true, "mono": true, "number": true, "bytes": true, "date": true, "status": true, "bool": true, "list": true, "link": true}
 var tones = map[string]bool{"good": true, "warn": true, "bad": true, "neutral": true}
@@ -311,11 +313,14 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	if len(m.Description) > 2000 {
 		bad("description is up to 2000 characters")
 	}
-	if !contains(Categories, m.Category) {
-		bad("category must be one of %s", strings.Join(Categories, ", "))
+	// A category this Core does not know (a newer Core's) is shelved as
+	// other rather than refused (categories.go).
+	if !categoryPattern.MatchString(m.Category) {
+		bad("category must be a lowercase id such as %s", strings.Join(Categories, ", "))
 	} else if need := newCategories[m.Category]; m.API < need {
 		bad("category %s needs api %d", m.Category, need)
 	}
+	m.keywordProblems(bad)
 	if m.API < 1 || m.API > API {
 		bad("api must be 1-%d; this WeManageIt implements plugin API %d", API, API)
 	}
@@ -570,6 +575,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api6Problems(conn, handler, fields, bad)
 	m.api7Problems(files, handler, fields, bad)
 	m.api8Problems(files, handler, bad)
+	m.areaProblems(bad)
 	sort.Strings(out)
 	return out
 }

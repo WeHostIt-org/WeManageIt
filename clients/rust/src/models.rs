@@ -1889,12 +1889,16 @@ pub struct Agent {
     pub kind: ::std::string::String,
     #[serde(rename = "lastSeen")]
     pub last_seen: ::std::string::String,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "online")]
     pub online: bool,
+    #[serde(rename = "options")]
+    pub options: ::std::vec::Vec<::std::string::String>,
     #[serde(rename = "revoked")]
     pub revoked: bool,
     #[serde(rename = "snapshotAt")]
@@ -2091,14 +2095,20 @@ pub struct AgentInstall {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AgentInstallInput {
+    #[serde(rename = "backupCommands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub backup_commands: ::std::option::Option<bool>,
     #[serde(rename = "backups", skip_serializing_if = "::std::option::Option::is_none")]
     pub backups: ::std::option::Option<bool>,
     #[serde(rename = "builds", skip_serializing_if = "::std::option::Option::is_none")]
     pub builds: ::std::option::Option<bool>,
+    #[serde(rename = "complianceTools", skip_serializing_if = "::std::option::Option::is_none")]
+    pub compliance_tools: ::std::option::Option<bool>,
     #[serde(rename = "core", skip_serializing_if = "::std::option::Option::is_none")]
     pub core: ::std::option::Option<::std::string::String>,
     #[serde(rename = "dockerRestricted", skip_serializing_if = "::std::option::Option::is_none")]
     pub docker_restricted: ::std::option::Option<bool>,
+    #[serde(rename = "fileConnector", skip_serializing_if = "::std::option::Option::is_none")]
+    pub file_connector: ::std::option::Option<bool>,
     #[serde(rename = "hostManagement", skip_serializing_if = "::std::option::Option::is_none")]
     pub host_management: ::std::option::Option<bool>,
     #[serde(rename = "hours", skip_serializing_if = "::std::option::Option::is_none")]
@@ -2115,6 +2125,10 @@ pub struct AgentInstallInput {
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "osUpdates", skip_serializing_if = "::std::option::Option::is_none")]
     pub os_updates: ::std::option::Option<bool>,
+    #[serde(rename = "pluginRelay", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugin_relay: ::std::option::Option<bool>,
+    #[serde(rename = "projects", skip_serializing_if = "::std::option::Option::is_none")]
+    pub projects: ::std::option::Option<bool>,
     #[serde(rename = "sshCertificates", skip_serializing_if = "::std::option::Option::is_none")]
     pub ssh_certificates: ::std::option::Option<bool>,
     #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
@@ -2171,6 +2185,32 @@ pub struct AgentMigration {
     pub servers: i64,
     #[serde(rename = "stepCa")]
     pub step_ca: i64,
+}
+
+/// `AgentOptionsCommand` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AgentOptionsCommand {
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "flags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub flags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "pinnedAuthority")]
+    pub pinned_authority: bool,
+    #[serde(rename = "unavailable", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unavailable: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `AgentOptionsCommandInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AgentOptionsCommandInput {
+    #[serde(rename = "core", skip_serializing_if = "::std::option::Option::is_none")]
+    pub core: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "options", skip_serializing_if = "::std::option::Option::is_none")]
+    pub options: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `AgentRenewGrace` in the OpenAPI contract.
@@ -31913,6 +31953,8 @@ pub struct MappingVersionRulesItemConditionsItem {
 pub struct Marketplace {
     #[serde(rename = "catalogs", skip_serializing_if = "::std::option::Option::is_none")]
     pub catalogs: ::std::option::Option<::std::vec::Vec<MarketplaceCatalogsItem>>,
+    #[serde(rename = "categories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub categories: ::std::option::Option<::std::vec::Vec<MarketplaceCategoriesItem>>,
     #[serde(rename = "installed", skip_serializing_if = "::std::option::Option::is_none")]
     pub installed: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItem>>,
     #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -31956,7 +31998,28 @@ pub struct MarketplaceCatalogsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceCategoriesItem {
+    #[serde(rename = "definition")]
+    pub definition: ::std::string::String,
+    #[serde(rename = "deprecated")]
+    pub deprecated: bool,
+    #[serde(rename = "group")]
+    pub group: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "replacement")]
+    pub replacement: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItem {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "areaChosen")]
+    pub area_chosen: ::std::string::String,
     #[serde(rename = "configured")]
     pub configured: bool,
     #[serde(rename = "digest")]
@@ -31981,6 +32044,8 @@ pub struct MarketplaceInstalledItem {
     pub source: ::std::string::String,
     #[serde(rename = "sourceName")]
     pub source_name: ::std::string::String,
+    #[serde(rename = "suggestedArea")]
+    pub suggested_area: ::std::string::String,
     #[serde(rename = "testError")]
     pub test_error: ::std::string::String,
     #[serde(rename = "testOk", skip_serializing_if = "::std::option::Option::is_none")]
@@ -32004,6 +32069,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
@@ -32032,6 +32099,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]
@@ -33615,6 +33684,8 @@ pub struct MarketplaceOffersItemManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
@@ -33643,6 +33714,8 @@ pub struct MarketplaceOffersItemManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]
@@ -41868,6 +41941,10 @@ pub struct PlanSelection {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct Plugin {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
+    #[serde(rename = "areaChosen")]
+    pub area_chosen: ::std::string::String,
     #[serde(rename = "configured")]
     pub configured: bool,
     #[serde(rename = "digest")]
@@ -41892,6 +41969,8 @@ pub struct Plugin {
     pub source: ::std::string::String,
     #[serde(rename = "sourceName")]
     pub source_name: ::std::string::String,
+    #[serde(rename = "suggestedArea")]
+    pub suggested_area: ::std::string::String,
     #[serde(rename = "testError")]
     pub test_error: ::std::string::String,
     #[serde(rename = "testOk", skip_serializing_if = "::std::option::Option::is_none")]
@@ -41946,6 +42025,14 @@ pub struct PluginApprovalRequest {
     pub state: ::std::string::String,
     #[serde(rename = "workspace")]
     pub workspace: ::std::string::String,
+}
+
+/// `PluginAreaInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginAreaInput {
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
 }
 
 pub type PluginBundle = ::std::string::String;
@@ -42253,6 +42340,8 @@ pub struct PluginManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
@@ -42281,6 +42370,8 @@ pub struct PluginManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]
@@ -44150,6 +44241,8 @@ pub struct PluginUploadManifest {
     pub schema: ::std::string::String,
     #[serde(rename = "api")]
     pub api: i64,
+    #[serde(rename = "area")]
+    pub area: ::std::string::String,
     #[serde(rename = "category")]
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
@@ -44178,6 +44271,8 @@ pub struct PluginUploadManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]

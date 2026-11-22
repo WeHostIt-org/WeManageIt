@@ -1,4 +1,5 @@
-// An installed plugin's page under Integrations. Core draws everything from
+// An installed plugin's page, under Integrations or the workspace area it
+// appears in (AppearsIn). Core draws everything from
 // the plugin's manifest: the setup panel, tabs, tables, facts, forms and the
 // blocks view handlers return. The data comes from the plugin's sandboxed
 // handlers. A plugin with several connections has a connection picker, and
@@ -72,6 +73,8 @@ import {
   type NamedConnection,
   type View,
 } from "./types";
+import AppearsIn from "./AppearsIn";
+import { areaTitle, type WorkspaceArea } from "../../lib/workspaces";
 import "./marketplace.css";
 
 // ConnectionContext is the connection handlers run for, on a plugin with
@@ -181,11 +184,14 @@ export default function PluginWorkspace({
   id,
   tab,
   detail,
+  area = "Integrations",
   onTab,
   onMarketplace,
 }: {
   id: string;
   tab: string;
+  // area is the workspace area the page is shown in, for its breadcrumbs.
+  area?: WorkspaceArea;
   // detail is a deep link's row key: #plugin/<id>/<tab>?detail=<key>.
   detail?: string;
   onTab: (tab: string) => void;
@@ -239,7 +245,7 @@ export default function PluginWorkspace({
     return (
       <div className="plugin-page">
         <ResourceHeader
-          crumbs={[{ label: "Integrations" }, { label: "Plugin" }]}
+          crumbs={[{ label: areaTitle(area) }, { label: "Plugin" }]}
           title="Plugin"
         />
         <ErrorBox error={error} />
@@ -277,7 +283,10 @@ export default function PluginWorkspace({
   return (
     <div className="plugin-page">
       <ResourceHeader
-        crumbs={[{ label: "Integrations" }, { label: m.page?.title ?? m.name }]}
+        crumbs={[
+          { label: areaTitle(area) },
+          { label: m.page?.title ?? m.name },
+        ]}
         title={m.page?.title ?? m.name}
         kind="Plugin"
         meta={
@@ -385,13 +394,16 @@ export default function PluginWorkspace({
       ) : connected && !caps.ready ? (
         <p className="muted">Reading what this connection offers…</p>
       ) : !multiple && (!connected || !active) ? (
-        <Setup
-          plugin={plugin}
-          onSaved={async () => {
-            await load();
-            setSetup(false);
-          }}
-        />
+        <>
+          <Setup
+            plugin={plugin}
+            onSaved={async () => {
+              await load();
+              setSetup(false);
+            }}
+          />
+          {m.page && <AppearsIn plugin={plugin} onSaved={setPlugin} />}
+        </>
       ) : !active ? null : (
         <ConnectionContext.Provider value={selected}>
           <CapabilitiesContext.Provider value={caps}>

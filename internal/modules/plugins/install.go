@@ -357,7 +357,7 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO plugins(id,version,tier,source,source_name,manifest,digest,bundle,sha256,installed_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 	 ON CONFLICT(id) DO UPDATE SET version=$2,tier=$3,source=$4,source_name=$5,manifest=$6,digest=$7,bundle=$8,sha256=$9,updated_at=now(),revision=plugins.revision+1,tested_at=NULL,test_ok=NULL,test_error='',
-	  connection=CASE WHEN $11 THEN '' ELSE plugins.connection END,installed_by=CASE WHEN $11 THEN $10 ELSE plugins.installed_by END`,
+	  connection=CASE WHEN $11 THEN '' ELSE plugins.connection END,area=CASE WHEN $11 THEN '' ELSE plugins.area END,installed_by=CASE WHEN $11 THEN $10 ELSE plugins.installed_by END`,
 		p.ID, p.Version, p.Tier, p.Source, p.SourceName, manifest, p.Digest, packed, pluginkit.SHA256(packed), p.Actor, replaced)
 	if err != nil {
 		return err

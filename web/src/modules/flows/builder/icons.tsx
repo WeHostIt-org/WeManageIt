@@ -104,6 +104,11 @@ const byName: Record<string, LucideIcon> = {
   zap: Zap,
 };
 
+// lucideIcon is the Lucide icon a plugin names as lucide:<name>, when it is
+// one of byName; the Marketplace shows it on the plugin's card.
+export const lucideIcon = (icon: string | undefined) =>
+  icon?.startsWith("lucide:") ? byName[icon.slice(7)] : undefined;
+
 // NodeIcon is a node type's icon tile; its colour says the group. A plugin
 // node's own icon is an SVG Core serves as an image, which runs nothing.
 export function NodeIcon({

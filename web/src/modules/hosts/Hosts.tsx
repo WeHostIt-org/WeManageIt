@@ -3,6 +3,9 @@ import { PackagePlans } from "./PackagePlans";
 import { ServerTeleport } from "../teleport/ServerTeleport";
 import FileManager from "../files/FileManager";
 import { HardDrive, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AgentServerProvider } from "../../components/AgentOptionBlock";
+import AgentOptionsDialog from "../agents/AgentOptionsDialog";
+import { parseBlock } from "../agents/agentOptions";
 import {
   api,
   message,
@@ -65,7 +68,9 @@ export default function Hosts({
     [tab, setTab] = useState<Tab>("files"),
     [devices, setDevices] = useState<PCIDevice[] | null>(null),
     [disks, setDisks] = useState<Disk[] | null>(null),
-    [hostError, setHostError] = useState("");
+    [hostError, setHostError] = useState(""),
+    [agentOptions, setAgentOptions] = useState(false);
+  const serverName = environments.find((e) => e.id === selected)?.name;
   const base = "/environments/" + selected + "/host";
   const enabled = admin && !!details?.management.enabled;
   // Responses for a previous environment or tab are discarded.
@@ -169,7 +174,7 @@ export default function Hosts({
       ]
     : [];
   return (
-    <>
+    <AgentServerProvider id={selected} name={serverName}>
       <SectionTitle
         eyebrow="YOUR MACHINES"
         title="Hosts"
@@ -318,6 +323,15 @@ export default function Hosts({
                     >
                       {details.management.enabled ? "Enabled" : "Disabled"}
                     </Badge>
+                    {details.management.available && (
+                      <button
+                        type="button"
+                        className="panel-heading-action"
+                        onClick={() => setAgentOptions(true)}
+                      >
+                        Change Agent Options
+                      </button>
+                    )}
                   </div>
                   <div className="host-switch">
                     {details.management.enabled ? (
@@ -510,7 +524,14 @@ export default function Hosts({
           </div>
         </Modal>
       )}
-    </>
+      {agentOptions && (
+        <AgentOptionsDialog
+          server={selected}
+          serverName={serverName}
+          onClose={() => setAgentOptions(false)}
+        />
+      )}
+    </AgentServerProvider>
   );
 }
 
@@ -605,7 +626,9 @@ function PackageUpdates({ environment }: { environment: string }) {
             {check.manager && " · " + check.manager} · checked{" "}
             {new Date(check.checkedAt).toLocaleString()}
           </p>
-          {check.error ? (
+          {check.error && parseBlock(check.error) ? (
+            <ErrorBox error={check.error} />
+          ) : check.error ? (
             <p className="notice" role="note">
               {check.error}
             </p>

@@ -214,8 +214,9 @@ type Index struct {
 	Serial  int64     `json:"serial,omitempty"`
 	Expires time.Time `json:"expires,omitzero"`
 	Plugins []Entry   `json:"plugins"`
-	// Skipped names the entries Verify left out because they need a newer
-	// plugin API (id@version, needs api N).
+	// Skipped names the entries Verify left out, and why: they need a newer
+	// plugin API (id version needs plugin API N), or this Core finds them
+	// invalid or without a bundle.
 	Skipped []string `json:"skipped,omitempty"`
 }
 
@@ -291,8 +292,8 @@ func Sign(index []byte, private string) (string, error) {
 // Verify checks an index's signature and parses it. public may list
 // several keys (SplitKeys) and signature may hold several signatures, one
 // per line, so a publisher can sign with an old and a new key while it
-// rotates; one signature from one of the keys is enough. Every entry's
-// manifest must be valid and name its bundle and digest.
+// rotates; one signature from one of the keys is enough. Entries this Core
+// cannot use are left out and named in Skipped.
 func Verify(index []byte, signature, public string) (*Index, error) {
 	keys, err := ParsePublicKeys(public)
 	if err != nil {
@@ -309,28 +310,34 @@ func Verify(index []byte, signature, public string) (*Index, error) {
 		return nil, errors.New("the catalog index must name its channel, serial and expiry together")
 	}
 	seen := map[string]bool{}
-	// Entries written for a newer plugin API are left out rather than
-	// failing the catalog, so a publisher can offer them to newer Cores.
+	// Entries written for a newer plugin API, and entries this Core finds
+	// invalid (written for a newer Core) or without a bundle, are left out
+	// and named in Skipped rather than failing the catalog, so a publisher
+	// can offer them to newer Cores and one bad entry does not hide the
+	// others. A catalog listing a version twice is refused: it is not one
+	// list.
 	all := x.Plugins
 	x.Plugins, x.Skipped = []Entry{}, nil
 	for i := range all {
 		e := &all[i]
-		if e.Manifest.API > API {
-			x.Skipped = append(x.Skipped, fmt.Sprintf("%s %s needs plugin API %d", e.Manifest.ID, e.Manifest.Version, e.Manifest.API))
-			continue
-		}
-		x.Plugins = append(x.Plugins, *e)
-		if err := e.Manifest.Validate(nil); err != nil {
-			return nil, fmt.Errorf("catalog entry %s: %w", e.Manifest.ID, err)
-		}
 		key := e.Manifest.ID + "@" + e.Manifest.Version
 		if seen[key] {
 			return nil, fmt.Errorf("catalog lists %s twice", key)
 		}
 		seen[key] = true
-		if e.Bundle == "" || len(e.SHA256) != 64 {
-			return nil, fmt.Errorf("catalog entry %s names no bundle or digest", key)
+		if e.Manifest.API > API {
+			x.Skipped = append(x.Skipped, fmt.Sprintf("%s %s needs plugin API %d", e.Manifest.ID, e.Manifest.Version, e.Manifest.API))
+			continue
 		}
+		if err := e.Manifest.Validate(nil); err != nil {
+			x.Skipped = append(x.Skipped, fmt.Sprintf("%s %s, which this WeManageIt cannot read (%v)", e.Manifest.ID, e.Manifest.Version, err))
+			continue
+		}
+		if e.Bundle == "" || len(e.SHA256) != 64 {
+			x.Skipped = append(x.Skipped, fmt.Sprintf("%s %s, whose entry names no bundle or digest", e.Manifest.ID, e.Manifest.Version))
+			continue
+		}
+		x.Plugins = append(x.Plugins, *e)
 	}
 	return &x, nil
 }

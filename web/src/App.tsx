@@ -112,7 +112,7 @@ import {
   readMaintenance,
   type Maintenance,
 } from "./components/DatabaseMaintenance";
-import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
+import WorkspaceSwitcher, { areaIcons } from "./components/WorkspaceSwitcher";
 import {
   areaTitle,
   pageAreas,
@@ -125,6 +125,8 @@ import {
   detailHash,
   pluginFromLocation,
   pluginHash,
+  pluginArea,
+  pluginOpensIn,
   detailParents,
   type Detail,
   type Page,
@@ -452,6 +454,13 @@ export default function App() {
   const scrolls = useRef<Partial<Record<Page, number>>>({});
   const pageRef = useRef(page);
   pageRef.current = page;
+  // What hash navigation needs to place a plugin's page in an area (App's
+  // state as of the last render).
+  const placing = useRef<{
+    plugins: InstalledPlugin[];
+    area: WorkspaceArea;
+    available: WorkspaceArea[];
+  }>({ plugins: [], area: "Overview", available: [] });
   // A sign-in's ?auth= outcome is spent once someone is signed in; link
   // outcomes are shown, then removed, by Account & security.
   useEffect(() => {
@@ -517,7 +526,11 @@ export default function App() {
       });
       setPage(next);
       if (next === "Search") setSearchRoute(parseSearchHash(location.hash));
-      if (next !== "Settings") {
+      if (next === "Plugin") {
+        // A plugin's page stays in the area it was opened in (kept in the
+        // history entry), else opens as pluginOpensIn says.
+        setArea(placedArea(pluginFromLocation()?.id));
+      } else if (next !== "Settings") {
         setArea(pageAreas[next]);
         lastPages.current[pageAreas[next]] = next;
       }
@@ -887,18 +900,42 @@ export default function App() {
     history.replaceState(null, "", detailHash(d));
     setDetail(d);
   }
-  // openPlugin opens an installed plugin's page under Integrations.
-  function openPlugin(id: string, tab = "") {
-    guarded(() => openPluginNow(id, tab));
+  // openPlugin opens an installed plugin's page: in inArea, else in the
+  // current area when its sidebar lists the plugin, else in the plugin's
+  // own area (pluginOpensIn).
+  function openPlugin(id: string, tab = "", inArea?: WorkspaceArea) {
+    guarded(() => openPluginNow(id, tab, inArea));
   }
-  function openPluginNow(id: string, tab: string) {
+  // placedArea is the area a plugin's page shows in after hash navigation:
+  // the one its history entry keeps, else as pluginOpensIn says.
+  function placedArea(id: string | undefined): WorkspaceArea {
+    const kept = (history.state as { pluginArea?: WorkspaceArea } | null)
+      ?.pluginArea;
+    const { plugins, area, available } = placing.current;
+    if (kept && workspaceAreas.includes(kept)) return kept;
+    return pluginOpensIn(
+      plugins.find((p) => p.id === id),
+      area,
+      available,
+    );
+  }
+  function openPluginNow(id: string, tab: string, inArea?: WorkspaceArea) {
     setWiki(null);
     setDetail(null);
     setPage("Plugin");
-    setArea("Integrations");
+    const shown =
+      inArea ??
+      pluginOpensIn(
+        plugins.find((p) => p.id === id),
+        area,
+        placing.current.available,
+      );
+    setArea(shown);
     setPluginRoute({ id, tab });
     const hash = pluginHash(id, tab);
-    if (location.hash !== hash) history.pushState(null, "", hash);
+    if (location.hash !== hash)
+      history.pushState({ pluginArea: shown }, "", hash);
+    else history.replaceState({ pluginArea: shown }, "", hash);
     setMobile(false);
     window.scrollTo(0, 0);
   }
@@ -927,7 +964,11 @@ export default function App() {
       : page === "Plugin" && pluginRoute
         ? pluginHash(pluginRoute.id, pluginRoute.tab)
         : pageHash(page);
-    history.pushState(null, "", hash);
+    history.pushState(
+      page === "Plugin" && !detail ? { pluginArea: area } : null,
+      "",
+      hash,
+    );
     window.scrollTo(0, 0);
   }
   function openServer(id: string) {
@@ -1574,6 +1615,14 @@ export default function App() {
   const areaNav = allNav.filter(
     ([p]) => p !== "Settings" && pageAreas[p] === area,
   );
+  placing.current = { plugins, area, available };
+  // Plugins with a page: Integrations lists every one, other areas those
+  // placed there (pluginArea).
+  const pagePlugins = plugins.filter((p) => p.manifest.page),
+    areaPlugins =
+      area === "Integrations"
+        ? []
+        : pagePlugins.filter((p) => pluginArea(p, available) === area);
   function changeArea(next: WorkspaceArea) {
     const remembered = lastPages.current[next];
     const destination =
@@ -1672,23 +1721,55 @@ export default function App() {
             </button>
           ))}
           {area === "Integrations" &&
-            plugins
-              .filter((p) => p.manifest.page)
-              .map((p) => {
+            pagePlugins.map((p) => {
+              const current = page === "Plugin" && pluginRoute?.id === p.id,
+                placed = pluginArea(p, available),
+                PlacedIcon = areaIcons[placed],
+                where = "Appears in " + areaTitle(placed);
+              return (
+                <button
+                  key={p.id}
+                  aria-current={current ? "page" : undefined}
+                  className={current ? "active" : ""}
+                  onClick={() => openPlugin(p.id, "", "Integrations")}
+                >
+                  <Puzzle size={19} />
+                  {p.manifest.page!.title}
+                  {placed !== "Integrations" && (
+                    <span
+                      className="nav-area"
+                      role="img"
+                      aria-label={where}
+                      title={where}
+                    >
+                      <PlacedIcon size={16} aria-hidden />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+        </nav>
+        {areaPlugins.length > 0 && (
+          <>
+            <div className="nav-label lower">Plugins</div>
+            <nav aria-label="Plugins">
+              {areaPlugins.map((p) => {
                 const current = page === "Plugin" && pluginRoute?.id === p.id;
                 return (
                   <button
                     key={p.id}
                     aria-current={current ? "page" : undefined}
                     className={current ? "active" : ""}
-                    onClick={() => openPlugin(p.id)}
+                    onClick={() => openPlugin(p.id, "", area)}
                   >
                     <Puzzle size={19} />
                     {p.manifest.page!.title}
                   </button>
                 );
               })}
-        </nav>
+            </nav>
+          </>
+        )}
         <div className="nav-label lower">Workspace</div>
         <nav aria-label="Administration">
           <button
@@ -2126,9 +2207,10 @@ export default function App() {
                   id={pluginRoute.id}
                   tab={pluginRoute.tab}
                   detail={pluginRoute.detail}
+                  area={area}
                   onTab={(tab) => {
                     history.replaceState(
-                      null,
+                      history.state,
                       "",
                       pluginHash(pluginRoute.id, tab),
                     );
