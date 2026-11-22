@@ -203,8 +203,19 @@ func VerifyTask(agent string, t Task, key ed25519.PublicKey, now time.Time) erro
 	if t.Deadline.IsZero() || now.After(t.Deadline) {
 		return errors.New("task deadline has passed")
 	}
+	// The agent remembers task IDs for MaxTaskLifetime; a later deadline
+	// would let the task be replayed after it was forgotten.
+	if t.Deadline.Sub(now) > MaxTaskLifetime {
+		return errors.New("task deadline is too far ahead")
+	}
 	return nil
 }
+
+// MaxTaskLifetime is the furthest ahead a task's deadline may be: Core
+// gives the longest tasks (backups, OS updates, Host Scripts) 24 hours,
+// plus an hour for clock differences. Agents remember accepted task IDs
+// this long.
+const MaxTaskLifetime = 25 * time.Hour
 
 // Checkout is the body of a "checkout" task. Actions:
 //   - sync: download the commit's tar archive (Task.Artifact) into

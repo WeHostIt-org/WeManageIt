@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -100,7 +101,14 @@ func hostScriptClient(t *testing.T) *Client {
 		return []string{path, "-test.run=^TestHostScriptHelper$", "--", file}
 	}
 	hostScriptFlush = 20 * time.Millisecond
-	return &Client{config: Config{HostScripts: true, HostScriptUsers: []string{"root", "deploy"}, StateFile: filepath.Join(t.TempDir(), "identity.json")}}
+	return hostScriptWith(Config{HostScripts: true, HostScriptUsers: []string{"root", "deploy"}, StateFile: filepath.Join(t.TempDir(), "identity.json")})
+}
+
+// hostScriptWith is a client with config whose task key is pinned.
+func hostScriptWith(config Config) *Client {
+	c := &Client{config: config}
+	c.identity.TaskKey = "pinned"
+	return c
 }
 
 func hostScriptTask(t *testing.T, s agentprotocol.HostScript) agentprotocol.Task {
@@ -174,15 +182,25 @@ func TestHostScriptRefusals(t *testing.T) {
 		{"interpreter not installed", func(_ *Client, s *agentprotocol.HostScript) { s.Interpreter = "perl" }, "no perl"},
 		{"timeout too long", func(_ *Client, s *agentprotocol.HostScript) { s.TimeoutSeconds = 86401 }, "timeout"},
 		{"bad variable", func(_ *Client, s *agentprotocol.HostScript) { s.Env = map[string]string{"A-B": "x"} }, "environment variable"},
-		{"systemd variable", func(_ *Client, s *agentprotocol.HostScript) { s.Env = map[string]string{"SYSTEMD_PAGER": "x"} }, "environment variable"},
 		{"empty script", func(_ *Client, s *agentprotocol.HostScript) { s.Script = "" }, "1 to"},
 		{"in a container", func(*Client, *agentprotocol.HostScript) { agentprotocol.Container = "abc" }, "system service"},
+		{"in a container the engine did not name", func(c *Client, _ *agentprotocol.HostScript) { c.inContainer = true }, "system service"},
+		{"no task key pinned", func(c *Client, _ *agentprotocol.HostScript) { c.identity.TaskKey = "" }, "no task key pinned"},
+	}
+	// Variables that load code before the script, in systemd-run or the
+	// interpreter, are refused.
+	for _, name := range []string{"LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "ld_preload", "GCONV_PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "PYTHONSTARTUP", "PYTHONPATH", "PERL5OPT", "PERL5LIB", "SYSTEMD_PAGER", "DYLD_INSERT_LIBRARIES", "BASH_FUNC_x"} {
+		cases = append(cases, struct {
+			name string
+			set  func(*Client, *agentprotocol.HostScript)
+			want string
+		}{"variable " + name, func(_ *Client, s *agentprotocol.HostScript) { s.Env = map[string]string{name: "/dev/shm/x.so"} }, "may not set"})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			saved := agentprotocol.Container
 			defer func() { agentprotocol.Container = saved }()
-			cc := &Client{config: c.config}
+			cc := hostScriptWith(c.config)
 			s := ok
 			tc.set(cc, &s)
 			events, err := runHostScript(t, cc, s)
@@ -293,14 +311,21 @@ func TestHostScriptUnitArgs(t *testing.T) {
 	if !strings.HasPrefix(unit, "wemanageit-host-script-0b6eidwithspaces-") {
 		t.Fatalf("unit %q", unit)
 	}
-	args := strings.Join(hostScriptUnitArgs(unit, p, []string{"/usr/bin/bash", "/var/lib/wemanageit-agent/host-scripts/script-1.bash"}), " ")
-	for _, want := range []string{"--unit=" + unit, "--pipe", "--wait", "--collect", "--uid=deploy", "-p WorkingDirectory=-~", "-p RuntimeMaxSec=90", "-p KillMode=control-group", "--setenv=A --setenv=TOKEN -- /usr/bin/bash /var/lib/wemanageit-agent/host-scripts/script-1.bash"} {
+	args := strings.Join(hostScriptUnitArgs(unit, p, []string{"/usr/bin/bash", "/var/lib/wemanageit-agent/host-scripts/script-1.bash"}, "/var/lib/wemanageit-agent/host-scripts/env-1"), " ")
+	for _, want := range []string{"--unit=" + unit, "--pipe", "--wait", "--collect", "--uid=deploy", "-p WorkingDirectory=-~", "-p RuntimeMaxSec=90", "-p KillMode=control-group", "-p EnvironmentFile=/var/lib/wemanageit-agent/host-scripts/env-1 -- /usr/bin/bash /var/lib/wemanageit-agent/host-scripts/script-1.bash"} {
 		if !strings.Contains(args, want) {
 			t.Fatalf("args lack %q: %s", want, args)
 		}
 	}
-	if strings.Contains(args, "secret") {
-		t.Fatalf("a value on the command line: %s", args)
+	if strings.Contains(args, "secret") || strings.Contains(args, "--setenv") || strings.Contains(args, "TOKEN") {
+		t.Fatalf("a variable on the command line: %s", args)
+	}
+	if args := strings.Join(hostScriptUnitArgs(unit, p, []string{"/bin/sh", "/x"}, ""), " "); strings.Contains(args, "EnvironmentFile") {
+		t.Fatalf("an environment file without variables: %s", args)
+	}
+	p.spec.Env = map[string]string{"B": "a \"q\" \\ `x` $HOME\nline 2", "A": "1"}
+	if got, want := hostScriptEnvFile(p), "A=\"1\"\nB=\"a \\\"q\\\" \\\\ \\`x\\` \\$HOME\nline 2\"\n"; got != want {
+		t.Fatalf("environment file %q, want %q", got, want)
 	}
 	if got := hostScriptArgv("pwsh", "/usr/bin/pwsh", "/x.ps1"); strings.Join(got, " ") != "/usr/bin/pwsh -NoLogo -NoProfile -NonInteractive -File /x.ps1" {
 		t.Fatalf("pwsh %v", got)
@@ -319,5 +344,98 @@ func TestParseHostScriptUsers(t *testing.T) {
 	}
 	if got := (Config{HostScripts: true}).Options(); !strings.Contains(strings.Join(got, ","), "host-scripts") {
 		t.Fatalf("options %v", got)
+	}
+}
+
+// TestHostScriptFakeSystemdRun is systemd-run for TestHostScriptSystemdEnv:
+// it records its environment and the environment file it was given.
+func TestHostScriptFakeSystemdRun(t *testing.T) {
+	log := os.Getenv("WMI_FAKE_SYSTEMD_RUN")
+	if log == "" {
+		return
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "TOKEN in systemd-run=%q\n", os.Getenv("TOKEN"))
+	for i, a := range os.Args {
+		if a == "-p" && i+1 < len(os.Args) && strings.HasPrefix(os.Args[i+1], "EnvironmentFile=") {
+			file := strings.TrimPrefix(os.Args[i+1], "EnvironmentFile=")
+			content, _ := os.ReadFile(file)
+			st, _ := os.Stat(file)
+			fmt.Fprintf(&b, "file=%s\nmode=%v\n%s", file, st.Mode().Perm(), content)
+		}
+	}
+	os.WriteFile(log, []byte(b.String()), 0o600)
+	fmt.Println("ran")
+	os.Exit(0)
+}
+
+// TestHostScriptSystemdEnv: under systemd the variables go only to a
+// private environment file, never to systemd-run (which runs as root) or
+// its command line, and the file is removed after the run.
+func TestHostScriptSystemdEnv(t *testing.T) {
+	c := hostScriptClient(t)
+	saved := hostScriptCommand
+	t.Cleanup(func() { hostScriptCommand = saved })
+	hostScriptSystemd = func() string { return os.Args[0] }
+	hostScriptCommand = func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, name, append([]string{"-test.run=^TestHostScriptFakeSystemdRun$", "--"}, args...)...)
+	}
+	log := filepath.Join(t.TempDir(), "fake.log")
+	t.Setenv("WMI_FAKE_SYSTEMD_RUN", log)
+	events, err := runHostScript(t, c, agentprotocol.HostScript{Script: "echo\n", Env: map[string]string{"TOKEN": "s3cret"}})
+	if err != nil || events[len(events)-1].Runner != "systemd-run" || events[len(events)-1].ExitCode != 0 {
+		t.Fatalf("%v %+v", err, events)
+	}
+	got, _ := os.ReadFile(log)
+	if !strings.Contains(string(got), "TOKEN in systemd-run=\"\"\n") || !strings.Contains(string(got), "TOKEN=\"s3cret\"\n") {
+		t.Fatalf("fake systemd-run saw:\n%s", got)
+	}
+	if runtime.GOOS != "windows" && !strings.Contains(string(got), "mode=-rw-------") {
+		t.Fatalf("environment file mode:\n%s", got)
+	}
+	if left, _ := os.ReadDir(c.hostScriptDir()); len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
+}
+
+// TestHostScriptCleanup: at start, files and units left by a previous
+// agent are removed and stopped.
+func TestHostScriptCleanup(t *testing.T) {
+	c := hostScriptClient(t)
+	dir := c.hostScriptDir()
+	os.MkdirAll(dir, 0o711)
+	for _, name := range []string{"script-1.sh", "env-2"} {
+		os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600)
+	}
+	savedStop := systemctlStop
+	t.Cleanup(func() { systemctlStop = savedStop })
+	var stopped []string
+	systemctlStop = func(unit string) error { stopped = append(stopped, unit); return nil }
+	hostScriptSystemd = func() string { return "/usr/bin/systemd-run" }
+	c.cleanHostScripts()
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Fatalf("left %v", left)
+	}
+	if strings.Join(stopped, ",") != "wemanageit-host-script-*.service" {
+		t.Fatalf("stopped %v", stopped)
+	}
+}
+
+type failingWriter struct{ writes int }
+
+func (w *failingWriter) Write(p []byte) (int, error) {
+	w.writes++
+	return 0, errors.New("Core went away")
+}
+
+// TestHostScriptStreamStopsAfterError: after a failed send nothing more is
+// written, so Core never gets a line after a broken one.
+func TestHostScriptStreamStopsAfterError(t *testing.T) {
+	w := &failingWriter{}
+	s := newHostScriptStream(w, 4096)
+	s.Write(bytes.Repeat([]byte("a"), 40<<10))
+	s.Write([]byte("more"))
+	if err := s.finish(agentprotocol.HostScriptEvent{Event: "exit"}); err == nil || w.writes != 1 {
+		t.Fatalf("err %v after %d writes", err, w.writes)
 	}
 }

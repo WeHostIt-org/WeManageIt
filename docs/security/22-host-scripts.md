@@ -27,7 +27,12 @@ direct path on Servers where Docker is restricted or absent.
 - **The interpreters.** Only `sh`, `bash`, `python3`, `perl` and `pwsh`, found on the host's
   `PATH`. The agent does not install them.
 - **Containers.** An agent in a Docker container or Kubernetes refuses Host Scripts: there they
-  would run inside the agent's container, not on the host.
+  would run inside the agent's container, not on the host. The check fails closed: any sign of a
+  container (its cgroup, `/.dockerenv`, `/run/.containerenv`) refuses, even when Docker cannot say
+  which container it is.
+- **The user list survives the option.** `install.sh --update-options` keeps
+  `-host-script-users` while Host Scripts are off, so turning them on again does not fall back to
+  root.
 
 ## What the agent checks for each task
 
@@ -36,14 +41,25 @@ Before writing or running anything:
 1. The task is signed by Core's pinned task key, before its deadline, and has not run before
    (the existing signed-task check, [12](12-agents-transport.md), [18](18-agent-trust.md)). The
    signature covers the body, so the script, user, timeout, variables and limits cannot be
-   changed in transit.
+   changed in transit. An agent enrolled with a Core from before task keys accepts unsigned
+   tasks; it refuses Host Scripts until it has a task key (*upgrade Core and the agent, or enrol
+   the server again*). For every task kind, a signed deadline more than 25 hours ahead
+   (`agentprotocol.MaxTaskLifetime`) is refused: agents remember accepted task IDs for 25 hours,
+   so a later deadline would let a captured task run again once forgotten. The longest tasks
+   (backups, OS updates, Host Scripts) get 24 hours from Core.
 2. The script's SHA-256 is computed again and compared with the one in the body. A mismatch is
    refused (*The script does not match its SHA-256; nothing was run*). This lets Core record which
    exact script it approved and ran, and catches a body that was built wrongly.
 3. The user is in the allowed list, is a valid Unix name and exists on the host.
 4. The timeout is 1 second to 24 hours (default 600 s); kept output is 1 KiB to 16 MiB (default
    1 MiB); the script is at most 1 MiB; at most 64 variables, with names
-   `[A-Za-z_][A-Za-z0-9_]*`, none starting with `SYSTEMD_`, values without NUL.
+   `[A-Za-z_][A-Za-z0-9_]*` and values without NUL. Names that load code before the script runs
+   are refused (any case): prefixes `LD_`, `DYLD_`, `SYSTEMD_`, `PYTHON`, `PERL5`, `PERLLIB`,
+   `PERLIO`, `MALLOC_`, `GLIBC_`, `BASH_FUNC_`, and `GCONV_PATH`, `BASH_ENV`, `ENV`, `IFS`,
+   `SHELLOPTS`, `BASHOPTS`, `PS4`, `PROMPT_COMMAND`, `CDPATH`, `LOCPATH`, `NLSPATH`,
+   `HOSTALIASES`, `RES_OPTIONS`, `LOCALDOMAIN`, `NOTIFY_SOCKET`, `PERLDB_OPTS`, `PSMODULEPATH`,
+   `DOTNET_STARTUP_HOOKS`. `PATH` and `HOME` are allowed: they affect only the script, which
+   runs as its user. The same rules apply with and without systemd.
 5. The interpreter is installed (*This server has no python3 to run the script with*).
 
 ## How it runs
@@ -54,8 +70,19 @@ Before writing or running anything:
 - **With systemd**, it runs as `systemd-run --pipe --wait --collect --uid=<user>
   -p RuntimeMaxSec=<timeout> -p KillMode=control-group`: a transient service with its own cgroup,
   started by systemd itself, so it is outside the agent's sandbox and needs no sandbox drop-in.
-  At the timeout systemd stops the whole cgroup. Variables are passed with `--setenv=NAME`, so
-  their values come from `systemd-run`'s environment and never appear on a command line.
+  At the timeout systemd stops the whole cgroup. Variables are written to
+  `host-scripts/env-*` (mode 0600, owned by root), passed as `-p EnvironmentFile=`, which PID 1
+  reads as root when the unit starts, and removed after the run. They never reach `systemd-run`'s
+  own environment (it runs as root, so `LD_PRELOAD` there would be root code execution), its
+  command line, or the unit's `Environment=` property, which any local user can read with
+  `systemctl show`. The script's own environment stays readable only by its user and root, as
+  for any process (`/proc/<pid>/environ`).
+- **Concurrency.** At most two Host Scripts run at once (`agentprotocol.HostScriptConcurrent`),
+  outside the agent's four operation slots, so long scripts cannot starve other work; a third is
+  refused rather than queued.
+- **Start-up cleanup.** When the agent starts, it removes `script-*` and `env-*` files left in
+  `host-scripts/` and stops leftover `wemanageit-host-script-*` units, since nothing waits for
+  them and nothing is replayed.
 - **Without systemd**, it runs as a process group of the agent with the user's credentials, a
   plain environment (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG` and the variables), and the group
   is killed at the timeout.
@@ -66,7 +93,8 @@ Before writing or running anything:
   `RuntimeMaxSec`.
 - **Output.** stdout and stderr are streamed together as `application/x-ndjson` events until the
   kept-output limit has been sent; after that only the last bytes are kept and returned with the
-  exit event, so a noisy script cannot flood Core. The exit event carries the exit code (-1 when
+  exit event, so a noisy script cannot flood Core. After a failed send the agent writes no more
+  lines, so Core never parses a line after a broken one. The exit event carries the exit code (-1 when
   killed), whether it timed out and whether output was truncated.
 
 ## What is not covered
@@ -77,8 +105,10 @@ Before writing or running anything:
   it is stored and who sees it.
 - A user other than `root` must be able to traverse `/var/lib/wemanageit-agent` (systemd's
   default mode 0755) to read its script.
-- The `systemd-run` path, the user switch and the cgroup kill are exercised only by the unit
-  tests' command line checks and on Linux hosts; the automated tests run the direct path.
+- The automated tests run the direct path and a fake `systemd-run` (which checks the variables
+  reach only the environment file). Real `systemd-run` behaviour (`EnvironmentFile=` parsing,
+  `WorkingDirectory=-~`, the user switch, stopping units on a lost lease) has to be checked on a
+  Linux host.
 
 ## Tests
 

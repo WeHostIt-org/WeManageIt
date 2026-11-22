@@ -6,7 +6,7 @@ import (
 )
 
 // HostScriptTask runs a script on the Server host through the agent (Host
-// Scripts, docs/security/16-host-scripts.md). The body is a HostScript.
+// Scripts, docs/security/22-host-scripts.md). The body is a HostScript.
 // The agent refuses it unless it was started with -host-scripts, and runs
 // it only as a user -host-script-users names: Core cannot widen either.
 // The answer streams HostScriptEvent lines (application/x-ndjson): output
@@ -28,6 +28,9 @@ const (
 	HostScriptMaxOutput      = 16 << 20  // bytes
 	HostScriptMaxScript      = 1 << 20   // bytes
 	HostScriptMaxEnv         = 64        // variables
+	// HostScriptConcurrent is how many Host Scripts an agent runs at once,
+	// outside its four operation slots; more are refused.
+	HostScriptConcurrent = 2
 )
 
 // HostScript is the body of a HostScriptTask.
@@ -47,8 +50,10 @@ type HostScript struct {
 	// long: 1 to HostScriptMaxTimeout, 0 for HostScriptDefaultTimeout.
 	// Core gives the task a Deadline past it.
 	TimeoutSeconds int `json:"timeoutSeconds"`
-	// Env are extra environment variables (names [A-Za-z_][A-Za-z0-9_]*).
-	// They never appear on a command line.
+	// Env are extra environment variables (names [A-Za-z_][A-Za-z0-9_]*;
+	// loader, shell, Python and Perl start-up variables such as LD_PRELOAD,
+	// BASH_ENV or PYTHONSTARTUP are refused). They reach only the script,
+	// never a command line or systemd-run's environment.
 	Env map[string]string `json:"env,omitempty"`
 	// MaxOutput is how many bytes of output are kept (stdout and stderr
 	// together): HostScriptMinOutput to HostScriptMaxOutput, 0 for

@@ -181,6 +181,12 @@ type Client struct {
 	identity  agentprotocol.Identity
 	procRoot  string // Host /proc parent; replaced in tests.
 	terminals chan struct{}
+	// hostScripts bounds Host Scripts running at once, outside the
+	// operation slots (agentprotocol.HostScriptConcurrent).
+	hostScripts chan struct{}
+	// inContainer is set when the agent finds it runs in a container, even
+	// when the engine cannot say which; Host Scripts are then refused.
+	inContainer bool
 	// fileChannels bounds open file channels (filechannel.MaxChannels).
 	fileChannels chan struct{}
 	// conns are the running LAN connectors (-file-connector).
@@ -293,6 +299,7 @@ func New(config Config) (*Client, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
+	c.hostScripts = make(chan struct{}, agentprotocol.HostScriptConcurrent)
 	c.fileChannels = make(chan struct{}, filechannel.MaxChannels)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	c.loadSeen()
@@ -306,6 +313,7 @@ func New(config Config) (*Client, error) {
 	}
 	c.identifyContainer()
 	c.identifyInstall()
+	c.cleanHostScripts()
 	c.install = agentprotocol.Install
 	agentprotocol.Restrictions = "none"
 	if config.DockerRestricted {
@@ -589,8 +597,8 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 		verified = true
 	}
 	deadline := task.Deadline
-	if deadline.IsZero() || deadline.Sub(now) > 25*time.Hour {
-		deadline = now.Add(25 * time.Hour)
+	if deadline.IsZero() || deadline.Sub(now) > agentprotocol.MaxTaskLifetime {
+		deadline = now.Add(agentprotocol.MaxTaskLifetime)
 	}
 	c.taskMu.Lock()
 	c.seen[task.ID] = deadline
@@ -905,6 +913,19 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 		if err := c.acceptTask(task); err != nil {
 			<-slots
 			go c.refuse(ctx, task, err)
+			continue
+		}
+		// Host Scripts can run for hours: they have their own small limit
+		// instead of an operation slot, and more are refused.
+		if task.Kind == agentprotocol.HostScriptTask {
+			<-slots
+			select {
+			case c.hostScripts <- struct{}{}:
+				workers.Add(1)
+				go func() { defer workers.Done(); defer func() { <-c.hostScripts }(); c.execute(ctx, task) }()
+			default:
+				go c.refuse(ctx, task, fmt.Errorf("%d Host Scripts already run on this server; try again when one ends", agentprotocol.HostScriptConcurrent))
+			}
 			continue
 		}
 		// Terminals are long-lived; they must not hold one of the operation slots.

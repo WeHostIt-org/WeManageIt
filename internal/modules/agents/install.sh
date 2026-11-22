@@ -348,7 +348,10 @@ managed_flags() {
 	[ -z "$stack_dirs" ] || f="$f -stack-dirs $stack_dirs"
 	[ -z "$terminal" ] || f="$f -terminal"
 	[ -z "$os_updates" ] || f="$f -os-updates"
-	[ -z "$host_scripts" ] || f="$f -host-scripts${host_script_users:+ -host-script-users $host_script_users}"
+	[ -z "$host_scripts" ] || f="$f -host-scripts"
+	# Kept while Host Scripts are off, so turning them on again does not
+	# go back to root only.
+	[ -z "$host_script_users" ] || f="$f -host-script-users $host_script_users"
 	[ -z "$uptime" ] || f="$f -uptime"
 	[ -z "$system_roots" ] || f="$f -system-roots"
 	[ -z "$ssh_certificates" ] || f="$f -tunnel"

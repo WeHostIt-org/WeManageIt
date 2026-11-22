@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -26,7 +27,7 @@ import (
 	"wemanageit/internal/platform"
 )
 
-// Host Scripts (-host-scripts, docs/security/16-host-scripts.md): Core
+// Host Scripts (-host-scripts, docs/security/22-host-scripts.md): Core
 // sends a signed script, the agent checks it against the options it was
 // started with and runs it on the host as an allowed user. Where systemd
 // runs, the script runs in a transient unit (systemd-run), outside the
@@ -57,6 +58,26 @@ var (
 )
 
 var hostScriptEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+
+// hostScriptEnvRefused reports variables a script may not be given: they
+// make the dynamic loader, a shell, Python or Perl load code before the
+// script runs, or change systemd's own behaviour. PATH, HOME and the like
+// are allowed: they only affect the script, run as its user.
+func hostScriptEnvRefused(name string) bool {
+	upper := strings.ToUpper(name)
+	for _, prefix := range []string{"LD_", "DYLD_", "SYSTEMD_", "PYTHON", "PERL5", "PERLLIB", "PERLIO", "MALLOC_", "GLIBC_", "BASH_FUNC_"} {
+		if strings.HasPrefix(upper, prefix) {
+			return true
+		}
+	}
+	switch upper {
+	case "GCONV_PATH", "BASH_ENV", "ENV", "IFS", "SHELLOPTS", "BASHOPTS", "PS4", "PROMPT_COMMAND", "CDPATH",
+		"LOCPATH", "NLSPATH", "HOSTALIASES", "RES_OPTIONS", "LOCALDOMAIN", "NOTIFY_SOCKET", "PERLDB_OPTS",
+		"PSMODULEPATH", "DOTNET_STARTUP_HOOKS":
+		return true
+	}
+	return false
+}
 
 // hostScriptSuffix is the script file's extension: pwsh runs only .ps1
 // files with -File.
@@ -99,8 +120,18 @@ func (c *Client) checkHostScript(body []byte) (*hostScriptPlan, error) {
 	if !c.config.HostScripts {
 		return nil, errors.New("Host Scripts are not enabled on this server. Restart the agent with -host-scripts")
 	}
-	if c.config.Kubernetes || (agentprotocol.Container != "" && agentprotocol.Container != "none") {
+	// Fail closed: any sign of a container refuses, even when the engine
+	// could not say which container it is.
+	if c.config.Kubernetes || c.inContainer || (agentprotocol.Container != "" && agentprotocol.Container != "none") {
 		return nil, errors.New("Host Scripts need the agent installed as the system service; in a container they would run inside the agent's container")
+	}
+	// acceptTask verifies every task once a key is pinned; without one,
+	// a host script could come unsigned.
+	c.mu.RLock()
+	pinned := c.identity.TaskKey != ""
+	c.mu.RUnlock()
+	if !pinned {
+		return nil, errors.New("Host Scripts need tasks signed by Core, and this agent has no task key pinned. Upgrade Core and the agent, or enrol the server again")
 	}
 	var spec agentprotocol.HostScript
 	if len(body) > agentprotocol.HostScriptMaxScript+(1<<20) || json.Unmarshal(body, &spec) != nil {
@@ -139,9 +170,11 @@ func (c *Client) checkHostScript(body []byte) (*hostScriptPlan, error) {
 		return nil, fmt.Errorf("A Host Script takes up to %d environment variables", agentprotocol.HostScriptMaxEnv)
 	}
 	for k, v := range spec.Env {
-		// SYSTEMD_ variables would change how systemd-run itself behaves.
-		if !hostScriptEnvName.MatchString(k) || strings.HasPrefix(k, "SYSTEMD_") || len(v) > 64<<10 || strings.ContainsRune(v, 0) {
+		if !hostScriptEnvName.MatchString(k) || len(v) > 64<<10 || strings.ContainsRune(v, 0) {
 			return nil, fmt.Errorf("Invalid environment variable %q", k)
+		}
+		if hostScriptEnvRefused(k) {
+			return nil, fmt.Errorf("Host Scripts may not set %s: it changes how programs load or start", k)
 		}
 	}
 	path, err := lookInterpreter(spec.Interpreter)
@@ -193,7 +226,7 @@ func (c *Client) hostScript(ctx context.Context, task agentprotocol.Task, out io
 	var runErr error
 	if systemdRun := hostScriptSystemd(); systemdRun != "" {
 		result.Runner = "systemd-run"
-		runErr = runHostScriptUnit(ctx, systemdRun, task.ID, p, argv, stream, &result)
+		runErr = c.runHostScriptUnit(ctx, systemdRun, task.ID, p, argv, stream, &result)
 	} else {
 		result.Runner = "direct"
 		runErr = runHostScriptDirect(ctx, p, argv, stream, &result)
@@ -265,11 +298,50 @@ func hostScriptVars(p *hostScriptPlan) []string {
 	return vars
 }
 
+// hostScriptEnvFile is the script's variables in systemd's EnvironmentFile
+// format: double-quoted, with ", \, ` and $ escaped (newlines stay as
+// they are, inside the quotes).
+func hostScriptEnvFile(p *hostScriptPlan) string {
+	var b strings.Builder
+	esc := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", `$`, `\$`)
+	for _, k := range slices.Sorted(maps.Keys(p.spec.Env)) {
+		b.WriteString(k + `="` + esc.Replace(p.spec.Env[k]) + "\"\n")
+	}
+	return b.String()
+}
+
+// writeHostScriptEnv writes the variables for a transient unit to a file
+// only root can read (systemd reads it as root when the unit starts), or
+// returns "" when there are none. They never reach systemd-run's own
+// environment, its command line or the unit's properties.
+func (c *Client) writeHostScriptEnv(p *hostScriptPlan) (string, error) {
+	if len(p.spec.Env) == 0 {
+		return "", nil
+	}
+	f, err := os.CreateTemp(c.hostScriptDir(), "env-*")
+	if err != nil {
+		return "", err
+	}
+	name := f.Name()
+	_, err = f.WriteString(hostScriptEnvFile(p))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(name, 0o600)
+	}
+	if err != nil {
+		os.Remove(name)
+		return "", err
+	}
+	return name, nil
+}
+
 // hostScriptUnitArgs is systemd-run's command line for a script: a
 // transient service with its own cgroup, killed whole after the timeout.
-// The variables' values come from systemd-run's environment
-// (--setenv=NAME), never the command line, which every user can read.
-func hostScriptUnitArgs(unit string, p *hostScriptPlan, argv []string) []string {
+// The variables are in envFile (writeHostScriptEnv), never on the command
+// line, which every user can read.
+func hostScriptUnitArgs(unit string, p *hostScriptPlan, argv []string, envFile string) []string {
 	args := []string{
 		"--unit=" + unit, "--description=WeManageIt Host Script", "--quiet", "--collect", "--pipe", "--wait",
 		"--service-type=exec", "--uid=" + p.user.Username,
@@ -279,8 +351,8 @@ func hostScriptUnitArgs(unit string, p *hostScriptPlan, argv []string) []string 
 		"-p", "RuntimeMaxSec=" + strconv.Itoa(int(p.timeout/time.Second)),
 		"-p", "KillMode=control-group", "-p", "TimeoutStopSec=10s", "-p", "SendSIGKILL=yes",
 	}
-	for _, k := range slices.Sorted(maps.Keys(p.spec.Env)) {
-		args = append(args, "--setenv="+k)
+	if envFile != "" {
+		args = append(args, "-p", "EnvironmentFile="+envFile)
 	}
 	return append(append(args, "--"), argv...)
 }
@@ -301,20 +373,49 @@ func hostScriptUnit(taskID string) string {
 	return "wemanageit-host-script-" + clean + "-" + hex.EncodeToString(random)
 }
 
-// systemctlStop stops a transient unit; tests replace it.
+// cleanHostScripts runs at start: runs a previous agent left behind
+// (killed, or the host restarted) are stopped and their files removed,
+// since nothing is replayed and no one waits for them.
+func (c *Client) cleanHostScripts() {
+	if entries, err := os.ReadDir(c.hostScriptDir()); err == nil {
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), "script-") || strings.HasPrefix(e.Name(), "env-") {
+				_ = os.Remove(filepath.Join(c.hostScriptDir(), e.Name()))
+			}
+		}
+	}
+	if hostScriptSystemd() != "" {
+		if err := systemctlStop("wemanageit-host-script-*.service"); err != nil {
+			log.Printf("Could not stop leftover Host Scripts: %v", err)
+		}
+	}
+}
+
+// hostScriptCommand starts systemd-run; tests replace it.
+var hostScriptCommand = exec.CommandContext
+
+// systemctlStop stops a transient unit (or a pattern of them); tests
+// replace it.
 var systemctlStop = func(unit string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	return exec.CommandContext(ctx, "systemctl", "stop", unit).Run()
 }
 
-func runHostScriptUnit(ctx context.Context, systemdRun, taskID string, p *hostScriptPlan, argv []string, out io.Writer, result *agentprotocol.HostScriptEvent) error {
+func (c *Client) runHostScriptUnit(ctx context.Context, systemdRun, taskID string, p *hostScriptPlan, argv []string, out io.Writer, result *agentprotocol.HostScriptEvent) error {
 	unit := hostScriptUnit(taskID)
+	envFile, err := c.writeHostScriptEnv(p)
+	if err != nil {
+		return fmt.Errorf("Could not write the script's variables: %w", err)
+	}
+	if envFile != "" {
+		defer os.Remove(envFile)
+	}
 	// systemd stops the unit at RuntimeMaxSec; the agent's own limit is a
 	// backstop, a little later.
 	runCtx, cancel := context.WithTimeout(ctx, p.timeout+30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, systemdRun, hostScriptUnitArgs(unit, p, argv)...)
+	cmd := hostScriptCommand(runCtx, systemdRun, hostScriptUnitArgs(unit, p, argv, envFile)...)
 	platform.IsolateCommand(cmd)
 	kill := cmd.Cancel
 	cmd.Cancel = func() error {
@@ -322,11 +423,12 @@ func runHostScriptUnit(ctx context.Context, systemdRun, taskID string, p *hostSc
 		_ = systemctlStop(unit)
 		return kill()
 	}
-	cmd.Env = append(os.Environ(), hostScriptVars(p)...)
+	// systemd-run runs as root with the agent's own environment only.
+	cmd.Env = os.Environ()
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 10 * time.Second
 	started := time.Now()
-	err := cmd.Run()
+	err = cmd.Run()
 	if ctx.Err() == nil && (runCtx.Err() != nil || time.Since(started) >= p.timeout) && err != nil {
 		result.TimedOut = true
 	}
@@ -454,6 +556,11 @@ func (s *hostScriptStream) flush() {
 
 // event writes one line; s.mu is held.
 func (s *hostScriptStream) event(e agentprotocol.HostScriptEvent) {
+	// After a failed send the stream is broken: a later line would follow
+	// a partial one.
+	if s.err != nil {
+		return
+	}
 	b, err := json.Marshal(e)
 	if err == nil {
 		_, err = s.out.Write(append(b, '\n'))

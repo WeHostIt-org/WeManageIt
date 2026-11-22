@@ -589,9 +589,9 @@ func TestInstallDockerRestricted(t *testing.T) {
 	}
 }
 
-// --host-scripts adds -host-scripts, with --host-script-users' users,
-// which --update-options keeps unless given; without --host-scripts both
-// go. No sandbox line is added: scripts run in transient units.
+// --host-scripts adds -host-scripts; --host-script-users' users are kept
+// by --update-options unless given, also while Host Scripts are off. No
+// sandbox line is added: scripts run in transient units.
 func TestInstallHostScripts(t *testing.T) {
 	h := newInstallHost(t)
 	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
@@ -610,8 +610,9 @@ func TestInstallHostScripts(t *testing.T) {
 	step(" -host-scripts -host-script-users root,deploy -uptime", "--uptime", "--host-scripts", "--host-script-users", "root,deploy")
 	step(" -host-scripts -host-script-users root,deploy", "--host-scripts")
 	step(" -host-scripts -host-script-users deploy", "--host-scripts", "--host-script-users", "deploy")
-	step(" -uptime", "--uptime")
-	step(" -host-scripts", "--host-scripts")
+	// Off, then on again: the users are kept.
+	step(" -host-script-users deploy -uptime", "--uptime")
+	step(" -host-scripts -host-script-users deploy", "--host-scripts")
 	for _, bad := range []string{"root;id", "Root", "root,,x", "-x"} {
 		if out, err := h.run(nil, "--update-options", "--host-scripts", "--host-script-users", bad); err == nil {
 			t.Fatalf("--host-script-users %q accepted:\n%s", bad, out)
