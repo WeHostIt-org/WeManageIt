@@ -384,43 +384,31 @@ fn templates_page(s: &AppState, which: &str) {
     }
 }
 
-/// A Kubernetes cluster's Workloads tab (mockup 14), nextcloud chosen.
-fn kubernetes_page(s: &AppState) {
-    use crate::platforms;
-    let workload = |name: &str, kind: &str, ready: i64, desired: i64, state: &str, image: &str, created: &str| {
-        serde_json::json!({"name": name, "namespace": "apps", "kind": kind, "ready": ready, "desired": desired, "updated": ready, "available": ready,
-            "state": state, "images": [image], "created": created, "revision": "7", "problems": if ready < desired { vec!["Back-off restarting failed container (×14)"] } else { vec![] }})
-    };
-    let list = [
-        workload("nextcloud", "Deployment", 1, 2, "failing", "nextcloud:31.0.9-apache", "2026-11-06T10:00:00Z"),
-        workload("vaultwarden", "Deployment", 1, 1, "healthy", "vaultwarden/server:1.34.3", "2026-10-09T10:00:00Z"),
-        workload("postgres", "StatefulSet", 1, 1, "healthy", "postgres:17-alpine", "2026-10-09T10:00:00Z"),
-        workload("backup-nightly", "CronJob", 0, 0, "idle", "restic/restic:0.18", "2026-10-09T10:00:00Z"),
-        workload("node-exporter", "DaemonSet", 3, 3, "healthy", "prom/node-exporter:1.9", "2026-10-09T10:00:00Z"),
-    ];
-    let tab = &platforms::tabs(platforms::Kind::Kubernetes)[0];
-    s.set_list_area("Infrastructure › Kubernetes".into());
-    s.set_list_title("k3s-prod".into());
-    s.set_list_description("Kubernetes · agent://k3s-1".into());
-    s.set_list_tag(Default::default());
-    s.set_list_header_actions(ModelRc::default());
-    s.set_list_tabs(ModelRc::new(VecModel::from(
-        platforms::tabs(platforms::Kind::Kubernetes).iter().map(|t| slint::SharedString::from(t.title)).collect::<Vec<_>>(),
-    )));
-    s.set_list_tab(0);
+/// A Kubernetes cluster as the web's, from the web harness's demo cluster:
+/// kubernetes is the Cluster tab, kube-<tab> another tab (kube-workloads@shop
+/// with a namespace chosen), and kube-<tab>+<dialog> a dialog over it.
+fn kubernetes_page(s: &AppState, which: &str) {
+    let rest = which.strip_prefix("kube-").unwrap_or("overview");
+    let (page, dialog) = rest.split_once('+').unwrap_or((rest, ""));
+    let (tab, ns) = page.split_once('@').unwrap_or((page, ""));
+    crate::kube::reset();
+    let v = crate::kube::demo(tab, ns);
+    crate::kube::keep(v.clone());
+    crate::kube::set_origin("https://wmi.example.com");
     s.set_list_actions(ModelRc::default());
-    s.set_list_filter_placeholder("Filter workloads".into());
-    s.set_list_columns(platforms::columns(tab));
-    s.set_list_rows(rows::model(list.iter().enumerate().map(|(i, v)| platforms::row(v, tab, i, "2026-11-18")).collect()));
-    s.set_list_selected(0);
+    s.set_list_hint(slint::SharedString::new());
     s.set_list_summary(slint::SharedString::new());
-    s.set_list_side_columns(rows::pane_columns());
-    s.set_list_side_width(360.0);
-    s.set_list_side_title("nextcloud".into());
-    s.set_list_side_rows(rows::model(platforms::details(&list[0]).iter().map(|(l, v, t)| rows::detail_row(l, v, *t)).collect()));
-    s.set_list_hint("Read-only here · deploy, scale and edit in the browser".into());
-    s.set_platform_kind(Section::Kubernetes);
-    s.set_section(Section::Platform);
+    s.set_list_cards(true);
+    s.set_list_filter_off(true);
+    s.set_list_side_off(true);
+    s.set_side_empty_title(slint::SharedString::new());
+    s.set_section(Section::Kubernetes);
+    crate::kube::draw(s, &v, &crate::kube::choice(), crate::operations::now());
+    if let Some(mut f) = crate::kube::demo_dialog(&format!("kube-{dialog}")) {
+        (f.adjust)(&mut f);
+        crate::forms::paint(s, &f, true);
+        s.set_form_open(true);
+    }
 }
 
 /// Monitoring as the web's page, from the Servers the web harness serves
@@ -771,7 +759,8 @@ pub fn show(ui: &AppWindow, which: &str) {
                 | "search"
                 | "appearance"
                 | "light"
-        ) || crate::operations::catalog::index_of(name).is_some() =>
+        ) || crate::operations::catalog::index_of(name).is_some()
+            || name.starts_with("kube-") =>
         {
             s.set_server_label("Production".into());
             s.set_server_host("wmi.example.com".into());
@@ -996,8 +985,8 @@ pub fn show(ui: &AppWindow, which: &str) {
             if which == "monitoring" {
                 monitoring_page(&s);
             }
-            if which == "kubernetes" {
-                kubernetes_page(&s);
+            if which == "kubernetes" || which.starts_with("kube-") {
+                kubernetes_page(&s, which);
             }
             if which.starts_with("templates") {
                 templates_page(&s, which);

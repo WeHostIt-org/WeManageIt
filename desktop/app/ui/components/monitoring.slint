@@ -47,7 +47,7 @@ component Range inherits Rectangle {
     }
 }
 
-component Plot inherits Rectangle {
+export component Plot inherits Rectangle {
     in property <MonChart> c;
     height: 220px;
     // The web's frame is 862 wide; the plot stretches it to this width.

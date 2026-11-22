@@ -561,6 +561,7 @@ pub fn clear(st: &AppState) {
     crate::templates::clear(st);
     crate::servicemap::clear(st);
     crate::stacks::clear(st);
+    crate::kube::clear(st);
 }
 
 /// Backstage Catalog Import's rows, edited in place until Save Import.

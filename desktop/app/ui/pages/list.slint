@@ -18,6 +18,7 @@ import { InventoryBody, HardwareBody } from "../components/inventory.slint";
 import { MonitoringBody } from "../components/monitoring.slint";
 import { TemplatesBody } from "../components/templates.slint";
 import { ServiceMapBody } from "../components/servicemap.slint";
+import { KubeBody } from "../components/kube.slint";
 import { StacksBody } from "../components/stacks.slint";
 import { TerminalsBody } from "../components/terminals.slint";
 import { DetailBody, DetailPanelView } from "../components/detail.slint";
@@ -486,6 +487,20 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+        // The cluster choice when several are connected (Kubernetes).
+        if AppState.kube-on && AppState.kube-clusters.length > 1: VerticalLayout {
+            alignment: center;
+            ComboBox {
+                width: 200px;
+                height: Tokens.control-height;
+                accessible-label: "Cluster";
+                model: AppState.kube-clusters;
+                current-index: AppState.kube-cluster-at;
+                selected(v) => {
+                    AppState.kube-pick("", "cluster", self.current-index);
+                }
+            }
+        }
         for action in AppState.list-header-actions: VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;
@@ -630,15 +645,68 @@ export component ListPage inherits VerticalLayout {
             height: 1px;
             background: Graphite.edge;
         }
-        TabBar {
-            x: 0px;
+        // Tabs wider than the page scroll, with the web's chevrons.
+        property <bool> over: tb.preferred-width > self.width;
+        tf := Flickable {
+            x: tf.content-x < 0 ? 32px : 0px;
+            width: parent.width - (parent.over ? 32px : 0px) - (tf.content-x < 0 ? 32px : 0px);
             height: parent.height;
-            tabs: AppState.list-tabs;
-            counts: AppState.list-tab-counts;
-            current: AppState.list-tab;
-            chosen(i) => {
-                AppState.list-tab = i;
-                AppState.list-tab-chosen(i);
+            content-width: tb.preferred-width;
+            tb := TabBar {
+                x: 0px;
+                width: self.preferred-width;
+                height: parent.height;
+                tabs: AppState.list-tabs;
+                counts: AppState.list-tab-counts;
+                current: AppState.list-tab;
+                chosen(i) => {
+                    AppState.list-tab = i;
+                    AppState.list-tab-chosen(i);
+                }
+            }
+        }
+        if tf.content-x < 0: Rectangle {
+            x: 0px;
+            width: 32px;
+            height: parent.height - 1px;
+            background: Graphite.canvas;
+            Path {
+                width: 16px;
+                height: 16px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M15 18l-6-6 6-6";
+                stroke: Graphite.foreground;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    tf.content-x = min(0px, tf.content-x + 240px);
+                }
+            }
+        }
+        if self.over && tf.content-x > tf.width - tf.content-width: Rectangle {
+            x: parent.width - 32px;
+            width: 32px;
+            height: parent.height - 1px;
+            background: Graphite.canvas;
+            Path {
+                width: 16px;
+                height: 16px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M9 18l6-6-6-6";
+                stroke: Graphite.foreground;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    tf.content-x = max(tf.width - tf.content-width, tf.content-x - 240px);
+                }
             }
         }
     }
@@ -1001,6 +1069,15 @@ export component ListPage inherits VerticalLayout {
                     height: self.preferred-height;
                 }
             }
+            // A Kubernetes cluster, as the web's (kube.slint).
+            if AppState.kube-on: Flickable {
+                vertical-stretch: 1;
+                content-height: kube-body.preferred-height + 24px;
+                kube-body := KubeBody {
+                    width: parent.width;
+                    height: self.preferred-height;
+                }
+            }
             // The Service Map, as the web's (servicemap.slint).
             if AppState.sm-on: Flickable {
                 vertical-stretch: 1;
@@ -1139,7 +1216,7 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.mon-on && !AppState.tpl-on && !AppState.sm-on && !AppState.stk-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+            if !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.mon-on && !AppState.tpl-on && !AppState.sm-on && !AppState.stk-on && !AppState.kube-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
                 vertical-stretch: 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
@@ -1157,7 +1234,7 @@ export component ListPage inherits VerticalLayout {
                 }
             }
             if AppState.form-open && AppState.form-inline && AppState.form-place == 1: FormPanel { }
-            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && !AppState.sm-on && !AppState.stk-on && AppState.cal-days.length == 0: DataTable {
+            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && !AppState.sm-on && !AppState.stk-on && !AppState.kube-on && AppState.cal-days.length == 0: DataTable {
                 vertical-stretch: AppState.list-footer != "" || AppState.list-actions-width > 0 ? 0 : 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;

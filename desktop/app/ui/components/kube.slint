@@ -1,0 +1,1103 @@
+// The Kubernetes cluster page as the web's (web/src/modules/kubernetes):
+// every tab is a column of panels, built in Rust (kube/mod.rs) as one of a
+// few kinds: a table, facts, list rows, chips, a notice, words, metric
+// tiles, settings rows, cards, code or a chart. Two panels can sit side
+// by side, as the web's two columns.
+import { LineEdit, TextEdit, ComboBox } from "std-widgets.slint";
+import { Button, Icons } from "basics.slint";
+import { Status } from "infra.slint";
+import { Plot } from "monitoring.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { AppState, KSec, KCell, KRow, KAct } from "../state.slint";
+
+global KTone {
+    // A cell's tone as Status's level (1 warn, 2 bad, 3 good, 4 neutral).
+    public pure function level(t: int) -> int {
+        return t == 1 ? 3 : t == 2 ? 1 : t == 3 ? 2 : t == 4 ? 4 : 0;
+    }
+    public pure function ink(t: int) -> color {
+        return t == 1 ? Tokens.good : t == 2 ? Tokens.warn : t == 3 ? Tokens.bad : Graphite.secondary;
+    }
+    public pure function tint(t: int) -> color {
+        return t == 1 ? Tokens.good-tint : t == 2 ? Tokens.warn-tint : t == 3 ? Tokens.bad-tint : Tokens.neutral-tint;
+    }
+}
+
+// A cell: its words or Status, then up to two small lines.
+component Cell inherits VerticalLayout {
+    in property <KCell> c;
+    callback clicked;
+    spacing: 4px;
+    alignment: start;
+    if root.c.tone > 0 && root.c.text != "": Status {
+        level: KTone.level(root.c.tone);
+        text: root.c.text;
+        size: Tokens.cell-font;
+        weight: 500;
+    }
+    if root.c.tone == 0 && root.c.text != "": Text {
+        text: root.c.text;
+        color: root.c.link ? Tokens.link : Graphite.foreground;
+        font-size: root.c.mono ? 14px : Tokens.cell-font;
+        font-family: root.c.mono ? Tokens.mono : Tokens.font;
+        font-weight: root.c.link || root.c.bold ? 600 : 400;
+        wrap: word-wrap;
+        TouchArea {
+            enabled: root.c.link;
+            mouse-cursor: root.c.link ? MouseCursor.pointer : MouseCursor.default;
+            clicked => {
+                root.clicked();
+            }
+        }
+    }
+    if root.c.sub != "": Text {
+        text: root.c.sub;
+        color: Graphite.secondary;
+        font-size: root.c.submono && root.c.sub2 == "" ? 13px : Tokens.cell-sub-font;
+        font-family: root.c.submono && root.c.sub2 == "" ? Tokens.mono : Tokens.font;
+        wrap: word-wrap;
+    }
+    if root.c.sub2 != "": Text {
+        text: root.c.sub2;
+        color: Graphite.secondary;
+        font-size: root.c.submono ? 13px : Tokens.cell-sub-font;
+        font-family: root.c.submono ? Tokens.mono : Tokens.font;
+        wrap: word-wrap;
+    }
+}
+
+// A row's "…" menu.
+component RowMenu inherits Rectangle {
+    in property <KRow> r;
+    callback chose(int);
+    width: 36px;
+    height: 32px;
+    more := Button {
+        width: 36px;
+        height: 32px;
+        flat: true;
+        icon: Icons.more;
+        label-for-icon: "Actions";
+        clicked => {
+            pop.show();
+        }
+    }
+    pop := PopupWindow {
+        x: root.width - 220px;
+        y: root.height + 4px;
+        width: 220px;
+        Rectangle {
+            background: Graphite.panel;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000030;
+            VerticalLayout {
+                padding: 6px;
+                for m[i] in root.r.menu: Rectangle {
+                    height: 36px;
+                    border-radius: 5px;
+                    background: ta.has-hover && !m.off ? Graphite.panel-raised : transparent;
+                    opacity: m.off ? 0.5 : 1;
+                    Text {
+                        x: 10px;
+                        text: m.label;
+                        color: m.danger ? Tokens.bad : Graphite.foreground;
+                        font-size: 15px;
+                    }
+                    ta := TouchArea {
+                        enabled: !m.off;
+                        clicked => {
+                            root.chose(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A ticked box, as the web's check boxes and switches.
+component Tick inherits Rectangle {
+    in property <bool> on;
+    in property <bool> off;
+    callback toggled;
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border-width: root.on ? 0px : 1px;
+    border-color: Tokens.control-edge;
+    background: root.on ? Graphite.action : Graphite.panel;
+    opacity: root.off ? 0.5 : 1;
+    if root.on: Path {
+        width: 14px;
+        height: 14px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M20 6L9 17l-5-5";
+        stroke: Tokens.action-ink;
+        stroke-width: 3px;
+        fill: transparent;
+    }
+    TouchArea {
+        enabled: !root.off;
+        clicked => {
+            root.toggled();
+        }
+    }
+}
+
+// A panel's heading: its title, the meta words and its buttons.
+component Head inherits Rectangle {
+    in property <KSec> s;
+    height: 56px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 12px;
+        Text {
+            text: root.s.title;
+            color: Graphite.foreground;
+            font-size: 17px;
+            font-weight: 700;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        if root.s.meta != "": Text {
+            text: root.s.meta;
+            color: Graphite.secondary;
+            font-size: 14px;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+        }
+        for a in root.s.actions: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            if a.options.length > 0: ComboBox {
+                height: 36px;
+                width: 200px;
+                model: a.options;
+                current-index: a.chosen;
+                selected(v) => {
+                    AppState.kube-pick(root.s.id, a.id, self.current-index);
+                }
+            }
+            if a.options.length == 0: Button {
+                height: 36px;
+                text: a.label;
+                primary: a.primary;
+                danger: a.danger;
+                lead: a.lead;
+                enabled: !a.off;
+                clicked => {
+                    AppState.kube-act(root.s.id, a.id, -1, -1);
+                }
+            }
+        }
+    }
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Graphite.edge;
+    }
+}
+
+// A table: the tinted heading row, then rows split by rules.
+component Table inherits VerticalLayout {
+    in property <KSec> s;
+    property <length> menu-w: root.s.menu ? 52px : 0px;
+    property <length> avail: root.width - 40px - root.menu-w;
+    Rectangle {
+        height: Tokens.table-head-height;
+        background: Tokens.table-head-bg;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            for h[i] in root.s.columns: Text {
+                width: root.avail * (i < root.s.widths.length ? root.s.widths[i] : 0.2);
+                text: h;
+                color: Graphite.foreground;
+                font-size: Tokens.table-head-font;
+                font-weight: Tokens.table-head-weight;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                width: root.menu-w;
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Graphite.edge;
+        }
+    }
+    for r[ri] in root.s.rows: VerticalLayout {
+        if ri > 0: Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        if r.kind == 1: Rectangle {
+            background: Tokens.table-head-bg;
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 8px;
+                Cell {
+                    horizontal-stretch: 1;
+                    c: r.cells[0];
+                }
+                if r.menu.length > 0: RowMenu {
+                    r: r;
+                    chose(i) => {
+                        AppState.kube-act(root.s.id, "menu", ri, i);
+                    }
+                }
+            }
+        }
+        if r.kind != 1: HorizontalLayout {
+            padding-top: 18px;
+            padding-bottom: 18px;
+            padding-left: 20px;
+            padding-right: 20px;
+            for c[ci] in r.cells: Cell {
+                width: root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
+                padding-right: 12px;
+                c: c;
+                clicked => {
+                    AppState.kube-act(root.s.id, "link", ri, ci);
+                }
+            }
+            if root.s.menu: Rectangle {
+                width: root.menu-w;
+                if r.menu.length > 0: RowMenu {
+                    x: parent.width - self.width;
+                    y: 0px;
+                    r: r;
+                    chose(i) => {
+                        AppState.kube-act(root.s.id, "menu", ri, i);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Settings rows: switches, text boxes, choices, legends.
+// The buttons under a panel's body.
+component Buttons inherits HorizontalLayout {
+    in property <KSec> s;
+    spacing: 10px;
+    alignment: start;
+    for b in root.s.buttons: Button {
+        text: b.label;
+        primary: b.primary;
+        danger: b.danger;
+        lead: b.lead;
+        enabled: !b.off;
+        clicked => {
+            AppState.kube-act(root.s.id, b.id, -1, -1);
+        }
+    }
+}
+
+// One settings row: a tick, a field, a choice, a text area, a legend or
+// muted words.
+component SetRow inherits VerticalLayout {
+    in property <KSec> s;
+    in property <KRow> r;
+    in property <int> ri;
+    property <string> sid: root.s.id;
+    property <bool> inline: root.s.kind == 6;
+    spacing: 6px;
+    alignment: start;
+    if root.r.kind == 0 || root.r.kind == 5: HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            padding-top: 2px;
+            alignment: start;
+            Tick {
+                on: root.r.on;
+                off: root.r.off;
+                toggled => {
+                    AppState.kube-act(root.sid, "toggle", root.ri, -1);
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.r.cells[0].text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: root.r.kind == 0 ? 600 : 400;
+                wrap: word-wrap;
+            }
+            if root.r.cells[0].sub != "": Text {
+                text: root.r.cells[0].sub;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3: Text {
+        text: root.r.cells[0].text;
+        color: Graphite.foreground;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    if root.r.kind == 1: HorizontalLayout {
+        spacing: 10px;
+        LineEdit {
+            height: Tokens.control-height;
+            text: root.r.cells[0].sub2;
+            placeholder-text: root.r.cells[0].sub;
+            enabled: !root.r.off;
+            edited(t) => {
+                AppState.kube-edit(root.sid, root.ri, t);
+            }
+        }
+        // The panel's button beside its one field, as the web's Save Limit.
+        if root.inline: Buttons {
+            s: root.s;
+        }
+    }
+    if root.r.kind == 2: ComboBox {
+        height: Tokens.control-height;
+        model: root.r.options;
+        current-index: root.r.pick;
+        enabled: !root.r.off;
+        selected(v) => {
+            AppState.kube-pick(root.sid, "row-" + root.ri, self.current-index);
+        }
+    }
+    if root.r.kind == 3: TextEdit {
+        height: 96px;
+        text: root.r.cells[0].sub2;
+        font-size: 14px;
+        enabled: !root.r.off;
+        edited(t) => {
+            AppState.kube-edit(root.sid, root.ri, t);
+        }
+    }
+    if (root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3) && root.r.cells.length > 1: Text {
+        text: root.r.cells[1].text;
+        color: Graphite.secondary;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    // A legend with its trailing rule, as the web's fieldset legends.
+    if root.r.kind == 4: HorizontalLayout {
+        spacing: 10px;
+        Text {
+            text: root.r.cells[0].text;
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+        }
+    }
+    if root.r.kind == 4 && root.r.cells[0].sub != "": Text {
+        text: root.r.cells[0].sub;
+        color: Graphite.secondary;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+    if root.r.kind == 6: Text {
+        text: root.r.cells[0].text;
+        color: Graphite.secondary;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
+}
+
+// One line of a two-column fieldset: row a, then row b beside it (b is
+// -1 for an empty half, -2 when a takes the whole width).
+component SetPair inherits HorizontalLayout {
+    in property <KSec> s;
+    in property <int> a;
+    in property <int> b;
+    in property <length> half;
+    spacing: 18px;
+    alignment: start;
+    SetRow {
+        width: root.b == -2 ? root.half * 2 + 18px : root.half;
+        s: root.s;
+        r: root.s.rows[root.a];
+        ri: root.a;
+    }
+    if root.b >= 0: SetRow {
+        width: root.half;
+        s: root.s;
+        r: root.s.rows[root.b];
+        ri: root.b;
+    }
+}
+
+// Settings rows, one column or two (the web's two-column fieldset; widths
+// then holds each line's two row numbers, as SetPair takes them).
+component Settings inherits VerticalLayout {
+    in property <KSec> s;
+    property <bool> two: root.s.widths.length >= 2;
+    padding: 20px;
+    spacing: 16px;
+    if !root.two: VerticalLayout {
+        spacing: 16px;
+        for r[ri] in root.s.rows: SetRow {
+            s: root.s;
+            r: r;
+            ri: ri;
+        }
+    }
+    if root.two: VerticalLayout {
+        spacing: 16px;
+        for i in root.s.widths.length / 2: SetPair {
+            s: root.s;
+            a: root.s.widths[i * 2];
+            b: root.s.widths[i * 2 + 1];
+            half: (root.width - 58px) / 2;
+        }
+    }
+}
+
+// One plan's card (Volume Protection) with its runs listed inside it,
+// as the web's: the card's head, its buttons, then a ruled list of runs.
+component Cards inherits VerticalLayout {
+    in property <KSec> s;
+    spacing: 0px;
+    for r[ri] in root.s.rows: VerticalLayout {
+        property <bool> last: ri + 1 >= root.s.rows.length || root.s.rows[ri + 1].kind == 0;
+        padding-top: r.kind == 0 && ri > 0 ? 14px : 0px;
+        if r.kind == 0: Rectangle {
+            background: Graphite.panel;
+            border-top-left-radius: Tokens.panel-radius;
+            border-top-right-radius: Tokens.panel-radius;
+            border-bottom-left-radius: parent.last ? Tokens.panel-radius : 0px;
+            border-bottom-right-radius: parent.last ? Tokens.panel-radius : 0px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            VerticalLayout {
+                padding: 20px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    Text {
+                        text: r.cells[0].text;
+                        color: Graphite.foreground;
+                        font-size: 17px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    if r.cells[0].sub != "": Rectangle {
+                        height: 24px;
+                        width: badge.preferred-width + 16px;
+                        border-radius: Tokens.badge-radius;
+                        background: KTone.tint(r.cells[0].tone);
+                        badge := Text {
+                            text: r.cells[0].sub;
+                            color: KTone.ink(r.cells[0].tone);
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                    }
+                }
+                if r.cells.length > 1: Text {
+                    text: r.cells[1].text;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for m[mi] in r.menu: HorizontalLayout {
+                        spacing: 10px;
+                        if r.on && mi == 2: LineEdit {
+                            width: 220px;
+                            height: Tokens.control-height;
+                            placeholder-text: "Restore into namespace";
+                            edited(t) => {
+                                AppState.kube-edit(root.s.id, -1, t);
+                            }
+                        }
+                        // The web's text-button for Remove Plan.
+                        if m.danger: Text {
+                            text: m.label;
+                            color: Graphite.cyan;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                            accessible-role: AccessibleRole.button;
+                            accessible-label: m.label;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                enabled: !m.off;
+                                clicked => {
+                                    AppState.kube-act(root.s.id, "menu", ri, mi);
+                                }
+                            }
+                        }
+                        if !m.danger: Button {
+                            text: m.label;
+                            enabled: !m.off;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "menu", ri, mi);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // A run: a ruled row inside the card above it.
+        if r.kind == 1: Rectangle {
+            background: Graphite.panel;
+            border-bottom-left-radius: parent.last ? Tokens.panel-radius : 0px;
+            border-bottom-right-radius: parent.last ? Tokens.panel-radius : 0px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 10px;
+                Rectangle {
+                    height: 24px;
+                    width: run.preferred-width + 16px;
+                    border-radius: Tokens.badge-radius;
+                    background: KTone.tint(r.cells[0].tone);
+                    run := Text {
+                        text: r.cells[0].text;
+                        color: KTone.ink(r.cells[0].tone);
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: r.cells[1].text;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: r.cells[2].text;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                for m[mi] in r.menu: Button {
+                    height: 36px;
+                    text: m.label;
+                    clicked => {
+                        AppState.kube-act(root.s.id, "menu", ri, mi);
+                    }
+                }
+            }
+            // The card's own bottom rule stands for the top one.
+            Rectangle {
+                x: 1px;
+                y: 0px;
+                width: parent.width - 2px;
+                height: 1px;
+                background: Graphite.panel;
+            }
+        }
+    }
+}
+
+// The kubectl console, as the web's: a dark pane with the hint or each
+// run (its command, output and how it ended), then the command line with
+// "Input for -f -" and Run, and the input when it is sent. columns hold
+// the command, the input, whether input is sent, whether a run is
+// waiting and a count that puts the command back in the field.
+component Shell inherits VerticalLayout {
+    in property <KSec> s;
+    property <string> gen: root.s.columns.length > 4 ? root.s.columns[4] : "";
+    property <bool> busy: root.s.columns.length > 3 && root.s.columns[3] == "1";
+    property <bool> with-input: root.s.columns.length > 2 && root.s.columns[2] == "1";
+    changed gen => {
+        cmd.text = root.s.columns.length > 0 ? root.s.columns[0] : "";
+    }
+    Rectangle {
+        background: Tokens.code-bg;
+        height: max(160px, min(pane.preferred-height, 480px));
+        Flickable {
+            content-height: pane.preferred-height;
+            content-y: min(0px, self.height - pane.preferred-height);
+            pane := VerticalLayout {
+                width: parent.width;
+                padding: 20px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 12px;
+                if root.s.rows.length == 0: Text {
+                    text: root.s.note;
+                    color: Tokens.code-ink.transparentize(0.2);
+                    font-family: Tokens.mono;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                for r in root.s.rows: VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        alignment: start;
+                        Text {
+                            text: "$ " + r.cells[0].text;
+                            color: Tokens.code-ink;
+                            font-family: Tokens.mono;
+                            font-size: 14px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        if r.cells[0].sub != "": Text {
+                            text: r.cells[0].sub;
+                            color: Tokens.code-ink.transparentize(0.25);
+                            font-family: Tokens.mono;
+                            font-size: 13px;
+                        }
+                    }
+                    if r.cells[1].text != "": Text {
+                        text: r.cells[1].text;
+                        color: Tokens.code-ink;
+                        font-family: Tokens.mono;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        if r.cells[2].text != "" && r.cells[2].tone != 4: Status {
+                            level: KTone.level(r.cells[2].tone);
+                            text: r.cells[2].text;
+                            size: 13px;
+                            weight: 500;
+                        }
+                        if r.cells[2].tone == 4: Text {
+                            text: r.cells[2].text;
+                            color: Tokens.code-ink.transparentize(0.25);
+                            font-size: 13px;
+                        }
+                        if r.cells[3].text != "": Text {
+                            text: r.cells[3].text;
+                            color: r.cells[3].tone == 3 ? Tokens.bad : Tokens.code-ink.transparentize(0.25);
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        padding: 20px;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 0;
+                text: "kubectl";
+                color: Graphite.foreground;
+                font-family: Tokens.mono;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            FocusScope {
+                horizontal-stretch: 1;
+                capture-key-pressed(event) => {
+                    if event.text == Key.UpArrow {
+                        AppState.kube-act(root.s.id, "recall", -1, -1);
+                        return accept;
+                    }
+                    if event.text == Key.DownArrow {
+                        AppState.kube-act(root.s.id, "recall", -1, 1);
+                        return accept;
+                    }
+                    reject
+                }
+                cmd := LineEdit {
+                    width: parent.width;
+                    height: Tokens.control-height;
+                    placeholder-text: "get pods -n default";
+                    font-size: 14px;
+                    edited(t) => {
+                        AppState.kube-edit(root.s.id, 0, t);
+                    }
+                    accepted(t) => {
+                        AppState.kube-act(root.s.id, "run", -1, -1);
+                    }
+                }
+            }
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Tick {
+                        on: root.with-input;
+                        toggled => {
+                            AppState.kube-act(root.s.id, "toggle", -1, -1);
+                        }
+                    }
+                }
+                Text {
+                    text: "Input for -f -";
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+            Button {
+                horizontal-stretch: 0;
+                text: root.busy ? "Running…" : "Run";
+                lead: Icons.play;
+                primary: true;
+                enabled: !root.busy && cmd.text != "";
+                clicked => {
+                    AppState.kube-act(root.s.id, "run", -1, -1);
+                }
+            }
+        }
+        if root.with-input: TextEdit {
+            height: 168px;
+            font-size: 14px;
+            placeholder-text: "apiVersion: v1\nkind: ConfigMap\n…";
+            text: root.s.columns.length > 1 ? root.s.columns[1] : "";
+            edited(t) => {
+                AppState.kube-edit(root.s.id, 1, t);
+            }
+        }
+    }
+}
+
+// One panel of any kind.
+component Panel inherits Rectangle {
+    in property <KSec> s;
+    // A strip of tiles with no title stands on the page, as Metrics' figures.
+    property <bool> strip: root.s.kind == 6 && root.s.title == "";
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && !root.strip;
+    property <bool> actions: root.s.buttons.length > 0 && !root.s.buttons[0].primary;
+    background: root.framed ? Graphite.panel : transparent;
+    border-radius: root.framed ? Tokens.panel-radius : 0px;
+    border-width: root.framed ? 1px : 0px;
+    border-color: Graphite.edge;
+    clip: root.framed;
+    VerticalLayout {
+        if root.framed && root.s.title != "": Head {
+            s: root.s;
+        }
+        if root.s.error != "": Text {
+            text: root.s.error;
+            color: Tokens.bad;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        // A heading of its own, as Volume Protection's.
+        if root.s.kind == 11: VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: root.s.title;
+                color: Graphite.foreground;
+                font-size: 20px;
+                font-weight: 700;
+            }
+            if root.s.note != "": Text {
+                text: root.s.note;
+                color: Graphite.secondary;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+        if root.s.kind == 4: Rectangle {
+            background: KTone.tint(root.s.note-tone);
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: root.s.note-tone == 0 ? Graphite.edge : KTone.ink(root.s.note-tone).transparentize(0.6);
+            HorizontalLayout {
+                padding: 12px;
+                padding-left: 16px;
+                Text {
+                    text: root.s.note;
+                    color: root.s.note-tone == 0 ? Graphite.foreground : KTone.ink(root.s.note-tone);
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        // The words before a body, or a table's empty note.
+        if root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 9 && root.s.kind != 12 && root.s.note != "": HorizontalLayout {
+            padding: 20px;
+            padding-bottom: root.s.rows.length > 0 || root.s.kind == 10 ? 0px : 20px;
+            Text {
+                text: root.s.note;
+                color: root.s.note-tone == 0 ? Graphite.secondary : KTone.ink(root.s.note-tone);
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+        if root.s.kind == 0 && root.s.rows.length > 0: Table {
+            s: root.s;
+        }
+        if root.s.kind == 1: VerticalLayout {
+            padding: 20px;
+            spacing: 18px;
+            for r in root.s.rows: HorizontalLayout {
+                spacing: 18px;
+                alignment: start;
+                for c in r.cells: VerticalLayout {
+                    width: root.s.widths.length > 0 ? root.s.widths[0] * 1px : 160px;
+                    spacing: 6px;
+                    alignment: start;
+                    Text {
+                        text: c.text;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    if c.tone > 0: Status {
+                        level: KTone.level(c.tone);
+                        text: c.sub;
+                        size: 15px;
+                        weight: 500;
+                    }
+                    if c.tone == 0: Text {
+                        text: c.sub;
+                        color: Graphite.foreground;
+                        font-size: c.mono ? 14px : 15px;
+                        font-family: c.mono ? Tokens.mono : Tokens.font;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+        if root.s.kind == 2: VerticalLayout {
+            for r[ri] in root.s.rows: VerticalLayout {
+                if ri > 0: Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
+                HorizontalLayout {
+                    padding: 20px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 12px;
+                    Cell {
+                        horizontal-stretch: 1;
+                        c: r.cells[0];
+                        clicked => {
+                            AppState.kube-act(root.s.id, "link", ri, 0);
+                        }
+                    }
+                    if r.cells.length > 1: VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        Cell {
+                            c: r.cells[1];
+                        }
+                    }
+                }
+            }
+        }
+        if root.s.kind == 3: HorizontalLayout {
+            padding: 20px;
+            spacing: 8px;
+            alignment: start;
+            for r[ri] in root.s.rows: Button {
+                text: r.cells[0].text;
+                clicked => {
+                    AppState.kube-act(root.s.id, "link", ri, 0);
+                }
+            }
+        }
+        if (root.s.kind == 5 || root.s.kind == 9) && root.s.rows.length > 0: VerticalLayout {
+            padding: 20px;
+            padding-top: 12px;
+            spacing: 10px;
+            for r in root.s.rows: Cell {
+                c: r.cells[0];
+            }
+        }
+        if root.s.kind == 6: HorizontalLayout {
+            padding: root.strip ? 0px : 20px;
+            padding-bottom: 20px;
+            for t[i] in root.s.stats: Rectangle {
+                horizontal-stretch: 1;
+                if i > 0: Rectangle {
+                    x: 0px;
+                    width: 1px;
+                    background: Graphite.edge;
+                }
+                VerticalLayout {
+                    padding-left: i > 0 ? 20px : 0px;
+                    padding-right: 20px;
+                    spacing: 6px;
+                    Text {
+                        text: t.label;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                    }
+                    Text {
+                        text: t.value;
+                        color: Graphite.foreground;
+                        font-size: 24px;
+                        font-weight: 700;
+                    }
+                    if t.tone > 0: Status {
+                        level: KTone.level(t.tone);
+                        text: t.detail;
+                        size: 14px;
+                        weight: 500;
+                    }
+                    if t.tone == 0: Text {
+                        text: t.detail;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+        if root.strip: Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        if root.s.kind == 6 && root.s.rows.length > 0: HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+        }
+        if root.s.kind == 7 || (root.s.kind == 6 && root.s.rows.length > 0): Settings {
+            s: root.s;
+        }
+        if root.s.kind == 8: Cards {
+            s: root.s;
+        }
+        if root.s.kind == 12: Shell {
+            s: root.s;
+        }
+        // A kubeconfig on the page's canvas, as the web's.
+        if root.s.kind == 9: VerticalLayout {
+            padding: 20px;
+            Rectangle {
+                background: Graphite.canvas;
+                border-radius: Tokens.radius;
+                HorizontalLayout {
+                    padding: 12px;
+                    Text {
+                        text: root.s.note;
+                        color: Graphite.foreground;
+                        font-family: Tokens.mono;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+        if root.s.kind == 10: VerticalLayout {
+            padding: 20px;
+            Plot {
+                c: root.s.chart;
+            }
+        }
+        if root.s.footer != "": HorizontalLayout {
+            padding: 20px;
+            padding-top: root.s.kind == 0 ? 16px : 0px;
+            Text {
+                text: root.s.footer;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+        if root.s.buttons.length > 0 && root.s.kind != 6 && !root.actions: HorizontalLayout {
+            padding: root.framed ? 20px : 0px;
+            padding-top: root.framed ? 0px : 4px;
+            Buttons {
+                s: root.s;
+            }
+        }
+        // The web's form-actions: plain buttons at the right under a rule.
+        if root.s.buttons.length > 0 && root.s.kind != 6 && root.actions: VerticalLayout {
+            padding: 20px;
+            padding-top: 0px;
+            spacing: 16px;
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+            HorizontalLayout {
+                alignment: end;
+                Buttons {
+                    s: root.s;
+                }
+            }
+        }
+    }
+}
+
+export component KubeBody inherits VerticalLayout {
+    spacing: 20px;
+    if AppState.kube-error != "": Text {
+        text: AppState.kube-error;
+        color: Tokens.bad;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    if AppState.kube-scope.length > 0: HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Text {
+            text: "Namespace";
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        ComboBox {
+            width: 240px;
+            height: Tokens.control-height;
+            model: AppState.kube-scope;
+            current-index: AppState.kube-scope-at;
+            selected(v) => {
+                AppState.kube-pick("", "scope", self.current-index);
+            }
+        }
+    }
+    for b in AppState.kube-bands: VerticalLayout {
+        if !b.pair: Panel {
+            s: b.a;
+        }
+        if b.pair: HorizontalLayout {
+            spacing: 20px;
+            alignment: stretch;
+            Panel {
+                width: (parent.width - 20px) * b.wa;
+                s: b.a;
+            }
+            Panel {
+                width: (parent.width - 20px) * (1 - b.wa);
+                s: b.b;
+            }
+        }
+    }
+}

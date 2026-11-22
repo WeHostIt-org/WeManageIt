@@ -24,6 +24,7 @@ mod imageupdates;
 mod impact;
 mod infra;
 mod inventory;
+mod kube;
 mod menus;
 mod monitoring;
 mod nav;

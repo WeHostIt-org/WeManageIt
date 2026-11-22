@@ -492,6 +492,7 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     s.on_output_filter_edited(move |_| a.refilter());
     crate::templates::wire(app, &s);
     crate::servicemap::wire(app, &s);
+    crate::kube::wire(app, &s);
     crate::stacks::wire(app, &s);
     crate::operations::wire(app, &s);
     let a = app.clone();
@@ -880,6 +881,15 @@ impl App {
             s.set_list_side_off(true);
             self.redraw_map();
         }
+        if section == Section::Kubernetes {
+            crate::kube::reset();
+            s.set_list_actions(ModelRc::default());
+            s.set_list_hint(SharedString::new());
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            s.set_side_empty_title(SharedString::new());
+        }
         if section == Section::Stacks {
             crate::stacks::reset();
             s.set_list_tabs(ModelRc::default());
@@ -993,6 +1003,7 @@ impl App {
                 self.render();
             }
             Some(Section::Platform) => self.show_platform_tab(tab),
+            Some(Section::Kubernetes) => self.kube_tab(tab),
             Some(section) if crate::operations::is_ops(section) => self.ops_tab(tab),
             _ => self.render(),
         }
@@ -1001,6 +1012,12 @@ impl App {
     /// A cluster's page (mockup 14): its state and summary in the heading,
     /// its platform's tabs, and a detail pane for the chosen row.
     pub fn open_platform(&self, page: Cluster) {
+        // A Kubernetes cluster is the Kubernetes page, as the web's.
+        if page.kind == Kind::Kubernetes {
+            crate::kube::choose_cluster(&page.id);
+            self.choose_section(Section::Kubernetes);
+            return;
+        }
         let Some(ui) = self.state() else { return };
         self.close_pane();
         let s = ui.global::<AppState>();
@@ -1502,11 +1519,17 @@ impl App {
         };
         let platform = self.platform.borrow().clone();
         let focus = self.ops.borrow().focus.clone();
+        let kube = crate::kube::choice();
+        crate::kube::set_origin(client.base_url());
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
             let result = match (section, platform) {
                 (Section::Platform, Some(p)) => cluster_tab(&client, &p, tab).await,
+                (Section::Kubernetes, _) => {
+                    crate::kube::keep(crate::kube::fetch(&client, &kube).await);
+                    Ok((Data::Detail, None))
+                }
                 (section, _) if kind_of(section).is_some() => clusters(&client, kind_of(section).unwrap_or(Kind::Swarm)).await,
                 (section, _) if crate::operations::is_ops(section) => crate::operations::fetch(&client, section, tab, focus).await,
                 _ => fetch(&client, section, server, stack, tab).await,
@@ -1886,6 +1909,12 @@ impl App {
             s.set_list_filter_off(true);
             s.set_list_side_off(true);
             self.redraw_stacks();
+        }
+        if s.get_section() == Section::Kubernetes {
+            s.set_list_cards(true);
+            s.set_list_filter_off(true);
+            s.set_list_side_off(true);
+            self.redraw_kube();
         }
         if s.get_section() == Section::Monitoring {
             s.set_list_cards(true);
@@ -2901,6 +2930,9 @@ impl App {
                 return;
             }
             _ => {}
+        }
+        if id == "kube-refresh" {
+            return self.kube_reload();
         }
         if id == "server-refresh" || id == "overview-refresh" {
             return self.load();

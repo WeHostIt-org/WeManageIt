@@ -577,6 +577,84 @@ export struct Stat {
     tone: int,
 }
 
+// The Kubernetes cluster page (kube.slint, kube/mod.rs): panels of one
+// of a few kinds, built in Rust from what the cluster answers.
+// A cell: words, or a Status when tone is set (1 good, 2 warn, 3 bad,
+// 4 neutral, 5 unknown); a link in cyan; up to two small lines under it.
+export struct KCell {
+    text: string,
+    sub: string,
+    sub2: string,
+    tone: int,
+    mono: bool,
+    link: bool,
+    bold: bool,
+    submono: bool,
+}
+
+// An entry of a row's menu.
+export struct KMenu {
+    label: string,
+    danger: bool,
+    off: bool,
+}
+
+// A row. In a table, kind 1 is a group's heading. In a settings panel,
+// kind 0 a switch, 1 a text box, 2 a choice of cells[1..], 3 a text area,
+// 4 a fieldset legend, 5 a check box, 6 muted words; on is the switch,
+// pick the choice.
+export struct KRow {
+    cells: [KCell],
+    menu: [KMenu],
+    options: [string],
+    kind: int,
+    on: bool,
+    pick: int,
+    off: bool,
+}
+
+// A button or a choice in a panel's heading.
+export struct KAct {
+    id: string,
+    label: string,
+    primary: bool,
+    danger: bool,
+    lead: string,
+    options: [string],
+    chosen: int,
+    off: bool,
+}
+
+// A panel. kind: 0 table, 1 facts, 2 list rows, 3 chips, 4 notice line,
+// 5 words, 6 metric tiles, 7 settings rows, 8 cards, 9 code, 10 chart,
+// 11 a section heading of its own (no frame).
+export struct KSec {
+    id: string,
+    kind: int,
+    title: string,
+    meta: string,
+    actions: [KAct],
+    note: string,
+    note-tone: int,
+    error: string,
+    columns: [string],
+    widths: [float],
+    rows: [KRow],
+    footer: string,
+    stats: [Stat],
+    menu: bool,
+    buttons: [KAct],
+    chart: MonChart,
+}
+
+// Panels side by side when pair is set (the web's two columns).
+export struct KBand {
+    a: KSec,
+    b: KSec,
+    pair: bool,
+    wa: float,
+}
+
 // An unread notification in the top bar's popover. tone as Dot: 1 good,
 // 2 warning, 3 bad.
 export struct InboxPreview {
@@ -974,6 +1052,18 @@ export global AppState {
     callback stk-chip(int);
     callback stk-svc(string, int);
     callback stk-terminal(int, int);
+    // The Kubernetes cluster page (kube.slint).
+    in property <bool> kube-on;
+    in property <[KBand]> kube-bands;
+    in property <[string]> kube-clusters;
+    in property <int> kube-cluster-at;
+    in property <[string]> kube-scope;
+    in property <int> kube-scope-at;
+    in property <string> kube-error;
+    in property <string> kube-notice;
+    callback kube-act(string, string, int, int);
+    callback kube-pick(string, string, int);
+    callback kube-edit(string, int, string);
     in property <bool> sm-on;
     in property <string> sm-error;
     in property <bool> sm-truncated;

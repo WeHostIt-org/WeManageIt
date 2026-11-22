@@ -960,6 +960,9 @@ impl App {
         if crate::stacks::button(self, id) {
             return;
         }
+        if self.kube_form_button(id) {
+            return;
+        }
         if id == "inv-import-file" {
             return self.inv_import_file();
         }
