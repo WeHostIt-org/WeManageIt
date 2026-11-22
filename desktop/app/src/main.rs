@@ -31,6 +31,7 @@ mod nav;
 mod operations;
 mod overview;
 mod pages;
+mod panels;
 mod password;
 mod platforms;
 mod record;

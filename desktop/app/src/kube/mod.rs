@@ -6,7 +6,7 @@
 //! consoles stay the web's; permanent deletes open the browser.
 
 mod dialogs;
-mod tabs;
+pub(crate) mod tabs;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -283,6 +283,7 @@ pub(crate) fn strings(v: &[String]) -> ModelRc<SharedString> {
 /// The heading, the summary, the tabs and the chosen tab's panels.
 pub fn draw(st: &AppState, v: &View, c: &Choice, now: i64) {
     st.set_kube_on(true);
+    st.set_kube_owner(SharedString::new());
     let name = s(&v.env, "name");
     st.set_list_area("Infrastructure".into());
     st.set_list_crumbs(strings(&["Infrastructure".into(), "Kubernetes".into(), name.clone()]));
@@ -410,6 +411,7 @@ fn summary(v: &View) -> Vec<Stat> {
 
 pub fn clear(st: &AppState) {
     st.set_kube_on(false);
+    st.set_kube_owner(SharedString::new());
     st.set_kube_bands(ModelRc::default());
     st.set_kube_scope(ModelRc::default());
     st.set_kube_clusters(ModelRc::default());
@@ -733,11 +735,23 @@ impl App {
 
 pub fn wire(app: &std::rc::Rc<App>, s: &AppState) {
     let a = app.clone();
-    s.on_kube_act(move |sid, id, row, item| tabs::on_act(&a, &sid, &id, row, item));
+    s.on_kube_act(move |sid, id, row, item| {
+        if !crate::panels::act(&a, &sid, &id, row, item) {
+            tabs::on_act(&a, &sid, &id, row, item)
+        }
+    });
     let a = app.clone();
-    s.on_kube_pick(move |sid, id, i| a.kube_pick(&sid, &id, i));
+    s.on_kube_pick(move |sid, id, i| {
+        if !crate::panels::pick(&a, &sid, &id, i) {
+            a.kube_pick(&sid, &id, i)
+        }
+    });
     let a = app.clone();
-    s.on_kube_edit(move |sid, row, text| tabs::on_edit(&a, &sid, row, &text));
+    s.on_kube_edit(move |sid, row, text| {
+        if !crate::panels::edit(&a, &sid, row, &text) {
+            tabs::on_edit(&a, &sid, row, &text)
+        }
+    });
 }
 
 /// `--demo`: the web harness's demo cluster (kube-demo.json).

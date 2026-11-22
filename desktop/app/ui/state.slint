@@ -627,7 +627,12 @@ export struct KAct {
 
 // A panel. kind: 0 table, 1 facts, 2 list rows, 3 chips, 4 notice line,
 // 5 words, 6 metric tiles, 7 settings rows, 8 cards, 9 code, 10 chart,
-// 11 a section heading of its own (no frame).
+// 11 a section heading of its own (no frame), 12 a shell, 13 a filter bar
+// (rows side by side, widths in pixels), 14 the web's empty panel (title,
+// note and its first button), 15 a Status line on the page (note in
+// note-tone, the web's verdict). In list rows (kind 2) a third cell is a
+// Status line under the first (its sub after it) and options are buttons
+// at the end of the row.
 export struct KSec {
     id: string,
     kind: int,
@@ -1054,6 +1059,8 @@ export global AppState {
     callback stk-terminal(int, int);
     // The Kubernetes cluster page (kube.slint).
     in property <bool> kube-on;
+    // The page that owns the panels ("" the Kubernetes page; panels.rs).
+    in property <string> kube-owner;
     in property <[KBand]> kube-bands;
     in property <[string]> kube-clusters;
     in property <int> kube-cluster-at;

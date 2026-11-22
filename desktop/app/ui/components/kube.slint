@@ -6,6 +6,7 @@
 import { LineEdit, TextEdit, ComboBox } from "std-widgets.slint";
 import { Button, Icons } from "basics.slint";
 import { Status } from "infra.slint";
+import { EmptyState } from "layout.slint";
 import { Plot } from "monitoring.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
@@ -30,7 +31,24 @@ component Cell inherits VerticalLayout {
     callback clicked;
     spacing: 4px;
     alignment: start;
-    if root.c.tone > 0 && root.c.text != "": Status {
+    // A kind tag (tone 5), as the web's SEV1 · critical.
+    if root.c.tone == 5: HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            height: 26px;
+            width: tg.preferred-width + 16px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            background: Graphite.panel-raised;
+            tg := Text {
+                text: root.c.text;
+                color: Graphite.secondary;
+                font-size: 13px;
+            }
+        }
+    }
+    if root.c.tone > 0 && root.c.tone != 5 && root.c.text != "": Status {
         level: KTone.level(root.c.tone);
         text: root.c.text;
         size: Tokens.cell-font;
@@ -314,6 +332,8 @@ component SetRow inherits VerticalLayout {
     in property <int> ri;
     property <string> sid: root.s.id;
     property <bool> inline: root.s.kind == 6;
+    // In a filter bar the labels are plain, as the web's filter labels.
+    in property <bool> filter;
     spacing: 6px;
     alignment: start;
     if root.r.kind == 0 || root.r.kind == 5: HorizontalLayout {
@@ -350,8 +370,8 @@ component SetRow inherits VerticalLayout {
     if root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3: Text {
         text: root.r.cells[0].text;
         color: Graphite.foreground;
-        font-size: 14px;
-        font-weight: 600;
+        font-size: root.filter ? 15px : 14px;
+        font-weight: root.filter ? 400 : 600;
     }
     if root.r.kind == 1: HorizontalLayout {
         spacing: 10px;
@@ -792,7 +812,7 @@ component Panel inherits Rectangle {
     in property <KSec> s;
     // A strip of tiles with no title stands on the page, as Metrics' figures.
     property <bool> strip: root.s.kind == 6 && root.s.title == "";
-    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && !root.strip;
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && !root.strip;
     property <bool> actions: root.s.buttons.length > 0 && !root.s.buttons[0].primary;
     background: root.framed ? Graphite.panel : transparent;
     border-radius: root.framed ? Tokens.panel-radius : 0px;
@@ -808,6 +828,47 @@ component Panel inherits Rectangle {
             color: Tokens.bad;
             font-size: 14px;
             wrap: word-wrap;
+        }
+        // The web's filter bar: its controls side by side.
+        if root.s.kind == 13: HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            // Each control in its own slot with a gap after it, at the foot
+            // of the bar (a check box level with the boxes).
+            for r[ri] in root.s.rows: Rectangle {
+                property <length> w: ri < root.s.widths.length ? root.s.widths[ri] * 1px : 160px;
+                width: self.w + 12px;
+                min-height: fr.preferred-height + (r.kind == 5 ? 10px : 0px);
+                fr := SetRow {
+                    x: 0px;
+                    y: parent.height - self.height - (r.kind == 5 ? 10px : 0px);
+                    width: parent.w;
+                    height: self.preferred-height;
+                    filter: true;
+                    s: root.s;
+                    r: r;
+                    ri: ri;
+                }
+            }
+        }
+        // A Status line on the page, as Status Overview's verdict.
+        if root.s.kind == 15: HorizontalLayout {
+            alignment: start;
+            Status {
+                level: KTone.level(root.s.note-tone);
+                text: root.s.note;
+                size: 16px;
+                weight: 600;
+            }
+        }
+        // The web's empty panel.
+        if root.s.kind == 14: EmptyState {
+            title: root.s.title;
+            text: root.s.note;
+            action: { id: root.s.buttons.length > 0 ? root.s.buttons[0].id : "", label: root.s.buttons.length > 0 ? root.s.buttons[0].label : "" };
+            clicked(id) => {
+                AppState.kube-act(root.s.id, id, -1, -1);
+            }
         }
         // A heading of its own, as Volume Protection's.
         if root.s.kind == 11: VerticalLayout {
@@ -842,7 +903,7 @@ component Panel inherits Rectangle {
             }
         }
         // The words before a body, or a table's empty note.
-        if root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 9 && root.s.kind != 12 && root.s.note != "": HorizontalLayout {
+        if root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 9 && root.s.kind != 12 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.note != "": HorizontalLayout {
             padding: 20px;
             padding-bottom: root.s.rows.length > 0 || root.s.kind == 10 ? 0px : 20px;
             Text {
@@ -898,18 +959,50 @@ component Panel inherits Rectangle {
                     padding-top: 16px;
                     padding-bottom: 16px;
                     spacing: 12px;
-                    Cell {
+                    VerticalLayout {
                         horizontal-stretch: 1;
-                        c: r.cells[0];
-                        clicked => {
-                            AppState.kube-act(root.s.id, "link", ri, 0);
+                        alignment: start;
+                        spacing: 6px;
+                        Cell {
+                            c: r.cells[0];
+                            clicked => {
+                                AppState.kube-act(root.s.id, "link", ri, 0);
+                            }
+                        }
+                        // A Status line, then words after it.
+                        if r.cells.length > 2: HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            if r.cells[2].text != "": Status {
+                                level: KTone.level(r.cells[2].tone);
+                                text: r.cells[2].text;
+                                size: 14px;
+                                weight: 500;
+                            }
+                            if r.cells[2].sub != "": Text {
+                                text: r.cells[2].sub;
+                                color: Graphite.secondary;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
                         }
                     }
-                    if r.cells.length > 1: VerticalLayout {
-                        alignment: center;
+                    if r.cells.length > 1 && r.cells[1].text != "": VerticalLayout {
+                        alignment: r.options.length > 0 ? LayoutAlignment.center : LayoutAlignment.start;
                         horizontal-stretch: 0;
                         Cell {
                             c: r.cells[1];
+                        }
+                    }
+                    for o[oi] in r.options: VerticalLayout {
+                        alignment: start;
+                        horizontal-stretch: 0;
+                        Button {
+                            height: 36px;
+                            text: o;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "button", ri, oi);
+                            }
                         }
                     }
                 }

@@ -1,0 +1,124 @@
+//! Pages drawn as the web's panels with the Kubernetes page's renderer
+//! (kube.slint): the list header above, then bands of panels. Each page
+//! owns the panels while it shows them, and their clicks, choices and
+//! typing come back to it by its owner name.
+
+use std::rc::Rc;
+
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+use crate::{ActionItem, App, AppState, KBand, KRow, KSec, MetaPart};
+
+/// Shows a page's panels: `meta` is the line under the title (the web's
+/// ResourceHeader meta), `actions` the header's buttons.
+pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, bands: Vec<KBand>) {
+    // The same page drawn again keeps its panels (and the box being typed
+    // in), changing them in place.
+    let same = st.get_kube_on() && st.get_kube_owner() == owner && st.get_kube_bands().row_count() == bands.len();
+    st.set_kube_on(true);
+    st.set_kube_owner(owner.into());
+    st.set_kube_error(SharedString::new());
+    st.set_kube_scope(ModelRc::default());
+    st.set_kube_clusters(ModelRc::default());
+    st.set_list_description(SharedString::new());
+    st.set_list_meta(ModelRc::new(VecModel::from(if meta.is_empty() { vec![] } else { vec![MetaPart { text: meta.into(), tone: -1 }] })));
+    st.set_list_header_actions(ModelRc::new(VecModel::from(actions)));
+    if same {
+        let old = st.get_kube_bands();
+        for (i, b) in bands.into_iter().enumerate() {
+            old.set_row_data(i, b);
+        }
+    } else {
+        st.set_kube_bands(ModelRc::new(VecModel::from(bands)));
+    }
+}
+
+/// Readies the list frame for a panel page: no tabs, filter, side pane or
+/// toolbar of its own.
+pub fn frame(st: &AppState) {
+    st.set_list_tabs(ModelRc::default());
+    st.set_list_actions(ModelRc::default());
+    st.set_list_hint(SharedString::new());
+    st.set_list_description(SharedString::new());
+    st.set_list_cards(true);
+    st.set_list_filter_off(true);
+    st.set_list_side_off(true);
+}
+
+/// The web's filter bar (kind 13): its controls side by side, each with
+/// its width in pixels.
+pub fn filters(id: &str, rows: Vec<KRow>, widths: &[f32]) -> KSec {
+    let mut k = crate::kube::sec(id, 13, "");
+    k.rows = ModelRc::new(VecModel::from(rows));
+    k.widths = ModelRc::new(VecModel::from(widths.to_vec()));
+    k
+}
+
+fn owner(app: &App) -> String {
+    app.ui.upgrade().map(|ui| ui.global::<AppState>().get_kube_owner().to_string()).unwrap_or_default()
+}
+
+/// The catalog pages drawn as panels, by slug.
+const CATALOG: [&str; 1] = ["status-overview"];
+
+pub fn is_catalog(slug: &str) -> bool {
+    CATALOG.contains(&slug)
+}
+
+/// Draws a catalog page as panels. False when it has none.
+pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
+    match p.spec.slug {
+        "status-overview" => crate::operations::statusoverview::draw(st, p),
+        _ => return false,
+    }
+    true
+}
+
+/// A header button on a catalog panel page.
+pub fn header(app: &App, slug: &str, id: &str) -> bool {
+    match slug {
+        "status-overview" => crate::operations::statusoverview::header(app, id),
+        _ => false,
+    }
+}
+
+/// A click on a panel page's button, link, menu or check box. False when
+/// the Kubernetes page owns the panels.
+pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
+    match owner(app).as_str() {
+        "" => false,
+        "incidents" => {
+            crate::operations::incidents::panel_act(app, sid, id, row, item);
+            true
+        }
+        "status-overview" => {
+            crate::operations::statusoverview::panel_act(app, sid, id, row, item);
+            true
+        }
+        _ => true,
+    }
+}
+
+/// A choice made on a panel page.
+pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
+    match owner(app).as_str() {
+        "" => false,
+        "incidents" => {
+            crate::operations::incidents::panel_pick(app, sid, id, i);
+            true
+        }
+        _ => true,
+    }
+}
+
+/// Typing in a panel page's box.
+pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
+    match owner(app).as_str() {
+        "" => false,
+        "incidents" => {
+            crate::operations::incidents::panel_edit(app, sid, row, text);
+            true
+        }
+        _ => true,
+    }
+}
