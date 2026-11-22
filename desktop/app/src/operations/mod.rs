@@ -10,7 +10,7 @@ pub mod catalog;
 mod changes;
 pub mod demo;
 mod fleets;
-mod incidents;
+pub(crate) mod incidents;
 mod oncall;
 mod restore;
 mod status;
@@ -20,7 +20,7 @@ mod incidentrules;
 mod incoverview;
 mod increports;
 // Status.
-mod statusoverview;
+pub(crate) mod statusoverview;
 mod statussettings;
 mod vantage;
 // Notifications.
@@ -532,7 +532,8 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             oncall::setup(s, tab);
             s.set_list_hint(oncall::hint(tab).into());
         }
-        Section::Incidents | Section::Incident => {
+        Section::Incidents => incidents::setup(s, section, tab),
+        Section::Incident => {
             incidents::setup(s, section, tab);
             s.set_list_hint(incidents::hint(section).into());
         }

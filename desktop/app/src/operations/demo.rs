@@ -114,10 +114,12 @@ pub fn page(s: &AppState, which: &str) {
             show(s, Section::Status, 2, &Ops::Status(status::Page::Maintenance(list)));
         }
         "incidents" => {
+            // The web harness's incidents, opened minutes and hours ago.
+            let ago = |mins: i64| oncall::stamp(super::now() - mins * 60);
             let list = from_value(json!([
-                {"id": "i42", "number": 42, "title": "Disk 94% on backup-03", "severity": 1, "state": "triggered", "source": "alert", "triggeredAt": "2026-11-20T07:12:00Z"},
-                {"id": "i41", "number": 41, "title": "media-02 is offline", "severity": 2, "state": "acknowledged", "source": "agent", "triggeredAt": "2026-11-20T06:30:00Z"},
-                {"id": "i40", "number": 40, "title": "Deploying media failed", "severity": 3, "state": "investigating", "source": "manual", "triggeredAt": "2026-11-19T22:05:00Z"}
+                {"id": "i42", "number": 42, "title": "media-02 is offline", "severity": 1, "state": "triggered", "source": "alert", "signalCount": 3, "triggeredAt": ago(22)},
+                {"id": "i41", "number": 41, "title": "Jellyfin answers 502 on the public address", "severity": 2, "state": "acknowledged", "source": "alert", "commander": "kim", "signalCount": 5, "triggeredAt": ago(60)},
+                {"id": "i40", "number": 40, "title": "Disk on nas-01 above 90%", "severity": 3, "state": "investigating", "source": "alert", "commander": "kyle", "signalCount": 2, "triggeredAt": ago(240)}
             ]))
             .unwrap_or_default();
             show(s, Section::Incidents, 0, &Ops::Incidents(incidents::Page::List(list)));
