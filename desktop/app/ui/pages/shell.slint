@@ -431,6 +431,8 @@ component Sidebar inherits Rectangle {
                 for e[i] in AppState.nav-items: NavItem {
                     text: e.label;
                     icon: e.icon;
+                    tag: e.tag;
+                    tag-label: e.tag-label;
                     active: i == AppState.nav-active;
                     count: e.count-of == 1 && AppState.server-count > 0 ? "\{AppState.server-count}"
                         : e.count-of == 2 && AppState.image-update-count > 0 ? "\{AppState.image-update-count}"
@@ -441,6 +443,17 @@ component Sidebar inherits Rectangle {
                 }
             }
           }
+        }
+        // The area's Plugins group, as the web's.
+        if AppState.plugin-items.length > 0: VerticalLayout {
+            spacing: 2px;
+            SectionLabel { text: "Plugins"; }
+            for e[i] in AppState.plugin-items: NavItem {
+                text: e.label;
+                icon: e.icon;
+                active: i == AppState.plugin-active;
+                clicked => { AppState.choose-plugin(i); }
+            }
         }
         SectionLabel { text: "Workspace"; }
         NavItem {

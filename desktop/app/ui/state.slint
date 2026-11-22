@@ -144,6 +144,10 @@ export struct NavEntry {
     label: string,
     icon: image,
     count-of: int,
+    // A plugin under Integrations placed in another area too: that area's
+    // icon at the right, and "Appears in <Area>".
+    tag: image,
+    tag-label: string,
 }
 
 // A workspace area in the switcher.
@@ -1454,6 +1458,11 @@ export global AppState {
     in property <int> area-index;
     in-out property <bool> area-open;
     in property <bool> settings-active;
+    // The Plugins group of an area other than Integrations: the installed
+    // plugins placed in it (nav.rs), and the one open (-1 for none).
+    in property <[NavEntry]> plugin-items;
+    in property <int> plugin-active: -1;
+    callback choose-plugin(int);
     callback choose-nav(int);
     callback choose-area(int);
     callback nav-sync();

@@ -316,12 +316,15 @@ export component NavItem inherits Rectangle {
     in property <image> icon;
     // Items inside a folding group sit further in.
     in property <length> indent;
+    // A mark at the right: a plugin's other area (nav.rs).
+    in property <image> tag;
+    in property <string> tag-label;
     callback clicked;
     height: Tokens.nav-height;
     border-radius: Tokens.radius;
     background: root.active ? Tokens.sidebar-active-bg : (touch.has-hover ? Tokens.sidebar-hover-bg : transparent);
     accessible-role: AccessibleRole.tab;
-    accessible-label: root.text;
+    accessible-label: root.tag-label != "" ? root.text + ", " + root.tag-label : root.text;
     accessible-action-default => {
         root.clicked();
     }
@@ -348,6 +351,16 @@ export component NavItem inherits Rectangle {
             font-weight: Tokens.nav-weight;
             overflow: elide;
             accessible-role: AccessibleRole.none;
+        }
+        if root.tag.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: root.tag;
+                colorize: root.active ? Tokens.sidebar-active-ink : (touch.has-hover ? Tokens.sidebar-ink-strong : Tokens.sidebar-ink);
+                accessible-role: AccessibleRole.none;
+            }
         }
         // The count, in a pill as on the web.
         if root.count != "": VerticalLayout {

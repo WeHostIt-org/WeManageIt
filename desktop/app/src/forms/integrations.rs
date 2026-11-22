@@ -182,6 +182,10 @@ pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
             None => app.summary("Choose a plugin first."),
         },
         "mk-catalog-add" => app.open_form(catalog_form()),
+        "mk-area" => match item {
+            Some(p) => app.open_form(area_form(p)),
+            None => app.summary("Choose a plugin first."),
+        },
         "mk-token" => match item {
             Some(c) => app.open_form(token_form(c)),
             None => app.summary("Choose a catalog first."),
@@ -1495,6 +1499,37 @@ pub fn review_form(offer: &Value, installed: Option<&Value>) -> Form {
         // Nothing to send: Core would refuse it.
         f.submit = String::new();
     }
+    f
+}
+
+/// Appears In: the workspace area whose sidebar also lists an installed
+/// plugin under Plugins, besides Integrations (the web's AppearsIn.tsx;
+/// PUT /api/plugins/{id}/area). The plugin's own choice is marked.
+pub fn area_form(p: &Value) -> Form {
+    use crate::nav::{area_by_id, AREAS, AREA_IDS};
+    let integrations = AREA_IDS[area_by_id("integrations")];
+    let suggested = p["suggestedArea"].as_str().filter(|x| !x.is_empty()).unwrap_or(integrations).to_string();
+    let current = p["area"].as_str().filter(|x| !x.is_empty()).unwrap_or(integrations).to_string();
+    let mark = |id: &str| if id == suggested { " (Suggested by Plugin)" } else { "" };
+    let mut options: Vec<(String, String)> =
+        AREAS.iter().zip(AREA_IDS.iter()).filter(|(_, id)| **id != integrations).map(|(a, id)| (id.to_string(), format!("{}{}", a.name, mark(id)))).collect();
+    options.push((integrations.to_string(), format!("Integrations Only{}", mark(integrations))));
+    let hint = if p["areaChosen"].as_str().is_some_and(|x| !x.is_empty()) {
+        let named = if suggested == integrations { "Integrations only".to_string() } else { AREAS[area_by_id(&suggested)].name.to_string() };
+        format!("An administrator chose this. The plugin suggests {named}.")
+    } else {
+        "Following the plugin's suggestion, also after it updates.".into()
+    };
+    let mut area = Field::new("area", "Appears In", Kind::Select(options)).hint(&hint);
+    area.choose(&current);
+    let title = p.pointer("/manifest/page/title").or(p.pointer("/manifest/name")).and_then(|v| v.as_str()).unwrap_or("this plugin").to_string();
+    let mut f = Form::new("mk-area", "Appears In", "PUT", format!("/api/plugins/{}/area", urlencode(p["id"].as_str().unwrap_or_default())), vec![area]);
+    f.intro = format!("Integrations lists every plugin. Choose another workspace area whose sidebar also lists {title} under Plugins.");
+    f.submit = "Save".into();
+    f.editing = false;
+    f.done = "Saved.".into();
+    // The sidebar lists plugins from /api/plugins; read them again.
+    f.saved = Some(|_| on_ui(|app, _| app.load_nav_plugins()));
     f
 }
 

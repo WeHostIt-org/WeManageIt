@@ -13,19 +13,68 @@ fn yes(v: &Value, key: &str) -> bool {
     v[key].as_bool() == Some(true)
 }
 
-/// Offers keyed by their plugin's id, and whether that plugin is installed.
+/// The category a plugin is listed under, as the web's shelfOf: a
+/// deprecated one's replacement, and Other for one Core does not list.
+fn shelf_of<'a>(category: &str, cats: &'a [Value]) -> Option<&'a Value> {
+    let other = || cats.iter().find(|c| s(c, "id") == "other");
+    match cats.iter().find(|c| s(c, "id") == category) {
+        None => other(),
+        Some(c) if yes(c, "deprecated") && !s(c, "replacement").is_empty() => cats.iter().find(|x| s(x, "id") == s(c, "replacement")).or(Some(c)),
+        Some(c) => Some(c),
+    }
+}
+
+/// A category's label from Core's list (GET /api/marketplace categories).
+fn category_label(category: &str, cats: &[Value]) -> String {
+    match shelf_of(category, cats) {
+        Some(c) => s(c, "label").into_owned(),
+        None if cats.is_empty() => title_case(category),
+        None => "Other".into(),
+    }
+}
+
+/// The workspace area besides Integrations a plugin appears in, as the
+/// web's appearsIn: the installed plugin's, else the one its manifest
+/// suggests; empty for Integrations only.
+fn appears_in(area: &str) -> String {
+    if area.is_empty() || area == "integrations" {
+        return String::new();
+    }
+    crate::nav::AREAS[crate::nav::area_by_id(area)].name.to_string()
+}
+
+/// Offers keyed by their plugin's id, and whether that plugin is installed,
+/// with their category's label and the area they appear in.
 fn offers(v: Value) -> Vec<Value> {
-    let installed: Vec<(String, String)> = list(&v, "installed").iter().map(|i| (s(i, "id").into_owned(), s(i, "version").into_owned())).collect();
+    let cats = list(&v, "categories").to_vec();
+    let installed: Vec<(String, String, String)> =
+        list(&v, "installed").iter().map(|i| (s(i, "id").into_owned(), s(i, "version").into_owned(), s(i, "area").into_owned())).collect();
     list(&v, "offers")
         .iter()
         .cloned()
         .map(|mut o| {
             let id = s(&o["manifest"], "id").into_owned();
-            if let Some((_, ver)) = installed.iter().find(|(i, _)| *i == id) {
+            let mut area = s(&o["manifest"], "area").into_owned();
+            if let Some((_, ver, a)) = installed.iter().find(|(i, _, _)| *i == id) {
                 o["installedVersion"] = ver.clone().into();
+                area = a.clone();
             }
+            o["categoryLabel"] = category_label(&s(&o["manifest"], "category"), &cats).into();
+            o["appearsIn"] = appears_in(&area).into();
             o["id"] = id.into();
             o
+        })
+        .collect()
+}
+
+/// Installed plugins with the area they appear in.
+fn installed(v: Value) -> Vec<Value> {
+    list(&v, "installed")
+        .iter()
+        .cloned()
+        .map(|mut i| {
+            i["appearsIn"] = appears_in(&s(&i, "area")).into();
+            i
         })
         .collect()
 }
@@ -43,7 +92,7 @@ fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     };
     vec![
         cell(s(m, "name").into_owned(), s(m, "publisher").into_owned(), 0),
-        cell(or_dash(&s(m, "summary")).to_string(), title_case(&s(m, "category")), 0),
+        cell(or_dash(&s(m, "summary")).to_string(), s(v, "categoryLabel").into_owned(), 0),
         cell(title_case(&s(v, "tier")), s(v, "sourceName").into_owned(), 0),
         cell(s(m, "version").into_owned(), "", 0),
         state,
@@ -59,7 +108,7 @@ fn offer_side(v: &Value, _now: i64) -> Side {
             ("Version", s(m, "version").into_owned()),
             ("Trust", title_case(&s(v, "tier"))),
             ("Catalog", s(v, "sourceName").into_owned()),
-            ("Category", title_case(&s(m, "category"))),
+            ("Category", s(v, "categoryLabel").into_owned()),
             ("What It Does", s(m, "description").into_owned()),
             ("Operations", joined(v, "operations")),
             ("Digest", s(v, "digest").into_owned()),
@@ -78,6 +127,11 @@ pub fn card(v: &Value, now: i64) -> Vec<(&'static str, TableCell)> {
         if m.is_object() { format!("{} · {} · v{}", title_case(&s(v, "tier")), s(m, "publisher"), s(m, "version")) } else { s(v, "summary").into_owned() };
     let summary = if m.is_object() { s(m, "summary").into_owned() } else { s(v, "description").into_owned() };
     let mut out = vec![("", cell(name.into_owned(), line, 0)), ("", cell(summary, "", 0))];
+    // Where it lands, for a plugin placed in an area, as the web's cards.
+    let area = s(v, "appearsIn");
+    if !area.is_empty() {
+        out.push(("", cell(format!("Appears in {area}"), "", 0)));
+    }
     if m.is_object() {
         let c = offer_cells(v, now);
         if let Some(state) = c.get(4) {
@@ -128,7 +182,8 @@ fn installed_side(v: &Value, now: i64) -> Side {
         ],
         "Updates are under Discover. Uninstall removes its page and deletes its saved connection, including secrets; nothing it changed elsewhere is undone. Connection values are never shown.".into(),
     );
-    side.buttons = vec!["mk-uninstall"];
+    // Appears In, for a plugin with a page (the web's AppearsIn).
+    side.buttons = if v.pointer("/manifest/page").is_some_and(|p| p.is_object()) { vec!["mk-area", "mk-uninstall"] } else { vec!["mk-uninstall"] };
     side
 }
 
@@ -207,6 +262,7 @@ const ADDON_ACTS: &[Act] = &[form("mk-addon-install", "Install", true)];
 const ACTS: &[Act] = &[
     form("mk-install", "Review and Install", true),
     form("mk-token", "Access Token", false),
+    form("mk-area", "Appears In", false),
     Act {
         id: "mk-uninstall",
         label: "Uninstall…",
@@ -230,13 +286,45 @@ const ACTS: &[Act] = &[
 ];
 
 fn demo() -> Value {
+    // As the web's shot fixtures: Core's categories, and plugins placed in
+    // areas (plugin API 9).
+    let cat = |id: &str, label: &str, definition: &str, group: &str| json!({"id": id, "label": label, "definition": definition, "group": group});
+    let man = |id: &str, name: &str, category: &str, summary: &str, page: bool, area: &str| {
+        json!({"id": id, "name": name, "version": "1.0.0", "publisher": "WeHostIt", "summary": summary, "category": category, "api": 9,
+            "page": if page { json!({"title": name, "tabs": []}) } else { Value::Null }, "area": area, "handlers": {}})
+    };
+    let offer = |m: Value, tier: &str| json!({"manifest": m, "tier": tier, "sourceName": "WeManageIt", "operations": [], "digest": "sha256:9f1c…"});
+    let offers = vec![
+        offer(
+            man("proxmox-ve", "Proxmox VE", "cloud", "Nodes, virtual machines and containers from a Proxmox VE cluster.", true, "infrastructure"),
+            "official",
+        ),
+        offer(man("restic-rest", "Restic REST Server", "storage", "Repositories and snapshots on a Restic REST server.", true, "backup-recovery"), "official"),
+        offer(man("uptime-kuma", "Uptime Kuma", "monitoring", "Monitors and status pages from an Uptime Kuma server.", false, ""), "official"),
+        offer(man("pihole", "Pi-hole", "dns", "DNS blocking statistics and lists from Pi-hole.", false, ""), "verified"),
+        offer(man("mailcow", "Mailcow", "mail", "Domains, mailboxes and aliases on a Mailcow server.", true, ""), "verified"),
+    ];
+    let installed: Vec<Value> = offers
+        .iter()
+        .filter(|o| o["manifest"]["page"].is_object())
+        .map(|o| {
+            let m = &o["manifest"];
+            json!({"id": m["id"], "version": "1.0.0", "tier": o["tier"], "sourceName": "WeManageIt", "installedAt": "2026-10-01T10:00:00Z", "configured": true,
+                "testOk": true, "testedAt": "2026-11-18T06:00:00Z", "manifest": m, "area": m["area"], "areaChosen": "", "suggestedArea": m["area"]})
+        })
+        .collect();
     json!({
-        "offers": [
-            {"manifest": {"id": "home-assistant", "name": "Home Assistant", "version": "1.3.0", "publisher": "WeManageIt", "summary": "Devices and automations from Home Assistant.", "category": "home"}, "tier": "official", "sourceName": "WeManageIt", "operations": ["read"], "digest": "sha256:9f1c…"},
-            {"manifest": {"id": "unifi", "name": "UniFi Network", "version": "0.9.2", "publisher": "community-labs", "summary": "Clients, devices and alerts from a UniFi controller.", "category": "network"}, "tier": "community", "sourceName": "Community"}
-        ],
-        "installed": [{"id": "home-assistant", "version": "1.2.0", "tier": "official", "sourceName": "WeManageIt", "installedAt": "2026-10-01T10:00:00Z", "configured": true, "testOk": true, "testedAt": "2026-11-18T06:00:00Z", "manifest": {"name": "Home Assistant"}}],
-        "catalogs": [{"id": "official", "name": "WeManageIt", "url": "https://plugins.wemanageit.dev/index.json", "tier": "official", "official": true, "plugins": 24, "fetchedAt": "2026-11-18T06:00:00Z", "error": ""}]
+        "offers": offers,
+        "installed": installed,
+        "catalogs": [{"id": "official", "name": "WeManageIt", "url": "https://plugins.wemanageit.dev/index.json", "tier": "official", "official": true, "plugins": 5, "fetchedAt": "2026-11-18T06:00:00Z", "error": ""}],
+        "categories": [
+            cat("cloud", "Cloud", "Public cloud and hosting providers and their managed services.", "Infrastructure"),
+            cat("storage", "Storage", "Object, block, file and backup storage, and file sync services.", "Infrastructure"),
+            cat("dns", "DNS & Networking", "DNS, CDNs, VPN and mesh networks, tunnels, routers and load balancers.", "Infrastructure"),
+            cat("monitoring", "Monitoring", "Metrics, logs, errors, uptime and product analytics.", "Infrastructure"),
+            cat("mail", "Mail", "Mail servers, mailboxes and transactional email sending.", "Communication"),
+            cat("other", "Other", "Plugins no other category fits.", ""),
+        ]
     })
 }
 
@@ -267,7 +355,7 @@ pub static MARKETPLACE: Spec = Spec {
         Tab {
             path: "/api/marketplace",
             query: &[],
-            items: Items::At("/installed"),
+            items: Items::With(installed),
             admin: true,
             columns: &[("Plugin", 220.0), ("Version", 90.0), ("Trust", 140.0), ("Installed", 140.0), ("Test", 140.0)],
             cells: installed_cells,
@@ -279,7 +367,7 @@ pub static MARKETPLACE: Spec = Spec {
             empty: "No plugins installed.",
             body: None,
             chart: None,
-            demo: || demo()["installed"].clone(),
+            demo: || Value::Array(installed(demo())),
         },
         Tab {
             path: "/api/marketplace",
@@ -328,8 +416,23 @@ mod tests {
     #[test]
     fn marks_updates() {
         let o = offers(demo());
-        assert_eq!((s(&o[0], "id"), s(&o[0], "installedVersion")), ("home-assistant".into(), "1.2.0".into()));
-        assert_eq!(offer_cells(&o[0], 0)[4].text, "Update");
-        assert_eq!(offer_cells(&o[1], 0)[4].text, "");
+        assert_eq!((s(&o[0], "id"), s(&o[0], "installedVersion")), ("proxmox-ve".into(), "1.0.0".into()));
+        assert_eq!(offer_cells(&o[0], 0)[4].text, "Installed");
+        assert_eq!(offer_cells(&o[2], 0)[4].text, "");
+        assert_eq!(s(&o[0], "appearsIn"), "Infrastructure");
+        assert_eq!(s(&o[4], "appearsIn"), "");
+        assert_eq!(s(&o[3], "categoryLabel"), "DNS & Networking");
+    }
+
+    #[test]
+    fn unknown_and_deprecated_categories() {
+        let cats = vec![
+            json!({"id": "identity", "label": "Identity"}),
+            json!({"id": "access", "label": "Identity", "deprecated": true, "replacement": "identity"}),
+            json!({"id": "other", "label": "Other"}),
+        ];
+        assert_eq!(category_label("access", &cats), "Identity");
+        assert_eq!(category_label("home", &cats), "Other");
+        assert_eq!(category_label("home", &[]), "Home");
     }
 }

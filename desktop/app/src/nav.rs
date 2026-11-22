@@ -13,7 +13,7 @@ use std::rc::Rc;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::operations::catalog;
-use crate::{App, AppState, AppWindow, AreaEntry, NavEntry, Section};
+use crate::{on_ui, App, AppState, AppWindow, AreaEntry, NavEntry, Section};
 
 /// Where a sidebar item goes.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -59,6 +59,65 @@ pub static AREAS: [Area; 14] = [
     Area { name: "Notifications", icon: "bell-ring", description: "Events, routing, channels and deliveries" },
     Area { name: "Observe", icon: "telescope", description: "Explore metrics, logs and traces; alert rules and data sources" },
 ];
+
+/// Each area's id, as plugin manifests and Core name it (the web's
+/// areaIds; pluginkit.Areas), in AREAS order.
+pub static AREA_IDS: [&str; 14] = [
+    "dashboard",
+    "overview",
+    "infrastructure",
+    "automation",
+    "backup-recovery",
+    "security-access",
+    "integrations",
+    "websites",
+    "web-views",
+    "file-sharing",
+    "status",
+    "incidents",
+    "notifications",
+    "observe",
+];
+
+/// The area an id names; Integrations for one this app does not know.
+pub fn area_by_id(id: &str) -> usize {
+    AREA_IDS.iter().position(|a| *a == id).unwrap_or(INTEGRATIONS)
+}
+
+/// An installed plugin with a page, as the sidebar lists it: under
+/// Integrations always, and in its area's Plugins group (/api/plugins).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NavPlugin {
+    pub id: String,
+    pub title: String,
+    /// The area id it appears in besides Integrations (Core's choice or the
+    /// manifest's), empty for Integrations only.
+    pub area: String,
+}
+
+/// The installed plugins with a page, from /api/plugins.
+pub fn nav_plugins(list: &serde_json::Value) -> Vec<NavPlugin> {
+    list.as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| {
+                    let title = p.pointer("/manifest/page/title").and_then(|v| v.as_str())?;
+                    Some(NavPlugin {
+                        id: p.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                        title: title.to_string(),
+                        area: p.get("area").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    })
+                })
+                .filter(|p| !p.id.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The web app's link to a plugin's page (pluginHash).
+pub fn plugin_link(id: &str) -> String {
+    format!("/#plugin/{}", catalog::urlencode(id))
+}
 
 const DASHBOARD: usize = 0;
 const OVERVIEW: usize = 1;
@@ -375,6 +434,9 @@ pub struct Nav {
     area: usize,
     shown: Vec<usize>,
     last: HashMap<usize, usize>,
+    plugins: Vec<NavPlugin>,
+    /// The plugins in the shown area's Plugins group, by index.
+    group: Vec<usize>,
 }
 
 impl Nav {
@@ -391,19 +453,77 @@ impl Nav {
         ITEMS.iter().any(|it| it.area == area && self.sees(it.who))
     }
 
+    /// The area whose Plugins group lists a plugin, as the web's
+    /// pluginArea: its own when this app knows it and the person can open
+    /// it, else Integrations only.
+    fn placed(&self, p: &NavPlugin) -> usize {
+        let a = area_by_id(&p.area);
+        if self.has(a) {
+            a
+        } else {
+            INTEGRATIONS
+        }
+    }
+
+    /// The plugin whose page the window shows, if any.
+    fn open_plugin(&self, s: &AppState) -> Option<usize> {
+        if s.get_section() != Section::Web {
+            return None;
+        }
+        let page = s.get_web_page();
+        self.plugins.iter().position(|p| {
+            let link = plugin_link(&p.id);
+            page.as_str() == link || page.strip_prefix(link.as_str()).is_some_and(|rest| rest.starts_with('/') || rest.starts_with('?'))
+        })
+    }
+
+    /// Marks the open item or plugin in the shown area.
+    fn mark_rows(&self, s: &AppState) {
+        if let Some(pi) = self.open_plugin(s) {
+            let row = if self.area == INTEGRATIONS { (self.shown.len() + pi) as i32 } else { -1 };
+            s.set_nav_active(row);
+            s.set_plugin_active(self.group.iter().position(|x| *x == pi).map_or(-1, |r| r as i32));
+            return;
+        }
+        s.set_plugin_active(-1);
+        let row = current(s).and_then(|i| self.shown.iter().position(|x| *x == i));
+        s.set_nav_active(row.map_or(-1, |r| r as i32));
+    }
+
     /// Shows `area` in the sidebar and the switcher.
     fn paint(&mut self, s: &AppState, area: usize) {
         self.area = area;
         self.shown = ITEMS.iter().enumerate().filter(|(_, it)| it.area == area && self.sees(it.who)).map(|(i, _)| i).collect();
-        let rows: Vec<NavEntry> = self
+        let mut rows: Vec<NavEntry> = self
             .shown
             .iter()
             .map(|i| {
                 let it = &ITEMS[*i];
-                NavEntry { label: it.label.into(), icon: icon(it.icon), count_of: count_of(it.page) }
+                NavEntry { label: it.label.into(), icon: icon(it.icon), count_of: count_of(it.page), ..Default::default() }
             })
             .collect();
+        // Integrations lists every plugin, marking the other area of one
+        // placed elsewhere; other areas list theirs under Plugins.
+        self.group.clear();
+        if area == INTEGRATIONS {
+            for p in &self.plugins {
+                let placed = self.placed(p);
+                let other = placed != INTEGRATIONS;
+                rows.push(NavEntry {
+                    label: p.title.as_str().into(),
+                    icon: icon("puzzle"),
+                    count_of: 0,
+                    tag: if other { icon(AREAS[placed].icon) } else { Image::default() },
+                    tag_label: if other { format!("Appears in {}", AREAS[placed].name).into() } else { SharedString::new() },
+                });
+            }
+        } else {
+            self.group = (0..self.plugins.len()).filter(|i| self.placed(&self.plugins[*i]) == area).collect();
+        }
         s.set_nav_items(ModelRc::new(VecModel::from(rows)));
+        let group: Vec<NavEntry> =
+            self.group.iter().map(|i| NavEntry { label: self.plugins[*i].title.as_str().into(), icon: icon("puzzle"), ..Default::default() }).collect();
+        s.set_plugin_items(ModelRc::new(VecModel::from(group)));
         let areas: Vec<AreaEntry> = AREAS
             .iter()
             .enumerate()
@@ -422,8 +542,7 @@ impl Nav {
         s.set_nav_area(AREAS[area].name.into());
         s.set_nav_area_icon(icon(AREAS[area].icon));
         // The open page is marked only when it is in this area.
-        let row = current(s).and_then(|i| self.shown.iter().position(|x| *x == i));
-        s.set_nav_active(row.map_or(-1, |r| r as i32));
+        self.mark_rows(s);
     }
 
     /// Marks the item for what the window shows, switching to its area.
@@ -431,8 +550,22 @@ impl Nav {
     fn mark(&mut self, s: &AppState) -> bool {
         let settings = s.get_section() == Section::Web && s.get_web_page() == web_link("Settings").as_str();
         s.set_settings_active(settings);
+        // A plugin's page stays in the area it was opened in when that area
+        // lists it (Integrations lists all), else opens in its own, as the
+        // web's pluginOpensIn.
+        if let Some(pi) = self.open_plugin(s) {
+            let placed = self.placed(&self.plugins[pi]);
+            let changed = self.area != INTEGRATIONS && self.area != placed;
+            if changed {
+                self.paint(s, placed);
+            } else {
+                self.mark_rows(s);
+            }
+            return changed;
+        }
         let Some(i) = current(s) else {
             s.set_nav_active(-1);
+            s.set_plugin_active(-1);
             return false;
         };
         let area = ITEMS[i].area;
@@ -441,7 +574,7 @@ impl Nav {
             self.paint(s, area);
         }
         self.last.insert(area, i);
-        s.set_nav_active(self.shown.iter().position(|x| *x == i).map_or(-1, |r| r as i32));
+        self.mark_rows(s);
         changed
     }
 
@@ -503,9 +636,22 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     let s = ui.global::<AppState>();
     let a = app.clone();
     s.on_choose_nav(move |row| {
-        let item = a.nav.borrow().shown.get(row.max(0) as usize).copied();
-        if let Some(i) = item {
-            a.open_item(i);
+        let row = row.max(0) as usize;
+        let (item, plugin) = {
+            let nav = a.nav.borrow();
+            (nav.shown.get(row).copied(), row.checked_sub(nav.shown.len()).filter(|_| nav.area == INTEGRATIONS))
+        };
+        match (item, plugin) {
+            (Some(i), _) => a.open_item(i),
+            (None, Some(p)) => a.open_nav_plugin(p),
+            _ => {}
+        }
+    });
+    let a = app.clone();
+    s.on_choose_plugin(move |row| {
+        let plugin = a.nav.borrow().group.get(row.max(0) as usize).copied();
+        if let Some(p) = plugin {
+            a.open_nav_plugin(p);
         }
     });
     let a = app.clone();
@@ -523,7 +669,7 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
 pub fn wire_demo(ui: &AppWindow) {
     let s = ui.global::<AppState>();
     icons_in(&s);
-    let nav = Rc::new(RefCell::new(Nav { role: "admin".into(), ..Default::default() }));
+    let nav = Rc::new(RefCell::new(Nav { role: "admin".into(), plugins: demo_plugins(), ..Default::default() }));
     nav.borrow_mut().paint(&s, INFRA);
     let (n, w) = (nav.clone(), ui.as_weak());
     s.on_nav_sync(move || {
@@ -539,7 +685,46 @@ pub fn wire_demo(ui: &AppWindow) {
     });
 }
 
+/// `--demo`: the installed plugins of the web's mock.
+fn demo_plugins() -> Vec<NavPlugin> {
+    let p = |id: &str, title: &str, area: &str| NavPlugin { id: id.into(), title: title.into(), area: area.into() };
+    vec![p("proxmox-ve", "Proxmox VE", "infrastructure"), p("restic-rest", "Restic REST Server", "backup-recovery"), p("mailcow", "Mailcow", "")]
+}
+
 impl App {
+    /// Opens an installed plugin's page in the web view, staying in the
+    /// sidebar's area.
+    pub fn open_nav_plugin(self: &Rc<Self>, index: usize) {
+        let Some(p) = self.nav.borrow().plugins.get(index).cloned() else { return };
+        self.open_web(&plugin_link(&p.id));
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<AppState>().set_web_title(p.title.as_str().into());
+        }
+        self.nav_sync();
+    }
+
+    /// Reads the installed plugins again for the sidebar (administrators
+    /// only, as the web's), after sign-in and after the Marketplace changes
+    /// one.
+    pub fn load_nav_plugins(self: &Rc<Self>) {
+        if self.nav.borrow().role != "admin" {
+            return;
+        }
+        let Some(client) = self.client() else { return };
+        self.rt.spawn(async move {
+            let list = client.call("GET", "/api/plugins", &[], None).await.ok();
+            on_ui(move |app, ui| {
+                let plugins = list.as_ref().map(nav_plugins).unwrap_or_default();
+                let mut nav = app.nav.borrow_mut();
+                if nav.plugins != plugins {
+                    nav.plugins = plugins;
+                    let area = nav.area;
+                    nav.paint(&ui.global::<AppState>(), area);
+                }
+            });
+        });
+    }
+
     /// Opens a sidebar item and remembers it as its area's last page.
     pub fn open_item(self: &Rc<Self>, i: usize) {
         let it = &ITEMS[i];
@@ -599,18 +784,25 @@ impl App {
     }
 
     /// The signed-in role, which hides administrators' pages from others.
-    pub fn nav_role(&self, role: &str) {
+    pub fn nav_role(self: &Rc<Self>, role: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let mut nav = self.nav.borrow_mut();
-        nav.role = role.to_string();
-        let area = nav.area;
-        nav.paint(&ui.global::<AppState>(), area);
+        {
+            let mut nav = self.nav.borrow_mut();
+            nav.role = role.to_string();
+            if role != "admin" {
+                nav.plugins.clear();
+            }
+            let area = nav.area;
+            nav.paint(&ui.global::<AppState>(), area);
+        }
+        self.load_nav_plugins();
     }
 
     pub fn nav_forget(&self) {
         let mut nav = self.nav.borrow_mut();
         nav.role.clear();
         nav.last.clear();
+        nav.plugins.clear();
     }
 
     /// Marks the item for what the window shows, switching to its area.
@@ -687,6 +879,26 @@ mod tests {
     fn links_match_the_web() {
         assert_eq!(web_link("Service logs"), "/#Service%20logs");
         assert_eq!(web_link("Settings"), "/#Settings");
+    }
+
+    #[test]
+    fn plugins_appear_in_their_area() {
+        assert_eq!(area_by_id("backup-recovery"), BACKUP);
+        assert_eq!(area_by_id("nowhere"), INTEGRATIONS);
+        let list = serde_json::json!([
+            {"id": "proxmox-ve", "area": "infrastructure", "manifest": {"page": {"title": "Proxmox VE"}}},
+            {"id": "relay", "area": "", "manifest": {"page": null}},
+            {"id": "mailcow", "manifest": {"page": {"title": "Mailcow"}}}
+        ]);
+        let plugins = nav_plugins(&list);
+        assert_eq!(plugins.len(), 2, "a plugin without a page is not listed");
+        let admin = Nav { role: "admin".into(), ..Default::default() };
+        assert_eq!(admin.placed(&plugins[0]), INFRA);
+        assert_eq!(admin.placed(&plugins[1]), INTEGRATIONS);
+        let viewer = Nav { role: "viewer".into(), ..Default::default() };
+        let backup = NavPlugin { area: "backup-recovery".into(), ..Default::default() };
+        assert_eq!(viewer.placed(&backup), INTEGRATIONS, "an area someone cannot open leaves it under Integrations");
+        assert_eq!(plugin_link("a b"), "/#plugin/a%20b");
     }
 
     #[test]
