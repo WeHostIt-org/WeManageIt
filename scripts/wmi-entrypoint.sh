@@ -78,6 +78,12 @@ private TLS_CERT_FILE "${TLS_CERT_FILE:-}"
 private TLS_KEY_FILE "${TLS_KEY_FILE:-}"
 private WMI_CA_FILE "${WMI_CA_FILE:-}"
 private WMI_ENV_FILE "${WMI_ENV_FILE:-}"
+private RUNNER_TOKEN_FILE "${RUNNER_TOKEN_FILE:-}"
+# Core writes its authority for the bundled runner into this volume; a new
+# named volume belongs to root.
+if [ -n "${RUNNER_TRUST_DIR:-}" ] && [ -d "$RUNNER_TRUST_DIR" ] && [ "$(stat -c %u "$RUNNER_TRUST_DIR")" != 10001 ]; then
+	chown 10001:10001 "$RUNNER_TRUST_DIR"
+fi
 
 join() {
 	case " $(id -G wmi) " in *" $1 "*) return ;; esac

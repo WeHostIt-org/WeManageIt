@@ -48,6 +48,7 @@ var kinds = map[string]string{
 	"kubernetes.restore": Restores,
 	// Automation
 	"action.run":     Automation,
+	"action.host":    Automation,
 	"procedure.run":  Automation,
 	"flow.run":       Automation,
 	"pipeline.run":   Automation,

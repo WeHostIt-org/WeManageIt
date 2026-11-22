@@ -377,6 +377,12 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 	// Queue and concurrency samples, each minute, for Workers → Queue.
 	run(app.Workers.RunSamples)
 	run(app.Jobs.RunRetention)
+	// The bundled runner (compose.yaml's wmi-runner service) enrolls with the
+	// token it shares with Core and trusts the authority Core writes for it.
+	if f := os.Getenv("RUNNER_TOKEN_FILE"); f != "" {
+		trust := os.Getenv("RUNNER_TRUST_DIR")
+		run(func(ctx context.Context) { app.Workers.RunRunner(ctx, f, trust, app.Agents.CoreCA) })
+	}
 	run(app.Triggers.Run)
 	// Workspaces that pull their definitions from Git.
 	run(app.Delivery.Run)

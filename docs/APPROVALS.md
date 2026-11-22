@@ -46,6 +46,10 @@ Python has `approval(name, title=…, description=…, form=…, timeout_seconds
 
 A [Runbook](RUNBOOKS.md#steps)'s Approval step waits here. It can be limited to workspace groups and to Administrators or Operators, and whoever asked for it never answers it. Approving lets the run go on; rejecting fails the step, which can be retried.
 
+## Scripts on Server hosts
+
+Each run of a [Script on Server hosts](ACTIONS.md#approval-and-run-without-approval) waits here as one Approval (kind `hostscript`) naming the script, its version or draft, its SHA-256 (and the SHA-256 of what each host runs, when inputs add a `set --` line), its inputs by name and value (values cut at 200 characters, about 3,000 characters in all), the user it runs as and every Server it will run on. It needs sign-in and a recent sign-in to approve. The script's **Approvers** groups answer it, or else the workspace's administrators; whoever started the run never answers it unless the script allows it. It waits 24 hours, then the run fails. Approving starts the run as whoever started it, after checking that the deployed version, the inputs stored with the run (all of them, by hash, whatever the description shows), the Servers able to run it and their permissions are what was approved; if any changed, the run fails without running anywhere. Rejecting ends the run as **Rejected**.
+
 ## Change requests
 
 When a [freeze window](CHANGE-CALENDAR.md#freeze-windows) requires an approval, a refused change can ask for one with a reason. The request waits here as **Change During Freeze**, numbered `CHG-<n>`, with the freeze's approvers; requesters never approve their own unless the freeze allows it. Once approved, the same change may start once within the freeze's pass time.

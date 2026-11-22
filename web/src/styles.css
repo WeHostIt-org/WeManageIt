@@ -4214,6 +4214,54 @@ pre.draft {
   gap: 10px;
   margin-bottom: 10px;
 }
+/* Where It Runs: one card per placement; the chosen one has the accent
+   border. */
+.placement-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.6rem;
+}
+.placement-choice {
+  border: 1px solid var(--control-edge);
+  border-radius: 9px;
+  padding: 0.7rem 0.8rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.55rem;
+  row-gap: 0.2rem;
+  align-items: start;
+  cursor: pointer;
+  background: var(--panel);
+  color: var(--foreground);
+  text-align: left;
+  min-height: 0;
+  font: inherit;
+}
+.placement-choice svg {
+  grid-row: span 2;
+  margin-top: 2px;
+  color: var(--secondary);
+}
+.placement-choice strong {
+  font-size: 0.9375rem;
+}
+.placement-choice small {
+  color: var(--secondary);
+  font-size: 0.875rem;
+  white-space: normal;
+}
+.placement-choice[aria-checked="true"] {
+  border: 2px solid var(--cyan);
+  background: var(--selected);
+  padding: calc(0.7rem - 1px) calc(0.8rem - 1px);
+}
+.placement-choice[aria-checked="true"] svg {
+  color: var(--cyan);
+}
+.placement-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
 .runtime-env {
   min-width: 0;
   display: grid;

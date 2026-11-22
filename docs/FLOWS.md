@@ -23,7 +23,7 @@ Open **Automation → Flows** and choose **New Flow ▾ → Outline Flow**. The 
 
 | Step | Does |
 |---|---|
-| Script | Runs inline code in any Action runtime: TypeScript on Deno, Bun or Node.js, Python, Go, Rust, PHP, C#, Java, Ruby, R, Bash, PowerShell, Nushell, SQL, DuckDB, Ansible, browser automation or a container image. Container runtimes need a server. Steps in different languages can follow each other. |
+| Script | Runs inline code in any Action runtime: TypeScript on Deno, Bun or Node.js, Python, Go, Rust, PHP, C#, Java, Ruby, R, Bash, POSIX Shell, Perl, Lua, PowerShell, Nushell, SQL, DuckDB, Ansible, browser automation or a container image. Container runtimes need a server. Steps in different languages can follow each other. |
 | Action | Runs the deployed version of an Action in the workspace. |
 | Subflow | Runs another Flow of the workspace as one step. |
 | For loop | Runs its steps once per item of a list, in order or in parallel (up to 16 at once). |

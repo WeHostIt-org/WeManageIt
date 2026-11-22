@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -77,10 +78,13 @@ func (m *Module) share(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job := r.PathValue("id")
-	var exists bool
-	_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM jobs WHERE id::text=$1)`, job).Scan(&exists)
-	if !exists {
+	var kind string
+	if err := m.DB.QueryRow(r.Context(), `SELECT kind FROM jobs WHERE id::text=$1`, job).Scan(&kind); err != nil || !jobs.Visible(r.Context(), kind) {
 		platform.Error(w, 404, "Execution unavailable")
+		return
+	}
+	if jobs.IsAdminOnly(kind) {
+		platform.Error(w, 403, "This kind of run is not shared by link")
 		return
 	}
 	u := platform.CurrentUser(r)

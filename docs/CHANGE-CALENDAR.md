@@ -56,6 +56,10 @@ An override lifts the blocking freezes it names (or every blocking freeze on now
 
 Administrators open overrides, unless duties are separated: then only people with the **Freeze override** right may, administrators included.
 
+## Scripts on Server hosts
+
+A [Script on Server hosts](ACTIONS.md#approval-and-run-without-approval) is an Automation change on every Server it targets. The gate is asked when the run starts, before its Approval opens, so a freeze refuses it before anyone is asked, and again when the Approval is given, so a freeze that began while it waited still applies (the run then fails with the freeze's reason). **Run Without Approval** skips the Approval, never the gate.
+
 ## Runbooks
 
 Starting a Runbook run is refused only by blocking freezes. A step done by hand that makes a change asks the gate when it is marked done; Run Action, Run Procedure and Run Flow steps are held by the gate when their execution starts, so an approval is asked for once.

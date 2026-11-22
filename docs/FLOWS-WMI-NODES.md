@@ -32,6 +32,8 @@ Each run of an infrastructure node goes through these steps:
 
 The Approval is for exactly what it showed. If the node's targets come out differently when the run resumes, it fails rather than doing something nobody approved.
 
+**Run Action** on an Action placed on [Server hosts](ACTIONS.md#scripts-on-server-hosts) asks twice: the node's Approval above, then the host run's own [Approval](APPROVALS.md#scripts-on-server-hosts) naming the script's SHA-256 and every Server. **Run Without Approval** never covers runs from a Flow. The person the run acts as must be an instance administrator, not raised by a permission, with manage access to every target. Inline scripts in a Flow cannot run on Server hosts.
+
 **Settings on every infrastructure node:**
 
 | Setting | Default | Notes |

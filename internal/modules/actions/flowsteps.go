@@ -73,6 +73,9 @@ func (m *Module) SnapshotScript(ctx context.Context, workspaceID, ownerID, name,
 	if err := m.callerMayRun(ctx, workspaceID, ""); err != nil {
 		return Snapshot{}, err
 	}
+	if onHosts(runtime, settings) {
+		return Snapshot{}, errors.New("Inline scripts do not run on Server hosts; use a Script placed on Server Hosts")
+	}
 	if err := m.validateRuntime(ctx, &in); err != nil {
 		return Snapshot{}, err
 	}

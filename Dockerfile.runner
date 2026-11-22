@@ -1,0 +1,51 @@
+# syntax=docker/dockerfile:1
+# WeManageIt runner: the bundled worker that runs scripts placed on
+# WeManageIt (Settings → Where It Runs) with no Server. It is the ordinary
+# worker (cmd/worker) with the interpreters the worker detects, and it runs
+# every script in a bubblewrap process sandbox (--sandbox process): outbound
+# network, the run's own directory, the system's programs read-only. It has
+# no Docker socket, no database and no master key. compose.yaml starts it
+# as the wmi-runner service; see docs/WORKERS.md#the-bundled-runner.
+#
+# Interpreters: bash, BusyBox sh, Python 3, Node.js, Perl 5, Lua 5.4, Ruby
+# and PHP from Alpine. Not included: PowerShell and Bun (no Alpine packages;
+# their musl builds would add about 180 MB), Go, and the runtimes that need
+# a container (any image, browser automation, DuckDB, Ansible, Rust, C#,
+# Java, R, Nushell), which use the Default Docker Server for Container
+# Runtimes instead.
+#
+# Base images are pinned by digest, as in Dockerfile; update them together.
+ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6
+ARG GO_IMAGE=golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
+ARG TARGETOS TARGETARCH VERSION=dev
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+    -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" -o /out/wemanageit-worker ./cmd/worker
+
+FROM ${ALPINE_IMAGE}
+ARG VERSION=dev
+# bubblewrap is pinned to 0.12.0 as in Dockerfile; ~ accepts rebuilds. php
+# is php84 in Alpine 3.24; the worker looks for php.
+RUN apk add --no-cache ca-certificates tini tzdata su-exec bubblewrap~0.12.0 \
+      bash python3 nodejs perl lua5.4 ruby php84 php84-openssl php84-curl \
+ && ln -sf /usr/bin/php84 /usr/bin/php \
+ && addgroup -S -g 10002 runner \
+ && adduser -S -D -u 10002 -G runner -h /var/lib/wmi-runner -s /sbin/nologin runner \
+ && install -d -o runner -g runner -m 0700 /var/lib/wmi-runner
+COPY --chmod=0755 scripts/runner-entrypoint.sh /usr/local/bin/runner-entrypoint
+COPY --from=build /out/wemanageit-worker /usr/local/bin/wemanageit-worker
+LABEL org.opencontainers.image.title="WeManageIt runner" \
+      org.opencontainers.image.description="WeManageIt runner: runs scripts placed on WeManageIt in a process sandbox, with no Server needed." \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+# The worker's own secret, which Core issues once, lives in HOME and must
+# survive restarts.
+ENV HOME=/var/lib/wmi-runner WMI_WORKER_DIR=/var/lib/wmi-runner/runs WMI_WORKER_SANDBOX=process
+VOLUME ["/var/lib/wmi-runner"]
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/runner-entrypoint", "/usr/local/bin/wemanageit-worker"]

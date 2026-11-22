@@ -141,6 +141,10 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in.WorkspaceID = m.workspaceOf(r.Context(), r.PathValue("id"))
+	if m.hostPlaced(r.Context(), r.PathValue("id")) && !instanceAdmin(r.Context()) {
+		platform.Error(w, 403, errHostAdmin.Error())
+		return
+	}
 	_, err := validate(&in)
 	in.workspace = m.WorkspaceOf(r.Context(), r.PathValue("id"))
 	in.id = r.PathValue("id")
@@ -186,6 +190,10 @@ func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	if m.hostPlaced(r.Context(), r.PathValue("id")) && !instanceAdmin(r.Context()) {
+		platform.Error(w, 403, errHostAdmin.Error())
+		return
+	}
 	tag, err := m.DB.Exec(r.Context(), `UPDATE actions SET draft=NULL WHERE id::text=$1`, r.PathValue("id"))
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "Action not found")
@@ -212,6 +220,10 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, user := r.PathValue("id"), platform.CurrentUser(r).Username
+	if m.hostPlaced(r.Context(), id) && !instanceAdmin(r.Context()) {
+		platform.Error(w, 403, errHostAdmin.Error())
+		return
+	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Action storage unavailable")
@@ -256,6 +268,10 @@ func (m *Module) deploy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Another Action in this workspace has the name "+d.Name)
 		return
 	}
+	if err == nil {
+		// Run Without Approval covers only the version it was turned on for.
+		clearHostWaiver(r.Context(), tx, id)
+	}
 	if err != nil || tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not deploy the Action")
 		return
@@ -295,6 +311,14 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		name, runtime, settings, script, defaults, schema, codebase = d.Name, d.Runtime, d.Settings, d.Script, d.Arguments, d.Schema, d.Codebase
 	}
 	p, err := runPayload(a.ID, name, runtime, settings, script, defaults, schema, in.Arguments)
+	if err == nil && onHosts(runtime, settings) {
+		// A test run on hosts runs the draft: an instance administrator's,
+		// always with an Approval.
+		u := platform.CurrentUser(r)
+		p.UserID, p.Test, p.Version = u.ID, true, a.Version
+		m.startHost(w, r, a.WorkspaceID, p, "test")
+		return
+	}
 	if err == nil {
 		err = m.mayBind(r.Context(), a.WorkspaceID, settings)
 	}
@@ -424,6 +448,10 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Version != 0 && in.Version != a.Version {
 		platform.Error(w, 409, "This Action changed; version "+strconv.Itoa(a.Version)+" is deployed")
+		return
+	}
+	if onHosts(a.Runtime, a.Settings) {
+		platform.Error(w, 400, "This script runs on Server hosts: start it with POST /api/actions/{id}/run and follow its host run")
 		return
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)

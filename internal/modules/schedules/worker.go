@@ -265,7 +265,12 @@ func (m *Module) dispatch(ctx context.Context, s Schedule, now time.Time) error 
 			if err = nested.Commit(ctx); err != nil {
 				return err
 			}
-			jobID, refs = job, []string{ref}
+			refs = []string{ref}
+			// A run that waits for an Approval (hostrun:) has no
+			// execution yet; its ref is followed instead.
+			if job != "" {
+				jobID = job
+			}
 		}
 	}
 	jobList := []string{}
@@ -486,17 +491,20 @@ func (m *Module) startRuns(ctx context.Context, o open, starts []Starter, polled
 		if err = nested.Commit(ctx); err != nil {
 			return err
 		}
-		jobIDs, refs = append(jobIDs, job), append(refs, ref)
+		if job != "" {
+			jobIDs = append(jobIDs, job)
+		}
+		refs = append(refs, ref)
 	}
 	outcome, detail := "queued", "The check passed; submitted the current "+kind+" definition"
 	if polled {
-		detail = fmt.Sprintf("The check found new items; started %d runs", len(jobIDs))
+		detail = fmt.Sprintf("The check found new items; started %d runs", len(refs))
 	}
 	switch {
 	case blocked != "":
 		// Runs already started keep going; the rest wait for a review.
 		outcome, detail = "blocked", blocked
-	case len(jobIDs) == 0:
+	case len(refs) == 0:
 		outcome, detail = "skipped", title(kind)+" already pending or running; overlapping occurrence skipped"
 	}
 	var first any
@@ -518,13 +526,28 @@ func (m *Module) afterRuns(ctx context.Context, o open) error {
 	if o.outcome == "failed" {
 		state, message = "failed", "The occurrence failed: "+o.outcomeDetail(ctx, m)
 	}
+	var summaries []string
 	for _, ref := range o.refs {
 		st, msg := m.Follow(ctx, ref)
+		if strings.HasPrefix(ref, "hostrun:") && msg != "" {
+			summaries = append(summaries, msg)
+		}
 		if st == "" {
+			if len(summaries) > 0 {
+				// While it waits for its Approval or runs.
+				_, _ = m.DB.Exec(ctx, `UPDATE schedule_occurrences SET detail=$2 WHERE id=$1 AND NOT followed`, o.id, strings.Join(summaries, "; "))
+			}
 			return nil
 		}
 		if st != "succeeded" && state == "succeeded" {
 			state, message = "failed", msg
+		}
+	}
+	if len(summaries) > 0 {
+		// A run on Server hosts says how each Server went, on the
+		// occurrence ("5 Succeeded, 1 Failed, 1 Offline").
+		if _, err := m.DB.Exec(ctx, `UPDATE schedule_occurrences SET detail=$2 WHERE id=$1 AND NOT followed`, o.id, strings.Join(summaries, "; ")); err != nil {
+			return err
 		}
 	}
 	return m.record(ctx, o, "", message, &state, false)

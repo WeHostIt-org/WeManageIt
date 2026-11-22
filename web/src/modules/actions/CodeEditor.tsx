@@ -16,6 +16,8 @@ import "monaco-editor/esm/vs/basic-languages/ruby/ruby.contribution";
 import "monaco-editor/esm/vs/basic-languages/r/r.contribution";
 import "monaco-editor/esm/vs/basic-languages/shell/shell.contribution";
 import "monaco-editor/esm/vs/basic-languages/powershell/powershell.contribution";
+import "monaco-editor/esm/vs/basic-languages/perl/perl.contribution";
+import "monaco-editor/esm/vs/basic-languages/lua/lua.contribution";
 import "monaco-editor/esm/vs/basic-languages/sql/sql.contribution";
 import "monaco-editor/esm/vs/basic-languages/yaml/yaml.contribution";
 // And for app frontends.

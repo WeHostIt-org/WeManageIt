@@ -2,10 +2,13 @@ package worker
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -54,6 +57,27 @@ func LoadConfig(path string) (FileConfig, error) {
 		}
 	}
 	return c, nil
+}
+
+// WaitForFile waits until file exists, logging once a minute; "" returns
+// at once. The bundled runner's CA file appears once Core has started.
+func WaitForFile(ctx context.Context, file string, log io.Writer) error {
+	if file == "" {
+		return nil
+	}
+	for i := 0; ; i++ {
+		if _, err := os.Stat(file); err == nil {
+			return nil
+		}
+		if i%60 == 0 {
+			fmt.Fprintf(log, "Waiting for %s (Core writes it when it starts)\n", file)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 // Fill sets the options set nowhere else from the file: flags and the

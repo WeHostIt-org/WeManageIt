@@ -75,12 +75,12 @@ export async function main(host: string, port = 22, mode: "fast" | "safe" = "saf
 | Python and browser automation | `def main(...)`: `str`, `int`, `float`, `bool`, `list[...]`, `dict`, `Literal[...]`, `X \| None` as optional | `main(**inputs)` |
 | PHP | `function main(...)` with type hints and defaults | `main(...inputs)` |
 | Ruby | `def main(...)`: defaults; keyword arguments are skipped | `main(*inputs)` |
-| Bash | `name="$1"` and `name="${2:-default}"` lines | positional arguments |
+| Bash and POSIX Shell | `name="$1"` and `name="${2:-default}"` lines | positional arguments |
 | PowerShell | the script's `param(...)` block; `[Parameter(Mandatory)]` makes an input required | named parameters |
 | Nushell | `def main [...]` | positional arguments |
 | SQL | `-- $1 name (type) = default` comments | bound parameters |
 
-Go, Rust, C#, Java, R, DuckDB, Ansible and container-image Actions have no `main` to read. Their inputs are added by hand on the **Inputs** tab and arrive as `WMI_ARGS` and `/work/args.json`, as before. A script without a `main` (top-level code) still runs as a whole and reads `args`.
+Go, Rust, C#, Java, R, Perl, Lua, DuckDB, Ansible and container-image Actions have no `main` to read. Their inputs are added by hand on the **Inputs** tab and arrive as `WMI_ARGS` and `/work/args.json`, as before. A script without a `main` (top-level code) still runs as a whole and reads `args`.
 
 Under **Inputs**, each field can be customised. Customisations survive later edits to the signature: a parameter keeps its settings while it exists, new parameters appear, and removed ones disappear.
 
@@ -215,7 +215,7 @@ Actions install the packages their scripts import. The **Dependencies** tab list
 | R | CRAN | `library()`, `require()` and `pkg::`; versions come from the image's CRAN snapshot |
 | Ansible | Galaxy collections | Modules named by collection (`community.general.timezone`) |
 
-Java, Bash, Nushell, DuckDB, SQL and container-image Actions install nothing; use an image with what they need.
+Java, Bash, POSIX Shell, Perl, Lua, Nushell, DuckDB, SQL and container-image Actions install nothing; use an image with what they need. The Perl image has Perl's core modules (`JSON::PP`, `HTTP::Tiny`, without TLS); the Lua image has the standard library only, with no JSON module.
 
 A **requirements block** replaces what the imports say. It is a comment block in the script's own comment style:
 
@@ -355,7 +355,7 @@ Choose the runtime when you create an Action. Changing it swaps in the new runti
 `GET /api/actions/languages` (and **Compare Languages**) is built from what WeManageIt actually runs, not from what the editor can highlight. For each runtime it reports:
 
 - where it runs, and the pinned image or the Deno version on Core;
-- whether anything can run it now: Deno on Core, a Docker server, or a live worker with the interpreter;
+- whether anything can run it now: Deno on Core, the bundled runner, a Docker server, or a live worker with the interpreter;
 - how inputs are read, its package ecosystem, and whether it supports shared modules and durable workflows;
 - live workers that report the interpreter;
 - the automated tests behind it.
@@ -379,14 +379,68 @@ Only TypeScript on Deno has type checking and API completion; every other runtim
 | Bash | Container | `bash:5` |
 | PowerShell | Container | `mcr.microsoft.com/powershell:7.5-ubuntu-noble` |
 | Nushell | Container | `ghcr.io/nushell/nushell:0.116.1-alpine` |
+| POSIX Shell (BusyBox `sh`) | Container | `alpine:3.24`, pinned by digest |
+| Perl 5 | Container | `perl:5.42-slim` |
+| Lua 5.4 | Container | `nickblah/lua:5.4-alpine` |
 | DuckDB SQL | Container | `duckdb/duckdb:1.5.6` |
 | Ansible playbook | Container | `alpine/ansible:2.21.0` |
 | Browser automation (Chromium with Python Playwright) | Container | `mcr.microsoft.com/playwright/python:v1.63.0-noble` |
 | Container image | Container | The image you choose |
 
+### Where it runs
+
+**Settings → Where It Runs** offers three choices:
+
+| Choice | `settings.placement` | What happens |
+|---|---|---|
+| **WeManageIt** | `core` | No Server needed: the script reaches APIs by URL (an Authentik or cloud API, say) from WeManageIt itself. The default for new scripts. |
+| **Container on a Server** | `container` | As before: a short-lived container on the Docker **Server** you choose. |
+| **Server Hosts** | `host` | On each Server itself, through its agent's Host Scripts. POSIX Shell, Bash, Python, Perl and PowerShell only; see [Scripts on Server hosts](#scripts-on-server-hosts). |
+
+TypeScript (Deno), SQL and SSH always run from WeManageIt (on Core). For the other languages, a script set to **WeManageIt** runs:
+
+1. on a worker group with its **Worker tag** (under **Advanced**), when it has one;
+2. otherwise on the **bundled runner** (the `wmi-runner` service, worker tag `wmi-runner`), when a live runner has the language's interpreter. The runner runs each script in a process sandbox with outbound network only; see [Workers](WORKERS.md#the-bundled-runner);
+3. otherwise in a container on the **Default Docker Server for Container Runtimes** (**Script Isolation**, from **Instance Defaults and Requirement…** in a Script's Settings; `PUT /api/actions/placement`). **Container image** and **Browser automation** scripts always need a real container, so they always use it, and so do scripts with dependencies, since the runner installs no packages yet. A run by someone who is not an instance administrator uses this Server only when that person may run on it (execute access to the Server); otherwise it fails and says so;
+4. with neither, the run fails and says what to set up. A Container image or Browser script cannot be saved on WeManageIt without a default Docker Server.
+
+The choice is made when the run is queued: a run waiting for the runner stays queued until a runner claims it (or it times out). The bundled runner offers the interpreters its image ships with; runtimes it lacks (Go, Rust, C#, Java, R, Nushell, DuckDB, Ansible) use the default Docker Server. **Compare Languages** shows what the runner offers now.
+
+Scripts saved before this choice existed keep running where they did: one with a Server becomes **Container on a Server**, one with only a worker tag becomes **WeManageIt** with that tag. Core writes the placement into saved Actions once, at start.
+
+### Scripts on Server hosts
+
+**Server Hosts** runs the script on each target Server itself, outside any container, through the agent's Host Scripts option. Only an **instance administrator** (not a workspace role) creates, edits, deploys, tests or runs such a script, and only with manage (write) access to every target Server.
+
+| Setting | `settings.host` | |
+|---|---|---|
+| **Language** | the runtime | **POSIX Shell (Host)** (`sh`), **Bash (Host)** (`bash`), **Python (Host)** (`python3`), **Perl (Host)** (`perl`), **PowerShell (Host)** (`pwsh`). The interpreter must be installed on the host. |
+| **Run As** | `runAs` | The Unix user on each host, `root` by default. The agent accepts only users in its `-host-script-users`. |
+| **Timeout (seconds)** | `timeoutSeconds` | 600 by default, at most 86400 (24 hours). |
+| **Servers** | `targets.servers`, `targets.tags`, `targets.fleets` | Servers by ID, Server tags and Fleet groups, shown as chips. The line under them says how many Servers it runs on and which it skips, and why (`POST /api/actions/host-targets`). It lists only Servers you may manage and counts the others, which saving refuses. |
+
+A run starts one script on each target Server, at most 64 at a time, so more Servers run in batches of 64. A run that could take longer than 72 hours (each batch waiting up to 15 minutes for offline Servers and running to the timeout, so more than 128 Servers at the 24-hour timeout) is refused when the script is saved and when a run starts; shorten the timeout or target fewer Servers.
+
+- Servers whose agent does not have Host Scripts turned on are skipped with **Host Scripts Not Enabled**; Servers without an agent, agents in a container and Kubernetes clusters are skipped with their own reason. Skipped Servers do not fail the run; a run where no Server could run fails.
+- A Server that is offline is waited for up to 15 minutes, then marked **Server Offline**.
+- A Server still running the same script from an earlier run is skipped with **Still Running from an Earlier Run** (one run per script per Server).
+- The last 1 MiB of each Server's output (stdout and stderr together) is kept, with its exit code and duration. The run's **Server Results** list each Server's status, reason, exit code and duration, with **Show Output**, and a summary such as *5 Succeeded, 1 Failed, 1 Offline*. Output is kept only there, for instance administrators: the run's execution (kind `action.host`) logs one status line per Server, never the script's output, and only instance administrators see, list or cancel it in **Executions** or share it by link.
+- Nothing is caught up: a Core restart marks running host runs **Interrupted**, and the agents stop their scripts when Core stops answering.
+- Only the deployed version runs on hosts. **Test** runs the draft, for instance administrators only.
+- Inputs arrive as `WMI_ARGS` (JSON). Bash and POSIX Shell scripts whose inputs come from `$1`, `$2` … also get them as positional parameters (and `WMI_ARG_1` …); values are never written into the script. Secret inputs, Shared configuration variables, codebases and dependencies are not sent to hosts.
+- Each Server's run is audited as `action.host.run` with the saved script's SHA-256 (`sha256`), the SHA-256 of what the agent ran, with its `set --` line (`agentSha256`), the user and the exit code.
+
+#### Approval and Run Without Approval
+
+Every run on hosts waits for one [Approval](APPROVALS.md#scripts-on-server-hosts) (state **Waiting**) that names the script, its version and SHA-256, its inputs (each value cut at 200 characters), the user and every Server. **Approvers** lists the workspace groups that answer it (`settings.host.approvers`); empty means the workspace's administrators. Whoever started a run cannot approve it unless **Let Whoever Starts a Run Approve It** (`allowStarterApproval`) is on. The Approval covers exactly the Servers, script and inputs it names: if, when it is approved, the deployed version changed, the inputs stored with the run differ, a Server joined or left the runnable set, or the starter lost access, the run fails and nothing runs. The [change calendar](CHANGE-CALENDAR.md#scripts-on-server-hosts) is asked when the run starts and again when it is approved.
+
+**Run Without Approval**, in **Settings** once the script is deployed on hosts, lets runs of the deployed version start at once. Only an instance administrator turns it on, after a confirmation that lists the Servers it will run on and a recent sign-in (`PUT /api/actions/{id}/host-waiver`). It covers those Servers only: a Server that joins a tag or Fleet later is skipped with **Not Covered by Run Without Approval**, shown under the setting with **Review Servers**, until an instance administrator confirms it again; Servers that leave simply stop running it. It applies to that version and its SHA-256 only; deploying or saving a new version turns it off. Test runs of drafts and runs from Procedure steps and Flow nodes always wait for an Approval, and freeze windows still apply. Turning it on, and each run it covers, is audited as `action.approval.waived`.
+
+A Procedure step or Flow node can run a host script; the step waits for every Server, and for the Approval, within its timeout ([Procedures](PROCEDURES.md#actions-and-targets), [Flows](FLOWS-WMI-NODES.md#approvals-on-every-run)). A [Schedule](SCHEDULES.md#flows-and-actions) starts one run per occurrence and shows its per-Server summary. Inline scripts in a Flow cannot run on hosts, and `POST /api/actions/{id}/call` refuses host scripts. [Fleets](FLEETS.md#edge-jobs-and-host-scripts) compares host scripts with Edge jobs; [the trust model](security/22-host-scripts.md) covers what the agent checks.
+
 ### Container runtimes
 
-Each run starts a container on the **Server** you choose: any Docker environment, through a local socket, TLS or an agent. Each run:
+With **Container on a Server**, or on the default Docker Server, each run starts a container on that **Server**: any Docker environment, through a local socket, TLS or an agent. Each run:
 
 1. Pulls the image if the server doesn't have it, with the matching registry's credentials.
 2. Copies the script and its arguments into `/work`.
@@ -426,9 +480,9 @@ The **SSH** runtime runs a shell script on another host from Core. Its **SSH hos
 
 ### Workers, priority and debounce
 
-Under **Where and when it runs**:
+Under **Routing and Queue**:
 
-- **Worker tag:** Deno and container-runtime Actions run on [workers](WORKERS.md) with the tag, natively with the interpreters installed there. A tagged container Action needs no Docker server.
+- **Worker tag** (under **Advanced**, for scripts on WeManageIt): Deno and container-runtime Actions run on [workers](WORKERS.md) with the tag, natively with the interpreters installed there, instead of on Core or the bundled runner. A tagged script needs no Docker server.
 - **Priority** (−100 to 100): higher runs first among waiting work.
 - **Debounce** (seconds): a run waits this long, and a newer run of the Action replaces a waiting one. Flow steps that run the Action are not debounced.
 
@@ -445,6 +499,8 @@ Actions are administrator-only, and so are their run tokens. A [sandbox](SCRIPT-
 - no FFI, system-information or prompt permissions.
 
 Commands run on **Core**: inside the Core container in the default Docker installation, where the Docker socket is mounted, or on the Core host for a native install. Running commands therefore has the same reach as Core itself. Only give administrator access to people trusted with that. Scripts are encrypted at rest with the master key because they may contain secrets.
+
+Scripts placed on **WeManageIt** never run their interpreter inside Core: the bundled runner is a separate container with no Docker socket, no database connection and no master key, and it runs every script in a process sandbox (outbound network only, its own run directory, a minimal environment). Without a runner they run in a container on the default Docker Server, as below.
 
 Without a sandbox, container runtimes run as the image's user (usually root) with the default bridge network and no resource limits; a container sandbox drops capabilities and sets limits. They don't mount the Docker socket or host paths, and they reach only what their network allows. SQL runs on Core with the connection's own database permissions; use a database account limited to what the Action needs.
 
@@ -480,10 +536,10 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 ## Not included
 
 - Running Actions from Git webhooks (WMI-0145); [Schedules](SCHEDULES.md) and [HTTP routes](HTTP-ROUTES.md) run Actions.
-- Dependencies for Java, Bash, Nushell, DuckDB and container-image Actions.
+- Dependencies for Java, Bash, POSIX Shell, Perl, Lua, Nushell, DuckDB and container-image Actions.
 - Build tools in the images: packages that compile native code need an image with a compiler.
 - Calling saved Actions by name from an [App](APPS.md): App backends are scripts of their own, and can use the call endpoint.
-- Reading the inputs of Go, Rust, C#, Java and R programs. Their inputs are defined by hand.
+- Reading the inputs of Go, Rust, C#, Java, R, Perl and Lua programs. Their inputs are defined by hand.
 - Workflows in other languages than TypeScript and Python, and workflow Actions as Flow or Procedure steps (start them from Actions or the API).
 
 ## Verification

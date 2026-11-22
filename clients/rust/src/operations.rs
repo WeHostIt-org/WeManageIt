@@ -4529,7 +4529,7 @@ impl Client {
 
     /// Write the command that changes a server's agent options.
     ///
-    /// Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, system-roots and docker-restricted; other flags the agent runs with are kept. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+    /// Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, system-roots and docker-restricted; other flags the agent runs with are kept. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
     ///
     /// `POST /api/agents/{id}/options-command` · requires administrator.
     ///
@@ -4578,7 +4578,7 @@ impl Client {
 
     /// Create an agent install command.
     ///
-    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+    /// Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
     ///
     /// `POST /api/agents/install` · requires administrator.
     ///
@@ -7676,6 +7676,26 @@ impl Client {
         self.call("GET", "/api/actions", query, None).await
     }
 
+    /// Read where scripts run.
+    ///
+    /// defaultEnvironmentId is the Default Docker Server for Container Runtimes: container runtimes of scripts placed on WeManageIt (settings.placement core) run there when no bundled runner offers them, and any image and the browser always do. runner is the bundled runner (tag wmi-runner): its live workers and the runtimes they offer.
+    ///
+    /// `GET /api/actions/placement` · requires administrator.
+    pub async fn read_where_scripts_run(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions/placement", query, None).await
+    }
+
+    /// Set where scripts run.
+    ///
+    /// Sets defaultEnvironmentId, a Docker Server or empty for none; runner is read only.
+    ///
+    /// `PUT /api/actions/placement` · requires administrator.
+    ///
+    /// Body schema: `ScriptPlacement` in the OpenAPI contract.
+    pub async fn set_where_scripts_run<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/actions/placement", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read script isolation.
     ///
     /// The sandbox Actions get when they choose none, whether every run must be sandboxed, and process: whether Core can run process sandboxes (available, or why not).
@@ -7716,7 +7736,7 @@ impl Client {
 
     /// Create an Action.
     ///
-    /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
+    /// TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId). host runs a POSIX Shell, Bash, Python, Perl or PowerShell script on Server hosts through their agents (instance administrators with manage access to every target only): settings.host has runAs (default root), timeoutSeconds (default 600, at most 86400) and targets (servers by ID, Server tags, Fleet groups).
     ///
     /// `POST /api/actions` · requires administrator.
     ///
@@ -7758,7 +7778,7 @@ impl Client {
 
     /// Run an Action.
     ///
-    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts. It waits (state waiting) for an Approval of kind hostscript naming the script, version, SHA-256, its inputs and every Server, answered by the approver groups in settings.host.approvers or else the workspace's administrators, not by whoever started it unless settings.host.allowStarterApproval; approving fails the run if the deployed version, its inputs as stored or its Servers changed. Run Without Approval (PUT /api/actions/{id}/host-waiver) skips it on the Servers it was confirmed for. A run that might take longer than 72 hours (batches of 64 Servers, each waiting up to 15 minutes for offline agents and running to its timeout) is refused, at save and at start. The run's execution (kind action.host) holds status lines only, never script output, and only instance administrators read, list or cancel it; GET /api/host-runs/{id} has each Server's output.
     ///
     /// `POST /api/actions/{id}/run` · requires administrator.
     ///
@@ -7766,6 +7786,64 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn run_action<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/actions/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview Server host targets.
+    ///
+    /// Resolves servers, tags and Fleet groups to the Servers a host script would run on, and those it would skip with the reason (Host Scripts Not Enabled, Not Managed by an Agent, Agent Runs in a Container, Kubernetes Clusters Do Not Run Host Scripts). Instance administrators; lists only Servers the caller may manage, counting the others in hidden.
+    ///
+    /// `POST /api/actions/host-targets` · requires administrator.
+    ///
+    /// Body schema: `HostTargets` in the OpenAPI contract.
+    pub async fn preview_server_host_targets<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/actions/host-targets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host runs.
+    ///
+    /// Instance administrators. Latest 50 runs on Server hosts with each Server's status, without output.
+    ///
+    /// `GET /api/actions/{id}/host-runs` · requires administrator.
+    pub async fn list_host_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/host-runs", &[("id", id)]), query, None).await
+    }
+
+    /// Read a host run.
+    ///
+    /// Instance administrators. Each Server's status, reason, exit code, duration and the last 1 MiB of its output, with a summary such as 5 Succeeded, 1 Failed, 1 Offline.
+    ///
+    /// `GET /api/host-runs/{id}` · requires administrator.
+    pub async fn read_host_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/host-runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read Run Without Approval.
+    ///
+    /// Instance administrators. Whether runs of the deployed version on Server hosts skip their Approval, for which version and script SHA-256, on which Servers (servers), and who turned it on. notCovered lists Servers its targets match now that it was not confirmed for: runs skip them (Not Covered by Run Without Approval) until it is turned on again.
+    ///
+    /// `GET /api/actions/{id}/host-waiver` · requires administrator.
+    pub async fn read_run_without_approval(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/host-waiver", &[("id", id)]), query, None).await
+    }
+
+    /// Set Run Without Approval.
+    ///
+    /// Instance administrators, with a recent sign-in to turn it on. Binds to the deployed version (version must be it), its script SHA-256 and the Servers its targets match now that can run it: servers must list exactly their IDs (from POST /api/actions/host-targets), else 409. Turning it on again refreshes them; deploying or saving a new version turns it off. Test runs of drafts and runs from Procedure steps and Flow nodes always wait for an Approval; the change calendar still applies. Audited as action.approval.waived, and again on each run it covers.
+    ///
+    /// `PUT /api/actions/{id}/host-waiver` · requires administrator.
+    ///
+    /// Body schema: `HostWaiverInput` in the OpenAPI contract.
+    pub async fn set_run_without_approval<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/actions/{id}/host-waiver", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a host run.
+    ///
+    /// Instance administrators. Stops the scripts still running and the Servers not yet started.
+    ///
+    /// `POST /api/host-runs/{id}/cancel` · requires administrator.
+    pub async fn cancel_host_run(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/host-runs/{id}/cancel", &[("id", id)]), &[], None).await
     }
 
     /// List Action runs.
@@ -7788,7 +7866,7 @@ impl Client {
 
     /// Read an Action's inputs from its script.
     ///
-    /// Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash "${1:-default}" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.
+    /// Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash and POSIX Shell "${1:-default}" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.
     ///
     /// `POST /api/actions/infer` · requires administrator.
     ///

@@ -25,7 +25,7 @@ import (
 // runtimeByExtension guesses a runtime from a file name.
 var runtimeByExtension = map[string]string{
 	".ts": "deno", ".js": "deno", ".py": "python", ".php": "php", ".rb": "ruby", ".go": "go", ".rs": "rust", ".cs": "csharp",
-	".java": "java", ".r": "r", ".sh": "bash", ".ps1": "powershell", ".nu": "nushell", ".sql": "sql", ".yml": "ansible", ".yaml": "ansible",
+	".java": "java", ".r": "r", ".sh": "bash", ".ps1": "powershell", ".nu": "nushell", ".pl": "perl", ".lua": "lua", ".sql": "sql", ".yml": "ansible", ".yaml": "ansible",
 }
 
 type developFlags struct {
