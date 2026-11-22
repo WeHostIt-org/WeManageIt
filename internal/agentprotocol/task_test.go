@@ -33,6 +33,15 @@ func TestTaskSignature(t *testing.T) {
 	if err := VerifyTask("agent-a", got, other, now); err == nil {
 		t.Fatal("verified with another key")
 	}
+	// A deadline past the time agents remember task IDs could be replayed
+	// after it was forgotten; 24 hours (the longest tasks) is fine.
+	for ahead, ok := range map[time.Duration]bool{24 * time.Hour: true, MaxTaskLifetime + time.Minute: false, 30 * 24 * time.Hour: false} {
+		far := Task{ID: "t2", Kind: "backup", Deadline: now.Add(ahead)}
+		SignTask("agent-a", &far, key)
+		if err := VerifyTask("agent-a", far, pub, now); (err == nil) != ok {
+			t.Fatalf("deadline %s ahead: %v", ahead, err)
+		}
+	}
 	for name, change := range map[string]func(*Task){
 		"path":     func(t *Task) { t.Path = "/containers/x/kill" },
 		"body":     func(t *Task) { t.Body = []byte(`{"x":1}`) },

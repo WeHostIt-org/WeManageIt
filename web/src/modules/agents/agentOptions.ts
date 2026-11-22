@@ -105,6 +105,16 @@ export const agentOptions: AgentOption[] = [
     install: "osUpdates",
   },
   {
+    id: "host-scripts",
+    name: "Host Scripts",
+    about:
+      "Administrators run scripts on this Server, outside the agent's sandbox, as root or the users set on the Server.",
+    risk: "Root Access",
+    plural: true,
+    systemdOnly: true,
+    install: "hostScripts",
+  },
+  {
     id: "compliance-tools",
     name: "Compliance Tools",
     about:

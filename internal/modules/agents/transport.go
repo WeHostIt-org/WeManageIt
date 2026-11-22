@@ -466,7 +466,7 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	// Backups of large volumes take longer than other operations; the
 	// execution timeout still bounds them.
 	limit := 2 * time.Hour
-	if task.Kind == "backup" || task.Kind == "os-update" {
+	if task.Kind == "backup" || task.Kind == "os-update" || task.Kind == agentprotocol.HostScriptTask {
 		limit = 24 * time.Hour
 	}
 	deadline := time.Now().Add(limit)
