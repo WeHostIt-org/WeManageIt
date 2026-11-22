@@ -494,6 +494,9 @@
                       "inventory": {
                         "type": "string"
                       },
+                      "placement": {
+                        "type": "string"
+                      },
                       "priority": {
                         "type": "integer"
                       },
@@ -688,6 +691,9 @@
                 "type": "string"
               },
               "inventory": {
+                "type": "string"
+              },
+              "placement": {
                 "type": "string"
               },
               "priority": {
@@ -1151,6 +1157,9 @@
                 "type": "string"
               },
               "inventory": {
+                "type": "string"
+              },
+              "placement": {
                 "type": "string"
               },
               "priority": {
@@ -1735,6 +1744,9 @@
                 "type": "string"
               },
               "inventory": {
+                "type": "string"
+              },
+              "placement": {
                 "type": "string"
               },
               "priority": {
@@ -2515,6 +2527,9 @@
                 "type": "string"
               },
               "inventory": {
+                "type": "string"
+              },
+              "placement": {
                 "type": "string"
               },
               "priority": {
@@ -103247,6 +103262,40 @@
         },
         "type": "object"
       },
+      "ScriptPlacement": {
+        "additionalProperties": false,
+        "properties": {
+          "defaultEnvironmentId": {
+            "type": "string"
+          },
+          "runner": {
+            "additionalProperties": false,
+            "properties": {
+              "runtimes": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tag": {
+                "type": "string"
+              },
+              "workers": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "SearchCommands": {
         "additionalProperties": false,
         "properties": {
@@ -127908,7 +127957,7 @@
         "x-access": "admin"
       },
       "post": {
-        "description": "TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.",
+        "description": "TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId); host is reserved and refused for now.",
         "operationId": "post_api_actions",
         "parameters": [
           {
@@ -128717,6 +128766,269 @@
           }
         ],
         "summary": "Read the supported-language matrix",
+        "tags": [
+          "actions"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/actions/placement": {
+      "get": {
+        "description": "defaultEnvironmentId is the Default Docker Server for Container Runtimes: container runtimes of scripts placed on WeManageIt (settings.placement core) run there when no bundled runner offers them, and any image and the browser always do. runner is the bundled runner (tag wmi-runner): its live workers and the runtimes they offer.",
+        "operationId": "get_api_actions_placement",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptPlacement"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read where scripts run",
+        "tags": [
+          "actions"
+        ],
+        "x-access": "admin"
+      },
+      "put": {
+        "description": "Sets defaultEnvironmentId, a Docker Server or empty for none; runner is read only.",
+        "operationId": "put_api_actions_placement",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScriptPlacement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptPlacement"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Set where scripts run",
         "tags": [
           "actions"
         ],

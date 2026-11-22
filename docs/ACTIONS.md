@@ -355,7 +355,7 @@ Choose the runtime when you create an Action. Changing it swaps in the new runti
 `GET /api/actions/languages` (and **Compare Languages**) is built from what WeManageIt actually runs, not from what the editor can highlight. For each runtime it reports:
 
 - where it runs, and the pinned image or the Deno version on Core;
-- whether anything can run it now: Deno on Core, a Docker server, or a live worker with the interpreter;
+- whether anything can run it now: Deno on Core, the bundled runner, a Docker server, or a live worker with the interpreter;
 - how inputs are read, its package ecosystem, and whether it supports shared modules and durable workflows;
 - live workers that report the interpreter;
 - the automated tests behind it.
@@ -387,9 +387,30 @@ Only TypeScript on Deno has type checking and API completion; every other runtim
 | Browser automation (Chromium with Python Playwright) | Container | `mcr.microsoft.com/playwright/python:v1.63.0-noble` |
 | Container image | Container | The image you choose |
 
+### Where it runs
+
+**Settings → Where It Runs** offers three choices:
+
+| Choice | `settings.placement` | What happens |
+|---|---|---|
+| **WeManageIt** | `core` | No Server needed: the script reaches APIs by URL (an Authentik or cloud API, say) from WeManageIt itself. The default for new scripts. |
+| **Container on a Server** | `container` | As before: a short-lived container on the Docker **Server** you choose. |
+| **Server Hosts** | `host` | On each Server itself, through the agent. Shown but not selectable yet; the API refuses it. |
+
+TypeScript (Deno), SQL and SSH always run from WeManageIt (on Core). For the other languages, a script set to **WeManageIt** runs:
+
+1. on a worker group with its **Worker tag** (under **Advanced**), when it has one;
+2. otherwise on the **bundled runner** (the `wmi-runner` service, worker tag `wmi-runner`), when a live runner has the language's interpreter. The runner runs each script in a process sandbox with outbound network only; see [Workers](WORKERS.md#the-bundled-runner);
+3. otherwise in a container on the **Default Docker Server for Container Runtimes** (**Script Isolation**, from **Instance Defaults and Requirement…** in a Script's Settings; `PUT /api/actions/placement`). **Container image** and **Browser automation** scripts always need a real container, so they always use it;
+4. with neither, the run fails and says what to set up. A Container image or Browser script cannot be saved on WeManageIt without a default Docker Server.
+
+The choice is made when the run is queued: a run waiting for the runner stays queued until a runner claims it (or it times out). The bundled runner offers the interpreters its image ships with; runtimes it lacks (Go, Rust, C#, Java, R, Nushell, DuckDB, Ansible) use the default Docker Server. **Compare Languages** shows what the runner offers now.
+
+Scripts saved before this choice existed keep running where they did: one with a Server becomes **Container on a Server**, one with only a worker tag becomes **WeManageIt** with that tag. Core writes the placement into saved Actions once, at start.
+
 ### Container runtimes
 
-Each run starts a container on the **Server** you choose: any Docker environment, through a local socket, TLS or an agent. Each run:
+With **Container on a Server**, or on the default Docker Server, each run starts a container on that **Server**: any Docker environment, through a local socket, TLS or an agent. Each run:
 
 1. Pulls the image if the server doesn't have it, with the matching registry's credentials.
 2. Copies the script and its arguments into `/work`.
@@ -429,9 +450,9 @@ The **SSH** runtime runs a shell script on another host from Core. Its **SSH hos
 
 ### Workers, priority and debounce
 
-Under **Where and when it runs**:
+Under **Routing and Queue**:
 
-- **Worker tag:** Deno and container-runtime Actions run on [workers](WORKERS.md) with the tag, natively with the interpreters installed there. A tagged container Action needs no Docker server.
+- **Worker tag** (under **Advanced**, for scripts on WeManageIt): Deno and container-runtime Actions run on [workers](WORKERS.md) with the tag, natively with the interpreters installed there, instead of on Core or the bundled runner. A tagged script needs no Docker server.
 - **Priority** (−100 to 100): higher runs first among waiting work.
 - **Debounce** (seconds): a run waits this long, and a newer run of the Action replaces a waiting one. Flow steps that run the Action are not debounced.
 
@@ -448,6 +469,8 @@ Actions are administrator-only, and so are their run tokens. A [sandbox](SCRIPT-
 - no FFI, system-information or prompt permissions.
 
 Commands run on **Core**: inside the Core container in the default Docker installation, where the Docker socket is mounted, or on the Core host for a native install. Running commands therefore has the same reach as Core itself. Only give administrator access to people trusted with that. Scripts are encrypted at rest with the master key because they may contain secrets.
+
+Scripts placed on **WeManageIt** never run their interpreter inside Core: the bundled runner is a separate container with no Docker socket, no database connection and no master key, and it runs every script in a process sandbox (outbound network only, its own run directory, a minimal environment). Without a runner they run in a container on the default Docker Server, as below.
 
 Without a sandbox, container runtimes run as the image's user (usually root) with the default bridge network and no resource limits; a container sandbox drops capabilities and sets limits. They don't mount the Docker socket or host paths, and they reach only what their network allows. SQL runs on Core with the connection's own database permissions; use a database account limited to what the Action needs.
 

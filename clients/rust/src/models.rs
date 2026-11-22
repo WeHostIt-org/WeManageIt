@@ -444,6 +444,8 @@ pub struct ActionDependencyInputSettings {
     pub image: ::std::option::Option<::std::string::String>,
     #[serde(rename = "inventory", skip_serializing_if = "::std::option::Option::is_none")]
     pub inventory: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "placement", skip_serializing_if = "::std::option::Option::is_none")]
+    pub placement: ::std::option::Option<::std::string::String>,
     #[serde(rename = "priority", skip_serializing_if = "::std::option::Option::is_none")]
     pub priority: ::std::option::Option<i64>,
     #[serde(rename = "sandbox", skip_serializing_if = "::std::option::Option::is_none")]
@@ -705,6 +707,8 @@ pub struct ActionDraftSettings {
     pub image: ::std::string::String,
     #[serde(rename = "inventory")]
     pub inventory: ::std::string::String,
+    #[serde(rename = "placement")]
+    pub placement: ::std::string::String,
     #[serde(rename = "priority")]
     pub priority: i64,
     #[serde(rename = "sandbox", skip_serializing_if = "::std::option::Option::is_none")]
@@ -854,6 +858,8 @@ pub struct ActionInputSettings {
     pub image: ::std::option::Option<::std::string::String>,
     #[serde(rename = "inventory", skip_serializing_if = "::std::option::Option::is_none")]
     pub inventory: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "placement", skip_serializing_if = "::std::option::Option::is_none")]
+    pub placement: ::std::option::Option<::std::string::String>,
     #[serde(rename = "priority", skip_serializing_if = "::std::option::Option::is_none")]
     pub priority: ::std::option::Option<i64>,
     #[serde(rename = "sandbox", skip_serializing_if = "::std::option::Option::is_none")]
@@ -1151,6 +1157,8 @@ pub struct ActionSettings {
     pub image: ::std::string::String,
     #[serde(rename = "inventory")]
     pub inventory: ::std::string::String,
+    #[serde(rename = "placement")]
+    pub placement: ::std::string::String,
     #[serde(rename = "priority")]
     pub priority: i64,
     #[serde(rename = "sandbox", skip_serializing_if = "::std::option::Option::is_none")]
@@ -1299,6 +1307,8 @@ pub struct ActionVersionSettings {
     pub image: ::std::string::String,
     #[serde(rename = "inventory")]
     pub inventory: ::std::string::String,
+    #[serde(rename = "placement")]
+    pub placement: ::std::string::String,
     #[serde(rename = "priority")]
     pub priority: i64,
     #[serde(rename = "sandbox", skip_serializing_if = "::std::option::Option::is_none")]
@@ -51254,6 +51264,27 @@ pub struct ScriptIsolationDefault {
     pub user: ::std::option::Option<::std::string::String>,
     #[serde(rename = "writePaths", skip_serializing_if = "::std::option::Option::is_none")]
     pub write_paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ScriptPlacement` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ScriptPlacement {
+    #[serde(rename = "defaultEnvironmentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub default_environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "runner", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runner: ::std::option::Option<ScriptPlacementRunner>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ScriptPlacementRunner {
+    #[serde(rename = "runtimes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runtimes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tag", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tag: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "workers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub workers: ::std::option::Option<i64>,
 }
 
 /// `SearchCommands` in the OpenAPI contract.

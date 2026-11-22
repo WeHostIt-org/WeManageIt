@@ -277,6 +277,9 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, schema); err != nil {
 		return nil, err
 	}
+	if _, err = tx.Exec(ctx, placementMigration, containerRuntimeIDs()); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}

@@ -120,6 +120,10 @@ func (m *Module) Languages(ctx context.Context) []Language {
 	}
 	var servers int
 	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM environments WHERE kind='docker'`).Scan(&servers)
+	runner := map[string]bool{}
+	for _, id := range m.runner(ctx).Runtimes {
+		runner[id] = true
+	}
 	deno := m.DenoVersion()
 	out := make([]Language, 0, len(Runtimes))
 	for _, rt := range Runtimes {
@@ -145,12 +149,18 @@ func (m *Module) Languages(ctx context.Context) []Language {
 		case "ssh":
 			l.Runs, l.Version = "With bash on the host in an SSH secret", "The host's bash"
 		default:
-			l.Runs, l.Version = "In a container on a Docker server, or on a worker with a tag", rt.Image
+			l.Runs, l.Version = "On WeManageIt (the bundled runner, else the default Docker Server), in a container on a Docker Server, or on a worker with a tag", rt.Image
+			if runner[rt.ID] {
+				l.Runs = "On WeManageIt's bundled runner now, or in a container on a Docker Server, or on a worker with a tag"
+			}
+			if needsContainer(rt) {
+				l.Runs = "In a container on a Docker Server (placed on WeManageIt: the default Docker Server)"
+			}
 			if rt.ID == "container" {
 				l.Version = "The image you choose"
 			}
-			if servers == 0 && workers[rt.ID] == 0 {
-				l.Available, l.Reason = false, "Add a Docker server or a worker to run it"
+			if servers == 0 && (workers[rt.ID] == 0 || needsContainer(rt)) {
+				l.Available, l.Reason = false, "Add a Docker Server, start the bundled runner (wmi-runner) or add a worker to run it"
 			}
 		}
 		out = append(out, l)

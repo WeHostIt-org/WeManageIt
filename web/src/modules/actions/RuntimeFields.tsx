@@ -1,9 +1,25 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, X } from "lucide-react";
+import { Container, Globe, Plus, Server, X } from "lucide-react";
 import { Field } from "../../components/ui";
 import { api, type Environment } from "../../lib/api";
 import { IsolationDialog, SandboxFields, type Sandbox } from "./SandboxFields";
+import {
+  needsContainer,
+  placementCards,
+  placementOf,
+  withPlacement,
+  type Placement,
+} from "./placement";
+
+// ScriptPlacement is GET /api/actions/placement: the Default Docker Server
+// for Container Runtimes and what the bundled runner offers.
+export type ScriptPlacement = {
+  defaultEnvironmentId: string;
+  runner: { tag: string; workers: number; runtimes: string[] };
+};
+
+const placementIcons = { core: Globe, container: Container, host: Server };
 
 export type RuntimeOption = {
   id: string;
@@ -14,6 +30,9 @@ export type RuntimeOption = {
   template: string;
 };
 export type RuntimeSettings = {
+  // placement is core (WeManageIt), container (on environmentId) or host
+  // (reserved); empty is read from the other settings (placementOf).
+  placement?: Placement;
   environmentId?: string;
   image?: string;
   command?: string;
@@ -83,16 +102,65 @@ export function RuntimeFields({
   const env = Object.entries(settings.env ?? {});
   const [tags, setTags] = useState<string[]>([]),
     [defaults, setDefaults] = useState(false);
+  const [placementInfo, setPlacementInfo] = useState<ScriptPlacement | null>(
+    null,
+  );
   useEffect(() => {
     void api<{ tags: string[] }[]>("/worker-groups")
       .then((groups) => setTags([...new Set(groups.flatMap((g) => g.tags))]))
+      .catch(() => {});
+    void api<ScriptPlacement>("/actions/placement")
+      .then(setPlacementInfo)
       .catch(() => {});
   }, []);
   // Scripts on Core or in containers can run on tagged workers; SQL and SSH
   // connect out from Core.
   const remote = rt?.kind === "deno" || rt?.kind === "container";
+  const placement = placementOf(rt?.kind, settings);
+  const onCore = rt?.kind === "container" && placement === "core";
+  const fallbackName = servers.find(
+    (s) => s.id === placementInfo?.defaultEnvironmentId,
+  )?.name;
+  const runnerOffers =
+    !needsContainer(runtime) &&
+    !!placementInfo?.runner.runtimes.includes(runtime);
+  const coreHint = settings.tag
+    ? `Runs on a worker group tagged ${settings.tag}.`
+    : runnerOffers
+      ? "The bundled runner offers this language now; each run is sandboxed with outbound network only."
+      : fallbackName
+        ? `No runner offers this language${needsContainer(runtime) ? " (it needs a real container)" : ""}; it runs on the Default Docker Server, ${fallbackName}.`
+        : placementInfo
+          ? "No runner offers this language and no Default Docker Server for Container Runtimes is set, so runs fail until one is. Set it under Instance Defaults and Requirement…, start the wmi-runner service, or choose Container on a Server."
+          : "Runs on the bundled runner, or on the Default Docker Server for Container Runtimes.";
   return (
     <div className="runtime-fields">
+      <div
+        className="placement-choices"
+        role="radiogroup"
+        aria-label="Where It Runs"
+      >
+        {placementCards(rt?.kind).map((card) => {
+          const Icon = placementIcons[card.id];
+          return (
+            <button
+              key={card.id}
+              type="button"
+              role="radio"
+              className="placement-choice"
+              aria-checked={placement === card.id}
+              disabled={card.disabled}
+              title={card.reason}
+              onClick={() => onSettings(withPlacement(settings, card.id))}
+            >
+              <Icon size={18} aria-hidden />
+              <strong>{card.name}</strong>
+              <small>{card.description}</small>
+            </button>
+          );
+        })}
+      </div>
+      {onCore && <p className="muted">{coreHint}</p>}
       <div className="form-grid">
         <Field
           label="Runtime"
@@ -125,7 +193,7 @@ export function RuntimeFields({
                   </option>
                 ))}
             </optgroup>
-            <optgroup label="In a container on a Server">
+            <optgroup label="Interpreters and Containers">
               {runtimes
                 .filter((r) => r.kind === "container")
                 .map((r) => (
@@ -136,14 +204,10 @@ export function RuntimeFields({
             </optgroup>
           </select>
         </Field>
-        {rt?.kind === "container" && (
+        {rt?.kind === "container" && placement === "container" && (
           <Field
             label="Server"
-            hint={
-              settings.tag
-                ? "Runs on a worker with the tag instead; choose a Server to run here when no tag is set."
-                : "A short-lived container runs here; the image is pulled on first use."
-            }
+            hint="A short-lived container runs here; the image is pulled on first use."
           >
             <select
               value={settings.environmentId ?? ""}
@@ -211,12 +275,17 @@ export function RuntimeFields({
         )}
       </div>
       <fieldset className="runtime-routing">
-        <legend>Where and when it runs</legend>
-        <div className="form-grid">
-          {remote && (
+        <legend>Routing and Queue</legend>
+        {remote && (rt?.kind === "deno" || onCore || !!settings.tag) && (
+          <details className="runtime-advanced" open={!!settings.tag}>
+            <summary>Advanced</summary>
             <Field
-              label="Worker tag"
-              hint="Runs on a worker group with this tag (GPU, Windows, a private network); empty runs on Core."
+              label="Worker tag (optional)"
+              hint={
+                rt?.kind === "deno"
+                  ? "Runs on a worker group with this tag (GPU, Windows, a private network); empty runs on Core."
+                  : "Runs on a worker group with this tag (GPU, Windows, a private network) instead of the bundled runner."
+              }
             >
               <input
                 list="worker-tags"
@@ -226,7 +295,9 @@ export function RuntimeFields({
                 }
               />
             </Field>
-          )}
+          </details>
+        )}
+        <div className="form-grid">
           <datalist id="worker-tags">
             {tags.map((t) => (
               <option key={t} value={t} />

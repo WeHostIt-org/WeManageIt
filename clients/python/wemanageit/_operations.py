@@ -7376,6 +7376,25 @@ class Operations:
         """
         return self.call("GET", "/api/actions", query, None)
 
+    def read_where_scripts_run(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read where scripts run.
+
+        defaultEnvironmentId is the Default Docker Server for Container Runtimes: container runtimes of scripts placed on WeManageIt (settings.placement core) run there when no bundled runner offers them, and any image and the browser always do. runner is the bundled runner (tag wmi-runner): its live workers and the runtimes they offer.
+
+        ``GET /api/actions/placement`` · requires administrator.
+        """
+        return self.call("GET", "/api/actions/placement", query, None)
+
+    def set_where_scripts_run(self, body: Any) -> Any:
+        """Set where scripts run.
+
+        Sets defaultEnvironmentId, a Docker Server or empty for none; runner is read only.
+
+        ``PUT /api/actions/placement`` · requires administrator.
+        Body schema: ``ScriptPlacement`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/actions/placement", None, body)
+
     def read_script_isolation(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read script isolation.
 
@@ -7416,7 +7435,7 @@ class Operations:
     def create_action(self, body: Any) -> Any:
         """Create an Action.
 
-        TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
+        TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId); host is reserved and refused for now.
 
         ``POST /api/actions`` · requires administrator.
         Body schema: ``ActionInput`` in the OpenAPI contract.

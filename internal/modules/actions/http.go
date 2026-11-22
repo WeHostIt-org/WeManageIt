@@ -40,6 +40,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerDependencies(mux)
 	m.registerWorkflows(mux)
 	m.registerIsolation(mux)
+	m.registerPlacement(mux)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
@@ -215,28 +216,37 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 		}
 		return nil
 	}
-	in.Settings = Settings{EnvironmentID: s.EnvironmentID, Image: s.Image, Env: s.Env}
+	where := s.Where(rt)
+	if s.Placement != "" && s.Placement != PlacementCore && s.Placement != PlacementContainer && s.Placement != PlacementHost {
+		return errors.New("Choose where it runs: core (WeManageIt) or container (Container on a Server)")
+	}
+	in.Settings = Settings{Placement: where, Image: s.Image, Env: s.Env}
 	if rt.ID == "container" {
 		in.Settings.Command = s.Command
 	}
 	if rt.ID == "ansible" {
 		in.Settings.Inventory = s.Inventory
 	}
-	// Runs routed to workers run natively there; no Docker server needed.
-	if s.Tag != "" && s.EnvironmentID == "" {
-		return sharedvalues.Validate(s.Env)
-	}
-	var docker bool
-	if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
-		return errors.New("Choose the Docker server this Action runs on")
-	}
 	switch {
+	case where == PlacementHost:
+		return errHostPlacement
 	case s.Image != "" && !imageRef.MatchString(s.Image):
 		return errors.New("Use a valid image reference")
 	case rt.ID == "container" && s.Image == "":
 		return errors.New("Choose the image to run")
 	case len(s.Command) > 4096 || len(s.Inventory) > 64<<10:
 		return errors.New("Keep the command under 4 KiB and the inventory under 64 KiB")
+	}
+	if where == PlacementContainer {
+		in.Settings.EnvironmentID = s.EnvironmentID
+		var docker bool
+		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
+			return errors.New("Choose the Docker server this Action runs on")
+		}
+	} else if needsContainer(rt) && s.Tag == "" && m.defaultServer(ctx) == "" {
+		// Any image and the browser need a real container: placed on
+		// WeManageIt, they run on the default Docker server.
+		return noRunnerError(rt)
 	}
 	return sharedvalues.Validate(s.Env)
 }

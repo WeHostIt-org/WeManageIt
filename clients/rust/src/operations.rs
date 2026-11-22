@@ -7676,6 +7676,26 @@ impl Client {
         self.call("GET", "/api/actions", query, None).await
     }
 
+    /// Read where scripts run.
+    ///
+    /// defaultEnvironmentId is the Default Docker Server for Container Runtimes: container runtimes of scripts placed on WeManageIt (settings.placement core) run there when no bundled runner offers them, and any image and the browser always do. runner is the bundled runner (tag wmi-runner): its live workers and the runtimes they offer.
+    ///
+    /// `GET /api/actions/placement` · requires administrator.
+    pub async fn read_where_scripts_run(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/actions/placement", query, None).await
+    }
+
+    /// Set where scripts run.
+    ///
+    /// Sets defaultEnvironmentId, a Docker Server or empty for none; runner is read only.
+    ///
+    /// `PUT /api/actions/placement` · requires administrator.
+    ///
+    /// Body schema: `ScriptPlacement` in the OpenAPI contract.
+    pub async fn set_where_scripts_run<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/actions/placement", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read script isolation.
     ///
     /// The sandbox Actions get when they choose none, whether every run must be sandboxed, and process: whether Core can run process sandboxes (available, or why not).
@@ -7716,7 +7736,7 @@ impl Client {
 
     /// Create an Action.
     ///
-    /// TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.
+    /// TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId); host is reserved and refused for now.
     ///
     /// `POST /api/actions` · requires administrator.
     ///

@@ -17,6 +17,18 @@ func (m *Module) registerJobs(queue *jobs.Module) {
 			return jobs.Options{}
 		}
 		o := jobs.Options{Tag: p.Settings.Tag, Priority: p.Settings.Priority}
+		// A container runtime placed on WeManageIt goes to the bundled
+		// runner when one offers it; otherwise Core runs it on the default
+		// Docker server, or fails saying what to set up.
+		if rt, ok := RuntimeByID(p.Runtime); ok && rt.Kind == "container" {
+			ctx, cancel := context.WithTimeout(context.Background(), routeTimeout)
+			if r, err := m.route(ctx, rt, p.Settings); err == nil {
+				o.Tag = r.Tag
+			} else {
+				o.Tag = ""
+			}
+			cancel()
+		}
 		// Debouncing applies to an Action's own runs, not to Flow steps,
 		// workflow tasks or app calls, which have resources of their own.
 		if strings.HasPrefix(resource, "action:") && p.Workflow == nil {

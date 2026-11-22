@@ -50,6 +50,7 @@ import ScriptExplorer, {
 } from "./ScriptExplorer";
 import RunPanel, { type ScriptRun } from "./RunPanel";
 import Splitter from "./Splitter";
+import { placementSummary } from "./placement";
 import WindmillImport from "./WindmillImport";
 import {
   CopyLanguage,
@@ -720,19 +721,16 @@ export default function Actions({
           .join(" · ");
   const place = !draft
     ? ""
-    : option?.kind === "deno"
-      ? draft.settings.tag
-        ? `Workers tagged ${draft.settings.tag}`
-        : "Core (Deno)"
-      : option?.kind === "sql"
-        ? `Core, connecting with ${draft.settings.connection || "no connection yet"}`
-        : option?.kind === "ssh"
-          ? `Over SSH with ${draft.settings.ssh || "no host yet"}`
-          : draft.settings.tag
-            ? `Workers tagged ${draft.settings.tag}`
-            : servers.find((s) => s.id === draft.settings.environmentId)?.name
-              ? `A container on ${servers.find((s) => s.id === draft.settings.environmentId)!.name}`
-              : "No Server chosen";
+    : option?.kind === "sql" && !draft.settings.tag
+      ? `Core, connecting with ${draft.settings.connection || "no connection yet"}`
+      : option?.kind === "ssh" && !draft.settings.tag
+        ? `Over SSH with ${draft.settings.ssh || "no host yet"}`
+        : placementSummary(
+            option?.kind,
+            draft.runtime,
+            draft.settings,
+            (id) => servers.find((s) => s.id === id)?.name,
+          );
   const tabs: [Tab, string][] = [
     ["code", "Code"],
     ["inputs", inputCount ? `Inputs (${inputCount})` : "Inputs"],

@@ -339,6 +339,16 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		m.saveResult(ctx, p, result, out)
 		return err
 	case "container":
+		// Placed on WeManageIt and run on Core: the default Docker server
+		// takes it, or the run says what to set up.
+		if p.Settings.EnvironmentID == "" && rt.ID != "deno" {
+			r, err := chooseRoute(rt, Settings{Placement: p.Settings.Where(rt), Sandbox: p.Settings.Sandbox}, false, m.defaultServer(ctx))
+			if err != nil {
+				return err
+			}
+			p.Settings.EnvironmentID = r.EnvironmentID
+			fmt.Fprintln(out, "No runner took this run; it runs on the Default Docker Server for Container Runtimes.")
+		}
 		token, done, err := m.credentials(ctx, p)
 		if err != nil {
 			return err

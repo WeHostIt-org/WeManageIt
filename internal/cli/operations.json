@@ -10698,6 +10698,30 @@
     "Status": 200
   },
   {
+    "Name": "readWhereScriptsRun",
+    "Method": "GET",
+    "Path": "/api/actions/placement",
+    "Title": "Read where scripts run",
+    "Note": "defaultEnvironmentId is the Default Docker Server for Container Runtimes: container runtimes of scripts placed on WeManageIt (settings.placement core) run there when no bundled runner offers them, and any image and the browser always do. runner is the bundled runner (tag wmi-runner): its live workers and the runtimes they offer.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ScriptPlacement",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setWhereScriptsRun",
+    "Method": "PUT",
+    "Path": "/api/actions/placement",
+    "Title": "Set where scripts run",
+    "Note": "Sets defaultEnvironmentId, a Docker Server or empty for none; runner is read only.",
+    "Access": "admin",
+    "Input": "ScriptPlacement",
+    "Output": "ScriptPlacement",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readScriptIsolation",
     "Method": "GET",
     "Path": "/api/actions/isolation",
@@ -10750,7 +10774,7 @@
     "Method": "POST",
     "Path": "/api/actions",
     "Title": "Create an Action",
-    "Note": "TypeScript run with Deno. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace.",
+    "Note": "TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId); host is reserved and refused for now.",
     "Access": "admin",
     "Input": "ActionInput",
     "Output": "Action",
