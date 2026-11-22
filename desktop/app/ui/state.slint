@@ -89,6 +89,10 @@ export struct FormField {
     // button in that row, 4 a folder icon, 8 a file icon.
     table-icon: string,
     table-marks: [int],
+    // Badges at the end of a row (the web's agent option tags) and their
+    // tones (Tag's: 0 neutral, 1 good, 2 warning, 3 bad).
+    chips: [string],
+    chip-tones: [int],
     // Which of a note's buttons shows pressed (-1: none; -2: the first
     // drawn as the primary button, as the web's Post Update).
     pressed: int,
@@ -1280,6 +1284,8 @@ export global AppState {
     in-out property <string> form-jump;
     in-out property <length> form-jump-y: -1px;
     in property <bool> form-wide;
+    // The web's medium modal (760px): wider than a form, narrower than wide.
+    in property <bool> form-medium;
     in property <string> form-error;
     in property <string> form-notice;
     in property <string> form-submit-label: "Save";

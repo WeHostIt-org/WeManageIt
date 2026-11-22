@@ -3,7 +3,7 @@
 // side panel (as the web's editors do) or as a dialog over the page. The
 // one-time secret dialog shows a token or key Core returns once.
 import { LineEdit, TextEdit, ComboBox, CheckBox, ScrollView } from "std-widgets.slint";
-import { Button } from "basics.slint";
+import { Button, Tag } from "basics.slint";
 import { Icon } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
@@ -218,6 +218,13 @@ component FieldRow inherits VerticalLayout {
         }
     }
     // A legend's description, in body text as the web's fieldset note.
+    // A paragraph at body size (item 13), as the web's plain p in a dialog.
+    if f.item == 13 && f.hint != "": Text {
+        text: f.hint;
+        color: Graphite.foreground;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
     if f.item == 6 && f.hint != "": Text {
         text: f.hint;
         color: Graphite.muted;
@@ -344,7 +351,10 @@ component FieldRow inherits VerticalLayout {
         font-size: 14px;
         text: f.value;
         placeholder-text: f.placeholder;
-        enabled: !f.disabled;
+        // A disabled code box is read-only but readable (the web's
+        // command to copy).
+        enabled: !f.disabled || f.mono;
+        read-only: f.disabled && f.mono;
         wrap: word-wrap;
         accessible-label: f.label;
         edited(text) => {
@@ -405,8 +415,79 @@ component FieldRow inherits VerticalLayout {
             AppState.form-chosen(step, self.current-index);
         }
     }
+    // A row of an option list (item 12, the web's agent options): the box,
+    // the bold name with its words under it, and badges at the end; a rule
+    // between rows of the frame, the name muted when it cannot be had
+    // (across).
+    if f.kind == 4 && f.item == 12: VerticalLayout {
+        spacing: 6px;
+        if f.frame == 2 || f.frame == 3: Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        // Placed by hand so the wrapped words are measured at their own
+        // width (a layout would count one line each).
+        orow := Rectangle {
+            property <length> text-x: 30px;
+            property <length> text-w: max(80px, self.width - self.text-x - chiprow.preferred-width - 12px);
+            height: max(max(22px, chiprow.preferred-height), oname.preferred-height + 2px + oabout.preferred-height);
+            VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: 20px;
+                height: 20px;
+                CheckBox {
+                    checked: f.on;
+                    enabled: !f.disabled;
+                    accessible-label: f.label;
+                    toggled => {
+                        AppState.form-toggled(step, self.checked);
+                    }
+                }
+            }
+            oname := Text {
+                x: orow.text-x;
+                y: 0px;
+                width: orow.text-w;
+                text: f.label;
+                color: f.across ? Graphite.secondary : Graphite.foreground;
+                font-size: 14px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            oabout := Text {
+                x: orow.text-x;
+                y: oname.preferred-height + 2px;
+                width: orow.text-w;
+                text: f.hint;
+                color: Graphite.secondary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            TouchArea {
+                x: orow.text-x;
+                width: orow.text-w;
+                enabled: !f.disabled;
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.form-toggled(step, !f.on);
+                }
+            }
+            chiprow := HorizontalLayout {
+                x: orow.width - self.preferred-width;
+                y: 0px;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                spacing: 6px;
+                for c[ci] in f.chips: Tag {
+                    text: c;
+                    tone: f.chip-tones[ci];
+                }
+            }
+        }
+    }
     // The label wraps, as the web's long check box sentences do.
-    if f.kind == 4: HorizontalLayout {
+    if f.kind == 4 && f.item != 12: HorizontalLayout {
         spacing: 8px;
         VerticalLayout {
             alignment: start;
@@ -882,7 +963,7 @@ component FieldRow inherits VerticalLayout {
         wrap: word-wrap;
     }
     // A check box's hint sits under its words, as the web's.
-    if f.kind == 4 && f.error == "" && f.hint != "": HorizontalLayout {
+    if f.kind == 4 && f.item != 12 && f.error == "" && f.hint != "": HorizontalLayout {
         padding-left: 26px;
         Hint {
             text: f.hint;
@@ -1182,7 +1263,7 @@ export component FormDialog inherits Rectangle {
             reject
         }
         card := Rectangle {
-            width: min(AppState.form-wide ? 836px : Tokens.dialog-width + 60px, root.width - 48px);
+            width: min(AppState.form-wide ? 836px : AppState.form-medium ? 760px : Tokens.dialog-width + 60px, root.width - 48px);
             height: min(inner.preferred-height, root.height - 48px);
             x: (root.width - self.width) / 2;
             y: (root.height - self.height) / 2;

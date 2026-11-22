@@ -215,6 +215,9 @@ pub struct Field {
     /// Per row: 1 the first cell is a link (pressing 200 + the row), 2 no
     /// button in that row, 4 a folder icon, 8 a file icon.
     pub table_marks: Vec<i32>,
+    /// Badges at the end of a row and their tones (0 neutral, 1 good, 2
+    /// warning, 3 bad): the web's agent option tags.
+    pub chips: Vec<(String, i32)>,
     /// Which of a note's buttons shows pressed (-1: none), the web's
     /// aria-pressed toggles; -2 draws the first as the primary button.
     pub pressed: i32,
@@ -281,6 +284,7 @@ impl Field {
             table_button: String::new(),
             table_icon: String::new(),
             table_marks: vec![],
+            chips: vec![],
             pressed: -1,
             item: 0,
             notes: vec![],
@@ -483,6 +487,8 @@ impl Field {
             table_button: self.table_button.as_str().into(),
             table_icon: self.table_icon.as_str().into(),
             table_marks: ModelRc::new(VecModel::from(self.table_marks.clone())),
+            chips: ModelRc::new(VecModel::from(self.chips.iter().map(|c| SharedString::from(c.0.as_str())).collect::<Vec<_>>())),
+            chip_tones: ModelRc::new(VecModel::from(self.chips.iter().map(|c| c.1).collect::<Vec<_>>())),
             pressed: self.pressed,
             item: self.item,
             notes: ModelRc::new(VecModel::from(self.notes.iter().map(|n| SharedString::from(n.as_str())).collect::<Vec<_>>())),
@@ -512,6 +518,8 @@ pub struct Form {
     pub cancel: String,
     /// A wide dialog with a tall text box, as the web's wide Modal.
     pub wide: bool,
+    /// The web's medium modal: 760px wide.
+    pub medium: bool,
     /// The submit button drawn red, as the web's danger buttons.
     pub danger: bool,
     pub method: &'static str,
@@ -596,6 +604,7 @@ impl Form {
             intro: String::new(),
             cancel: "Cancel".into(),
             wide: false,
+            medium: false,
             danger: false,
             submit: "Save".into(),
             lead: "",
@@ -1110,6 +1119,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_submit_off(!(f.ready)(f));
     s.set_form_inline(f.inline);
     s.set_form_wide(f.wide);
+    s.set_form_medium(f.medium);
     s.set_form_settings(f.settings);
     let index: Vec<FormIndex> = f
         .index
