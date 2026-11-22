@@ -395,7 +395,7 @@ Only TypeScript on Deno has type checking and API completion; every other runtim
 |---|---|---|
 | **WeManageIt** | `core` | No Server needed: the script reaches APIs by URL (an Authentik or cloud API, say) from WeManageIt itself. The default for new scripts. |
 | **Container on a Server** | `container` | As before: a short-lived container on the Docker **Server** you choose. |
-| **Server Hosts** | `host` | On each Server itself, through the agent. Shown but not selectable yet; the API refuses it. |
+| **Server Hosts** | `host` | On each Server itself, through its agent's Host Scripts. POSIX Shell, Bash, Python, Perl and PowerShell only; see [Scripts on Server hosts](#scripts-on-server-hosts). |
 
 TypeScript (Deno), SQL and SSH always run from WeManageIt (on Core). For the other languages, a script set to **WeManageIt** runs:
 
@@ -407,6 +407,30 @@ TypeScript (Deno), SQL and SSH always run from WeManageIt (on Core). For the oth
 The choice is made when the run is queued: a run waiting for the runner stays queued until a runner claims it (or it times out). The bundled runner offers the interpreters its image ships with; runtimes it lacks (Go, Rust, C#, Java, R, Nushell, DuckDB, Ansible) use the default Docker Server. **Compare Languages** shows what the runner offers now.
 
 Scripts saved before this choice existed keep running where they did: one with a Server becomes **Container on a Server**, one with only a worker tag becomes **WeManageIt** with that tag. Core writes the placement into saved Actions once, at start.
+
+### Scripts on Server hosts
+
+**Server Hosts** runs the script on each target Server itself, outside any container, through the agent's Host Scripts option. Only an **instance administrator** (not a workspace role) creates, edits, deploys, tests or runs such a script, and only with manage (write) access to every target Server.
+
+| Setting | `settings.host` | |
+|---|---|---|
+| **Language** | the runtime | **POSIX Shell (Host)** (`sh`), **Bash (Host)** (`bash`), **Python (Host)** (`python3`), **Perl (Host)** (`perl`), **PowerShell (Host)** (`pwsh`). The interpreter must be installed on the host. |
+| **Run As** | `runAs` | The Unix user on each host, `root` by default. The agent accepts only users in its `-host-script-users`. |
+| **Timeout (seconds)** | `timeoutSeconds` | 600 by default, at most 86400 (24 hours). |
+| **Servers** | `targets.servers`, `targets.tags`, `targets.fleets` | Servers by ID, Server tags and Fleet groups, shown as chips. The line under them says how many Servers it runs on and which it skips, and why (`POST /api/actions/host-targets`). |
+
+A run starts one script on each target Server, at most 64 at a time:
+
+- Servers whose agent does not have Host Scripts turned on are skipped with **Host Scripts Not Enabled**; Servers without an agent, agents in a container and Kubernetes clusters are skipped with their own reason. Skipped Servers do not fail the run; a run where no Server could run fails.
+- A Server that is offline is waited for up to 15 minutes, then marked **Server Offline**.
+- A Server still running the same script from an earlier run is skipped with **Still Running from an Earlier Run** (one run per script per Server).
+- The last 1 MiB of each Server's output (stdout and stderr together) is kept, with its exit code and duration. The run's **Server Results** list each Server's status, reason, exit code and duration, with **Show Output**, and a summary such as *5 Succeeded, 1 Failed, 1 Offline*.
+- Nothing is caught up: a Core restart marks running host runs **Interrupted**, and the agents stop their scripts when Core stops answering.
+- Only the deployed version runs on hosts. **Test** runs the draft, for instance administrators only.
+- Inputs arrive as `WMI_ARGS` (JSON). Bash and POSIX Shell scripts whose inputs come from `$1`, `$2` … also get them as positional parameters (and `WMI_ARG_1` …); values are never written into the script. Secret inputs, Shared configuration variables, codebases and dependencies are not sent to hosts.
+- Each Server's run is audited as `action.host.run` with the script's SHA-256, the user and the exit code.
+
+A Procedure step or Flow node can run a host script; the step waits for every Server within its timeout. Inline scripts in a Flow cannot run on hosts, and `POST /api/actions/{id}/call` refuses host scripts. [Fleets](FLEETS.md#edge-jobs-and-host-scripts) compares host scripts with Edge jobs; [the trust model](security/22-host-scripts.md) covers what the agent checks.
 
 ### Container runtimes
 

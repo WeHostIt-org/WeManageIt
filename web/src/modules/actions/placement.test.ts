@@ -4,6 +4,7 @@ import {
   placementOf,
   placementSummary,
   withPlacement,
+  type PlacementSettingsLike,
 } from "./placement";
 
 test("settings saved before placements keep their behaviour", () => {
@@ -27,18 +28,29 @@ test("choosing WeManageIt forgets the Server; a container keeps it", () => {
   assert.equal(core.image, "x");
   assert.equal(withPlacement(s, "container").environmentId, "e1");
   assert.equal(s.environmentId, "e1", "the original is unchanged");
+  const host = withPlacement<PlacementSettingsLike>(
+    { environmentId: "e1", tag: "gpu" },
+    "host",
+  );
+  assert.equal(host.environmentId, undefined);
+  assert.equal(host.tag, undefined);
+  assert.equal(host.host?.runAs, "root");
+  assert.equal(withPlacement(host, "core").host, undefined);
+  assert.equal(placementOf("container", host), "host");
 });
 
-test("three cards in Title Case; Server Hosts is not selectable yet", () => {
-  const cards = placementCards("container");
+test("three cards in Title Case; Server Hosts for host languages only", () => {
+  const cards = placementCards("container", "bash");
   assert.deepEqual(
     cards.map((c) => c.name),
     ["WeManageIt", "Container on a Server", "Server Hosts"],
   );
   assert.deepEqual(
     cards.map((c) => c.disabled),
-    [false, false, true],
+    [false, false, false],
   );
+  assert.equal(placementCards("container", "ruby")[2].disabled, true);
+  assert.match(placementCards("container", "ruby")[2].reason ?? "", /Perl/);
   assert.equal(cards[0].description, "No Server needed. Reaches APIs by URL.");
   // Deno, SQL and SSH run from WeManageIt only.
   assert.deepEqual(

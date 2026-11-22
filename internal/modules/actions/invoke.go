@@ -306,6 +306,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if !ok {
 		return errors.New("Unknown Action runtime " + p.Runtime)
 	}
+	if onHosts(p.Runtime, p.Settings) {
+		// A Procedure step or Flow node: a host run it waits for.
+		return m.runHostStep(ctx, p, out)
+	}
 	_, _ = m.DB.Exec(ctx, `INSERT INTO action_results(job_id,action_id,test,version) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, p.Job, p.ActionID, p.Test, p.Version)
 	if p.Test {
 		fmt.Fprintln(out, "Test run of the draft.")

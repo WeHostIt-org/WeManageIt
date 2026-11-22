@@ -253,8 +253,8 @@ const (
 	// PlacementContainer runs it in a short-lived container on the Docker
 	// server in EnvironmentID.
 	PlacementContainer = "container"
-	// PlacementHost runs it on each Server itself through the agent. The
-	// value is reserved; saving it is refused until that is built.
+	// PlacementHost runs it on each target Server itself through the agent
+	// (Host Scripts, hostrun.go); host-capable runtimes only.
 	PlacementHost = "host"
 )
 
@@ -297,8 +297,9 @@ type Route struct {
 	Runner bool
 }
 
-// errHostPlacement refuses the reserved Server Hosts placement.
-var errHostPlacement = errors.New("Running on each Server's host through the agent is not available yet; choose WeManageIt or Container on a Server")
+// errHostPlacement refuses to route a script placed on Server hosts to a
+// worker or a container: it runs as a host run (hostrun.go) instead.
+var errHostPlacement = errors.New("This script runs on Server hosts through their agents, not in a container")
 
 // noRunnerError explains why a script placed on WeManageIt has nowhere to
 // run, and what fixes it.
@@ -375,6 +376,8 @@ type Settings struct {
 	// between runs: copied into the run's directory before it starts and
 	// saved back after it succeeds (Deno on Core).
 	Volumes []Volume `json:"volumes,omitempty"`
+	// Host are the settings of a script placed on Server hosts.
+	Host *HostSettings `json:"host,omitempty"`
 }
 
 // Volume mounts a named volume at a folder of the run's directory.

@@ -78,7 +78,7 @@ func TestChooseRoute(t *testing.T) {
 		{"container sandbox skips the runner", python, Settings{Placement: PlacementCore, Sandbox: &sandbox.Profile{Mode: "container"}}, true, "def", Route{EnvironmentID: "def"}, ""},
 		{"container placement", python, Settings{Placement: PlacementContainer, EnvironmentID: "e1"}, true, "def", Route{EnvironmentID: "e1"}, ""},
 		{"legacy server", python, Settings{EnvironmentID: "e1"}, true, "def", Route{EnvironmentID: "e1"}, ""},
-		{"host is reserved", python, Settings{Placement: PlacementHost}, true, "def", Route{}, "not available yet"},
+		{"host runs are not routed", python, Settings{Placement: PlacementHost}, true, "def", Route{}, "not in a container"},
 		{"deno keeps its tag", deno, Settings{Tag: "gpu"}, true, "def", Route{Tag: "gpu"}, ""},
 	} {
 		got, err := chooseRoute(c.rt, c.s, c.runner, c.fallback)

@@ -10774,7 +10774,7 @@
     "Method": "POST",
     "Path": "/api/actions",
     "Title": "Create an Action",
-    "Note": "TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId); host is reserved and refused for now.",
+    "Note": "TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId). host runs a POSIX Shell, Bash, Python, Perl or PowerShell script on Server hosts through their agents (instance administrators with manage access to every target only): settings.host has runAs (default root), timeoutSeconds (default 600, at most 86400) and targets (servers by ID, Server tags, Fleet groups).",
     "Access": "admin",
     "Input": "ActionInput",
     "Output": "Action",
@@ -10828,7 +10828,7 @@
     "Method": "POST",
     "Path": "/api/actions/{id}/run",
     "Title": "Run an Action",
-    "Note": "Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.",
+    "Note": "Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts.",
     "Access": "admin",
     "Input": "ActionRun",
     "Output": "Job",
@@ -10836,6 +10836,60 @@
       "id"
     ],
     "Status": 202
+  },
+  {
+    "Name": "previewServerHostTargets",
+    "Method": "POST",
+    "Path": "/api/actions/host-targets",
+    "Title": "Preview Server host targets",
+    "Note": "Resolves servers, tags and Fleet groups to the Servers a host script would run on, and those it would skip with the reason (Host Scripts Not Enabled, Not Managed by an Agent, Agent Runs in a Container, Kubernetes Clusters Do Not Run Host Scripts).",
+    "Access": "admin",
+    "Input": "HostTargets",
+    "Output": "HostTargetsPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listHostRuns",
+    "Method": "GET",
+    "Path": "/api/actions/{id}/host-runs",
+    "Title": "List host runs",
+    "Note": "Instance administrators. Latest 50 runs on Server hosts with each Server's status, without output.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "HostRun[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readHostRun",
+    "Method": "GET",
+    "Path": "/api/host-runs/{id}",
+    "Title": "Read a host run",
+    "Note": "Instance administrators. Each Server's status, reason, exit code, duration and the last 1 MiB of its output, with a summary such as 5 Succeeded, 1 Failed, 1 Offline.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "HostRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelHostRun",
+    "Method": "POST",
+    "Path": "/api/host-runs/{id}/cancel",
+    "Title": "Cancel a host run",
+    "Note": "Instance administrators. Stops the scripts still running and the Servers not yet started.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "HostRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   },
   {
     "Name": "listActionRuns",

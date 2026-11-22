@@ -50,7 +50,8 @@ import ScriptExplorer, {
 } from "./ScriptExplorer";
 import RunPanel, { type ScriptRun } from "./RunPanel";
 import Splitter from "./Splitter";
-import { placementSummary } from "./placement";
+import { placementOf, placementSummary } from "./placement";
+import HostRunPanel from "./HostRunPanel";
 import WindmillImport from "./WindmillImport";
 import {
   CopyLanguage,
@@ -300,6 +301,7 @@ export default function Actions({
     [workflowRuns, setWorkflowRuns] = useState<WorkflowRunInfo[]>([]),
     [openRun, setOpenRun] = useState(""),
     [selectedRun, setSelectedRun] = useState(""),
+    [hostRun, setHostRun] = useState(""),
     [creating, setCreating] = useState<{ from?: Editing } | null>(null),
     [importing, setImporting] = useState(false),
     [languages, setLanguages] = useState<Language[]>([]),
@@ -568,6 +570,13 @@ export default function Actions({
         version: a.version,
         arguments: values,
       });
+      // On Server hosts the answer is a host run (HostRun), not a job.
+      if (onHosts) {
+        setHostRun(started.id);
+        setView("results");
+        setError("");
+        return;
+      }
       const w = await loadRuns(a.id);
       setSelectedRun(started.id);
       setView("results");
@@ -592,6 +601,11 @@ export default function Actions({
         arguments: runValues,
       });
       setRunValues(null);
+      if (deployedOnHosts) {
+        setHostRun(started.id);
+        setView("results");
+        return;
+      }
       const w = await loadRuns(draft.id!);
       setSelectedRun(started.id);
       setView("results");
@@ -719,6 +733,12 @@ export default function Actions({
         ]
           .filter(Boolean)
           .join(" · ");
+  // onHosts runs on Server hosts (a HostRun per run); the deployed
+  // version's settings decide where its runs go.
+  const onHosts =
+    !!draft && placementOf(option?.kind, draft.settings) === "host";
+  const deployedOnHosts =
+    !!loaded && placementOf(option?.kind, loaded.settings) === "host";
   const place = !draft
     ? ""
     : option?.kind === "sql" && !draft.settings.tag
@@ -1500,7 +1520,11 @@ export default function Actions({
                 <dt>Runs on</dt>
                 <dd>{place}</dd>
                 <dt>Runs as</dt>
-                <dd>Your account, with a token for this run only</dd>
+                <dd>
+                  {onHosts
+                    ? `${draft.settings.host?.runAs || "root"} on each Server host`
+                    : "Your account, with a token for this run only"}
+                </dd>
                 <dt>Tests</dt>
                 <dd>
                   {draft.id
@@ -1524,19 +1548,27 @@ export default function Actions({
               onChange={(drawer) => resize({ drawer })}
             />
             <div className="studio-region region-results">
-              <RunPanel
-                actionId={draft.id}
-                runs={runs}
-                workflowRuns={workflowRuns}
-                selected={selectedRun}
-                onSelect={setSelectedRun}
-                onOpenJob={setJob}
-                onOpenWorkflow={setOpenRun}
-                onChanged={() => {
-                  if (draft.id) void loadRuns(draft.id);
-                  void load();
-                }}
-              />
+              {onHosts ? (
+                <HostRunPanel
+                  actionId={draft.id}
+                  selected={hostRun}
+                  onSelect={setHostRun}
+                />
+              ) : (
+                <RunPanel
+                  actionId={draft.id}
+                  runs={runs}
+                  workflowRuns={workflowRuns}
+                  selected={selectedRun}
+                  onSelect={setSelectedRun}
+                  onOpenJob={setJob}
+                  onOpenWorkflow={setOpenRun}
+                  onChanged={() => {
+                    if (draft.id) void loadRuns(draft.id);
+                    void load();
+                  }}
+                />
+              )}
             </div>
           </>
         )}

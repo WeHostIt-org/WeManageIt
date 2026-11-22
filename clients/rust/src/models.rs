@@ -440,6 +440,8 @@ pub struct ActionDependencyInputSettings {
     pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
     pub environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<ActionDependencyInputSettingsHost>,
     #[serde(rename = "image", skip_serializing_if = "::std::option::Option::is_none")]
     pub image: ::std::option::Option<::std::string::String>,
     #[serde(rename = "inventory", skip_serializing_if = "::std::option::Option::is_none")]
@@ -456,6 +458,32 @@ pub struct ActionDependencyInputSettings {
     pub tag: ::std::option::Option<::std::string::String>,
     #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
     pub volumes: ::std::option::Option<::std::vec::Vec<ActionDependencyInputSettingsVolumesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionDependencyInputSettingsHost {
+    #[serde(rename = "allowStarterApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_starter_approval: ::std::option::Option<bool>,
+    #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "runAs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_as: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<ActionDependencyInputSettingsHostTargets>,
+    #[serde(rename = "timeoutSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeout_seconds: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionDependencyInputSettingsHostTargets {
+    #[serde(rename = "fleets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fleets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -703,6 +731,8 @@ pub struct ActionDraftSettings {
     pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "environmentId")]
     pub environment_id: ::std::string::String,
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<ActionDraftSettingsHost>,
     #[serde(rename = "image")]
     pub image: ::std::string::String,
     #[serde(rename = "inventory")]
@@ -719,6 +749,32 @@ pub struct ActionDraftSettings {
     pub tag: ::std::string::String,
     #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
     pub volumes: ::std::option::Option<::std::vec::Vec<ActionDraftSettingsVolumesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionDraftSettingsHost {
+    #[serde(rename = "allowStarterApproval")]
+    pub allow_starter_approval: bool,
+    #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "runAs")]
+    pub run_as: ::std::string::String,
+    #[serde(rename = "targets")]
+    pub targets: ActionDraftSettingsHostTargets,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionDraftSettingsHostTargets {
+    #[serde(rename = "fleets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fleets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -854,6 +910,8 @@ pub struct ActionInputSettings {
     pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
     pub environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<ActionInputSettingsHost>,
     #[serde(rename = "image", skip_serializing_if = "::std::option::Option::is_none")]
     pub image: ::std::option::Option<::std::string::String>,
     #[serde(rename = "inventory", skip_serializing_if = "::std::option::Option::is_none")]
@@ -870,6 +928,32 @@ pub struct ActionInputSettings {
     pub tag: ::std::option::Option<::std::string::String>,
     #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
     pub volumes: ::std::option::Option<::std::vec::Vec<ActionInputSettingsVolumesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionInputSettingsHost {
+    #[serde(rename = "allowStarterApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_starter_approval: ::std::option::Option<bool>,
+    #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "runAs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_as: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<ActionInputSettingsHostTargets>,
+    #[serde(rename = "timeoutSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timeout_seconds: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionInputSettingsHostTargets {
+    #[serde(rename = "fleets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fleets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -1153,6 +1237,8 @@ pub struct ActionSettings {
     pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "environmentId")]
     pub environment_id: ::std::string::String,
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<ActionSettingsHost>,
     #[serde(rename = "image")]
     pub image: ::std::string::String,
     #[serde(rename = "inventory")]
@@ -1169,6 +1255,32 @@ pub struct ActionSettings {
     pub tag: ::std::string::String,
     #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
     pub volumes: ::std::option::Option<::std::vec::Vec<ActionSettingsVolumesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionSettingsHost {
+    #[serde(rename = "allowStarterApproval")]
+    pub allow_starter_approval: bool,
+    #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "runAs")]
+    pub run_as: ::std::string::String,
+    #[serde(rename = "targets")]
+    pub targets: ActionSettingsHostTargets,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionSettingsHostTargets {
+    #[serde(rename = "fleets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fleets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -1303,6 +1415,8 @@ pub struct ActionVersionSettings {
     pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "environmentId")]
     pub environment_id: ::std::string::String,
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<ActionVersionSettingsHost>,
     #[serde(rename = "image")]
     pub image: ::std::string::String,
     #[serde(rename = "inventory")]
@@ -1319,6 +1433,32 @@ pub struct ActionVersionSettings {
     pub tag: ::std::string::String,
     #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
     pub volumes: ::std::option::Option<::std::vec::Vec<ActionVersionSettingsVolumesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionVersionSettingsHost {
+    #[serde(rename = "allowStarterApproval")]
+    pub allow_starter_approval: bool,
+    #[serde(rename = "approvers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approvers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "runAs")]
+    pub run_as: ::std::string::String,
+    #[serde(rename = "targets")]
+    pub targets: ActionVersionSettingsHostTargets,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ActionVersionSettingsHostTargets {
+    #[serde(rename = "fleets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fleets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -22837,6 +22977,87 @@ pub struct HostPackageSettingsWindowsItem {
     pub timezone: ::std::string::String,
 }
 
+/// `HostRun` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostRun {
+    #[serde(rename = "actionId")]
+    pub action_id: ::std::string::String,
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "approvedBy")]
+    pub approved_by: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "interpreter")]
+    pub interpreter: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "runAs")]
+    pub run_as: ::std::string::String,
+    #[serde(rename = "scriptSha256")]
+    pub script_sha256: ::std::string::String,
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "summaryText")]
+    pub summary_text: ::std::string::String,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<::std::vec::Vec<HostRunTargetsItem>>,
+    #[serde(rename = "test")]
+    pub test: bool,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
+    #[serde(rename = "trigger")]
+    pub trigger: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "waived")]
+    pub waived: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostRunTargetsItem {
+    #[serde(rename = "bytes")]
+    pub bytes: i64,
+    #[serde(rename = "durationMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub duration_ms: ::std::option::Option<i64>,
+    #[serde(rename = "exitCode", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exit_code: ::std::option::Option<i64>,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "output")]
+    pub output: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "timedOut")]
+    pub timed_out: bool,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
 /// `HostSettings` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -22861,6 +23082,50 @@ pub struct HostStatus {
     pub running_kernel: ::std::string::String,
     #[serde(rename = "uptimeSeconds")]
     pub uptime_seconds: f64,
+}
+
+/// `HostTargets` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostTargets {
+    #[serde(rename = "fleets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fleets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `HostTargetsPreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostTargetsPreview {
+    #[serde(rename = "run", skip_serializing_if = "::std::option::Option::is_none")]
+    pub run: ::std::option::Option<::std::vec::Vec<HostTargetsPreviewRunItem>>,
+    #[serde(rename = "skipped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub skipped: ::std::option::Option<::std::vec::Vec<HostTargetsPreviewSkippedItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostTargetsPreviewRunItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HostTargetsPreviewSkippedItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
 }
 
 /// `HostUpdateCheck` in the OpenAPI contract.

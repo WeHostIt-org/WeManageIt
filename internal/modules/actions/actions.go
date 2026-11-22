@@ -75,6 +75,14 @@ type Module struct {
 	// Volumes opens a workspace's storage for a run's named volumes, as
 	// the run's user; nil when workspace storage is unavailable.
 	Volumes func(ctx context.Context, workspaceID, userID, jobID string) (VolumeStore, error)
+	// HostAgents reaches Servers' agents for scripts placed on Server
+	// hosts, and Members resolves Fleet groups and Servers
+	// (fleets.Members); without HostAgents host runs are refused.
+	HostAgents HostAgents
+	Members    func(ctx context.Context, groupIDs, serverIDs []string) ([]HostMember, error)
+	// HostWait is how long a host run waits for an offline Server (15
+	// minutes when zero), checking every HostPoll (5 seconds).
+	HostWait, HostPoll time.Duration
 
 	versionOnce sync.Once
 	version     string
@@ -277,6 +285,9 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, schema); err != nil {
 		return nil, err
 	}
+	if _, err = tx.Exec(ctx, hostSchema); err != nil {
+		return nil, err
+	}
 	if _, err = tx.Exec(ctx, placementMigration, containerRuntimeIDs()); err != nil {
 		return nil, err
 	}
@@ -288,6 +299,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	queue.Handle("action.run", m.execute)
 	m.registerJobs(queue)
 	queue.Handle("action.lock", m.executeLock)
+	queue.HandleLong("action.host", m.executeHost, hostLimit())
 	return m, nil
 }
 

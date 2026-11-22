@@ -3,7 +3,8 @@
 Host Scripts run a script that a WeManageIt administrator wrote on a Server's host, through the
 agent. This record covers the agent and protocol side (`internal/agent/hostscript.go`,
 `internal/agentprotocol/hostscript.go`): what the agent checks, what it trusts Core with, and what
-is left. The Core feature that sends these tasks is a separate piece.
+is left, and the Core side that sends the tasks (Scripts placed on **Server Hosts**,
+`internal/modules/actions/hostrun.go`; see [Core side](#core-side)).
 
 ## What it gives Core
 
@@ -96,6 +97,31 @@ Before writing or running anything:
   exit event, so a noisy script cannot flood Core. After a failed send the agent writes no more
   lines, so Core never parses a line after a broken one. The exit event carries the exit code (-1 when
   killed), whether it timed out and whether output was truncated.
+
+## Core side
+
+Scripts placed on **Server Hosts** ([ACTIONS.md](../ACTIONS.md#scripts-on-server-hosts)) are the
+only sender.
+
+- **Who.** Creating, editing, deploying, testing, running and reading host scripts and their runs
+  needs an instance administrator acting as themselves: a workspace role or a permission that
+  raises someone to administrator (`delegation`) is refused, and so is a Procedure or Flow step
+  started that way. The caller also needs manage (write) access to every resolved target Server,
+  skipped ones included.
+- **What.** Only the deployed version runs, except a test run of the draft by an administrator.
+  The script, its environment and its kept output are sealed with the master key at rest. The
+  script's SHA-256 is recorded on the run and in each `action.host.run` audit entry, and the agent
+  checks it again.
+- **Inputs.** Values reach the script only as environment variables (`WMI_ARGS`, and `WMI_ARG_n`
+  with a `set -- "$WMI_ARG_1" …` line for shell scripts), never as script text. Secret inputs,
+  Shared configuration variables, run tokens, codebases and dependencies are not sent.
+- **Targets.** Servers, tags and Fleet groups are resolved when the run starts; Servers without
+  the option, without an agent, with a containerised agent, or Kubernetes clusters are skipped
+  with the reason and never sent a task. One run per script per Server (lease
+  `action-host:<action>:<server>`); at most 64 Servers at once per run, and at most four host runs
+  at once on a Core.
+- **Restarts.** Nothing is retried or caught up. A Core restart marks running host runs
+  interrupted; agents stop their scripts when Core stops renewing the lease.
 
 ## What is not covered
 

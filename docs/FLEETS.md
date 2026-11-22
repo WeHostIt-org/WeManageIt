@@ -59,6 +59,21 @@ An Edge job runs a shell script on every Docker server of its groups plus server
 - **Run on the host** runs it as root in the host: the container is privileged, shares the host's PID and network namespaces and runs the script with `chroot` in the host's root filesystem. Use it for host maintenance; it has the host's full authority.
 - A server still running the job from an earlier run is skipped with that reason, as are Kubernetes clusters. Scheduled runs start once even with several Core replicas. Each run stops at its timeout (10 seconds to 24 hours, 10 minutes by default).
 
+### Edge jobs and host scripts
+
+A Script set to **Server Hosts** ([Actions](ACTIONS.md#scripts-on-server-hosts)) also targets Fleet groups, Server tags and Servers, but runs differently:
+
+| | Edge job | Script on Server hosts |
+|---|---|---|
+| How it reaches the host | A privileged container through Docker (**Run on the host**: `chroot` into the host as root) | The agent's Host Scripts option, without Docker |
+| Servers it needs | Docker servers | Servers whose agent runs on the host with `-host-scripts`; the others are skipped |
+| User | root | **Run As**, limited by the agent's `-host-script-users` |
+| Languages | `sh` in the image | POSIX Shell, Bash, Python, Perl, PowerShell on the host |
+| Versions | The job's current script | Deployed versions, audited with the script's SHA-256 |
+| Who runs it | Administrators, and operators of every target | Instance administrators with manage access to every target |
+
+Use an Edge job for Docker hosts and container images; use a host script where Docker is restricted or absent, or where the script must run as a specific user.
+
 ## Governance policies
 
 A policy applies rules to every environment in its groups. Several policies covering an environment combine, the strictest winning (allowed lists intersect).

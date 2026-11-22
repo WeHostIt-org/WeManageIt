@@ -1074,6 +1074,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return containers.NewEngine(ctx, e, credentials, env.AgentTransport)
 	}
 	actionModule.Pull = containerModule.Pull
+	wireHostScripts(actionModule, agentModule, fleetModule)
 	actionModule.CodebaseDir = filepath.Join(dataDir, "actions", "codebases")
 	actionModule.Register(private)
 	if flowModule, err = flows.New(migrationCtx, db, vault, queue, actionModule); err != nil {

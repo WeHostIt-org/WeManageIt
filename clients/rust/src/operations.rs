@@ -7736,7 +7736,7 @@ impl Client {
 
     /// Create an Action.
     ///
-    /// TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId); host is reserved and refused for now.
+    /// TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId). host runs a POSIX Shell, Bash, Python, Perl or PowerShell script on Server hosts through their agents (instance administrators with manage access to every target only): settings.host has runAs (default root), timeoutSeconds (default 600, at most 86400) and targets (servers by ID, Server tags, Fleet groups).
     ///
     /// `POST /api/actions` · requires administrator.
     ///
@@ -7778,7 +7778,7 @@ impl Client {
 
     /// Run an Action.
     ///
-    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+    /// Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts.
     ///
     /// `POST /api/actions/{id}/run` · requires administrator.
     ///
@@ -7786,6 +7786,44 @@ impl Client {
     /// Returns the queued execution; see [`Client::wait_for_job`].
     pub async fn run_action<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/actions/{id}/run", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview Server host targets.
+    ///
+    /// Resolves servers, tags and Fleet groups to the Servers a host script would run on, and those it would skip with the reason (Host Scripts Not Enabled, Not Managed by an Agent, Agent Runs in a Container, Kubernetes Clusters Do Not Run Host Scripts).
+    ///
+    /// `POST /api/actions/host-targets` · requires administrator.
+    ///
+    /// Body schema: `HostTargets` in the OpenAPI contract.
+    pub async fn preview_server_host_targets<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/actions/host-targets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List host runs.
+    ///
+    /// Instance administrators. Latest 50 runs on Server hosts with each Server's status, without output.
+    ///
+    /// `GET /api/actions/{id}/host-runs` · requires administrator.
+    pub async fn list_host_runs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/actions/{id}/host-runs", &[("id", id)]), query, None).await
+    }
+
+    /// Read a host run.
+    ///
+    /// Instance administrators. Each Server's status, reason, exit code, duration and the last 1 MiB of its output, with a summary such as 5 Succeeded, 1 Failed, 1 Offline.
+    ///
+    /// `GET /api/host-runs/{id}` · requires administrator.
+    pub async fn read_host_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/host-runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Cancel a host run.
+    ///
+    /// Instance administrators. Stops the scripts still running and the Servers not yet started.
+    ///
+    /// `POST /api/host-runs/{id}/cancel` · requires administrator.
+    pub async fn cancel_host_run(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/host-runs/{id}/cancel", &[("id", id)]), &[], None).await
     }
 
     /// List Action runs.

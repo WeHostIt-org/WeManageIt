@@ -7435,7 +7435,7 @@ class Operations:
     def create_action(self, body: Any) -> Any:
         """Create an Action.
 
-        TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId); host is reserved and refused for now.
+        TypeScript run with Deno, or another runtime. Script up to 256 KiB; default arguments up to 16 KiB. workspaceId places it (the default workspace when empty); names are unique per workspace. settings.placement says where a container runtime runs: core (WeManageIt, the default: the bundled runner, else the Default Docker Server for Container Runtimes, or a worker with settings.tag) or container (on the Docker Server in settings.environmentId). host runs a POSIX Shell, Bash, Python, Perl or PowerShell script on Server hosts through their agents (instance administrators with manage access to every target only): settings.host has runAs (default root), timeoutSeconds (default 600, at most 86400) and targets (servers by ID, Server tags, Fleet groups).
 
         ``POST /api/actions`` · requires administrator.
         Body schema: ``ActionInput`` in the OpenAPI contract.
@@ -7474,13 +7474,50 @@ class Operations:
     def run_action(self, id: str, body: Any) -> Any:
         """Run an Action.
 
-        Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel.
+        Current version required. Supplied arguments override defaults and are checked against the inputs schema (400 lists what is wrong); secret inputs name Shared Configuration values, resolved when the run starts. The script is snapshotted; one run per Action at a time. Cancel with POST /api/jobs/{id}/cancel. An Action placed on Server hosts returns a HostRun instead (header X-WMI-Host-Run): one run on each target Server whose agent offers Host Scripts.
 
         ``POST /api/actions/{id}/run`` · requires administrator.
         Body schema: ``ActionRun`` in the OpenAPI contract.
         Returns the queued execution; see ``Client.wait_for_job``.
         """
         return self.call("POST", self._path("/api/actions/{id}/run", {"id": id}), None, body)
+
+    def preview_server_host_targets(self, body: Any) -> Any:
+        """Preview Server host targets.
+
+        Resolves servers, tags and Fleet groups to the Servers a host script would run on, and those it would skip with the reason (Host Scripts Not Enabled, Not Managed by an Agent, Agent Runs in a Container, Kubernetes Clusters Do Not Run Host Scripts).
+
+        ``POST /api/actions/host-targets`` · requires administrator.
+        Body schema: ``HostTargets`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/actions/host-targets", None, body)
+
+    def list_host_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List host runs.
+
+        Instance administrators. Latest 50 runs on Server hosts with each Server's status, without output.
+
+        ``GET /api/actions/{id}/host-runs`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/actions/{id}/host-runs", {"id": id}), query, None)
+
+    def read_host_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a host run.
+
+        Instance administrators. Each Server's status, reason, exit code, duration and the last 1 MiB of its output, with a summary such as 5 Succeeded, 1 Failed, 1 Offline.
+
+        ``GET /api/host-runs/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/host-runs/{id}", {"id": id}), query, None)
+
+    def cancel_host_run(self, id: str) -> Any:
+        """Cancel a host run.
+
+        Instance administrators. Stops the scripts still running and the Servers not yet started.
+
+        ``POST /api/host-runs/{id}/cancel`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/host-runs/{id}/cancel", {"id": id}), None, None)
 
     def list_action_runs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Action runs.

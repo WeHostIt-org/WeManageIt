@@ -41,6 +41,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerWorkflows(mux)
 	m.registerIsolation(mux)
 	m.registerPlacement(mux)
+	m.registerHost(mux)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
@@ -141,6 +142,14 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 	if controls.Tag != "" && !Remote(in.Runtime) {
 		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
 	}
+	if in.Settings.Placement == PlacementHost {
+		// A host run reaches its Servers' agents from Core: no worker,
+		// queue controls, volumes or isolation apply.
+		if controls.Tag != "" {
+			return errors.New("Scripts on Server hosts run through their agents; leave the worker tag empty")
+		}
+		return nil
+	}
 	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
 	if err := controls.checkVolumes(); err != nil {
 		return err
@@ -218,7 +227,10 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 	}
 	where := s.Where(rt)
 	if s.Placement != "" && s.Placement != PlacementCore && s.Placement != PlacementContainer && s.Placement != PlacementHost {
-		return errors.New("Choose where it runs: core (WeManageIt) or container (Container on a Server)")
+		return errors.New("Choose where it runs: core (WeManageIt), container (Container on a Server) or host (Server Hosts)")
+	}
+	if where == PlacementHost {
+		return m.validateHost(ctx, in, rt, s)
 	}
 	in.Settings = Settings{Placement: where, Image: s.Image, Env: s.Env}
 	if rt.ID == "container" {
@@ -228,8 +240,6 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 		in.Settings.Inventory = s.Inventory
 	}
 	switch {
-	case where == PlacementHost:
-		return errHostPlacement
 	case s.Image != "" && !imageRef.MatchString(s.Image):
 		return errors.New("Use a valid image reference")
 	case rt.ID == "container" && s.Image == "":
@@ -249,6 +259,12 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 		return noRunnerError(rt)
 	}
 	return sharedvalues.Validate(s.Env)
+}
+
+// onHosts reports a script placed on Server hosts.
+func onHosts(runtime string, s Settings) bool {
+	rt, ok := RuntimeByID(runtime)
+	return ok && rt.Kind == "container" && s.Where(rt) == PlacementHost
 }
 
 func validate(in *Input) (string, error) {
@@ -281,6 +297,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if id := r.PathValue("id"); id != "" {
 		in.WorkspaceID = m.workspaceOf(r.Context(), id)
+		if m.hostPlaced(r.Context(), id) && !instanceAdmin(r.Context()) {
+			platform.Error(w, 403, errHostAdmin.Error())
+			return
+		}
 	}
 	arguments, err := validate(&in)
 	if err == nil && len(in.Message) > 500 {
@@ -424,6 +444,12 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
+	if err == nil && onHosts(a.Runtime, a.Settings) {
+		// Only the deployed version runs on hosts, as a host run.
+		p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+		m.startHost(w, r, a.WorkspaceID, p, "manual")
+		return
+	}
 	if err == nil {
 		p.Codebase = a.Codebase
 		err = m.prepare(r.Context(), &p, a.WorkspaceID)
