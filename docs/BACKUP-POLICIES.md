@@ -78,7 +78,7 @@ Each piece of data passes when it has a successful copy within *Copy within (hou
 
 ## Prepare the server
 
-Policies run on Linux servers with the WeManageIt agent. Backups are off until the agent allows them:
+Policies run on Linux servers with the WeManageIt agent. Backups are off until the agent allows them. WeManageIt cannot switch these on itself: when a run or a source check is refused because one is off, it says which (*Backups are not enabled on storage-01. This is switched on from the server, not from WeManageIt.*) with a **Change Agent Options** button. The button, also on each Server in **Servers**, writes the command to run on the server as root with **Backups**, **Backup Commands** or **Machine Images** ticked, and shows when the agent reconnects with them ([Change Agent Options](AGENT-SETUP.md#change-agent-options-in-wemanageit)). The flags behind them:
 
 | Agent flag | Allows |
 |---|---|
@@ -132,7 +132,7 @@ With backup mounts:
 
 The source check shows each host path with where the agent reads it. Snapshots record the agent's paths.
 
-For a systemd install, use [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) and install restic from your distribution or [its releases](https://github.com/restic/restic/releases).
+For a systemd install from the install command, use **Change Agent Options**, or run `install.sh --update-options --backups` (add `--backup-commands` or `--machine-backups`) with the server's other options. For a manual systemd install, use [deploy/wemanageit-agent-backups.conf](../deploy/wemanageit-agent-backups.conf) and install restic from your distribution or [its releases](https://github.com/restic/restic/releases).
 
 restic keeps its cache in `/var/lib/wemanageit-agent/restic-cache`.
 
@@ -521,7 +521,7 @@ Snapshots carry `wmi:container:<name>`, `wmi:capture:<id>`, `wmi:part:data` (or 
 
 ### Machine sources
 
-A machine source images the server. It needs the agent flag `-machine-backups` (it reads every file, secrets included) and the agent running as root on the host: the systemd service (the install command's `--machine-backups` adds the flag), or a container with the host's `/` mounted read-only and `-host-root`.
+A machine source images the server. It needs the agent flag `-machine-backups` (it reads every file, secrets included) and the agent running as root on the host: the systemd service (the install command's `--machine-backups` adds the flag, and **Change Agent Options** with **Machine Images** ticked writes the command that adds it later), or a container with the host's `/` mounted read-only and `-host-root`.
 
 - **Every local file system** (default): one deduplicated restic snapshot of the server's root, crossing into every local file system (ext2/3/4, XFS, Btrfs, F2FS, vfat for the EFI partition) and leaving out the contents of network, pseudo and overlay mounts, `/tmp`, `/var/tmp`, swap files and Docker's image layers. With it goes the **disk layout**: every disk's partition table, file systems with their UUIDs and labels, LVM groups (from `/etc/lvm/backup`), mounts, `/etc/fstab`, UEFI or BIOS boot, the bootloader, the kernel and the system. Single files restore from it like from any snapshot.
 - **Whole disks**: each listed device as a raw image, through an LVM snapshot of each logical volume when chosen (always removed afterwards), or as it is, which is crash-consistent while in use. Files cannot be browsed in an image.
