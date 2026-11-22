@@ -8,10 +8,11 @@ mod approvals;
 mod backups;
 pub mod catalog;
 mod changes;
+pub(crate) mod contacts;
 pub mod demo;
 mod fleets;
 pub(crate) mod incidents;
-mod oncall;
+pub(crate) mod oncall;
 mod restore;
 pub(crate) mod status;
 // Incidents.

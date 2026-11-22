@@ -11,7 +11,7 @@ use super::{approvals, backups, changes, columns, fleets, heading, incidents, on
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 19] = [
+pub const PAGES: [&str; 27] = [
     "backups",
     "restore",
     "status",
@@ -31,6 +31,14 @@ pub const PAGES: [&str; 19] = [
     "status-new-incident",
     "maintenance-window",
     "maintenance-new",
+    "oncall-new",
+    "oncall-override",
+    "oncall-policies",
+    "oncall-policy",
+    "oncall-new-policy",
+    "my-oncall",
+    "my-oncall-add",
+    "my-oncall-verify",
 ];
 
 /// Shows a page with its heading, tab, side pane and rows.
@@ -156,13 +164,85 @@ pub fn page(s: &AppState, which: &str) {
             .unwrap_or_default();
             show(s, Section::Incidents, 0, &Ops::Incidents(incidents::Page::List(list)));
         }
-        "oncall-schedules" => {
-            let list = from_value(json!([
-                {"id": "s1", "name": "Infrastructure", "timezone": "Europe/London", "team": "Ops", "onCall": {"name": "kim"}},
-                {"id": "s2", "name": "Homelab backup", "timezone": "Europe/Berlin", "team": "Home"}
+        "oncall-schedules" | "oncall-new" | "oncall-override" => {
+            // The web harness's schedule, its shifts and override.
+            let at = |secs: i64| oncall::stamp(super::now() + secs);
+            let list: Vec<wmi_desktop_core::ops::OnCallSchedule> = from_value(json!([
+                {"id": "s1", "name": "Infrastructure", "timezone": "Europe/London", "team": "Ops", "onCall": {"id": "u2", "name": "kim", "until": at(86400 * 3)}}
             ]))
             .unwrap_or_default();
-            show(s, Section::Oncall, 1, &Ops::OnCall(oncall::Page::Schedules(list)));
+            let shift = |user: &str, name: &str, a: i64, b: i64| oncall_shift(user, name, at(a * 86400), at(b * 86400));
+            let chosen = oncall::Chosen {
+                id: "s1".into(),
+                shifts: vec![
+                    shift("u2", "kim", -4, 3),
+                    shift("u1", "kyle", 3, 5),
+                    shift("u1", "kyle", 5, 6),
+                    shift("u1", "kyle", 6, 10),
+                    shift("u2", "kim", 10, 14),
+                ],
+                overrides: from_value(
+                    json!([{"id": "o1", "userId": "u1", "username": "kyle", "starts": at(86400 * 5), "ends": at(86400 * 6), "reason": "Swap for holiday"}]),
+                )
+                .unwrap_or_default(),
+            };
+            let users = vec![json!({"id": "u1", "username": "kyle"}), json!({"id": "u2", "username": "kim"})];
+            let form = match which {
+                "oncall-new" => Some(oncall::schedule_form(&users)),
+                "oncall-override" => list.first().map(|x| oncall::override_dialog(x, &users, true)),
+                _ => None,
+            };
+            show(s, Section::Oncall, 1, &Ops::OnCall(oncall::Page::Schedules(list, Box::new(chosen), users)));
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
+        }
+        "my-oncall" | "my-oncall-add" | "my-oncall-verify" => {
+            let at = |secs: i64| oncall::stamp(super::now() + secs);
+            let my: wmi_desktop_core::ops::MyOnCall = from_value(json!({
+                "onCallNow": true,
+                "shifts": [
+                    {"layer": "Primary", "userId": "u2", "name": "kim", "starts": at(-86400 * 4), "ends": at(86400 * 3)},
+                    {"layer": "Primary", "userId": "u2", "name": "kim", "starts": at(86400 * 10), "ends": at(86400 * 14)}
+                ],
+                "incidents": [
+                    {"id": "i42", "number": 42, "title": "media-02 is offline", "severity": 1, "state": "triggered"},
+                    {"id": "i41", "number": 41, "title": "Jellyfin answers 502 on the public address", "severity": 2, "state": "acknowledged"}
+                ]
+            }))
+            .unwrap_or_default();
+            let methods = vec![
+                json!({"id": "cm1", "kind": "email", "label": "Work email", "hint": "k…@example.com", "verified": true}),
+                json!({"id": "cm2", "kind": "ntfy", "label": "Phone", "hint": "ntfy.lan/kim-alerts", "verified": true}),
+            ];
+            let rules = json!({"high": [{"contactMethodId": "cm2", "delayMinutes": 0}, {"contactMethodId": "cm1", "delayMinutes": 5}], "low": [{"contactMethodId": "cm1", "delayMinutes": 15}]});
+            let form = match which {
+                "my-oncall-add" => Some(super::contacts::add_form("/api/me/contact-methods")),
+                "my-oncall-verify" => Some(super::contacts::verify_form("/api/me/contact-methods", &methods[1])),
+                _ => None,
+            };
+            show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, methods, rules, week: vec![], start: 0 }))));
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
+        }
+        "oncall-policies" | "oncall-policy" | "oncall-new-policy" => {
+            // The web harness's policy, as listed and as opened.
+            let ep = json!({"id": "ep1", "name": "Infrastructure primary", "description": "Pages whoever is on call, then the team lead", "team": "Ops", "repeats": 2, "ackTimeoutMinutes": 30, "fallback": "admins",
+                "steps": [{"position": 1, "delayMinutes": 10, "targets": [{"kind": "schedule", "id": "s1"}]}, {"position": 2, "delayMinutes": 15, "targets": [{"kind": "user", "id": "u1"}]}],
+                "now": [{"position": 1, "delayMinutes": 10, "people": [{"id": "u2", "name": "kim", "schedule": "Infrastructure"}]}, {"position": 2, "delayMinutes": 15, "people": [{"id": "u1", "name": "kyle"}]}]});
+            let list: Vec<wmi_desktop_core::ops::EscalationPolicy> = from_value(json!([ep])).unwrap_or_default();
+            let schedules: Vec<wmi_desktop_core::ops::OnCallSchedule> =
+                from_value(json!([{"id": "s1", "name": "Infrastructure", "timezone": "Europe/London", "team": "Ops"}])).unwrap_or_default();
+            let open = if which == "oncall-policy" { list.first().cloned().map(Box::new) } else { None };
+            let form = (which == "oncall-new-policy").then(|| oncall::policy_form(&schedules));
+            show(s, Section::Oncall, 2, &Ops::OnCall(oncall::Page::Policies(list, schedules, open)));
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
         }
         "backups" => {
             let run = |id: &str, policy: &str, server: &str, trigger: &str, status: &str, at: String, mins: i64, added: i64| BackupRecentRun {
@@ -347,7 +427,7 @@ pub fn page(s: &AppState, which: &str) {
                 ],
                 on_call_now: true,
             };
-            show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, week, start }))));
+            show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, methods: vec![], rules: json!({}), week, start }))));
             s.set_list_selected(-1);
         }
         "changes" => {
@@ -511,4 +591,8 @@ fn status_monitors() -> Vec<serde_json::Value> {
         .enumerate()
         .map(|(i, n)| serde_json::json!({"id": format!("m{}", i + 1), "name": n}))
         .collect()
+}
+
+fn oncall_shift(user: &str, name: &str, starts: String, ends: String) -> wmi_desktop_core::ops::Shift {
+    wmi_desktop_core::ops::Shift { layer: "Primary".into(), user_id: user.into(), name: name.into(), starts, ends }
 }

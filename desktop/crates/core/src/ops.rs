@@ -557,6 +557,11 @@ pub struct EscalationPolicy {
     pub steps: Vec<EscalationStep>,
     #[serde(deserialize_with = "list")]
     pub warnings: Vec<String>,
+    /// "admins" or "none": what happens when nobody acknowledges.
+    pub fallback: String,
+    /// Who each step pages right now (on the single read):
+    /// `[{position, delayMinutes, people: [{id, name, schedule}]}]`.
+    pub now: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
