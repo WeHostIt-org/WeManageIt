@@ -104,12 +104,18 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 	if !upgradeNotePattern.MatchString(note) {
 		note = ""
 	}
+	// The opt-in options it runs with; nil (unknown) for an agent that
+	// reports a version but not these, which is from before them.
+	options, ok := agentprotocol.ParseOptions(r.Header.Get("X-WMI-Agent-Options"))
+	if !ok {
+		options = nil
+	}
 	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
  container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
  mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END,trust_mode=CASE WHEN $7<>'' THEN $7 ELSE trust_mode END,trust_problem='',
  install=CASE WHEN $2<>'' THEN $8 ELSE install END,upgrade_note=CASE WHEN $2<>'' THEN $9 ELSE upgrade_note END,
- docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END WHERE id=$1 AND NOT revoked`,
-		id, agentVersion, platform, container, image, Transport(r), trust, install, note, restricted)
+ docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END WHERE id=$1 AND NOT revoked`,
+		id, agentVersion, platform, container, image, Transport(r), trust, install, note, restricted, options)
 	if err != nil {
 		return "", invalid
 	}

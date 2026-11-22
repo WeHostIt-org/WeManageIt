@@ -12,9 +12,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 	"wemanageit/internal/version"
 )
@@ -285,7 +288,54 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 	if Restrictions != "" {
 		r.Header.Set("X-WMI-Agent-Restrictions", Restrictions)
 	}
+	// Which opt-in options it runs with, so Core can show them (it cannot
+	// change them).
+	if Options != "" {
+		r.Header.Set("X-WMI-Agent-Options", Options)
+	}
 }
+
+// Options is the opt-in options the agent runs with (FormatOptions). The
+// agent sets it at start; agents from before it send nothing, and Core
+// shows their options as unknown.
+var Options string
+
+// FormatOptions is the X-WMI-Agent-Options value for options (flag names
+// without the dash): comma-separated, or "none" when there are none.
+func FormatOptions(options []string) string {
+	if len(options) == 0 {
+		return "none"
+	}
+	return strings.Join(options, ",")
+}
+
+// ParseOptions reads an X-WMI-Agent-Options value. ok is false when there
+// is none or it is malformed (an agent from before it), so Core keeps the
+// options unknown. Names Core does not know are kept, for agents newer
+// than Core.
+func ParseOptions(value string) (options []string, ok bool) {
+	if value == "none" {
+		return []string{}, true
+	}
+	if value == "" || len(value) > 1024 {
+		return nil, false
+	}
+	parts := strings.Split(value, ",")
+	if len(parts) > 64 {
+		return nil, false
+	}
+	for _, p := range parts {
+		if !optionName.MatchString(p) {
+			return nil, false
+		}
+		if !slices.Contains(options, p) {
+			options = append(options, p)
+		}
+	}
+	return options, true
+}
+
+var optionName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 
 // Restrictions is what the agent refuses whatever Core sends: "docker"
 // with -docker-restricted, "none" without. The agent sets it at start;

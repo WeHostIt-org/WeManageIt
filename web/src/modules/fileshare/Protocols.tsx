@@ -5,6 +5,7 @@
 // connectors (SMB is not available). The Anonymous Access panel has no mockup of
 // its own: it is a small settings panel in the File Share Page panel's
 // style.
+import { AgentOptionHint } from "../../components/AgentOptionBlock";
 import { useCallback, useEffect, useId, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -1230,7 +1231,11 @@ function ConnectorModal({
           )}
           {info && interfaces.length === 0 && extra.length === 0 && (
             <p className="muted detail">
-              {info.problem || "The agent reports no addresses."}
+              <AgentOptionHint
+                text={info.problem || "The agent reports no addresses."}
+                server={server}
+                serverName={servers?.find((s) => s.id === server)?.name}
+              />
             </p>
           )}
           {interfaces.map((i) => (

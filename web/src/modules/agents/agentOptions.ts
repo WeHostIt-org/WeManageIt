@@ -1,0 +1,265 @@
+// The agent's opt-in options, as the Change Agent Options dialog and the
+// New Server dialog show them. They are switched on from the server, never
+// by WeManageIt, so a compromised account cannot give itself more access
+// (docs/AGENT-SETUP.md). Core writes the command that changes them
+// (POST /api/agents/{id}/options-command); ids are the agent's flag names,
+// as it reports them.
+
+export type Risk = "Runs Commands" | "Root Access" | "Reads Every File";
+
+export type AgentOption = {
+  id: string;
+  name: string;
+  about: string;
+  // risk is always shown; riskOff only while the option is not ticked
+  // (Restrict Docker, whose absence gives WeManageIt root through Docker).
+  risk?: Risk;
+  riskOff?: Risk;
+  // plural names take "are" ("Backups are not enabled").
+  plural?: boolean;
+  // systemdOnly options need the system service, not a container.
+  systemdOnly?: boolean;
+  // implies are options ticking this one also needs.
+  implies?: string[];
+  // install is the field of POST /api/agents/install that sets it on a
+  // new Server; options without one are not offered there.
+  install?: string;
+  // suggested options are marked Suggested in the New Server dialog.
+  suggested?: boolean;
+};
+
+export const agentOptions: AgentOption[] = [
+  {
+    id: "host-root",
+    name: "Host Management",
+    about:
+      "Browse the Server's files, disks and installed packages, read-only.",
+    risk: "Reads Every File",
+    install: "hostManagement",
+  },
+  {
+    id: "backups",
+    name: "Backups",
+    about:
+      "Back up folders and Docker volumes with restic, to repositories set in WeManageIt.",
+    plural: true,
+    install: "backups",
+    suggested: true,
+  },
+  {
+    id: "backup-commands",
+    name: "Backup Commands",
+    about:
+      "Run backup hooks, database dumps and recovery checks as the agent's user. Includes Backups.",
+    risk: "Runs Commands",
+    plural: true,
+    implies: ["backups"],
+    install: "backupCommands",
+  },
+  {
+    id: "machine-backups",
+    name: "Machine Images",
+    about:
+      "Image every file system or whole disk, with the disk layout for bare-metal restores. Includes Backups.",
+    risk: "Reads Every File",
+    plural: true,
+    systemdOnly: true,
+    implies: ["backups"],
+    install: "machineBackups",
+  },
+  {
+    id: "builds",
+    name: "Image Builds",
+    about:
+      "Build Docker images here, including their pre-build commands. Refused while Docker is restricted.",
+    risk: "Runs Commands",
+    plural: true,
+    install: "builds",
+  },
+  {
+    id: "projects",
+    name: "Git Stack Files",
+    about:
+      "Deploy Git Stacks and Compose projects with their repository's files, so relative paths work.",
+    plural: true,
+    systemdOnly: true,
+    install: "projects",
+  },
+  {
+    id: "terminal",
+    name: "Host Terminal",
+    about: "Administrators open root shells on this Server from Terminals.",
+    risk: "Root Access",
+    systemdOnly: true,
+    install: "terminal",
+  },
+  {
+    id: "os-updates",
+    name: "OS Updates",
+    about:
+      "Upgrade packages and restart services or the Server from reviewed plans. Includes Host Management.",
+    risk: "Root Access",
+    plural: true,
+    systemdOnly: true,
+    implies: ["host-root"],
+    install: "osUpdates",
+  },
+  {
+    id: "compliance-tools",
+    name: "Compliance Tools",
+    about:
+      "Run Lynis, OpenSCAP and kube-bench as root when they are installed. Includes Host Management.",
+    risk: "Root Access",
+    plural: true,
+    systemdOnly: true,
+    implies: ["host-root"],
+    install: "complianceTools",
+  },
+  {
+    id: "uptime",
+    name: "Uptime Checks",
+    about:
+      "Check Status monitors from this Server too, so outages are confirmed from more than one place.",
+    plural: true,
+    install: "uptime",
+  },
+  {
+    id: "tunnel",
+    name: "SSH Logins",
+    about:
+      "sshd trusts WeManageIt's short-lived SSH certificates, reached through the agent.",
+    plural: true,
+    systemdOnly: true,
+    install: "sshCertificates",
+  },
+  {
+    id: "file-connector",
+    name: "LAN File Sharing",
+    about:
+      "Present File Sharing shares to this Server's own network over NFS, read-only.",
+    systemdOnly: true,
+    install: "fileConnector",
+  },
+  {
+    id: "plugin-relay",
+    name: "Plugin Relay",
+    about:
+      "Let installed plugins reach the hosts they declare through this Server.",
+    install: "pluginRelay",
+  },
+  {
+    id: "system-roots",
+    name: "Trust System Authorities",
+    about:
+      "Also trust the system's certificate authorities for WeManageIt's HTTPS, as while it moves to a public certificate.",
+    plural: true,
+  },
+  {
+    id: "docker-restricted",
+    name: "Restrict Docker",
+    about:
+      "Refuse privileged containers, host paths, host namespaces, devices, Docker plugins and image builds from WeManageIt.",
+    riskOff: "Root Access",
+    install: "dockerRestricted",
+    suggested: true,
+  },
+];
+
+const byId = new Map(agentOptions.map((o) => [o.id, o]));
+export const optionById = (id: string) => byId.get(id);
+
+// withImplied adds the options the given ones need (Machine Images needs
+// Backups, OS Updates needs Host Management).
+export function withImplied(ids: Iterable<string>): Set<string> {
+  const out = new Set<string>();
+  const add = (id: string) => {
+    if (out.has(id)) return;
+    out.add(id);
+    optionById(id)?.implies?.forEach(add);
+  };
+  for (const id of ids) add(id);
+  return out;
+}
+
+// impliedBy is the ticked options that need id, so it cannot be unticked
+// while they are ticked.
+export function impliedBy(id: string, ticked: Set<string>): AgentOption[] {
+  return agentOptions.filter(
+    (o) => ticked.has(o.id) && o.implies?.includes(id),
+  );
+}
+
+// available reports whether an option can be set for an install method:
+// in a container only the options compose.yaml can carry.
+export const available = (o: AgentOption, method: string) =>
+  !(o.systemdOnly && (method === "docker" || method === "kubernetes"));
+
+export type Tag = { label: string; tone: "good" | "warn" | "bad" | "neutral" };
+
+// tags are what a row of the list shows: its state against what the agent
+// reports (current; null when the agent does not report), and its risk.
+export function optionTags(
+  o: AgentOption,
+  ticked: boolean,
+  current: Set<string> | null,
+  opts: { method?: string; onboarding?: boolean } = {},
+): Tag[] {
+  const tags: Tag[] = [];
+  if (opts.method && !available(o, opts.method))
+    return [{ label: "Needs the System Service", tone: "neutral" }];
+  if (opts.onboarding) {
+    if (o.suggested) tags.push({ label: "Suggested", tone: "good" });
+  } else if (!current) {
+    tags.push({ label: "Unknown", tone: "neutral" });
+  } else if (current.has(o.id)) {
+    tags.push(
+      ticked
+        ? { label: "On Now", tone: "good" }
+        : { label: "Will Turn Off", tone: "warn" },
+    );
+  } else if (ticked) {
+    tags.push({ label: "Will Turn On", tone: "warn" });
+  }
+  // Risky options are tagged whether ticked or not; Restrict Docker only
+  // while unticked.
+  const risk = o.risk ?? (ticked ? undefined : o.riskOff);
+  if (risk) tags.push({ label: risk, tone: "bad" });
+  return tags;
+}
+
+// Block is a refusal because an option is off on the server.
+export type Block = { options: string[]; title: string };
+
+// The phrases that introduce the flags a refusal names, as agents and Core
+// write them: "Restart the agent with -backups", "restart it with
+// -uptime", "Upgrade the agent and start it with -builds", "not started
+// with -file-connector", "need the WeManageIt agent with -host-root and
+// -os-updates", "Only agents with -uptime", "runs on an agent with
+// -uptime".
+const blockPattern =
+  /\b(?:restart(?:s)? (?:the agent|it)|start it|started|(?:the WeManageIt |an |the )?agents?) with ((?:-[a-z][a-z-]*)(?:(?:,| and| or|,? and) -[a-z][a-z-]*)*)/i;
+
+// parseBlock reads which agent options a refusal asks for, or null when it
+// is not one. Options another named one includes are left out of the
+// title ("-host-root and -os-updates" is OS Updates).
+export function parseBlock(text: string | null | undefined): Block | null {
+  if (!text) return null;
+  const m = blockPattern.exec(text);
+  if (!m) return null;
+  const ids = [...m[1].matchAll(/-([a-z][a-z-]*)/g)]
+    .map((f) => f[1])
+    .filter((id) => byId.has(id));
+  if (!ids.length) return null;
+  const main = ids.filter(
+    (id) => !ids.some((other) => byId.get(other)?.implies?.includes(id)),
+  );
+  const named = main.map((id) => byId.get(id)!);
+  const title =
+    named.map((o) => o.name).join(" and ") +
+    (named.length > 1 || named[0].plural ? " are" : " is");
+  return { options: [...new Set(ids)], title };
+}
+
+// blockText is the plain explanation of a block on a server.
+export const blockText = (b: Block, server?: string) =>
+  `${b.title} not enabled on ${server || "this Server"}. This is switched on from the server, not from WeManageIt.`;

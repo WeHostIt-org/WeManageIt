@@ -64,16 +64,20 @@
   gap: 1.5rem;
   align-items: start;
 }
-.facts {
+/* Label-and-value lists whose terms are direct children. The shared Facts
+   component wraps each pair in a div and has its own grid (evolution.css):
+   left unscoped, this two-column layout squeezed every second fact there
+   into a zero-width column. */
+.facts:has(> dt) {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 0.6rem 1.5rem;
   margin: 0;
 }
-.facts dt {
+.facts:has(> dt) > dt {
   color: var(--secondary);
 }
-.facts dd {
+.facts:has(> dt) > dd {
   margin: 0;
   overflow-wrap: anywhere;
 }

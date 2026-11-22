@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
 import { every } from "../environments/Environments";
 import { SSHHostDialog } from "./SSHHost";
+import AgentOptionsDialog from "./AgentOptionsDialog";
 import SSHServers from "../files/SSHServers";
 import { Ago } from "../../components/workspace";
 import { api, message } from "../../lib/api";
@@ -97,6 +98,7 @@ export default function Servers({
     [edit, setEdit] = useState<Host | null>(null),
     [approve, setApprove] = useState<Host | null>(null),
     [ssh, setSSH] = useState<Host | null>(null),
+    [agentOptions, setAgentOptions] = useState<Host | null>(null),
     [revoke, setRevoke] = useState<{
       id: string;
       name: string;
@@ -421,6 +423,11 @@ export default function Servers({
                         Approve
                       </button>
                     )}
+                    {!h.revoked && !h.recovery && (
+                      <button onClick={() => setAgentOptions(h)}>
+                        Change Agent Options
+                      </button>
+                    )}
                     {!h.revoked && h.kind !== "kubernetes" && (
                       <button onClick={() => setSSH(h)}>
                         SSH Certificates
@@ -447,6 +454,16 @@ export default function Servers({
         </div>
       )}
       {ssh && <SSHHostDialog server={ssh} onClose={() => setSSH(null)} />}
+      {agentOptions && (
+        <AgentOptionsDialog
+          server={agentOptions.id}
+          serverName={agentOptions.name}
+          onClose={() => {
+            setAgentOptions(null);
+            void refresh();
+          }}
+        />
+      )}
       {admin && (
         <SSHServers
           servers={hosts
