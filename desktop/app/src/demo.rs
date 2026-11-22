@@ -658,6 +658,9 @@ pub fn show(ui: &AppWindow, which: &str) {
         name if matches!(
             name,
             "shell"
+                | "agent-options"
+                | "agent-options-docker"
+                | "agent-options-old"
                 | "terminal"
                 | "stepup"
                 | "server"
@@ -802,7 +805,7 @@ pub fn show(ui: &AppWindow, which: &str) {
             s.set_list_actions(ModelRc::default());
             s.set_list_title("Your Server Fleet".into());
             // The fleet's look only on the Servers page itself.
-            if which == "shell" {
+            if which == "shell" || which.starts_with("agent-options") {
                 s.set_list_filter_placeholder("production, toronto…".into());
                 s.set_list_filter_label("Find a Server".into());
                 s.set_list_filter_hint("Search Server names or tags.".into());
@@ -814,7 +817,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                     crate::pages::action("srv-key", "+  Create Onboarding Key", true, false),
                 ])));
             }
-            if which == "shell" {
+            if which == "shell" || which.starts_with("agent-options") {
                 // The records the web harness serves too (servers-demo.json).
                 let v: serde_json::Value = serde_json::from_str(include_str!("servers-demo.json")).unwrap_or_default();
                 let fleet = crate::servers::Fleet {
@@ -830,6 +833,28 @@ pub fn show(ui: &AppWindow, which: &str) {
                 s.set_list_card_height(crate::servers::RICH);
                 s.set_list_card_per_row(3);
                 s.set_list_sections(crate::servers::sections(&fleet));
+                // Change Agent Options over the page: agent-options for a
+                // system service, -docker for a container, -old for an
+                // agent that does not report its options.
+                if let Some(rest) = which.strip_prefix("agent-options") {
+                    let (id, method) = match rest {
+                        "-docker" => ("e2", "docker"),
+                        "-old" => ("e3", "systemd"),
+                        _ => ("e1", "systemd"),
+                    };
+                    let flags = ["-host-root", "-backups", "-uptime", "-docker-restricted", "-builds"];
+                    let command = if method == "docker" {
+                        String::new()
+                    } else {
+                        format!("curl -fsSL https://wmi.example.com/install.sh | sh -s -- --update-options {}", flags.join(" "))
+                    };
+                    let result =
+                        serde_json::json!({"method": method, "command": command, "flags": flags, "unavailable": [], "pinnedAuthority": method != "docker"});
+                    let mut f = crate::agentopts::demo_form(&v["agents"], id, result, &["builds"]);
+                    (f.adjust)(&mut f);
+                    crate::forms::paint(&s, &f, true);
+                    s.set_form_open(true);
+                }
             } else {
                 s.set_list_rows(rows::server_rows(&list));
             }

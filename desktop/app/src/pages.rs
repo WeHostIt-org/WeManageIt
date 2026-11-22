@@ -2891,7 +2891,7 @@ impl App {
         match id {
             "srv-key" => return self.open_form(crate::forms::infra::onboarding_key_form()),
             "srv-refresh" => return self.load(),
-            "srv-approve" | "srv-wake" | "srv-revoke" | "srv-ssh" => {
+            "srv-approve" | "srv-wake" | "srv-revoke" | "srv-ssh" | "srv-opts" => {
                 let agent = self.index(row).and_then(|i| crate::servers::fleet().agents.get(i).cloned());
                 let Some(a) = agent else { return };
                 match id {
@@ -2900,6 +2900,7 @@ impl App {
                     // SSH certificate setup shows how to trust the CA on the
                     // host: the web view's.
                     "srv-ssh" => self.open_browser("/#Servers"),
+                    "srv-opts" => crate::agentopts::open(self, &a.id, &a.name, vec![]),
                     _ => self.server_wake(a),
                 }
                 return;

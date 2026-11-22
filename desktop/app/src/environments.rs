@@ -308,22 +308,6 @@ const CONNECTIONS: [(&str, &str); 6] = [
     ("socket", "Docker host through a read-only socket proxy"),
 ];
 
-/// What the agent may do: (key, label, what it means).
-const ALLOW: [(&str, &str, &str); 8] = [
-    ("allow.hostManagement", "Host management", "Browse the host filesystem, disks and package inventory (read-only)."),
-    ("allow.backups", "Backups", "Backup policies with restic."),
-    ("allow.builds", "Image builds", "Build images on this Server."),
-    ("allow.uptime", "Run uptime checks", "This Server checks Status monitors too and confirms outages before anyone is told."),
-    ("allow.terminal", "Host terminal", "Administrators open shells on the Server."),
-    ("allow.osUpdates", "OS updates", "Reviewed remediation runs upgrade packages and restart services (includes host management)."),
-    ("allow.sshCertificates", "SSH certificates", "sshd trusts the short-lived certificates of SSH Login terminals (step-ca add-on)."),
-    (
-        "allow.dockerRestricted",
-        "Restrict Docker",
-        "Refuse privileged containers, host paths and host namespaces, Docker plugins and image builds from Core (--docker-restricted, the default). Untick to allow them (--no-docker-restricted); needed for containers such as Traefik that mount the Docker socket, and for image builds on this Server.",
-    ),
-];
-
 /// The provider fields of a managed cluster: (key, label, hint, provider,
 /// secret).
 const CLOUD: [(&str, &str, &str, &str, bool); 12] = [
@@ -383,12 +367,36 @@ pub fn connect_form(origin: &str) -> Form {
             .placeholder("production-toronto-01"),
         Field::text("agent.tags", "Tags").hint("Separate tags with commas.").placeholder("production, toronto"),
         Field::new("method", "Install as", Kind::Radio(opts(&[("systemd", "System service (systemd)"), ("docker", "Docker container")]))),
-        Field::new("", "Allow", Kind::Note),
+        {
+            let mut h = Field::new("", "What Should This Server Allow?", Kind::Note);
+            h.item = 2;
+            h
+        },
+        Field::new("", "", Kind::Note).hint("These are set on the Server, not from WeManageIt: change them later with Change Agent Options on the Server."),
     ];
-    for (key, label, hint) in ALLOW {
-        let mut x = Field::new(key, label, Kind::Check).hint(hint);
-        x.on = key == "allow.dockerRestricted";
+    // The options a new Server can start with, as the web's list; only
+    // Restrict Docker is on at first.
+    let allow: Vec<&crate::agentopts::Opt> = crate::agentopts::OPTIONS.iter().filter(|o| !crate::agentopts::install_key(o.id).is_empty()).collect();
+    for (i, o) in allow.iter().enumerate() {
+        let mut x = Field::new("", o.name, Kind::Check).hint(o.about);
+        x.item = 12;
+        x.group = "allow";
+        x.on = o.id == "docker-restricted";
+        x.frame = if i == 0 {
+            1
+        } else if i == allow.len() - 1 {
+            3
+        } else {
+            2
+        };
         fields.push(x);
+    }
+    {
+        let mut w = Field::new("", "", Kind::Note);
+        w.group = "allow-warn";
+        w.error = "Image builds are refused while Docker is restricted; untick Restrict Docker for a build server.".into();
+        w.hidden = true;
+        fields.push(w);
     }
     fields.extend([
         {
@@ -479,28 +487,29 @@ fn adjust(f: &mut Form) {
     let agent = kind == "agent";
     let direct = kind == "docker" || kind == "kubernetes";
     show(f, "Generate a command", agent);
-    for l in ["Server name", "Install as", "Allow", "Command valid for"] {
+    for l in ["Server name", "Install as", "What Should This Server Allow?", "Command valid for"] {
         show(f, l, agent);
     }
-    for (key, _, hint) in ALLOW {
-        let service = matches!(key, "allow.terminal" | "allow.osUpdates" | "allow.sshCertificates");
-        let restricted = f.get("allow.dockerRestricted").is_some_and(|x| x.on);
-        let builds = f.get("allow.builds").is_some_and(|x| x.on);
-        if let Some(x) = f.field(key) {
+    // The option list: what was ticked is kept in data between changes.
+    let before: std::collections::BTreeSet<String> = match f.data["allowTicked"].as_array() {
+        Some(l) => l.iter().filter_map(|x| x.as_str()).map(str::to_string).collect(),
+        None => ["docker-restricted".to_string()].into(),
+    };
+    let now = {
+        let mut rows: Vec<&mut Field> = f.fields.iter_mut().filter(|x| x.group == "allow").collect();
+        let now = crate::agentopts::tick_rows(&mut rows, &before, if method { "docker" } else { "systemd" });
+        for x in rows {
             x.hidden = !agent;
-            x.disabled = service && method;
-            if x.disabled {
-                x.on = false;
-            }
-            x.hint = if service && method {
-                format!("{hint} Needs the system service.")
-            } else if key == "allow.builds" && builds && restricted {
-                format!("{hint} Refused while Docker is restricted; untick Restrict Docker for a build server.")
-            } else {
-                hint.to_string()
-            };
         }
+        now
+    };
+    for x in f.fields.iter_mut().filter(|x| x.group == "allow-warn") {
+        x.hidden = !(agent && now.contains("builds") && now.contains("docker-restricted"));
     }
+    if let Some(n) = f.fields.iter_mut().find(|x| x.hint.starts_with("These are set on the Server")) {
+        n.hidden = !agent;
+    }
+    f.data["allowTicked"] = json!(now.iter().collect::<Vec<_>>());
     show(f, "Environment name", !agent && kind != "socket");
     show(f, "Docker endpoint", direct);
     show(f, "Kubernetes API server", direct);
@@ -602,23 +611,22 @@ fn shape(f: &Form, body: &mut Value) {
     let tags = tags_of(&val(f, "tags"));
     *body = match kind.as_str() {
         "agent" => {
-            let on = |k: &str| f.get(&format!("allow.{k}")).is_some_and(|x| x.on);
             let systemd = f.get("Install as").map(|x| x.choice() != "docker").unwrap_or(true);
-            json!({
+            let mut b = json!({
                 "name": val(f, "agent.name"),
                 "tags": tags_of(&val(f, "agent.tags")),
                 "core": f.data["origin"],
                 "method": if systemd { "systemd" } else { "docker" },
                 "hours": f.get("hours").and_then(|x| x.choice().parse::<i64>().ok()).unwrap_or(24),
-                "hostManagement": on("hostManagement"),
-                "backups": on("backups"),
-                "builds": on("builds"),
-                "dockerRestricted": on("dockerRestricted"),
-                "uptime": on("uptime"),
-                "terminal": systemd && on("terminal"),
-                "osUpdates": systemd && on("osUpdates"),
-                "sshCertificates": systemd && on("sshCertificates"),
-            })
+            });
+            // Every option a new Server can start with, on when ticked and
+            // the method can carry it.
+            for x in f.fields.iter().filter(|x| x.group == "allow") {
+                if let Some(o) = crate::agentopts::OPTIONS.iter().find(|o| o.name == x.label) {
+                    b[crate::agentopts::install_key(o.id)] = json!(x.on && crate::agentopts::available(o, if systemd { "systemd" } else { "docker" }));
+                }
+            }
+            b
         }
         "kubeconfig" => {
             json!({ "name": val(f, "name"), "kubeconfig": f.get("kubeconfig").map(|x| x.value.clone()).unwrap_or_default(), "context": f.get("context").map(|x| x.choice().to_string()).unwrap_or_default(), "tags": tags })

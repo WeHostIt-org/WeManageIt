@@ -200,13 +200,17 @@ fn act(id: &str, label: &str, primary: bool) -> ActionItem {
 }
 
 /// A card's buttons: View Containers (or View Cluster) on the left; for
-/// administrators Edit, Approve, SSH Certificates, Wake and Revoke.
+/// administrators Edit, Approve, Change Agent Options, SSH Certificates,
+/// Wake and Revoke.
 pub fn buttons(a: &Agent, admin: bool) -> CardButtons {
     let mut items = vec![act("open", if a.kind == "kubernetes" { "View Cluster" } else { "View Containers" }, false)];
     if admin {
         items.push(act("srv-edit", "@edit", false));
         if !a.approved && !a.revoked {
             items.push(act("srv-approve", "Approve", true));
+        }
+        if !a.revoked && !a.recovery {
+            items.push(act("srv-opts", "Change Agent Options", false));
         }
         if !a.revoked && a.kind != "kubernetes" {
             items.push(act("srv-ssh", "SSH Certificates", false));
@@ -499,7 +503,7 @@ mod tests {
         assert!(texts.contains(&"2/1/2027".to_string()), "the browser's date: {texts:?}");
         let b = buttons(&a, true);
         let ids: Vec<String> = b.items.iter().map(|x| x.id.to_string()).collect();
-        assert_eq!(ids, ["open", "srv-edit", "srv-ssh", "srv-revoke"]);
+        assert_eq!(ids, ["open", "srv-edit", "srv-opts", "srv-ssh", "srv-revoke"]);
         let waiting = Agent { approved: false, ..a.clone() };
         assert_eq!(state(&waiting).0, "Waiting for approval");
         assert!(buttons(&waiting, true).items.iter().any(|x| x.id == "srv-approve"));
