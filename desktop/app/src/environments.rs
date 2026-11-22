@@ -356,17 +356,27 @@ fn pem(key: &'static str, label: &str) -> Field {
 /// install command connects back to.
 pub fn connect_form(origin: &str) -> Form {
     let mut type_ = Field::new("", "Connection", Kind::Radio(opts(&CONNECTIONS)));
+    // In a box with its name on the border, as the web's fieldset.
+    type_.item = 14;
     type_.chosen = 0;
     let mut fields = vec![
         type_,
-        // The install script's.
-        Field::new("", "", Kind::Note)
-            .hint("Generate a command to paste on a Linux Server. It installs the agent, enrols the Server and adds it here as an environment."),
+        // The install script's, a plain paragraph as the web's.
+        {
+            let mut n = Field::new("", "", Kind::Note)
+                .hint("Generate a command to paste on a Linux Server. It installs the agent, enrols the Server and adds it here as an environment.");
+            n.item = 13;
+            n
+        },
         Field::text("agent.name", "Server name")
             .hint("Optional; defaults to the Server's hostname. Names must be unique.")
             .placeholder("production-toronto-01"),
         Field::text("agent.tags", "Tags").hint("Separate tags with commas.").placeholder("production, toronto"),
-        Field::new("method", "Install as", Kind::Radio(opts(&[("systemd", "System service (systemd)"), ("docker", "Docker container")]))),
+        {
+            let mut m = Field::new("method", "Install as", Kind::Radio(opts(&[("systemd", "System service (systemd)"), ("docker", "Docker container")])));
+            m.item = 14;
+            m
+        },
         {
             let mut h = Field::new("", "What Should This Server Allow?", Kind::Note);
             h.item = 2;

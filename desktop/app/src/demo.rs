@@ -850,7 +850,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                     };
                     let result =
                         serde_json::json!({"method": method, "command": command, "flags": flags, "unavailable": [], "pinnedAuthority": method != "docker"});
-                    let mut f = crate::agentopts::demo_form(&v["agents"], id, result, &["builds"]);
+                    let mut f = crate::agentopts::demo_form(&v["agents"], id, result, if id == "e1" { &["builds"] } else { &[] });
                     (f.adjust)(&mut f);
                     crate::forms::paint(&s, &f, true);
                     s.set_form_open(true);
