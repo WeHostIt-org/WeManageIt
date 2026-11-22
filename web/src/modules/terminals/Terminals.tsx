@@ -32,6 +32,8 @@ import {
 import type { ConnectionState } from "./TerminalView";
 import { SSHLogins, type MySSHLogins } from "./SSHLogins";
 import { useLive } from "../../lib/live";
+import { AgentServerProvider } from "../../components/AgentOptionBlock";
+import { parseBlock } from "../agents/agentOptions";
 import {
   connectAsAllows,
   type TeleportLogins,
@@ -244,6 +246,14 @@ export default function Terminals({
                 {current.state === "exited" ? "Remove" : "Close Terminal"}
               </button>
             </div>
+            {connection.state === "closed" && parseBlock(connection.detail) && (
+              <AgentServerProvider
+                id={current.environmentId}
+                name={current.environment}
+              >
+                <ErrorBox error={connection.detail ?? ""} />
+              </AgentServerProvider>
+            )}
             <Suspense
               fallback={
                 <div className="terminal-host loading">Loading terminal…</div>

@@ -4910,3 +4910,90 @@ pre.draft {
 .flow-binary form > .seg {
   margin: 14px 0 6px;
 }
+
+/* Agent options: Change Agent Options and New Server list each option
+   with a checkbox, a plain explanation and tags. */
+.agent-options {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.agent-options li + li {
+  border-top: 1px solid var(--line);
+}
+.agent-options label {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.agent-options input {
+  margin-top: 3px;
+}
+.agent-options li.unavailable label {
+  cursor: default;
+}
+.agent-options li.unavailable .agent-option-text {
+  color: var(--muted);
+}
+.agent-option-text {
+  display: grid;
+  gap: 2px;
+}
+.agent-option-text small {
+  color: var(--muted);
+}
+.agent-option-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .agent-options label {
+    grid-template-columns: 16px minmax(0, 1fr);
+  }
+  .agent-option-tags {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}
+.agent-options-section {
+  margin: 18px 0;
+}
+.agent-options-section h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+.agent-options-section .context-problem {
+  margin-top: -6px;
+  margin-bottom: 12px;
+}
+.agent-options-status {
+  margin-top: 14px;
+}
+.agent-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.agent-block.compact {
+  display: inline;
+}
+.agent-block.compact .link-button {
+  margin-left: 6px;
+}
+.host-management .panel-heading {
+  gap: 10px;
+}
+.panel-heading .panel-heading-action {
+  margin-left: auto;
+}
