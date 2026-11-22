@@ -21,7 +21,7 @@ The Marketplace also lists **Core add-ons** in a section of their own: services 
 - **Catalogs**: where plugins come from.
 - **Categories and trust**: filters.
 
-Search matches names, publishers, summaries, tabs and actions. Each card names its publisher, its trust and where it lands, such as **Integrations › Mailcow**.
+Search matches names, publishers, summaries, descriptions, keywords, categories, tabs, actions and Flow Builder nodes. Each card names its publisher, its trust and where it lands, such as **Integrations › Mailcow**.
 
 A plugin's page has three tabs:
 
@@ -252,7 +252,8 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `id` | 3–64 lowercase letters, digits, dots and hyphens. Use a domain you control, such as `dev.example.mailcow`. |
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
-| `category` | `mail`, `dns`, `monitoring`, `storage`, `notifications`, `identity` or `other`; `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6. |
+| `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6; the others need no particular API. `access` is deprecated: use `identity`. |
+| `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
 | `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for `area`. WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
@@ -262,6 +263,38 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications` or `observe`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
+
+#### Categories
+
+The Marketplace lists categories under four headings, then Other:
+
+| Heading | `category` | Label | For |
+| --- | --- | --- | --- |
+| Infrastructure | `cloud` | Cloud | Public cloud and hosting providers and their managed services. |
+| | `storage` | Storage | Object, block, file and backup storage, and file sync services. |
+| | `dns` | DNS & Networking | DNS, CDNs, VPN and mesh networks, tunnels, routers and load balancers. |
+| | `monitoring` | Monitoring | Metrics, logs, errors, uptime and product analytics. |
+| | `devops` | DevOps | Source control, CI/CD, package registries, deploy platforms and engineering issue trackers. |
+| Security | `security` | Security | SIEM, threat intelligence, incident response, certificates and secret vaults. |
+| | `identity` | Identity | Identity providers, SSO, directories and remote access gateways. |
+| Communication | `notifications` | Notifications | Team chat, community forums and event sources for Notifications. |
+| | `mail` | Mail | Mail servers, mailboxes and transactional email sending. |
+| | `support` | Support Desk | Help desks, ITSM, tickets and customer conversations. |
+| | `events` | Meetings & Scheduling | Booking pages, meetings, webinars and event ticketing. |
+| Business and Data | `billing` | Billing | Payments, subscriptions, invoicing and accounting. |
+| | `crm` | CRM & Business | Customer records, sales pipelines, and business systems (HR, recruiting, ERP). |
+| | `marketing` | Marketing | Email campaigns, audiences, lead finding, social posting and link tracking. |
+| | `commerce` | Commerce | Online shops, orders, delivery and shipping. |
+| | `forms` | Forms | Forms, surveys and their submissions. |
+| | `productivity` | Productivity | Tasks, projects, docs, office suites, design and time tracking. |
+| | `content` | Content | Headless and classic CMSs and website builders. |
+| | `data` | Data | Hosted databases, spreadsheet-style databases, BI queries and no-code app data. |
+| | `utilities` | Utilities | Small single-purpose APIs: documents and images, translation, lookups, media, personal and smart home. |
+| | `other` | Other | Only when nothing above fits. |
+
+- **`access` is deprecated.** It is still accepted, and listed under Identity; new plugins use `identity`.
+- **A category WeManageIt does not know is listed as Other** instead of being refused, so a plugin written for a newer category still installs. WeManageIt versions before plugin API 9 refuse a category they do not know, and a catalog that lists one; a catalog that offers them a plugin with a new category should give that version `"api": 9`, which they leave out.
+- `dns`, `storage`, `cloud`, `security`, `access` and `identity` change infrastructure: a Flow node's write without its own `action` needs an approval on every run there (see [Flow Builder nodes](#flow-builder-nodes-api-7)). The other categories do not.
 
 **Fields** (in setup, action dialogs, forms and table filters):
 
@@ -1045,7 +1078,7 @@ Existing API 4 events and `ctx.alerts.raise` keep working: they arrive as events
 
 | Route | Does |
 | --- | --- |
-| `GET /api/marketplace` | Offers, installed plugins, catalogs and notes |
+| `GET /api/marketplace` | Offers, installed plugins, catalogs, notes, and categories with their labels, definitions and headings |
 | `GET/POST /api/marketplace/catalogs`, `DELETE /api/marketplace/catalogs/{id}`, `POST …/{id}/refresh`, `PUT …/{id}/token` | Catalogs and their access tokens |
 | `POST /api/plugins/uploads` | Stage a `.wmip` for review |
 | `POST /api/plugins/install` | Queue an install or update of a reviewed offer (source, id, version, digest) |

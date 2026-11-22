@@ -134,3 +134,24 @@ func TestPluginArea(t *testing.T) {
 		t.Fatalf("missing: %d", w.Code)
 	}
 }
+
+// TestUnknownCategoryInstalls: a category this Core does not know (a newer
+// Core's) installs, kept as written and shelved as other.
+func TestUnknownCategoryInstalls(t *testing.T) {
+	m, _ := testModule(t)
+	manifest := `{"id":"dev.example.games","name":"Games","version":"1.0.0","publisher":"Example","summary":"Plays","category":"games","license":"MIT","api":1,
+	 "connection":{"fields":[]},"egress":[],"handlers":{"ping":{"file":"main.ts","export":"ping","mode":"read"}}}`
+	b, err := pluginkit.Load(fstest.MapFS{"plugin.json": {Data: []byte(manifest)}, "main.ts": {Data: []byte(`export async function ping() { return {} }`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := installBundle(t, m, b)
+	if p.Manifest.Category != "games" || pluginkit.CategoryOf(p.Manifest.Category) != "other" {
+		t.Fatalf("category %q", p.Manifest.Category)
+	}
+	w := serve(t, m.marketplace, "GET", "/api/marketplace", nil, nil)
+	var market Market
+	if err := json.Unmarshal(w.Body.Bytes(), &market); err != nil || w.Code != 200 || len(market.Categories) != len(pluginkit.CategoryList) {
+		t.Fatalf("marketplace: %d %v", w.Code, err)
+	}
+}

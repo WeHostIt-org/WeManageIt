@@ -33,8 +33,8 @@ import {
 } from "../../components/workspace";
 import {
   adds,
-  categories,
   categoryLabel,
+  shelfOf,
   compareVersions,
   lands,
   monogram,
@@ -45,6 +45,7 @@ import {
   tiers,
   writes,
   type Catalog,
+  type Category,
   type Installed,
   type Job,
   type Manifest,
@@ -114,13 +115,19 @@ function PluginIcon({ name, large }: { name: string; large?: boolean }) {
   );
 }
 
-function matches(e: Entry, q: string) {
+// matches says whether every word of q is in what a plugin is called,
+// says or adds: names, publisher, summary and description, keywords
+// (plugin API 9), category, handler, tab and Flow node names.
+function matches(e: Entry, q: string, cats: Category[]) {
   const m = e.manifest;
   const text = [
     m.name,
     m.publisher,
     m.summary,
-    categoryLabel(m.category),
+    m.description ?? "",
+    ...(m.keywords ?? []),
+    categoryLabel(m.category, cats),
+    ...(m.nodes ?? []).map((n) => n.title ?? ""),
     ...Object.values(m.handlers).map((h) => h.label ?? ""),
     ...(m.page?.tabs.map((t) => t.label) ?? []),
   ]
@@ -245,6 +252,7 @@ export default function Marketplace({
     return [...out.values()];
   }, [market]);
 
+  const cats = market?.categories ?? [];
   const entry = entries.find((e) => e.manifest.id === selected) ?? null;
   const addon = addons?.addons.find((a) => a.id === selectedAddon) ?? null;
   const detail = !!entry || !!addon;
@@ -263,6 +271,7 @@ export default function Marketplace({
       {entry && (
         <PluginDetail
           entry={entry}
+          cats={cats}
           onBack={close}
           onReview={() => review(entry)}
           onOpen={() => onOpenPlugin(entry.manifest.id)}
@@ -289,6 +298,7 @@ export default function Marketplace({
             view={view}
             onView={setView}
             entries={entries}
+            cats={cats}
             catalogs={market?.catalogs.length ?? 0}
             addons={addons?.addons.length ?? 0}
           />
@@ -328,6 +338,7 @@ export default function Marketplace({
                 <Listing
                   view={view}
                   entries={entries}
+                  cats={cats}
                   query={query.trim()}
                   sort={sort}
                   onSort={setSort}
@@ -410,12 +421,14 @@ function Rail({
   view,
   onView,
   entries,
+  cats,
   catalogs,
   addons,
 }: {
   view: View;
   onView: (v: View) => void;
   entries: Entry[];
+  cats: Category[];
   catalogs: number;
   addons: number;
 }) {
@@ -435,8 +448,8 @@ function Rail({
       </button>
     </li>
   );
-  const used = categories.filter((c) =>
-    entries.some((e) => e.manifest.category === c.id),
+  const used = cats.filter((c) =>
+    entries.some((e) => shelfOf(e.manifest.category, cats) === c.id),
   );
   const present = tiers.filter((t) => entries.some((e) => tierOf(e) === t.id));
   return (
@@ -468,7 +481,9 @@ function Rail({
                 { kind: "category", id: c.id },
                 c.label,
                 undefined,
-                entries.filter((e) => e.manifest.category === c.id).length,
+                entries.filter(
+                  (e) => shelfOf(e.manifest.category, cats) === c.id,
+                ).length,
               ),
             )}
           </ul>
@@ -496,6 +511,7 @@ function Rail({
 function Listing({
   view,
   entries,
+  cats,
   query,
   sort,
   onSort,
@@ -507,6 +523,7 @@ function Listing({
 }: {
   view: View;
   entries: Entry[];
+  cats: Category[];
   query: string;
   sort: "name" | "trust";
   onSort: (s: "name" | "trust") => void;
@@ -519,7 +536,7 @@ function Listing({
   const scoped = useMemo(() => {
     const base =
       view.kind === "category"
-        ? entries.filter((e) => e.manifest.category === view.id)
+        ? entries.filter((e) => shelfOf(e.manifest.category, cats) === view.id)
         : view.kind === "tier"
           ? entries.filter((e) => tierOf(e) === view.id)
           : view.kind === "installed"
@@ -527,14 +544,14 @@ function Listing({
             : view.kind === "updates"
               ? entries.filter((e) => e.update)
               : entries;
-    const found = query ? base.filter((e) => matches(e, query)) : base;
+    const found = query ? base.filter((e) => matches(e, query, cats)) : base;
     return [...found].sort((a, b) =>
       sort === "trust"
         ? tierOrder.indexOf(tierOf(a)) - tierOrder.indexOf(tierOf(b)) ||
           a.manifest.name.localeCompare(b.manifest.name)
         : a.manifest.name.localeCompare(b.manifest.name),
     );
-  }, [view, entries, query, sort]);
+  }, [view, entries, cats, query, sort]);
 
   if (view.kind === "installed" && !query && !scoped.length)
     return (
@@ -578,7 +595,7 @@ function Listing({
           onReview={onReview}
           onLaunch={onLaunch}
         />
-        {shelves(entries).map((c) => {
+        {shelves(entries, cats).map((c) => {
           const all = c.entries;
           return (
             <section
@@ -617,7 +634,7 @@ function Listing({
 
   const title =
     view.kind === "category"
-      ? categoryLabel(view.id)
+      ? categoryLabel(view.id, cats)
       : view.kind === "tier"
         ? tierLabel(view.id)
         : view.kind === "installed"
@@ -682,12 +699,14 @@ function Listing({
 
 // shelves groups plugins for Discover: a shelf per category with two or
 // more, and one shelf for the rest. With no larger category, one shelf.
-function shelves(entries: Entry[]) {
-  const groups = categories
+function shelves(entries: Entry[], cats: Category[]) {
+  const groups = cats
     .map((c) => ({
       id: c.id as string | undefined,
       label: c.label,
-      entries: entries.filter((e) => e.manifest.category === c.id),
+      entries: entries.filter(
+        (e) => shelfOf(e.manifest.category, cats) === c.id,
+      ),
     }))
     .filter((g) => g.entries.length);
   const big = groups.filter((g) => g.entries.length > 1);
@@ -848,8 +867,10 @@ function PluginDetail({
   onOpen,
   onRemoved,
   onChanged,
+  cats,
 }: {
   entry: Entry;
+  cats: Category[];
   onBack: () => void;
   onReview: () => void;
   onOpen: () => void;
@@ -935,7 +956,7 @@ function PluginDetail({
                   ["Publisher", m.publisher],
                   ["Trust", <Trust tier={tierOf(entry)} />],
                   ["From", entry.offer?.sourceName ?? i?.sourceName],
-                  ["Category", categoryLabel(m.category)],
+                  ["Category", categoryLabel(m.category, cats)],
                   [
                     "Version",
                     entry.update

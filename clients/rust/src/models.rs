@@ -31913,6 +31913,8 @@ pub struct MappingVersionRulesItemConditionsItem {
 pub struct Marketplace {
     #[serde(rename = "catalogs", skip_serializing_if = "::std::option::Option::is_none")]
     pub catalogs: ::std::option::Option<::std::vec::Vec<MarketplaceCatalogsItem>>,
+    #[serde(rename = "categories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub categories: ::std::option::Option<::std::vec::Vec<MarketplaceCategoriesItem>>,
     #[serde(rename = "installed", skip_serializing_if = "::std::option::Option::is_none")]
     pub installed: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItem>>,
     #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -31952,6 +31954,23 @@ pub struct MarketplaceCatalogsItem {
     pub token_type: ::std::string::String,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceCategoriesItem {
+    #[serde(rename = "definition")]
+    pub definition: ::std::string::String,
+    #[serde(rename = "deprecated")]
+    pub deprecated: bool,
+    #[serde(rename = "group")]
+    pub group: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "replacement")]
+    pub replacement: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -32040,6 +32059,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]
@@ -33653,6 +33674,8 @@ pub struct MarketplaceOffersItemManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]
@@ -42307,6 +42330,8 @@ pub struct PluginManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]
@@ -44206,6 +44231,8 @@ pub struct PluginUploadManifest {
     pub id: ::std::string::String,
     #[serde(rename = "install")]
     pub install: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "license")]
     pub license: ::std::string::String,
     #[serde(rename = "name")]
