@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -126,6 +127,40 @@ func (m *Module) savePlacement(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "actions.placement.save", "scriptPlacement", "success")
 	m.getPlacement(w, r)
+}
+
+// hasDependencies reports a run that installs packages. The bundled runner
+// installs none yet, so such runs of scripts on WeManageIt use the Default
+// Docker Server for Container Runtimes, which installs them into /deps.
+func hasDependencies(man *Manifest) bool {
+	return man != nil && len(man.Deps) > 0
+}
+
+var errDependenciesNeedServer = errors.New("This script installs dependencies, which the bundled runner does not do yet, and no Default Docker Server for Container Runtimes is set. " +
+	"Set one in Script Isolation (Instance Defaults and Requirement… in a Script's Settings), or choose Container on a Server in this Script's Settings")
+
+// errDefaultServerAccess refuses the Default Docker Server to a run whose
+// actor may not execute on it.
+var errDefaultServerAccess = errors.New("No runner took this run, and the person it runs as has no execute access to the Default Docker Server for Container Runtimes. " +
+	"An administrator can grant that access, start the bundled runner, or choose Container on a Server the person may use")
+
+// defaultServerAccess decides whether a run may fall back to the default
+// Docker server: an instance administrator's own run always may; a run
+// through a delegation (a workspace role, rights or permissions) only when
+// its actor may execute on that server.
+func defaultServerAccess(delegated bool, permitted func() bool) error {
+	if !delegated || permitted() {
+		return nil
+	}
+	return errDefaultServerAccess
+}
+
+// defaultServerAllowed applies defaultServerAccess to a run's job and
+// actor.
+func (m *Module) defaultServerAllowed(ctx context.Context, job, user, env string) error {
+	return defaultServerAccess(m.delegated(ctx, job), func() bool {
+		return m.Permits != nil && user != "" && m.Permits(ctx, user, "server:"+env+":execute")
+	})
 }
 
 // placementMigration writes the placement of container-runtime Actions

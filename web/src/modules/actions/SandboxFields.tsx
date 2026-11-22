@@ -321,7 +321,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
             {fallback !== null && (
               <Field
                 label="Default Docker Server for Container Runtimes"
-                hint="Scripts set to run on WeManageIt use it when no runner offers their language, and always for Container Image and Browser scripts. With none, those runs fail and say why."
+                hint="Scripts set to run on WeManageIt use it when no runner offers their language, and always for Container Image and Browser scripts and scripts with dependencies. Runs by people who are not administrators use it only when they may run on that Server. With none, those runs fail and say why."
               >
                 <select
                   value={fallback}
@@ -338,6 +338,17 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
                   ))}
                 </select>
               </Field>
+            )}
+            {fallback !== null && (
+              <p className="muted">
+                In-app upgrades replace Core only. Update the bundled runner on
+                Core&apos;s host with{" "}
+                <code>
+                  docker compose pull runner &amp;&amp; docker compose up -d
+                  runner
+                </code>
+                .
+              </p>
             )}
           </>
         )}

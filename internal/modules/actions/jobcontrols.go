@@ -22,7 +22,15 @@ func (m *Module) registerJobs(queue *jobs.Module) {
 		// Docker server, or fails saying what to set up.
 		if rt, ok := RuntimeByID(p.Runtime); ok && rt.Kind == "container" {
 			ctx, cancel := context.WithTimeout(context.Background(), routeTimeout)
-			if r, err := m.route(ctx, rt, p.Settings); err == nil {
+			route := m.route
+			if hasDependencies(p.Manifest) {
+				// The runner installs no packages yet: such scripts use the
+				// default Docker server, which installs them into /deps.
+				route = func(ctx context.Context, rt Runtime, s Settings) (Route, error) {
+					return chooseRoute(rt, s, false, m.defaultServer(ctx))
+				}
+			}
+			if r, err := route(ctx, rt, p.Settings); err == nil {
 				o.Tag = r.Tag
 			} else {
 				o.Tag = ""

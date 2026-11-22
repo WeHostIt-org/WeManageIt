@@ -343,7 +343,13 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		// takes it, or the run says what to set up.
 		if p.Settings.EnvironmentID == "" && rt.ID != "deno" {
 			r, err := chooseRoute(rt, Settings{Placement: p.Settings.Where(rt), Sandbox: p.Settings.Sandbox}, false, m.defaultServer(ctx))
+			if err != nil && hasDependencies(p.Manifest) {
+				err = errDependenciesNeedServer
+			}
 			if err != nil {
+				return err
+			}
+			if err = m.defaultServerAllowed(ctx, p.Job, p.UserID, r.EnvironmentID); err != nil {
 				return err
 			}
 			p.Settings.EnvironmentID = r.EnvironmentID

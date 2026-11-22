@@ -1,6 +1,6 @@
 #!/bin/sh
 # Signs a release's images in the release job, after they are pushed:
-#   - signs the server and agent image indexes in the registry with cosign
+#   - signs the server, agent and runner image indexes in the registry with cosign
 #     (cosign verify --key cosign.pub --insecure-ignore-tlog=true IMAGE@DIGEST);
 #   - writes a manifest naming each image's digest and the digest of each
 #     agent binary the server image serves, signs it, and appends the
@@ -11,9 +11,10 @@
 #     with it.
 #
 #   VERSION=1.4.0 SERVER_IMAGE=... AGENT_IMAGE=... \
-#   SERVER_DIGEST=sha256:... AGENT_DIGEST=sha256:... sh scripts/release-sign.sh release
+#   RUNNER_IMAGE=... SERVER_DIGEST=sha256:... AGENT_DIGEST=sha256:... \
+#   RUNNER_DIGEST=sha256:... sh scripts/release-sign.sh release
 #
-# SERVER_DIGEST and AGENT_DIGEST are the index digests that
+# SERVER_DIGEST, AGENT_DIGEST and RUNNER_DIGEST are the index digests that
 # scripts/release-check-index.sh printed after checking each index against
 # the digests the build reported. What a tag points to is never signed.
 #
@@ -29,8 +30,10 @@ dir=${1:-release}
 : "${VERSION:?must be exported (the release job exports it from release/release.env)}"
 : "${SERVER_IMAGE:?must be exported}"
 : "${AGENT_IMAGE:?must be exported}"
+: "${RUNNER_IMAGE:?must be exported}"
 : "${SERVER_DIGEST:?must be exported (the release job sets it from scripts/release-check-index.sh)}"
 : "${AGENT_DIGEST:?must be exported (the release job sets it from scripts/release-check-index.sh)}"
+: "${RUNNER_DIGEST:?must be exported (the release job sets it from scripts/release-check-index.sh)}"
 COSIGN_VERSION=2.6.5
 pub=internal/releasekey/release-signing.pub
 
@@ -76,10 +79,11 @@ indexed() {
 }
 server=$(indexed "$SERVER_IMAGE" "$SERVER_DIGEST")
 agent=$(indexed "$AGENT_IMAGE" "$AGENT_DIGEST")
+runner=$(indexed "$RUNNER_IMAGE" "$RUNNER_DIGEST")
 
 # Signatures in the registry, next to the images. They are not uploaded to
 # the public transparency log, which would publish the registry's names.
-for ref in "$SERVER_IMAGE@$server" "$AGENT_IMAGE@$agent"; do
+for ref in "$SERVER_IMAGE@$server" "$AGENT_IMAGE@$agent" "$RUNNER_IMAGE@$runner"; do
 	cosign sign --key "$key" --tlog-upload=false "$ref"
 	cosign verify --key "$bin/cosign.pub" --insecure-ignore-tlog=true "$ref" >/dev/null
 done
@@ -115,8 +119,8 @@ if [ -f "$dir/desktop.json" ]; then
 	desktop=,\"desktop\":$(cat "$dir/desktop.json")
 fi
 
-printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"}},"binaries":{%s}%s}' \
-	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$binaries" "$desktop" >"$dir/manifest.json"
+printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"},"runner":{"repository":"%s","digest":"%s"}},"binaries":{%s}%s}' \
+	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$RUNNER_IMAGE" "$runner" "$binaries" "$desktop" >"$dir/manifest.json"
 cosign sign-blob --key "$key" --tlog-upload=false --output-signature "$dir/manifest.sig" "$dir/manifest.json" >/dev/null
 cosign verify-blob --key "$bin/cosign.pub" --insecure-ignore-tlog=true --signature "$dir/manifest.sig" "$dir/manifest.json"
 manifest=$(base64 <"$dir/manifest.json" | tr -d '\n')
@@ -126,10 +130,11 @@ cat >>"$dir/RELEASE_NOTES.md" <<EOF
 
 ### Image digests
 
-Both images are signed with the WeManageIt release key (\`internal/releasekey/release-signing.pub\`):
+The three images are signed with the WeManageIt release key (\`internal/releasekey/release-signing.pub\`):
 
 - \`$SERVER_IMAGE@$server\`
 - \`$AGENT_IMAGE@$agent\`
+- \`$RUNNER_IMAGE@$runner\` (the bundled runner)
 
 \`\`\`
 cosign verify --key release-signing.pub --insecure-ignore-tlog=true $SERVER_IMAGE@$server
@@ -144,4 +149,4 @@ $(sed -n 's/^\([0-9a-f]\{64\}\)  *\*\{0,1\}\(wemanageit-agent-linux-[a-z0-9]*\)$
 <!-- wemanageit-release-manifest:$manifest -->
 <!-- wemanageit-release-signature:$signature -->
 EOF
-echo "Signed $SERVER_IMAGE@$server and $AGENT_IMAGE@$agent."
+echo "Signed $SERVER_IMAGE@$server, $AGENT_IMAGE@$agent and $RUNNER_IMAGE@$runner."

@@ -31,7 +31,8 @@ func signed(t *testing.T, payload string) (pub []byte, manifest, signature strin
 }
 
 func TestVerifyManifest(t *testing.T) {
-	payload := `{"version":"1.4.0","images":{"server":{"repository":"r/server","digest":"` + testDigest + `"}}}`
+	// The shape scripts/release-sign.sh writes, with the bundled runner.
+	payload := `{"version":"1.4.0","images":{"server":{"repository":"r/server","digest":"` + testDigest + `"},"runner":{"repository":"r/runner","digest":"` + testDigest + `"}}}`
 	pub, manifest, signature := signed(t, payload)
 	key, err := parseKey(pub)
 	if err != nil {
@@ -46,7 +47,7 @@ func TestVerifyManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != "1.4.0" || m.Images["server"].Digest != testDigest {
+	if m.Version != "1.4.0" || m.Images["server"].Digest != testDigest || m.Images["runner"].Repository != "r/runner" {
 		t.Fatalf("manifest: %+v", m)
 	}
 

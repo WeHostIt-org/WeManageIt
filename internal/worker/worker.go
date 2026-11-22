@@ -338,7 +338,11 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 	}
 	w.logger.Printf("Worker %s in group %s for tags %q (%d at once)", w.o.Name, w.config.Group, w.config.Tags, w.config.Concurrency)
-	if w.config.InitScript != "" {
+	// Init and periodic scripts run unsandboxed, so a worker that sandboxes
+	// every run (the bundled runner) skips them.
+	if w.o.Sandbox != nil && (w.config.InitScript != "" || w.config.PeriodicScript != "") {
+		w.logger.Printf("This worker sandboxes every run, so it skips its group's init and periodic scripts")
+	} else if w.config.InitScript != "" {
 		w.script(ctx, "init", w.config.InitScript)
 	}
 	var wg sync.WaitGroup
@@ -361,7 +365,7 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.mu.Lock()
 			c := w.config
 			w.mu.Unlock()
-			if c.PeriodicScript != "" && c.PeriodicMinutes > 0 && time.Since(lastPeriodic) >= time.Duration(c.PeriodicMinutes)*time.Minute {
+			if w.o.Sandbox == nil && c.PeriodicScript != "" && c.PeriodicMinutes > 0 && time.Since(lastPeriodic) >= time.Duration(c.PeriodicMinutes)*time.Minute {
 				lastPeriodic = time.Now()
 				go w.script(ctx, "periodic", c.PeriodicScript)
 			}

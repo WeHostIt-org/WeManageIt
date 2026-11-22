@@ -9,15 +9,6 @@ if (-not (Test-Path -LiteralPath '.secrets/db_password')) {
     $secretText = [BitConverter]::ToString($secretBytes).Replace('-', '').ToLowerInvariant()
     [System.IO.File]::WriteAllText((Join-Path (Get-Location) '.secrets/db_password'), $secretText)
 }
-# The bundled runner's worker group token, which Core enrolls it with.
-if (-not (Test-Path -LiteralPath '.secrets/runner_token')) {
-    $tokenBytes = New-Object byte[] 24
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $rng.GetBytes($tokenBytes)
-    $rng.Dispose()
-    $tokenText = 'wmw_' + [BitConverter]::ToString($tokenBytes).Replace('-', '').ToLowerInvariant()
-    [System.IO.File]::WriteAllText((Join-Path (Get-Location) '.secrets/runner_token'), $tokenText)
-}
 docker compose pull
 if ($LASTEXITCODE -ne 0) { throw 'Docker Compose pull failed; run docker login registry.wehostit.org first' }
 docker compose up -d --wait
