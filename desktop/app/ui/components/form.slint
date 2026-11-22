@@ -6,7 +6,7 @@ import { LineEdit, TextEdit, ComboBox, CheckBox, ScrollView } from "std-widgets.
 import { Button } from "basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { AppState, ActionItem, FormField, FormCheck, FormIndex } from "../state.slint";
+import { AppState, ActionItem, FormField, FormCheck, FormIndex, FormCell } from "../state.slint";
 
 // Lucide's trash-2.
 global FormIcons {
@@ -132,12 +132,103 @@ component FieldRow inherits VerticalLayout {
         font-size: 16px;
         font-weight: 700;
     }
-    if f.item == 0 && f.kind != 4 && f.label != "" && f.tag == "" && !(f.kind == 0 && f.across) && !(f.kind == 8 && f.button != "" && f.placeholder == ""): Label {
+    // A fieldset legend: the label, then a rule to the end of the line.
+    if f.item == 6 && f.label != "": HorizontalLayout {
+        spacing: 10px;
+        Text {
+            text: f.label;
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+        }
+    }
+    // Facts side by side (item 10), as the web's detail header.
+    if f.item == 10: VerticalLayout {
+        spacing: 14px;
+        HorizontalLayout {
+            spacing: 18px;
+            for h[hi] in f.table-head: VerticalLayout {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    text: h;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                }
+                property <int> ft: f.table-tones.length > hi ? f.table-tones[hi] : 0;
+                if ft < 10 || ft > 13: Text {
+                    text: f.table.length > 0 ? f.table[0][hi] : "";
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                // A badge (tones 10-13 as the line pieces), the web's Status.
+                if ft >= 10 && ft <= 13: HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: 22px;
+                        width: fb.preferred-width + 16px;
+                        border-radius: 11px;
+                        background: ft == 11 ? Tokens.good-tint : ft == 12 ? Tokens.warn-tint : ft == 13 ? Tokens.bad-tint : Tokens.neutral-tint;
+                        fb := Text {
+                            text: "•  " + (f.table.length > 0 ? f.table[0][hi] : "");
+                            color: ft == 11 ? Tokens.good : ft == 12 ? Tokens.warn : ft == 13 ? Tokens.bad : Graphite.secondary;
+                            font-size: 12px;
+                            font-weight: 600;
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+    }
+    if f.item == 9 && f.label != "": Text {
+        text: f.label;
+        color: Graphite.secondary;
+        font-size: 13px;
+    }
+    // Output in a light box (item 9), as the web's pre blocks.
+    if f.item == 9: Rectangle {
+        background: Graphite.canvas;
+        border-radius: 8px;
+        height: out.preferred-height + 24px;
+        out := Text {
+            x: 12px;
+            y: 12px;
+            width: parent.width - 24px;
+            text: f.hint;
+            color: Graphite.foreground;
+            font-family: Tokens.mono;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+    // A legend's description, in body text as the web's fieldset note.
+    if f.item == 6 && f.hint != "": Text {
+        text: f.hint;
+        color: Graphite.muted;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    if (f.item == 0 || f.item == 8) && f.kind != 4 && f.label != "" && f.tag == "" && !(f.kind == 0 && f.across) && !(f.kind == 8 && f.button != "" && f.placeholder == ""): Label {
         // A settings form marks nothing required, as the web's.
         text: f.label + (f.required && !AppState.form-settings ? " *" : "");
     }
     // Check boxes say what they are for first, as the web's fieldset.
-    if f.kind == 5 && f.error == "" && f.hint != "": Hint {
+    if f.kind == 5 && f.item != 6 && f.error == "" && f.hint != "": Hint {
         text: f.hint;
     }
     // A box of a list of boxes (the web's quick links): no label above, its
@@ -259,6 +350,51 @@ component FieldRow inherits VerticalLayout {
             AppState.form-edited(step, text);
         }
     }
+    // A line of boxes without labels, its trash icon at the end (the
+    // web's port and route rows).
+    if f.kind == 20: HorizontalLayout {
+        spacing: 8px;
+        // Each box takes its share of the line, whatever its own size.
+        for c in f.cells: Rectangle {
+            horizontal-stretch: c.weight;
+            min-width: 0px;
+            preferred-width: 0px;
+            height: Tokens.control-height;
+            if c.kind == 0 || c.kind == 2: LineEdit {
+                width: parent.width;
+                input-type: c.kind == 2 ? InputType.password : InputType.text;
+                height: Tokens.control-height;
+                text: c.value;
+                placeholder-text: c.placeholder;
+                enabled: !f.disabled;
+                accessible-label: c.label;
+                edited(text) => {
+                    AppState.form-edited(c.step, text);
+                }
+            }
+            if c.kind == 1: ComboBox {
+                width: parent.width;
+                height: Tokens.control-height;
+                model: c.options;
+                current-index: c.chosen;
+                enabled: !f.disabled;
+                accessible-label: c.label;
+                selected(value) => {
+                    AppState.form-chosen(c.step, self.current-index);
+                }
+            }
+        }
+        if f.button != "": Button {
+            horizontal-stretch: 0;
+            icon: FormIcons.trash;
+            flat: true;
+            label-for-icon: f.button;
+            enabled: !AppState.form-busy;
+            clicked => {
+                AppState.form-field-button(step, 0);
+            }
+        }
+    }
     if f.kind == 3: ComboBox {
         height: Tokens.control-height;
         model: f.options;
@@ -329,7 +465,7 @@ component FieldRow inherits VerticalLayout {
         spacing: 6px;
         for c[ci] in f.table[0]: Rectangle {
             property <int> st: f.table-tones[ci];
-            property <bool> icon: st == 21 || st == 22 || st == 23 || st == 24 || st == 25;
+            property <bool> icon: st == 21 || st == 22 || st == 23 || st == 24 || st == 25 || st == 26 || st == 27;
             width: st >= 10 && st < 20 ? lt.preferred-width + 16px : icon ? lt.preferred-width + 22px : lt.preferred-width;
             height: st == 5 ? 26px : 28px;
             border-radius: 4px;
@@ -338,23 +474,23 @@ component FieldRow inherits VerticalLayout {
                 x: 0px;
                 width: 15px;
                 height: 15px;
-                commands: st == 21 ? FormIcons.folder : st == 22 ? FormIcons.file-key : st == 24 ? "M8 6L17 12L8 18Z" : st == 25 ? "M6 8L18 8L12 17Z" : FormIcons.vault;
-                stroke: st >= 24 ? transparent : st == 23 ? Graphite.secondary : Graphite.cyan;
+                commands: st == 21 ? FormIcons.folder : st == 22 ? FormIcons.file-key : st == 24 ? "M8 6L17 12L8 18Z" : st == 25 ? "M6 8L18 8L12 17Z" : st == 26 ? "M21.8 10A10 10 0 1 1 17 3.34 M9 11l3 3L22 4" : st == 27 ? "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20 M12 8v4 M12 16h.01" : FormIcons.vault;
+                stroke: st == 26 ? Tokens.good : st == 27 ? Tokens.bad : st >= 24 ? transparent : st == 23 ? Graphite.secondary : Graphite.cyan;
                 stroke-width: 1.6px;
-                fill: st >= 24 ? Graphite.foreground : transparent;
+                fill: st >= 24 && st < 26 ? Graphite.foreground : transparent;
                 viewbox-width: 24;
                 viewbox-height: 24;
             }
             lt := Text {
                 x: icon ? 22px : (parent.width - self.preferred-width) / 2;
                 text: st >= 10 && st < 20 ? "•  " + c : c;
-                color: st == 11 ? Tokens.good : st == 12 ? Tokens.warn : st == 13 ? Tokens.bad : (st >= 20 && st < 23) ? Graphite.cyan : (st == 3 || st == 4 || st == 10 || st == 23) ? Graphite.secondary : Graphite.foreground;
+                color: st == 11 || st == 26 ? Tokens.good : st == 12 ? Tokens.warn : st == 13 || st == 27 ? Tokens.bad : (st >= 20 && st < 23) ? Graphite.cyan : (st == 3 || st == 4 || st == 10 || st == 23) ? Graphite.secondary : Graphite.foreground;
                 font-family: st == 2 || st == 3 || st == 20 ? Tokens.mono : "";
                 font-size: st == 5 ? 15px : st == 2 || st == 3 ? 15px : st == 4 || st == 23 || (st >= 10 && st < 20) ? 13px : 14px;
                 font-weight: st == 1 || st == 5 || st == 20 ? 700 : st >= 10 && st < 20 ? 600 : 400;
                 vertical-alignment: center;
             }
-            if (st >= 20 && st < 23) || st >= 24: TouchArea {
+            if (st >= 20 && st < 23) || st == 24 || st == 25: TouchArea {
                 mouse-cursor: pointer;
                 clicked => {
                     AppState.form-field-button(step, ci);
@@ -362,7 +498,7 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.item != 3 && f.table.length > 0: Rectangle {
+    if f.item != 3 && f.item != 10 && f.table.length > 0: Rectangle {
         border-width: 1px;
         border-color: Graphite.edge;
         border-radius: Tokens.table-radius;
@@ -397,7 +533,11 @@ component FieldRow inherits VerticalLayout {
                     for c[ci] in r: HorizontalLayout {
                         horizontal-stretch: 1;
                         alignment: start;
-                        if !(f.table-tones.length > ri && ci == r.length - 1): Text {
+                        property <int> bc: f.badge-col >= 0 ? f.badge-col : r.length - 1;
+                        if !(f.table-tones.length > ri && ci == bc): VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
                             text: c;
                             color: Graphite.foreground;
                             property <bool> mono: Math.mod(Math.floor(f.rows / Math.pow(2, ci)), 2) == 1;
@@ -407,7 +547,14 @@ component FieldRow inherits VerticalLayout {
                             wrap: word-wrap;
                             vertical-alignment: center;
                         }
-                        if f.table-tones.length > ri && ci == r.length - 1: VerticalLayout {
+                        if f.table-details.length > ri && f.table-details[ri].length > ci && f.table-details[ri][ci] != "": Text {
+                            text: f.table-details[ri][ci];
+                            color: Graphite.secondary;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                        }
+                        if f.table-tones.length > ri && ci == bc: VerticalLayout {
                             alignment: center;
                             spacing: 4px;
                             Rectangle {
@@ -460,7 +607,7 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.item == 0 && !((f.kind == 5 || f.kind == 0) && f.across) && f.button != "" && !(f.kind == 8 && f.placeholder != ""): HorizontalLayout {
+    if f.item == 0 && f.kind != 20 && !((f.kind == 5 || f.kind == 0) && f.across) && f.button != "" && !(f.kind == 8 && f.placeholder != ""): HorizontalLayout {
         // A note's button across the form is the web's full-width Add Link.
         alignment: (AppState.form-settings && f.kind == 8 && f.label != "") || (f.kind == 8 && f.across) ? LayoutAlignment.stretch : LayoutAlignment.start;
         spacing: 8px;
@@ -480,6 +627,8 @@ component FieldRow inherits VerticalLayout {
         }
         Button {
             text: f.button;
+            lead: f.lead;
+            pressed: f.pressed == 0;
             enabled: !AppState.form-busy && f.button-off != 1 && f.button-off != 3;
             clicked => {
                 AppState.form-field-button(step, 0);
@@ -487,6 +636,7 @@ component FieldRow inherits VerticalLayout {
         }
         if f.button2 != "": Button {
             text: f.button2;
+            pressed: f.pressed == 1;
             enabled: !AppState.form-busy && f.button-off != 2 && f.button-off != 3 && f.button-off < 6;
             clicked => {
                 AppState.form-field-button(step, 1);
@@ -500,25 +650,67 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 5 && !f.across: VerticalLayout {
+    // Two indented columns without a label (item 7), as the web's chosen
+    // namespaces under a radio choice.
+    if f.kind == 5 && (f.item == 7 || f.item == 8): VerticalLayout {
+        property <int> cols: f.item == 7 ? 2 : 5;
+        spacing: 6px;
+        padding-left: f.item == 7 ? 28px : 0px;
+        for i in (f.checks.length + cols - 1) / cols: HorizontalLayout {
+            spacing: 12px;
+            for j in cols: Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                preferred-width: 0px;
+                height: 22px;
+                if i * cols + j < f.checks.length: CheckBox {
+                    width: parent.width;
+                    text: f.checks[i * cols + j].label;
+                    checked: f.checks[i * cols + j].on;
+                    enabled: !f.disabled;
+                    toggled => {
+                        AppState.form-checked(step, i * cols + j, self.checked);
+                    }
+                }
+            }
+        }
+    }
+    // One under another, each with its line under it and shut where it
+    // cannot be chosen, as the web's.
+    if f.kind == 5 && f.item != 7 && f.item != 8 && !f.across: VerticalLayout {
         spacing: 2px;
-        for c[ci] in f.checks: CheckBox {
-            text: c.label;
-            checked: c.on;
-            enabled: !f.disabled;
-            toggled => {
-                AppState.form-checked(step, ci, self.checked);
+        for c[ci] in f.checks: VerticalLayout {
+            CheckBox {
+                text: c.label;
+                checked: c.on;
+                enabled: !f.disabled && !(ci < f.offs.length && f.offs[ci]);
+                toggled => {
+                    AppState.form-checked(step, ci, self.checked);
+                }
+            }
+            if ci < f.notes.length && f.notes[ci] != "": HorizontalLayout {
+                padding-left: 24px;
+                Text {
+                    text: f.notes[ci];
+                    color: Graphite.muted;
+                    font-size: Tokens.small-font;
+                    wrap: word-wrap;
+                }
             }
         }
     }
     if f.kind == 9 && !f.across: VerticalLayout {
         spacing: 10px;
-        for o[oi] in f.options: Rectangle {
-            height: 22px;
+        for o[oi] in f.options: opt := Rectangle {
+            property <bool> noted: oi < f.notes.length && f.notes[oi] != "";
+            property <bool> shut: oi < f.offs.length && f.offs[oi];
+            height: self.noted ? 42px : 22px;
             accessible-role: AccessibleRole.radio-button;
             accessible-label: o;
             accessible-checked: oi == f.chosen;
             HorizontalLayout {
+                y: 0px;
+                height: 22px;
                 spacing: 9px;
                 VerticalLayout {
                     alignment: center;
@@ -529,6 +721,7 @@ component FieldRow inherits VerticalLayout {
                         border-width: oi == f.chosen ? 5px : 1px;
                         border-color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
                         background: Graphite.panel;
+                        opacity: opt.shut ? 0.45 : 1;
                     }
                 }
                 Text {
@@ -541,8 +734,17 @@ component FieldRow inherits VerticalLayout {
                     horizontal-stretch: 1;
                 }
             }
+            if opt.noted: Text {
+                x: 25px;
+                y: 22px;
+                width: parent.width - 25px;
+                text: f.notes[oi];
+                color: Graphite.muted;
+                font-size: Tokens.small-font;
+                wrap: word-wrap;
+            }
             TouchArea {
-                enabled: !f.disabled;
+                enabled: !f.disabled && !opt.shut;
                 mouse-cursor: pointer;
                 clicked => {
                     AppState.form-chosen(step, oi);
@@ -620,6 +822,9 @@ component FieldRow inherits VerticalLayout {
 
 // The form's body: fields, the outcome, and its buttons.
 export component FormBody inherits VerticalLayout {
+    // In a dialog: the width each of a pair takes, so their wrapped hints
+    // are measured at the width they get (0 lets the layout decide).
+    in property <length> pair-width;
     spacing: 14px;
     if AppState.form-intro != "": Text {
         text: AppState.form-intro;
@@ -742,17 +947,25 @@ export component FormBody inherits VerticalLayout {
                     }
                     }
                 }
-                FieldRow {
+                one := FieldRow {
                     horizontal-stretch: 1;
-                    min-width: 0px;
+                    min-width: root.pair-width > 0 && f.frame == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : 0px;
+                    max-width: root.pair-width > 0 && f.frame == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : 100000px;
                     f: f;
                     step: f.step;
                 }
                 // The second of a pair whose button sits beside it takes
                 // twice the room (the web's link title and address).
+                // A half field alone keeps its half, the rest left empty.
+                if f.beside == -2: Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: one.preferred-width;
+                }
                 if f.beside >= 0: FieldRow {
                     horizontal-stretch: AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across ? 2.6 : 1;
-                    min-width: 0px;
+                    min-width: root.pair-width > 0 && f.frame == 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across) ? root.pair-width : 0px;
+                    max-width: root.pair-width > 0 && f.frame == 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across) ? root.pair-width : 100000px;
                     f: AppState.form-side[f.beside];
                     step: AppState.form-side[f.beside].step;
                 }
@@ -778,6 +991,11 @@ export component FormBody inherits VerticalLayout {
         color: Tokens.good;
         font-size: Tokens.small-font;
         wrap: word-wrap;
+    }
+    // A dialog's buttons sit under a rule, as the web's form actions.
+    if !AppState.form-inline && (AppState.form-cancel-label != "" || AppState.form-submit-label != "" || AppState.form-buttons.length > 0): Rectangle {
+        height: 1px;
+        background: Graphite.edge;
     }
     HorizontalLayout {
         spacing: 10px;
@@ -829,6 +1047,7 @@ export component FormBody inherits VerticalLayout {
             for b[bi] in AppState.form-buttons: Button {
                 text: b.label;
                 primary: b.primary;
+                danger: b.needs-row;
                 lead: AppState.form-button-leads[bi];
                 enabled: !AppState.form-busy;
                 clicked => {
@@ -837,7 +1056,8 @@ export component FormBody inherits VerticalLayout {
             }
         }
         if AppState.form-place != 4 && AppState.form-submit-label != "": Button {
-            primary: true;
+            primary: !AppState.form-submit-danger;
+            danger: AppState.form-submit-danger;
             text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
             lead: AppState.form-busy ? "" : AppState.form-submit-lead;
             enabled: !AppState.form-busy && !AppState.form-loading && !AppState.form-submit-off;
@@ -917,8 +1137,9 @@ export component FormDialog inherits Rectangle {
                             font-weight: 700;
                             wrap: word-wrap;
                         }
-                        // The web's close button in the dialog's corner.
-                        if AppState.form-cancel-label != "": Rectangle {
+                        // The web's close button in the dialog's corner (also on a
+                        // dialog that only shows something, without buttons).
+                        if AppState.form-cancel-label != "" || AppState.form-submit-label == "": Rectangle {
                             width: 30px;
                             height: 30px;
                             border-radius: Tokens.radius;
@@ -952,7 +1173,9 @@ export component FormDialog inherits Rectangle {
                         text: "Loading…";
                         color: Graphite.secondary;
                     }
-                    if !AppState.form-loading: FormBody { }
+                    if !AppState.form-loading: FormBody {
+                        pair-width: AppState.form-settings ? 0px : (card.width - 2 * Tokens.dialog-padding - 16px) / 2;
+                    }
                 }
             }
         }

@@ -12,6 +12,21 @@ export struct FormCheck {
     on: bool,
 }
 
+// One box of a line of boxes (the web's port and route rows): a text box
+// (0) or a choice (1), its place among the shown fields and its share of
+// the line.
+export struct FormCell {
+    // 0 a text box, 1 a choice, 2 a hidden text box.
+    kind: int,
+    label: string,
+    value: string,
+    placeholder: string,
+    options: [string],
+    chosen: int,
+    step: int,
+    weight: float,
+}
+
 export struct FormField {
     kind: int,
     label: string,
@@ -62,6 +77,12 @@ export struct FormField {
     table-tones: [int],
     // Small words under a row's badge (the web's "Runs an older image").
     table-notes: [string],
+    // Small muted words under each cell (the web's row-detail), and the
+    // column drawn as the badge (-1: the last).
+    table-details: [[string]],
+    badge-col: int,
+    // Which of a note's buttons shows pressed (-1: none).
+    pressed: int,
     // 1: a row of a list (the web's item list): the label bold, the hint
     // under it with the tag after it in mono, the buttons at the end of the
     // line (a first button that is off shows as a badge, the web's "Already
@@ -71,8 +92,20 @@ export struct FormField {
     // muted, 4 small muted, 5 a heading, 10-13 a badge (neutral, good,
     // warn, bad), 20 a link, 21 a folder link, 22 a secret link, 24 a
     // closed disclosure, 25 an open one (a link or disclosure presses the field's button with its
-    // piece's place).
+    // piece's place). 6: a fieldset legend, the label with a rule after it. 7: check
+    // boxes in two indented columns without a label, 8: check boxes in
+    // even columns under their label. 9: the hint in a light box of mono
+    // text, the label (when set) small above it. 10: facts side by side,
+    // each table-head word small above its table[0] value, a rule under.
     item: int,
+    // A line under each radio or check box option, and which are shut.
+    notes: [string],
+    offs: [bool],
+    // A line of boxes without labels, its first field's button a trash
+    // icon at the end (kind 20).
+    cells: [FormCell],
+    // An icon before the field's first button (the web's + Add Port).
+    lead: string,
 }
 
 // A group of a settings form's index: its title and the rows it jumps to.
@@ -1109,6 +1142,7 @@ export global AppState {
     // An icon before the submit button's words, as the web's (a path).
     in property <string> form-submit-lead;
     in property <bool> form-submit-plain;
+    in property <bool> form-submit-danger;
     // Save shown but not usable until the form is ready.
     in property <bool> form-submit-off;
     in property <string> form-cancel-label: "Cancel";

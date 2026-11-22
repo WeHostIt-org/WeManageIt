@@ -115,7 +115,7 @@ use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::stepup::Retry;
-use crate::{on_ui, ActionItem, App, AppState, FormCheck, FormField, FormIndex};
+use crate::{on_ui, ActionItem, App, AppState, FormCell, FormCheck, FormField, FormIndex};
 
 /// A rule a text field must follow, and what to say when it does not.
 pub type Rule = (fn(&str) -> bool, &'static str);
@@ -203,9 +203,28 @@ pub struct Field {
     pub table_tones: Vec<i32>,
     /// Small words under a row's badge.
     pub table_notes: Vec<String>,
+    /// Small muted words under each cell (the web's row-detail).
+    pub table_details: Vec<Vec<String>>,
+    /// The column drawn as the badge when tones are given (-1: the last).
+    pub badge_col: i32,
+    /// Which of a note's buttons shows pressed (-1: none), the web's
+    /// aria-pressed toggles.
+    pub pressed: i32,
     /// 1: a row of a list (bold label, hint and mono tag under it, buttons
     /// at the end, a rule under it); 2: a heading inside the form.
     pub item: i32,
+    /// A line under each radio or check box option (the web's choice
+    /// descriptions), and the options that cannot be chosen.
+    pub notes: Vec<String>,
+    pub offs: Vec<bool>,
+    /// A box of a line of boxes without labels (the web's port and route
+    /// rows): the line starts at a field with a button (drawn as a trash
+    /// icon at its end) and takes the inline fields after it; weight is
+    /// its share of the line.
+    pub inline: bool,
+    pub weight: f32,
+    /// An icon path before the field's first button.
+    pub lead: &'static str,
 }
 
 impl Field {
@@ -247,7 +266,15 @@ impl Field {
             table: vec![],
             table_tones: vec![],
             table_notes: vec![],
+            table_details: vec![],
+            badge_col: -1,
+            pressed: -1,
             item: 0,
+            notes: vec![],
+            offs: vec![],
+            inline: false,
+            weight: 1.0,
+            lead: "",
         }
     }
     /// Starts a settings row with its title and what it is for.
@@ -432,7 +459,19 @@ impl Field {
             )),
             table_tones: ModelRc::new(VecModel::from(self.table_tones.clone())),
             table_notes: ModelRc::new(VecModel::from(self.table_notes.iter().map(|n| SharedString::from(n.as_str())).collect::<Vec<_>>())),
+            table_details: ModelRc::new(VecModel::from(
+                self.table_details
+                    .iter()
+                    .map(|r| ModelRc::new(VecModel::from(r.iter().map(|c| SharedString::from(c.as_str())).collect::<Vec<_>>())))
+                    .collect::<Vec<ModelRc<SharedString>>>(),
+            )),
+            badge_col: self.badge_col,
+            pressed: self.pressed,
             item: self.item,
+            notes: ModelRc::new(VecModel::from(self.notes.iter().map(|n| SharedString::from(n.as_str())).collect::<Vec<_>>())),
+            offs: ModelRc::new(VecModel::from(self.offs.clone())),
+            cells: ModelRc::default(),
+            lead: self.lead.into(),
         }
     }
 }
@@ -455,6 +494,8 @@ pub struct Form {
     pub cancel: String,
     /// A wide dialog with a tall text box, as the web's wide Modal.
     pub wide: bool,
+    /// The submit button drawn red, as the web's danger buttons.
+    pub danger: bool,
     pub method: &'static str,
     pub path: String,
     pub fields: Vec<Field>,
@@ -477,6 +518,8 @@ pub struct Form {
     pub buttons: Vec<(&'static str, String)>,
     /// The buttons after Cancel, and their icons (Lucide paths).
     pub buttons_right: bool,
+    /// The extra button drawn as the primary one (by id), when Save is not.
+    pub button_main: &'static str,
     pub button_leads: Vec<&'static str>,
     /// Buttons on the right before Cancel (the web's New Secret): id,
     /// label and icon (a Lucide path, or "").
@@ -535,6 +578,7 @@ impl Form {
             intro: String::new(),
             cancel: "Cancel".into(),
             wide: false,
+            danger: false,
             submit: "Save".into(),
             lead: "",
             method,
@@ -551,6 +595,7 @@ impl Form {
             buttons_right: false,
             button_leads: vec![],
             buttons_mid: vec![],
+            button_main: "",
             keep: false,
             adjust: no_adjust,
             shape: no_shape,
@@ -1040,6 +1085,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_submit_label(f.submit.as_str().into());
     s.set_form_submit_lead(f.lead.into());
     s.set_form_submit_plain(f.plain);
+    s.set_form_submit_danger(f.danger);
     s.set_form_submit_off(!(f.ready)(f));
     s.set_form_inline(f.inline);
     s.set_form_wide(f.wide);
@@ -1062,7 +1108,15 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_cancel_label(if f.inline && f.stay { SharedString::new() } else { f.cancel.as_str().into() });
     let buttons: Vec<ActionItem> =
         // needs_row marks a danger button (Disconnect), drawn red as the web's.
-        f.buttons.iter().map(|(id, label)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: id.ends_with("disconnect") }).collect();
+        f.buttons
+            .iter()
+            .map(|(id, label)| ActionItem {
+                id: (*id).into(),
+                label: label.as_str().into(),
+                primary: !f.button_main.is_empty() && *id == f.button_main,
+                needs_row: id.ends_with("disconnect") || id.ends_with("-delete"),
+            })
+            .collect();
     s.set_form_buttons(ModelRc::new(VecModel::from(buttons)));
     s.set_form_buttons_right(f.buttons_right);
     s.set_form_buttons_mid(ModelRc::new(VecModel::from(
@@ -1083,6 +1137,36 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
         while r < shown.len() {
             let mut row = f.fields[shown[r]].row();
             row.step = r as i32;
+            // A line of boxes: this field and the inline ones after it.
+            if f.fields[shown[r]].inline {
+                let mut cells = vec![];
+                let mut k = r;
+                while k < shown.len() && f.fields[shown[k]].inline && (k == r || f.fields[shown[k]].button.is_empty()) {
+                    let x = &f.fields[shown[k]];
+                    let (kind, options) = match &x.kind {
+                        Kind::Select(o) => (1, o.iter().map(|y| SharedString::from(y.1.as_str())).collect::<Vec<_>>()),
+                        Kind::Secret => (2, vec![]),
+                        _ => (0, vec![]),
+                    };
+                    cells.push(FormCell {
+                        kind,
+                        label: x.label.as_str().into(),
+                        value: x.value.as_str().into(),
+                        placeholder: x.placeholder.as_str().into(),
+                        options: ModelRc::new(VecModel::from(options)),
+                        chosen: x.chosen as i32,
+                        step: k as i32,
+                        weight: x.weight,
+                    });
+                    k += 1;
+                }
+                row.kind = 20;
+                row.label = SharedString::new();
+                row.cells = ModelRc::new(VecModel::from(cells));
+                rows.push(row);
+                r = k;
+                continue;
+            }
             if f.fields[shown[r]].half && r + 1 < shown.len() && f.fields[shown[r + 1]].half {
                 let mut next = f.fields[shown[r + 1]].row();
                 next.step = r as i32 + 1;
@@ -1093,6 +1177,8 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
                 }
                 side.push(next);
                 r += 1;
+            } else if f.fields[shown[r]].half && f.fields[shown[r]].kind != Kind::Note {
+                row.beside = -2;
             }
             rows.push(row);
             r += 1;
