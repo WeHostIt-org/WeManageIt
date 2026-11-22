@@ -129,6 +129,7 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 	request(t, mux, "POST", "/api/agents/install", in, "operator", 403)
 	request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "http://manage.example.org", "method": "systemd"}, "admin", 400)
 	request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "docker", "terminal": true}, "admin", 400)
+	request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "docker", "hostScripts": true}, "admin", 400)
 	request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "ssh"}, "admin", 400)
 	var out struct{ Command, Core string }
 	if err := json.Unmarshal(request(t, mux, "POST", "/api/agents/install", in, "admin", 201), &out); err != nil {

@@ -37,7 +37,12 @@
 #   --terminal          host shells (systemd only)
 #   --os-updates        package upgrades and restarts from remediation runs
 #                       (implies --host-management; systemd only)
-#   --uptime            uptime checks for Status (a vantage point)
+#   --host-scripts      Host Scripts: scripts administrators run on this host,
+#                       outside the agent's sandbox (systemd only)
+#   --host-script-users USERS
+#                       comma-separated users Host Scripts may run as
+#                       (default root); kept by --update-options unless given
+#   --uptime           uptime checks for Status (a vantage point)
 #   --ssh-certificates  SSH Logins from Terminals: sshd trusts the SSH
 #                       certificates Core issues through step-ca (systemd only)
 #   --file-connector P  File Sharing LAN connector: this server may present
@@ -57,7 +62,8 @@
 # On a server whose systemd agent is already enrolled, without a key:
 #   --update-options    set the agent's options to exactly the ones given
 #                       (--host-management, --backups, --machine-backups,
-#                       --builds, --terminal, --os-updates, --uptime,
+#                       --builds, --terminal, --os-updates, --host-scripts,
+#                       --uptime,
 #                       --system-roots, --ssh-certificates,
 #                       --file-connector), keeping its
 #                       identity and any other flags, and restart it;
@@ -93,7 +99,7 @@ set -eu
 
 core= key=${WMI_ONBOARDING_KEY:-} name= method=systemd image= force= ca_file= ca_sha256= copy=
 unset WMI_ONBOARDING_KEY
-host_management= backups= builds= terminal= machine_backups= uptime= os_updates= system_roots= ssh_certificates= file_connector= projects= stack_dirs= mode=install
+host_management= backups= builds= terminal= machine_backups= uptime= os_updates= host_scripts= host_script_users= system_roots= ssh_certificates= file_connector= projects= stack_dirs= mode=install
 # backup_commands, compliance_tools and plugin_relay are 1 (on), 0 (off) or
 # empty: --update-options keeps what the agent runs with unless given.
 backup_commands= compliance_tools= plugin_relay=
@@ -342,6 +348,7 @@ managed_flags() {
 	[ -z "$stack_dirs" ] || f="$f -stack-dirs $stack_dirs"
 	[ -z "$terminal" ] || f="$f -terminal"
 	[ -z "$os_updates" ] || f="$f -os-updates"
+	[ -z "$host_scripts" ] || f="$f -host-scripts${host_script_users:+ -host-script-users $host_script_users}"
 	[ -z "$uptime" ] || f="$f -uptime"
 	[ -z "$system_roots" ] || f="$f -system-roots"
 	[ -z "$ssh_certificates" ] || f="$f -tunnel"
@@ -381,6 +388,8 @@ write_options() {
 		[ -z "$machine_backups" ] || echo "ReadWritePaths=-/etc/lvm -/run/lock -/run/lvm"
 		# Package managers write the system directories.
 		[ -z "$os_updates" ] || echo "ProtectSystem=false"
+		# Host Scripts need nothing here: they run in transient units that
+		# systemd-run starts outside the sandbox.
 		# Shells behave like an SSH session, so they leave the sandbox.
 		[ -z "$terminal" ] || printf '%s\n' ProtectSystem=false ProtectHome=false PrivateTmp=false NoNewPrivileges=false
 		# SSH Logins: the agent writes sshd's certificate files.
@@ -428,6 +437,7 @@ keep_dirs() {
 		if [ "$2" = /var/lib/wemanageit-agent/projects ]; then projects=1; else kept="$kept -projects $2"; fi
 		;;
 	-stack-dirs) [ -n "$stack_dirs" ] || stack_dirs=$2 ;;
+	-host-script-users) [ -n "$host_script_users" ] || host_script_users=$2 ;;
 	esac
 }
 
@@ -456,10 +466,10 @@ update_options() {
 			continue
 		fi
 		case "$t" in
-		-host-root | -projects | -stack-dirs | -file-connector) skip=$t ;;
+		-host-root | -projects | -stack-dirs | -host-script-users | -file-connector) skip=$t ;;
 		-file-connector=*) ;;
-		-projects=* | -stack-dirs=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
-		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -uptime | -system-roots | -tunnel) ;;
+		-projects=* | -stack-dirs=* | -host-script-users=*) keep_dirs "${t%%=*}" "${t#*=}" ;;
+		-host-root=* | -backups | -machine-backups | -builds | -terminal | -os-updates | -host-scripts | -uptime | -system-roots | -tunnel) ;;
 		-docker-restricted | -docker-restricted=true) [ -n "$docker_restricted" ] || docker_restricted=1 ;;
 		-docker-restricted=*) [ -n "$docker_restricted" ] || docker_restricted=0 ;;
 		-backup-commands | -backup-commands=true) [ -n "$backup_commands" ] || backup_commands=1 ;;
@@ -686,6 +696,7 @@ install_docker() {
 	[ -z "$terminal" ] || warn "host shells need the systemd service; skipping --terminal"
 	[ -z "$ssh_certificates" ] || warn "SSH certificates need the systemd service; skipping --ssh-certificates"
 	[ -z "$file_connector" ] || warn "LAN connectors need the systemd service; skipping --file-connector"
+	[ -z "$host_scripts" ] || warn "Host Scripts need the systemd service; skipping --host-scripts"
 	[ -z "$os_updates" ] || warn "OS updates need the systemd service here (see docs/AGENT-SETUP.md for containers); skipping --os-updates"
 	[ "$compliance_tools" != 1 ] || warn "compliance tools need the systemd service; skipping --compliance-tools"
 	[ "$projects" != 1 ] || warn "Git Stack files need the systemd service; skipping --projects"
@@ -772,6 +783,8 @@ main() {
 		--terminal) terminal=1; shift ;;
 		--uptime) uptime=1; shift ;;
 		--os-updates) os_updates=1 host_management=1; shift ;;
+		--host-scripts) host_scripts=1; shift ;;
+		--host-script-users) host_script_users=${2:-}; shift 2 ;;
 		--system-roots) system_roots=1; shift ;;
 		--ssh-certificates) ssh_certificates=1; shift ;;
 		--file-connector) file_connector=${2:-}; shift 2 ;;
@@ -795,6 +808,9 @@ main() {
 		[ "$method" = systemd ] || fail "--stack-dirs needs the systemd method"
 		case ",$stack_dirs," in *[!A-Za-z0-9_.,/-]* | *,[!/]* | *,/,*) fail "--stack-dirs takes absolute directories other than /, separated by commas" ;; esac
 		check_stack_dirs
+	fi
+	if [ -n "$host_script_users" ]; then
+		case ",$host_script_users," in *[!a-z0-9_.,-]* | *,[!a-z_]*) fail "--host-script-users takes user names separated by commas, such as root,deploy" ;; esac
 	fi
 	case "$file_connector" in
 	'' | nfs) ;;

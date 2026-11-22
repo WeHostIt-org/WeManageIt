@@ -589,6 +589,36 @@ func TestInstallDockerRestricted(t *testing.T) {
 	}
 }
 
+// --host-scripts adds -host-scripts, with --host-script-users' users,
+// which --update-options keeps unless given; without --host-scripts both
+// go. No sandbox line is added: scripts run in transient units.
+func TestInstallHostScripts(t *testing.T) {
+	h := newInstallHost(t)
+	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
+	conf := "etc/systemd/system/wemanageit-agent.service.d/install.conf"
+	step := func(want string, args ...string) {
+		t.Helper()
+		out, err := h.run(nil, append([]string{"--update-options"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		got := h.read(conf)
+		if !strings.Contains(got, prefix+want+"\n") || strings.Contains(got, "ProtectSystem") {
+			t.Fatalf("%v: install.conf:\n%s", args, got)
+		}
+	}
+	step(" -host-scripts -host-script-users root,deploy -uptime", "--uptime", "--host-scripts", "--host-script-users", "root,deploy")
+	step(" -host-scripts -host-script-users root,deploy", "--host-scripts")
+	step(" -host-scripts -host-script-users deploy", "--host-scripts", "--host-script-users", "deploy")
+	step(" -uptime", "--uptime")
+	step(" -host-scripts", "--host-scripts")
+	for _, bad := range []string{"root;id", "Root", "root,,x", "-x"} {
+		if out, err := h.run(nil, "--update-options", "--host-scripts", "--host-script-users", bad); err == nil {
+			t.Fatalf("--host-script-users %q accepted:\n%s", bad, out)
+		}
+	}
+}
+
 // --file-connector nfs adds -file-connector nfs; SMB and other protocols
 // are refused; --update-options without it takes it away again.
 func TestInstallFileConnector(t *testing.T) {

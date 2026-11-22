@@ -2111,6 +2111,8 @@ pub struct AgentInstallInput {
     pub file_connector: ::std::option::Option<bool>,
     #[serde(rename = "hostManagement", skip_serializing_if = "::std::option::Option::is_none")]
     pub host_management: ::std::option::Option<bool>,
+    #[serde(rename = "hostScripts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_scripts: ::std::option::Option<bool>,
     #[serde(rename = "hours", skip_serializing_if = "::std::option::Option::is_none")]
     pub hours: ::std::option::Option<i64>,
     #[serde(rename = "initrd", skip_serializing_if = "::std::option::Option::is_none")]

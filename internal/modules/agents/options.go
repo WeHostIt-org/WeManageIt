@@ -44,6 +44,9 @@ var agentOptions = []agentOption{
 	{ID: "projects", Arg: "--projects", Off: "--no-projects"},
 	{ID: "terminal", Arg: "--terminal"},
 	{ID: "os-updates", Arg: "--os-updates"},
+	// The users scripts may run as (-host-script-users) are kept by
+	// --update-options; they are set on the server only.
+	{ID: "host-scripts", Arg: "--host-scripts"},
 	{ID: "compliance-tools", Arg: "--compliance-tools", Off: "--no-compliance-tools"},
 	{ID: "uptime", Arg: "--uptime", Docker: "-uptime"},
 	{ID: "tunnel", Arg: "--ssh-certificates"},

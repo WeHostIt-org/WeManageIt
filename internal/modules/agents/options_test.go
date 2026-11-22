@@ -42,6 +42,9 @@ func TestOptionArgs(t *testing.T) {
 		// Options kept when not given are turned off by name only when on.
 		{[]string{"uptime"}, []string{"backup-commands", "projects", "docker-restricted", "uptime"}, "--update-options --no-backup-commands --no-projects --uptime --no-docker-restricted"},
 		{[]string{"uptime"}, []string{"uptime"}, "--update-options --uptime"},
+		// Host Scripts are named when wanted and off otherwise.
+		{[]string{"host-scripts", "os-updates"}, []string{"host-scripts"}, "--update-options --os-updates --host-scripts"},
+		{[]string{"uptime"}, []string{"host-scripts"}, "--update-options --uptime"},
 		// Unknown (an older agent): kept.
 		{[]string{"docker-restricted", "file-connector", "tunnel"}, nil, "--update-options --ssh-certificates --file-connector nfs --docker-restricted"},
 	}
@@ -50,9 +53,12 @@ func TestOptionArgs(t *testing.T) {
 			t.Fatalf("%v from %v: %s", c.want, c.current, got)
 		}
 	}
-	flags, unavailable := dockerFlags([]string{"host-root", "backups", "terminal", "docker-restricted"})
-	if strings.Join(flags, " ") != "-host-root=/host -backups -docker-restricted" || !slices.Equal(unavailable, []string{"terminal"}) {
+	flags, unavailable := dockerFlags([]string{"host-root", "backups", "terminal", "host-scripts", "docker-restricted"})
+	if strings.Join(flags, " ") != "-host-root=/host -backups -docker-restricted" || !slices.Equal(unavailable, []string{"terminal", "host-scripts"}) {
 		t.Fatalf("docker: %v %v", flags, unavailable)
+	}
+	if got := strings.Join(manualFlags([]string{"host-scripts", "terminal"}), " "); got != "-terminal -host-scripts" {
+		t.Fatalf("manual: %s", got)
 	}
 	for _, c := range [][3]string{{"kubernetes", "", ""}, {"docker", "systemd", ""}, {"docker", "", "abc"}, {"docker", "", "none"}, {"docker", "", ""}} {
 		want := map[[3]string]string{{"kubernetes", "", ""}: "kubernetes", {"docker", "systemd", ""}: "systemd", {"docker", "", "abc"}: "docker"}[c]
