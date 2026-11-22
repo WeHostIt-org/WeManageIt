@@ -52,10 +52,23 @@ server)
   }
   trap cleanup EXIT
   docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=wmi -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=wemanageit pgvector/pgvector:0.8.6-pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a postgres -c max_locks_per_transaction=256 > /dev/null
-  for i in $(seq 60); do
-    docker exec "$name-db" pg_isready -U wmi -d wemanageit > /dev/null 2>&1 && break
+  # Ready over TCP: the image's first start runs a temporary server on the
+  # Unix socket only and then restarts, so the socket answers before the
+  # database Core will reach does.
+  db_ready=""
+  for i in $(seq 90); do
+    if docker exec "$name-db" pg_isready -h 127.0.0.1 -U wmi -d wemanageit > /dev/null 2>&1; then
+      db_ready=yes
+      break
+    fi
     sleep 1
   done
+  if [ -z "$db_ready" ]; then
+    echo "the smoke test's database did not become ready:" >&2
+    docker inspect -f 'state {{.State.Status}}, exit code {{.State.ExitCode}}, out of memory {{.State.OOMKilled}}' "$name-db" >&2 || true
+    docker logs --tail 40 "$name-db" >&2 || true
+    exit 1
+  fi
   # Start Core the way compose.yaml does, from a password file that belongs
   # to root with mode 0600, as a Compose file secret bind-mounted from the
   # host does: the entrypoint must give the wmi user a copy it can read. (A
@@ -79,7 +92,12 @@ server)
   echo "healthz: $health"
   case $health in
   *'"status":"ok"'*) ;;
-  *) echo "server did not become healthy" >&2; exit 1 ;;
+  *)
+    echo "server did not become healthy" >&2
+    docker inspect -f 'database: state {{.State.Status}}, exit code {{.State.ExitCode}}, out of memory {{.State.OOMKilled}}' "$name-db" >&2 || true
+    docker logs --tail 20 "$name-db" >&2 || true
+    exit 1
+    ;;
   esac
   # /healthz no longer reports the version to anonymous callers; the
   # image's own `wmi version` was checked above.
