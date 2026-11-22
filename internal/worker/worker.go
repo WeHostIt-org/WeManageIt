@@ -240,6 +240,7 @@ func runtimes() []string {
 	for id, names := range map[string][]string{
 		"deno": {"deno"}, "node": {"node"}, "bun": {"bun"}, "python": {"python3", "python", "py"}, "bash": {"bash"},
 		"powershell": {"pwsh", "powershell"}, "php": {"php"}, "ruby": {"ruby"}, "go": {"go"},
+		"sh": {"sh"}, "perl": {"perl"}, "lua": {"lua", "lua5.4"},
 	} {
 		for _, n := range names {
 			if _, err := exec.LookPath(n); err == nil {
@@ -410,7 +411,7 @@ func (w *Worker) script(ctx context.Context, kind, script string) {
 }
 
 // alternatives are interpreters to try when a command's is missing.
-var alternatives = map[string][]string{"python": {"python3", "py"}, "python3": {"python", "py"}, "pwsh": {"powershell"}}
+var alternatives = map[string][]string{"python": {"python3", "py"}, "python3": {"python", "py"}, "pwsh": {"powershell"}, "lua": {"lua5.4"}}
 
 // output collects an execution's output for Core.
 type output struct {

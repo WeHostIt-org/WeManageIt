@@ -128194,7 +128194,7 @@
     },
     "/api/actions/infer": {
       "post": {
-        "description": "Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash \"${1:-default}\" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.",
+        "description": "Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash and POSIX Shell \"${1:-default}\" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.",
         "operationId": "post_api_actions_infer",
         "parameters": [
           {

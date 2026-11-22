@@ -7484,7 +7484,7 @@ class Operations:
     def read_action_s_inputs_from_its_script(self, body: Any) -> Any:
         """Read an Action's inputs from its script.
 
-        Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash "${1:-default}" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.
+        Reads main's parameters (TypeScript, Python, PHP, Ruby), a PowerShell param() block, Nushell def main, Bash and POSIX Shell "${1:-default}" variables or SQL -- $1 name (type) = default comments, and merges them into schema, keeping titles, descriptions, formats, pickers, defaults and required set by hand.
 
         ``POST /api/actions/infer`` · requires administrator.
         Body schema: ``ActionInfer`` in the OpenAPI contract.

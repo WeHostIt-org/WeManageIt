@@ -162,6 +162,40 @@ let args = ($env.WMI_ARGS | from json)
 let environments = (http get --headers [Authorization $"Bearer ($env.WMI_TOKEN)"] $"($env.WMI_API_URL)/api/environments")
 print $"Found ($environments | length) environments; arguments ($args | to json -r)"
 `},
+	{ID: "sh", Label: "POSIX Shell", Kind: "container", Image: "alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6", File: "main.sh", Command: []string{"sh", "/work/main.sh"}, Language: "shell", Template: `# ` + apiNote + `
+# POSIX sh (BusyBox ash on Alpine); inputs also arrive as $1, $2, …
+set -eu
+target="${1:-none}"
+echo "Arguments: $WMI_ARGS; target $target"
+wget -qO- --header "Authorization: Bearer $WMI_TOKEN" "$WMI_API_URL/api/environments" | head -c 200
+echo
+`},
+	{ID: "perl", Label: "Perl", Kind: "container", Image: "perl:5.42-slim", File: "main.pl", Command: []string{"perl", "/work/main.pl"}, Language: "perl", Template: `# ` + apiNote + `
+use strict;
+use warnings;
+use JSON::PP;
+use HTTP::Tiny;
+
+my $args = decode_json($ENV{WMI_ARGS} || "{}");
+my $response = HTTP::Tiny->new->get("$ENV{WMI_API_URL}/api/environments",
+    { headers => { Authorization => "Bearer $ENV{WMI_TOKEN}" } });
+my $environments = $response->{success} ? decode_json($response->{content}) : [];
+printf "Found %d environments; target %s\n", scalar @$environments, $args->{target} // "none";
+
+# Write JSON to the file in WMI_RESULT to return a result.
+open my $result, ">", $ENV{WMI_RESULT} || "/work/result.json" or die $!;
+print $result encode_json({ environments => scalar @$environments });
+close $result;
+`},
+	{ID: "lua", Label: "Lua", Kind: "container", Image: "nickblah/lua:5.4-alpine", File: "main.lua", Command: []string{"lua", "/work/main.lua"}, Language: "lua", Template: `-- ` + apiNote + `
+-- Lua 5.4 with its standard library only: WMI_ARGS is JSON text.
+local args = os.getenv("WMI_ARGS") or "{}"
+print("Arguments: " .. args)
+-- Write JSON to the file in WMI_RESULT to return a result.
+local result = io.open(os.getenv("WMI_RESULT") or "/work/result.json", "w")
+result:write('{"ok": true}')
+result:close()
+`},
 	{ID: "ssh", Label: "Shell over SSH", Kind: "ssh", Language: "shell", Template: `# Runs with bash on the host in the SSH secret. WMI_ARGS holds the
 # arguments as JSON; print "WMI_RESULT <json>" last to return a result.
 echo "Running on $(hostname) as $(whoami)"

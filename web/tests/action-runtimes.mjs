@@ -156,6 +156,9 @@ try {
   await expect(matrix.getByRole("row", { name: /Rust/ })).toContainText(
     "Template and pinned image only",
   );
+  for (const name of [/POSIX Shell/, /Perl/, /Lua/]) {
+    await expect(matrix.getByRole("row", { name })).toHaveCount(1);
+  }
   await matrix.getByRole("button", { name: "Close dialog" }).click();
   await list.getByRole("button", { name: /py-report/ }).click();
   await page.getByRole("tab", { name: "Settings" }).click();
@@ -173,6 +176,18 @@ try {
   await create.getByLabel("Runtime").selectOption("container");
   await expect(create.getByLabel("Command")).toBeVisible();
   await expect(create.getByLabel("Image", { exact: true })).toBeVisible();
+  // POSIX Shell, Perl and Lua run in their own pinned images.
+  for (const [id, image] of [
+    ["sh", "alpine:3.24@sha256:"],
+    ["perl", "perl:5.42-slim"],
+    ["lua", "nickblah/lua:5.4-alpine"],
+  ]) {
+    await create.getByLabel("Runtime").selectOption(id);
+    await expect(create.getByLabel("Image (optional)")).toHaveAttribute(
+      "placeholder",
+      new RegExp("^" + image.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")),
+    );
+  }
 
   // SQL on Core against PostgreSQL.
   await create.getByLabel("Runtime").selectOption("sql");

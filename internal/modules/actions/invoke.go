@@ -134,7 +134,7 @@ func entry(rt Runtime, p payload) (map[string]string, []string) {
 	case "powershell":
 		files["main.ps1"], files["wrapper.ps1"] = p.Script, powershellWrapper
 		command = []string{"sh", "-c", `exec "$(command -v pwsh || command -v pwsh-preview)" -NoLogo -NonInteractive -File /work/wrapper.ps1`}
-	case "bash", "nushell":
+	case "bash", "sh", "nushell":
 		files[rt.File] = p.Script
 		command = append(command, positional(order, p.Arguments)...)
 	default:

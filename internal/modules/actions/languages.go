@@ -50,7 +50,7 @@ type Evidence struct {
 }
 
 // workerInterpreters are the runtimes workers report (internal/worker).
-var workerInterpreters = []string{"deno", "node", "bun", "python", "bash", "powershell", "php", "ruby", "go"}
+var workerInterpreters = []string{"deno", "node", "bun", "python", "bash", "sh", "perl", "lua", "powershell", "php", "ruby", "go"}
 
 // evidence names the tests that exercise each runtime. A runtime that is
 // not listed here has only its template and pinned image checked.
@@ -62,6 +62,9 @@ var evidence = map[string][]Evidence{
 	"ruby":       {{Test: "TestWrappers", Proves: "main receives the inputs and returns the result", Conditional: true}},
 	"powershell": {{Test: "TestWrappers", Proves: "param() receives the inputs and the result is returned", Conditional: true}},
 	"bash":       {{Test: "TestWrappers", Proves: "Inputs arrive as positional arguments", Conditional: true}},
+	"sh":         {{Test: "TestWrappers", Proves: "Inputs arrive as positional arguments", Conditional: true}},
+	"perl":       {{Test: "TestWrappers", Proves: "WMI_ARGS reaches the script and its result file is read", Conditional: true}},
+	"lua":        {{Test: "TestWrappers", Proves: "WMI_ARGS reaches the script and its result file is read", Conditional: true}},
 	"ssh":        {{Test: "TestWorkers", Proves: "Runs with bash on a host over SSH, checking its key", Conditional: true}},
 	"sql":        {{Test: "TestActionRuntimes", Proves: "Statements and parameters on PostgreSQL"}},
 	"ansible":    {{Test: "TestActionRuntimes", Proves: "Playbook, inventory and variables reach the container"}},

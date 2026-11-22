@@ -261,7 +261,7 @@ func TestActionRuntimes(t *testing.T) {
 		Dialects []string
 	}
 	json.Unmarshal(call("GET", "/api/actions/runtime", nil, 200), &info)
-	if len(info.Runtimes) != 20 || info.Runtimes[0].ID != "deno" || len(info.Dialects) != 6 {
+	if len(info.Runtimes) != 23 || info.Runtimes[0].ID != "deno" || len(info.Dialects) != 6 {
 		t.Fatalf("runtimes %d dialects %v", len(info.Runtimes), info.Dialects)
 	}
 	for _, rt := range info.Runtimes {

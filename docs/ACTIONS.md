@@ -75,12 +75,12 @@ export async function main(host: string, port = 22, mode: "fast" | "safe" = "saf
 | Python and browser automation | `def main(...)`: `str`, `int`, `float`, `bool`, `list[...]`, `dict`, `Literal[...]`, `X \| None` as optional | `main(**inputs)` |
 | PHP | `function main(...)` with type hints and defaults | `main(...inputs)` |
 | Ruby | `def main(...)`: defaults; keyword arguments are skipped | `main(*inputs)` |
-| Bash | `name="$1"` and `name="${2:-default}"` lines | positional arguments |
+| Bash and POSIX Shell | `name="$1"` and `name="${2:-default}"` lines | positional arguments |
 | PowerShell | the script's `param(...)` block; `[Parameter(Mandatory)]` makes an input required | named parameters |
 | Nushell | `def main [...]` | positional arguments |
 | SQL | `-- $1 name (type) = default` comments | bound parameters |
 
-Go, Rust, C#, Java, R, DuckDB, Ansible and container-image Actions have no `main` to read. Their inputs are added by hand on the **Inputs** tab and arrive as `WMI_ARGS` and `/work/args.json`, as before. A script without a `main` (top-level code) still runs as a whole and reads `args`.
+Go, Rust, C#, Java, R, Perl, Lua, DuckDB, Ansible and container-image Actions have no `main` to read. Their inputs are added by hand on the **Inputs** tab and arrive as `WMI_ARGS` and `/work/args.json`, as before. A script without a `main` (top-level code) still runs as a whole and reads `args`.
 
 Under **Inputs**, each field can be customised. Customisations survive later edits to the signature: a parameter keeps its settings while it exists, new parameters appear, and removed ones disappear.
 
@@ -215,7 +215,7 @@ Actions install the packages their scripts import. The **Dependencies** tab list
 | R | CRAN | `library()`, `require()` and `pkg::`; versions come from the image's CRAN snapshot |
 | Ansible | Galaxy collections | Modules named by collection (`community.general.timezone`) |
 
-Java, Bash, Nushell, DuckDB, SQL and container-image Actions install nothing; use an image with what they need.
+Java, Bash, POSIX Shell, Perl, Lua, Nushell, DuckDB, SQL and container-image Actions install nothing; use an image with what they need. The Perl image has Perl's core modules (`JSON::PP`, `HTTP::Tiny`, without TLS); the Lua image has the standard library only, with no JSON module.
 
 A **requirements block** replaces what the imports say. It is a comment block in the script's own comment style:
 
@@ -379,6 +379,9 @@ Only TypeScript on Deno has type checking and API completion; every other runtim
 | Bash | Container | `bash:5` |
 | PowerShell | Container | `mcr.microsoft.com/powershell:7.5-ubuntu-noble` |
 | Nushell | Container | `ghcr.io/nushell/nushell:0.116.1-alpine` |
+| POSIX Shell (BusyBox `sh`) | Container | `alpine:3.24`, pinned by digest |
+| Perl 5 | Container | `perl:5.42-slim` |
+| Lua 5.4 | Container | `nickblah/lua:5.4-alpine` |
 | DuckDB SQL | Container | `duckdb/duckdb:1.5.6` |
 | Ansible playbook | Container | `alpine/ansible:2.21.0` |
 | Browser automation (Chromium with Python Playwright) | Container | `mcr.microsoft.com/playwright/python:v1.63.0-noble` |
@@ -480,10 +483,10 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 ## Not included
 
 - Running Actions from Git webhooks (WMI-0145); [Schedules](SCHEDULES.md) and [HTTP routes](HTTP-ROUTES.md) run Actions.
-- Dependencies for Java, Bash, Nushell, DuckDB and container-image Actions.
+- Dependencies for Java, Bash, POSIX Shell, Perl, Lua, Nushell, DuckDB and container-image Actions.
 - Build tools in the images: packages that compile native code need an image with a compiler.
 - Calling saved Actions by name from an [App](APPS.md): App backends are scripts of their own, and can use the call endpoint.
-- Reading the inputs of Go, Rust, C#, Java and R programs. Their inputs are defined by hand.
+- Reading the inputs of Go, Rust, C#, Java, R, Perl and Lua programs. Their inputs are defined by hand.
 - Workflows in other languages than TypeScript and Python, and workflow Actions as Flow or Procedure steps (start them from Actions or the API).
 
 ## Verification
