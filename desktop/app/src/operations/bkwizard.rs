@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use crate::kube::{one, row, sec, t, two, Cx};
 use crate::{App, AppState, KAct, KBand, KCell, KLine, KRow, KSec};
@@ -24,6 +24,8 @@ const STEPS: [&str; 5] = ["Recovery point", "Target", "Review", "Confirm", "Rest
 const OWNER: &str = "backup-wizard";
 const BACK: &str = "M19 12H5 M12 19l-7-7 7-7";
 const RESTORE: &str = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5";
+const HISTORY: &str = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2";
+const NEXT: &str = "M5 12h14 M12 5l7 7-7 7";
 /// The left column's share of the width (the web's workspace-columns).
 const MAIN: f32 = 0.67;
 
@@ -427,19 +429,21 @@ fn head(w: &Wiz) -> Vec<KSec> {
     let mut rows = vec![];
     let mut widths = vec![];
     for (i, label) in STEPS.iter().enumerate() {
+        // Done steps: a muted circle with a check, as the web's.
         let cells = if i < w.step {
-            vec![status(1, *label)]
+            vec![t("").tone(17), muted(*label)]
         } else if i == w.step {
-            vec![tag(&(i + 1).to_string()), t(*label).bold()]
+            vec![t((i + 1).to_string()).tone(16), t(*label).bold()]
         } else {
-            vec![tag(&(i + 1).to_string()), muted(*label)]
+            vec![t((i + 1).to_string()).tone(15), muted(*label)]
         };
         rows.push(pieces(cells));
         widths.push(label.len() as f32 * 8.5 + 48.0);
     }
     steps.rows = super::model(rows);
     steps.widths = super::model(widths);
-    vec![crumbs, title, steps]
+    // The web's rule under the steps.
+    vec![crumbs, title, steps, sec("wz-rule", 21, "")]
 }
 
 /// The step's panel, with what its settings rows stand for.
@@ -463,25 +467,36 @@ fn points_panel(w: &Wiz, now: i64) -> (KSec, Vec<Role>) {
     let mut r = Rows::default();
     let mut pit = text_box("Restore to a point in time", &w.at, "YYYY-MM-DD HH:MM", "Picks the newest recovery point at or before it.");
     pit.options = crate::kube::strings(&["Pick That Point".to_string()]);
+    if let Some(c) = pit.cells.row_data(0) {
+        pit.cells.set_row_data(0, crate::KCell { lead: HISTORY.into(), ..c });
+    }
     r.left(pit, Role::Pit);
     if !w.at_note.is_empty() {
         r.full(words(&w.at_note), Role::None);
     }
     for (i, p) in w.points.iter().flatten().enumerate() {
         let policy = if s(p, "policy").is_empty() { "imported" } else { s(p, "policy") };
-        let sub =
-            format!("{} · {} · {policy} · {} · {}", crate::infra::ago(s(p, "time"), now), s(p, "repository"), short(s(p, "snapshot")), bytes(n(p, "bytes")));
-        r.full(tick(&long(s(p, "time")), &sub, s(p, "id") == w.point, true), Role::Point(i));
-        let mut flags = vec![status(test_tone(s(p, "testStatus")), test_words(s(p, "testStatus")))];
+        // The web's point row: when, what and its id, the size, then the
+        // restore test and tags inside the same row.
+        let mut cells = vec![
+            t(long(s(p, "time"))).sub(crate::infra::ago(s(p, "time"), now)),
+            t(format!("{} · {policy}", s(p, "repository"))).sub(short(s(p, "snapshot"))),
+            t(bytes(n(p, "bytes"))),
+            status(test_tone(s(p, "testStatus")), test_words(s(p, "testStatus"))),
+        ];
         if p["image"].as_bool() == Some(true) {
-            flags.push(tag("Image saved"));
+            cells.push(tag("Image saved"));
         }
         if p["held"].as_bool() == Some(true) {
-            flags.push(tag("Held"));
+            cells.push(tag("Held"));
         }
-        r.full(pieces(flags), Role::Point(i));
+        let mut point = kind(row(cells), 28);
+        point.on = s(p, "id") == w.point;
+        r.full(point, Role::Point(i));
     }
-    k.buttons = super::model(vec![button("wz-close", "Cancel", false, "", false), button("wz-next", "Choose Where", true, "", w.selected().is_none())]);
+    let mut next = button("wz-next", "Choose Where", true, "", w.selected().is_none());
+    next.trail = NEXT.into();
+    k.buttons = super::model(vec![next, button("wz-close", "Cancel", false, "", false)]);
     r.finish(k)
 }
 
@@ -637,7 +652,10 @@ fn review_panel(w: &Wiz, now: i64) -> (KSec, Vec<Role>) {
     let plan = w.plan.clone().unwrap_or(Value::Null);
     let server = s(&plan, "server");
     let meta = format!("Planned on {server} without changing anything · expires {}", crate::infra::ago(s(&plan, "expiresAt"), now));
-    let buttons = super::model(vec![button("wz-back", "Back", false, BACK, w.busy), button("wz-continue", "Continue to Confirm", true, "", w.conflicts() > 0)]);
+    let buttons = super::model(vec![
+        button("wz-back", "Back", false, BACK, w.busy),
+        KAct { trail: NEXT.into(), ..button("wz-continue", "Continue to Confirm", true, "", w.conflicts() > 0) },
+    ]);
     let footer = if w.conflicts() > 0 { "Change the target and review again; a plan with conflicts cannot run." } else { "" };
     if plan["machine"].is_object() {
         let m = &plan["machine"];
@@ -769,15 +787,22 @@ fn confirm_panel(w: &Wiz) -> (KSec, Vec<Role>) {
         )
         .into();
         k.note_tone = 3;
-    } else {
-        k.note = format!("Creates {} on {server} from the point of {when} ({snap}). Nothing that exists is changed.", s(c, "name")).into();
     }
     let mut r = Rows::default();
+    if !machine && s(c, "mode") != "replace" {
+        // The web's sentence: the container bold, the snapshot monospaced.
+        let said =
+            vec![t("Creates "), t(s(c, "name")), t(format!(" on {server} from the point of {when} (")), t(snap), t("). Nothing that exists is changed.")];
+        r.full(kind(row(said), 30), Role::None);
+    }
     r.full(
-        words(format!(
-            "The Server plans again first and stops without writing anything if its {} or the snapshot changed since this review.",
-            if machine { "disks" } else { "containers or volumes" }
-        )),
+        kind(
+            row(vec![t(format!(
+                "The Server plans again first and stops without writing anything if its {} or the snapshot changed since this review.",
+                if machine { "disks" } else { "containers or volumes" }
+            ))]),
+            30,
+        ),
         Role::None,
     );
     let confirm = s(&plan, "confirm");
@@ -801,8 +826,14 @@ fn run_panel(w: &Wiz) -> (KSec, Vec<Role>) {
     let (tone, said) = run_words(&w.run_state, w.outcome.as_ref());
     let mut k = sec("wz-main", 7, "Restore");
     k.actions = super::model(vec![crate::kube::act("wz-open-job", "Open the Execution", false)]);
+    // The state in the heading, as the web's.
+    k.meta = said.into();
+    k.note_tone = tone;
     let mut r = Rows::default();
-    r.full(pieces(vec![t(said).tone(tone)]), Role::None);
+    // The output inside the panel, newest 200 lines.
+    let lines: Vec<&str> = w.run_output.split('\n').collect();
+    let tail = lines[lines.len().saturating_sub(200)..].join("\n");
+    r.full(kind(row(vec![t(if tail.trim().is_empty() { "Waiting for output…".to_string() } else { tail })]), 29), Role::None);
     let changed = w.outcome.as_ref().is_some_and(|o| s(o, "status") == "changed");
     if changed {
         r.full(words("Nothing was written. Plan the restore again and review it."), Role::None);
@@ -824,15 +855,6 @@ fn run_panel(w: &Wiz) -> (KSec, Vec<Role>) {
     b.push(button("wz-close", "Back to Recovery", false, "", false));
     k.buttons = super::model(b);
     r.finish(k)
-}
-
-/// The restore's output, newest 200 lines.
-fn log_panel(w: &Wiz) -> KSec {
-    let mut k = sec("wz-log", 9, "");
-    let lines: Vec<&str> = w.run_output.split('\n').collect();
-    let tail = lines[lines.len().saturating_sub(200)..].join("\n");
-    k.note = if tail.trim().is_empty() { "Waiting for output…".into() } else { tail.into() };
-    k
 }
 
 fn fact(label: &str, value: impl Into<String>) -> KRow {
@@ -970,10 +992,11 @@ fn bands(w: &Wiz, now: i64) -> Vec<KBand> {
     if !w.error.is_empty() {
         out.push(one(crate::kube::notice(&w.error, 3)));
     }
-    let mut main = vec![main_panel(w, now).0];
-    if w.step == 4 {
-        main.push(log_panel(w));
-    }
+    // The step's buttons sit under its panel, at the right, as the web's.
+    let mut panel = main_panel(w, now).0;
+    let mut foot = sec("wz-foot", 22, "");
+    foot.buttons = std::mem::take(&mut panel.buttons);
+    let main = [panel, foot];
     let side = side(w);
     for i in 0..main.len().max(side.len()) {
         let a = main.get(i).cloned().unwrap_or_else(|| sec(&format!("wz-blank-{i}"), 19, ""));
@@ -1584,11 +1607,27 @@ fn demo_wiz(which: &str, now: i64) -> Wiz {
     w.step = match which {
         "target" | "machine" => 1,
         "review" | "machine-review" => 2,
-        "machine-confirm" => 3,
+        "confirm" | "machine-confirm" => 3,
+        "restore" | "machine-restore" => 4,
         _ => 0,
     };
     if w.step >= 2 {
         w.plan = Some(demo_plan(machine, now));
+    }
+    // A finished restore with its output, for the Restore step.
+    if w.step == 4 {
+        let name = s(&w.item, "name").to_string();
+        w.job = "job-demo-restore".into();
+        w.run_state = "succeeded".into();
+        w.outcome = Some(json!({"status": "restored", "result": {"created": [format!("{name}-restored")]}}));
+        w.run_output = [
+            "Planning again before writing anything…".to_string(),
+            "Plan unchanged since the review.".into(),
+            format!("Restoring volume {name}-restored_config (3,410 files, 2.1 GiB)"),
+            "Restored 3,410 files, 2.1 GiB in 1:42.".into(),
+            format!("Created container {name}-restored and started it."),
+        ]
+        .join("\n");
     }
     w
 }
@@ -1685,7 +1724,7 @@ mod tests {
         let w = demo_wiz("", now);
         let (k, roles) = points_panel(&w, now);
         assert_eq!(k.rows.row_count(), roles.len());
-        assert_eq!(roles.iter().filter(|r| matches!(r, Role::Point(_))).count(), 6);
+        assert_eq!(roles.iter().filter(|r| matches!(r, Role::Point(_))).count(), 3);
         assert_eq!(k.meta.as_str(), "3 points, newest first");
         assert!(titles(&bands(&demo_wiz("review", now), now)).contains(&"Where It Goes".to_string()));
         assert!(titles(&bands(&demo_wiz("machine-review", now), now)).contains(&"Review the Plan".to_string()));

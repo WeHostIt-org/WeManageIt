@@ -231,6 +231,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 - The Swarm, Proxmox and Azure pages are read-only apart from the forms named above: deploying, scaling and restarting there happen in your browser. On Kubernetes, rich editors (YAML, charts, application forms) and workload and pod pages open the browser's page in the app.
 - On the Service Map, very large inventories come back grouped, so the map then shows groups (choose one to open it) rather than every asset.
 - Backups: deleting a policy, a repository, a snapshot's record or a Core database snapshot, revoking a repository key, removing a bandwidth limit and revealing a repository password stay in the browser.
+- Backups: the policy editor is a dialog with its sections as tabs, where the browser shows the sections in a list beside the page.
 - Status: creating and editing incidents, maintenance windows and status pages (design, domains, CSS) stay in the browser. Each update shows on one line in the side pane.
 - Incidents: creating, editing and merging incidents, adding responders, proposals and writing the review stay in the browser (**Add Responder** opens it). Severity shows in the description rather than as a second tag. New incidents for you arrive as notifications through the inbox, as other alerts do.
 - On-Call: editing a schedule's layers and restrictions, editing or deleting a policy, and removing a contact method stay in the browser.

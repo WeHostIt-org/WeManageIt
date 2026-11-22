@@ -371,11 +371,11 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
         bands.push(one(crate::kube::notice(&notice, 0)));
     }
     for (i, x) in d.page["detached"].as_array().into_iter().flatten().enumerate() {
-        let mut k = sec(&format!("snap-detached-{i}"), 11, "");
+        // The web's tinted notice: the name bold, the path monospaced.
+        let mut k = sec(&format!("snap-detached-{i}"), 20, "");
+        k.rows = super::model(vec![row(vec![t(s(x, "name")), t(s(x, "url"))])]);
         k.note = format!(
-            "{} ({}) was removed from WeManageIt. Its {} snapshots are kept here, and are still in the repository. To restore from them, add it again at the same location with its password and credentials.",
-            s(x, "name"),
-            s(x, "url"),
+            "was removed from WeManageIt. Its {} snapshots are kept here, and are still in the repository. To restore from them, add it again at the same location with its password and credentials.",
             n(x, "snapshots")
         )
         .into();
@@ -392,10 +392,11 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
     if !all.is_empty() {
         let servers = !d.servers.is_empty();
         let rows = all.iter().map(|x| snapshot_row(x, servers)).collect();
-        bands.push(one(crate::kube::table(
+        bands.push(one(crate::kube::wide_table(
             sec("snap-list", 0, ""),
             &["TIME", "SNAPSHOT", "REPOSITORY", "POLICY", "HOST", "PATHS", "SIZE", "ORIGIN", "TESTED", "ACTIONS"],
-            &[0.1, 0.11, 0.08, 0.1, 0.06, 0.1, 0.08, 0.09, 0.08, 0.2],
+            // The web's column widths in pixels; the table scrolls sideways.
+            &[200.0, 410.0, 130.0, 220.0, 110.0, 260.0, 160.0, 150.0, 140.0, 230.0],
             rows,
         )));
     }
@@ -712,6 +713,9 @@ fn browse_fields(b: &Browse) -> Vec<Field> {
         dir.button = "Download as ZIP".into();
         dir.button2 = "Restore This Directory".into();
         dir.lead = DOWNLOAD;
+        dir.lead2 = ROTATE;
+        // Flat and at the right, as the web's.
+        dir.pressed = -3;
         dir.group = "dirbtn";
         out.push(dir);
     }
@@ -745,9 +749,9 @@ fn browse_fields(b: &Browse) -> Vec<Field> {
             let link = if s(e, "link").is_empty() { String::new() } else { format!("→ {}", s(e, "link")) };
             table.table_details.push(vec![link, String::new(), String::new(), String::new(), String::new(), String::new()]);
             table.table_marks.push(match kind {
-                "dir" => 1,
-                "file" => 0,
-                _ => 2,
+                "dir" => 1 | 4,
+                "file" => 8,
+                _ => 2 | 8,
             });
         }
         if !entries.is_empty() {

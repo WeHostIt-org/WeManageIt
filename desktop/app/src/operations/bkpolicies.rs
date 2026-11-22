@@ -194,10 +194,10 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
             row(vec![name, sources, t(repos.join(" → ")), schedule, last, actions])
         })
         .collect();
-    let list = crate::kube::table(
+    let list = crate::kube::wide_table(
         sec("pol-list", 0, ""),
         &["POLICY", "SOURCES", "REPOSITORIES", "SCHEDULE", "LAST RUN", "ACTIONS"],
-        &[0.13, 0.28, 0.13, 0.14, 0.12, 0.2],
+        &[150.0, 400.0, 180.0, 210.0, 190.0, 230.0],
         rows,
     );
     bands.push(one(list));

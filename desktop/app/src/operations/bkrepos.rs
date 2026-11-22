@@ -472,6 +472,8 @@ fn queue(d: &Data, p: &Panel) -> KSec {
     q.rows = super::model(rows);
     q.widths = super::model(widths);
     q.buttons = super::model(vec![crate::kube::act("bkr-queue-save", "Save", true)]);
+    // At the right under a rule, as the web's.
+    q.foot = true;
     q
 }
 
@@ -591,10 +593,10 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
         bands.push(one(e));
     } else if count > 0 {
         let rows = d.repositories.iter().map(|r| repo_row(r, servers, count)).collect();
-        bands.push(one(crate::kube::table(
+        bands.push(one(crate::kube::wide_table(
             sec("bkr-repos", 0, ""),
             &["NAME", "REPOSITORY", "POLICIES", "SNAPSHOTS", "CREDENTIALS", "STORED", "STATUS", "ACTIONS"],
-            &[1.1, 2.5, 0.8, 1.5, 1.5, 1.4, 2.9, 0.9],
+            &[110.0, 580.0, 100.0, 230.0, 230.0, 190.0, 340.0, 150.0],
             rows,
         )));
     }

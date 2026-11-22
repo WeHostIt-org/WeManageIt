@@ -246,8 +246,13 @@ fn media_panel() -> crate::KSec {
 
 fn vms_panel() -> crate::KSec {
     let mut p = sec("rc-vms", 7, "Virtual Machines");
-    let mut words = row(vec![t("A Server that is a Proxmox VE guest can also be imaged by its hypervisor: a vzdump snapshot backup, application-consistent with the QEMU guest agent, restored as a new guest or over the stopped original. Use Infrastructure → Proxmox → Backups; Verify restores it into a temporary guest, which is a real boot test.")]);
-    words.kind = 6;
+    // The menu path in bold, as the web's.
+    let mut words = row(vec![
+        t("A Server that is a Proxmox VE guest can also be imaged by its hypervisor: a vzdump snapshot backup, application-consistent with the QEMU guest agent, restored as a new guest or over the stopped original. Use "),
+        t("Infrastructure → Proxmox → Backups"),
+        t("; Verify restores it into a temporary guest, which is a real boot test."),
+    ]);
+    words.kind = 30;
     p.rows = super::model(vec![words]);
     p.widths = super::model(vec![0.0, -2.0]);
     p
