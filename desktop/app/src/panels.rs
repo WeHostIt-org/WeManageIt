@@ -20,6 +20,7 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, ba
     st.set_kube_error(SharedString::new());
     st.set_kube_scope(ModelRc::default());
     st.set_kube_clusters(ModelRc::default());
+    st.set_kube_head_options(ModelRc::default());
     st.set_list_description(SharedString::new());
     st.set_list_meta(ModelRc::new(VecModel::from(if meta.is_empty() { vec![] } else { vec![MetaPart { text: meta.into(), tone: -1 }] })));
     st.set_list_header_actions(ModelRc::new(VecModel::from(actions)));

@@ -28,8 +28,38 @@ global KTone {
 // A cell: its words or Status, then up to two small lines.
 component Cell inherits VerticalLayout {
     in property <KCell> c;
+    // Tone 10: a choice of these, showing the cell's text.
+    in property <[string]> choices;
     callback clicked;
     callback pressed;
+    callback pressed2;
+    callback chosen(int);
+    if root.c.tone == 10: ComboBox {
+        height: Tokens.control-height;
+        model: root.choices;
+        current-value: root.c.text;
+        selected(v) => {
+            root.chosen(self.current-index);
+        }
+    }
+    // Buttons alone (no words), as the web's Test and Remove.
+    if root.c.text == "" && root.c.button != "": HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button {
+            text: root.c.button;
+            clicked => {
+                root.pressed();
+            }
+        }
+        if root.c.button2 != "": Button {
+            text: root.c.button2;
+            danger: true;
+            clicked => {
+                root.pressed2();
+            }
+        }
+    }
     spacing: 4px;
     alignment: start;
     // A kind tag (tone 5), as the web's SEV1 · critical.
@@ -325,11 +355,19 @@ component Table inherits VerticalLayout {
                 width: root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
                 padding-right: 12px;
                 c: c;
+                choices: r.options;
                 clicked => {
                     AppState.kube-act(root.s.id, "link", ri, ci);
                 }
                 pressed => {
                     AppState.kube-act(root.s.id, "cell-button", ri, ci);
+                }
+                pressed2 => {
+                    AppState.kube-act(root.s.id, "cell-button2", ri, ci);
+                }
+                // The column and the choice: column * 100 + index.
+                chosen(i) => {
+                    AppState.kube-act(root.s.id, "cell-choice", ri, ci * 100 + i);
                 }
             }
             if root.s.menu: Rectangle {
@@ -408,7 +446,7 @@ component SetRow inherits VerticalLayout {
             }
         }
     }
-    if root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3: Text {
+    if (root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3) && root.r.cells[0].text != "": Text {
         text: root.r.cells[0].text;
         color: Graphite.foreground;
         font-size: root.filter ? 15px : 14px;
@@ -429,10 +467,34 @@ component SetRow inherits VerticalLayout {
         if root.inline: Buttons {
             s: root.s;
         }
+        // The row's own buttons beside its box, as the web's Test.
+        for o[oi] in root.r.options: Button {
+            text: o;
+            clicked => {
+                AppState.kube-act(root.sid, "row-button", root.ri, oi);
+            }
+        }
+    }
+    // Pieces side by side, as a list line (tags, status, small words).
+    if root.r.kind == 27: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        for c in root.r.cells: VerticalLayout {
+            alignment: center;
+            if c.tone == 9: Text {
+                text: c.text;
+                color: Graphite.foreground;
+                font-size: 13px;
+            }
+            if c.tone != 9: Cell {
+                c: c;
+            }
+        }
     }
     if root.r.kind == 2: ComboBox {
         height: Tokens.control-height;
         model: root.r.options;
+        accessible-label: root.r.cells[0].text;
         current-index: root.r.pick;
         enabled: !root.r.off;
         selected(v) => {
@@ -853,8 +915,9 @@ component Panel inherits Rectangle {
     in property <KSec> s;
     // A strip of tiles with no title stands on the page, as Metrics' figures.
     property <bool> strip: root.s.kind == 6 && root.s.title == "";
-    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && !root.strip;
-    property <bool> actions: root.s.buttons.length > 0 && !root.s.buttons[0].primary;
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && !root.strip;
+    // A bare form (16) keeps its buttons at the right under a rule too.
+    property <bool> actions: root.s.buttons.length > 0 && (root.s.kind == 16 || !root.s.buttons[0].primary);
     background: root.framed ? Graphite.panel : transparent;
     border-radius: root.framed ? Tokens.panel-radius : 0px;
     border-width: root.framed ? 1px : 0px;
@@ -991,11 +1054,220 @@ component Panel inherits Rectangle {
         }
         if root.s.kind == 2: VerticalLayout {
             for r[ri] in root.s.rows: VerticalLayout {
-                if ri > 0: Rectangle {
+                if ri > 0 && (r.kind < 21 || (r.kind >= 24 && root.s.rows[ri - 1].kind == r.kind)): Rectangle {
                     height: 1px;
                     background: Graphite.edge;
                 }
-                HorizontalLayout {
+                if r.kind == 21: HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 20px;
+                    padding-bottom: 8px;
+                    Text {
+                        text: r.cells[0].text;
+                        color: Graphite.foreground;
+                        font-size: 16px;
+                        font-weight: 700;
+                    }
+                }
+                if r.kind == 22: VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    if ri > 0 && root.s.rows[ri - 1].kind == 22: Rectangle {
+                        height: 1px;
+                        background: Graphite.edge;
+                    }
+                    HorizontalLayout {
+                        padding-top: 7px;
+                        padding-bottom: 7px;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: r.cells[0].text;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                        }
+                        if r.cells[1].tone == 0: Text {
+                            text: r.cells[1].text;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            font-weight: 700;
+                        }
+                        if r.cells[1].tone != 0: Status {
+                            level: KTone.level(r.cells[1].tone);
+                            text: r.cells[1].text;
+                            size: 15px;
+                            weight: 600;
+                        }
+                    }
+                }
+                if r.kind == 23: HorizontalLayout {
+                    padding-left: 34px;
+                    padding-right: 20px;
+                    padding-top: 8px;
+                    padding-bottom: 8px;
+                    alignment: start;
+                    if r.cells[0].tone == 0 || r.cells[0].tone == 9: Text {
+                        text: r.cells[0].text;
+                        color: r.cells[0].tone == 9 ? Graphite.secondary : Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: r.cells[0].bold ? 700 : 400;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if r.cells[0].tone != 0 && r.cells[0].tone != 9: Status {
+                        level: KTone.level(r.cells[0].tone);
+                        text: r.cells[0].text;
+                        size: 15px;
+                    }
+                    if r.cells[0].sub != "": Text {
+                        text: r.cells[0].sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    if r.cells.length > 1: Text {
+                        text: r.cells[1].text;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+                    if r.cells.length > 1 && r.cells[1].sub != "": Text {
+                        text: r.cells[1].sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                }
+                // Pieces side by side (tags, status lines, small words),
+                // after a tick (26, with up and down at the end).
+                if r.kind == 26 || r.kind == 27: HorizontalLayout {
+                    padding-left: r.kind == 26 ? 44px : 16px;
+                    padding-right: 16px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 8px;
+                    if r.kind == 26: VerticalLayout {
+                        alignment: center;
+                        Tick {
+                            on: r.on;
+                            toggled => {
+                                AppState.kube-act(root.s.id, "toggle", ri, -1);
+                            }
+                        }
+                    }
+                    for c[ci] in r.cells: VerticalLayout {
+                        alignment: center;
+                        if c.tone == 9: Text {
+                            text: c.text;
+                            color: Graphite.foreground;
+                            font-size: 13px;
+                        }
+                        if c.tone != 9: Cell {
+                            c: c;
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    if r.kind == 26: Button {
+                        text: "↑";
+                        accessible-label: "Move " + r.cells[0].text + " up";
+                        enabled: Math.mod(r.pick, 2) == 0;
+                        clicked => {
+                            AppState.kube-act(root.s.id, "button", ri, 0);
+                        }
+                    }
+                    if r.kind == 26: Button {
+                        text: "↓";
+                        accessible-label: "Move " + r.cells[0].text + " down";
+                        enabled: r.pick < 2;
+                        clicked => {
+                            AppState.kube-act(root.s.id, "button", ri, 1);
+                        }
+                    }
+                }
+                if r.kind == 25: HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 4px;
+                    Text {
+                        text: r.cells[0].text;
+                        color: Tokens.link;
+                        font-size: Tokens.cell-font;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "link", ri, 0);
+                            }
+                        }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: r.cells[0].sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    if r.cells[1].tone == 0: Text {
+                        text: r.cells[1].text;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+                    if r.cells[1].tone != 0: Status {
+                        level: KTone.level(r.cells[1].tone);
+                        text: r.cells[1].text;
+                        size: 15px;
+                    }
+                    if r.cells[1].sub != "": Text {
+                        text: " " + r.cells[1].sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                }
+                // A compact line: the first cell (a link) with the second
+                // just after it.
+                if r.kind == 24: HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 20px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 8px;
+                    alignment: start;
+                    VerticalLayout {
+                        alignment: center;
+                        Cell {
+                            c: r.cells[0];
+                            clicked => {
+                                AppState.kube-act(root.s.id, "link", ri, 0);
+                            }
+                        }
+                    }
+                    if r.cells.length > 1 && r.cells[1].sub == "": VerticalLayout {
+                        alignment: center;
+                        Cell {
+                            c: r.cells[1];
+                        }
+                    }
+                    if r.cells.length > 1 && r.cells[1].sub != "": Text {
+                        text: r.cells[1].sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                    if r.cells.length > 2: Status {
+                        level: KTone.level(r.cells[2].tone);
+                        text: r.cells[2].text;
+                        size: 15px;
+                        weight: 500;
+                    }
+                }
+                if r.kind < 21: HorizontalLayout {
                     padding: 20px;
                     padding-top: 16px;
                     padding-bottom: 16px;
@@ -1148,6 +1420,11 @@ component Panel inherits Rectangle {
         if root.s.kind == 7 || (root.s.kind == 6 && root.s.rows.length > 0): Settings {
             s: root.s;
         }
+        // The web's plain settings form: the rows on the page itself.
+        if root.s.kind == 16: Settings {
+            s: root.s;
+            padding: 0px;
+        }
         if root.s.kind == 8: Cards {
             s: root.s;
         }
@@ -1197,8 +1474,8 @@ component Panel inherits Rectangle {
         }
         // The web's form-actions: plain buttons at the right under a rule.
         if root.s.buttons.length > 0 && root.s.kind != 6 && root.actions: VerticalLayout {
-            padding: 20px;
-            padding-top: 0px;
+            padding: root.s.kind == 16 ? 0px : 20px;
+            padding-top: root.s.kind == 16 ? 16px : 0px;
             spacing: 16px;
             Rectangle {
                 height: 1px;
@@ -1253,9 +1530,14 @@ export component KubeBody inherits VerticalLayout {
                 width: (parent.width - 20px) * b.wa;
                 s: b.a;
             }
-            Panel {
+            // A pair whose second section has no id keeps the first at
+            // its width and leaves the rest empty.
+            if b.b.id != "": Panel {
                 width: (parent.width - 20px) * (1 - b.wa);
                 s: b.b;
+            }
+            if b.b.id == "": Rectangle {
+                width: (parent.width - 20px) * (1 - b.wa);
             }
         }
     }

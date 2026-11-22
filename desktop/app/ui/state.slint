@@ -595,6 +595,8 @@ export struct KCell {
     // A button after the words; it sends kube-act(id, "cell-button", row,
     // column).
     button: string,
+    // A red button after that one; it sends "cell-button2".
+    button2: string,
 }
 
 // An entry of a row's menu.
@@ -638,7 +640,14 @@ export struct KAct {
 // note-tone, the web's verdict). In list rows (kind 2) a third cell is a
 // Status line under the first (its sub after it), a fourth is two lines
 // under that (muted words, then words), the fifth and sixth are tags
-// beside the first (tone 6 a warning tag, 7 a danger tag), and options are buttons at the end of the row.
+// beside the first (tone 6 a warning tag, 7 a danger tag); a row of kind
+// 21 is a heading, 22 a line with its second cell bold at the end, 24 a
+// compact line with the second cell just after the first link (25: and
+// the second at the end, its sub small after it; 27 every cell side by
+// side, tone 9 small; 26 the same after a tick, with up and down, pick 1
+// and 2 turning each off), 23 an
+// indented line (first cell bold or tone 9 muted, the second's words and
+// each one's sub small after it); and options are buttons at the end of the row.
 export struct KSec {
     id: string,
     kind: int,
@@ -1071,6 +1080,11 @@ export global AppState {
     in property <[string]> kube-clusters;
     in property <int> kube-cluster-at;
     in property <[string]> kube-scope;
+    // A panel page's heading choice: its label above it, its choices, and
+    // the one chosen; choosing sends kube-pick("", "head", index).
+    in property <string> kube-head-label;
+    in property <[string]> kube-head-options;
+    in property <int> kube-head-at;
     in property <int> kube-scope-at;
     in property <string> kube-error;
     in property <string> kube-notice;

@@ -1138,9 +1138,9 @@ export component FormDialog inherits Rectangle {
                             font-weight: 700;
                             wrap: word-wrap;
                         }
-                        // The web's close button in the dialog's corner (also on a
-                        // dialog that only shows something, without buttons).
-                        if AppState.form-cancel-label != "" || AppState.form-submit-label == "": Rectangle {
+                        // The web's close button in the dialog's corner: every
+                        // dialog has one, as the web's Modal.
+                        Rectangle {
                             width: 30px;
                             height: 30px;
                             border-radius: Tokens.radius;

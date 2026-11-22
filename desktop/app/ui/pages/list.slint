@@ -501,6 +501,25 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+        if AppState.kube-on && AppState.kube-head-options.length > 0: VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: AppState.kube-head-label;
+                color: Graphite.foreground;
+                font-size: 15px;
+            }
+            ComboBox {
+                width: 172px;
+                height: Tokens.control-height;
+                accessible-label: AppState.kube-head-label;
+                model: AppState.kube-head-options;
+                current-index: AppState.kube-head-at;
+                selected(v) => {
+                    AppState.kube-pick("", "head", self.current-index);
+                }
+            }
+        }
         for action in AppState.list-header-actions: VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;
