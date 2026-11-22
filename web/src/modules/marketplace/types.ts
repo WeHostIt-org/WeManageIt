@@ -613,3 +613,43 @@ export function compareVersions(a: string, b: string) {
 // pluginsChanged tells the shell to reload installed plugins' pages.
 export const pluginsChanged = () =>
   window.dispatchEvent(new Event("wmi-plugins-changed"));
+
+// RailGroup is a heading of the Marketplace rail with its categories that
+// have plugins, each with its count.
+export type RailGroup = {
+  heading: string;
+  items: { category: Category; count: number }[];
+};
+
+// railGroups lists the categories with plugins under their headings, in
+// Core's order; Other comes last under no heading, only when it has
+// plugins. Deprecated categories are counted under their replacement.
+export function railGroups(
+  categories: string[],
+  list: Category[],
+): RailGroup[] {
+  const counts = new Map<string, number>();
+  for (const c of categories) {
+    const s = shelfOf(c, list);
+    counts.set(s, (counts.get(s) ?? 0) + 1);
+  }
+  const out: RailGroup[] = [];
+  for (const c of list) {
+    const count = counts.get(c.id) ?? 0;
+    if (c.deprecated || !count || c.id === "other") continue;
+    let g = out.find((x) => x.heading === c.group);
+    if (!g) out.push((g = { heading: c.group, items: [] }));
+    g.items.push({ category: c, count });
+  }
+  const other = list.find((c) => c.id === "other"),
+    rest = counts.get("other") ?? 0;
+  if (other && rest)
+    out.push({ heading: "", items: [{ category: other, count: rest }] });
+  return out;
+}
+
+// kindOf says what a plugin adds where people look: a page of its own, or
+// only Flow Builder nodes (plugin API 7); neither for one that only runs
+// handlers.
+export const kindOf = (m: Manifest): "page" | "nodes" | "" =>
+  m.page ? "page" : (m.nodes?.length ?? 0) > 0 ? "nodes" : "";

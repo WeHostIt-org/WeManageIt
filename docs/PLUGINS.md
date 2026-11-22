@@ -16,12 +16,17 @@ The Marketplace also lists **Core add-ons** in a section of their own: services 
 
 **Integrations → Marketplace** lists what can be installed:
 
-- **Discover**: a spotlight and one shelf per category.
-- **Installed** and **Updates**.
+- **Discover**: a spotlight, **Browse by Category** (a card per category with plugins: its name, how many plugins and what it covers; infrastructure first), then one shelf per category.
+- **Installed** and **Updates**, with counts.
 - **Catalogs**: where plugins come from.
-- **Categories and trust**: filters.
+- **Categories**, with counts, under four headings: Infrastructure, Security, Communication, and Business and Data (see [Categories](#categories)). A category without plugins is hidden; **Other** comes last, only when it has plugins.
+- **Trust**: filters by where plugins come from.
 
-Search matches names, publishers, summaries, descriptions, keywords, categories, tabs, actions and Flow Builder nodes. Each card names its publisher, its trust and where it lands, such as **Integrations › Mailcow**.
+A category's view says what the category covers. **Has a Page** shows the plugins that add a page; **Flow Nodes** those that only add Flow Builder nodes. With neither chosen, both show.
+
+Search matches names, publishers, summaries, descriptions, keywords, categories, tabs, actions and Flow Builder nodes. Lists sort by **Category**, **Name** or **Trust**; catalogs carry no publication dates, so there is no sort by date.
+
+Each card shows the plugin's icon (a Lucide icon it names, or once installed its own image; otherwise its initials), its publisher and trust, and where it lands: **Appears in Infrastructure** for a plugin placed in an area (see [Where a plugin appears](#where-a-plugin-appears)), else **Integrations › Mailcow**, or its handlers only.
 
 A plugin's page has three tabs:
 

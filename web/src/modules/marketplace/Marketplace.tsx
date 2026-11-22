@@ -34,6 +34,8 @@ import {
 import {
   adds,
   categoryLabel,
+  kindOf,
+  railGroups,
   shelfOf,
   compareVersions,
   lands,
@@ -68,7 +70,15 @@ import {
   type AddonList,
 } from "./Addons";
 import AppearsIn from "./AppearsIn";
+import { categoryIcon } from "./categoryIcons";
+import { lucideIcon } from "../flows/builder/icons";
+import { areaById, areaIds, areaTitle } from "../../lib/workspaces";
 import "./marketplace.css";
+
+// Sort orders a list of plugins: by name, by category (in the rail's order,
+// then name) or by trust. The catalog carries no publication dates, so
+// there is no Recently Updated.
+type Sort = "name" | "category" | "trust";
 
 type View =
   | { kind: "discover" }
@@ -104,15 +114,45 @@ function Trust({ tier }: { tier: Tier }) {
   );
 }
 
-function PluginIcon({ name, large }: { name: string; large?: boolean }) {
+// PluginIcon is the plugin's own icon (plugin API 7): a Lucide icon it
+// names, or, once installed, the .svg Core serves from its bundle as an
+// image; otherwise its initials.
+function PluginIcon({
+  manifest: m,
+  installed,
+  large,
+}: {
+  manifest: Manifest;
+  installed?: boolean;
+  large?: boolean;
+}) {
+  const Lucide = lucideIcon(m.icon),
+    svg =
+      installed && m.icon?.endsWith(".svg")
+        ? `/api/plugins/${encodeURIComponent(m.id)}/icons/${m.icon}`
+        : "";
+  const size = large ? 28 : 20;
   return (
     <span
       className={large ? "plugin-icon large" : "plugin-icon"}
       aria-hidden="true"
     >
-      {monogram(name)}
+      {Lucide ? (
+        <Lucide size={size} />
+      ) : svg ? (
+        <img src={svg} alt="" width={size} height={size} loading="lazy" />
+      ) : (
+        monogram(m.name)
+      )}
     </span>
   );
+}
+
+// appearsIn names the workspace area whose sidebar also lists an installed
+// plugin, or the one its manifest suggests; "" for Integrations only.
+function appearsIn(e: Entry) {
+  const id = e.installed?.area ?? e.manifest.area;
+  return id && id !== areaIds.Integrations ? areaTitle(areaById(id)) : "";
 }
 
 // matches says whether every word of q is in what a plugin is called,
@@ -152,7 +192,7 @@ export default function Marketplace({
     [error, setError] = useState(""),
     [view, setView] = useState<View>({ kind: "discover" }),
     [query, setQuery] = useState(""),
-    [sort, setSort] = useState<"name" | "trust">("name"),
+    [sort, setSort] = useState<Sort>("name"),
     [selected, setSelected] = useState<string | null>(
       () =>
         (history.state as { marketplacePlugin?: string } | null)
@@ -409,7 +449,7 @@ function MarketHead({
         <input
           type="search"
           value={query}
-          placeholder="Search plugins, publishers, actions…"
+          placeholder="Search names, descriptions and keywords"
           onChange={(e) => onQuery(e.target.value)}
         />
       </label>
@@ -448,8 +488,10 @@ function Rail({
       </button>
     </li>
   );
-  const used = cats.filter((c) =>
-    entries.some((e) => shelfOf(e.manifest.category, cats) === c.id),
+  // Categories with plugins under their headings; Other last, alone.
+  const groups = railGroups(
+    entries.map((e) => e.manifest.category),
+    cats,
   );
   const present = tiers.filter((t) => entries.some((e) => tierOf(e) === t.id));
   return (
@@ -472,23 +514,16 @@ function Rail({
       </ul>
       <h2>WeManageIt Core</h2>
       <ul>{item({ kind: "addons" }, "Core Add-Ons", Boxes, addons)}</ul>
-      {used.length > 0 && (
-        <>
-          <h2>Categories</h2>
+      {groups.map((g) => (
+        <div key={g.heading || "other"}>
+          {g.heading && <h2>{g.heading}</h2>}
           <ul>
-            {used.map((c) =>
-              item(
-                { kind: "category", id: c.id },
-                c.label,
-                undefined,
-                entries.filter(
-                  (e) => shelfOf(e.manifest.category, cats) === c.id,
-                ).length,
-              ),
+            {g.items.map(({ category: c, count }) =>
+              item({ kind: "category", id: c.id }, c.label, undefined, count),
             )}
           </ul>
-        </>
-      )}
+        </div>
+      ))}
       {present.length > 0 && (
         <>
           <h2>Trust</h2>
@@ -525,14 +560,19 @@ function Listing({
   entries: Entry[];
   cats: Category[];
   query: string;
-  sort: "name" | "trust";
-  onSort: (s: "name" | "trust") => void;
+  sort: Sort;
+  onSort: (s: Sort) => void;
   onView: (v: View) => void;
   onOpen: (id: string) => void;
   onReview: (e: Entry) => void;
   onLaunch: (id: string) => void;
   onClear: () => void;
 }) {
+  // The category view's filters: plugins with a page, plugins that only
+  // add Flow Builder nodes; none chosen shows both.
+  const [kinds, setKinds] = useState<("page" | "nodes")[]>([]);
+  const viewKey = view.kind + ("id" in view ? view.id : "");
+  useEffect(() => setKinds([]), [viewKey]);
   const scoped = useMemo(() => {
     const base =
       view.kind === "category"
@@ -545,13 +585,25 @@ function Listing({
               ? entries.filter((e) => e.update)
               : entries;
     const found = query ? base.filter((e) => matches(e, query, cats)) : base;
-    return [...found].sort((a, b) =>
-      sort === "trust"
-        ? tierOrder.indexOf(tierOf(a)) - tierOrder.indexOf(tierOf(b)) ||
-          a.manifest.name.localeCompare(b.manifest.name)
-        : a.manifest.name.localeCompare(b.manifest.name),
+    const shown =
+      view.kind === "category" && kinds.length
+        ? found.filter((e) => (kinds as string[]).includes(kindOf(e.manifest)))
+        : found;
+    const order = (e: Entry) => {
+      const i = cats.findIndex(
+        (c) => c.id === shelfOf(e.manifest.category, cats),
+      );
+      return i < 0 ? cats.length : i;
+    };
+    return [...shown].sort(
+      (a, b) =>
+        (sort === "trust"
+          ? tierOrder.indexOf(tierOf(a)) - tierOrder.indexOf(tierOf(b))
+          : sort === "category"
+            ? order(a) - order(b)
+            : 0) || a.manifest.name.localeCompare(b.manifest.name),
     );
-  }, [view, entries, cats, query, sort]);
+  }, [view, entries, cats, query, sort, kinds]);
 
   if (view.kind === "installed" && !query && !scoped.length)
     return (
@@ -595,6 +647,7 @@ function Listing({
           onReview={onReview}
           onLaunch={onLaunch}
         />
+        <BrowseCategories entries={entries} cats={cats} onView={onView} />
         {shelves(entries, cats).map((c) => {
           const all = c.entries;
           return (
@@ -645,7 +698,27 @@ function Listing({
               ? "Search results"
               : "All plugins";
   const detail =
-    view.kind === "tier" ? tiers.find((t) => t.id === view.id)?.detail : null;
+    view.kind === "tier"
+      ? tiers.find((t) => t.id === view.id)?.detail
+      : view.kind === "category" && !query
+        ? cats.find((c) => c.id === view.id)?.definition
+        : null;
+  const chip = (k: "page" | "nodes", label: string) => (
+    <li key={k}>
+      <button
+        type="button"
+        aria-pressed={kinds.includes(k)}
+        className={kinds.includes(k) ? "primary" : ""}
+        onClick={() =>
+          setKinds((on) =>
+            on.includes(k) ? on.filter((x) => x !== k) : [...on, k],
+          )
+        }
+      >
+        {label}
+      </button>
+    </li>
+  );
   return (
     <section className="shelf" aria-labelledby="market-results">
       <header>
@@ -660,15 +733,19 @@ function Listing({
         </div>
         <label className="market-sort">
           Sort by
-          <select
-            value={sort}
-            onChange={(e) => onSort(e.target.value as "name" | "trust")}
-          >
+          <select value={sort} onChange={(e) => onSort(e.target.value as Sort)}>
+            <option value="category">Category</option>
             <option value="name">Name</option>
             <option value="trust">Trust</option>
           </select>
         </label>
       </header>
+      {view.kind === "category" && (
+        <ul className="chip-list" aria-label="Show">
+          {chip("page", "Has a Page")}
+          {chip("nodes", "Flow Nodes")}
+        </ul>
+      )}
       {scoped.length ? (
         <div className="plugin-grid">
           {scoped.map((e) => (
@@ -693,6 +770,63 @@ function Listing({
           does, such as “mailbox”.
         </Empty>
       )}
+    </section>
+  );
+}
+
+// BrowseCategories is Discover's grid of categories with plugins, in the
+// rail's order (infrastructure first): each card opens its category.
+function BrowseCategories({
+  entries,
+  cats,
+  onView,
+}: {
+  entries: Entry[];
+  cats: Category[];
+  onView: (v: View) => void;
+}) {
+  const groups = railGroups(
+    entries.map((e) => e.manifest.category),
+    cats,
+  ).flatMap((g) => g.items);
+  if (groups.length < 2) return null;
+  return (
+    <section className="shelf" aria-labelledby="browse-categories">
+      <header>
+        <h2 id="browse-categories">Browse by Category</h2>
+      </header>
+      <div className="plugin-grid">
+        {groups.map(({ category: c, count }) => {
+          const Icon = categoryIcon(c.id);
+          return (
+            <article className="plugin-card" key={c.id}>
+              <div className="plugin-card-top">
+                <span className="plugin-icon" aria-hidden="true">
+                  <Icon size={20} />
+                </span>
+                <div>
+                  <h3>
+                    <button
+                      type="button"
+                      className="plugin-card-open"
+                      aria-label={`${c.label}: ${count} ${count === 1 ? "plugin" : "plugins"}`}
+                      onClick={() => onView({ kind: "category", id: c.id })}
+                    >
+                      {c.label}
+                    </button>
+                  </h3>
+                  <p className="plugin-by">
+                    <span>
+                      {count} {count === 1 ? "plugin" : "plugins"}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <p className="plugin-summary">{c.definition}</p>
+            </article>
+          );
+        })}
+      </div>
     </section>
   );
 }
@@ -743,7 +877,7 @@ function PluginCard({
   return (
     <article className="plugin-card">
       <div className="plugin-card-top">
-        <PluginIcon name={m.name} />
+        <PluginIcon manifest={m} installed={!!entry.installed} />
         <div>
           <h3>
             <button
@@ -763,7 +897,9 @@ function PluginCard({
       </div>
       <p className="plugin-summary">{m.summary}</p>
       <p className="plugin-adds">
-        <strong>{lands(m)}</strong>
+        <strong>
+          {appearsIn(entry) ? `Appears in ${appearsIn(entry)}` : lands(m)}
+        </strong>
         <span className="plugin-adds-line">
           <span>{adds(m).join(" · ")}</span>
           {entry.update ? (
@@ -804,7 +940,7 @@ function Spotlight({
     <section className="spotlight" aria-labelledby="spotlight-name">
       <div className="spotlight-text">
         <div className="spotlight-id">
-          <PluginIcon name={m.name} large />
+          <PluginIcon manifest={m} installed={!!entry.installed} large />
           <div>
             <h2 id="spotlight-name">{m.name}</h2>
             <p className="plugin-by">
@@ -1481,7 +1617,7 @@ function Review({
     >
       <div className="review">
         <div className="review-id">
-          <PluginIcon name={m.name} />
+          <PluginIcon manifest={m} installed={!!installed} />
           <div>
             <strong>
               {m.name} {m.version}
