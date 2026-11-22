@@ -4984,6 +4984,16 @@ pre.draft {
 .agent-options-status {
   margin-top: 14px;
 }
+/* A medium modal only scrolls its pick-list, so a dialog body or form that
+   is taller than the window scrolls here: everything down to its buttons
+   stays reachable. */
+.modal.medium > .agent-options-dialog,
+.modal.medium > form {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+}
 .agent-block {
   display: flex;
   flex-wrap: wrap;
