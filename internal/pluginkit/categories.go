@@ -62,10 +62,11 @@ var Categories = func() []string {
 	return out
 }()
 
-// newCategories need the api they name: earlier Cores refuse them. The
-// categories added with keywords need none: this Core and later ones
-// accept a category they do not know as other.
-var newCategories = map[string]int{"billing": 4, "support": 4, "cloud": 6, "security": 6, "access": 6}
+// newCategories need the api they name: earlier Cores refuse them. A
+// category this Core does not list at all (a newer Core's) is accepted
+// at any api and shown as other.
+var newCategories = map[string]int{"billing": 4, "support": 4, "cloud": 6, "security": 6, "access": 6,
+	"marketing": 9, "crm": 9, "productivity": 9, "data": 9, "devops": 9, "forms": 9, "events": 9, "content": 9, "commerce": 9, "utilities": 9}
 
 // categoryPattern is what a category id looks like, known or not.
 var categoryPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)

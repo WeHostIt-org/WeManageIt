@@ -31,10 +31,10 @@ func TestAreaManifest(t *testing.T) {
 	}{
 		"suggests an area":        {func(m map[string]any) { apply(m, withArea(9, "infrastructure", true)) }, ""},
 		"suggests none":           {func(m map[string]any) { apply(m, withArea(8, "", true)) }, ""},
-		"unknown area":            {func(m map[string]any) { apply(m, withArea(9, "settings", true)) }, "area must be one of"},
+		"a newer Core's area":     {func(m map[string]any) { apply(m, withArea(9, "settings", true)) }, ""},
 		"area before api 9":       {func(m map[string]any) { apply(m, withArea(8, "observe", true)) }, "area needs api 9"},
 		"area without a page":     {func(m map[string]any) { apply(m, withArea(9, "status", false)) }, "declare a page"},
-		"area names its title":    {func(m map[string]any) { apply(m, withArea(9, "Infrastructure", true)) }, "area must be one of"},
+		"area names its title":    {func(m map[string]any) { apply(m, withArea(9, "Infrastructure", true)) }, "area must be an area id"},
 		"newer api than this one": {func(m map[string]any) { apply(m, withArea(API+1, "status", true)) }, "api must be 1-"},
 	} {
 		p := strings.Join(parse8(t, c.change).Problems(notifyFiles), "; ")

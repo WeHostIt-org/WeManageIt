@@ -33,8 +33,8 @@ func TestCategoryList(t *testing.T) {
 		if InfraCategories[id] {
 			t.Errorf("%s is an infrastructure category", id)
 		}
-		if newCategories[id] != 0 {
-			t.Errorf("%s needs an api", id)
+		if newCategories[id] != 9 {
+			t.Errorf("%s needs api 9", id)
 		}
 	}
 	if CategoryOf("marketing") != "marketing" || CategoryOf("games") != "other" || CategoryOf("") != "other" {
@@ -49,7 +49,8 @@ func TestUnknownCategory(t *testing.T) {
 		want     string
 	}{
 		"a newer Core's category": {1, "games", ""},
-		"a new category at api 1": {1, "marketing", ""},
+		"a new category at api 8": {8, "marketing", "category marketing needs api 9"},
+		"a new category at api 9": {9, "devops", ""},
 		"not an id":               {1, "Games!", "category must be"},
 		"empty":                   {1, "", "category must be"},
 		"known with its api":      {6, "cloud", ""},
@@ -96,5 +97,29 @@ func TestKeywords(t *testing.T) {
 		if c.want == "" && p != "" || c.want != "" && !strings.Contains(p, c.want) {
 			t.Errorf("%s: %q", name, p)
 		}
+	}
+}
+
+// TestVerifySkipsBadEntries: an entry this Core cannot read is left out
+// and named, not fatal to the catalog; a version listed twice still is.
+func TestVerifySkipsBadEntries(t *testing.T) {
+	good := parse8(t, nil)
+	bad := parse8(t, func(m map[string]any) { m["id"] = "dev.example.bad"; m["category"] = "Not An Id" })
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	key := "ed25519:" + base64.StdEncoding.EncodeToString(pub)
+	sign := func(entries ...Entry) ([]byte, string) {
+		index, _ := json.Marshal(Index{Channel: "v2", Serial: 1, Expires: time.Now().Add(time.Hour), Plugins: entries})
+		return index, base64.StdEncoding.EncodeToString(ed25519.Sign(priv, index))
+	}
+	digest := strings.Repeat("a", 64)
+	index, sig := sign(Entry{Manifest: *good, Bundle: "a.wmip", SHA256: digest}, Entry{Manifest: *bad, Bundle: "b.wmip", SHA256: digest},
+		Entry{Manifest: func() Manifest { m := *good; m.Version = "2.0.0"; return m }(), SHA256: digest})
+	x, err := Verify(index, sig, key)
+	if err != nil || len(x.Plugins) != 1 || len(x.Skipped) != 2 || !strings.Contains(x.Skipped[0], "dev.example.bad 1.0.0, which this WeManageIt cannot read") || !strings.Contains(x.Skipped[1], "no bundle") {
+		t.Fatalf("%+v %v", x, err)
+	}
+	index, sig = sign(Entry{Manifest: *good, Bundle: "a.wmip", SHA256: digest}, Entry{Manifest: *good, Bundle: "a.wmip", SHA256: digest})
+	if _, err := Verify(index, sig, key); err == nil || !strings.Contains(err.Error(), "twice") {
+		t.Fatalf("twice: %v", err)
 	}
 }

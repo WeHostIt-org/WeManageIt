@@ -14,7 +14,7 @@
     "publisher": { "type": "string" },
     "summary": { "type": "string", "maxLength": 200 },
     "description": { "type": "string" },
-    "category": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The Marketplace shelf: cloud, storage, dns, monitoring, devops, security, identity, notifications, mail, support, events, billing, crm, marketing, commerce, forms, productivity, content, data, utilities or other (access is deprecated: use identity). WeManageIt shelves a category it does not know as other." },
+    "category": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The Marketplace shelf: cloud, storage, dns, monitoring, devops, security, identity, notifications, mail, support, events, billing, crm, marketing, commerce, forms, productivity, content, data, utilities or other (access is deprecated: use identity). devops, events, crm, marketing, commerce, forms, productivity, content, data and utilities need api 9. WeManageIt shelves a category it does not know as other." },
     "keywords": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]([a-z0-9 .&+-]*[a-z0-9+])?$" }, "description": "Other words people search the Marketplace for, such as ssl (API 9)." },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },

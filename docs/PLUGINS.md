@@ -257,9 +257,9 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `id` | 3–64 lowercase letters, digits, dots and hyphens. Use a domain you control, such as `dev.example.mailcow`. |
 | `name`, `publisher`, `summary`, `description`, `license`, `homepage` | Shown in the Marketplace. |
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
-| `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4, and `cloud`, `security` and `access` API 6; the others need no particular API. `access` is deprecated: use `identity`. |
+| `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for `area`. WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes. WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -298,7 +298,7 @@ The Marketplace lists categories under four headings, then Other:
 | | `other` | Other | Only when nothing above fits. |
 
 - **`access` is deprecated.** It is still accepted, and listed under Identity; new plugins use `identity`.
-- **A category WeManageIt does not know is listed as Other** instead of being refused, so a plugin written for a newer category still installs. WeManageIt versions before plugin API 9 refuse a category they do not know, and a catalog that lists one; a catalog that offers them a plugin with a new category should give that version `"api": 9`, which they leave out.
+- **A category WeManageIt does not list at all is shown as Other** instead of being refused, so a plugin written for a later WeManageIt's category still installs.
 - `dns`, `storage`, `cloud`, `security`, `access` and `identity` change infrastructure: a Flow node's write without its own `action` needs an approval on every run there (see [Flow Builder nodes](#flow-builder-nodes-api-7)). The other categories do not.
 
 **Fields** (in setup, action dialogs, forms and table filters):
@@ -1078,6 +1078,31 @@ Uninstalling a plugin leaves its sources and Channels in place. Its poll sources
 deliveries to its Channels fail until it is installed again.
 
 Existing API 4 events and `ctx.alerts.raise` keep working: they arrive as events from the WeManageIt source.
+
+## Placement, keywords and categories (API 9)
+
+`"api": 9` adds three things to the manifest. Everything from API 8 still applies.
+
+| Field | |
+| --- | --- |
+| `area` | The workspace area whose sidebar also lists the plugin's page, besides Integrations (see [Where a plugin appears](#where-a-plugin-appears)). Needs a `page`. |
+| `keywords` | Other words people search the Marketplace for. |
+| `category` | Ten more categories: `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` (see [Categories](#categories)). |
+
+A manifest with an earlier `api` that uses any of them is refused with what it needs, such as `area needs api 9`.
+
+WeManageIt is lenient where a later version might add values: an `area` it does not know means Integrations only, and a category it does not list is shown as Other. A catalog entry it cannot use is left out with a note in the Marketplace instead of failing the whole catalog.
+
+Which WeManageIt runs which plugin API:
+
+| WeManageIt | Plugin API |
+| --- | --- |
+| 1.22 and earlier | 6 |
+| 1.23 to 1.25 | 7 |
+| 1.26 and 1.27 | 8 |
+| Later versions | 9 |
+
+WeManageIt leaves out catalog entries for a newer API than it implements, so a catalog can offer an API 9 version beside an API 8 one; each WeManageIt installs the newest it can run. Versions up to 1.27 refuse the whole catalog when an entry for an API they run is invalid for them, for example one with a category they do not know, so a plugin's API 8 and earlier versions keep the older categories and fields. WeManageIt reads catalog indexes up to 32 MiB from 1.25; 1.24 and earlier read up to 4 MiB.
 
 ## API
 

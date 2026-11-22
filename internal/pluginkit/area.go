@@ -1,6 +1,9 @@
 package pluginkit
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // Areas are the ids of the web's workspace areas (workspaceAreas and
 // areaIds in web/src/lib/workspaces.ts), the places a plugin's page may
@@ -28,8 +31,13 @@ func (m *Manifest) SuggestedArea() string {
 	return m.Area
 }
 
-// areaProblems checks the suggested area: one of Areas, and API 9, since
-// earlier Cores refuse a manifest with a field they do not know.
+// areaPattern is what an area id looks like, known or not.
+var areaPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
+
+// areaProblems checks the suggested area: API 9, since earlier Cores
+// refuse a manifest with a field they do not know. An area this Core does
+// not know (a newer Core's) is accepted and means Integrations only, as a
+// category it does not know means other.
 func (m *Manifest) areaProblems(bad func(string, ...any)) {
 	if m.Area == "" {
 		return
@@ -37,8 +45,8 @@ func (m *Manifest) areaProblems(bad func(string, ...any)) {
 	if m.API < 9 {
 		bad("area needs api 9")
 	}
-	if !ValidArea(m.Area) {
-		bad("area must be one of %s", strings.Join(Areas, ", "))
+	if !areaPattern.MatchString(m.Area) {
+		bad("area must be an area id such as %s", strings.Join(Areas, ", "))
 	}
 	if m.Page == nil {
 		bad("area places the plugin's page: declare a page")
