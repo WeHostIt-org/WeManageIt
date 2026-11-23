@@ -113,6 +113,7 @@ pub(crate) mod fail2ban;
 pub(crate) mod idaccess;
 pub(crate) mod identity;
 pub(crate) mod idprovider;
+pub(crate) mod idservices;
 pub(crate) mod software;
 mod vulnerabilities;
 

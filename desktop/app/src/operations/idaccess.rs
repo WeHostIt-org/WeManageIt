@@ -762,6 +762,7 @@ pub fn panel_edit(app: &crate::App, sid: &str, row: i32, text: &str, users: &[Va
 pub fn demo_form(which: &str) -> Option<Form> {
     let mut d = json!({});
     demo_extra(&mut d);
+    super::idservices::demo_extra(&mut d);
     let users: Vec<Value> = json!([{"id": "u1", "username": "kim", "status": "active"}, {"id": "u2", "username": "kyle", "status": "active"}, {"id": "u3", "username": "sam", "status": "pending"}]).as_array().cloned().unwrap_or_default();
     let groups = list(&d, "groups");
     match which {
@@ -769,6 +770,16 @@ pub fn demo_form(which: &str) -> Option<Form> {
         "ida-members2" => Some(members_form(&groups[1], list(&d, "members"), &users)),
         "ida-group" => Some(group_form(groups.get(1), &users)),
         "ida-group-new" => Some(group_form(None, &users)),
+        "ids-account" => Some(super::idservices::account_form(list(&d, "services").first(), &users)),
+        "ids-account-new" => Some(super::idservices::account_form(None, &users)),
+        "ids-keys" => Some(super::idservices::keys_form(&d["services"][0], &super::idservices::demo_keys())),
+        "ids-issuer" => Some(super::idservices::issuer_form(list(&d, "issuers").first(), list(&d, "services"))),
+        "ids-issuer-generic" => {
+            let mut i = d["issuers"][0].clone();
+            i["kind"] = json!("generic");
+            Some(super::idservices::issuer_form(Some(&i), list(&d, "services")))
+        }
+        "ids-test" => Some(super::idservices::tester_form(&d["issuers"][0])),
         "ida-template" => Some(template_form(None, &d["catalog"])),
         "ida-template-grant" => {
             let mut f = template_form(None, &d["catalog"]);

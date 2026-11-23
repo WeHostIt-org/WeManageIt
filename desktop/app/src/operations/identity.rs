@@ -205,6 +205,9 @@ pub async fn extra(client: &wemanageit::Client, admin: bool, tab: i32) -> Value 
     if tab == 2 {
         super::idaccess::extra(client, &mut out).await;
     }
+    if tab == 3 {
+        super::idservices::extra(client, &mut out).await;
+    }
     out
 }
 
@@ -250,6 +253,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         0 => users_tab(p),
         1 => providers_tab(&extra),
         2 => super::idaccess::bands(&extra, &users(p)),
+        3 => super::idservices::bands(&extra),
         _ => {
             let mut k = crate::kube::sec("id-later", 14, TABS[tab as usize]);
             k.note = "This tab opens in the browser for now.".into();
@@ -1261,6 +1265,9 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
     if super::idaccess::panel_act(app, sid, id, row, item, &all) {
         return;
     }
+    if super::idservices::panel_act(app, &extra, sid, id, row, &all) {
+        return;
+    }
     let i = row.max(0) as usize;
     let a = &extra["access"];
     let pending: Vec<&Value> = all.iter().filter(|u| s(u, "status") == "pending").collect();
@@ -1488,6 +1495,7 @@ pub fn demo_extra() -> Value {
         super::idprovider::demo_extra(&mut out);
     }
     super::idaccess::demo_extra(&mut out);
+    super::idservices::demo_extra(&mut out);
     if state().open == "u2" {
         out["access"] = json!({
             "id": "u2", "username": "kyle", "role": "operator", "roleSource": "provider:p1", "status": "active", "scope": "admin",
