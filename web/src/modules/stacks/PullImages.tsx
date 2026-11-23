@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 // PullImages pulls a Stack's images again on its Server and shows each
 // service's image arriving, then what changed: the image the reference
 // named before and after, and the services still running an older one,
@@ -177,14 +178,15 @@ export default function PullImages({
               <Upload size={16} />
               Pull and Redeploy
             </button>
-            <button
+            <Button
+              busyLabel="Pulling…"
               className="primary"
               disabled={busy || !chosen.length}
-              onClick={() => void pull()}
+              onClick={() => pull()}
             >
               <Download size={16} />
               Pull Images
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -276,10 +278,10 @@ export default function PullImages({
         <div className="form-actions">
           <button onClick={onClose}>Close</button>
           {result && (
-            <button disabled={busy} onClick={() => void pull()}>
+            <Button busyLabel="Pulling…" disabled={busy} onClick={() => pull()}>
               <RefreshCw size={16} />
               Pull Again
-            </button>
+            </Button>
           )}
           {recreate.length > 0 && (
             <button

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
@@ -52,7 +53,9 @@ export default function Nodes({
         flush
         meta={nodes ? `${nodes.length} in the Swarm` : undefined}
       >
-        {!nodes && !error && <p className="panel-note">Reading nodes…</p>}
+        {!nodes && !error && (
+          <LoadingPlaceholder label="Reading nodes…" inset />
+        )}
         {nodes && (
           <div className="table-scroll" tabIndex={0} aria-label="Nodes">
             <table>

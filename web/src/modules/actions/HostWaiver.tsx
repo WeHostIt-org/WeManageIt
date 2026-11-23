@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Modal } from "../../components/ui";
@@ -143,14 +144,15 @@ export function HostWaiverRow({
               <button type="button" onClick={() => setConfirm(false)}>
                 Cancel
               </button>
-              <button
+              <Button
+                busyLabel="Running…"
                 type="button"
                 className="danger"
                 disabled={busy || !preview || preview.run.length === 0}
-                onClick={() => void set(true)}
+                onClick={() => set(true)}
               >
                 Run Without Approval
-              </button>
+              </Button>
             </div>
           </Modal>,
           document.body,

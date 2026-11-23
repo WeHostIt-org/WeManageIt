@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 // GitOps: manifests in Git folders synced into the cluster, and the Helm
 // releases WeManageIt installed with their sources.
 import { useEffect, useState } from "react";
@@ -264,9 +265,14 @@ function SyncDialog({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" disabled={busy} onClick={() => void send(true)}>
+          <Button
+            busyLabel="Previewing…"
+            type="button"
+            disabled={busy}
+            onClick={() => send(true)}
+          >
             Preview
-          </button>
+          </Button>
           <button
             className="primary"
             disabled={busy || !preview || stale}

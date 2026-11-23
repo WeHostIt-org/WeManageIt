@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -67,7 +68,7 @@ export function SSHLogins({ onClose }: { onClose: () => void }) {
       </p>
       <ErrorBox error={error} />
       {rules === null ? (
-        <p className="muted">Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : rules.length === 0 ? (
         <Empty title="No SSH Logins">
           Add a rule to let a user, a group or a role log in to Servers.

@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Info, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -89,14 +91,21 @@ export default function Report({
             .
           </p>
         </div>
-        <button disabled={busy} onClick={() => void load(true)}>
+        <Button
+          busyLabel="Checking…"
+          disabled={busy}
+          onClick={() => load(true)}
+        >
           <RefreshCw size={18} />
           Check Again
-        </button>
+        </Button>
       </div>
       <ErrorBox error={error} />
       {!report && !error && (
-        <p className="muted">Reading the site's repository…</p>
+        <LoadingPlaceholder
+          label="Reading the site's repository…"
+          kind="detail"
+        />
       )}
       {report && (
         <div className="report-layout">

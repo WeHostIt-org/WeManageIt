@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -232,13 +233,14 @@ export default function Releases({ site }: { site: Site }) {
           )}
           <div className="form-actions">
             <button onClick={() => setConfirm(null)}>Cancel</button>
-            <button
+            <Button
+              busyLabel="Deploying…"
               className="primary"
               disabled={busy}
-              onClick={() => void deploy(confirm)}
+              onClick={() => deploy(confirm)}
             >
               Deploy
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

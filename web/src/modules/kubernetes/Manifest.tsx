@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The manifest editor: YAML in a code editor, a server-side dry run that
 // shows each object's change, then apply. Nothing is sent to the cluster
 // for real until Apply, and Apply sends exactly what was previewed.
@@ -150,22 +152,24 @@ export function ManifestDialog({
         <button type="button" onClick={onClose}>
           Cancel
         </button>
-        <button
+        <Button
+          busyLabel="Previewing…"
           type="button"
           disabled={busy || (mode === "url" ? !url.trim() : !text.trim())}
-          onClick={() => void run(true)}
+          onClick={() => run(true)}
         >
           Preview Changes
-        </button>
-        <button
+        </Button>
+        <Button
+          busyLabel="Applying…"
           type="button"
           className="primary"
           disabled={busy || !preview || stale}
           title={!preview || stale ? "Preview the changes first" : undefined}
-          onClick={() => void run(false)}
+          onClick={() => run(false)}
         >
           Apply
-        </button>
+        </Button>
       </div>
     </Modal>
   );
@@ -212,7 +216,11 @@ export function ChangePreview({
       </ul>
       {extra}
       {change && change.action !== "unchanged" && (
-        <Suspense fallback={<p className="panel-note">Loading diff…</p>}>
+        <Suspense
+          fallback={
+            <LoadingPlaceholder label="Loading diff…" kind="detail" inset />
+          }
+        >
           <DiffView
             original={change.before ?? ""}
             modified={change.after}

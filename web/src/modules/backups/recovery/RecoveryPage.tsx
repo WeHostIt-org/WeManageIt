@@ -1,3 +1,4 @@
+import { Button } from "../../../components/Button";
 // RecoveryPage is the Recovery section of Backups: every container and
 // machine that can be brought back whole, with its newest recovery point
 // and last restore test, the restore wizard, restore tests, and the
@@ -211,7 +212,8 @@ export default function RecoveryPage({
                           <RotateCcw size={16} aria-hidden="true" />
                           Restore…
                         </button>
-                        <button
+                        <Button
+                          busyLabel="Testing…"
                           type="button"
                           title={
                             it.kind === "container"
@@ -219,11 +221,11 @@ export default function RecoveryPage({
                               : "Restore /boot and /etc into a temporary directory and check the image could boot"
                           }
                           disabled={!!untestable(it)}
-                          onClick={() => void test(it)}
+                          onClick={() => test(it)}
                         >
                           <FlaskConical size={16} aria-hidden="true" />
                           Test Restore
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                   ))}

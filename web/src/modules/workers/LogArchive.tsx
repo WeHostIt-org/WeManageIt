@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Archive as ArchiveIcon } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -60,7 +62,11 @@ export function LogArchive() {
           <ArchiveIcon size={18} />
           Archive to S3
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" />
+        )}
       </section>
     );
   async function act(fn: () => Promise<Archive>, done: string) {
@@ -230,13 +236,14 @@ export function LogArchive() {
               </button>
             </>
           ) : (
-            <button
+            <Button
+              busyLabel="Testing…"
               type="button"
               disabled={busy || !form.endpoint || !form.bucket}
-              onClick={() => void save(true)}
+              onClick={() => save(true)}
             >
               Test and Turn On
-            </button>
+            </Button>
           )}
         </div>
       </form>

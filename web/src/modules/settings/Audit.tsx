@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Download, ScrollText, Send, ShieldCheck } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -174,9 +175,13 @@ export default function Audit() {
         action={
           <div className="button-row">
             <button onClick={() => void load()}>Refresh Activity</button>
-            <button disabled={busy} onClick={() => void verify()}>
+            <Button
+              busyLabel="Verifying…"
+              disabled={busy}
+              onClick={() => verify()}
+            >
               <ShieldCheck size={16} /> Verify Chain
-            </button>
+            </Button>
           </div>
         }
       />

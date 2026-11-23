@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Send, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -175,14 +176,15 @@ export function MyNotifications() {
                 onPick={(until) => void mute(until)}
               />
             )}
-            <button
+            <Button
+              busyLabel="Saving…"
               type="button"
               className="primary"
               disabled={!dirty || busy}
-              onClick={() => void save()}
+              onClick={() => save()}
             >
               Save
-            </button>
+            </Button>
           </>
         }
       />
@@ -225,14 +227,15 @@ export function MyNotifications() {
                   <Status tone={c.verified ? "good" : "warn"}>
                     {c.verified ? "Verified" : "Not Verified"}
                   </Status>
-                  <button
+                  <Button
+                    busyLabel="Testing…"
                     type="button"
                     className="small"
-                    onClick={() => void test(c)}
+                    onClick={() => test(c)}
                     aria-label={`Test ${c.label}`}
                   >
                     <Send size={14} aria-hidden="true" /> Test
-                  </button>
+                  </Button>
                 </div>
               ))}
               <p className="muted notify-small">

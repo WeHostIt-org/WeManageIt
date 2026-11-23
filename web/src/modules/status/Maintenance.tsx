@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import RowMenu from "../../components/RowMenu";
 import {
@@ -119,7 +120,12 @@ export default function Maintenance({ role }: { role: Role }) {
                 {!windows && (
                   <tr>
                     <td colSpan={5} className="st-quiet">
-                      Loading…
+                      <LoadingPlaceholder
+                        label="Loading…"
+                        rows={3}
+                        columns={5}
+                        inset
+                      />
                     </td>
                   </tr>
                 )}

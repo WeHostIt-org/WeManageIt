@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -88,7 +89,7 @@ export default function SSHServers({
       </p>
       <ErrorBox error={error} />
       {list === null ? (
-        !error && <p role="status">Loading SSH Servers…</p>
+        !error && <LoadingPlaceholder label="Loading SSH Servers…" />
       ) : list.length === 0 ? (
         <p>No SSH Servers yet.</p>
       ) : (

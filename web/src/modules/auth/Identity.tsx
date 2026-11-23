@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { LogOut } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -442,7 +443,7 @@ function UserAccess({
       />
       <ErrorBox error={error} />
       {!a ? (
-        <p>Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : (
         <div className="identity-detail">
           <header className="resource-head">

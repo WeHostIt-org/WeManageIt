@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // JobDialog shows one execution in a dialog, for pages that start work
 // and want to follow it: state, live output, inputs and result, stages,
 // resolution and public links.
@@ -126,7 +127,7 @@ export function JobDialog({
       <div className="job-dialog">
         <ErrorBox error={error} />
         {!job ? (
-          <p>Loading execution…</p>
+          <LoadingPlaceholder label="Loading execution…" kind="detail" />
         ) : (
           <>
             <div className="job-detail-heading">

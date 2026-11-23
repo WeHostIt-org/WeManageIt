@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { Megaphone, Pause, Play, RefreshCw } from "lucide-react";
 import LineChart from "../../components/LineChart";
@@ -562,7 +563,12 @@ export default function MonitorPage({
                   {!events && (
                     <tr>
                       <td colSpan={4} className="st-quiet">
-                        Loading…
+                        <LoadingPlaceholder
+                          label="Loading…"
+                          rows={3}
+                          columns={4}
+                          inset
+                        />
                       </td>
                     </tr>
                   )}

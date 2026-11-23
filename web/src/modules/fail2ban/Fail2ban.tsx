@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Ban, RefreshCw, Settings2, ShieldCheck } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
@@ -359,7 +360,7 @@ export function ServerFail2ban({
     return error ? (
       <ErrorBox error={error} />
     ) : (
-      <p className="panel-text">Loading Fail2ban…</p>
+      <LoadingPlaceholder label="Loading Fail2ban…" />
     );
   const state = stateText(data.state, data.message);
   const act = canAct(user) && data.state === "ok";
@@ -605,7 +606,7 @@ export function ServerFail2ban({
           ) : (
             <Panel title="History" meta="Bans, unbans and expiries" flush>
               {!events ? (
-                <p className="panel-note">Loading history…</p>
+                <LoadingPlaceholder label="Loading history…" inset />
               ) : events.length === 0 ? (
                 <p className="panel-note">No history yet.</p>
               ) : (
@@ -735,7 +736,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
       <LiveNotice stale={stale} onReload={load} />
       <ErrorBox error={error} />
       {!s ? (
-        <p>Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : (
         <>
           <Field
@@ -1062,7 +1063,7 @@ export default function Fail2banPage({
           )}
         </form>
         {!addresses ? (
-          <p className="panel-note">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : addresses.length === 0 ? (
           <p className="panel-note">
             {search ? "No banned address matches." : "Nothing is banned."}

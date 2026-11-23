@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { CalendarClock, Play, Plus, X } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -161,9 +162,9 @@ export function PlanAmendment({
         />
       </Field>
       <div className="form-actions">
-        <button onClick={() => void save()}>
+        <Button busyLabel="Saving…" onClick={() => save()}>
           Save and Ask for Approval Again
-        </button>
+        </Button>
       </div>
     </details>
   );
@@ -240,14 +241,18 @@ export function RunsPanel({
               ? "May run outside the maintenance windows: " + plan.override
               : "Runs only in the maintenance windows when they are required; set a reason on the plan to run outside them."}
           </small>
-          <button onClick={() => void start("window")}>
+          <Button busyLabel="Running…" onClick={() => start("window")}>
             <CalendarClock size={16} />
             Run in the Next Window
-          </button>
-          <button className="primary" onClick={() => void start("now")}>
+          </Button>
+          <Button
+            busyLabel="Running…"
+            className="primary"
+            onClick={() => start("now")}
+          >
             <Play size={16} />
             Run Now
-          </button>
+          </Button>
         </div>
       )}
       {plan.status !== "reviewed" && (

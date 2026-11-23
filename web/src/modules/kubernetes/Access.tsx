@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // Cluster access: who holds which role in which namespaces, the cluster's
 // access settings, and the RBAC bindings that mirror them in the cluster.
 import { useEffect, useState, type FormEvent } from "react";
@@ -151,7 +152,7 @@ export function AccessTab({
         {error}
       </p>
     );
-  if (!view) return <p className="panel-note">Reading access…</p>;
+  if (!view) return <LoadingPlaceholder label="Reading access…" inset />;
   const admin = can(view.me, "manage");
   const changed = (problem?: string) => {
     setNotice(problem ?? "");

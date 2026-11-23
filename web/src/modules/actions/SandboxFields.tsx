@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { ErrorBox, Field, Modal } from "../../components/ui";
@@ -278,7 +279,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         {!iso ? (
-          <p className="muted">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : (
           <>
             <p

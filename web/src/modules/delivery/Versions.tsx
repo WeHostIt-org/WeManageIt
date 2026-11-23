@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { History, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -163,7 +164,8 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
     [name, setName] = useState(""),
     [open, setOpen] = useState<Version | null>(null),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [loaded, setLoaded] = useState(false);
   async function load() {
     try {
       const q = new URLSearchParams({ kind, name });
@@ -172,6 +174,8 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
       setError("");
     } catch (e) {
       setError(message(e));
+    } finally {
+      setLoaded(true);
     }
   }
   useEffect(() => {
@@ -253,7 +257,8 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
             ))}
           </tbody>
         </table>
-        {list.length === 0 && (
+        {!loaded && <LoadingPlaceholder label="Loading versions…" inset />}
+        {loaded && list.length === 0 && (
           <Empty title="No Versions Yet">
             Deploying an item keeps a version of it here.
           </Empty>

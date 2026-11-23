@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
 import { ChangeGateNotice } from "../changes/Gate";
@@ -524,12 +525,13 @@ export default function Stacks({
               <button onClick={() => setAdopting(true)}>
                 Adopt Running Directories
               </button>
-              <button
+              <Button
+                busyLabel="Importing…"
                 disabled={dirty || busy || !env}
-                onClick={() => void discover()}
+                onClick={() => discover()}
               >
                 Import Project
-              </button>
+              </Button>
               <button
                 className="primary"
                 disabled={dirty || busy}

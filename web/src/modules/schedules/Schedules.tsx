@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CalendarClock, Plus, Star } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -557,7 +558,7 @@ export function Editor({
           <section className="schedule-args" aria-label="Arguments">
             <h3>Arguments</h3>
             {inputs === null ? (
-              <p className="muted">Reading the inputs…</p>
+              <LoadingPlaceholder label="Reading the inputs…" kind="dialog" />
             ) : (
               <SchemaForm schema={inputs} value={args} onChange={setArgs} />
             )}
@@ -1232,7 +1233,7 @@ export default function Schedules({
       {view === "timeline" ? (
         <Timeline workspace={workspace} />
       ) : !s.ready ? (
-        <p>Loading Schedules…</p>
+        <LoadingPlaceholder label="Loading Schedules…" />
       ) : !s.items.length ? (
         <Empty
           title={

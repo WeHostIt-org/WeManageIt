@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The File Connections page of the File Sharing workspace
 // (docs/FILE-SHARING.md): servers WeManageIt reaches as a client, over
 // SFTP, FTPS or WebDAV, with the New Connection dialog and a folder
@@ -139,7 +141,7 @@ function ConnectionList() {
           </select>
         </div>
         {!list ? (
-          !error && <p className="panel-note">Loading connections…</p>
+          !error && <LoadingPlaceholder label="Loading connections…" inset />
         ) : shown.length === 0 ? (
           <Empty
             title={list.length ? "No Connection Matches" : "No Connections Yet"}
@@ -238,14 +240,15 @@ function ConnectionList() {
                               >
                                 Browse
                               </button>
-                              <button
+                              <Button
+                                busyLabel="Testing…"
                                 type="button"
                                 className="link-button"
                                 disabled={testing[c.id] === "Testing…"}
-                                onClick={() => void test(c)}
+                                onClick={() => test(c)}
                               >
                                 Test
-                              </button>
+                              </Button>
                             </>
                           )}
                         </span>
@@ -327,7 +330,7 @@ function TransferJobs() {
     >
       <ErrorBox error={error} />
       {!list ? (
-        !error && <p className="panel-note">Loading Transfer Jobs…</p>
+        !error && <LoadingPlaceholder label="Loading Transfer Jobs…" inset />
       ) : list.length === 0 ? (
         <Empty title="No Transfer Jobs Yet">
           A Transfer Job copies, moves or syncs files between shares and File
@@ -670,13 +673,14 @@ function ConnectionDialog({
         )}
         <div className="form-actions">
           {c && (
-            <button
+            <Button
+              busyLabel="Testing…"
               type="button"
-              onClick={() => void runTest()}
+              onClick={() => runTest()}
               disabled={test?.text === "Testing…"}
             >
               Test
-            </button>
+            </Button>
           )}
           <button type="button" onClick={onClose}>
             Cancel
@@ -738,7 +742,7 @@ function BrowseDialog({
       </nav>
       <ErrorBox error={error} />
       {!listing ? (
-        !error && <p className="panel-note">Loading folder…</p>
+        !error && <LoadingPlaceholder label="Loading folder…" inset />
       ) : entries.length === 0 ? (
         <p className="panel-note">This folder is empty.</p>
       ) : (

@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
@@ -223,13 +225,14 @@ export function Templates({ user }: { user: User }) {
                 Move to Trash
               </button>
             )}
-            <button
+            <Button
+              busyLabel="Saving…"
               className="primary"
               disabled={busy || !dirty}
-              onClick={() => void save()}
+              onClick={() => save()}
             >
               Save Template
-            </button>
+            </Button>
           </>
         )
       }
@@ -247,7 +250,7 @@ export function Templates({ user }: { user: User }) {
       <section className="rpanel notify-tsplit" aria-label="Templates">
         <nav className="notify-tlist" aria-label="Event types">
           {!list ? (
-            <p className="notify-pad">Loading…</p>
+            <LoadingPlaceholder label="Loading…" inset />
           ) : rows.length === 0 ? (
             <p className="notify-pad muted">
               No templates yet. {admin ? "Add Template writes the first." : ""}
@@ -832,7 +835,7 @@ function TrashView({ admin, onBack }: { admin: boolean; onBack: () => void }) {
         }
       >
         {!list ? (
-          <p className="notify-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : list.length === 0 ? (
           <p className="notify-pad">Trash is empty.</p>
         ) : (
@@ -862,12 +865,13 @@ function TrashView({ admin, onBack }: { admin: boolean; onBack: () => void }) {
                     </td>
                     {admin && (
                       <td>
-                        <button
+                        <Button
+                          busyLabel="Restoring…"
                           className="small"
-                          onClick={() => void restore(t)}
+                          onClick={() => restore(t)}
                         >
                           Restore
-                        </button>
+                        </Button>
                       </td>
                     )}
                   </tr>

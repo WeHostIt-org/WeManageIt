@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
@@ -165,7 +166,7 @@ export default function Fleets({
         aria-labelledby={"fleet-tab-" + current}
       >
         {groups === null ? (
-          <p className="muted">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : current === "groups" ? (
           <Groups
             groups={groups}

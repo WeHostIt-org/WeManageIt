@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 import {
   Fragment,
   createContext,
@@ -831,7 +832,7 @@ export function ItemsView({
       <>
         {(job || fallback) && bar}
         {job && page.loading ? (
-          <p className="muted small">Loading items…</p>
+          <LoadingPlaceholder label="Loading items…" kind="dialog" />
         ) : job || fallback ? (
           <p className="muted small">No items.</p>
         ) : (

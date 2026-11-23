@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useEffect,
   useMemo,
@@ -444,7 +446,7 @@ export default function Boards({
   if (!boards)
     return (
       <div className="workspace-page wv-page">
-        <p className="wv-quiet">Loading your boards…</p>
+        <LoadingPlaceholder label="Loading your boards…" />
       </div>
     );
 
@@ -750,13 +752,14 @@ export default function Boards({
             <button type="button" onClick={() => setDeleting(false)}>
               Cancel
             </button>
-            <button
+            <Button
+              busyLabel="Deleting…"
               type="button"
               className="danger"
-              onClick={() => void removeBoard()}
+              onClick={() => removeBoard()}
             >
               Delete Board
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

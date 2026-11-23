@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowUpCircle, LogOut } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -490,7 +491,7 @@ export function AllSessions({
         flush
       >
         {!list ? (
-          <p className="panel-note">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : (
           <div className="table-scroll">
             <table>
@@ -690,7 +691,7 @@ export function Elevations({ me }: { me: string }) {
         flush
       >
         {!list ? (
-          <p className="panel-note">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : list.length === 0 ? (
           <p className="panel-note">No requests yet.</p>
         ) : (

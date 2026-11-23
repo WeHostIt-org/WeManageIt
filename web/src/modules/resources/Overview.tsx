@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
@@ -246,7 +247,11 @@ export default function Overview({
           flush
         >
           {!attention ? (
-            <p className="panel-note">Loading what needs attention…</p>
+            <LoadingPlaceholder
+              label="Loading what needs attention…"
+              kind="stats"
+              inset
+            />
           ) : open === 0 ? (
             <div className="quiet-state">
               <Status tone="good">No issues requiring attention</Status>

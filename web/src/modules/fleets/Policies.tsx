@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useState, type FormEvent } from "react";
 import { Plus, RefreshCw, Save, Trash2, Wrench } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -192,10 +193,14 @@ export default function Policies({
             <h2 id="fleet-policy-detail">{p.name}</h2>
             <div className="rpanel-aside">
               <button onClick={() => setDraft(p)}>Edit</button>
-              <button onClick={() => void check()} disabled={busy}>
+              <Button
+                busyLabel="Checking…"
+                onClick={() => check()}
+                disabled={busy}
+              >
                 <RefreshCw size={16} aria-hidden />
                 Check Now
-              </button>
+              </Button>
               <button
                 className="primary"
                 onClick={() => void remediate()}
@@ -699,9 +704,9 @@ function PolicyEditor({
             value={sample.text}
             onChange={(e) => setSample({ ...sample, text: e.target.value })}
           />
-          <button type="button" onClick={() => void test()}>
+          <Button busyLabel="Testing…" type="button" onClick={() => test()}>
             Test
-          </button>
+          </Button>
           {tested &&
             (tested.length === 0 ? (
               <p className="status-text good">No findings.</p>

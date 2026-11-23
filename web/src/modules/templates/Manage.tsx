@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useState, type FormEvent } from "react";
 import { Copy, Download, Eye, Plus, Save, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -419,10 +420,14 @@ function TemplateEditor({
               </button>
             ))}
           {draft.id && (
-            <button type="button" onClick={() => void show()}>
+            <Button
+              busyLabel="Previewing…"
+              type="button"
+              onClick={() => show()}
+            >
               <Eye size={16} aria-hidden />
               Preview with Defaults
-            </button>
+            </Button>
           )}
           {draft.id && (
             <button

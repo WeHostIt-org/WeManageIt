@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -156,10 +157,13 @@ export default function Deployed({
                       <td className="app-actions">
                         {admin && d.state === "pending" && (
                           <>
-                            <button onClick={() => void act(d, "approve")}>
+                            <Button
+                              busyLabel="Approving…"
+                              onClick={() => act(d, "approve")}
+                            >
                               <Check size={16} aria-hidden />
                               Approve
-                            </button>
+                            </Button>
                             <button onClick={() => setRejecting(d)}>
                               <X size={16} aria-hidden />
                               Reject

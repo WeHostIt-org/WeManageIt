@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { History, Pencil, Plus, RefreshCw, Rocket, Trash2 } from "lucide-react";
 import { api, message, type Container, type Environment } from "../../lib/api";
@@ -111,7 +113,9 @@ export function StacksTab({
         flush
         meta={stacks ? `${stacks.length} in this Swarm` : undefined}
       >
-        {!stacks && !error && <p className="panel-note">Reading stacks…</p>}
+        {!stacks && !error && (
+          <LoadingPlaceholder label="Reading stacks…" inset />
+        )}
         {stacks?.length === 0 && (
           <p className="panel-note">
             No stacks. Deploy a Compose file here, or stacks deployed with
@@ -722,13 +726,14 @@ export function FromContainer({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button
+          <Button
+            busyLabel="Checking…"
             type="button"
             disabled={busy || !container}
-            onClick={() => void check()}
+            onClick={() => check()}
           >
             Check What Carries Over
-          </button>
+          </Button>
           <button className="primary" disabled={busy || !container}>
             Create Service
           </button>

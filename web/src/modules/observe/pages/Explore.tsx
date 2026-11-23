@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Explore (#observe/explore?ds=&queries=&from=&to=&split=): pick a data
 // source, write queries with the language's builder or code, run them
 // (Shift+Enter) and read the results by type: graph and table for
@@ -211,7 +212,7 @@ export default function Explore({ user }: { user: User }) {
       />
       <ErrorBox error={sources.error} />
       {!sources.data && !sources.error && (
-        <p role="status">Loading data sources…</p>
+        <LoadingPlaceholder label="Loading data sources…" />
       )}
       {sources.data && list.length === 0 && (
         <Empty title="No Data Sources You May Query">
@@ -837,7 +838,7 @@ function ExplorePane({
             </header>
             <ErrorBox error={trace.error} />
             {!trace.error && !trace.frames.length && (
-              <p role="status">Loading the trace…</p>
+              <LoadingPlaceholder label="Loading the trace…" kind="detail" />
             )}
             {trace.frames.length > 0 && (
               <Viz
@@ -1213,7 +1214,7 @@ export function AddToDashboard({
           </div>
         </>
       ) : !list ? (
-        <p role="status">Loading dashboards…</p>
+        <LoadingPlaceholder label="Loading dashboards…" />
       ) : list.length === 0 ? (
         <p>
           You have no dashboards yet. Create one under Dashboard → Manage
@@ -1337,7 +1338,7 @@ function HistoryDrawer({
         </label>
       </div>
       <ErrorBox error={h.error} />
-      {h.loading && !h.data && <p role="status">Loading history…</p>}
+      {h.loading && !h.data && <LoadingPlaceholder label="Loading history…" />}
       {h.data && list.length === 0 && (
         <p className="muted">
           No queries yet. Queries you run are kept here, visible only to you.

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import { PackageOpen, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -154,7 +155,7 @@ export default function DependenciesTab({
       {runtime === "sql" ? (
         <p className="muted">SQL Actions run on Core and install nothing.</p>
       ) : !view ? (
-        <p className="muted">Reading the script…</p>
+        <LoadingPlaceholder label="Reading the script…" kind="detail" />
       ) : !view.ecosystem ? (
         <p className="muted">
           This runtime has no package manager. Use an image with what the script

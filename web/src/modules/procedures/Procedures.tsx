@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Play, Workflow } from "lucide-react";
 import { api, message, type Resource } from "../../lib/api";
@@ -568,7 +569,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
         </div>
       </div>
       {loading ? (
-        <p role="status">Loading Procedures…</p>
+        <LoadingPlaceholder label="Loading Procedures…" />
       ) : items.length === 0 ? (
         <Empty title="Give Repeatable Work a Routine">
           Start with a Git sync, validate your Stacks, then deploy. Add stages

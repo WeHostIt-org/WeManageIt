@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import {
   Archive,
@@ -269,7 +270,7 @@ export function TemplateGallery({
         </div>
         <div className="tpl-cards" role="listbox" aria-label="Templates">
           {list === null ? (
-            <p className="muted">Loading templates…</p>
+            <LoadingPlaceholder label="Loading templates…" />
           ) : shown.length === 0 ? (
             <p className="muted">
               {tab === "library" && !inTab.length

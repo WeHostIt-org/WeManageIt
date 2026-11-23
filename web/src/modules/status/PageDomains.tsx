@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   ChevronDown,
@@ -229,7 +230,7 @@ export default function PageDomains({
   }
 
   if (loadError) return <ErrorBox error={loadError} />;
-  if (!domains) return <p className="st-quiet">Loading domains…</p>;
+  if (!domains) return <LoadingPlaceholder label="Loading domains…" />;
   return (
     <div className="st-domains">
       <p className="st-quiet">

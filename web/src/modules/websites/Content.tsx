@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   createContext,
   useContext,
@@ -334,7 +336,9 @@ export default function Content({
   }, [content]);
 
   if (loading && !content)
-    return <p className="muted">Reading the site's content…</p>;
+    return (
+      <LoadingPlaceholder label="Reading the site's content…" kind="detail" />
+    );
   if (!content)
     return (
       <>
@@ -417,7 +421,9 @@ export default function Content({
               {head.slice(0, 7)}). Move the draft to the latest version before
               publishing.
             </span>
-            <button onClick={() => void rebase()}>Update Draft</button>
+            <Button busyLabel="Updating…" onClick={() => rebase()}>
+              Update Draft
+            </Button>
           </div>
         )}
         {content.files.length === 0 ? (

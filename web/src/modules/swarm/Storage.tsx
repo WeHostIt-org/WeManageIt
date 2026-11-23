@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -74,7 +75,9 @@ export function NetworksTab({
         flush
         meta="Span every node; services reach each other by name"
       >
-        {!list && !error && <p className="panel-note">Reading networks…</p>}
+        {!list && !error && (
+          <LoadingPlaceholder label="Reading networks…" inset />
+        )}
         {list && (
           <div className="table-scroll" tabIndex={0} aria-label="Networks">
             <table>
@@ -410,7 +413,9 @@ export function VolumesTab({
         flush
         meta="CSI volumes the Swarm schedules with their tasks"
       >
-        {!data && !error && <p className="panel-note">Reading volumes…</p>}
+        {!data && !error && (
+          <LoadingPlaceholder label="Reading volumes…" inset />
+        )}
         {data?.cluster.length === 0 && (
           <p className="panel-note">
             No cluster volumes. They need a CSI plugin installed on the nodes;

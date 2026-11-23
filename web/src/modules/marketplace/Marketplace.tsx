@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // Marketplace: find, review and install plugins that add integrations.
 // Official plugins ship with WeManageIt; signed catalogs and uploaded
 // bundles add more. Installing runs as an execution after a review of what
@@ -344,7 +345,10 @@ export default function Marketplace({
           />
           <div className="market-main">
             {!market ? (
-              <p className="muted">Loading the Marketplace…</p>
+              <LoadingPlaceholder
+                label="Loading the Marketplace…"
+                kind="detail"
+              />
             ) : view.kind === "addons" ? (
               <AddonsSection
                 list={addons}

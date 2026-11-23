@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // The panel editor (design §10.2): a full-screen view inside the
 // dashboard with the live panel, the queries and transformations tabs
 // below it, and the options pane on the right with the visualization
@@ -583,7 +584,7 @@ export default function PanelEditor(props: PanelEditorProps) {
                         onRun={() => run()}
                       />
                     ) : (
-                      <p className="dg-note">Loading data sources…</p>
+                      <LoadingPlaceholder label="Loading data sources…" inset />
                     )}
                   </div>
                 ))}

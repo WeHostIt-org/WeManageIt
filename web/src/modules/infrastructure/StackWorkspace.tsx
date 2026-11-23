@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Compass, ExternalLink, Settings2 } from "lucide-react";
 import {
@@ -366,7 +367,7 @@ export default function StackWorkspace({
                     Source unavailable: {sourceError}
                   </Status>
                 ) : !source ? (
-                  <p className="panel-text">Loading…</p>
+                  <LoadingPlaceholder label="Loading…" />
                 ) : source.owner ? (
                   <>
                     <Facts

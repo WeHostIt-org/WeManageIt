@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { parseBlock } from "../agents/agentOptions";
 import { AgentOptionHint } from "../../components/AgentOptionBlock";
@@ -655,14 +656,15 @@ function Editor({
                   <Plus size={16} />
                   Add Source
                 </button>
-                <button
+                <Button
+                  busyLabel="Checking…"
                   type="button"
                   disabled={busy || !server}
-                  onClick={() => void check()}
+                  onClick={() => check()}
                 >
                   <ScanSearch size={16} />
                   Check Sources
-                </button>
+                </Button>
               </div>
               {items && (
                 <ul

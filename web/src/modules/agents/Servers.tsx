@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
 import { every } from "../environments/Environments";
@@ -281,7 +282,7 @@ export default function Servers({
         />
       </Field>
       {loading ? (
-        <p role="status">Loading Servers…</p>
+        <LoadingPlaceholder label="Loading Servers…" />
       ) : hosts.length === 0 ? (
         <Empty title="Connect Your First Server">
           Use Add Environment to get a one-line install command for a Linux

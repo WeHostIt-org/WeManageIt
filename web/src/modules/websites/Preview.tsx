@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -346,7 +347,7 @@ export default function PreviewPage({
         </div>
       </div>
       <ErrorBox error={error} />
-      {previews === null && !error && <p className="muted">Loading…</p>}
+      {previews === null && !error && <LoadingPlaceholder label="Loading…" />}
       {previews && (
         <div className="pv-lanes">
           <Lane

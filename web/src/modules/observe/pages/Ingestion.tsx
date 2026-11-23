@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Ingestion (#observe/ingestion, administrators): what agents collect,
 // the OpenTelemetry and remote-write endpoints with ready-made
 // configuration, ingest tokens, scrape jobs and their targets, Profile
@@ -914,7 +915,7 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
           wide
         >
           <ErrorBox error={targets.error} />
-          {!targets.list && <p role="status">Reading targets…</p>}
+          {!targets.list && <LoadingPlaceholder label="Reading targets…" />}
           {targets.list && (
             <div
               className="table-scroll"

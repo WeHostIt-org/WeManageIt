@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   lazy,
   Suspense,
@@ -518,7 +520,14 @@ function Editor({
           </nav>
           <div className="apps-source">
             {file ? (
-              <Suspense fallback={<p className="muted">Loading the editor…</p>}>
+              <Suspense
+                fallback={
+                  <LoadingPlaceholder
+                    label="Loading the editor…"
+                    kind="detail"
+                  />
+                }
+              >
                 <CodeEditor
                   key={file}
                   path={file}
@@ -832,14 +841,15 @@ function Editor({
         >
           <Play size={16} /> Preview
         </button>
-        <button
+        <Button
+          busyLabel="Saving…"
           type="button"
           className="primary"
           disabled={busy}
-          onClick={() => void save()}
+          onClick={() => save()}
         >
           <Save size={16} /> Save
-        </button>
+        </Button>
         <button
           type="button"
           disabled={busy || dirty || !!watch}

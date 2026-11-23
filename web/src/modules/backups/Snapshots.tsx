@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Download,
@@ -788,7 +790,9 @@ function BrowseDialog({
         )}
       </nav>
       <ErrorBox error={error} />
-      {busy && <p className="muted">Reading the snapshot…</p>}
+      {busy && (
+        <LoadingPlaceholder label="Reading the snapshot…" kind="detail" />
+      )}
       {listing && !busy && (
         <div className="table-wrap">
           <table aria-label="Snapshot contents">
@@ -1138,7 +1142,8 @@ function ReviewedRestore({
           <button type="button" onClick={() => setPlan(null)}>
             Back
           </button>
-          <button
+          <Button
+            busyLabel="Restoring…"
             className={plan.destination === "original" ? "danger" : "primary"}
             disabled={
               busy ||
@@ -1146,11 +1151,11 @@ function ReviewedRestore({
               (plan.sources.length > 0 &&
                 plan.sources.every((p) => p.status === "skipped"))
             }
-            onClick={() => void run()}
+            onClick={() => run()}
           >
             <RotateCcw size={16} />
             Restore
-          </button>
+          </Button>
         </div>
       </Modal>
     );

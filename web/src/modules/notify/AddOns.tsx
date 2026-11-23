@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
@@ -102,7 +103,7 @@ export function AddOns({ admin }: { admin: boolean }) {
         flush
       >
         {!list ? (
-          <p className="notify-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : plugins.length === 0 ? (
           <p className="notify-pad">No notification plugins are installed.</p>
         ) : (
@@ -198,7 +199,7 @@ export function AddOns({ admin }: { admin: boolean }) {
       </Panel>
       <Panel title="Core Add-Ons" flush>
         {!list ? (
-          <p className="notify-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : (
           <div className="table-wrap">
             <table className="notify-table" aria-label="Core add-ons">

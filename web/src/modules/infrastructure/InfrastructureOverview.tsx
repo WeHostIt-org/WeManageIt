@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -312,7 +313,11 @@ export default function InfrastructureOverview({ admin }: { admin: boolean }) {
         flush
       >
         {!data ? (
-          <p className="panel-note">Loading what needs attention…</p>
+          <LoadingPlaceholder
+            label="Loading what needs attention…"
+            kind="stats"
+            inset
+          />
         ) : data.items.length === 0 ? (
           <div className="quiet-state">
             <Status tone="good">No infrastructure warnings</Status>
