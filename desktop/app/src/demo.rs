@@ -985,7 +985,8 @@ pub fn show(ui: &AppWindow, which: &str) {
                 environments_page(&s, which);
             }
             if which == "hosts-enable" || which == "hosts-windows" {
-                hosts_page(&s, "hosts");
+                // Enabling is asked on media-02, which has it off, as the web's.
+                hosts_page(&s, if which == "hosts-enable" { "hosts-off" } else { "hosts" });
                 let v = crate::hosts::demo("e1", 0, crate::operations::now());
                 let f = if which == "hosts-enable" { Some(crate::hosts::enable_form("e2")) } else { v.windows.as_ref().map(crate::hosts::windows_form) };
                 if let Some(f) = f {
