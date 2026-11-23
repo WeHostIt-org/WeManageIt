@@ -34,7 +34,7 @@ pub enum Kind {
 
 #[derive(Clone)]
 pub struct Field {
-    pub ptr: &'static str,
+    pub ptr: String,
     pub label: String,
     pub hint: String,
     pub placeholder: String,
@@ -45,10 +45,10 @@ pub struct Field {
     pub off: bool,
 }
 
-pub fn field(ptr: &'static str, label: impl Into<String>, kind: Kind) -> Field {
+pub fn field(ptr: impl Into<String>, label: impl Into<String>, kind: Kind) -> Field {
     // Everything takes a cell of the grid but words.
     let half = !matches!(kind, Kind::Note);
-    Field { ptr, label: label.into(), hint: String::new(), placeholder: String::new(), kind, half, off: false }
+    Field { ptr: ptr.into(), label: label.into(), hint: String::new(), placeholder: String::new(), kind, half, off: false }
 }
 
 pub fn note(words: impl Into<String>) -> Field {
@@ -78,6 +78,16 @@ fn set(v: &mut Value, ptr: &str, x: Value) {
     let mut at = v;
     let parts: Vec<&str> = ptr.trim_start_matches('/').split('/').collect();
     for (i, p) in parts.iter().enumerate() {
+        // A number steps into a list (/permissions/0/kind).
+        if at.is_array() {
+            let Some(item) = p.parse::<usize>().ok().and_then(|ix| at.get_mut(ix)) else { return };
+            if i + 1 == parts.len() {
+                *item = x;
+                return;
+            }
+            at = item;
+            continue;
+        }
         if !at.is_object() {
             *at = json!({});
         }
@@ -103,11 +113,17 @@ pub type Map = Vec<(usize, usize)>;
 /// The settings rows for the fields on the draft, the widths that put the
 /// half fields on the left, and which field each row is.
 pub fn rows(fields: &[Field], v: &Value) -> (Vec<KRow>, Vec<f32>, Map) {
+    rows_per(fields, v, 3)
+}
+
+/// As rows, with `per` cells to a line: 3 for the three-column grid
+/// (cols 3), 2 for the two-column one (widths in pairs).
+pub fn rows_per(fields: &[Field], v: &Value, per: usize) -> (Vec<KRow>, Vec<f32>, Map) {
     let mut out = vec![];
     let mut map = vec![];
     let mut half = vec![];
     for (fi, f) in fields.iter().enumerate() {
-        let x = get(v, f.ptr);
+        let x = get(v, &f.ptr);
         let off = f.off;
         let mut add = |mut r: KRow, oi: usize, h: bool| {
             r.off = r.off || off;
@@ -172,29 +188,33 @@ pub fn rows(fields: &[Field], v: &Value) -> (Vec<KRow>, Vec<f32>, Map) {
             Kind::Note => add(muted(&f.label), usize::MAX, false),
         }
     }
-    (out, flow(&half), map)
+    (out, flow_per(&half, per), map)
 }
 
 /// The rows flowed three to a line, as the web's auto-fill grid: a row
 /// in a cell takes the next cell, one across takes a line of its own.
 pub fn flow(cell: &[bool]) -> Vec<f32> {
+    flow_per(cell, 3)
+}
+
+fn flow_per(cell: &[bool], per: usize) -> Vec<f32> {
     let mut widths = vec![];
     let mut line: Vec<f32> = vec![];
     let close = |line: &mut Vec<f32>, widths: &mut Vec<f32>| {
         if !line.is_empty() {
-            line.resize(3, -1.0);
+            line.resize(per, -1.0);
             widths.append(line);
         }
     };
     for (i, c) in cell.iter().enumerate() {
         if *c {
             line.push(i as f32);
-            if line.len() == 3 {
+            if line.len() == per {
                 close(&mut line, &mut widths);
             }
         } else {
             close(&mut line, &mut widths);
-            widths.extend([i as f32, -2.0, -1.0]);
+            widths.extend([i as f32, -2.0, -1.0].into_iter().take(per));
         }
     }
     close(&mut line, &mut widths);
@@ -218,9 +238,9 @@ pub fn typed(fields: &[Field], v: &mut Value, row: usize, text: &str) -> bool {
     let Some(&(fi, _)) = map.get(row) else { return false };
     let f = &fields[fi];
     match f.kind {
-        Kind::Text | Kind::Secret | Kind::Date => set(v, f.ptr, json!(text)),
-        Kind::Number => set(v, f.ptr, text.trim().parse::<i64>().map(Value::from).unwrap_or_else(|_| json!(text))),
-        Kind::Lines => set(v, f.ptr, json!(text.split('\n').collect::<Vec<_>>())),
+        Kind::Text | Kind::Secret | Kind::Date => set(v, &f.ptr, json!(text)),
+        Kind::Number => set(v, &f.ptr, text.trim().parse::<i64>().map(Value::from).unwrap_or_else(|_| json!(text))),
+        Kind::Lines => set(v, &f.ptr, json!(text.split('\n').collect::<Vec<_>>())),
         _ => return false,
     }
     true
@@ -233,22 +253,22 @@ pub fn ticked(fields: &[Field], v: &mut Value, row: usize) -> bool {
     let f = &fields[fi];
     match &f.kind {
         Kind::Check => {
-            let on = get(v, f.ptr).as_bool() == Some(true);
-            set(v, f.ptr, json!(!on));
+            let on = get(v, &f.ptr).as_bool() == Some(true);
+            set(v, &f.ptr, json!(!on));
         }
         Kind::Radio(o) => match o.get(oi) {
-            Some((val, _, _)) => set(v, f.ptr, json!(val)),
+            Some((val, _, _)) => set(v, &f.ptr, json!(val)),
             None => return false,
         },
         Kind::Checks(o) => {
             let Some((val, _)) = o.get(oi) else { return false };
-            let mut on: Vec<Value> = get(v, f.ptr).as_array().cloned().unwrap_or_default();
+            let mut on: Vec<Value> = get(v, &f.ptr).as_array().cloned().unwrap_or_default();
             if let Some(at) = on.iter().position(|x| text_of(x) == *val) {
                 on.remove(at);
             } else {
                 on.push(json!(val));
             }
-            set(v, f.ptr, Value::Array(on));
+            set(v, &f.ptr, Value::Array(on));
         }
         _ => return false,
     }
@@ -262,7 +282,7 @@ pub fn picked(fields: &[Field], v: &mut Value, row: usize, at: usize) -> bool {
     let f = &fields[fi];
     let Kind::Select(o) = &f.kind else { return false };
     let Some((val, _)) = o.get(at) else { return false };
-    set(v, f.ptr, json!(val));
+    set(v, &f.ptr, json!(val));
     true
 }
 
@@ -273,19 +293,19 @@ pub fn body(fields: &[Field], v: &Value) -> Result<Value, String> {
     for f in fields {
         match f.kind {
             Kind::Lines => {
-                let lines: Vec<String> = get(v, f.ptr)
+                let lines: Vec<String> = get(v, &f.ptr)
                     .as_array()
                     .map(|a| {
                         a.iter().map(text_of).flat_map(|x| x.split(',').map(|y| y.trim().to_string()).collect::<Vec<_>>()).filter(|x| !x.is_empty()).collect()
                     })
                     .unwrap_or_default();
-                set(&mut out, f.ptr, json!(lines));
+                set(&mut out, &f.ptr, json!(lines));
             }
             Kind::Number => {
-                let x = get(v, f.ptr);
+                let x = get(v, &f.ptr);
                 if x.is_string() {
                     let n = text_of(x).trim().parse::<i64>().map_err(|_| format!("{} must be a whole number.", f.label))?;
-                    set(&mut out, f.ptr, json!(n));
+                    set(&mut out, &f.ptr, json!(n));
                 }
             }
             _ => {}

@@ -838,7 +838,11 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
     // identity~<id> opens that account; identity:<n> a tab.
     // identity~p:<id>:<n> opens a provider on tab n.
     if which.starts_with("identity") && !view.is_empty() {
-        if let Some(rest) = view.strip_prefix("p:") {
+        if let Some(rest) = view.strip_prefix("a:") {
+            // identity~a:<n> opens Groups & Permissions on its tab n.
+            tab = 2;
+            super::idaccess::demo_tab(rest);
+        } else if let Some(rest) = view.strip_prefix("p:") {
             let (id, at) = rest.split_once(":").unwrap_or((rest, "0"));
             tab = at.parse().unwrap_or(0);
             super::idprovider::demo_open(id, tab);

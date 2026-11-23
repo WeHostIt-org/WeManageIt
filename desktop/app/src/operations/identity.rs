@@ -58,6 +58,7 @@ pub(crate) fn state() -> State {
 pub fn reset() {
     STATE.with(|x| *x.borrow_mut() = State::default());
     super::idprovider::reset();
+    super::idaccess::reset();
 }
 
 /// The demo opens an account (`identity~<id>`).
@@ -201,6 +202,9 @@ pub async fn extra(client: &wemanageit::Client, admin: bool, tab: i32) -> Value 
     if tab == 1 {
         out["settings"] = get("/api/authentication/settings".into()).await;
     }
+    if tab == 2 {
+        super::idaccess::extra(client, &mut out).await;
+    }
     out
 }
 
@@ -236,13 +240,16 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_crumbs(slint::ModelRc::default());
     let providers = list(&extra, "providers");
     let warnings: usize = providers.iter().map(|x| list(x, "warnings").len()).sum();
-    let names: Vec<String> = TABS.iter().map(|x| if *x == "Providers" && warnings > 0 { format!("Providers ({warnings})") } else { x.to_string() }).collect();
-    st.set_list_tabs(crate::kube::strings(&names));
+    // Providers carries the warnings in a count chip, as the web's.
+    let counts: Vec<String> = TABS.iter().map(|x| if *x == "Providers" && warnings > 0 { warnings.to_string() } else { String::new() }).collect();
+    st.set_list_tabs(crate::kube::strings(&TABS.map(String::from)));
+    st.set_list_tab_counts(crate::kube::strings(&counts));
     st.set_list_tab(tab);
     st.set_list_title(IDENTITY.title.into());
     let bands = match tab {
         0 => users_tab(p),
         1 => providers_tab(&extra),
+        2 => super::idaccess::bands(&extra, &users(p)),
         _ => {
             let mut k = crate::kube::sec("id-later", 14, TABS[tab as usize]);
             k.note = "This tab opens in the browser for now.".into();
@@ -357,6 +364,7 @@ fn draw_user(st: &crate::AppState, _p: &super::catalog::Page, extra: &Value) {
     let a = &extra["access"];
     let providers = list(extra, "providers");
     st.set_list_tabs(slint::ModelRc::default());
+    st.set_list_tab_counts(slint::ModelRc::default());
     st.set_list_crumbs(crate::kube::strings(&[
         "Security & Access".into(),
         "Identity & Access".into(),
@@ -1245,11 +1253,14 @@ pub fn header(_app: &crate::App, _id: &str) -> bool {
     false
 }
 
-pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, _item: i32) {
+pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
     if super::idprovider::panel_act(app, sid, id, row) {
         return;
     }
     let Some((all, extra)) = data(app) else { return };
+    if super::idaccess::panel_act(app, sid, id, row, item, &all) {
+        return;
+    }
     let i = row.max(0) as usize;
     let a = &extra["access"];
     let pending: Vec<&Value> = all.iter().filter(|u| s(u, "status") == "pending").collect();
@@ -1359,7 +1370,10 @@ pub fn panel_pick(app: &crate::App, sid: &str, id: &str, i: i32) {
     if super::idprovider::panel_pick(app, sid, id, i) {
         return;
     }
-    let Some(_) = data(app) else { return };
+    let Some((all, _)) = data(app) else { return };
+    if super::idaccess::panel_pick(app, sid, id, i, &all) {
+        return;
+    }
     let ix = i.max(0) as usize;
     match (sid, id) {
         ("id-users", "row-0") => {
@@ -1377,6 +1391,11 @@ pub fn panel_pick(app: &crate::App, sid: &str, id: &str, i: i32) {
 pub fn panel_edit(app: &crate::App, sid: &str, row: i32, text: &str) {
     if super::idprovider::panel_edit(app, sid, row, text) {
         return;
+    }
+    if let Some((all, _)) = data(app) {
+        if super::idaccess::panel_edit(app, sid, row, text, &all) {
+            return;
+        }
     }
     if sid == "id-signin" {
         return signin_change(app, row, Some(text));
@@ -1455,14 +1474,20 @@ pub fn demo_extra() -> Value {
             "policy": {"default": false, "order": 0, "provisioning": "invite"},
             "health": {"lastSuccess": ago(2400), "lastFailure": null, "test": null}})
     };
+    // The first provider carries a warning, as the web harness's.
+    let warned = |mut p: Value| {
+        p["warnings"] = json!(["The client secret expires in 12 days."]);
+        p
+    };
     let mut out = json!({
         "admin": true,
-        "providers": [provider("p1", "Example SSO", "oidc", "https://sso.example.com/realms/ops"), provider("p2", "Office directory", "ldap", "ldaps://ldap.example.com:636")],
+        "providers": [(warned(provider("p1", "Example SSO", "oidc", "https://sso.example.com/realms/ops"))), provider("p2", "Office directory", "ldap", "ldaps://ldap.example.com:636")],
         "settings": {"publicURL": "https://wmi.example.com", "signupMode": "sso", "registration": false, "approval": true, "trustedProxies": ["10.0.0.1"], "environmentProxies": []}
     });
     if super::idprovider::is_open() {
         super::idprovider::demo_extra(&mut out);
     }
+    super::idaccess::demo_extra(&mut out);
     if state().open == "u2" {
         out["access"] = json!({
             "id": "u2", "username": "kyle", "role": "operator", "roleSource": "provider:p1", "status": "active", "scope": "admin",

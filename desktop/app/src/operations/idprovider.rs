@@ -198,6 +198,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page, extra: &Value) {
     }
     let Some(pr) = provider(extra) else {
         st.set_list_tabs(slint::ModelRc::default());
+        st.set_list_tab_counts(slint::ModelRc::default());
         st.set_list_crumbs(crate::kube::strings(&["Security & Access".into(), "Identity & Access".into(), "Provider".into()]));
         st.set_list_title("Provider".into());
         let k = muted_sec("idp-gone", "Provider", if list(extra, "providers").is_empty() { "Loading…" } else { "This provider no longer exists." });
@@ -208,16 +209,15 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page, extra: &Value) {
     st.set_list_crumbs(crate::kube::strings(&["Security & Access".into(), "Identity & Access".into(), name.clone()]));
     st.set_list_title(name.into());
     let warnings = list(&pr, "warnings").len();
-    let names: Vec<String> = TABS
-        .iter()
-        .enumerate()
-        .map(|(i, x)| match i {
-            0 if warnings > 0 => format!("{x} ({warnings})"),
-            4 if pr["staged"].as_bool() == Some(true) => format!("{x} (Staged)"),
-            _ => x.to_string(),
+    let counts: Vec<String> = (0..TABS.len())
+        .map(|i| match i {
+            0 if warnings > 0 => warnings.to_string(),
+            4 if pr["staged"].as_bool() == Some(true) => "Staged".into(),
+            _ => String::new(),
         })
         .collect();
-    st.set_list_tabs(crate::kube::strings(&names));
+    st.set_list_tabs(crate::kube::strings(&TABS.map(String::from)));
+    st.set_list_tab_counts(crate::kube::strings(&counts));
     st.set_list_tab(tab);
     let bands = match tab {
         0 => health_tab(&pr),
@@ -238,6 +238,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page, extra: &Value) {
 
 fn draw_new(st: &crate::AppState, extra: &Value) {
     st.set_list_tabs(slint::ModelRc::default());
+    st.set_list_tab_counts(slint::ModelRc::default());
     st.set_list_crumbs(crate::kube::strings(&["Security & Access".into(), "Identity & Access".into(), "Add Provider".into()]));
     st.set_list_title("Add an Identity Provider".into());
     let bands = connection_tab(None, extra);

@@ -85,6 +85,12 @@ pub fn catalog(s: &AppState, which: &str) {
         } else {
             super::catalog::demo_side(s, &ops);
         }
+        if let Some(mut f) = super::idaccess::demo_form(form) {
+            (f.adjust)(&mut f);
+            crate::forms::paint(s, &f, true);
+            s.set_form_open(true);
+            return;
+        }
         let Some(look) = look else { return };
         match form {
             "edit" => crate::forms::demo(s, look.edit.unwrap_or(look.add.map(|a| a.0).unwrap_or_default()), p.items.first()),

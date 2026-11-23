@@ -1019,6 +1019,12 @@ impl App {
         if crate::operations::subscriberspage::form_extra(self, id) {
             return;
         }
+        // Identity & Access: Remove Group is in the browser.
+        if id == "ida-group-delete" {
+            self.close_form();
+            self.open_browser("/#Identity%20%26%20access?tab=access");
+            return;
+        }
         // Environments: Read Contexts; Disconnect (Omni) is in the browser.
         if id == "env-contexts" {
             return self.env_contexts();

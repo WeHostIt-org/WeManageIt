@@ -1064,6 +1064,20 @@ component SetRow inherits VerticalLayout {
     }
     // A numbered step: the number, its bold lead, then the words (the
     // web's how-to list).
+    // A line of buttons (kind 31): each cell a button, the first (tone 1)
+    // drawn disabled until its choice is made, as the web's Assign.
+    if root.r.kind == 31: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        for c[ci] in root.r.cells: Button {
+            text: c.text;
+            lead: c.lead;
+            enabled: c.tone != 1;
+            clicked => {
+                AppState.kube-act(root.s.id, "cell-button", root.ri, ci);
+            }
+        }
+    }
     if root.r.kind == 7: HorizontalLayout {
         spacing: 8px;
         Text {
@@ -1562,7 +1576,7 @@ component Panel inherits Rectangle {
     in property <KSec> s;
     // A strip of tiles with no title stands on the page, as Metrics' figures.
     property <bool> strip: root.s.kind == 6 && root.s.title == "";
-    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && root.s.kind != 32 && !root.strip;
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && root.s.kind != 32 && root.s.kind != 23 && !root.strip;
     // A bare form (16) keeps its buttons at the right under a rule too;
     // settings rows (7) with menu set keep them at the left, without one
     // (the web's Save Gate).
@@ -1625,6 +1639,48 @@ component Panel inherits Rectangle {
         }
         // A sentence on the page with links in it (32): its first row's
         // cells side by side, a link cell sending "link" with its index.
+        // Tabs inside a page tab (23), as the web's: the first row's cells,
+        // the chosen one (the row's pick) underlined in cyan.
+        if root.s.kind == 23 && root.s.rows.length > 0: Rectangle {
+            height: 40px;
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Graphite.edge;
+            }
+            HorizontalLayout {
+                spacing: 20px;
+                alignment: start;
+                for c[ci] in root.s.rows[0].cells: Rectangle {
+                    width: tl.preferred-width;
+                    accessible-role: AccessibleRole.tab;
+                    accessible-label: c.text;
+                    accessible-action-default => {
+                        AppState.kube-act(root.s.id, "tab", ci, -1);
+                    }
+                    tl := Text {
+                        x: 0px;
+                        height: parent.height - 2px;
+                        text: c.text;
+                        color: ci == root.s.rows[0].pick || tt.has-hover ? Graphite.foreground : Graphite.secondary;
+                        font-weight: ci == root.s.rows[0].pick ? 600 : 500;
+                        vertical-alignment: center;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    Rectangle {
+                        y: parent.height - 2px;
+                        height: 2px;
+                        background: ci == root.s.rows[0].pick ? Graphite.cyan : transparent;
+                    }
+                    tt := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.kube-act(root.s.id, "tab", ci, -1);
+                        }
+                    }
+                }
+            }
+        }
         if root.s.kind == 32 && root.s.rows.length > 0: HorizontalLayout {
             alignment: start;
             for c[ci] in root.s.rows[0].cells: Text {
