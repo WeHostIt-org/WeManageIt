@@ -418,7 +418,14 @@ fn draw_schedules(st: &AppState, list: &[OnCallSchedule], chosen: &Chosen) {
     let Some(c) = current else { return };
     let mut right = sec("oc-schedule", 2, &c.name);
     right.meta = format!("{}{}", c.timezone, if c.team.is_empty() { String::new() } else { format!(" · {}", c.team) }).into();
-    right.actions = super::model(vec![crate::kube::act("oc-override", "Override", false), crate::kube::act("oc-feed", "Calendar Feed", false)]);
+    right.actions = super::model(vec![
+        {
+            let mut o = crate::kube::act("oc-override", "Override", false);
+            o.lead = CALENDAR_PLUS.into();
+            o
+        },
+        crate::kube::act("oc-feed", "Calendar Feed", false),
+    ]);
     let mut rows = vec![];
     for w in &c.warnings {
         let mut r = krow(vec![t(w.as_str()).tone(2)]);
@@ -454,6 +461,10 @@ fn draw_schedules(st: &AppState, list: &[OnCallSchedule], chosen: &Chosen) {
     right.rows = super::model(rows);
     crate::panels::show(st, "oncall", &meta, actions, vec![two(left, right, 0.34)]);
 }
+
+// Lucide calendar-plus and send, as the web's buttons.
+const CALENDAR_PLUS: &str = "M16 19h6 M16 2v4 M19 16v6 M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5 M3 10h18 M8 2v4";
+const SEND: &str = "M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z M21.854 2.147l-10.94 10.939";
 
 // ---- My On-Call (the web's page) ----
 
@@ -529,6 +540,7 @@ fn draw_mine(st: &AppState, m: &Mine) {
                 let pick = |u: &str| t(DELAYS[delay_at(&m.rules, u, id)].1).tone(10);
                 let mut buttons = t("");
                 buttons.button = "Test".into();
+                buttons.lead = SEND.into();
                 buttons.button2 = "Remove".into();
                 let mut r = krow(vec![
                     t(c["label"].as_str().unwrap_or("")).sub(format!("{} · {}", c["kind"].as_str().unwrap_or(""), c["hint"].as_str().unwrap_or(""))),
