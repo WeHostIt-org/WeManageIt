@@ -108,7 +108,7 @@ mod workers;
 // Security & Access (mockups 25–30).
 mod account;
 mod compliance;
-mod fail2ban;
+pub(crate) mod fail2ban;
 mod identity;
 pub(crate) mod software;
 mod vulnerabilities;

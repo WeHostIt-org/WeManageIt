@@ -67,9 +67,10 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 19] = [
+const CATALOG: [&str; 20] = [
     "alerts",
     "software",
+    "fail2ban",
     "subscribers",
     "notify-events",
     "notify-sources",
@@ -109,6 +110,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "notify-settings" => crate::operations::notifyconfig::draw(st, p),
         "subscribers" => crate::operations::subscriberspage::draw(st, p),
         "software" => crate::operations::software::draw(st, p),
+        "fail2ban" => crate::operations::fail2ban::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -132,6 +134,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "notify-settings" => crate::operations::notifyconfig::header(app, id),
         "subscribers" => crate::operations::subscriberspage::header(app, id),
         "software" => crate::operations::software::header(app, id),
+        "fail2ban" => crate::operations::fail2ban::header(app, id),
         _ => false,
     }
 }
@@ -183,6 +186,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "software" => {
             crate::operations::software::panel_act(app, sid, id, row, item);
+            true
+        }
+        "fail2ban" => {
+            crate::operations::fail2ban::panel_act(app, sid, id, row, item);
             true
         }
         "notify-routes" => {
@@ -395,6 +402,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "software" => {
             crate::operations::software::panel_edit(app, sid, row, text);
+            true
+        }
+        "fail2ban" => {
+            crate::operations::fail2ban::panel_edit(app, sid, row, text);
             true
         }
         "incident-rules" => {

@@ -247,6 +247,7 @@ pub fn choose(index: usize) {
         super::notifyconfig::reset();
         super::subscriberspage::reset();
         super::software::reset();
+        super::fail2ban::reset();
     }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
@@ -439,6 +440,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "notify-routes" => Some(super::routespage::extra(client).await),
         None if spec.slug == "notify-add-ons" => Some(super::addonspage::extra(client, admin).await),
         None if spec.slug == "subscribers" => Some(super::subscriberspage::extra(client, admin).await),
+        None if spec.slug == "fail2ban" => Some(super::fail2ban::extra(client, admin).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -883,6 +885,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::addonspage::demo_extra())
     } else if spec.slug == "subscribers" {
         Some(super::subscriberspage::demo_extra())
+    } else if spec.slug == "fail2ban" {
+        Some(super::fail2ban::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };
