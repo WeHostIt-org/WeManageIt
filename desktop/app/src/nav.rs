@@ -181,7 +181,7 @@ pub static ITEMS: &[Item] = &[
     item("Servers", "Servers", "server", INFRA, E, S(Section::Servers, -1)),
     item("Hosts", "Hosts", "cpu", INFRA, E, S(Section::Hosts, -1)),
     item("Monitoring", "Monitoring", "gauge", INFRA, E, S(Section::Monitoring, -1)),
-    item("Alerts", "Alerts", "siren", OVERVIEW, E, S(Section::Alerts, -1)),
+    item("Alerts", "Alerts", "siren", OVERVIEW, E, C("alerts", -1)),
     item("Cost", "Cost", "coins", OVERVIEW, E, C("cost", -1)),
     item("Security", "Security", "shield-check", SECURITY, E, C("account", -1)),
     item("Marketplace", "Marketplace", "store", INTEGRATIONS, A, C("marketplace", -1)),

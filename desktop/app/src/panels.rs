@@ -24,6 +24,10 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, ba
     st.set_list_description(SharedString::new());
     st.set_list_meta(ModelRc::new(VecModel::from(if meta.is_empty() { vec![] } else { vec![MetaPart { text: meta.into(), tone: -1 }] })));
     st.set_list_header_actions(ModelRc::new(VecModel::from(actions)));
+    st.set_list_header_menu_id(SharedString::new());
+    st.set_list_header_menu(ModelRc::default());
+    st.set_list_header_off(SharedString::new());
+    st.set_list_tag(SharedString::new());
     if same {
         let old = st.get_kube_bands();
         for (i, b) in bands.into_iter().enumerate() {
@@ -60,7 +64,21 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 6] = ["status-overview", "incidents-overview", "incident-reports", "incident-rules", "inbound", "incident-settings"];
+const CATALOG: [&str; 13] = [
+    "alerts",
+    "notify-events",
+    "my-notifications",
+    "channels",
+    "deliveries",
+    "notify-overview",
+    "event-types",
+    "status-overview",
+    "incidents-overview",
+    "incident-reports",
+    "incident-rules",
+    "inbound",
+    "incident-settings",
+];
 
 pub fn is_catalog(slug: &str) -> bool {
     CATALOG.contains(&slug)
@@ -69,6 +87,13 @@ pub fn is_catalog(slug: &str) -> bool {
 /// Draws a catalog page as panels. False when it has none.
 pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
     match p.spec.slug {
+        "alerts" => crate::operations::alertspage::draw(st, p),
+        "notify-overview" => crate::operations::notifyboard::draw_overview(st, p),
+        "event-types" => crate::operations::notifyboard::draw_types(st, p),
+        "my-notifications" => crate::operations::mynotify::draw(st, p),
+        "channels" => crate::operations::channelspage::draw(st, p),
+        "deliveries" => crate::operations::deliveriespage::draw(st, p),
+        "notify-events" => crate::operations::eventspage::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -84,6 +109,8 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
 pub fn header(app: &App, slug: &str, id: &str) -> bool {
     match slug {
         "status-overview" => crate::operations::statusoverview::header(app, id),
+        "my-notifications" => crate::operations::mynotify::header(app, id),
+        "channels" => crate::operations::channelspage::header(app, id),
         _ => false,
     }
 }
@@ -99,6 +126,30 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "status-overview" => {
             crate::operations::statusoverview::panel_act(app, sid, id, row, item);
+            true
+        }
+        "alerts" => {
+            crate::operations::alertspage::panel_act(app, sid, id, row, item);
+            true
+        }
+        "notify-overview" => {
+            crate::operations::notifyboard::act(app, sid, id, row);
+            true
+        }
+        "my-notifications" => {
+            crate::operations::mynotify::panel_act(app, sid, id, row, item);
+            true
+        }
+        "channels" => {
+            crate::operations::channelspage::panel_act(app, sid, id, row, item);
+            true
+        }
+        "deliveries" => {
+            crate::operations::deliveriespage::panel_act(app, sid, id, row);
+            true
+        }
+        "notify-events" => {
+            crate::operations::eventspage::panel_act(app, sid, id, row, item);
             true
         }
         "incidents-overview" => {
@@ -201,6 +252,18 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::increports::pick(app, id, i);
             true
         }
+        "alerts" => {
+            crate::operations::alertspage::panel_pick(app, sid, i);
+            true
+        }
+        "deliveries" => {
+            crate::operations::deliveriespage::panel_pick(app, sid, i);
+            true
+        }
+        "notify-events" => {
+            crate::operations::eventspage::panel_pick(app, sid, id, i);
+            true
+        }
         "incident-rules" => {
             crate::operations::incidentrules::panel_pick(id, i);
             true
@@ -251,6 +314,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "incidents" => {
             crate::operations::incidents::panel_edit(app, sid, row, text);
+            true
+        }
+        "notify-events" => {
+            crate::operations::eventspage::panel_edit(app, sid, row, text);
             true
         }
         "incident-rules" => {

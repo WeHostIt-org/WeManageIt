@@ -11,7 +11,6 @@ pub static LOOKS: &[Look] = &[
     Look { slug: "notify-templates", tab: 0, add: Some(("nt-web", "Add Template")), ..BASE },
     Look { slug: "channels", tab: 0, add: Some(("nt-web", "Add Channel")), ..BASE },
     Look { slug: "subscribers", tab: 0, add: Some(("nt-web", "Add External Subscriber")), filter: Some("Search by name or reference"), ..BASE },
-    Look { slug: "notify-events", tab: 0, filter: Some("Event type, such as gitlab.*"), ..BASE },
     // The web's settings page is the form itself.
     Look { slug: "notify-settings", tab: 0, side_off: true, place: 3, start: Some("nt-settings"), ..BASE },
 ];

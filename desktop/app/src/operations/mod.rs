@@ -32,6 +32,12 @@ pub(crate) mod statusoverview;
 mod statussettings;
 mod vantage;
 // Notifications.
+pub(crate) mod alertspage;
+pub(crate) mod channelspage;
+pub(crate) mod deliveriespage;
+pub(crate) mod eventspage;
+pub(crate) mod mynotify;
+pub(crate) mod notifyboard;
 mod notifyconfig;
 mod notifyevents;
 mod notifypeople;

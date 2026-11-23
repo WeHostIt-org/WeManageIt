@@ -186,6 +186,7 @@ pub static PAGES: &[&Spec] = &[
     &super::inbound::INBOUND,
     &super::increports::INCIDENT_REPORTS,
     &super::incoverview::INCIDENTS_OVERVIEW,
+    &super::alertspage::ALERTS,
     &super::incoverview::INCIDENT_SETTINGS,
     &super::statusoverview::STATUS_OVERVIEW,
     &super::vantage::VANTAGE,
@@ -193,17 +194,17 @@ pub static PAGES: &[&Spec] = &[
     &super::statussettings::DOCKER_SOCKETS,
     &super::statussettings::UPTIME_IMPORT,
     &super::notifyevents::NOTIFY_OVERVIEW,
-    &super::notifyevents::NOTIFY_EVENTS,
+    &super::eventspage::EVENTS,
     &super::notifyevents::EVENT_TYPES,
     &super::notifyconfig::SOURCES,
     &super::notifyconfig::ROUTES,
     &super::notifyconfig::TEMPLATES,
     &super::notifyconfig::ADD_ONS,
     &super::notifyconfig::NOTIFY_SETTINGS,
-    &super::notifypeople::MY_NOTIFICATIONS,
-    &super::notifypeople::CHANNELS,
+    &super::mynotify::MY_NOTIFICATIONS,
+    &super::channelspage::CHANNELS,
     &super::notifypeople::SUBSCRIBERS,
-    &super::notifypeople::DELIVERIES,
+    &super::deliveriespage::DELIVERIES,
     &super::marketplace::MARKETPLACE,
     &super::apiref::API,
     &super::registries::REGISTRIES,
@@ -239,6 +240,10 @@ pub fn current() -> &'static Spec {
 }
 
 pub fn choose(index: usize) {
+    // Another page closes an open event and clears the Events filters.
+    if index != CURRENT.load(Ordering::Relaxed) {
+        super::eventspage::reset();
+    }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
 
@@ -421,6 +426,11 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         Some(r) => Some(client.call(r.method, &r.path, &[], r.body).await.unwrap_or_else(|e| serde_json::json!({ "chartError": e.to_string() }))),
         // A panel page's other answers.
         None if spec.slug == "incidents-overview" => Some(super::incoverview::extra(client, admin).await),
+        None if spec.slug == "alerts" => Some(super::alertspage::extra(client, admin).await),
+        None if spec.slug == "notify-overview" => Some(super::notifyboard::extra(client, admin).await),
+        None if spec.slug == "my-notifications" => Some(super::mynotify::extra(client).await),
+        None if spec.slug == "channels" => Some(super::channelspage::extra(client).await),
+        None if spec.slug == "notify-events" => Some(super::eventspage::extra(client).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -804,9 +814,15 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
     if which == "marketplace" {
         super::market::demo(view);
     }
-    let (slug, tab) = which.split_once(':').map_or((which, 0), |(a, b)| (a, b.parse().unwrap_or(0)));
+    let (slug, mut tab) = which.split_once(':').map_or((which, 0), |(a, b)| (a, b.parse().unwrap_or(0)));
     let index = index_of(slug)?;
     choose(index);
+    // notify-events~<id> opens that event.
+    if which.starts_with("notify-events") && !view.is_empty() {
+        let (id, at) = view.split_once(':').unwrap_or((view, "0"));
+        super::eventspage::demo_open(id);
+        tab = at.parse().unwrap_or(0);
+    }
     s.set_catalog_page(index as i32);
     let spec = current();
     let mut sample = (tab_of(spec, tab).demo)();
@@ -825,6 +841,16 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
     let workspace = if scoped(tab_of(spec, tab)) { "Platform".to_string() } else { String::new() };
     let chart = if spec.slug == "incidents-overview" {
         Some(super::incoverview::demo_extra())
+    } else if spec.slug == "alerts" {
+        Some(super::alertspage::demo_extra())
+    } else if spec.slug == "notify-overview" {
+        Some(super::notifyboard::demo_extra())
+    } else if spec.slug == "my-notifications" {
+        Some(super::mynotify::demo_extra())
+    } else if spec.slug == "channels" {
+        Some(super::channelspage::demo_extra())
+    } else if spec.slug == "notify-events" {
+        Some(super::eventspage::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };
@@ -1058,8 +1084,9 @@ mod tests {
     #[test]
     fn every_page_has_tabs_and_names() {
         for p in PAGES {
-            // Incident Reports picks its unnamed tabs with Group by in the heading.
-            let hidden = p.slug == "incident-reports";
+            // Incident Reports picks its unnamed tabs with Group by in the
+            // heading, Alerts and Deliveries with their choice of state.
+            let hidden = matches!(p.slug, "incident-reports" | "alerts" | "deliveries");
             assert!(p.tabs.len() == p.tab_names.len() || (p.tab_names.is_empty() && (p.tabs.len() == 1 || hidden)), "{}", p.slug);
             for t in p.tabs {
                 for id in t.toolbar {

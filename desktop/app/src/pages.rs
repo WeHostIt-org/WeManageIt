@@ -2172,6 +2172,9 @@ impl App {
 
     /// A breadcrumb on a Server's or Stack's page.
     fn crumb(&self, i: i32) {
+        if crate::operations::eventspage::crumb(self, i) {
+            return;
+        }
         if let Some(ui) = self.state() {
             if crate::operations::market::crumb(&ui.global::<AppState>(), i) {
                 return;
