@@ -813,6 +813,9 @@ export struct KSec {
     bar-acts: [KAct],
     // The controls under the panel's content rather than its heading.
     bar-after: bool,
+    // Settings in three columns, as the web's auto-fill form grid: widths
+    // then holds each line's three row numbers (-1 empty, -2 across).
+    cols: int,
 }
 
 // Panels side by side when pair is set (the web's two columns).

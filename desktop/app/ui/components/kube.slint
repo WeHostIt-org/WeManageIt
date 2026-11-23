@@ -790,6 +790,8 @@ component SetRow inherits VerticalLayout {
                 height: parent.height;
                 text: root.r.cells[0].sub2;
                 placeholder-text: root.r.cells[0].sub;
+                // A secret's box masks what is typed.
+                input-type: root.r.cells[0].tone == 7 ? InputType.password : InputType.text;
                 enabled: !root.r.off;
                 edited(t) => {
                     AppState.kube-edit(root.sid, root.ri, t);
@@ -1103,18 +1105,59 @@ component SetPair inherits HorizontalLayout {
     }
 }
 
+// One line of the web's three-column form grid: rows a, b and c (-1
+// empty; b is -2 when a takes the whole line).
+component SetTriple inherits HorizontalLayout {
+    in property <KSec> s;
+    in property <int> a;
+    in property <int> b;
+    in property <int> c;
+    in property <length> third;
+    spacing: 20px;
+    alignment: start;
+    SetRow {
+        width: root.b == -2 ? root.third * 3 + 40px : root.third;
+        s: root.s;
+        r: root.s.rows[root.a];
+        ri: root.a;
+    }
+    if root.b >= 0: SetRow {
+        width: root.third;
+        s: root.s;
+        r: root.s.rows[root.b];
+        ri: root.b;
+    }
+    if root.c >= 0: SetRow {
+        width: root.third;
+        s: root.s;
+        r: root.s.rows[root.c];
+        ri: root.c;
+    }
+}
+
 // Settings rows, one column or two (the web's two-column fieldset; widths
 // then holds each line's two row numbers, as SetPair takes them).
 component Settings inherits VerticalLayout {
     in property <KSec> s;
-    property <bool> two: root.s.widths.length >= 2;
+    property <bool> three: root.s.cols >= 3;
+    property <bool> two: !root.three && root.s.widths.length >= 2;
     // The padding round the rows (0 on the page's own filter grid).
     in property <length> pad: 20px;
     padding: root.pad;
     spacing: 16px;
     // Rows stay at the top when a side-by-side card is taller.
     alignment: start;
-    if !root.two: VerticalLayout {
+    if root.three: VerticalLayout {
+        spacing: 16px;
+        for i in root.s.widths.length / 3: SetTriple {
+            s: root.s;
+            a: root.s.widths[i * 3];
+            b: root.s.widths[i * 3 + 1];
+            c: root.s.widths[i * 3 + 2];
+            third: (root.width - root.pad * 2 - 40px) / 3;
+        }
+    }
+    if !root.two && !root.three: VerticalLayout {
         spacing: 16px;
         for r[ri] in root.s.rows: SetRow {
             s: root.s;
@@ -1448,7 +1491,7 @@ component Shell inherits VerticalLayout {
 
 // Controls in a panel with buttons after them (the web's search in
 // Banned Addresses, Role under Why This Access).
-component PanelBar inherits HorizontalLayout {
+component PanelBarRow inherits HorizontalLayout {
     in property <KSec> s;
     padding-left: 20px;
     padding-right: 20px;
@@ -1489,6 +1532,28 @@ component PanelBar inherits HorizontalLayout {
     }
     if !(root.s.bar.length == 1 && root.s.bar[0].kind == 1): Rectangle {
         horizontal-stretch: 1;
+    }
+}
+
+// The controls under a panel's heading: side by side, or stacked a row
+// each across the panel (cols 1: words, then a tick, as the web's).
+component PanelBar inherits VerticalLayout {
+    in property <KSec> s;
+    if root.s.cols == 1: VerticalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 16px;
+        padding-bottom: 12px;
+        spacing: 12px;
+        for r[ri] in root.s.bar: SetRow {
+            filter: true;
+            s: root.s;
+            r: r;
+            ri: ri;
+        }
+    }
+    if root.s.cols != 1: PanelBarRow {
+        s: root.s;
     }
 }
 

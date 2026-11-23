@@ -57,6 +57,7 @@ pub(crate) fn state() -> State {
 
 pub fn reset() {
     STATE.with(|x| *x.borrow_mut() = State::default());
+    super::idprovider::reset();
 }
 
 /// The demo opens an account (`identity~<id>`).
@@ -179,13 +180,17 @@ fn users(p: &super::catalog::Page) -> Vec<Value> {
 }
 
 /// What the open tab, or the open account, needs beyond the accounts.
-pub async fn extra(client: &wemanageit::Client, admin: bool) -> Value {
+pub async fn extra(client: &wemanageit::Client, admin: bool, tab: i32) -> Value {
     let st = state();
     let get = |p: String| async move { client.call("GET", &p, &[], None).await.unwrap_or(Value::Null) };
     let mut out = json!({
         "admin": admin,
         "providers": get("/api/authentication/providers".into()).await,
     });
+    if super::idprovider::is_open() {
+        super::idprovider::extra(client, tab, &mut out).await;
+        return out;
+    }
     if !st.open.is_empty() {
         out["access"] = client.call("GET", &user_path(&st.open, "/access"), &[], None).await.unwrap_or_else(|e| json!({ "error": crate::pages::explain(&e) }));
         if admin {
@@ -193,7 +198,7 @@ pub async fn extra(client: &wemanageit::Client, admin: bool) -> Value {
         }
         return out;
     }
-    if st.tab == 1 {
+    if tab == 1 {
         out["settings"] = get("/api/authentication/settings".into()).await;
     }
     out
@@ -220,6 +225,9 @@ fn muted(id: &str, title: &str, words: &str) -> crate::KSec {
 
 pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let extra = p.chart.clone().unwrap_or(Value::Null);
+    if super::idprovider::is_open() {
+        return super::idprovider::draw(st, p, &extra);
+    }
     if !state().open.is_empty() {
         return draw_user(st, p, &extra);
     }
@@ -636,7 +644,7 @@ fn draw_user(st: &crate::AppState, _p: &super::catalog::Page, extra: &Value) {
 }
 
 /// Facts side by side, n to a line, as the web's Facts grid.
-fn per_line(rows: Vec<crate::KRow>, n: usize) -> Vec<crate::KRow> {
+pub(super) fn per_line(rows: Vec<crate::KRow>, n: usize) -> Vec<crate::KRow> {
     use slint::Model;
     let cells: Vec<crate::KCell> = rows.iter().filter_map(|r| r.cells.row_data(0)).collect();
     cells.chunks(n.max(1)).map(|c| crate::kube::row(c.to_vec())).collect()
@@ -709,7 +717,7 @@ const SIGNUP_MODES: [(&str, &str, &str); 4] = [
     ("none", "Invitations only", "Nobody can create an account without an invitation."),
 ];
 
-fn kind_name(kind: &str) -> String {
+pub(super) fn kind_name(kind: &str) -> String {
     match kind {
         "oidc" => "OIDC".into(),
         "google" => "Google".into(),
@@ -726,7 +734,7 @@ fn is_directory(kind: &str) -> bool {
 }
 
 /// How a provider admits people it does not know.
-fn provisioning_words(p: &Value) -> String {
+pub(super) fn provisioning_words(p: &Value) -> String {
     let policy = &p["policy"];
     if is_directory(&s(p, "kind")) {
         return if p["directory"]["provision"].as_bool() == Some(true) { "Directory provisioning" } else { "Linked accounts only" }.into();
@@ -754,7 +762,7 @@ fn provisioning_words(p: &Value) -> String {
 }
 
 /// A provider's health in one status: (words, cell tone).
-fn provider_state(p: &Value) -> (&'static str, i32) {
+pub(super) fn provider_state(p: &Value) -> (&'static str, i32) {
     let h = &p["health"];
     if p["enabled"].as_bool() != Some(true) {
         return ("Disabled", 4);
@@ -1220,7 +1228,13 @@ fn open(app: &crate::App, id: &str) {
 /// The crumbs go back to the tabs.
 pub fn crumb(app: &crate::App, _i: i32) -> bool {
     let owner = app.ui.upgrade().map(|ui| slint::ComponentHandle::global::<crate::AppState>(&ui).get_kube_owner().to_string()).unwrap_or_default();
-    if owner != "identity" || state().open.is_empty() {
+    if owner != "identity" {
+        return false;
+    }
+    if super::idprovider::crumb(app) {
+        return true;
+    }
+    if state().open.is_empty() {
         return false;
     }
     open(app, "");
@@ -1232,6 +1246,9 @@ pub fn header(_app: &crate::App, _id: &str) -> bool {
 }
 
 pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, _item: i32) {
+    if super::idprovider::panel_act(app, sid, id, row) {
+        return;
+    }
     let Some((all, extra)) = data(app) else { return };
     let i = row.max(0) as usize;
     let a = &extra["access"];
@@ -1322,10 +1339,10 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, _item: i32) {
         }
         ("id-providers", "cell-button") => {
             if let Some(x) = sorted_providers(list(&extra, "providers")).get(i) {
-                app.open_browser(&format!("/?provider={}#Identity%20%26%20access", crate::search::encode(&s(x, "id"))));
+                super::idprovider::open(app, &s(x, "id"));
             }
         }
-        (_, "id-provider-add") => app.open_browser("/?provider=new#Identity%20%26%20access"),
+        (_, "id-provider-add") => super::idprovider::open(app, "new"),
         ("id-signin", "toggle") => signin_change(app, row, None),
         (_, "id-signin-save") => signin_save(app),
         (s2, "id-release") => {
@@ -1339,6 +1356,9 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, _item: i32) {
 }
 
 pub fn panel_pick(app: &crate::App, sid: &str, id: &str, i: i32) {
+    if super::idprovider::panel_pick(app, sid, id, i) {
+        return;
+    }
     let Some(_) = data(app) else { return };
     let ix = i.max(0) as usize;
     match (sid, id) {
@@ -1355,6 +1375,9 @@ pub fn panel_pick(app: &crate::App, sid: &str, id: &str, i: i32) {
 }
 
 pub fn panel_edit(app: &crate::App, sid: &str, row: i32, text: &str) {
+    if super::idprovider::panel_edit(app, sid, row, text) {
+        return;
+    }
     if sid == "id-signin" {
         return signin_change(app, row, Some(text));
     }
@@ -1437,6 +1460,9 @@ pub fn demo_extra() -> Value {
         "providers": [provider("p1", "Example SSO", "oidc", "https://sso.example.com/realms/ops"), provider("p2", "Office directory", "ldap", "ldaps://ldap.example.com:636")],
         "settings": {"publicURL": "https://wmi.example.com", "signupMode": "sso", "registration": false, "approval": true, "trustedProxies": ["10.0.0.1"], "environmentProxies": []}
     });
+    if super::idprovider::is_open() {
+        super::idprovider::demo_extra(&mut out);
+    }
     if state().open == "u2" {
         out["access"] = json!({
             "id": "u2", "username": "kyle", "role": "operator", "roleSource": "provider:p1", "status": "active", "scope": "admin",

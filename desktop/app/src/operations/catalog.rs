@@ -442,7 +442,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "notify-add-ons" => Some(super::addonspage::extra(client, admin).await),
         None if spec.slug == "subscribers" => Some(super::subscriberspage::extra(client, admin).await),
         None if spec.slug == "fail2ban" => Some(super::fail2ban::extra(client, admin).await),
-        None if spec.slug == "identity" => Some(super::identity::extra(client, admin).await),
+        None if spec.slug == "identity" => Some(super::identity::extra(client, admin, tab).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -836,8 +836,15 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         tab = at.parse().unwrap_or(0);
     }
     // identity~<id> opens that account; identity:<n> a tab.
+    // identity~p:<id>:<n> opens a provider on tab n.
     if which.starts_with("identity") && !view.is_empty() {
-        super::identity::demo_open(view);
+        if let Some(rest) = view.strip_prefix("p:") {
+            let (id, at) = rest.split_once(":").unwrap_or((rest, "0"));
+            tab = at.parse().unwrap_or(0);
+            super::idprovider::demo_open(id, tab);
+        } else {
+            super::identity::demo_open(view);
+        }
     }
     // software~<name> opens that package.
     if which == "software" && !view.is_empty() {
