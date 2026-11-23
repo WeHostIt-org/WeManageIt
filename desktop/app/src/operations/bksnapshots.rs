@@ -768,7 +768,8 @@ fn browse_form(b: &Browse) -> Form {
     let mut f = Form::new("bk-browse", &format!("Browse {}", short(&b.snap)), "GET", "", browse_fields(b));
     f.wide = true;
     f.submit = String::new();
-    f.cancel = "Close".into();
+    // The X closes it, as the web's; no Close button under the list.
+    f.cancel = String::new();
     f.error = b.error.clone();
     f.act = Some(browse_act);
     f.watch = Some(browse_watch);

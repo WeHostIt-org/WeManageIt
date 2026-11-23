@@ -596,7 +596,7 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
         bands.push(one(crate::kube::wide_table(
             sec("bkr-repos", 0, ""),
             &["NAME", "REPOSITORY", "POLICIES", "SNAPSHOTS", "CREDENTIALS", "STORED", "STATUS", "ACTIONS"],
-            &[110.0, 580.0, 100.0, 230.0, 230.0, 190.0, 340.0, 150.0],
+            &[110.0, 580.0, 100.0, 280.0, 230.0, 190.0, 340.0, 150.0],
             rows,
         )));
     }
