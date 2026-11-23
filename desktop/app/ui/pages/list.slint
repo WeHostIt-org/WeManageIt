@@ -528,7 +528,8 @@ export component ListPage inherits VerticalLayout {
             Button {
                 text: Icons.name(action.label);
                 icon: Icons.of(action.label);
-                lead: Icons.lead(action.label);
+                // A plugin's Open <Page> gets the web's external-link icon.
+                lead: Icons.lead(action.id == "mkd-open" ? "Open Page" : action.label);
                 label-for-icon: Icons.name(action.label);
                 primary: action.primary;
                 clicked => {
@@ -832,7 +833,9 @@ export component ListPage inherits VerticalLayout {
         }
         if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off && !AppState.list-filter-wide: LineEdit {
             width: AppState.list-tabs-side ? 576px : 300px;
-            height: 34px;
+            // The Marketplace's search is taller, with its magnifier, as the web's.
+            height: AppState.mk-on ? 42px : 34px;
+            search: AppState.mk-on;
             placeholder-text: AppState.list-filter-placeholder;
             text <=> AppState.list-filter;
             accessible-label: AppState.list-filter-placeholder;

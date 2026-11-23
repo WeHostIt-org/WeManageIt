@@ -354,7 +354,8 @@ fn rows(cards: Vec<MkCard>) -> ModelRc<MkRow> {
             a: c[0].clone(),
             b: c.get(1).cloned().unwrap_or_default(),
             c: c.get(2).cloned().unwrap_or_default(),
-            min_height: 158.0,
+            // Category rows share one height, as the web's grid.
+            min_height: if c[0].category { 156.0 } else { 158.0 },
         })
         .collect();
     ModelRc::new(VecModel::from(rows))
@@ -853,9 +854,16 @@ fn paint_detail(st: &AppState, state: &mut State) {
     ])));
     st.set_list_title(name.as_str().into());
     st.set_list_tag("Plugin".into());
-    st.set_list_tag_tone(0);
+    // The web's plain kind chip, no dot.
+    st.set_list_tag_tone(5);
     let part = |text: String, tone: i32| MetaPart { text: text.into(), tone };
-    let mut meta = vec![part(format!("{} · {} · v{}", tier_label(&tier_of(&e)), s(m, "publisher"), s(m, "version")), -1)];
+    // Official carries its icon, as the web's (Status level 6).
+    let tier = tier_of(&e);
+    let mut meta = if tier == "official" {
+        vec![part(tier_label(&tier), 6), part(format!("· {} · v{}", s(m, "publisher"), s(m, "version")), -1)]
+    } else {
+        vec![part(format!("{} · {} · v{}", tier_label(&tier), s(m, "publisher"), s(m, "version")), -1)]
+    };
     if e.update {
         meta.push(part(format!("· Update to {}", s(m, "version")), 1));
     } else if e.installed.is_object() {

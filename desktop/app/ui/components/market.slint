@@ -3,11 +3,11 @@
 // spotlight, Browse by Category and shelves of plugin cards; a list's
 // heading with its sort and filters; Core add-ons below.
 import { Graphite } from "../theme/graphite.slint";
+import { ComboBox } from "inputs.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button } from "basics.slint";
 import { Icon, InfraIcons } from "infra.slint";
 import { AppState, MkRail, MkCard, MkRow, MkShelf } from "../state.slint";
-import { ComboBox } from "std-widgets.slint";
 
 // Lucide's download and external-link, for the spotlight's buttons.
 global MkIcons {
@@ -333,7 +333,8 @@ component MkCardView inherits Rectangle {
 component MkRowView inherits Rectangle {
     in property <MkRow> r;
     property <length> w: (self.width - 32px) / 3;
-    height: max(r.min-height, max(a.preferred-height, max(b.preferred-height, c.preferred-height)));
+    // Only the cards shown count: a row of two is as tall as those two.
+    height: max(r.min-height, max(a.preferred-height, max(r.n > 1 ? b.preferred-height : 0px, r.n > 2 ? c.preferred-height : 0px)));
     a := MkCardView {
         x: 0px;
         width: root.w;
@@ -399,6 +400,7 @@ component MkSpotlight inherits Rectangle {
         y: 1px;
         width: root.left;
         padding: 28px;
+        padding-top: 36px;
         spacing: 16px;
         HorizontalLayout {
             spacing: 16px;
@@ -922,7 +924,7 @@ export component MarketDetail inherits VerticalLayout {
                         tone: 1;
                     }
                     HorizontalLayout {
-                        alignment: end;
+                        alignment: start;
                         Button {
                             primary: true;
                             text: AppState.mk-area-busy ? "Saving…" : "Save";
@@ -949,7 +951,25 @@ export component MarketDetail inherits VerticalLayout {
                         color: Graphite.secondary;
                         font-size: 14px;
                     }
-                    Text {
+                    // Official trust with its icon, as the web's.
+                    if f.label == "Trust" && f.value == "Official": HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                size: 14px;
+                                d: InfraIcons.good;
+                                ink: Graphite.cyan;
+                            }
+                        }
+                        Text {
+                            text: f.value;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                        }
+                    }
+                    if f.label != "Trust" || f.value != "Official": Text {
                         width: 352px - 42px;
                         text: f.value;
                         color: Graphite.foreground;

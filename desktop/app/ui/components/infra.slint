@@ -44,20 +44,21 @@ export component Status inherits HorizontalLayout {
     in property <int> weight: 600;
     spacing: 6px;
     alignment: start;
-    property <brush> ink: root.level == 2 ? Tokens.bad : root.level == 1 ? Tokens.warn : root.level == 3 ? Tokens.good : Graphite.foreground;
+    // Level 6: trust (Official), a teal icon beside plain words.
+    property <brush> ink: root.level == 6 ? Graphite.foreground : root.level == 2 ? Tokens.bad : root.level == 1 ? Tokens.warn : root.level == 3 ? Tokens.good : Graphite.foreground;
     VerticalLayout {
         alignment: center;
         Icon {
             size: 14px;
-            d: root.level == 2 ? InfraIcons.critical : root.level == 1 ? InfraIcons.warning : root.level == 3 ? InfraIcons.good : root.level == 4 ? InfraIcons.neutral : root.level == 5 ? InfraIcons.unknown : InfraIcons.info;
-            ink: root.ink;
+            d: root.level == 6 ? InfraIcons.good : root.level == 2 ? InfraIcons.critical : root.level == 1 ? InfraIcons.warning : root.level == 3 ? InfraIcons.good : root.level == 4 ? InfraIcons.neutral : root.level == 5 ? InfraIcons.unknown : InfraIcons.info;
+            ink: root.level == 6 ? Graphite.cyan : root.ink;
         }
     }
     Text {
         text: root.text;
         color: root.ink;
         font-size: root.size;
-        font-weight: root.weight;
+        font-weight: root.level == 6 ? 400 : root.weight;
         vertical-alignment: center;
     }
 }
