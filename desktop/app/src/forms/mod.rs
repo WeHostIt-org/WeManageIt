@@ -1189,6 +1189,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
                 label: label.as_str().into(),
                 primary: !f.button_main.is_empty() && *id == f.button_main,
                 needs_row: id.ends_with("disconnect") || id.ends_with("-delete"),
+                danger: false,
             })
             .collect();
     s.set_form_buttons(ModelRc::new(VecModel::from(buttons)));
@@ -1196,7 +1197,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_buttons_mid(ModelRc::new(VecModel::from(
         f.buttons_mid
             .iter()
-            .map(|(id, label, _)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: false })
+            .map(|(id, label, _)| ActionItem { id: (*id).into(), label: label.as_str().into(), primary: false, needs_row: false, danger: false })
             .collect::<Vec<_>>(),
     )));
     s.set_form_button_mid_leads(ModelRc::new(VecModel::from(f.buttons_mid.iter().map(|(_, _, l)| SharedString::from(*l)).collect::<Vec<_>>())));

@@ -150,7 +150,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         .filter(|d| matches!(s(d, "state").as_ref(), "failed" | "exhausted"))
         .map(|d| s(d, "alerterId").into_owned())
         .collect();
-    let actions = vec![crate::ActionItem { id: "ch-add".into(), label: "Add Channel".into(), primary: true, needs_row: false }];
+    let actions = vec![crate::ActionItem { id: "ch-add".into(), label: "Add Channel".into(), primary: true, needs_row: false, danger: false }];
     let band = if p.items.is_empty() {
         let mut e = sec("ch-empty", 14, "No Channels Yet");
         e.note = "Add a Channel to send alerts to Slack, Discord, Telegram, ntfy, Gotify, Apprise, email, your own webhook and many more services.".into();

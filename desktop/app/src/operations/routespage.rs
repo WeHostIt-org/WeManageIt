@@ -202,7 +202,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_crumbs(slint::ModelRc::default());
     st.set_list_tabs(slint::ModelRc::default());
     st.set_list_title(ROUTES.title.into());
-    let button = |id: &str, label: &str, primary: bool| crate::ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    let button = |id: &str, label: &str, primary: bool| crate::ActionItem { id: id.into(), label: label.into(), primary, needs_row: false, danger: false };
     if let Some(order) = &f.order {
         // Reordering: Move Up and Move Down, then Save Order.
         let last = order.len().saturating_sub(1);

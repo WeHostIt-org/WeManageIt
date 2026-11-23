@@ -128,7 +128,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     )]);
     half(&mut sender, 1);
     sender.footer = "Email and SMS to subscribers go out through the instance's Mail Server and the SMS provider in Incident Settings.".into();
-    let save = crate::ActionItem { id: "ns-save".into(), label: "Save".into(), primary: true, needs_row: false };
+    let save = crate::ActionItem { id: "ns-save".into(), label: "Save".into(), primary: true, needs_row: false, danger: false };
     crate::panels::show(st, "notify-settings", NOTIFY_SETTINGS.description, vec![save], vec![one(retention), one(digests), one(sender)]);
     if !dirty(&v) {
         st.set_list_header_off("ns-save".into());

@@ -243,7 +243,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let draft = sync(&saved);
     let dirty = draft != editable(&saved);
     let muted = muted_until(&saved);
-    let head = |id: &str, label: &str, primary: bool| crate::ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    let head = |id: &str, label: &str, primary: bool| crate::ActionItem { id: id.into(), label: label.into(), primary, needs_row: false, danger: false };
     let actions = vec![if muted.is_some() { head("my-unmute", "Unmute", false) } else { head("my-mute", "Mute…", false) }, head("my-save", "Save", true)];
     let mut bands = vec![];
     if dirty {

@@ -282,7 +282,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_tabs(crate::kube::strings(&[format!("People ({})", all.len()), format!("Audiences ({})", list(&extra, "audiences").len())]));
     st.set_list_tab(tab);
     st.set_list_title(SUBSCRIBERS.title.into());
-    let button = |id: &str, label: &str| crate::ActionItem { id: id.into(), label: label.into(), primary: true, needs_row: false };
+    let button = |id: &str, label: &str| crate::ActionItem { id: id.into(), label: label.into(), primary: true, needs_row: false, danger: false };
     let actions = match (admin, tab) {
         (false, _) => vec![],
         (true, 0) => vec![button("sb-add", "Add External Subscriber")],
@@ -450,7 +450,7 @@ fn draw_subscriber(st: &crate::AppState, p: &super::catalog::Page, extra: &Value
     st.set_list_tab(at);
     st.set_list_title(name.clone().into());
     let sum = &extra["summaries"][s(sub, "id").as_ref()];
-    let button = |id: &str, label: &str| crate::ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false };
+    let button = |id: &str, label: &str| crate::ActionItem { id: id.into(), label: label.into(), primary: false, needs_row: false, danger: false };
     let actions = match (admin, external, trashed) {
         (true, true, true) => vec![button("sb-restore", "Restore")],
         (true, true, false) => vec![button("sb-edit", "Edit"), button("sb-trash", "Move to Trash")],

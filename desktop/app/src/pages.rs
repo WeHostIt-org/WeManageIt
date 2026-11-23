@@ -266,7 +266,7 @@ pub(crate) fn fleet_stats(online: usize, offline: usize, revoked: usize) -> Mode
 }
 
 pub(crate) fn action(id: &str, label: &str, primary: bool, needs_row: bool) -> ActionItem {
-    ActionItem { id: id.into(), label: label.into(), primary, needs_row }
+    ActionItem { id: id.into(), label: label.into(), primary, needs_row, danger: false }
 }
 
 pub(crate) fn strings(items: &[&str]) -> ModelRc<SharedString> {

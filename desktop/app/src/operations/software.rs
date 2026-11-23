@@ -237,7 +237,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         table(sec("sw-list", 0, ""), &["Package", "Version", "Ecosystem", "Licenses", "Servers", "Stacks"], &[0.42, 0.16, 0.11, 0.13, 0.08, 0.1], rows)
     };
     bands.push(one(body));
-    let search = crate::ActionItem { id: "sw-search".into(), label: "Open In Search".into(), primary: false, needs_row: false };
+    let search = crate::ActionItem { id: "sw-search".into(), label: "Open In Search".into(), primary: false, needs_row: false, danger: false };
     crate::panels::show(st, "software", SOFTWARE.description, vec![search], bands);
     st.set_list_description(format!("{}\n{line}", SOFTWARE.description).into());
 }

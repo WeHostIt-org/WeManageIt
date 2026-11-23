@@ -436,7 +436,7 @@ fn monitoring_page(s: &AppState) {
 fn terminals_page(s: &AppState) {
     let (list, settings) = crate::terminals::demo(crate::operations::now());
     crate::terminals::keep_settings(Some(settings));
-    let act = |id: &str, label: &str, primary: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    let act = |id: &str, label: &str, primary: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row: false, danger: false };
     s.set_section(Section::Terminals);
     s.set_list_area("Infrastructure".into());
     s.set_list_title("Terminals".into());
@@ -480,7 +480,7 @@ fn terminals_page(s: &AppState) {
 fn updates_page(s: &AppState) {
     let now = crate::operations::now();
     let v = crate::imageupdates::demo(now);
-    let act = |id: &str, label: &str, primary: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    let act = |id: &str, label: &str, primary: bool| ActionItem { id: id.into(), label: label.into(), primary, needs_row: false, danger: false };
     s.set_section(Section::ImageUpdates);
     s.set_list_area("Infrastructure".into());
     s.set_list_title("Image Updates".into());
@@ -799,6 +799,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 label: "Open Terminal".into(),
                 primary: false,
                 needs_row: true,
+                danger: false,
             }])));
             s.set_list_columns(rows::server_columns());
             s.set_list_actions(ModelRc::default());

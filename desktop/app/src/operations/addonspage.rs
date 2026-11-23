@@ -133,8 +133,11 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         .collect();
     let mut second = table(sec("ao-core", 0, "Core Add-Ons"), &["Add-On", "What It Does", "State", ""], &[0.2, 0.44, 0.16, 0.2], rows);
     second.footer = "Find more under Marketplace › Notifications. Plugins written for plugin API 8 appear here once installed.".into();
-    let actions =
-        if admin { vec![crate::ActionItem { id: "ao-market".into(), label: "Open Marketplace".into(), primary: false, needs_row: false }] } else { vec![] };
+    let actions = if admin {
+        vec![crate::ActionItem { id: "ao-market".into(), label: "Open Marketplace".into(), primary: false, needs_row: false, danger: false }]
+    } else {
+        vec![]
+    };
     crate::panels::show(st, "notify-add-ons", ADD_ONS.description, actions, vec![one(first), one(second)]);
 }
 

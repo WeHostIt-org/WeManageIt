@@ -196,7 +196,7 @@ pub fn card(a: &Agent) -> TableRow {
 pub const RICH: f32 = 1.0;
 
 fn act(id: &str, label: &str, primary: bool) -> ActionItem {
-    ActionItem { id: id.into(), label: label.into(), primary, needs_row: true }
+    ActionItem { id: id.into(), label: label.into(), primary, needs_row: true, danger: false }
 }
 
 /// A card's buttons: View Containers (or View Cluster) on the left; for
@@ -301,7 +301,7 @@ pub fn sections(f: &Fleet) -> ModelRc<ListSection> {
         out.push(ListSection {
             title: "SSH Servers".into(),
             text: "Servers reached over SFTP with an SSH Credential, without an agent. Each opens a Files page; linked to an agent-managed Server, it is also offered on that Server's Files tab.".into(),
-            actions: ModelRc::new(VecModel::from(vec![ActionItem { id: "ssh-add".into(), label: "+  Add SSH Server".into(), primary: true, needs_row: false }])),
+            actions: ModelRc::new(VecModel::from(vec![ActionItem { id: "ssh-add".into(), label: "+  Add SSH Server".into(), primary: true, needs_row: false, danger: false }])),
             columns: columns(&[("Name", 200.0), ("Address", 200.0), ("Credential", 180.0), ("Start Folder", 160.0), ("Linked Server", 160.0)]),
             rows: crate::rows::model(rows),
             cards: false,

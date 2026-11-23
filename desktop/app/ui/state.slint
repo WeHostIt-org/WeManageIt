@@ -247,6 +247,8 @@ export struct ActionItem {
     label: string,
     primary: bool,
     needs-row: bool,
+    // Filled red, as the web's danger buttons (Ban Everywhere).
+    danger: bool,
 }
 
 // The buttons inside one card (the web puts a card's actions inside it).
@@ -805,6 +807,10 @@ export struct KSec {
     // The buttons at the right under a rule even when the first is
     // primary (the web's form actions under a settings card).
     foot: bool,
+    // Controls in the panel under its heading, with buttons after them (the
+    // web's search in Banned Addresses).
+    bar: [KRow],
+    bar-acts: [KAct],
 }
 
 // Panels side by side when pair is set (the web's two columns).

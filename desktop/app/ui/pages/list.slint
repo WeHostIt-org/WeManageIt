@@ -115,6 +115,7 @@ component OutputPane inherits Rectangle {
                 Button {
                     text: action.label;
                     primary: action.primary;
+                    danger: action.danger;
                     clicked => {
                         AppState.output-action(action.id);
                     }
@@ -227,6 +228,7 @@ component SectionCard inherits Rectangle {
                 Button {
                     text: action.label;
                     primary: action.primary;
+                    danger: action.danger;
                     lead: Icons.lead(action.label);
                     clicked => {
                         AppState.list-action(action.id, AppState.list-selected);
@@ -532,6 +534,7 @@ export component ListPage inherits VerticalLayout {
                 lead: Icons.lead(action.id == "mkd-open" ? "Open Page" : action.label);
                 label-for-icon: Icons.name(action.label);
                 primary: action.primary;
+                danger: action.danger;
                 enabled: action.id != AppState.list-header-off && action.id != AppState.list-header-off2;
                 clicked => {
                     if (action.id == AppState.list-header-menu-id) {
@@ -809,6 +812,7 @@ export component ListPage inherits VerticalLayout {
                 Button {
                     text: action.label;
                     primary: action.primary;
+                    danger: action.danger;
                     clicked => {
                         AppState.list-action(action.id, -1);
                     }
@@ -900,6 +904,7 @@ export component ListPage inherits VerticalLayout {
                 icon: Icons.of(action.label);
                 label-for-icon: Icons.name(action.label);
                 primary: action.primary;
+                danger: action.danger;
                 enabled: !action.needs-row || (AppState.list-selected >= 0 && AppState.list-selected < AppState.list-rows.length);
                 clicked => {
                     AppState.list-action(action.id, AppState.list-selected);
@@ -1494,6 +1499,7 @@ export component ListPage inherits VerticalLayout {
                 for action in AppState.list-side-buttons: Button {
                     text: action.label;
                     primary: action.primary;
+                    danger: action.danger;
                     enabled: !action.needs-row || AppState.list-selected >= 0;
                     clicked => {
                         AppState.list-action(action.id, AppState.list-selected);

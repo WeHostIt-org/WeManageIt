@@ -288,7 +288,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_crumbs(slint::ModelRc::default());
     st.set_list_tabs(slint::ModelRc::default());
     st.set_list_title(SOURCES.title.into());
-    let add = crate::ActionItem { id: "src-add".into(), label: "Add Source".into(), primary: true, needs_row: false };
+    let add = crate::ActionItem { id: "src-add".into(), label: "Add Source".into(), primary: true, needs_row: false, danger: false };
     crate::panels::show(st, "notify-sources", SOURCES.description, vec![add], vec![one(bar), one(body)]);
 }
 
@@ -339,7 +339,7 @@ fn draw_source(st: &crate::AppState, p: &super::catalog::Page, extra: &Value) {
     let polled = s(src, "mode") == "poll";
     let samples = list(extra, "samples");
     // The header's buttons, as the web's.
-    let button = |id: &str, label: &str, primary: bool| crate::ActionItem { id: id.into(), label: label.into(), primary, needs_row: false };
+    let button = |id: &str, label: &str, primary: bool| crate::ActionItem { id: id.into(), label: label.into(), primary, needs_row: false, danger: false };
     let actions = if internal {
         vec![]
     } else if trashed {
