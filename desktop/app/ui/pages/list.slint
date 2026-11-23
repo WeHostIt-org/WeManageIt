@@ -525,15 +525,53 @@ export component ListPage inherits VerticalLayout {
         for action in AppState.list-header-actions: VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;
-            Button {
+            hb := Button {
                 text: Icons.name(action.label);
                 icon: Icons.of(action.label);
                 // A plugin's Open <Page> gets the web's external-link icon.
                 lead: Icons.lead(action.id == "mkd-open" ? "Open Page" : action.label);
                 label-for-icon: Icons.name(action.label);
                 primary: action.primary;
+                enabled: action.id != AppState.list-header-off;
                 clicked => {
-                    AppState.list-action(action.id, -1);
+                    if (action.id == AppState.list-header-menu-id) {
+                        hmenu.show();
+                    } else {
+                        AppState.list-action(action.id, -1);
+                    }
+                }
+            }
+            // The web's menu under a header button (Mute…).
+            hmenu := PopupWindow {
+                x: hb.width - 220px;
+                y: hb.height + 4px;
+                width: 220px;
+                Rectangle {
+                    background: Graphite.panel;
+                    border-radius: Tokens.radius;
+                    border-width: 1px;
+                    border-color: Graphite.edge;
+                    drop-shadow-blur: 12px;
+                    drop-shadow-color: #00000030;
+                    VerticalLayout {
+                        padding: 6px;
+                        for m[mi] in AppState.list-header-menu: Rectangle {
+                            height: 36px;
+                            border-radius: 5px;
+                            background: hta.has-hover ? Graphite.panel-raised : transparent;
+                            Text {
+                                x: 10px;
+                                text: m;
+                                color: Graphite.foreground;
+                                font-size: 15px;
+                            }
+                            hta := TouchArea {
+                                clicked => {
+                                    AppState.list-action(action.id + ":" + mi, -1);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

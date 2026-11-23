@@ -4,7 +4,7 @@
 // tiles, settings rows, cards, code or a chart. Two panels can sit side
 // by side, as the web's two columns.
 import { TextEdit, ScrollView } from "std-widgets.slint";
-import { LineEdit, ComboBox } from "inputs.slint";
+import { LineEdit, ComboBox, CheckBox } from "inputs.slint";
 import { Button, Icons } from "basics.slint";
 import { Icon, Status } from "infra.slint";
 import { EmptyState } from "layout.slint";
@@ -90,9 +90,30 @@ component Lines inherits VerticalLayout {
                 wrap: word-wrap;
             }
         }
+        // A Status, then words in the body colour (9), as the web's
+        // eventStatus before an event's title.
+        if l.kind == 9: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Status {
+                level: KTone.level(l.tone);
+                text: l.text;
+                size: Tokens.cell-font;
+                weight: 500;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: l.sub;
+                color: Graphite.foreground;
+                font-size: Tokens.cell-font;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        // Muted words (3); red in the bad tone, as the web's last error.
         if l.kind == 3: Text {
             text: l.text;
-            color: Graphite.secondary;
+            color: l.tone == 3 ? Tokens.bad : Graphite.secondary;
             font-size: Tokens.cell-sub-font;
             wrap: word-wrap;
         }
@@ -200,6 +221,7 @@ component Cell inherits VerticalLayout {
     callback pressed2;
     callback chosen(int);
     callback icon(int);
+    callback checked;
     if root.c.icons.length > 0: HorizontalLayout {
         spacing: 4px;
         alignment: start;
@@ -215,10 +237,22 @@ component Cell inherits VerticalLayout {
     }
     if root.c.tone == 10: ComboBox {
         height: Tokens.control-height;
-        model: root.choices;
+        model: root.c.options.length > 0 ? root.c.options : root.choices;
         current-value: root.c.text;
         selected(v) => {
             root.chosen(self.current-index);
+        }
+    }
+    // A check box (19; 20 dimmed), as the web's preference matrix.
+    if root.c.tone == 19 || root.c.tone == 20: HorizontalLayout {
+        alignment: center;
+        CheckBox {
+            checked: root.c.on;
+            opacity: root.c.tone == 20 ? 0.5 : 1;
+            accessible-label: root.c.text;
+            toggled => {
+                root.checked();
+            }
         }
     }
     // Buttons alone (no words), as the web's Test and Remove.
@@ -296,6 +330,20 @@ component Cell inherits VerticalLayout {
             }
         }
     }
+    // A number at the right (21; 22 muted), as the web's num columns.
+    if root.c.tone == 21 || root.c.tone == 22: Text {
+        text: root.c.text;
+        color: root.c.tone == 22 ? Graphite.secondary : Graphite.foreground;
+        font-size: Tokens.cell-font;
+        horizontal-alignment: right;
+    }
+    // Muted words (23), as the web's muted cells (a time).
+    if root.c.tone == 23: Text {
+        text: root.c.text;
+        color: Graphite.secondary;
+        font-size: Tokens.cell-font;
+        wrap: word-wrap;
+    }
     if root.c.tone > 0 && root.c.tone < 5 && root.c.text != "": Status {
         level: KTone.level(root.c.tone);
         text: root.c.text;
@@ -349,7 +397,33 @@ component Cell inherits VerticalLayout {
         font-family: root.c.submono ? Tokens.mono : Tokens.font;
         wrap: word-wrap;
     }
-    if root.c.lines.length > 0: Lines {
+    // Tone 18: its lines as chips side by side (the web's update-chip;
+    // a line of tone 2 is the outdated, amber one).
+    if root.c.tone == 18: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        // Words first, bold, when there are any (a Channel and its kind).
+        if root.c.text != "": Text {
+            text: root.c.text;
+            color: Graphite.foreground;
+            font-size: Tokens.cell-font;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        for l in root.c.lines: Rectangle {
+            height: 26px;
+            width: chip.preferred-width + 14px;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: l.tone == 2 ? Tokens.warn : Graphite.edge;
+            chip := Text {
+                text: l.text;
+                color: l.tone == 2 ? Tokens.warn : Graphite.foreground;
+                font-size: 13px;
+            }
+        }
+    }
+    if root.c.lines.length > 0 && root.c.tone != 18: Lines {
         lines: root.c.lines;
         clicked => {
             root.clicked();
@@ -517,6 +591,7 @@ component Head inherits Rectangle {
 // A table: the tinted heading row, then rows split by rules.
 component Table inherits VerticalLayout {
     in property <KSec> s;
+    alignment: start;
     property <length> menu-w: root.s.menu ? 52px : 0px;
     property <length> avail: root.width - 40px - root.menu-w;
     // Widths in pixels rather than shares (the panel scrolls it sideways).
@@ -527,13 +602,21 @@ component Table inherits VerticalLayout {
         HorizontalLayout {
             padding-left: 20px;
             padding-right: 20px;
-            for h[i] in root.s.columns: Text {
+            // Check box columns are centred and number columns at the right,
+            // as the web's; both keep the cells' 12px gap on the right.
+            for h[i] in root.s.columns: HorizontalLayout {
+                property <bool> mid: root.s.rows.length > 0 && i < root.s.rows[0].cells.length && (root.s.rows[0].cells[i].tone == 19 || root.s.rows[0].cells[i].tone == 20);
+                property <bool> right: root.s.rows.length > 0 && i < root.s.rows[0].cells.length && (root.s.rows[0].cells[i].tone == 21 || root.s.rows[0].cells[i].tone == 22);
                 width: root.px ? root.s.widths[i] * 1px : root.avail * (i < root.s.widths.length ? root.s.widths[i] : 0.2);
-                text: h;
-                color: Graphite.foreground;
-                font-size: Tokens.table-head-font;
-                font-weight: Tokens.table-head-weight;
-                vertical-alignment: center;
+                padding-right: self.mid || self.right ? 12px : 0px;
+                Text {
+                    text: h;
+                    horizontal-alignment: parent.mid ? TextHorizontalAlignment.center : parent.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
+                    color: Graphite.foreground;
+                    font-size: Tokens.table-head-font;
+                    font-weight: Tokens.table-head-weight;
+                    vertical-alignment: center;
+                }
             }
             Rectangle {
                 width: root.menu-w;
@@ -598,6 +681,9 @@ component Table inherits VerticalLayout {
                 // The column and the choice: column * 100 + index.
                 chosen(i) => {
                     AppState.kube-act(root.s.id, "cell-choice", ri, ci * 100 + i);
+                }
+                checked => {
+                    AppState.kube-act(root.s.id, "cell-check", ri, ci);
                 }
             }
             if root.s.menu: Rectangle {
@@ -1357,7 +1443,7 @@ component Panel inherits Rectangle {
     in property <KSec> s;
     // A strip of tiles with no title stands on the page, as Metrics' figures.
     property <bool> strip: root.s.kind == 6 && root.s.title == "";
-    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && !root.strip;
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && root.s.kind != 32 && !root.strip;
     // A bare form (16) keeps its buttons at the right under a rule too;
     // settings rows (7) with menu set keep them at the left, without one
     // (the web's Save Gate).
@@ -1396,6 +1482,23 @@ component Panel inherits Rectangle {
                     s: root.s;
                     r: r;
                     ri: ri;
+                }
+            }
+        }
+        // A sentence on the page with links in it (32): its first row's
+        // cells side by side, a link cell sending "link" with its index.
+        if root.s.kind == 32 && root.s.rows.length > 0: HorizontalLayout {
+            alignment: start;
+            for c[ci] in root.s.rows[0].cells: Text {
+                text: c.text;
+                color: c.link ? Tokens.link : Graphite.secondary;
+                font-size: 14px;
+                TouchArea {
+                    enabled: c.link;
+                    mouse-cursor: c.link ? MouseCursor.pointer : MouseCursor.default;
+                    clicked => {
+                        AppState.kube-act(root.s.id, "link", ci, -1);
+                    }
                 }
             }
         }
@@ -1499,8 +1602,10 @@ component Panel inherits Rectangle {
                 }
             }
         }
-        // The web's empty panel.
+        // The web's empty panel; with foot set, unframed near the top as
+        // the web's empty page.
         if root.s.kind == 14: EmptyState {
+            bare: root.s.foot;
             title: root.s.title;
             text: root.s.note;
             action: { id: root.s.buttons.length > 0 ? root.s.buttons[0].id : "", label: root.s.buttons.length > 0 ? root.s.buttons[0].label : "" };
@@ -1736,18 +1841,37 @@ component Panel inherits Rectangle {
             spacing: 18px;
             // Packed at the top when the panel beside it is taller.
             alignment: start;
-            for r in root.s.rows: HorizontalLayout {
+            for r[ri] in root.s.rows: HorizontalLayout {
                 spacing: 18px;
                 alignment: start;
-                for c in r.cells: VerticalLayout {
-                    width: root.s.widths.length > 0 ? root.s.widths[0] * 1px : 160px;
-                    spacing: 6px;
+                // A code cell (submono) takes the panel's width under a
+                // bold label, as the web's Fields block.
+                for c[ci] in r.cells: VerticalLayout {
+                    width: c.submono ? root.width - 40px : root.s.widths.length > 0 ? root.s.widths[0] * 1px : 160px;
+                    spacing: c.submono ? 10px : 6px;
                     alignment: start;
                     Text {
                         text: c.text;
-                        color: Graphite.secondary;
+                        color: c.submono ? Graphite.foreground : Graphite.secondary;
                         font-size: 14px;
+                        font-weight: c.submono ? 700 : 400;
                         wrap: word-wrap;
+                    }
+                    if c.submono: Rectangle {
+                        background: Tokens.neutral-tint;
+                        border-radius: Tokens.radius;
+                        border-width: 1px;
+                        border-color: Graphite.edge;
+                        HorizontalLayout {
+                            padding: 12px;
+                            Text {
+                                text: c.sub;
+                                color: Graphite.foreground;
+                                font-family: Tokens.mono;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
                     }
                     if c.tone > 0: Status {
                         level: KTone.level(c.tone);
@@ -1755,12 +1879,21 @@ component Panel inherits Rectangle {
                         size: 15px;
                         weight: 500;
                     }
-                    if c.tone == 0: Text {
+                    // A link value sends "link" with its row and column.
+                    if c.tone == 0 && !c.submono: Text {
                         text: c.sub;
-                        color: Graphite.foreground;
+                        color: c.link ? Tokens.link : Graphite.foreground;
                         font-size: c.mono ? 14px : 15px;
                         font-family: c.mono ? Tokens.mono : Tokens.font;
+                        font-weight: c.link ? 600 : 400;
                         wrap: word-wrap;
+                        TouchArea {
+                            enabled: c.link;
+                            mouse-cursor: c.link ? MouseCursor.pointer : MouseCursor.default;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "link", ri, ci);
+                            }
+                        }
                     }
                 }
             }
@@ -1772,7 +1905,7 @@ component Panel inherits Rectangle {
             padding-top: root.s.rows.length > 0 && (root.s.rows[0].kind == 21 || root.s.rows[0].kind == 23) ? 16px : 0px;
             padding-bottom: root.s.rows.length > 0 && root.s.rows[root.s.rows.length - 1].kind == 23 ? 16px : 0px;
             for r[ri] in root.s.rows: VerticalLayout {
-                if ri > 0 && (r.kind < 21 || (r.kind >= 24 && root.s.rows[ri - 1].kind == r.kind)): Rectangle {
+                if ri > 0 && (r.kind < 21 || (r.kind >= 24 && r.kind != 33 && r.kind < 35 && root.s.rows[ri - 1].kind == r.kind) || (r.kind == 38 && root.s.rows[ri - 1].kind == 38)): Rectangle {
                     height: 1px;
                     background: Graphite.edge;
                 }
@@ -1854,6 +1987,263 @@ component Panel inherits Rectangle {
                         color: Graphite.secondary;
                         font-size: 13px;
                         vertical-alignment: center;
+                    }
+                }
+                // A Status line with the row's options as buttons at the end
+                // (34), as the web's Needs Attention items.
+                if r.kind == 34: HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 16px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Status {
+                            level: KTone.level(r.cells[0].tone);
+                            text: r.cells[0].text;
+                            size: 15px;
+                            weight: 500;
+                        }
+                    }
+                    for o[oi] in r.options: VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: o;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "button", ri, oi);
+                            }
+                        }
+                    }
+                }
+                // A route run in an event's Trace (38), as the web's RunRow:
+                // its Status line with the time and a button at the right,
+                // its steps as Status lines under it, then the deliveries
+                // they queued side by side (a muted name, then its Status).
+                if r.kind == 38: VerticalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Status {
+                                level: KTone.level(r.cells[0].tone);
+                                text: r.cells[0].text;
+                                size: 15px;
+                                weight: 400;
+                            }
+                        }
+                        if r.cells[0].sub != "": Text {
+                            text: r.cells[0].sub;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        for o[oi] in r.options: VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: o;
+                                clicked => {
+                                    AppState.kube-act(root.s.id, "button", ri, oi);
+                                }
+                            }
+                        }
+                    }
+                    if r.cells[0].lines.length > 0: VerticalLayout {
+                        padding-left: 20px;
+                        spacing: 6px;
+                        for l in r.cells[0].lines: Status {
+                            level: KTone.level(l.tone);
+                            text: l.text;
+                            size: 15px;
+                            weight: 400;
+                        }
+                    }
+                    if r.cells.length > 1 && r.cells[1].lines.length > 0: HorizontalLayout {
+                        padding-left: 20px;
+                        spacing: 14px;
+                        alignment: start;
+                        for l in r.cells[1].lines: HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                text: l.text;
+                                color: Graphite.foreground;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
+                            Status {
+                                level: KTone.level(l.tone);
+                                text: l.sub;
+                                size: 15px;
+                                weight: 400;
+                            }
+                        }
+                    }
+                }
+                // A contact method (35): its kind as a chip, its label and
+                // where it sends, whether it is verified, and its button
+                // under them (the web's My Notifications).
+                if r.kind == 35: VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: ri == 0 ? 20px : 8px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            alignment: start;
+                            Rectangle {
+                                height: 26px;
+                                width: mk.preferred-width + 14px;
+                                border-radius: 4px;
+                                border-width: 1px;
+                                border-color: Graphite.edge;
+                                mk := Text {
+                                    text: r.cells[0].text;
+                                    color: Graphite.foreground;
+                                    font-size: 13px;
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            alignment: start;
+                            padding-top: 3px;
+                            Text {
+                                text: r.cells[1].text;
+                                color: Graphite.foreground;
+                                font-size: 15px;
+                                vertical-alignment: top;
+                            }
+                            if r.cells[1].sub != "": Text {
+                                horizontal-stretch: 1;
+                                text: " · " + r.cells[1].sub;
+                                color: Graphite.secondary;
+                                font-size: 13px;
+                                vertical-alignment: top;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: start;
+                            padding-top: 3px;
+                            Status {
+                                level: KTone.level(r.cells[2].tone);
+                                text: r.cells[2].text;
+                                size: 15px;
+                                weight: 500;
+                            }
+                        }
+                    }
+                    if r.cells.length > 3 && r.cells[3].button != "": HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: r.cells[3].button;
+                            lead: r.cells[3].lead;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "cell-button", ri, 3);
+                            }
+                        }
+                    }
+                }
+                // Small muted words under a list (36).
+                if r.kind == 36: HorizontalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: ri == 0 ? 20px : 4px;
+                    padding-bottom: 16px;
+                    Text {
+                        text: r.cells[0].text;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+                // A setting after a rule (37): its name, its value and a
+                // muted note, with its button on the right (the web's Quiet
+                // Hours).
+                if r.kind == 37: VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    Rectangle {
+                        height: 1px;
+                        background: Graphite.edge;
+                    }
+                    HorizontalLayout {
+                        padding-top: 16px;
+                        padding-bottom: 20px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 4px;
+                            Text {
+                                text: r.cells[0].text;
+                                color: Graphite.foreground;
+                                font-size: 15px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: r.cells[0].sub;
+                                color: Graphite.foreground;
+                                font-size: 15px;
+                                wrap: word-wrap;
+                            }
+                            if r.cells[0].sub2 != "": Text {
+                                text: r.cells[0].sub2;
+                                color: Graphite.secondary;
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if r.cells[0].button != "": VerticalLayout {
+                            alignment: start;
+                            Button {
+                                text: r.cells[0].button;
+                                clicked => {
+                                    AppState.kube-act(root.s.id, "cell-button", ri, 0);
+                                }
+                            }
+                        }
+                    }
+                }
+                // A check (33): its Status line, or muted words (tone 9),
+                // with small muted lines under it (the web's Instance Health).
+                if r.kind == 33: VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: ri == 0 ? 20px : 6px;
+                    padding-bottom: ri == root.s.rows.length - 1 ? 20px : 6px;
+                    spacing: 4px;
+                    if r.cells[0].tone > 0 && r.cells[0].tone < 5: Status {
+                        level: KTone.level(r.cells[0].tone);
+                        text: r.cells[0].text;
+                        size: 15px;
+                        weight: 500;
+                    }
+                    if r.cells[0].tone == 9: Text {
+                        text: r.cells[0].text;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    if r.cells[0].sub != "": Text {
+                        text: r.cells[0].sub;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    if r.cells[0].sub2 != "": Text {
+                        text: r.cells[0].sub2;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        wrap: word-wrap;
                     }
                 }
                 // Pieces side by side (tags, status lines, small words),
