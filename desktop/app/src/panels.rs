@@ -65,8 +65,9 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 17] = [
+const CATALOG: [&str; 18] = [
     "alerts",
+    "subscribers",
     "notify-events",
     "notify-sources",
     "notify-routes",
@@ -103,6 +104,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "notify-routes" => crate::operations::routespage::draw(st, p),
         "notify-add-ons" => crate::operations::addonspage::draw(st, p),
         "notify-settings" => crate::operations::notifyconfig::draw(st, p),
+        "subscribers" => crate::operations::subscriberspage::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -124,6 +126,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "notify-routes" => crate::operations::routespage::header(app, id),
         "notify-add-ons" => crate::operations::addonspage::header(app, id),
         "notify-settings" => crate::operations::notifyconfig::header(app, id),
+        "subscribers" => crate::operations::subscriberspage::header(app, id),
         _ => false,
     }
 }
@@ -167,6 +170,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "notify-sources" => {
             crate::operations::sourcespage::panel_act(app, sid, id, row, item);
+            true
+        }
+        "subscribers" => {
+            crate::operations::subscriberspage::panel_act(app, sid, id, row, item);
             true
         }
         "notify-routes" => {
@@ -301,6 +308,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::notifyconfig::panel_pick(app, sid, id, i);
             true
         }
+        "subscribers" => {
+            crate::operations::subscriberspage::panel_pick(app, sid, id, i);
+            true
+        }
         "incident-rules" => {
             crate::operations::incidentrules::panel_pick(id, i);
             true
@@ -363,6 +374,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "notify-settings" => {
             crate::operations::notifyconfig::panel_edit(app, sid, row, text);
+            true
+        }
+        "subscribers" => {
+            crate::operations::subscriberspage::panel_edit(app, sid, row, text);
             true
         }
         "incident-rules" => {

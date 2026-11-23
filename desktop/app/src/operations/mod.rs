@@ -41,9 +41,9 @@ pub(crate) mod mynotify;
 pub(crate) mod notifyboard;
 pub(crate) mod notifyconfig;
 mod notifyevents;
-mod notifypeople;
 pub(crate) mod routespage;
 pub(crate) mod sourcespage;
+pub(crate) mod subscriberspage;
 // Integrations.
 mod apiref;
 pub(crate) mod gitrepos;

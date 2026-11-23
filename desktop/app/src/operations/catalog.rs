@@ -202,7 +202,7 @@ pub static PAGES: &[&Spec] = &[
     &super::notifyconfig::NOTIFY_SETTINGS,
     &super::mynotify::MY_NOTIFICATIONS,
     &super::channelspage::CHANNELS,
-    &super::notifypeople::SUBSCRIBERS,
+    &super::subscriberspage::SUBSCRIBERS,
     &super::deliveriespage::DELIVERIES,
     &super::marketplace::MARKETPLACE,
     &super::apiref::API,
@@ -245,6 +245,7 @@ pub fn choose(index: usize) {
         super::sourcespage::reset();
         super::routespage::reset();
         super::notifyconfig::reset();
+        super::subscriberspage::reset();
     }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
@@ -436,6 +437,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "notify-sources" => Some(super::sourcespage::extra(client).await),
         None if spec.slug == "notify-routes" => Some(super::routespage::extra(client).await),
         None if spec.slug == "notify-add-ons" => Some(super::addonspage::extra(client, admin).await),
+        None if spec.slug == "subscribers" => Some(super::subscriberspage::extra(client, admin).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -828,6 +830,12 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         super::eventspage::demo_open(id);
         tab = at.parse().unwrap_or(0);
     }
+    // subscribers~<id> opens that subscriber.
+    if which.starts_with("subscribers") && !view.is_empty() {
+        let (id, at) = view.split_once(':').unwrap_or((view, "0"));
+        super::subscriberspage::demo_open(id);
+        tab = at.parse().unwrap_or(0);
+    }
     // notify-sources~<id> opens that source.
     if which.starts_with("notify-sources") && !view.is_empty() {
         let (id, at) = view.split_once(':').unwrap_or((view, "0"));
@@ -868,6 +876,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::routespage::demo_extra())
     } else if spec.slug == "notify-add-ons" {
         Some(super::addonspage::demo_extra())
+    } else if spec.slug == "subscribers" {
+        Some(super::subscriberspage::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };

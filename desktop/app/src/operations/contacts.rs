@@ -46,7 +46,7 @@ fn info(kind: &str, key: &str) -> (&'static str, &'static str, &'static str, boo
 }
 
 /// The web's Add a Contact Method: a kind, a label, and the kind's fields.
-pub fn add_form(base: &'static str) -> Form {
+pub fn add_form(base: &str) -> Form {
     let mut kind = F::new("kind", "Kind", Kind::Select(KINDS.iter().map(|k| (k.0.to_string(), k.1.to_string())).collect()));
     kind.choose("email");
     let mut fields = vec![kind, F::text("label", "Label").required()];
@@ -127,8 +127,9 @@ pub fn verify_form(base: &str, method: &Value) -> Form {
 }
 
 /// Sends a test, says how it went, and asks for the code when one was sent.
-pub fn test(app: &App, base: &'static str, method: &Value) {
+pub fn test(app: &App, base: &str, method: &Value) {
     let Some(client) = app.client() else { return };
+    let base = base.to_string();
     let id = method["id"].as_str().unwrap_or("").to_string();
     let method = method.clone();
     app.summary("Working…");
@@ -138,7 +139,7 @@ pub fn test(app: &App, base: &'static str, method: &Value) {
             match result {
                 Ok(r) if r["codeSent"].as_bool() == Some(true) => {
                     app.summary("A code was sent; enter it to verify.");
-                    app.open_form(verify_form(base, &method));
+                    app.open_form(verify_form(&base, &method));
                 }
                 Ok(r) if r["ok"].as_bool() == Some(true) => app.summary("Test sent."),
                 Ok(r) => app.summary(format!("Test failed: {}", r["message"].as_str().unwrap_or(""))),

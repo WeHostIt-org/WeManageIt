@@ -4,6 +4,7 @@
 //! header. Contact details that hold secrets are never shown.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
@@ -22,33 +23,57 @@ const X: &str = "M18 6 6 18 M6 6l12 12";
 
 thread_local! {
     /// The preferences as changed here, and as last read (to tell whether
-    /// a reading may replace them).
-    static DRAFT: RefCell<Option<Value>> = const { RefCell::new(None) };
-    static SAVED: RefCell<Option<Value>> = const { RefCell::new(None) };
+    /// a reading may replace them), by whose they are: "me" for My
+    /// Notifications, a subscriber's ID on their page (Subscribers).
+    static DRAFTS: RefCell<HashMap<String, Value>> = RefCell::new(HashMap::new());
+    static SAVEDS: RefCell<HashMap<String, Value>> = RefCell::new(HashMap::new());
+    static WHO: RefCell<String> = RefCell::new("me".into());
+}
+
+/// Whose preferences the grid, its forms and its clicks change next.
+pub(crate) fn set_who(who: &str) {
+    WHO.with(|w| *w.borrow_mut() = who.to_string());
+}
+
+fn who() -> String {
+    WHO.with(|w| w.borrow().clone())
+}
+
+/// The preferences as changed, of whoever is chosen.
+pub(crate) fn draft() -> Option<Value> {
+    DRAFTS.with(|d| d.borrow().get(&who()).cloned())
+}
+
+/// Forgets a change, as after Save.
+pub(crate) fn forget(who: &str) {
+    DRAFTS.with(|d| d.borrow_mut().remove(who));
+    SAVEDS.with(|d| d.borrow_mut().remove(who));
 }
 
 /// What Save sends and what tells a change: the preferences without the
 /// mute, which is set apart.
-fn editable(p: &Value) -> Value {
+pub(crate) fn editable(p: &Value) -> Value {
     json!({"default": p["default"], "types": p["types"], "quietHours": p["quietHours"]})
 }
 
 /// The draft, after a new reading: replaced unless it holds changes.
-fn sync(saved: &Value) -> Value {
+pub(crate) fn sync(saved: &Value) -> Value {
     let now = editable(saved);
-    let old = SAVED.with(|s| s.replace(Some(now.clone())));
-    DRAFT.with(|d| {
+    let key = who();
+    let old = SAVEDS.with(|s| s.borrow_mut().insert(key.clone(), now.clone()));
+    DRAFTS.with(|d| {
         let mut d = d.borrow_mut();
-        if d.is_none() || d.as_ref() == old.as_ref() || d.as_ref() == Some(&now) {
-            *d = Some(now);
+        let cur = d.get(&key);
+        if cur.is_none() || cur == old.as_ref() || cur == Some(&now) {
+            d.insert(key.clone(), now);
         }
-        d.clone().unwrap_or(Value::Null)
+        d.get(&key).cloned().unwrap_or(Value::Null)
     })
 }
 
 fn change(f: impl FnOnce(&mut Value)) {
-    DRAFT.with(|d| {
-        if let Some(v) = d.borrow_mut().as_mut() {
+    DRAFTS.with(|d| {
+        if let Some(v) = d.borrow_mut().get_mut(&who()) {
             f(v);
         }
     });
@@ -90,7 +115,7 @@ fn day_list(days: &[i64]) -> String {
 }
 
 /// The Quiet Hours line, as "22:00 – 07:00, weekdays · Europe/London".
-fn quiet_text(q: &Value) -> String {
+pub(crate) fn quiet_text(q: &Value) -> String {
     if !q.is_object() {
         return "Off".into();
     }
@@ -178,7 +203,7 @@ fn options(all: &[(&str, &str)], default: bool) -> Vec<String> {
 }
 
 /// One line of the grid: the default (`is_default`) or an event type.
-fn line(row: &Value, def: &Value, reachable: &[String], is_default: bool) -> crate::KRow {
+fn line(row: &Value, def: &Value, reachable: &[String], is_default: bool, inbox: bool) -> crate::KRow {
     use crate::kube::{row as krow, t, Cx};
     let name = if is_default { "Default".to_string() } else { s(row, "eventType").into_owned() };
     let first = if is_default { t("Default").bold().sub("Everything without a row") } else { t(name.clone()).mono().bold() };
@@ -186,9 +211,9 @@ fn line(row: &Value, def: &Value, reachable: &[String], is_default: bool) -> cra
     level.options = super::model(options(&LEVELS, is_default).into_iter().map(Into::into).collect());
     let mut cells = vec![first, level];
     let on = formats_of(row, def);
-    for (id, label) in FORMATS {
+    for (id, label) in FORMATS.iter().skip(if inbox { 0 } else { 1 }) {
         let mut c = t("").tone(if reachable.iter().any(|r| r == id) { 19 } else { 20 });
-        c.on = on.iter().any(|x| x == id);
+        c.on = on.iter().any(|x| x == *id);
         // Its name for screen readers only (tone 19 and 20 draw no words).
         c.text = format!("{label} for {name}").into();
         cells.push(c);
@@ -214,6 +239,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         crate::panels::show(st, "my-notifications", meta, vec![], vec![one(wait)]);
         return;
     }
+    set_who("me");
     let draft = sync(&saved);
     let dirty = draft != editable(&saved);
     let muted = muted_until(&saved);
@@ -263,16 +289,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     left.rows = super::model(rows);
     // The grid: the default, then a row per event type.
     let reachable: Vec<String> = list(&saved, "reachable").iter().filter_map(|x| x.as_str().map(String::from)).collect();
-    let def = &draft["default"];
-    let mut grid = vec![line(def, def, &reachable, true)];
-    grid.extend(list(&draft, "types").iter().map(|r| line(r, def, &reachable, false)));
-    let mut head_cols = vec!["Event Types", "Minimum Level"];
-    head_cols.extend(FORMATS.iter().map(|f| f.1));
-    head_cols.extend(["Digest", ""]);
-    let mut right = crate::kube::wide_table(sec("my-prefs", 0, "Preferences"), &head_cols, &[190.0, 150.0, 72.0, 72.0, 72.0, 72.0, 72.0, 150.0, 56.0], grid);
-    let mut add_row = plus(act("my-add-row", "Add Row", false));
-    add_row.off = list(&draft, "types").len() >= 100;
-    right.actions = super::model(vec![add_row]);
+    let mut right = grid("my-prefs", &draft, &reachable, true);
     let required: Vec<String> = list(&saved, "requiredRoutes").iter().filter_map(|x| x.as_str().map(String::from)).collect();
     right.footer = if required.is_empty() {
         "Critical events are never held for a digest or quiet hours.".into()
@@ -292,6 +309,67 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_header_off(if dirty { "" } else { "my-save" }.into());
 }
 
+/// The Preferences grid: the default, then a row per event type, with
+/// Add Row. A subscriber's page leaves out Inbox (`inbox` false).
+pub(crate) fn grid(id: &str, draft: &Value, reachable: &[String], inbox: bool) -> crate::KSec {
+    use crate::kube::{act, plus, sec};
+    let def = &draft["default"];
+    let mut rows = vec![line(def, def, reachable, true, inbox)];
+    rows.extend(list(draft, "types").iter().map(|r| line(r, def, reachable, false, inbox)));
+    let mut head_cols = vec!["Event Types", "Minimum Level"];
+    head_cols.extend(FORMATS.iter().skip(if inbox { 0 } else { 1 }).map(|f| f.1));
+    head_cols.extend(["Digest", ""]);
+    let mut widths = vec![190.0, 150.0];
+    widths.extend(std::iter::repeat_n(72.0, if inbox { 5 } else { 4 }));
+    widths.extend([150.0, 56.0]);
+    let mut k = crate::kube::wide_table(sec(id, 0, "Preferences"), &head_cols, &widths, rows);
+    let mut add_row = plus(act("my-add-row", "Add Row", false));
+    add_row.off = list(draft, "types").len() >= 100;
+    k.actions = super::model(vec![add_row]);
+    k
+}
+
+/// A click on the grid; `inbox` as drawn. False when it is not one.
+pub(crate) fn grid_act(app: &crate::App, id: &str, row: i32, item: i32, inbox: bool) -> bool {
+    let r = row.max(0) as usize;
+    match id {
+        "my-add-row" => app.open_form(add_row_form()),
+        "cell-choice" => {
+            let (col, i) = (item / 100, (item % 100) as usize);
+            change(|v| {
+                let (all, key): (&[(&str, &str)], &str) = if col == 1 { (&LEVELS, "minLevel") } else { (&DIGESTS, "digest") };
+                let target = if r == 0 { &mut v["default"] } else { &mut v["types"][r - 1] };
+                // The default has no "Default" choice.
+                let at = if r == 0 { Some(i) } else { i.checked_sub(1) };
+                target[key] = json!(at.and_then(|a| all.get(a)).map(|x| x.0).unwrap_or(""));
+            });
+            app.render();
+        }
+        "cell-check" => {
+            let skip = if inbox { 0 } else { 1 };
+            let Some((f, _)) = FORMATS.get((item - 2).max(0) as usize + skip) else { return true };
+            change(|v| {
+                let def = v["default"].clone();
+                let target = if r == 0 { &mut v["default"] } else { &mut v["types"][r - 1] };
+                toggle(target, &def, f);
+            });
+            app.render();
+        }
+        "cell-icon" if r > 0 => {
+            change(|v| {
+                if let Some(a) = v["types"].as_array_mut() {
+                    if r - 1 < a.len() {
+                        a.remove(r - 1);
+                    }
+                }
+            });
+            app.render();
+        }
+        _ => return false,
+    }
+    true
+}
+
 fn method(app: &crate::App, i: usize) -> Option<Value> {
     app.with_ops(|o| if let super::Ops::Catalog(p) = o { p.chart.as_ref().and_then(|c| c.get(i).cloned()) } else { None }).flatten()
 }
@@ -307,37 +385,13 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
                 crate::operations::contacts::test(app, BASE, &m);
             }
         }
-        ("my-methods", "cell-button") => app.open_form(quiet_form()),
-        ("my-prefs", "my-add-row") => app.open_form(add_row_form()),
-        ("my-prefs", "cell-choice") => {
-            let (col, i) = (item / 100, (item % 100) as usize);
-            change(|v| {
-                let (all, key): (&[(&str, &str)], &str) = if col == 1 { (&LEVELS, "minLevel") } else { (&DIGESTS, "digest") };
-                let target = if r == 0 { &mut v["default"] } else { &mut v["types"][r - 1] };
-                // The default has no "Default" choice.
-                let at = if r == 0 { Some(i) } else { i.checked_sub(1) };
-                target[key] = json!(at.and_then(|a| all.get(a)).map(|x| x.0).unwrap_or(""));
-            });
-            app.render();
+        ("my-methods", "cell-button") => {
+            set_who("me");
+            app.open_form(quiet_form());
         }
-        ("my-prefs", "cell-check") => {
-            let Some((f, _)) = FORMATS.get((item - 2).max(0) as usize) else { return };
-            change(|v| {
-                let def = v["default"].clone();
-                let target = if r == 0 { &mut v["default"] } else { &mut v["types"][r - 1] };
-                toggle(target, &def, f);
-            });
-            app.render();
-        }
-        ("my-prefs", "cell-icon") if r > 0 => {
-            change(|v| {
-                if let Some(a) = v["types"].as_array_mut() {
-                    if r - 1 < a.len() {
-                        a.remove(r - 1);
-                    }
-                }
-            });
-            app.render();
+        ("my-prefs", _) => {
+            set_who("me");
+            grid_act(app, id, row, item, true);
         }
         _ => {}
     }
@@ -348,7 +402,8 @@ pub fn header(app: &crate::App, id: &str) -> bool {
     let mute = |until: Value, done: &str| app.request("PUT", "/api/me/notify/mute".into(), Some(json!({ "until": until })), done);
     match id {
         "my-save" => {
-            let Some(v) = DRAFT.with(|d| d.borrow().clone()) else { return true };
+            set_who("me");
+            let Some(v) = draft() else { return true };
             app.request("PUT", "/api/me/notify/preferences".into(), Some(v), "Changes saved.");
         }
         "my-unmute" => mute(Value::Null, "Unmuted."),
@@ -366,8 +421,8 @@ fn valid_clock(t: &str) -> bool {
 }
 
 /// Quiet Hours: on or off, from and until, the days and the time zone.
-fn quiet_form() -> Form {
-    let q = DRAFT.with(|d| d.borrow().as_ref().map(|v| v["quietHours"].clone())).unwrap_or(Value::Null);
+pub(crate) fn quiet_form() -> Form {
+    let q = draft().map(|v| v["quietHours"].clone()).unwrap_or(Value::Null);
     let on = q.is_object();
     let mut tick = F::new("on", "Quiet Hours", Kind::Check);
     tick.on = on;
@@ -426,8 +481,7 @@ fn add_row_form() -> Form {
     f.submit = "Add Row".into();
     f.local = Some(|app, b| {
         let v = s(&b, "eventType").trim().to_lowercase();
-        let taken: Vec<String> =
-            DRAFT.with(|d| d.borrow().as_ref().map(|x| list(x, "types").iter().map(|r| s(r, "eventType").into_owned()).collect())).unwrap_or_default();
+        let taken: Vec<String> = draft().map(|x| list(&x, "types").iter().map(|r| s(r, "eventType").into_owned()).collect()).unwrap_or_default();
         if let Some(why) = valid_type(&v, &taken) {
             if let Some(f) = app.form.borrow_mut().as_mut() {
                 f.busy = false;

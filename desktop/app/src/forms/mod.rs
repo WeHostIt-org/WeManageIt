@@ -1016,6 +1016,9 @@ impl App {
         if security::button(self, id) {
             return;
         }
+        if crate::operations::subscriberspage::form_extra(self, id) {
+            return;
+        }
         // Environments: Read Contexts; Disconnect (Omni) is in the browser.
         if id == "env-contexts" {
             return self.env_contexts();

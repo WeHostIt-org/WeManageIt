@@ -3,10 +3,7 @@
 use super::{Form, Look, BASE};
 use crate::App;
 
-pub static LOOKS: &[Look] = &[
-    Look { slug: "channels", tab: 0, add: Some(("nt-web", "Add Channel")), ..BASE },
-    Look { slug: "subscribers", tab: 0, add: Some(("nt-web", "Add External Subscriber")), filter: Some("Search by name or reference"), ..BASE },
-];
+pub static LOOKS: &[Look] = &[Look { slug: "channels", tab: 0, add: Some(("nt-web", "Add Channel")), ..BASE }];
 
 /// Opens a Notifications form or button; false when the id is not one.
 pub fn open(app: &App, id: &str) -> bool {
