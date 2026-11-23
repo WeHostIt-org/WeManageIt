@@ -2,7 +2,8 @@
 // server's error, drawn from the token file. A form shows in the page's
 // side panel (as the web's editors do) or as a dialog over the page. The
 // one-time secret dialog shows a token or key Core returns once.
-import { LineEdit, TextEdit, ComboBox, CheckBox, ScrollView } from "std-widgets.slint";
+import { TextEdit, ScrollView } from "std-widgets.slint";
+import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
 import { Button, Tag } from "basics.slint";
 import { Icon } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
@@ -282,11 +283,6 @@ component FieldRow inherits VerticalLayout {
             AppState.form-submit();
         }
         }
-        Rectangle {
-            border-width: 1px;
-            border-color: Tokens.input-edge;
-            border-radius: 6px;
-        }
     }
     if f.kind == 1: Rectangle {
         height: Tokens.control-height;
@@ -301,11 +297,6 @@ component FieldRow inherits VerticalLayout {
         edited(text) => {
             AppState.form-edited(step, text);
         }
-        }
-        Rectangle {
-            border-width: 1px;
-            border-color: Tokens.input-edge;
-            border-radius: 6px;
         }
     }
     // A code box (the web's .editor-title over .code-editor): dark in both
