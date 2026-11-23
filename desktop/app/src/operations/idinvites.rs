@@ -82,7 +82,8 @@ pub fn bands(extra: &Value) -> Vec<crate::KBand> {
             let name = [s(i, "email"), s(i, "note")].into_iter().find(|x| !x.is_empty()).map(|x| x.into_owned()).unwrap_or_else(|| "Unnamed invitation".into());
             let mut who = t(name);
             who.sub = format!("{}, {}", s(i, "createdBy"), crate::infra::ago(&s(i, "createdAt"), super::now())).into();
-            let mut access = t(format!("{}{}", s(i, "role"), if s(i, "provider").is_empty() { String::new() } else { format!(" · {} only", s(i, "provider")) }));
+            let mut access =
+                t(format!("{}{}", s(i, "role"), if s(i, "provider").is_empty() { String::new() } else { format!(" · {} only", s(i, "provider")) }));
             let mut sub: Vec<String> = list(i, "workspaces").iter().map(|w| format!("{} {}", ws_name(&s(w, "id")), s(w, "role"))).collect();
             if n(i, "accountDays") > 0 {
                 sub.push(format!("Account expires {} days after accepting", n(i, "accountDays")));

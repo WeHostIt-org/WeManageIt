@@ -765,6 +765,7 @@ pub fn demo_form(which: &str) -> Option<Form> {
     super::idservices::demo_extra(&mut d);
     super::idscim::demo_extra(&mut d);
     super::idinvites::demo_extra(&mut d);
+    super::idreviews::demo_extra(&mut d);
     d["providers"] = json!([{"id": "p1", "name": "Example SSO"}, {"id": "p2", "name": "Office directory"}]);
     let users: Vec<Value> = json!([{"id": "u1", "username": "kim", "status": "active"}, {"id": "u2", "username": "kyle", "status": "active"}, {"id": "u3", "username": "sam", "status": "pending"}]).as_array().cloned().unwrap_or_default();
     let groups = list(&d, "groups");
@@ -783,6 +784,7 @@ pub fn demo_form(which: &str) -> Option<Form> {
             Some(super::idservices::issuer_form(Some(&i), list(&d, "services")))
         }
         "ids-test" => Some(super::idservices::tester_form(&d["issuers"][0])),
+        "idrev-close" => Some(super::idreviews::close_form(&d["review"])),
         "idinv-revoke" => Some(super::idinvites::revoke_form(&d["invitations"][0])),
         "idscim-new" => Some(super::idscim::connector_form(None, list(&d, "providers"))),
         "idscim-edit" => Some(super::idscim::connector_form(list(&d, "scim").first(), list(&d, "providers"))),

@@ -217,6 +217,9 @@ pub async fn extra(client: &wemanageit::Client, admin: bool, tab: i32) -> Value 
     if tab == 6 {
         super::idinvites::extra(client, &mut out).await;
     }
+    if tab == 7 {
+        super::idreviews::extra(client, &mut out).await;
+    }
     out
 }
 
@@ -266,6 +269,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         4 => super::idscim::bands(&extra),
         5 => super::idmappings::bands(&extra),
         6 => super::idinvites::bands(&extra),
+        7 => super::idreviews::bands(&extra),
         _ => {
             let mut k = crate::kube::sec("id-later", 14, TABS[tab as usize]);
             k.note = "This tab opens in the browser for now.".into();
@@ -1236,7 +1240,7 @@ fn impact_lines(i: &Value, jobs: &str) -> Vec<String> {
 // ---- Events -------------------------------------------------------------------------
 
 /// Opens an account, or goes back to the tabs ("").
-fn open(app: &crate::App, id: &str) {
+pub(crate) fn open(app: &crate::App, id: &str) {
     STATE.with(|x| {
         let mut x = x.borrow_mut();
         x.open = id.to_string();
@@ -1284,6 +1288,9 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
         return;
     }
     if super::idmappings::panel_act(app, sid, id, row, item) || super::idinvites::panel_act(app, sid, id, row) {
+        return;
+    }
+    if super::idreviews::panel_act(app, sid, id, row) {
         return;
     }
     let i = row.max(0) as usize;
@@ -1392,7 +1399,11 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
 }
 
 pub fn panel_pick(app: &crate::App, sid: &str, id: &str, i: i32) {
-    if super::idprovider::panel_pick(app, sid, id, i) || super::idmappings::panel_pick(app, sid, id, i) || super::idinvites::panel_pick(app, sid, id, i) {
+    if super::idprovider::panel_pick(app, sid, id, i)
+        || super::idmappings::panel_pick(app, sid, id, i)
+        || super::idinvites::panel_pick(app, sid, id, i)
+        || super::idreviews::panel_pick(app, sid, id, i)
+    {
         return;
     }
     let Some((all, _)) = data(app) else { return };
@@ -1414,7 +1425,11 @@ pub fn panel_pick(app: &crate::App, sid: &str, id: &str, i: i32) {
 }
 
 pub fn panel_edit(app: &crate::App, sid: &str, row: i32, text: &str) {
-    if super::idprovider::panel_edit(app, sid, row, text) || super::idmappings::panel_edit(app, sid, row, text) || super::idinvites::panel_edit(app, sid, row, text) {
+    if super::idprovider::panel_edit(app, sid, row, text)
+        || super::idmappings::panel_edit(app, sid, row, text)
+        || super::idinvites::panel_edit(app, sid, row, text)
+        || super::idreviews::panel_edit(app, sid, row, text)
+    {
         return;
     }
     if let Some((all, _)) = data(app) {
@@ -1517,6 +1532,7 @@ pub fn demo_extra() -> Value {
     super::idscim::demo_extra(&mut out);
     super::idmappings::demo_extra(&mut out);
     super::idinvites::demo_extra(&mut out);
+    super::idreviews::demo_extra(&mut out);
     if state().open == "u2" {
         out["access"] = json!({
             "id": "u2", "username": "kyle", "role": "operator", "roleSource": "provider:p1", "status": "active", "scope": "admin",

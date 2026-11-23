@@ -115,6 +115,7 @@ pub(crate) mod identity;
 pub(crate) mod idinvites;
 pub(crate) mod idmappings;
 pub(crate) mod idprovider;
+pub(crate) mod idreviews;
 pub(crate) mod idscim;
 pub(crate) mod idservices;
 pub(crate) mod software;
