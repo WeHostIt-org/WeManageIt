@@ -229,7 +229,7 @@ Outer panels have gently rounded 12px corners; insets inside a panel (log output
 - **Text buttons, breadcrumb links, row links:** no fill or border, cyan text; hover underlines.
 - **Disabled:** 50% opacity, not-allowed cursor.
 - **Focus:** 2px cyan outline, 3px offset, on every focusable element.
-- **Busy:** while the work a button started runs, a 14px spinner (a ring in the button's ink) comes before the label, or takes the place of its leading icon; the label changes to its in-progress wording where one is given ("Deploy Changes" → "Deploying…") when that fits the button's width, otherwise the spinner takes the icon's place or sits over the label; the button keeps its exact width and full strength (even when the page disables its siblings), ignores further clicks and sets `aria-busy="true"`.
+- **Busy:** while the work a button started runs, a 14px spinner (a ring in the button's ink) comes before the label, or takes the place of its leading icon; the label changes to its in-progress wording where one is given ("Deploy Changes" → "Deploying…"), otherwise it stays. A busy button always says what it is doing: never a spinner alone, except on an icon-only button, where the spinner replaces the icon. It never gets narrower than at rest (its resting width becomes its minimum) and may grow to fit, to the right where the row allows; it keeps full strength (even when the page disables its siblings), ignores further clicks and sets `aria-busy="true"`.
 
 ### Loading States
 One system, three pieces, in `web/src/components` and `web/src/lib/loading.ts`:

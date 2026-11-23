@@ -30,8 +30,15 @@ const isPromise = (v: unknown): v is PromiseLike<unknown> =>
   !!v && typeof (v as PromiseLike<unknown>).then === "function";
 
 /** busyContent is what a busy button shows: the spinner in place of a
- * leading icon, then busyLabel or the label. */
+ * leading icon, then busyLabel or the label. A busy button always says what
+ * it is doing; only an icon-only button shows the spinner alone. */
 export function busyContent(children: ReactNode, busyLabel?: ReactNode) {
+  const parts = Children.toArray(children);
+  const isIcon = (n: unknown) =>
+    isValidElement(n) && typeof n.type !== "string";
+  // An icon-only button: the spinner takes the icon's place.
+  if (parts.length === 1 && isIcon(parts[0]) && busyLabel === undefined)
+    return <Spinner />;
   if (busyLabel !== undefined)
     return (
       <>
@@ -39,14 +46,8 @@ export function busyContent(children: ReactNode, busyLabel?: ReactNode) {
         {busyLabel}
       </>
     );
-  const parts = Children.toArray(children);
-  // A leading icon (an element that is not plain markup) gives way to it.
-  if (
-    parts.length > 1 &&
-    isValidElement(parts[0]) &&
-    typeof parts[0].type !== "string"
-  )
-    parts.shift();
+  // A leading icon gives way to the spinner.
+  if (parts.length > 1 && isIcon(parts[0])) parts.shift();
   return (
     <>
       <Spinner />
@@ -55,48 +56,20 @@ export function busyContent(children: ReactNode, busyLabel?: ReactNode) {
   );
 }
 
-/** How a busy Button shows itself at its idle width: the in-progress
- * wording, else the label with the spinner for its icon, else the spinner
- * over the unseen label. The first that fits is used. */
-export type BusyMode = "label" | "keep" | "overlay";
-const nextMode: Record<BusyMode, BusyMode> = {
-  label: "keep",
-  keep: "overlay",
-  overlay: "overlay",
-};
-
-/** busyView is what a busy button shows in a mode. */
-export function busyView(
-  mode: BusyMode,
-  children: ReactNode,
-  busyLabel?: ReactNode,
-) {
-  if (mode === "label") return busyContent(children, busyLabel);
-  if (mode === "keep") return busyContent(children);
-  return (
-    <>
-      {children}
-      <Spinner />
-    </>
-  );
-}
-
-/** Button is a <button> with a busy state: a spinner (with the in-progress
- * wording where it fits), the exact width kept, further clicks ignored,
- * aria-busy set and focus kept. It turns busy while an async onClick runs,
- * or while busy is true. */
+/** Button is a <button> with a busy state: a spinner with the in-progress
+ * wording (or the label), never narrower than at rest, further clicks
+ * ignored, aria-busy set and focus kept. It turns busy while an async
+ * onClick runs, or while busy is true. */
 export function Button({
   onClick,
   busy = false,
   busyLabel,
   children,
-  className,
   style,
   disabled,
   ...rest
 }: ButtonProps) {
   const [running, setRunning] = useState(false);
-  const [mode, setMode] = useState<BusyMode>("label");
   const ref = useRef<HTMLButtonElement>(null);
   const idleWidth = useRef(0);
   const mounted = useRef(true);
@@ -108,20 +81,7 @@ export function Button({
   }, []);
   const isBusy = busy || running;
   useLayoutEffect(() => {
-    const b = ref.current;
-    if (!b) return;
-    if (!isBusy) {
-      idleWidth.current = b.offsetWidth;
-      if (mode !== "label") setMode("label");
-      return;
-    }
-    // Before paint: step down until the busy content fits the idle width.
-    if (!idleWidth.current || mode === "overlay") return;
-    const fixed = b.style.width;
-    b.style.width = "max-content";
-    const need = b.offsetWidth;
-    b.style.width = fixed;
-    if (need > idleWidth.current + 0.5) setMode(nextMode[mode]);
+    if (!isBusy && ref.current) idleWidth.current = ref.current.offsetWidth;
   });
   const click = (e: MouseEvent<HTMLButtonElement>) => {
     if (isBusy) {
@@ -138,25 +98,21 @@ export function Button({
       result.then(done, done);
     }
   };
-  const width = isBusy && idleWidth.current ? idleWidth.current : undefined;
+  // Never narrower than at rest; it may grow to fit the busy wording.
+  const minWidth = isBusy && idleWidth.current ? idleWidth.current : undefined;
   return (
     <button
       {...rest}
       ref={ref}
-      className={
-        [className, isBusy && mode === "overlay" && "busy-overlay"]
-          .filter(Boolean)
-          .join(" ") || undefined
-      }
       data-busy-control=""
       aria-busy={isBusy || undefined}
       // A busy button stays enabled, so it keeps focus; it ignores clicks.
       disabled={isBusy ? undefined : disabled}
       aria-disabled={isBusy && disabled ? true : rest["aria-disabled"]}
       onClick={click}
-      style={width ? { ...style, width } : style}
+      style={minWidth ? { ...style, minWidth } : style}
     >
-      {isBusy ? busyView(mode, children, busyLabel) : children}
+      {isBusy ? busyContent(children, busyLabel) : children}
     </button>
   );
 }

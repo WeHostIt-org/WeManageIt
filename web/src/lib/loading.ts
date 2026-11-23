@@ -95,6 +95,8 @@ export function isForeground() {
 //   anything inside [data-no-busy].
 // - A hold ends when its request answers or fails, or after MAX_HOLD,
 //   whichever is first; the button is never disabled and keeps focus.
+// - A busy button always shows its label beside the spinner, never a
+//   spinner alone, and is never narrower than at rest.
 
 /** How long after a button's last request answers a new one still
  * belongs to it. */
@@ -153,14 +155,14 @@ function show(o: Owner) {
     return;
   }
   o.shown = true;
-  // Keep the exact width, so nothing beside it moves: the spinner takes a
-  // leading icon's place, or sits over the label.
+  // Never narrower than at rest (it may grow to fit the spinner): the
+  // spinner takes a leading icon's place, or comes before the label.
   const width = b.offsetWidth;
-  if (width) b.style.width = width + "px";
+  if (width) b.style.minWidth = width + "px";
   b.setAttribute("aria-busy", "true");
   b.setAttribute(
     "data-auto-busy",
-    b.querySelector(":scope > svg:first-child") ? "icon" : "overlay",
+    b.querySelector(":scope > svg:first-child") ? "icon" : "label",
   );
 }
 
@@ -168,7 +170,7 @@ function clearOwner(o: Owner) {
   if (o.shown) {
     o.button.removeAttribute("aria-busy");
     o.button.removeAttribute("data-auto-busy");
-    o.button.style.width = "";
+    o.button.style.minWidth = "";
   }
   o.shown = false;
   if (owners.get(o.button) === o) owners.delete(o.button);

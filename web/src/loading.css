@@ -72,11 +72,11 @@ button[aria-busy="true"]:disabled {
   opacity: 1;
   cursor: progress;
 }
-/* Busy buttons keep their exact width. The spinner takes the place of a
-   leading icon; with no icon, or when the in-progress wording would not
-   fit, it sits over the label, which stays in place but unseen (and still
-   names the button). Plain buttons are marked by lib/loading.ts with
-   data-auto-busy="icon" or "overlay"; Button uses .busy-overlay. */
+/* A busy button always says what it is doing: the spinner, then its
+   in-progress wording or its label. It never gets narrower than at rest
+   (min-width is set to the resting width) and may grow to fit. The
+   spinner takes the place of a leading icon. Plain buttons are marked by
+   lib/loading.ts with data-auto-busy="icon" or "label". */
 button[data-auto-busy]::before {
   content: "";
   display: inline-block;
@@ -91,24 +91,7 @@ button[data-auto-busy]::before {
 }
 button[data-auto-busy="icon"] > svg:first-child {
   display: none;
-}
-button[data-auto-busy="overlay"],
-button.busy-overlay {
-  position: relative;
-  -webkit-text-fill-color: transparent;
-}
-button[data-auto-busy="overlay"] > svg,
-button.busy-overlay > svg {
-  visibility: hidden;
-}
-button[data-auto-busy="overlay"]::before,
-button.busy-overlay > .spinner {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  margin: -7px 0 0 -7px;
-}
-/* ---- skeleton --------------------------------------------------------- */
+} /* ---- skeleton --------------------------------------------------------- */
 .skeleton {
   display: block;
   height: 14px;

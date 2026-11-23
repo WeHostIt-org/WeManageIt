@@ -32,7 +32,7 @@ function fakeButton({
     offsetWidth: 120,
     textContent: text,
     isConnected: true,
-    style: { width: "" },
+    style: { minWidth: "" },
     querySelector: () => null,
     ownerDocument: { querySelectorAll: () => open },
     matches: () => skip,
@@ -98,8 +98,8 @@ test("a click's requests hold its button busy, through the handler's next step",
   setClickedForTests(null);
   await tick();
   assert.equal(button.getAttribute("aria-busy"), "true");
-  assert.equal(button.style.width, "120px");
-  assert.equal(button.getAttribute("data-auto-busy"), "overlay");
+  assert.equal(button.style.minWidth, "120px", "never narrower than at rest");
+  assert.equal(button.getAttribute("data-auto-busy"), "label");
   // await a; await b: b starts after a answered, with no click.
   first();
   const second = trackRequest();
@@ -108,7 +108,7 @@ test("a click's requests hold its button busy, through the handler's next step",
   second();
   await tick(HANDOFF + 20);
   assert.equal(button.getAttribute("aria-busy"), null);
-  assert.equal(button.style.width, "");
+  assert.equal(button.style.minWidth, "");
 });
 
 test("a second button's click never marks the first", async () => {

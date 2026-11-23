@@ -54,6 +54,19 @@ test("without busyLabel the spinner takes the leading icon's place", () => {
   assert.match(html(<Button busy>Save</Button>), /<\/span>Save<\/button>$/);
 });
 
+test("only an icon-only Button shows the spinner alone", () => {
+  const out = html(
+    <Button busy aria-label="Refresh">
+      <Rocket size={16} />
+    </Button>,
+  );
+  assert.match(
+    out,
+    /<span class="spinner " aria-hidden="true"><\/span><\/button>$/,
+  );
+  assert.doesNotMatch(out, /<svg/);
+});
+
 test("Spinner is hidden from screen readers", () => {
   assert.equal(
     html(<Spinner />),

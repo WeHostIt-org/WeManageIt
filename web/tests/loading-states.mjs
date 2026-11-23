@@ -241,21 +241,26 @@ await check("a request that never answers lets go after the cap", async () => {
   await page.evaluate(() => window.setMaxHold(30_000));
 });
 
-await check("the shared Button keeps focus and width while busy", async () => {
-  const before = await page.locator("#shared").boundingBox();
-  await page.focus("#shared");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(100);
-  assert.equal(await busy("shared"), "true");
-  const during = await page.locator("#shared").boundingBox();
-  assert.equal(Math.round(during.width), Math.round(before.width));
-  assert.ok(
-    await page.evaluate(() => document.activeElement?.id === "shared"),
-    "focus kept",
-  );
-  await page.waitForTimeout(500);
-  assert.equal(await busy("shared"), null);
-});
+await check(
+  "the shared Button keeps focus and says what it is doing",
+  async () => {
+    const before = await page.locator("#shared").boundingBox();
+    await page.focus("#shared");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(100);
+    assert.equal(await busy("shared"), "true");
+    const during = await page.locator("#shared").boundingBox();
+    assert.ok(during.width >= Math.round(before.width) - 0.5, "never narrower");
+    assert.equal((await page.textContent("#shared")).trim(), "Saving…");
+    assert.ok(await page.isVisible("#shared .spinner"), "spinner shown");
+    assert.ok(
+      await page.evaluate(() => document.activeElement?.id === "shared"),
+      "focus kept",
+    );
+    await page.waitForTimeout(500);
+    assert.equal(await busy("shared"), null);
+  },
+);
 
 await check(
   "a plain button that disables itself still shows busy",
@@ -263,6 +268,19 @@ await check(
     await page.click("#self-disable");
     await page.waitForTimeout(100);
     assert.equal(await busy("self-disable"), "true");
+    const look = await page.evaluate(() => {
+      const b = document.getElementById("self-disable");
+      const s = getComputedStyle(b);
+      return {
+        fill: s.webkitTextFillColor,
+        color: s.color,
+        before: getComputedStyle(b, "::before").width,
+        min: b.style.minWidth,
+      };
+    });
+    assert.equal(look.fill, look.color, "label stays visible");
+    assert.equal(look.before, "14px", "spinner before the label");
+    assert.ok(look.min.endsWith("px"), "never narrower than at rest");
     const opacity = await page.evaluate(
       () => getComputedStyle(document.getElementById("self-disable")).opacity,
     );
