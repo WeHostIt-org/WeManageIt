@@ -49,6 +49,15 @@ struct State {
 
 thread_local! {
     static STATE: RefCell<State> = RefCell::new(State { sort: 1, ..Default::default() });
+    /// A plugin's or Core add-on's page ("addon:<id>") to open once the
+    /// Marketplace has read its list: another page's Open In Marketplace.
+    static PENDING: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+/// Opens a plugin's (or "addon:<id>") page the next time the Marketplace
+/// draws.
+pub fn open_later(id: &str) {
+    PENDING.with(|p| *p.borrow_mut() = Some(id.to_string()));
 }
 
 /// A plugin on offer, installed, or both.
@@ -629,6 +638,10 @@ pub fn draw(st: &AppState, p: &super::catalog::Page) -> bool {
         // Core add-ons are read once beside the plugins.
         if p.tab == 0 {
             ask_addons();
+            if let Some(id) = PENDING.with(|x| x.borrow_mut().take()) {
+                state.detail = Some(id);
+                st.set_mk_detail_tab(0);
+            }
         }
         // A plugin's page stays open while the Marketplace reads again.
         if p.tab == 0 && state.detail.is_some() {

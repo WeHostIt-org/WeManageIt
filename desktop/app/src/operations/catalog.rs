@@ -196,10 +196,9 @@ pub static PAGES: &[&Spec] = &[
     &super::notifyevents::NOTIFY_OVERVIEW,
     &super::eventspage::EVENTS,
     &super::notifyevents::EVENT_TYPES,
-    &super::notifyconfig::SOURCES,
-    &super::notifyconfig::ROUTES,
-    &super::notifyconfig::TEMPLATES,
-    &super::notifyconfig::ADD_ONS,
+    &super::sourcespage::SOURCES,
+    &super::routespage::ROUTES,
+    &super::addonspage::ADD_ONS,
     &super::notifyconfig::NOTIFY_SETTINGS,
     &super::mynotify::MY_NOTIFICATIONS,
     &super::channelspage::CHANNELS,
@@ -243,6 +242,9 @@ pub fn choose(index: usize) {
     // Another page closes an open event and clears the Events filters.
     if index != CURRENT.load(Ordering::Relaxed) {
         super::eventspage::reset();
+        super::sourcespage::reset();
+        super::routespage::reset();
+        super::notifyconfig::reset();
     }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
@@ -431,6 +433,9 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "my-notifications" => Some(super::mynotify::extra(client).await),
         None if spec.slug == "channels" => Some(super::channelspage::extra(client).await),
         None if spec.slug == "notify-events" => Some(super::eventspage::extra(client).await),
+        None if spec.slug == "notify-sources" => Some(super::sourcespage::extra(client).await),
+        None if spec.slug == "notify-routes" => Some(super::routespage::extra(client).await),
+        None if spec.slug == "notify-add-ons" => Some(super::addonspage::extra(client, admin).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -823,6 +828,12 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         super::eventspage::demo_open(id);
         tab = at.parse().unwrap_or(0);
     }
+    // notify-sources~<id> opens that source.
+    if which.starts_with("notify-sources") && !view.is_empty() {
+        let (id, at) = view.split_once(':').unwrap_or((view, "0"));
+        super::sourcespage::demo_open(id);
+        tab = at.parse().unwrap_or(0);
+    }
     s.set_catalog_page(index as i32);
     let spec = current();
     let mut sample = (tab_of(spec, tab).demo)();
@@ -851,6 +862,12 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::channelspage::demo_extra())
     } else if spec.slug == "notify-events" {
         Some(super::eventspage::demo_extra())
+    } else if spec.slug == "notify-sources" {
+        Some(super::sourcespage::demo_extra())
+    } else if spec.slug == "notify-routes" {
+        Some(super::routespage::demo_extra())
+    } else if spec.slug == "notify-add-ons" {
+        Some(super::addonspage::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };

@@ -32,15 +32,18 @@ pub(crate) mod statusoverview;
 mod statussettings;
 mod vantage;
 // Notifications.
+pub(crate) mod addonspage;
 pub(crate) mod alertspage;
 pub(crate) mod channelspage;
 pub(crate) mod deliveriespage;
 pub(crate) mod eventspage;
 pub(crate) mod mynotify;
 pub(crate) mod notifyboard;
-mod notifyconfig;
+pub(crate) mod notifyconfig;
 mod notifyevents;
 mod notifypeople;
+pub(crate) mod routespage;
+pub(crate) mod sourcespage;
 // Integrations.
 mod apiref;
 pub(crate) mod gitrepos;

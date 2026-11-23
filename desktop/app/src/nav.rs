@@ -262,7 +262,7 @@ pub static ITEMS: &[Item] = &[
     item("Sources", "Sources", "inbox", NOTIFY, O, C("notify-sources", -1)),
     item("Routes", "Routes", "waypoints", NOTIFY, O, C("notify-routes", -1)),
     item("Event types", "Event Types", "tags", NOTIFY, O, C("event-types", -1)),
-    item("Templates", "Templates", "file-text", NOTIFY, O, C("notify-templates", -1)),
+    item("Templates", "Templates", "file-text", NOTIFY, O, W),
     item("Channels", "Channels", "megaphone", NOTIFY, A, C("channels", -1)),
     item("Subscribers", "Subscribers", "user-cog", NOTIFY, O, C("subscribers", -1)),
     item("Deliveries", "Deliveries", "history", NOTIFY, A, C("deliveries", -1)),

@@ -27,6 +27,7 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, ba
     st.set_list_header_menu_id(SharedString::new());
     st.set_list_header_menu(ModelRc::default());
     st.set_list_header_off(SharedString::new());
+    st.set_list_header_off2(SharedString::new());
     st.set_list_tag(SharedString::new());
     if same {
         let old = st.get_kube_bands();
@@ -64,9 +65,13 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 13] = [
+const CATALOG: [&str; 17] = [
     "alerts",
     "notify-events",
+    "notify-sources",
+    "notify-routes",
+    "notify-add-ons",
+    "notify-settings",
     "my-notifications",
     "channels",
     "deliveries",
@@ -94,6 +99,10 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "channels" => crate::operations::channelspage::draw(st, p),
         "deliveries" => crate::operations::deliveriespage::draw(st, p),
         "notify-events" => crate::operations::eventspage::draw(st, p),
+        "notify-sources" => crate::operations::sourcespage::draw(st, p),
+        "notify-routes" => crate::operations::routespage::draw(st, p),
+        "notify-add-ons" => crate::operations::addonspage::draw(st, p),
+        "notify-settings" => crate::operations::notifyconfig::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -111,6 +120,10 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "status-overview" => crate::operations::statusoverview::header(app, id),
         "my-notifications" => crate::operations::mynotify::header(app, id),
         "channels" => crate::operations::channelspage::header(app, id),
+        "notify-sources" => crate::operations::sourcespage::header(app, id),
+        "notify-routes" => crate::operations::routespage::header(app, id),
+        "notify-add-ons" => crate::operations::addonspage::header(app, id),
+        "notify-settings" => crate::operations::notifyconfig::header(app, id),
         _ => false,
     }
 }
@@ -150,6 +163,18 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "notify-events" => {
             crate::operations::eventspage::panel_act(app, sid, id, row, item);
+            true
+        }
+        "notify-sources" => {
+            crate::operations::sourcespage::panel_act(app, sid, id, row, item);
+            true
+        }
+        "notify-routes" => {
+            crate::operations::routespage::panel_act(app, sid, id, row, item);
+            true
+        }
+        "notify-add-ons" => {
+            crate::operations::addonspage::panel_act(app, sid, id, row);
             true
         }
         "incidents-overview" => {
@@ -264,6 +289,18 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::eventspage::panel_pick(app, sid, id, i);
             true
         }
+        "notify-sources" => {
+            crate::operations::sourcespage::panel_pick(app, sid, id, i);
+            true
+        }
+        "notify-routes" => {
+            crate::operations::routespage::panel_pick(app, sid, id, i);
+            true
+        }
+        "notify-settings" => {
+            crate::operations::notifyconfig::panel_pick(app, sid, id, i);
+            true
+        }
         "incident-rules" => {
             crate::operations::incidentrules::panel_pick(id, i);
             true
@@ -318,6 +355,14 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "notify-events" => {
             crate::operations::eventspage::panel_edit(app, sid, row, text);
+            true
+        }
+        "notify-sources" => {
+            crate::operations::sourcespage::panel_edit(app, sid, row, text);
+            true
+        }
+        "notify-settings" => {
+            crate::operations::notifyconfig::panel_edit(app, sid, row, text);
             true
         }
         "incident-rules" => {
