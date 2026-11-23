@@ -763,6 +763,8 @@ pub fn demo_form(which: &str) -> Option<Form> {
     let mut d = json!({});
     demo_extra(&mut d);
     super::idservices::demo_extra(&mut d);
+    super::idscim::demo_extra(&mut d);
+    d["providers"] = json!([{"id": "p1", "name": "Example SSO"}, {"id": "p2", "name": "Office directory"}]);
     let users: Vec<Value> = json!([{"id": "u1", "username": "kim", "status": "active"}, {"id": "u2", "username": "kyle", "status": "active"}, {"id": "u3", "username": "sam", "status": "pending"}]).as_array().cloned().unwrap_or_default();
     let groups = list(&d, "groups");
     match which {
@@ -780,6 +782,10 @@ pub fn demo_form(which: &str) -> Option<Form> {
             Some(super::idservices::issuer_form(Some(&i), list(&d, "services")))
         }
         "ids-test" => Some(super::idservices::tester_form(&d["issuers"][0])),
+        "idscim-new" => Some(super::idscim::connector_form(None, list(&d, "providers"))),
+        "idscim-edit" => Some(super::idscim::connector_form(list(&d, "scim").first(), list(&d, "providers"))),
+        "idscim-token" => Some(super::idscim::token_form(&d["scim"][0])),
+        "idscim-report" => Some(super::idscim::report_form(&d["scim"][0], &super::idscim::demo_report())),
         "ida-template" => Some(template_form(None, &d["catalog"])),
         "ida-template-grant" => {
             let mut f = template_form(None, &d["catalog"]);
