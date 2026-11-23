@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Send, X } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
@@ -237,7 +239,7 @@ function PeopleTab({
       </div>
       <Panel title={trash ? "Trash" : "People"} flush>
         {!list ? (
-          <p className="notify-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : shown.length === 0 ? (
           <p className="notify-pad">
             {trash
@@ -295,12 +297,13 @@ function PeopleTab({
                       </td>
                       {trash && admin && (
                         <td>
-                          <button
+                          <Button
+                            busyLabel="Restoring…"
                             className="small"
-                            onClick={() => void restore(s)}
+                            onClick={() => restore(s)}
                           >
                             Restore
-                          </button>
+                          </Button>
                         </td>
                       )}
                     </tr>
@@ -578,7 +581,7 @@ function AudiencesTab({
       </div>
       <Panel title={trash ? "Trash" : "Audiences"} flush>
         {!list ? (
-          <p className="notify-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : shown.length === 0 ? (
           <p className="notify-pad">
             {trash
@@ -652,12 +655,13 @@ function AudiencesTab({
                       </td>
                       {trash && admin && (
                         <td>
-                          <button
+                          <Button
+                            busyLabel="Restoring…"
                             className="small"
-                            onClick={() => void restore(a)}
+                            onClick={() => restore(a)}
                           >
                             Restore
-                          </button>
+                          </Button>
                         </td>
                       )}
                     </tr>
@@ -1036,7 +1040,9 @@ function SubscriberPage({
           (external
             ? admin &&
               (sub.deletedAt ? (
-                <button onClick={() => void restore()}>Restore</button>
+                <Button busyLabel="Restoring…" onClick={() => restore()}>
+                  Restore
+                </Button>
               ) : (
                 <>
                   <button onClick={() => setEditing(true)}>Edit</button>
@@ -1243,7 +1249,7 @@ function ExternalMethods({
         </p>
       )}
       {!methods ? (
-        <p className="notify-pad">Loading…</p>
+        <LoadingPlaceholder label="Loading…" inset />
       ) : methods.length === 0 ? (
         <p className="notify-pad">
           No contact methods yet. Add an email address, a phone number for SMS,
@@ -1307,19 +1313,21 @@ function ExternalMethods({
                             Resubscribe
                           </button>
                         ) : c.verified ? (
-                          <button
+                          <Button
+                            busyLabel="Sending…"
                             className="small"
-                            onClick={() => void test(c)}
+                            onClick={() => test(c)}
                           >
                             <Send size={14} aria-hidden="true" /> Send Test
-                          </button>
+                          </Button>
                         ) : (
-                          <button
+                          <Button
+                            busyLabel="Verifying…"
                             className="small"
-                            onClick={() => void test(c)}
+                            onClick={() => test(c)}
                           >
                             Verify
-                          </button>
+                          </Button>
                         )}{" "}
                         <button
                           className="small"
@@ -1393,9 +1401,13 @@ function ExternalMethods({
           </p>
           <div className="form-actions">
             <button onClick={() => setRemoving(null)}>Cancel</button>
-            <button className="danger" onClick={() => void remove(removing)}>
+            <Button
+              busyLabel="Removing…"
+              className="danger"
+              onClick={() => remove(removing)}
+            >
               Remove
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
@@ -1420,7 +1432,7 @@ function PersonMethods({ sub, admin }: { sub: Subscriber; admin: boolean }) {
           Administrators can see which contact methods {sub.name} has.
         </p>
       ) : !methods ? (
-        <p className="notify-pad">Loading…</p>
+        <LoadingPlaceholder label="Loading…" inset />
       ) : methods.length === 0 ? (
         <p className="notify-pad">
           {sub.name} has no contact methods. They are reached by the Inbox.
@@ -1548,13 +1560,14 @@ function SubscriberPreferences({
           >
             <Plus size={14} aria-hidden="true" /> Add Row
           </button>{" "}
-          <button
+          <Button
+            busyLabel="Saving…"
             className="small primary"
             disabled={!dirty || busy}
-            onClick={() => void save()}
+            onClick={() => save()}
           >
             Save
-          </button>
+          </Button>
         </>
       }
     >
@@ -1734,7 +1747,7 @@ function Deliveries({ sub }: { sub: Subscriber }) {
     <Panel title="Deliveries" flush>
       <ErrorBox error={error} />
       {!list ? (
-        !error && <p className="notify-pad">Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" inset />
       ) : list.length === 0 ? (
         <p className="notify-pad">Nothing has been sent to {sub.name} yet.</p>
       ) : (

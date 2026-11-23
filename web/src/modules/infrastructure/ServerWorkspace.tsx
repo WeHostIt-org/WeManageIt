@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, SquareTerminal } from "lucide-react";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
@@ -455,7 +456,7 @@ export default function ServerWorkspace({
                   </Status>
                 </p>
               ) : containers === null ? (
-                <p className="panel-note">Loading workloads…</p>
+                <LoadingPlaceholder label="Loading workloads…" inset />
               ) : groups.length === 0 ? (
                 <p className="panel-note">
                   No containers or saved Stacks on this Server yet.

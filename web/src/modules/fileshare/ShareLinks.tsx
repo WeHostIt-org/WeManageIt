@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // A share's Links and Protocols tabs (phase F5), after the approved mockup
 // (docs/design/file-sharing/share-detail.html): the share's links with
 // the New Link dialog, and the protocols and anonymous access it allows.
@@ -91,7 +92,7 @@ export function LinksTab({
           </p>
         )}
         {!links ? (
-          !error && <p className="panel-note">Loading links…</p>
+          !error && <LoadingPlaceholder label="Loading links…" inset />
         ) : links.length === 0 ? (
           <p className="panel-note">
             No links yet. A link lets anyone who has it download files, or

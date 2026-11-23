@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2, Users } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -348,13 +349,14 @@ function GroupForm({
             Save Group
           </button>
           {group.id && (
-            <button
+            <Button
+              busyLabel="Removing…"
               type="button"
               className="danger"
-              onClick={() => void remove()}
+              onClick={() => remove()}
             >
               Remove Group
-            </button>
+            </Button>
           )}
         </div>
       </form>

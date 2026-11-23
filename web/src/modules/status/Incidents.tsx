@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useCallback,
   useEffect,
@@ -166,7 +167,7 @@ export default function Incidents({ role }: { role: Role }) {
             flush
           >
             {!incidents ? (
-              <p className="st-quiet st-pad">Loading incidents…</p>
+              <LoadingPlaceholder label="Loading incidents…" inset />
             ) : open.length === 0 ? (
               <p className="st-pad">
                 <Status tone="good">No open incidents</Status>

@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Copy, RefreshCw } from "lucide-react";
 import RowMenu from "../../components/RowMenu";
@@ -179,7 +181,12 @@ export default function DockerSockets({ role }: { role: Role }) {
                 {!hosts && (
                   <tr>
                     <td colSpan={4} className="st-quiet">
-                      Loading…
+                      <LoadingPlaceholder
+                        label="Loading…"
+                        rows={3}
+                        columns={4}
+                        inset
+                      />
                     </td>
                   </tr>
                 )}
@@ -560,13 +567,14 @@ function HostEditor({
           <button type="button" onClick={onClose}>
             {check ? "Close" : "Cancel"}
           </button>
-          <button
+          <Button
+            busyLabel="Saving…"
             type="button"
             disabled={busy}
-            onClick={() => void save(false)}
+            onClick={() => save(false)}
           >
             Save
-          </button>
+          </Button>
           <button type="submit" className="primary" disabled={busy}>
             {testing ? "Testing…" : busy ? "Saving…" : "Save and Test"}
           </button>

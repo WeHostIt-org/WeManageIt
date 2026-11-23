@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
@@ -259,13 +260,14 @@ export function PackagePlans({
                   onChange={(e) => setReason(e.target.value)}
                 />
               )}
-              <button
+              <Button
+                busyLabel="Running…"
                 className="primary"
                 disabled={busy}
-                onClick={() => void run(latest, "now")}
+                onClick={() => run(latest, "now")}
               >
                 Run Now
-              </button>
+              </Button>
               {settings && !settings.open && settings.nextWindow && (
                 <button
                   disabled={busy}

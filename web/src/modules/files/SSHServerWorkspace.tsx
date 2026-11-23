@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import { Pencil } from "lucide-react";
 import { message } from "../../lib/api";
@@ -49,7 +50,11 @@ export default function SSHServerWorkspace({
     return (
       <div className="workspace-page">
         <ResourceHeader crumbs={crumbs} title="SSH Server" kind="SSH Server" />
-        {error ? <ErrorBox error={error} /> : <p role="status">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" />
+        )}
       </div>
     );
   const linked = agents.find((a) => a.id === server.environment);

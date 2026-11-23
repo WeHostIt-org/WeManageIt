@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, confirmIdentity, message, type User } from "../../lib/api";
 import {
@@ -352,7 +353,12 @@ export default function Security({ user }: { user: User }) {
         window expires, sign out and sign in again.
       </p>
       {!info ? (
-        <p role="status">Loading account security…</p>
+        <LoadingPlaceholder
+          label="Loading account security…"
+          kind="cards"
+          rows={4}
+          columns={2}
+        />
       ) : (
         <div className="settings-grid security-grid">
           <div className="security-column">

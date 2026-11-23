@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // A Transfer Job's page (docs/FILE-SHARING.md), opened over the File
 // Connections page as #File%20Connections?job=<id> (or ?job=new), after
 // the approved mockup (docs/design/file-sharing/transfer-job.html). The
@@ -221,7 +223,13 @@ export default function TransferJobPage({
       <>
         <Breadcrumbs items={crumbs} />
         <ErrorBox error={error} />
-        {!error && <p className="panel-note">Loading Transfer Job…</p>}
+        {!error && (
+          <LoadingPlaceholder
+            label="Loading Transfer Job…"
+            kind="detail"
+            inset
+          />
+        )}
       </>
     );
   const workspaceName =
@@ -269,14 +277,15 @@ export default function TransferJobPage({
           >
             {busy === "dry" ? "Dry Run…" : "Dry Run"}
           </button>
-          <button
+          <Button
+            busyLabel="Running…"
             type="button"
             disabled={!canRun || !!busy}
             title={runHint}
-            onClick={() => void run(false)}
+            onClick={() => run(false)}
           >
             Run Now
-          </button>
+          </Button>
           {!readOnly && (
             <button
               type="button"
@@ -763,7 +772,8 @@ function AlerterPicker({
   chosen: string[];
   onChange: (ids: string[]) => void;
 }) {
-  if (list === null) return <p className="panel-note">Loading Alerters…</p>;
+  if (list === null)
+    return <LoadingPlaceholder label="Loading Alerters…" inset />;
   // Alerters the list does not show (or that only administrators can
   // list) stay chosen, by id.
   const unknown = chosen.filter((id) => !list.some((a) => a.id === id));

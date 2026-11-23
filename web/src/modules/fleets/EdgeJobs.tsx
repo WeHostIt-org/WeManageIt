@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Play, Plus, Save, ShieldAlert, Square, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -231,7 +232,7 @@ export default function EdgeJobs({
             )}
           </div>
           {runs === null ? (
-            <p className="panel-note">Loading runs…</p>
+            <LoadingPlaceholder label="Loading runs…" inset />
           ) : runs.length === 0 ? (
             <p className="panel-note">Not run yet.</p>
           ) : (

@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 // A Git Stack's Info: the commit deployed and the branch's latest, its
 // Compose and env files at both, and the containers its services run.
 import { useEffect, useState, type ReactNode } from "react";
@@ -426,13 +428,14 @@ export default function GitInfo({ stack }: { stack: Stack }) {
             <button type="button" onClick={() => setConfirm(false)}>
               Cancel
             </button>
-            <button
+            <Button
+              busyLabel="Deploying…"
               type="button"
               className="primary"
-              onClick={() => void deploy()}
+              onClick={() => deploy()}
             >
               Deploy
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
@@ -552,7 +555,7 @@ export default function GitInfo({ stack }: { stack: Stack }) {
             Running state unavailable: {serviceError}
           </Status>
         ) : !services ? (
-          <p className="panel-text">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : services.length === 0 ? (
           <p className="panel-text">
             No containers are running for this Stack.

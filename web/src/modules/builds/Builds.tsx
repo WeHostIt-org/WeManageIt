@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Hammer, Plus } from "lucide-react";
 import { api, message, type Environment, type Resource } from "../../lib/api";
@@ -442,7 +444,8 @@ export default function Builds({
     [describing, setDescribing] = useState<Resource | null>(null),
     [job, setJob] = useState(""),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [loaded, setLoaded] = useState(false);
   const builders = useBuilders();
   const { details, reload } = useResourceDetails(
     "build",
@@ -459,6 +462,8 @@ export default function Builds({
       setError("");
     } catch (e) {
       setError(message(e));
+    } finally {
+      setLoaded(true);
     }
   }
   useEffect(() => {
@@ -506,7 +511,9 @@ export default function Builds({
         }
       />
       <ErrorBox error={error} />
-      {builds.length === 0 ? (
+      {!loaded ? (
+        <LoadingPlaceholder label="Loading Builds…" />
+      ) : builds.length === 0 ? (
         <Empty title="No Builds Yet">
           Build an image from a Git repository, a Dockerfile written here or a
           context on a Server. Builds run on a Docker engine or on a Server
@@ -561,13 +568,14 @@ export default function Builds({
                 )}
               </dl>
               <div className="button-row">
-                <button
+                <Button
+                  busyLabel="Building…"
                   className="primary"
                   disabled={busy}
-                  onClick={() => void run(b)}
+                  onClick={() => run(b)}
                 >
                   Build
-                </button>
+                </Button>
                 <button onClick={() => setEditing(b)}>Edit</button>
                 <button onClick={() => setRemoving(b)}>Delete</button>
               </div>
@@ -596,13 +604,14 @@ export default function Builds({
           </p>
           <div className="form-actions">
             <button onClick={() => setRemoving(null)}>Cancel</button>
-            <button
+            <Button
+              busyLabel="Deleting…"
               className="danger"
               disabled={busy}
-              onClick={() => void remove(removing)}
+              onClick={() => remove(removing)}
             >
               Delete
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

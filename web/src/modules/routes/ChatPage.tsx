@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { message } from "../../lib/api";
@@ -76,7 +77,7 @@ export function ChatPage() {
       </div>
       <ErrorBox error={error} />
       {!info ? (
-        !error && <p>Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : (
         <section className="panel chat-panel" aria-label={info.title}>
           <ChatView

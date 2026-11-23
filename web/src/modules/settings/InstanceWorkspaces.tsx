@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Boxes } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
@@ -87,7 +88,11 @@ export function InstanceWorkspaces() {
           <Boxes size={20} />
           Workspaces Across the Instance
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
   const sup = inst.superAdmin;

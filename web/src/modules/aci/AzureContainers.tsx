@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
@@ -666,7 +668,7 @@ export default function AzureContainers({ user }: { user: User }) {
             flush
           >
             {groups === null ? (
-              <p className="panel-note">Loading container groups…</p>
+              <LoadingPlaceholder label="Loading container groups…" inset />
             ) : groups.length === 0 ? (
               <p className="panel-note">
                 No container groups in this subscription yet.
@@ -733,29 +735,32 @@ export default function AzureContainers({ user }: { user: User }) {
                             <div className="button-row">
                               {g.state.toLowerCase() === "running" ? (
                                 <>
-                                  <button
+                                  <Button
+                                    busyLabel="Restarting…"
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => void act(g, "restart")}
+                                    onClick={() => act(g, "restart")}
                                   >
                                     Restart
-                                  </button>
-                                  <button
+                                  </Button>
+                                  <Button
+                                    busyLabel="Stopping…"
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => void act(g, "stop")}
+                                    onClick={() => act(g, "stop")}
                                   >
                                     Stop
-                                  </button>
+                                  </Button>
                                 </>
                               ) : (
-                                <button
+                                <Button
+                                  busyLabel="Starting…"
                                   type="button"
                                   disabled={busy}
-                                  onClick={() => void act(g, "start")}
+                                  onClick={() => act(g, "start")}
                                 >
                                   Start
-                                </button>
+                                </Button>
                               )}
                               {admin && (
                                 <button
@@ -866,13 +871,14 @@ export default function AzureContainers({ user }: { user: User }) {
             <button type="button" onClick={() => setRemoving(null)}>
               Cancel
             </button>
-            <button
+            <Button
+              busyLabel="Deleting…"
               className="danger"
               disabled={busy}
-              onClick={() => void remove(removing)}
+              onClick={() => remove(removing)}
             >
               Delete Container Group
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

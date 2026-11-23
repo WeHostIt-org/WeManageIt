@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useRef, useState } from "react";
 import { api, message, type User } from "../../lib/api";
 import { setLeaveGuard } from "../../lib/leave-guard";
@@ -73,13 +75,14 @@ export function NotificationSettings({ user }: { user: User }) {
         meta="Retention, digest windows, inbound limits and the sender name."
         actions={
           admin && (
-            <button
+            <Button
+              busyLabel="Saving…"
               className="primary"
               disabled={!dirty || busy}
-              onClick={() => void save()}
+              onClick={() => save()}
             >
               Save
-            </button>
+            </Button>
           )
         }
       />
@@ -98,7 +101,7 @@ export function NotificationSettings({ user }: { user: User }) {
         </p>
       )}
       {!draft ? (
-        !error && <p>Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : (
         <fieldset className="notify-settings" disabled={!admin}>
           <Panel title="Retention">

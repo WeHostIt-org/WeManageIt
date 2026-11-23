@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Traces (#observe/traces): services with rate, errors and duration (RED)
 // from the service graph, the graph itself, and trace search.
 import { useEffect, useState } from "react";
@@ -159,9 +160,7 @@ export default function Traces(_props: { user: User }) {
       <ErrorBox error={error} />
       <Panel title="Services" meta={`${rows.length} seen`} flush>
         {!graph && (
-          <p role="status" className="ox-pad">
-            Reading spans…
-          </p>
+          <LoadingPlaceholder label="Reading spans…" className="ox-pad" />
         )}
         {graph && rows.length === 0 && (
           <p className="muted ox-pad">
@@ -346,7 +345,7 @@ export default function Traces(_props: { user: User }) {
             </header>
             <ErrorBox error={trace.error} />
             {!trace.error && !trace.frames.length && (
-              <p role="status">Loading the trace…</p>
+              <LoadingPlaceholder label="Loading the trace…" kind="detail" />
             )}
             {trace.frames.length > 0 && (
               <Viz

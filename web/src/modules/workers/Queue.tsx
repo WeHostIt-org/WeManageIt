@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
@@ -111,7 +112,11 @@ export function QueuePanel() {
   if (!q)
     return (
       <Panel title="Queue and Concurrency">
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" />
+        )}
       </Panel>
     );
   const core = q.pools.find((p) => p.kind === "core"),

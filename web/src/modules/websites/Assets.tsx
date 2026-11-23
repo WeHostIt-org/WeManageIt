@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, RotateCcw, Search, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -134,7 +135,9 @@ export default function Assets({ site }: { site: Site }) {
         </button>
       </div>
       <ErrorBox error={error} />
-      {!assets && !error && <p className="muted">Reading the site's images…</p>}
+      {!assets && !error && (
+        <LoadingPlaceholder label="Reading the site's images…" kind="detail" />
+      )}
       {assets && assets.assets.length === 0 && (
         <Empty title="No Images Yet">
           {site.assetDirs.length

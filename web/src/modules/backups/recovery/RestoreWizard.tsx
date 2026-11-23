@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // RestoreWizard restores a container or a whole machine in five steps:
 // choose the recovery point (or a point in time), choose where, review the
 // plan the server's agent made without changing anything, confirm, then
@@ -551,7 +552,7 @@ export default function RestoreWizard({
                 ]}
               />
             ) : (
-              <p className="muted">Loading…</p>
+              <LoadingPlaceholder label="Loading…" />
             )}
           </Panel>
           <Panel title="What It Holds">
@@ -561,7 +562,10 @@ export default function RestoreWizard({
               </p>
             )}
             {!manifest && !manifestError && (
-              <p className="muted">Reading the manifest through an agent…</p>
+              <LoadingPlaceholder
+                label="Reading the manifest through an agent…"
+                kind="dialog"
+              />
             )}
             {manifest?.kind === "container" && (
               <ContainerHolds m={manifest.manifest} />

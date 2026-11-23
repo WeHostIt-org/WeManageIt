@@ -1,0 +1,214 @@
+/* Loading states: one top bar, one spinner, one skeleton (see
+   docs/design/loading-states.md). Colours are the Graphite tokens, so light,
+   dark and high contrast follow; with reduced motion nothing moves. */
+
+/* ---- top bar ---------------------------------------------------------- */
+/* The track takes no space: the bar lies over the top of the page, directly
+   under the header, and stays in view while the page scrolls. */
+.top-progress-track {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 0;
+}
+.top-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  overflow: hidden;
+  background: var(--selected);
+  animation: top-progress-in 0.15s ease-out;
+}
+.top-progress span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 999px;
+  background: var(--cyan);
+  animation: top-progress-slide 1.2s ease-in-out infinite;
+}
+@keyframes top-progress-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes top-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* ---- spinner ---------------------------------------------------------- */
+.spinner {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: spinner-turn 0.8s linear infinite;
+}
+@keyframes spinner-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* A busy button keeps its look, takes no clicks and shows it is working. */
+button[aria-busy="true"] {
+  cursor: progress;
+}
+button[aria-busy="true"]:active {
+  transform: none;
+}
+/* Pages often disable every action while one runs; the one running stays
+   at full strength so it is clear which it is. */
+button[aria-busy="true"]:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+/* A busy button always says what it is doing: the spinner, then its
+   in-progress wording or its label. It never gets narrower than at rest
+   (min-width is set to the resting width) and may grow to fit. The
+   spinner takes the place of a leading icon. Plain buttons are marked by
+   lib/loading.ts with data-auto-busy="icon" or "label". */
+button[data-auto-busy]::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spinner-turn 0.8s linear infinite;
+}
+button[data-auto-busy="icon"] > svg:first-child {
+  display: none;
+} /* ---- skeleton --------------------------------------------------------- */
+.skeleton {
+  display: block;
+  height: 14px;
+  max-width: 100%;
+  border-radius: 7px;
+  background: var(--panel-raised);
+  animation: skeleton-pulse 2s ease-in-out infinite;
+}
+.skeleton.round {
+  border-radius: 50%;
+}
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+.loading-placeholder {
+  padding: 4px 0;
+}
+.loading-placeholder:not(.inset):not(:last-child) {
+  margin-bottom: 16px;
+}
+.loading-placeholder.inset {
+  padding: 0.875rem var(--panel-pad, 18px);
+}
+.loading-placeholder.inset :is(.skeleton-table, .skeleton-card) {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.skeleton-table {
+  display: grid;
+  gap: 18px 24px;
+  align-items: center;
+  padding: 16px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.skeleton-card {
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.skeleton-card dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+.skeleton-card dl > div,
+.skeleton-tile,
+.skeleton-dialog > div {
+  display: grid;
+  gap: 8px;
+}
+.skeleton-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+}
+@media (max-width: 800px) {
+  .skeleton-cards {
+    grid-template-columns: 1fr !important;
+  }
+}
+.skeleton-cards .skeleton-card dl {
+  grid-template-columns: 1fr;
+}
+.loading-placeholder > .skeleton-stats + .skeleton-table {
+  margin-top: 20px;
+}
+.skeleton-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 16px;
+}
+.skeleton-tile {
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.skeleton-detail {
+  display: grid;
+  gap: 18px;
+}
+.skeleton-dialog {
+  display: grid;
+  gap: 18px;
+  padding: 4px 0 8px;
+}
+
+/* ---- reduced motion: a still bar, a still ring, still shapes ----------- */
+@media (prefers-reduced-motion: reduce) {
+  .top-progress,
+  .spinner,
+  button[data-auto-busy]::before,
+  .skeleton {
+    animation: none !important;
+  }
+  .top-progress span {
+    animation: none !important;
+    width: 100%;
+    opacity: 0.7;
+  }
+}
+:root[data-reduce-motion="true"] :is(.top-progress, .spinner, .skeleton),
+:root[data-reduce-motion="true"] button[data-auto-busy]::before {
+  animation: none !important;
+}
+:root[data-reduce-motion="true"] .top-progress span {
+  animation: none !important;
+  width: 100%;
+  opacity: 0.7;
+}

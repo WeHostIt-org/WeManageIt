@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   Download,
@@ -432,13 +433,14 @@ export default function FileManager({
               : "Browsing and downloads only. Allow File Changes to upload, edit, rename and delete files on this Server."}
           </p>
           {settings.allowChanges ? (
-            <button
+            <Button
+              busyLabel="Stopping…"
               type="button"
               disabled={allowBusy}
-              onClick={() => void allowChanges(false)}
+              onClick={() => allowChanges(false)}
             >
               Stop File Changes
-            </button>
+            </Button>
           ) : (
             <button
               type="button"

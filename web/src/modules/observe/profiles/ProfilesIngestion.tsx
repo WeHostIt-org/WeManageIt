@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Observe › Ingestion › Profiles (administrators): where profiles come
 // from. The status of the store, the Alloy Gateways and the Profilers, and
 // the Profile Targets the Gateway scrapes (Go apps serving /debug/pprof).
@@ -46,7 +47,9 @@ function ProfilesStatusBlock() {
       meta="The store, the collectors that send profiles, and the Profilers"
     >
       <ErrorBox error={s.error} />
-      {!st && !s.error && <p role="status">Reading the status…</p>}
+      {!st && !s.error && (
+        <LoadingPlaceholder label="Reading the status…" kind="detail" />
+      )}
       {st && (
         <>
           <dl className="facts">

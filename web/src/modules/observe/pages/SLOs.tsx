@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // SLOs (#observe/slos): objectives with their target, what was achieved,
 // the error budget left and burn rates; a wizard creates one from a ratio
 // of good to total events or a threshold on a gauge.
@@ -90,7 +91,9 @@ export default function SLOs({ user }: { user: User }) {
         }
       />
       <ErrorBox error={error || slos.error} />
-      {slos.loading && !slos.data && <p role="status">Loading SLOs…</p>}
+      {slos.loading && !slos.data && (
+        <LoadingPlaceholder label="Loading SLOs…" />
+      )}
       {slos.data && slos.data.length === 0 && (
         <Empty title="No SLOs Yet">
           An SLO measures an indicator, such as the share of successful

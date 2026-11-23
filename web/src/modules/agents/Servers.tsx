@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
 import { every } from "../environments/Environments";
@@ -257,15 +258,23 @@ export default function Servers({
       )}
       <div className="fleet-summary">
         <div>
-          <strong>{hosts.filter((h) => h.online).length}</strong>
+          <strong>
+            {loading ? "—" : hosts.filter((h) => h.online).length}
+          </strong>
           <span>Online</span>
         </div>
         <div>
-          <strong>{hosts.filter((h) => !h.online && !h.revoked).length}</strong>
+          <strong>
+            {loading
+              ? "—"
+              : hosts.filter((h) => !h.online && !h.revoked).length}
+          </strong>
           <span>Offline</span>
         </div>
         <div>
-          <strong>{hosts.filter((h) => h.revoked).length}</strong>
+          <strong>
+            {loading ? "—" : hosts.filter((h) => h.revoked).length}
+          </strong>
           <span>Revoked</span>
         </div>
         <p>
@@ -281,7 +290,7 @@ export default function Servers({
         />
       </Field>
       {loading ? (
-        <p role="status">Loading Servers…</p>
+        <LoadingPlaceholder label="Loading Servers…" kind="cards" />
       ) : hosts.length === 0 ? (
         <Empty title="Connect Your First Server">
           Use Add Environment to get a one-line install command for a Linux
@@ -482,7 +491,9 @@ export default function Servers({
             Reusable keys enrol new hosts with default tags. Revoking a key
             leaves existing Servers connected.
           </p>
-          {keys.length === 0 ? (
+          {loading ? (
+            <LoadingPlaceholder label="Loading onboarding keys…" rows={2} />
+          ) : keys.length === 0 ? (
             <p>No onboarding keys yet.</p>
           ) : (
             <div className="card-grid">

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { BellPlus, Pencil, Send, Trash2, X } from "lucide-react";
 import {
@@ -223,7 +224,8 @@ function AlertsView({
     [failing, setFailing] = useState<Map<string, string>>(new Map()),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [loaded, setLoaded] = useState(false);
   async function load() {
     try {
       if (tab === "alerts")
@@ -238,6 +240,8 @@ function AlertsView({
       setError("");
     } catch (e) {
       setError(message(e));
+    } finally {
+      setLoaded(true);
     }
   }
   useEffect(() => {
@@ -342,7 +346,9 @@ function AlertsView({
                 ` · ${open.filter((a) => a.level === "critical").length} critical`}
             </span>
           </div>
-          {alerts.length === 0 ? (
+          {!loaded ? (
+            <LoadingPlaceholder label="Loading alerts…" />
+          ) : alerts.length === 0 ? (
             <Empty title={state === "open" ? "All Clear" : "No Alerts Yet"}>
               Alerts appear when a Server goes offline or crosses a usage
               threshold, a container stops, a Stack becomes unhealthy, or an
@@ -446,6 +452,8 @@ function AlertsView({
         <Empty title="Administrators Only">
           Only administrators set up where notifications are sent.
         </Empty>
+      ) : !loaded ? (
+        <LoadingPlaceholder label="Loading Channels…" />
       ) : alerters.length === 0 ? (
         <Empty title="No Channels Yet">
           Add a Channel to send alerts to Slack, Discord, Telegram, ntfy,

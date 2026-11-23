@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useCallback,
   useEffect,
@@ -351,7 +352,12 @@ export default function Monitors({
                   {!monitors && (
                     <tr>
                       <td colSpan={6} className="st-quiet">
-                        Loading monitors…
+                        <LoadingPlaceholder
+                          label="Loading monitors…"
+                          rows={3}
+                          columns={6}
+                          inset
+                        />
                       </td>
                     </tr>
                   )}

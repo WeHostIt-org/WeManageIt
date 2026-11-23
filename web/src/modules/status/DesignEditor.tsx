@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   Suspense,
   lazy,
@@ -314,7 +315,7 @@ export default function DesignEditor({
         {loadError ? (
           <ErrorBox error={loadError} />
         ) : (
-          <p className="st-quiet">Loading the design…</p>
+          <LoadingPlaceholder label="Loading the design…" kind="detail" />
         )}
       </div>
     );
@@ -558,7 +559,13 @@ export default function DesignEditor({
         ]}
       >
         <Suspense
-          fallback={<p className="st-quiet st-pad">Loading the editor…</p>}
+          fallback={
+            <LoadingPlaceholder
+              label="Loading the editor…"
+              kind="detail"
+              inset
+            />
+          }
         >
           {(["template", "css"] as const).map((source) => (
             <div
@@ -1089,7 +1096,9 @@ function HistoryDrawer({
           visitors see it only after you publish.
         </p>
         <ErrorBox error={error} />
-        {!versions && !error && <p className="st-quiet">Loading versions…</p>}
+        {!versions && !error && (
+          <LoadingPlaceholder label="Loading versions…" />
+        )}
         {versions?.length === 0 && (
           <p className="st-quiet">
             Nothing published yet: the page uses the built-in layout.

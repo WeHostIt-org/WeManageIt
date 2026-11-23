@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // Core add-ons: optional services WeManageIt deploys and uses itself, such
 // as VictoriaMetrics or ntfy. They are not plugins: a plugin manages an
 // outside product, an add-on extends Core. They install as a stack on a
@@ -195,7 +196,7 @@ export function AddonsSection({
       {error && !list ? (
         <ErrorBox error={error} />
       ) : !list ? (
-        <p className="muted">Loading add-ons…</p>
+        <LoadingPlaceholder label="Loading add-ons…" />
       ) : (
         <div className="plugin-grid addon-grid">
           {shown.map((a) => (

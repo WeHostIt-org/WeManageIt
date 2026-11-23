@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 // Import a Grafana dashboard (#dashboard/import, design §10.3 and §12):
 // upload or paste its JSON, or fetch it from grafana.com by ID or URL;
 // map its ${DS_*} inputs to local data sources by kind and fill in its
@@ -402,13 +403,14 @@ export default function Import() {
             </label>
           </div>
           <div className="form-actions">
-            <button
+            <Button
+              busyLabel="Checking…"
               type="button"
-              onClick={() => void dryRun()}
+              onClick={() => dryRun()}
               disabled={!!busy}
             >
               Check Again with These Choices
-            </button>
+            </Button>
           </div>
           {report && (
             <section aria-label="Conversion report" className="dg-report">

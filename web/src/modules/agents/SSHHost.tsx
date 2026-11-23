@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -133,14 +134,15 @@ export function SSHHostDialog({
       )}
       <div className="form-actions">
         {h && (h.state === "ready" || h.state === "failed") && (
-          <button
+          <Button
+            busyLabel="Removing…"
             type="button"
             className="danger"
             disabled={busy}
-            onClick={() => void run("DELETE")}
+            onClick={() => run("DELETE")}
           >
             Remove SSH Certificates
-          </button>
+          </Button>
         )}
         <button
           type="button"

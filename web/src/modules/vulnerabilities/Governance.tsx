@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import {
   ContainmentFields,
   useContainmentName,
@@ -834,21 +835,23 @@ export function Plans({
             {chosen.length} plan{chosen.length === 1 ? "" : "s"} selected
           </span>
           {archived ? (
-            <button
+            <Button
+              busyLabel="Restoring…"
               className="primary"
-              onClick={() => void batch("restore", chosen)}
+              onClick={() => batch("restore", chosen)}
             >
               <ArchiveRestore size={16} />
               Restore Selected
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
+              busyLabel="Archiving…"
               className="primary"
-              onClick={() => void batch("archive", chosen)}
+              onClick={() => batch("archive", chosen)}
             >
               <Archive size={16} />
               Archive Selected
-            </button>
+            </Button>
           )}
           <button onClick={() => setSelected([])}>
             <X size={16} />
@@ -991,10 +994,13 @@ export function Plans({
             <div className="button-row">
               {open.archivedAt ? (
                 <>
-                  <button onClick={() => void batch("restore", [open.id])}>
+                  <Button
+                    busyLabel="Restoring…"
+                    onClick={() => batch("restore", [open.id])}
+                  >
                     <ArchiveRestore size={16} />
                     Restore Plan
-                  </button>
+                  </Button>
                   <button className="danger" onClick={() => setRemove(open)}>
                     <Trash2 size={16} />
                     Delete Plan
@@ -1002,10 +1008,13 @@ export function Plans({
                 </>
               ) : (
                 !planBusy(open) && (
-                  <button onClick={() => void batch("archive", [open.id])}>
+                  <Button
+                    busyLabel="Archiving…"
+                    onClick={() => batch("archive", [open.id])}
+                  >
                     <Archive size={16} />
                     Archive Plan
-                  </button>
+                  </Button>
                 )
               )}
             </div>

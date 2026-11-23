@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useState, useEffect, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -643,14 +644,15 @@ export default function Auth({
             {!setup && !register && (providers.length > 0 || passwordless) && (
               <div className="auth-providers">
                 {passwordless && (
-                  <button
+                  <Button
+                    busyLabel="Signing In…"
                     className="full"
                     disabled={busy}
-                    onClick={() => void signInWithPasskey()}
+                    onClick={() => signInWithPasskey()}
                   >
                     <KeyRound size={18} aria-hidden="true" />
                     Sign In with a Passkey
-                  </button>
+                  </Button>
                 )}
                 {providers
                   .filter((p) => p.kind !== "ldap" && p.kind !== "ad")

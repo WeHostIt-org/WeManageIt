@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Cloud, Plus, Server } from "lucide-react";
 import { api, message, type Environment, type Resource } from "../../lib/api";
@@ -529,7 +531,8 @@ export default function Builders({
       Record<string, { ok: boolean; message: string }>
     >({}),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [loaded, setLoaded] = useState(false);
   const { details, reload } = useResourceDetails(
     "builder",
     builders.map((b) => b.id).join(),
@@ -540,6 +543,8 @@ export default function Builders({
       setError("");
     } catch (e) {
       setError(message(e));
+    } finally {
+      setLoaded(true);
     }
   }
   useEffect(() => {
@@ -601,7 +606,9 @@ export default function Builders({
         }
       />
       <ErrorBox error={error} />
-      {builders.length === 0 ? (
+      {!loaded ? (
+        <LoadingPlaceholder label="Loading Build Runners…" />
+      ) : builders.length === 0 ? (
         <Empty title="No Build Runners Yet">
           A Build Runner spreads builds and checkouts across several Servers, or
           launches a temporary AWS instance for each run. Choose it as the place
@@ -712,13 +719,14 @@ export default function Builders({
           <ErrorBox error={error} />
           <div className="form-actions">
             <button onClick={() => setRemoving(null)}>Cancel</button>
-            <button
+            <Button
+              busyLabel="Deleting…"
               className="danger"
               disabled={busy}
-              onClick={() => void remove(removing)}
+              onClick={() => remove(removing)}
             >
               Delete
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

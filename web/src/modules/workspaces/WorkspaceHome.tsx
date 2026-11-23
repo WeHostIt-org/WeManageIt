@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, Search, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -332,7 +333,7 @@ export default function WorkspaceHome({
         </Field>
       </div>
       {items === null ? (
-        !error && <p className="muted">Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : items.length === 0 ? (
         <Empty title="This workspace is empty">
           {workspace.role === "owner"

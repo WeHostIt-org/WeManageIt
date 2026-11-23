@@ -1,3 +1,4 @@
+import { trackRequest } from "./loading";
 export type User = {
   id: string;
   username: string;
@@ -402,12 +403,22 @@ export async function api<T = unknown>(
     "X-WMI-Request": "1",
   };
   if (proof) headers["X-WMI-Step-Up"] = proof;
-  const response = await fetch("/api" + path, {
-    method,
-    credentials: "same-origin",
-    headers,
-    body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
-  });
+  // The top bar and the clicked button show while this is in flight
+  // (lib/loading.ts); background refreshes are left out there.
+  // A step-up retry below is a request of its own.
+  const settle = trackRequest();
+  let response: Response;
+  try {
+    response = await fetch("/api" + path, {
+      method,
+      credentials: "same-origin",
+      headers,
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+    });
+  } catch (e) {
+    settle();
+    throw e;
+  }
   // A body that isn't JSON comes from something in front of Core (a reverse
   // proxy's error page, a sign-in page) rather than Core; say which status.
   const data = await response.json().catch(() => ({
@@ -417,6 +428,7 @@ export async function api<T = unknown>(
         : ""
     }`,
   }));
+  settle();
   if (!response.ok) {
     // Core restarted into a database update; the app shows its progress.
     if (

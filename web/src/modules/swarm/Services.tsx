@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   Container,
@@ -123,7 +124,9 @@ export function ServicesTab({
             : undefined
         }
       >
-        {!services && !error && <p className="panel-note">Reading services…</p>}
+        {!services && !error && (
+          <LoadingPlaceholder label="Reading services…" inset />
+        )}
         {services && services.length === 0 && (
           <p className="panel-note">
             {stack
@@ -318,7 +321,7 @@ export function TasksTab({ swarm }: { swarm: string }) {
           </select>
         </label>
       </div>
-      {!data && !error && <p className="panel-note">Reading tasks…</p>}
+      {!data && !error && <LoadingPlaceholder label="Reading tasks…" inset />}
       {data && <TaskTable tasks={data.tasks} showService title="Tasks" />}
     </>
   );

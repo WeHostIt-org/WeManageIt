@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -425,7 +427,7 @@ export default function Webhooks() {
       />
       <ErrorBox error={error} />
       {loading ? (
-        <p role="status">Loading webhooks…</p>
+        <LoadingPlaceholder label="Loading webhooks…" />
       ) : !triggers.length ? (
         <Empty title="Connect a Push to an Action">
           Save a repository, then create a webhook for its branch. Image builds
@@ -518,13 +520,14 @@ export default function Webhooks() {
             <button className="button" onClick={() => setRotating(null)}>
               Cancel
             </button>
-            <button
+            <Button
+              busyLabel="Generating…"
               className="button primary"
               disabled={busy}
-              onClick={() => void mutate("rotate")}
+              onClick={() => mutate("rotate")}
             >
               Generate Secret
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
@@ -579,7 +582,9 @@ export default function Webhooks() {
           >
             Refresh
           </button>
-          {historyBusy && <p role="status">Loading deliveries…</p>}
+          {historyBusy && (
+            <LoadingPlaceholder label="Loading deliveries…" kind="dialog" />
+          )}
           {!historyBusy && !history.items.length && (
             <p>No authenticated deliveries recorded yet.</p>
           )}
@@ -636,13 +641,14 @@ export default function Webhooks() {
             <button className="button" onClick={() => setRemoving(null)}>
               Cancel
             </button>
-            <button
+            <Button
+              busyLabel="Deleting…"
               className="button danger"
               disabled={busy}
-              onClick={() => void mutate("remove")}
+              onClick={() => mutate("remove")}
             >
               Delete Webhook
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

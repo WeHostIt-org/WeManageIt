@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // An installed plugin's page, under Integrations or the workspace area it
 // appears in (AppearsIn). Core draws everything from
 // the plugin's manifest: the setup panel, tabs, tables, facts, forms and the
@@ -256,7 +258,8 @@ export default function PluginWorkspace({
         </p>
       </div>
     );
-  if (!plugin) return <p className="muted">Loading plugin…</p>;
+  if (!plugin)
+    return <LoadingPlaceholder label="Loading plugin…" kind="detail" />;
   const m = plugin.manifest,
     tabs = [
       ...(m.page?.tabs ?? []).filter((t) => allows(caps, t.requires)),
@@ -392,7 +395,7 @@ export default function PluginWorkspace({
           </p>
         </Panel>
       ) : connected && !caps.ready ? (
-        <p className="muted">Reading what this connection offers…</p>
+        <LoadingPlaceholder label="Reading what this connection offers…" />
       ) : !multiple && (!connected || !active) ? (
         <>
           <Setup
@@ -622,14 +625,15 @@ function NamedSetup({
         {error !== null && <Failure error={error} />}
         <div className="plugin-dialog-actions">
           {connection && (
-            <button
+            <Button
+              busyLabel="Removing…"
               type="button"
               className="danger"
-              onClick={() => void remove()}
+              onClick={() => remove()}
             >
               <Trash2 size={16} aria-hidden="true" />
               Remove
-            </button>
+            </Button>
           )}
           <button type="button" onClick={onClose}>
             Cancel
@@ -867,7 +871,7 @@ function ChartView({ plugin, view }: { plugin: Installed; view: View }) {
       ) : s.error ? (
         <Failure error={s.error} onRetry={() => void s.reload()} />
       ) : s.data === undefined ? (
-        <p className="muted">Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : (
         <PluginChart
           chart={view.chart ?? "line"}
@@ -956,7 +960,7 @@ function FactsView({ plugin, view }: { plugin: Installed; view: View }) {
       {s.error ? (
         <Failure error={s.error} onRetry={() => void s.reload()} />
       ) : s.data === undefined ? (
-        <p className="muted">Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : (
         <Facts
           items={(view.items ?? []).map((c) => [
@@ -1358,7 +1362,7 @@ function TableView({
           <Failure error={s.error} onRetry={() => void s.reload()} />
         </div>
       ) : s.data === undefined ? (
-        <p className="plugin-empty">Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : rows.length === 0 ? (
         <p className="plugin-empty">
           {remote && asked
@@ -1577,7 +1581,7 @@ function FormView({ plugin, view }: { plugin: Installed; view: View }) {
         {startError !== null ? (
           <Failure error={startError} onRetry={() => void readValues()} />
         ) : !started ? (
-          <p className="muted">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : (
           <FieldInputs fields={fields} values={values} onChange={setValues} />
         )}

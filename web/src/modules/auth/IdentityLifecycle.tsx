@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ClipboardCheck, UserMinus } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -121,7 +122,7 @@ export function UsersTable({
           </Field>
         </div>
         {!users ? (
-          <p className="panel-note">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : shown.length === 0 ? (
           <p className="panel-note">No accounts match.</p>
         ) : (
@@ -495,7 +496,7 @@ export function LifecycleReport({ onOpen }: { onOpen: (id: string) => void }) {
         </select>
       </Field>
       {!report ? (
-        <p>Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : (
         <div className="identity-columns">
           {section(
@@ -667,7 +668,7 @@ export function Reviews({
         flush
       >
         {!list ? (
-          <p className="panel-note">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : list.length === 0 ? (
           <p className="panel-note">No reviews yet.</p>
         ) : (
@@ -897,7 +898,7 @@ function ReviewDetail({
     return (
       <>
         <ErrorBox error={error} />
-        <p>Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       </>
     );
   const items = r.items ?? [];

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The Share Users page of the File Sharing workspace (docs/FILE-SHARING.md):
 // accounts that reach only the shares granted to them, and the New Share
 // User dialog, after the approved mockup
@@ -137,7 +138,7 @@ export default function ShareUsers() {
           </select>
         </div>
         {!list ? (
-          <p className="panel-note">Loading Share Users…</p>
+          <LoadingPlaceholder label="Loading Share Users…" inset />
         ) : list.length === 0 ? (
           <Empty
             title={

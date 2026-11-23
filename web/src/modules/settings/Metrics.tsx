@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Activity } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -63,7 +64,11 @@ export function Metrics() {
           <Activity size={20} />
           Prometheus Metrics
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
   const save = (enabled: boolean) =>

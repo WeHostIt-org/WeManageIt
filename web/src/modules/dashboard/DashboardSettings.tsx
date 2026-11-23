@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // Dashboard settings (design §10.3): General, Variables, Annotations,
 // Links, Versions, Permissions and the JSON model. Changes are made to a
 // copy and saved together; versions restore and folder permissions save
@@ -954,9 +956,9 @@ function VariableForm({
       </div>
       {v.type !== "adhoc" && (
         <section className="dg-preview" aria-live="polite">
-          <button type="button" onClick={() => void run()}>
+          <Button busyLabel="Previewing…" type="button" onClick={() => run()}>
             <Eye size={15} aria-hidden="true" /> Preview Values
-          </button>
+          </Button>
           {preview?.error && (
             <p className="inline-error">Could not load: {preview.error}</p>
           )}
@@ -1349,7 +1351,7 @@ function Versions({
         The last 50 saved versions are kept. Tick two to compare them.
       </p>
       {!list ? (
-        <p className="dg-note">Loading versions…</p>
+        <LoadingPlaceholder label="Loading versions…" inset />
       ) : (
         <table>
           <caption className="sr-only">Saved versions, newest first</caption>
@@ -1590,7 +1592,7 @@ function Permissions({
                 may use it.
               </p>
             ) : !p ? (
-              <p className="dg-note">Loading…</p>
+              <LoadingPlaceholder label="Loading…" inset />
             ) : "error" in p ? (
               <p className="inline-error">{p.error}</p>
             ) : (

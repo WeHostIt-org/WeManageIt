@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 // Helm: chart repositories, installing charts from a repository or Git
 // with a values editor and preview, upgrades, drift against the source,
 // following and enforcing it, webhooks, and uninstalling.
@@ -653,13 +654,14 @@ function ReleaseForm({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button
+          <Button
+            busyLabel="Previewing…"
             type="button"
             disabled={busy || (from === "repository" && !chart)}
-            onClick={() => void send(true)}
+            onClick={() => send(true)}
           >
             Preview
-          </button>
+          </Button>
           <button
             className="primary"
             disabled={

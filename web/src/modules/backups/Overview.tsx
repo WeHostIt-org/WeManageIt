@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { AgentOptionHint } from "../../components/AgentOptionBlock";
 import { api, message } from "../../lib/api";
@@ -182,9 +183,7 @@ export default function Overview({
     return errors.dashboard ? (
       retry("the backup overview", "dashboard")
     ) : (
-      <p className="panel-note" role="status">
-        Loading backups…
-      </p>
+      <LoadingPlaceholder label="Loading backups…" kind="stats" inset />
     );
   if (d.policies === 0 && d.snapshots === 0)
     return (
@@ -378,7 +377,7 @@ export default function Overview({
         {errors.points ? (
           retry("policies", "points")
         ) : !points ? (
-          <p className="panel-note">Loading policies…</p>
+          <LoadingPlaceholder label="Loading policies…" inset />
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Policies">
             <table>
@@ -514,7 +513,7 @@ export default function Overview({
           {errors.repositories ? (
             retry("repositories", "repositories")
           ) : !repos ? (
-            <p className="panel-note">Loading repositories…</p>
+            <LoadingPlaceholder label="Loading repositories…" inset />
           ) : repos.length === 0 ? (
             <p className="panel-note">No repositories yet.</p>
           ) : (

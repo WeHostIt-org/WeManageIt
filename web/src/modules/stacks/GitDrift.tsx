@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // A Git Stack's config drift: how far behind its branch it runs, and what
 // on its Server differs from Git (files, env keys, images, services), with
 // a diff of each file and Redeploy from Git. Compliance checks it; env
@@ -85,7 +87,7 @@ function FileDiff({
       </div>
       <ErrorBox error={error} />
       {!file && !error && (
-        <p className="panel-text">Reading Git and the Server…</p>
+        <LoadingPlaceholder label="Reading Git and the Server…" />
       )}
       {file && (
         <>
@@ -218,13 +220,14 @@ export default function GitDrift({ stack }: { stack: Stack }) {
             <button type="button" onClick={() => setConfirm(false)}>
               Cancel
             </button>
-            <button
+            <Button
+              busyLabel="Redeploying…"
               type="button"
               className="primary"
-              onClick={() => void redeploy()}
+              onClick={() => redeploy()}
             >
               Redeploy
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
@@ -237,10 +240,14 @@ export default function GitDrift({ stack }: { stack: Stack }) {
         }
         action={
           <div className="button-row">
-            <button type="button" onClick={() => void checkNow()}>
+            <Button
+              busyLabel="Checking…"
+              type="button"
+              onClick={() => checkNow()}
+            >
               <RefreshCw size={15} aria-hidden="true" />
               Check Now
-            </button>
+            </Button>
             <button
               type="button"
               className={drifted ? "primary" : ""}
@@ -255,7 +262,7 @@ export default function GitDrift({ stack }: { stack: Stack }) {
       >
         <ErrorBox error={error} />
         {!summary ? (
-          <p className="panel-text">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : !summary.checkedAt ? (
           <p className="panel-text">
             <Status tone="unknown">Not checked yet</Status> Compliance checks

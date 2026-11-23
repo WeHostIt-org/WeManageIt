@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Lock, Download } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -125,7 +126,11 @@ export function HTTPS() {
           <Lock size={20} />
           HTTPS Certificate
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
   const c = s.certificate;

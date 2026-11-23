@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // Cluster-wide Kubernetes overviews: workloads with their rollout health,
 // Services, Ingresses, ConfigMaps, Secrets and volumes. Every list reads
 // all namespaces the person may see, or the one chosen above the tabs.
@@ -172,12 +173,7 @@ export function Loading({
         {error}
       </p>
     );
-  if (!ready)
-    return (
-      <p className="panel-note" role="status">
-        Reading {what}…
-      </p>
-    );
+  if (!ready) return <LoadingPlaceholder label={`Reading ${what}…`} inset />;
   return <>{children}</>;
 }
 

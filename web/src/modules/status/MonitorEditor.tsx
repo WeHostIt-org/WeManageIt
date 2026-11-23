@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ErrorBox, Field } from "../../components/ui";
 import { api, message, type Environment, type Role } from "../../lib/api";
@@ -528,7 +529,7 @@ export default function MonitorEditor({
               Alerters whose rules select uptime alerts still receive them.
             </p>
             {alerterList === null ? (
-              <p className="st-quiet">Loading Alerters…</p>
+              <LoadingPlaceholder label="Loading Alerters…" />
             ) : alerterList.length === 0 ? (
               <p className="st-quiet">
                 No Alerters yet. Add them under Overview → Alerts → Add Alerter.

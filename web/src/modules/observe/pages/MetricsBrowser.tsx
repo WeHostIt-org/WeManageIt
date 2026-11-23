@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Metrics browser (#observe/metrics): search metric names, read what is
 // known about one, and see it broken down by its labels as small
 // multiples. Administrators also see cardinality.
@@ -93,7 +94,7 @@ export default function MetricsBrowser({ user }: { user: User }) {
               placeholder="node_cpu"
             />
           </label>
-          {!names && <p role="status">Loading metric names…</p>}
+          {!names && <LoadingPlaceholder label="Loading metric names…" />}
           {names && shown.length === 0 && (
             <p className="muted">No metric matches.</p>
           )}

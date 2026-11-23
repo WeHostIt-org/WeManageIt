@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { FlaskConical, PlugZap, Plus, RotateCcw } from "lucide-react";
 import { ConnectionForm, SyncDirectory } from "./IdentityConnection";
@@ -315,18 +316,24 @@ function Overview({
           title="Health"
           action={
             <div className="button-row">
-              <button
+              <Button
+                busyLabel="Checking…"
                 type="button"
                 disabled={busy}
-                onClick={() => void check()}
+                onClick={() => check()}
               >
                 <PlugZap size={16} aria-hidden="true" />
                 Check Connection
-              </button>
-              <button type="button" disabled={busy} onClick={() => void test()}>
+              </Button>
+              <Button
+                busyLabel="Testing…"
+                type="button"
+                disabled={busy}
+                onClick={() => test()}
+              >
                 <FlaskConical size={16} aria-hidden="true" />
                 Test Sign-In
-              </button>
+              </Button>
             </div>
           }
         >
@@ -1255,14 +1262,15 @@ function Credentials({
         <div className="button-row">
           {p.staged && (
             <>
-              <button
+              <Button
+                busyLabel="Testing…"
                 type="button"
                 disabled={busy}
-                onClick={() => void testStaged()}
+                onClick={() => testStaged()}
               >
                 <FlaskConical size={16} aria-hidden="true" />
                 Test Staged Credentials
-              </button>
+              </Button>
               <button
                 type="button"
                 className="primary"
@@ -1509,13 +1517,14 @@ function MigrationPanel({
           </Field>
         </div>
         <div className="button-row">
-          <button
+          <Button
+            busyLabel="Previewing…"
             type="button"
             disabled={busy || !text.trim()}
-            onClick={() => void run(false)}
+            onClick={() => run(false)}
           >
             Preview
-          </button>
+          </Button>
           <button
             type="button"
             className="primary"

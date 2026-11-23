@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { ImpactGate } from "../../components/ImpactSummary";
 import { Modal } from "../../components/ui";
@@ -56,7 +57,7 @@ export function RemoveContainer({
     confirmed = !about?.running || typed === about.name;
   return (
     <Modal title={`Remove ${name}?`} onClose={onClose}>
-      {!about && !error && <p className="muted">Loading…</p>}
+      {!about && !error && <LoadingPlaceholder label="Loading…" />}
       {about && (
         <>
           <dl className="removal-facts">

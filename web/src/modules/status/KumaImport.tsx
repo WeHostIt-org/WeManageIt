@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Download, FileUp, Trash2 } from "lucide-react";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
@@ -191,7 +192,12 @@ export default function KumaImport() {
                     {!list && (
                       <tr>
                         <td colSpan={4} className="st-quiet">
-                          Loading imports…
+                          <LoadingPlaceholder
+                            label="Loading imports…"
+                            rows={3}
+                            columns={4}
+                            inset
+                          />
                         </td>
                       </tr>
                     )}

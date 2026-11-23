@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
@@ -677,7 +678,7 @@ function ClusterTab({
           meta={workloads ? `${workloads.apps.length}` : undefined}
         >
           {!workloads ? (
-            <p className="panel-note">Reading workloads…</p>
+            <LoadingPlaceholder label="Reading workloads…" inset />
           ) : workloads.apps.length === 0 ? (
             <p className="panel-note">
               No workloads carry app.kubernetes.io labels, so none are grouped
@@ -745,7 +746,7 @@ function NamespacePods({
         {ns.error}
       </p>
     );
-  if (!ns.data) return <p className="panel-note">Reading pods…</p>;
+  if (!ns.data) return <LoadingPlaceholder label="Reading pods…" inset />;
   return <PodTable pods={ns.data.pods} onOpen={onOpen} />;
 }
 

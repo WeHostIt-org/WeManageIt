@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   FolderClosed,
@@ -363,7 +364,7 @@ export default function Manage() {
                 flush
               >
                 {!list ? (
-                  <p className="panel-note">Loading…</p>
+                  <LoadingPlaceholder label="Loading…" inset />
                 ) : shown.length === 0 && subfolders.length === 0 ? (
                   <p className="panel-note">
                     {searching ? "Nothing matches." : "This folder is empty."}
@@ -877,7 +878,7 @@ function Library({ folders }: { folders: Folder[] }) {
         />
       </label>
       {!list ? (
-        <p className="dg-note">Loading…</p>
+        <LoadingPlaceholder label="Loading…" inset />
       ) : !shown.length ? (
         <p className="dg-note">
           {list.length
