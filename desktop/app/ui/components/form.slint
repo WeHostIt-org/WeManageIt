@@ -616,9 +616,10 @@ component FieldRow inherits VerticalLayout {
                     padding: 14px;
                     padding-left: 18px;
                     spacing: 12px;
-                    // Every column the same width, in the head and the rows.
+                    // Every column the same width, in the head and the rows,
+                    // but a date gets room for one line (the web's Modified).
                     for h in f.table-head: Text {
-                        horizontal-stretch: 1;
+                        horizontal-stretch: h == "MODIFIED" ? 1.8 : 1;
                         min-width: 0px;
                         preferred-width: 0px;
                         wrap: word-wrap;
@@ -639,7 +640,7 @@ component FieldRow inherits VerticalLayout {
                     padding-left: 18px;
                     spacing: 12px;
                     for c[ci] in r: HorizontalLayout {
-                        horizontal-stretch: 1;
+                        horizontal-stretch: f.table-head.length > ci && f.table-head[ci] == "MODIFIED" ? 1.8 : 1;
                         min-width: 0px;
                         preferred-width: 0px;
                         alignment: start;
@@ -1378,7 +1379,7 @@ export component FormDialog inherits Rectangle {
             reject
         }
         card := Rectangle {
-            width: min(AppState.form-wide ? 836px : AppState.form-medium ? 760px : Tokens.dialog-width + 60px, root.width - 48px);
+            width: min(AppState.form-wide ? 950px : AppState.form-medium ? 760px : Tokens.dialog-width + 60px, root.width - 48px);
             height: min(inner.preferred-height, root.height - 48px);
             x: (root.width - self.width) / 2;
             y: (root.height - self.height) / 2;

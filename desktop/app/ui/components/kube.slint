@@ -474,6 +474,8 @@ component Head inherits Rectangle {
         }
         // The meta as a status (a tone and no note), as the web's Restored.
         if root.s.meta != "" && root.s.note == "" && root.s.note-tone > 0: Status {
+            // Hugs its words, right beside the buttons.
+            horizontal-stretch: 0;
             level: KTone.level(root.s.note-tone);
             text: root.s.meta;
             size: 14px;
@@ -566,13 +568,17 @@ component Table inherits VerticalLayout {
                 }
             }
         }
+        // One-line rows are dense as the web's tables (about 40px); rows
+        // with a second line keep room for it. Cells sit in the middle.
         if r.kind != 1: HorizontalLayout {
-            padding-top: 18px;
-            padding-bottom: 18px;
+            property <bool> lines: (r.cells.length > 0 && r.cells[0].sub != "") || (r.cells.length > 1 && r.cells[1].sub != "") || (r.cells.length > 2 && r.cells[2].sub != "") || (r.cells.length > 3 && r.cells[3].sub != "");
+            padding-top: self.lines ? 14px : 9px;
+            padding-bottom: self.lines ? 14px : 9px;
             padding-left: 20px;
             padding-right: 20px;
             for c[ci] in r.cells: Cell {
                 width: root.px ? root.s.widths[ci] * 1px : root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
+                alignment: center;
                 padding-right: 12px;
                 c: c;
                 choices: r.options;
@@ -929,21 +935,35 @@ component SetRow inherits VerticalLayout {
     // the second bold and the fourth monospaced; with three, secondary
     // and smaller with the second bold (the web's Use X → Y); with one,
     // secondary.
-    if root.r.kind == 30 && root.r.cells.length == 3: StyledText {
-        text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[1].text}**\{root.r.cells[2].text}");
-        default-color: Graphite.secondary;
-        default-font-size: 14px;
+    // Each sized to its words at the row's width, so a wrapped sentence
+    // takes only its own lines.
+    if root.r.kind == 30 && root.r.cells.length == 3: Rectangle {
+        height: w3.preferred-height;
+        w3 := StyledText {
+            width: parent.width;
+            text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[1].text}**\{root.r.cells[2].text}");
+            default-color: Graphite.secondary;
+            default-font-size: 14px;
+        }
     }
-    if root.r.kind == 30 && root.r.cells.length >= 5: StyledText {
-        text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[1].text}**\{root.r.cells[2].text}`\{root.r.cells[3].text}`\{root.r.cells[4].text}");
-        default-color: Graphite.foreground;
-        default-font-size: 15px;
+    if root.r.kind == 30 && root.r.cells.length >= 5: Rectangle {
+        height: w5.preferred-height;
+        w5 := StyledText {
+            width: parent.width;
+            text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[1].text}**\{root.r.cells[2].text}`\{root.r.cells[3].text}`\{root.r.cells[4].text}");
+            default-color: Graphite.foreground;
+            default-font-size: 15px;
+        }
     }
-    if root.r.kind == 30 && root.r.cells.length < 3: Text {
-        text: root.r.cells[0].text;
-        color: Graphite.secondary;
-        font-size: 15px;
-        wrap: word-wrap;
+    if root.r.kind == 30 && root.r.cells.length < 3: Rectangle {
+        height: w1.preferred-height;
+        w1 := Text {
+            width: parent.width;
+            text: root.r.cells[0].text;
+            color: Graphite.secondary;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
     }
     // A numbered step: the number, its bold lead, then the words (the
     // web's how-to list).
@@ -997,6 +1017,8 @@ component Settings inherits VerticalLayout {
     in property <length> pad: 20px;
     padding: root.pad;
     spacing: 16px;
+    // Rows stay at the top when a side-by-side card is taller.
+    alignment: start;
     if !root.two: VerticalLayout {
         spacing: 16px;
         for r[ri] in root.s.rows: SetRow {
@@ -1743,6 +1765,11 @@ component Panel inherits Rectangle {
             }
         }
         if root.s.kind == 2: VerticalLayout {
+            alignment: start;
+            // The web's panel body padding around headed lists and steps
+            // (On-Call's schedule, a policy's steps).
+            padding-top: root.s.rows.length > 0 && (root.s.rows[0].kind == 21 || root.s.rows[0].kind == 23) ? 16px : 0px;
+            padding-bottom: root.s.rows.length > 0 && root.s.rows[root.s.rows.length - 1].kind == 23 ? 16px : 0px;
             for r[ri] in root.s.rows: VerticalLayout {
                 if ri > 0 && (r.kind < 21 || (r.kind >= 24 && root.s.rows[ri - 1].kind == r.kind)): Rectangle {
                     height: 1px;
