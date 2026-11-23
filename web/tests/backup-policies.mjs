@@ -2980,7 +2980,7 @@ try {
   await page.locator('summary[aria-label^="Account:"]').click();
   await page.getByRole("button", { name: "Account & security" }).click();
   // A display name, shown instead of the unchanged username.
-  const profile = page.getByRole("region", { name: "Profile" });
+  const profile = page.getByRole("region", { name: "Name", exact: true });
   await expect(profile).toContainText(
     "You sign in as backup-admin, which does not change.",
   );

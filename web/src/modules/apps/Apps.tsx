@@ -938,15 +938,16 @@ export default function Apps({
         />{" "}
         Allow apps to be published to anyone, without signing in
       </label>
-      <div className="flows-layout">
-        <aside className="flows-list" aria-label="Apps">
-          {list.length === 0 ? (
-            <Empty title="No Apps Yet">
-              Create one from a React, Svelte or TypeScript template, or push
-              one with wmi apps push.
-            </Empty>
-          ) : (
-            list.map((a) => (
+      {list.length === 0 && !open ? (
+        <Empty title="No Apps Yet">
+          Create one with New App from a React, Svelte or TypeScript template,
+          or push one with wmi apps push. Apps are served at /apps/&lt;path&gt;
+          in a sandbox.
+        </Empty>
+      ) : (
+        <div className="flows-layout">
+          <aside className="flows-list" aria-label="Apps">
+            {list.map((a) => (
               <button
                 key={a.id}
                 type="button"
@@ -963,28 +964,28 @@ export default function Apps({
                   <Badge>not deployed</Badge>
                 )}
               </button>
-            ))
+            ))}
+          </aside>
+          {open ? (
+            <Editor
+              key={open.id}
+              initial={open}
+              servers={servers}
+              secrets={secrets}
+              onChanged={() => void load()}
+              onDeleted={() => {
+                setOpen(null);
+                void load();
+              }}
+            />
+          ) : (
+            <Empty title="Choose or Create an App">
+              Apps are served at /apps/&lt;path&gt; in a sandbox; their
+              frontends call backends and tables through the wmi module.
+            </Empty>
           )}
-        </aside>
-        {open ? (
-          <Editor
-            key={open.id}
-            initial={open}
-            servers={servers}
-            secrets={secrets}
-            onChanged={() => void load()}
-            onDeleted={() => {
-              setOpen(null);
-              void load();
-            }}
-          />
-        ) : (
-          <Empty title="Choose or Create an App">
-            Apps are served at /apps/&lt;path&gt; in a sandbox; their frontends
-            call backends and tables through the wmi module.
-          </Empty>
-        )}
-      </div>
+        </div>
+      )}
       {creating && (
         <NewApp
           workspace={workspace}

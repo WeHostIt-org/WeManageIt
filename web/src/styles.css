@@ -966,6 +966,23 @@ main {
 .card-bottom button {
   white-space: nowrap;
 }
+/* A card whose facts sit in .card-body shares two grid rows with the
+   other cards in its row (subgrid): the bodies take the tallest body's
+   height, so every footer starts at the same line and actions line up
+   (Servers, Environments). The body keeps normal flow inside, so its
+   margins are unchanged. */
+.environment-card:has(> .card-body) {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+/* Many actions: one left-aligned row that wraps with an even gap. */
+.card-bottom.card-actions {
+  justify-content: flex-start;
+  align-content: flex-start;
+  gap: 0.5rem;
+}
 .connection-error {
   font-size: 0.875rem;
   color: var(--text-a15d50);
@@ -3563,6 +3580,9 @@ dialog .form-actions {
   gap: 7px;
   margin: 0 0 12px;
   min-width: 0;
+}
+.resource-details > .button-row {
+  flex-wrap: wrap;
 }
 td .resource-details {
   margin: 0;

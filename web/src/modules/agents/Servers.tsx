@@ -294,105 +294,118 @@ export default function Servers({
         <div className="card-grid">
           {visible.map((h) => (
             <article className="environment-card" key={h.id}>
-              <div className="card-top">
-                <span className="tile-icon">
-                  <Server size={21} />
-                </span>
-                <Badge
-                  tone={
-                    h.online
-                      ? "good"
-                      : h.revoked || h.trustProblem
-                        ? "bad"
-                        : "neutral"
-                  }
-                >
-                  {h.revoked
-                    ? "Revoked"
-                    : !h.approved
-                      ? "Waiting for approval"
-                      : !h.online
-                        ? h.trustProblem
-                          ? "Can't verify Core"
-                          : "Offline"
-                        : h.mode === "async" && h.asleep
-                          ? "Asleep"
-                          : "Online"}
-                </Badge>
+              <div className="card-body">
+                <div className="card-top">
+                  <span className="tile-icon">
+                    <Server size={21} />
+                  </span>
+                  <Badge
+                    tone={
+                      h.online
+                        ? "good"
+                        : h.revoked || h.trustProblem
+                          ? "bad"
+                          : "neutral"
+                    }
+                  >
+                    {h.revoked
+                      ? "Revoked"
+                      : !h.approved
+                        ? "Waiting for approval"
+                        : !h.online
+                          ? h.trustProblem
+                            ? "Can't verify Core"
+                            : "Offline"
+                          : h.mode === "async" && h.asleep
+                            ? "Asleep"
+                            : "Online"}
+                  </Badge>
+                </div>
+                <h3>{h.name}</h3>
+                <div className="tags">
+                  {h.tags.map((tag, i) => (
+                    <span key={i}>{tag}</span>
+                  ))}
+                </div>
+                <dl className="fleet-details">
+                  <dt>Runs</dt>
+                  <dd>
+                    {h.kind === "kubernetes"
+                      ? "In a Kubernetes cluster"
+                      : "Docker host"}
+                  </dd>
+                  <dt>Connection</dt>
+                  <dd>
+                    {h.mode === "async"
+                      ? `Async, checks in every ${every(h.checkinSeconds)}`
+                      : "Standard, always connected"}
+                  </dd>
+                  {h.mode === "async" && (
+                    <>
+                      <dt>Last snapshot</dt>
+                      <dd>
+                        {h.snapshotAt
+                          ? new Date(h.snapshotAt).toLocaleString()
+                          : "None yet"}
+                      </dd>
+                    </>
+                  )}
+                  <dt>Last connected</dt>
+                  <dd>{new Date(h.lastSeen).toLocaleString()}</dd>
+                  <dt>Certificate expires</dt>
+                  <dd>{new Date(h.certificateExpires).toLocaleDateString()}</dd>
+                  {h.transport && (
+                    <>
+                      <dt>Reaches Core over</dt>
+                      <dd>
+                        {transports[h.transport]}
+                        {h.requireMtls && " · mutual TLS required"}
+                      </dd>
+                    </>
+                  )}
+                  {h.trustMode && (
+                    <>
+                      <dt>Trusts for Core</dt>
+                      <dd>{trustModes[h.trustMode]}</dd>
+                    </>
+                  )}
+                  {h.trustProblem && (
+                    <>
+                      <dt>Agent can&rsquo;t verify Core&rsquo;s certificate</dt>
+                      <dd>
+                        Core&rsquo;s certificate is issued by{" "}
+                        {h.trustProblem.issuer}, which this agent does not trust
+                        (reported <Ago at={h.trustProblem.at} />
+                        ). Settings → Security → Agent Trust says how to fix it.
+                      </dd>
+                    </>
+                  )}
+                  {!h.approved && (
+                    <>
+                      <dt>Waiting for approval</dt>
+                      <dd>
+                        Only read requests reach it until an administrator
+                        approves it
+                        {h.pendingTags.length > 0 &&
+                          `; then it gets the tags ${h.pendingTags.join(", ")}`}
+                        .
+                      </dd>
+                    </>
+                  )}
+                </dl>
               </div>
-              <h3>{h.name}</h3>
-              <div className="tags">
-                {h.tags.map((tag, i) => (
-                  <span key={i}>{tag}</span>
-                ))}
-              </div>
-              <dl className="fleet-details">
-                <dt>Runs</dt>
-                <dd>
-                  {h.kind === "kubernetes"
-                    ? "In a Kubernetes cluster"
-                    : "Docker host"}
-                </dd>
-                <dt>Connection</dt>
-                <dd>
-                  {h.mode === "async"
-                    ? `Async, checks in every ${every(h.checkinSeconds)}`
-                    : "Standard, always connected"}
-                </dd>
-                {h.mode === "async" && (
-                  <>
-                    <dt>Last snapshot</dt>
-                    <dd>
-                      {h.snapshotAt
-                        ? new Date(h.snapshotAt).toLocaleString()
-                        : "None yet"}
-                    </dd>
-                  </>
+              <div className="card-bottom card-actions">
+                {!h.approved && !h.revoked && admin && (
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setError("");
+                      setApprove(h);
+                    }}
+                  >
+                    Approve
+                  </button>
                 )}
-                <dt>Last connected</dt>
-                <dd>{new Date(h.lastSeen).toLocaleString()}</dd>
-                <dt>Certificate expires</dt>
-                <dd>{new Date(h.certificateExpires).toLocaleDateString()}</dd>
-                {h.transport && (
-                  <>
-                    <dt>Connection</dt>
-                    <dd>
-                      {transports[h.transport]}
-                      {h.requireMtls && " · mutual TLS required"}
-                    </dd>
-                  </>
-                )}
-                {h.trustMode && (
-                  <>
-                    <dt>Trusts for Core</dt>
-                    <dd>{trustModes[h.trustMode]}</dd>
-                  </>
-                )}
-                {h.trustProblem && (
-                  <>
-                    <dt>Agent can&rsquo;t verify Core&rsquo;s certificate</dt>
-                    <dd>
-                      Core&rsquo;s certificate is issued by{" "}
-                      {h.trustProblem.issuer}, which this agent does not trust
-                      (reported <Ago at={h.trustProblem.at} />
-                      ). Settings → Security → Agent Trust says how to fix it.
-                    </dd>
-                  </>
-                )}
-                {!h.approved && (
-                  <>
-                    <dt>Waiting for approval</dt>
-                    <dd>
-                      Only read requests reach it until an administrator
-                      approves it
-                      {h.pendingTags.length > 0 &&
-                        `; then it gets the tags ${h.pendingTags.join(", ")}`}
-                      .
-                    </dd>
-                  </>
-                )}
-              </dl>
-              <div className="card-bottom">
                 <button
                   onClick={() =>
                     h.kind === "kubernetes" ? onCluster(h.id) : onSelect(h.id)
@@ -401,9 +414,10 @@ export default function Servers({
                   {h.kind === "kubernetes" ? "View Cluster" : "View Containers"}
                 </button>
                 {admin && (
-                  <div className="button-row">
+                  <>
                     <button
                       className="icon-button"
+                      title="Edit Server"
                       aria-label={"Edit Server " + h.name}
                       onClick={() => {
                         setError("");
@@ -412,17 +426,6 @@ export default function Servers({
                     >
                       <Pencil size={16} />
                     </button>
-                    {!h.approved && !h.revoked && (
-                      <button
-                        className="primary"
-                        onClick={() => {
-                          setError("");
-                          setApprove(h);
-                        }}
-                      >
-                        Approve
-                      </button>
-                    )}
                     {!h.revoked && !h.recovery && (
                       <button onClick={() => setAgentOptions(h)}>
                         Change Agent Options
@@ -446,7 +449,7 @@ export default function Servers({
                         Revoke
                       </button>
                     )}
-                  </div>
+                  </>
                 )}
               </div>
             </article>

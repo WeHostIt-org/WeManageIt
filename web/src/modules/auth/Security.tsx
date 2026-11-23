@@ -228,6 +228,13 @@ export default function Security({ user }: { user: User }) {
       setToken(result.key);
     });
   }
+  // An account links each provider at most once (Core keeps one identity
+  // per account and provider), so Link is offered only for the others.
+  // Identities carry the provider's name and kind, not its id.
+  const unlinked = (info?.providers ?? []).filter(
+    (p) =>
+      !info?.identities.some((i) => i.name === p.name && i.kind === p.kind),
+  );
   return (
     <>
       <SectionTitle
@@ -347,270 +354,274 @@ export default function Security({ user }: { user: User }) {
       {!info ? (
         <p role="status">Loading account security…</p>
       ) : (
-        <div className="settings-grid">
-          <section className="panel">
-            <div className="card-top">
-              <h3>Authenticator App</h3>
-              <Badge tone={info.totp ? "good" : "neutral"}>
-                {info.totp ? "Enabled" : "Not enabled"}
-              </Badge>
-            </div>
-            <p>
-              Use a six-digit code from your authenticator after your primary
-              sign-in.
-            </p>
-            {info.totp ? (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  setConfirm({
-                    title: "Remove Authenticator?",
-                    path: "/me/totp",
-                  })
-                }
-              >
-                Remove Authenticator
-              </button>
-            ) : (
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() =>
-                  run(async () =>
-                    setTotp(await api("/me/totp/begin", "POST", {})),
-                  )
-                }
-              >
-                Set Up Authenticator
-              </button>
-            )}
-          </section>
-          <section className="panel">
-            <h3>Passkeys as a Second Factor</h3>
-            <p>
-              Verify sign-ins using a device PIN, biometric check, or security
-              key.
-            </p>
-            {info.passkeys.map((k) => (
-              <div className="security-row" key={k.id}>
-                <span>{k.name}</span>
+        <div className="settings-grid security-grid">
+          <div className="security-column">
+            <section className="panel">
+              <div className="card-top">
+                <h3>Authenticator App</h3>
+                <Badge tone={info.totp ? "good" : "neutral"}>
+                  {info.totp ? "Enabled" : "Not enabled"}
+                </Badge>
+              </div>
+              <p>
+                Use a six-digit code from your authenticator after your primary
+                sign-in.
+              </p>
+              {info.totp ? (
                 <button
                   disabled={busy}
                   onClick={() =>
                     setConfirm({
-                      title: "Remove " + k.name + "?",
-                      path: "/me/passkeys/" + k.id,
+                      title: "Remove Authenticator?",
+                      path: "/me/totp",
                     })
                   }
                 >
-                  Remove Passkey
+                  Remove Authenticator
                 </button>
-              </div>
-            ))}
-            <form onSubmit={addPasskey}>
-              <Field label="Passkey name">
-                <input
-                  name="name"
-                  required
-                  maxLength={80}
-                  placeholder="Work laptop"
-                />
-              </Field>
-              <label className="check">
-                <input name="passwordless" type="checkbox" />
-                Also sign in with this passkey alone, without a password, where
-                the administrator allows it
-              </label>
-              <button disabled={busy}>Add Passkey</button>
-            </form>
-          </section>
-          <section className="panel">
-            <h3>Recovery Codes</h3>
-            <p>
-              {info.recoveryRemaining} unused codes. Each code replaces your
-              second factor once. Keep them somewhere safe outside this
-              workspace.
-            </p>
-            <div className="button-row">
-              <button
-                disabled={busy || (!info.totp && !info.passkey)}
-                onClick={() =>
-                  run(async () => {
-                    const result = await api<{ recoveryCodes: string[] }>(
-                      "/me/recovery",
-                      "POST",
-                      {},
-                    );
-                    setCodes(result.recoveryCodes);
-                  })
-                }
-              >
-                Replace Recovery Codes
-              </button>
-              <button
-                disabled={busy || (!info.totp && !info.passkey)}
-                onClick={() =>
-                  run(async () => {
-                    if (
-                      await confirmIdentity(
-                        "Confirm with your second factor to check it still works.",
-                      )
+              ) : (
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    run(async () =>
+                      setTotp(await api("/me/totp/begin", "POST", {})),
                     )
-                      setNotice(
-                        "Second factor confirmed. For an emergency account, this records that emergency access was tested.",
-                      );
-                  })
-                }
-              >
-                Test My Second Factor
-              </button>
-            </div>
-          </section>
-          <AccountEmail />
-          <section className="panel">
-            <h3>Linked Login Methods</h3>
-            <p>
-              {info.localPassword
-                ? "Local password is available."
-                : "This account uses an external identity provider."}
-            </p>
-            {info.identities.map((i) => (
-              <div className="security-row" key={i.id}>
-                <span>{i.name}</span>
-                <button
-                  disabled={busy}
-                  onClick={() =>
-                    setConfirm({
-                      title: "Unlink " + i.name + "?",
-                      path: "/me/identities/" + i.id,
-                    })
                   }
                 >
-                  Unlink
+                  Set Up Authenticator
                 </button>
-              </div>
-            ))}
-            <div className="auth-providers">
-              {info.providers
-                .filter((p) => p.kind !== "ldap" && p.kind !== "ad")
-                .map((p) => (
+              )}
+            </section>
+            <section className="panel">
+              <h3>Passkeys as a Second Factor</h3>
+              <p>
+                Verify sign-ins using a device PIN, biometric check, or security
+                key.
+              </p>
+              {info.passkeys.map((k) => (
+                <div className="security-row" key={k.id}>
+                  <span>{k.name}</span>
                   <button
-                    key={p.id}
                     disabled={busy}
                     onClick={() =>
-                      run(async () => {
-                        const result = await api<{ url: string }>(
-                          "/me/identities/" + p.id + "/link",
-                          "POST",
-                          {},
-                        );
-                        location.assign(result.url);
+                      setConfirm({
+                        title: "Remove " + k.name + "?",
+                        path: "/me/passkeys/" + k.id,
                       })
                     }
                   >
-                    Link {p.name}
+                    Remove Passkey
                   </button>
-                ))}
-            </div>
-            {info.providers
-              .filter((p) => p.kind === "ldap" || p.kind === "ad")
-              .map((p) => (
-                <button
-                  key={p.id}
-                  disabled={busy}
-                  onClick={() => setDirectoryLink(p)}
-                >
-                  Link {p.name}
-                </button>
+                </div>
               ))}
-            {!info.localPassword && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const password = new FormData(e.currentTarget).get(
-                    "password",
-                  );
-                  void run(async () => {
-                    await api("/me/password", "POST", {
-                      current: "",
-                      password,
-                    });
-                    window.dispatchEvent(new Event("session-expired"));
-                  });
-                }}
-              >
-                <Field label="Add a local password">
+              <form onSubmit={addPasskey}>
+                <Field label="Passkey name">
                   <input
-                    name="password"
-                    type="password"
+                    name="name"
                     required
-                    minLength={12}
-                    maxLength={72}
-                    autoComplete="new-password"
+                    maxLength={80}
+                    placeholder="Work laptop"
                   />
                 </Field>
-                <button disabled={busy}>Set Local Password</button>
+                <label className="check">
+                  <input name="passwordless" type="checkbox" />
+                  Also sign in with this passkey alone, without a password,
+                  where the administrator allows it
+                </label>
+                <button disabled={busy}>Add Passkey</button>
               </form>
-            )}
-          </section>
-          <section className="panel">
-            <h3>API Keys</h3>
-            <p>
-              Keys inherit your account restrictions and can be limited to a
-              lower role. They cannot change account-security settings.
-            </p>
-            {keys.map((k) => (
-              <div className="security-row" key={k.id}>
-                <span>
-                  <strong>{k.name}</strong>
-                  <small>
-                    {k.role} · expires{" "}
-                    {new Date(k.expiresAt).toLocaleDateString()}
-                  </small>
-                </span>
+            </section>
+            <section className="panel">
+              <h3>Recovery Codes</h3>
+              <p>
+                {info.recoveryRemaining} unused codes. Each code replaces your
+                second factor once. Keep them somewhere safe outside this
+                workspace.
+              </p>
+              <div className="button-row">
                 <button
-                  disabled={busy}
+                  disabled={busy || (!info.totp && !info.passkey)}
                   onClick={() =>
-                    setConfirm({
-                      title: "Revoke " + k.name + "?",
-                      path: "/me/api-keys/" + k.id,
+                    run(async () => {
+                      const result = await api<{ recoveryCodes: string[] }>(
+                        "/me/recovery",
+                        "POST",
+                        {},
+                      );
+                      setCodes(result.recoveryCodes);
                     })
                   }
                 >
-                  Revoke Key
+                  Replace Recovery Codes
+                </button>
+                <button
+                  disabled={busy || (!info.totp && !info.passkey)}
+                  onClick={() =>
+                    run(async () => {
+                      if (
+                        await confirmIdentity(
+                          "Confirm with your second factor to check it still works.",
+                        )
+                      )
+                        setNotice(
+                          "Second factor confirmed. For an emergency account, this records that emergency access was tested.",
+                        );
+                    })
+                  }
+                >
+                  Test My Second Factor
                 </button>
               </div>
-            ))}
-            <form onSubmit={createKey}>
-              <Field label="API key name">
-                <input name="name" required maxLength={80} />
-              </Field>
-              <Field label="API key role">
-                <select name="role" defaultValue="viewer">
-                  <option value="viewer">Viewer</option>
-                  {user.role !== "viewer" && (
-                    <option value="operator">Operator</option>
-                  )}
-                  {user.role === "admin" && (
-                    <option value="admin">Administrator</option>
-                  )}
-                </select>
-              </Field>
-              <Field label="API key lifetime (days)">
-                <input
-                  name="days"
-                  type="number"
-                  required
-                  min={1}
-                  max={365}
-                  defaultValue={30}
-                />
-              </Field>
-              <button disabled={busy}>Create API Key</button>
-            </form>
-          </section>
+            </section>
+            <section className="panel">
+              <h3>Linked Login Methods</h3>
+              <p>
+                {info.localPassword
+                  ? "Local password is available."
+                  : "This account uses an external identity provider."}
+              </p>
+              {info.identities.map((i) => (
+                <div className="security-row" key={i.id}>
+                  <span>{i.name}</span>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirm({
+                        title: "Unlink " + i.name + "?",
+                        path: "/me/identities/" + i.id,
+                      })
+                    }
+                  >
+                    Unlink
+                  </button>
+                </div>
+              ))}
+              <div className="button-row security-links">
+                {unlinked
+                  .filter((p) => p.kind !== "ldap" && p.kind !== "ad")
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      disabled={busy}
+                      onClick={() =>
+                        run(async () => {
+                          const result = await api<{ url: string }>(
+                            "/me/identities/" + p.id + "/link",
+                            "POST",
+                            {},
+                          );
+                          location.assign(result.url);
+                        })
+                      }
+                    >
+                      Link {p.name}
+                    </button>
+                  ))}
+                {unlinked
+                  .filter((p) => p.kind === "ldap" || p.kind === "ad")
+                  .map((p) => (
+                    <button
+                      key={p.id}
+                      disabled={busy}
+                      onClick={() => setDirectoryLink(p)}
+                    >
+                      Link {p.name}
+                    </button>
+                  ))}
+              </div>
+              {!info.localPassword && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const password = new FormData(e.currentTarget).get(
+                      "password",
+                    );
+                    void run(async () => {
+                      await api("/me/password", "POST", {
+                        current: "",
+                        password,
+                      });
+                      window.dispatchEvent(new Event("session-expired"));
+                    });
+                  }}
+                >
+                  <Field label="Add a local password">
+                    <input
+                      name="password"
+                      type="password"
+                      required
+                      minLength={12}
+                      maxLength={72}
+                      autoComplete="new-password"
+                    />
+                  </Field>
+                  <button disabled={busy}>Set Local Password</button>
+                </form>
+              )}
+            </section>
+            <MyElevation role={user.role} />
+          </div>
+          <div className="security-column">
+            <AccountEmail />
+            <section className="panel">
+              <h3>API Keys</h3>
+              <p>
+                Keys inherit your account restrictions and can be limited to a
+                lower role. They cannot change account-security settings.
+              </p>
+              {keys.map((k) => (
+                <div className="security-row" key={k.id}>
+                  <span>
+                    <strong>{k.name}</strong>
+                    <small>
+                      {k.role} · expires{" "}
+                      {new Date(k.expiresAt).toLocaleDateString()}
+                    </small>
+                  </span>
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      setConfirm({
+                        title: "Revoke " + k.name + "?",
+                        path: "/me/api-keys/" + k.id,
+                      })
+                    }
+                  >
+                    Revoke Key
+                  </button>
+                </div>
+              ))}
+              <form onSubmit={createKey}>
+                <Field label="API key name">
+                  <input name="name" required maxLength={80} />
+                </Field>
+                <Field label="API key role">
+                  <select name="role" defaultValue="viewer">
+                    <option value="viewer">Viewer</option>
+                    {user.role !== "viewer" && (
+                      <option value="operator">Operator</option>
+                    )}
+                    {user.role === "admin" && (
+                      <option value="admin">Administrator</option>
+                    )}
+                  </select>
+                </Field>
+                <Field label="API key lifetime (days)">
+                  <input
+                    name="days"
+                    type="number"
+                    required
+                    min={1}
+                    max={365}
+                    defaultValue={30}
+                  />
+                </Field>
+                <button disabled={busy}>Create API Key</button>
+              </form>
+            </section>
+          </div>
           <MyReviews />
-          <MyElevation role={user.role} />
           <section
             className="panel security-sessions"
             aria-labelledby="sessions-title"
