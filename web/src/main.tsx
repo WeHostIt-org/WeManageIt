@@ -17,9 +17,11 @@ import "./webviews.css";
 import "./status.css";
 import "./dashboard.css";
 import "./inventory.css";
+import "./loading.css";
 import "./modules/observe/observe.css";
 import "./modules/flows/builder/builder.css";
 import { applyAppearance } from "./lib/theme";
+import { installLoadingSignals } from "./lib/loading";
 import { ApprovalPage } from "./modules/approvals/Approvals";
 import { FormPage } from "./modules/routes/FormPage";
 import { ChatPage } from "./modules/routes/ChatPage";
@@ -27,6 +29,8 @@ import AppHost from "./modules/apps/AppHost";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { rememberDesktopRequest } from "./modules/desktop/handoff";
 applyAppearance();
+// The top bar and busy buttons follow clicks, submits and navigation.
+installLoadingSignals();
 // WeManageIt Desktop's sign-in request survives the sign-in page.
 rememberDesktopRequest();
 // The service worker makes the app installable; it never caches API data.

@@ -8,6 +8,7 @@ import "../styles.css";
 import "../graphite.css";
 import "../reading.css";
 import "../evolution.css";
+import "../loading.css";
 import { applyAppearance } from "../lib/theme";
 import ErrorBoundary from "../components/ErrorBoundary";
 import Portal from "./Portal";

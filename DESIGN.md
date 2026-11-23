@@ -229,6 +229,16 @@ Outer panels have gently rounded 12px corners; insets inside a panel (log output
 - **Text buttons, breadcrumb links, row links:** no fill or border, cyan text; hover underlines.
 - **Disabled:** 50% opacity, not-allowed cursor.
 - **Focus:** 2px cyan outline, 3px offset, on every focusable element.
+- **Busy:** while the work a button started runs, a 14px spinner (a ring in the button's ink) comes before the label, or takes the place of its leading icon; the label changes to its in-progress wording where one is given ("Deploy Changes" → "Deploying…"); the button keeps its width and full strength (even when the page disables its siblings), ignores further clicks and sets `aria-busy="true"`.
+
+### Loading States
+One system, three pieces, in `web/src/components` and `web/src/lib/loading.ts`:
+
+- **Top bar** (`TopProgress`): a 3px indeterminate cyan bar directly under the app header, over the top of the page. It shows while a page's code loads (`RouteLoading` as the `Suspense` fallback) or while a request someone started is in flight, after 150 ms (fast loads never flash it) and for at least 300 ms once shown. It is driven by one counter: `api()` counts a request as foreground when it starts within a second of a click, key press or navigation, or while other foreground work is pending. Live-update refreshes (`useLive`, run through `inBackground`) and timer polls away from any action never show it. `role="progressbar"`, named "Loading".
+- **Busy button** (`Button` in `components/Button.tsx`): an `onClick` that returns a promise shows the busy state until it settles; `busy` and `busyLabel` cover work the caller tracks. Plain `<button>`s get the same spinner automatically when their click starts an `api()` request, until it answers; use `Button` for the in-progress wording and for handlers that make several requests in a row.
+- **Skeleton** (`Skeleton`, `LoadingPlaceholder` in `components/Skeleton.tsx`): grey rounded shapes on the raised panel surface with a gentle 2s pulse, in ready-made shapes: `table` (rows), `card` (a title and facts), `stats` (tiles), `detail` (a detail pane) and `dialog` (form fields); `inset` drops the frame inside a panel. It is announced once to screen readers by its label ("Loading Webhooks…"). Use it wherever content is still loading, never bare "Loading…" text, and never show an empty state ("No … Yet", "All Clear") before the data has arrived.
+
+With reduced motion (the system setting or the app's Reduce motion preference) nothing moves: the bar is a still full-width line, the spinner a still ring, the skeleton still shapes.
 
 ### Resource Header
 Title (headline) with a kind tag beside it, an optional secondary meta line (environment, connection, data age, using relative times that stay current and show the exact time on hover), and wrapping actions at the right.

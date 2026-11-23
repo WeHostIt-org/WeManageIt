@@ -62,6 +62,8 @@ With [high availability](HIGH-AVAILABILITY.md), standbys forward the stream to t
 
 `reload` is debounced and runs one at a time. While the stream is down (refused, buffered by a proxy, or still connecting after 10 seconds), views poll every 15 seconds instead.
 
+These refreshes are quiet: they do not show the loading bar under the header or a spinner in a button. The bar is for pages you open and actions you start (see [Loading States](../DESIGN.md#loading-states)).
+
 When a view holds unsaved input, `dirty` returns true. A change then does not overwrite the input; `LiveNotice` says the view was updated elsewhere and offers **Reload**.
 
 When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**. Errors are logged to the browser console only.
