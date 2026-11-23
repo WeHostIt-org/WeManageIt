@@ -246,6 +246,7 @@ pub fn choose(index: usize) {
         super::routespage::reset();
         super::notifyconfig::reset();
         super::subscriberspage::reset();
+        super::software::reset();
     }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
@@ -829,6 +830,10 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         let (id, at) = view.split_once(':').unwrap_or((view, "0"));
         super::eventspage::demo_open(id);
         tab = at.parse().unwrap_or(0);
+    }
+    // software~<name> opens that package.
+    if which == "software" && !view.is_empty() {
+        super::software::demo_open(view);
     }
     // subscribers~<id> opens that subscriber.
     if which.starts_with("subscribers") && !view.is_empty() {

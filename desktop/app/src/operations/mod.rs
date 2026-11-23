@@ -110,7 +110,7 @@ mod account;
 mod compliance;
 mod fail2ban;
 mod identity;
-mod software;
+pub(crate) mod software;
 mod vulnerabilities;
 
 use std::rc::Rc;

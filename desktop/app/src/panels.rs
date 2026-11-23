@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
-use crate::{ActionItem, App, AppState, KBand, KRow, KSec, MetaPart};
+use crate::{ActionItem, App, AppState, KBand, KRow, KSec};
 
 /// Shows a page's panels: `meta` is the line under the title (the web's
 /// ResourceHeader meta), `actions` the header's buttons.
@@ -21,8 +21,10 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, ba
     st.set_kube_scope(ModelRc::default());
     st.set_kube_clusters(ModelRc::default());
     st.set_kube_head_options(ModelRc::default());
-    st.set_list_description(SharedString::new());
-    st.set_list_meta(ModelRc::new(VecModel::from(if meta.is_empty() { vec![] } else { vec![MetaPart { text: meta.into(), tone: -1 }] })));
+    // Plain words wrap as the web's description; a page with Status parts
+    // sets them after.
+    st.set_list_description(meta.into());
+    st.set_list_meta(ModelRc::default());
     st.set_list_header_actions(ModelRc::new(VecModel::from(actions)));
     st.set_list_header_menu_id(SharedString::new());
     st.set_list_header_menu(ModelRc::default());
@@ -65,8 +67,9 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 18] = [
+const CATALOG: [&str; 19] = [
     "alerts",
+    "software",
     "subscribers",
     "notify-events",
     "notify-sources",
@@ -105,6 +108,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "notify-add-ons" => crate::operations::addonspage::draw(st, p),
         "notify-settings" => crate::operations::notifyconfig::draw(st, p),
         "subscribers" => crate::operations::subscriberspage::draw(st, p),
+        "software" => crate::operations::software::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -127,6 +131,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "notify-add-ons" => crate::operations::addonspage::header(app, id),
         "notify-settings" => crate::operations::notifyconfig::header(app, id),
         "subscribers" => crate::operations::subscriberspage::header(app, id),
+        "software" => crate::operations::software::header(app, id),
         _ => false,
     }
 }
@@ -174,6 +179,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "subscribers" => {
             crate::operations::subscriberspage::panel_act(app, sid, id, row, item);
+            true
+        }
+        "software" => {
+            crate::operations::software::panel_act(app, sid, id, row, item);
             true
         }
         "notify-routes" => {
@@ -312,6 +321,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::subscriberspage::panel_pick(app, sid, id, i);
             true
         }
+        "software" => {
+            crate::operations::software::panel_pick(app, sid, id, i);
+            true
+        }
         "incident-rules" => {
             crate::operations::incidentrules::panel_pick(id, i);
             true
@@ -378,6 +391,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "subscribers" => {
             crate::operations::subscriberspage::panel_edit(app, sid, row, text);
+            true
+        }
+        "software" => {
+            crate::operations::software::panel_edit(app, sid, row, text);
             true
         }
         "incident-rules" => {

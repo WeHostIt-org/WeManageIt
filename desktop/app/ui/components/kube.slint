@@ -1492,6 +1492,22 @@ component Panel inherits Rectangle {
                     ri: ri;
                 }
             }
+            // Buttons after the controls, level with the boxes (the web's
+            // Filters and Clear Filters).
+            for a in root.s.actions: VerticalLayout {
+                alignment: end;
+                horizontal-stretch: 0;
+                Button {
+                    height: 36px;
+                    text: a.label;
+                    primary: a.primary;
+                    lead: a.lead;
+                    enabled: !a.off;
+                    clicked => {
+                        AppState.kube-act(root.s.id, a.id, -1, -1);
+                    }
+                }
+            }
         }
         // A sentence on the page with links in it (32): its first row's
         // cells side by side, a link cell sending "link" with its index.
