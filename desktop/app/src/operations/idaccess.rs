@@ -317,7 +317,7 @@ fn permissions_tab(extra: &Value, users: &[Value]) -> Vec<crate::KBand> {
             let mut what = t(grant_words(p, catalog));
             what.sub = s(p, "note").into_owned().into();
             let mut b = t("");
-            b.button = "Revoke".into();
+            b.icons = super::model(vec![crate::KIcon { d: super::idservices::TRASH.into(), label: "Revoke".into(), off: false }]);
             row(vec![
                 t(who),
                 what,
@@ -327,7 +327,7 @@ fn permissions_tab(extra: &Value, users: &[Value]) -> Vec<crate::KBand> {
             ])
         })
         .collect();
-    let k = table(sec("ida-permissions", 0, ""), &["Who", "Permission", "Expires", "By", ""], &[0.22, 0.38, 0.16, 0.12, 0.12], rows);
+    let k = table(sec("ida-permissions", 0, ""), &["Who", "Permission", "Expires", "By", ""], &[0.24, 0.42, 0.16, 0.12, 0.06], rows);
     out.push(one(k));
     out
 }
@@ -694,7 +694,7 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32, use
         }
         (_, "ida-grant-run") => grant_run(app),
         // Revoking and removing stay in the browser.
-        ("ida-permissions", "cell-button") => browser(app),
+        ("ida-permissions", "cell-icon") => browser(app),
         (_, "ida-template-new") => app.open_form(template_form(None, &extra["catalog"])),
         ("ida-templates", "cell-button") => {
             // Rows: per template its heading, words, choice and buttons.
