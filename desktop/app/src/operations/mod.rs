@@ -40,6 +40,7 @@ mod apiref;
 pub(crate) mod gitrepos;
 pub(crate) mod gitwebhooks;
 mod imports;
+pub(crate) mod market;
 pub(crate) mod marketplace;
 pub(crate) mod registries;
 pub(crate) mod sharedconfig;
@@ -225,6 +226,7 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
     s.on_cal_step(move |dir| a.cal_step(dir));
     let a = app.clone();
     s.on_cal_chosen(move |d, e| a.cal_chosen(d, e));
+    market::wire(app, s);
 }
 
 pub fn is_ops(section: Section) -> bool {

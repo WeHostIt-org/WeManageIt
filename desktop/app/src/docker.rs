@@ -277,6 +277,7 @@ pub fn render(s: &AppState, list: &[(Environment, ContainerItem)], filter: &str,
 /// Clears what the Containers page sets.
 pub fn clear(s: &AppState) {
     crate::infra::clear(s);
+    crate::operations::market::hide(s);
     crate::imageupdates::clear(s);
     crate::hosts::clear(s);
     crate::environments::clear(s);

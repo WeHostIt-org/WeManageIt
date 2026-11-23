@@ -252,7 +252,7 @@ pub fn live_keys() -> Vec<&'static str> {
 }
 
 pub fn index_of(slug: &str) -> Option<usize> {
-    let slug = slug.split([':', '+']).next().unwrap_or(slug);
+    let slug = slug.split([':', '+', '~']).next().unwrap_or(slug);
     PAGES.iter().position(|p| p.slug == slug)
 }
 
@@ -648,6 +648,10 @@ pub fn setup(s: &AppState, tab: i32) {
 }
 
 pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
+    // The Marketplace draws its own Discover and lists (market.rs).
+    if p.spec.slug == "marketplace" && super::market::draw(s, p) {
+        return;
+    }
     // Pages that follow the web's own layout draw as panels.
     if crate::panels::catalog(s, p) {
         return;
@@ -794,6 +798,12 @@ pub fn show_side(s: &AppState, t: &Tab, side: Side) {
 /// The demo page for a slug (`vulnerabilities`, or `vulnerabilities:1`
 /// for its second tab): sample items in place of Core's.
 pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
+    // marketplace~addons, marketplace~addon:<id> or marketplace~<plugin id>
+    // open that view or page of the Marketplace.
+    let (which, view) = which.split_once('~').unwrap_or((which, ""));
+    if which == "marketplace" {
+        super::market::demo(view);
+    }
     let (slug, tab) = which.split_once(':').map_or((which, 0), |(a, b)| (a, b.parse().unwrap_or(0)));
     let index = index_of(slug)?;
     choose(index);

@@ -2154,6 +2154,11 @@ impl App {
 
     /// A breadcrumb on a Server's or Stack's page.
     fn crumb(&self, i: i32) {
+        if let Some(ui) = self.state() {
+            if crate::operations::market::crumb(&ui.global::<AppState>(), i) {
+                return;
+            }
+        }
         let section = self.state().map(|ui| ui.global::<AppState>().get_section());
         match (section, i) {
             (Some(Section::Stack), 1) => self.open_server_of_stack(),
@@ -2884,6 +2889,14 @@ impl App {
     }
 
     fn list_action(&self, id: &str, row: i32) {
+        // A plugin page's header buttons (market.rs).
+        if id.starts_with("mkd-") {
+            let id = id.to_string();
+            crate::on_ui(move |app, _| {
+                crate::operations::market::header(app, &id);
+            });
+            return;
+        }
         if self.ops_action(id, row) {
             return;
         }

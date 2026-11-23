@@ -150,6 +150,80 @@ export struct NavEntry {
     tag-label: string,
 }
 
+// The Marketplace (market.rs): a row of its rail (a heading, or a section
+// with its icon and count), a plugin's or a category's card, cards three
+// to a row, and a shelf of rows under its title and See All.
+export struct MkRail {
+    label: string,
+    count: string,
+    icon: image,
+    heading: bool,
+    current: bool,
+}
+
+export struct MkCard {
+    id: string,
+    mono: string,
+    icon: image,
+    name: string,
+    trust: string,
+    trust-icon: image,
+    // 1 cyan (official), 0 grey.
+    trust-tone: int,
+    publisher: string,
+    version: string,
+    summary: string,
+    // Where it lands, such as "Appears in Infrastructure"; on the spotlight,
+    // its primary button's words.
+    lands: string,
+    adds: string,
+    // Installed (tone 1) or Update to … (tone 2).
+    state: string,
+    state-tone: int,
+    update: string,
+    // A Browse by Category card: publisher holds its count.
+    category: bool,
+    // A Core add-on's card: a pink edge, the Core add-on badge, its
+    // footprint in lands.
+    addon: bool,
+}
+
+export struct MkRow {
+    n: int,
+    a: MkCard,
+    b: MkCard,
+    c: MkCard,
+    min-height: length,
+}
+
+// The plugin page (market.rs): a fact, a row of What It Can Reach (its
+// status at the right, tone 1 good, 2 warning, 3 bad, 0 neutral, with
+// any items under it), and a group of What It Adds.
+export struct MkFact {
+    label: string,
+    value: string,
+}
+
+export struct MkAccess {
+    title: string,
+    text: string,
+    status: string,
+    tone: int,
+    items: [string],
+}
+
+export struct MkGroup {
+    title: string,
+    meta: string,
+    items: [string],
+}
+
+export struct MkShelf {
+    title: string,
+    more: string,
+    rows: [MkRow],
+}
+
 // A workspace area in the switcher.
 export struct AreaEntry {
     name: string,
@@ -1458,6 +1532,61 @@ export global AppState {
     in property <int> area-index;
     in-out property <bool> area-open;
     in property <bool> settings-active;
+    // The Marketplace's own body and rail (market.rs, market.slint).
+    in property <bool> mk-on;
+    in property <[MkRail]> mk-rail;
+    in property <bool> mk-spot-on;
+    in property <MkCard> mk-spot;
+    in property <string> mk-spot-lands;
+    in property <string> mk-title;
+    in property <string> mk-sub;
+    in property <bool> mk-sorting;
+    in property <int> mk-sort: 1;
+    in property <bool> mk-chips;
+    in property <bool> mk-kind-page;
+    in property <bool> mk-kind-nodes;
+    in property <string> mk-empty-title;
+    in property <string> mk-empty-text;
+    in property <[MkShelf]> mk-shelves;
+    in property <bool> mk-addons-note;
+    in property <image> mk-addons-icon;
+    in property <[MkShelf]> mk-addons;
+    // A plugin's page in place of the list.
+    in property <bool> mk-detail-on;
+    in-out property <int> mk-detail-tab;
+    // A Core add-on's page (the web's AddonDetail): no tabs, the "not a
+    // plugin" note, what it improves, a heavy warning, its groups on the
+    // left, the compose file under Definition and Footprint for Facts.
+    in property <bool> mk-detail-addon;
+    in property <string> mk-detail-improves;
+    in property <string> mk-detail-warn;
+    in property <string> mk-detail-def;
+    in-out property <bool> mk-detail-def-shown;
+    in property <[string]> mk-detail-images;
+    in property <string> mk-facts-title: "Facts";
+    in property <string> mk-detail-text;
+    in property <string> mk-detail-lands;
+    in property <[MkFact]> mk-facts;
+    in property <[MkAccess]> mk-access;
+    in property <[MkGroup]> mk-adds;
+    // Appears In on the plugin's page (an installed plugin with a page).
+    in property <bool> mk-area-on;
+    in property <string> mk-area-intro;
+    in property <[string]> mk-area-options;
+    in-out property <int> mk-area-index;
+    in property <int> mk-area-saved-index;
+    in property <string> mk-area-hint;
+    in property <string> mk-area-status;
+    in property <string> mk-area-error;
+    in property <bool> mk-area-busy;
+    callback mk-area-save(int);
+    callback mk-rail-chosen(int);
+    callback mk-open(string);
+    callback mk-review(string);
+    callback mk-spot-primary();
+    callback mk-see-all(int);
+    callback mk-sort-chosen(int);
+    callback mk-kind(int);
     // The Plugins group of an area other than Integrations: the installed
     // plugins placed in it (nav.rs), and the one open (-1 for none).
     in property <[NavEntry]> plugin-items;

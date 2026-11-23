@@ -13,58 +13,13 @@ fn yes(v: &Value, key: &str) -> bool {
     v[key].as_bool() == Some(true)
 }
 
-/// The category a plugin is listed under, as the web's shelfOf: a
-/// deprecated one's replacement, and Other for one Core does not list.
-fn shelf_of<'a>(category: &str, cats: &'a [Value]) -> Option<&'a Value> {
-    let other = || cats.iter().find(|c| s(c, "id") == "other");
-    match cats.iter().find(|c| s(c, "id") == category) {
-        None => other(),
-        Some(c) if yes(c, "deprecated") && !s(c, "replacement").is_empty() => cats.iter().find(|x| s(x, "id") == s(c, "replacement")).or(Some(c)),
-        Some(c) => Some(c),
-    }
-}
-
-/// A category's label from Core's list (GET /api/marketplace categories).
-fn category_label(category: &str, cats: &[Value]) -> String {
-    match shelf_of(category, cats) {
-        Some(c) => s(c, "label").into_owned(),
-        None if cats.is_empty() => title_case(category),
-        None => "Other".into(),
-    }
-}
-
-/// The workspace area besides Integrations a plugin appears in, as the
-/// web's appearsIn: the installed plugin's, else the one its manifest
-/// suggests; empty for Integrations only.
+/// The workspace area besides Integrations an installed plugin appears
+/// in; empty for Integrations only.
 fn appears_in(area: &str) -> String {
     if area.is_empty() || area == "integrations" {
         return String::new();
     }
     crate::nav::AREAS[crate::nav::area_by_id(area)].name.to_string()
-}
-
-/// Offers keyed by their plugin's id, and whether that plugin is installed,
-/// with their category's label and the area they appear in.
-fn offers(v: Value) -> Vec<Value> {
-    let cats = list(&v, "categories").to_vec();
-    let installed: Vec<(String, String, String)> =
-        list(&v, "installed").iter().map(|i| (s(i, "id").into_owned(), s(i, "version").into_owned(), s(i, "area").into_owned())).collect();
-    list(&v, "offers")
-        .iter()
-        .cloned()
-        .map(|mut o| {
-            let id = s(&o["manifest"], "id").into_owned();
-            let mut area = s(&o["manifest"], "area").into_owned();
-            if let Some((_, ver, a)) = installed.iter().find(|(i, _, _)| *i == id) {
-                o["installedVersion"] = ver.clone().into();
-                area = a.clone();
-            }
-            o["categoryLabel"] = category_label(&s(&o["manifest"], "category"), &cats).into();
-            o["appearsIn"] = appears_in(&area).into();
-            o["id"] = id.into();
-            o
-        })
-        .collect()
 }
 
 /// Installed plugins with the area they appear in.
@@ -301,8 +256,8 @@ fn demo() -> Value {
         ),
         offer(man("restic-rest", "Restic REST Server", "storage", "Repositories and snapshots on a Restic REST server.", true, "backup-recovery"), "official"),
         offer(man("uptime-kuma", "Uptime Kuma", "monitoring", "Monitors and status pages from an Uptime Kuma server.", false, ""), "official"),
-        offer(man("pihole", "Pi-hole", "dns", "DNS blocking statistics and lists from Pi-hole.", false, ""), "verified"),
-        offer(man("mailcow", "Mailcow", "mail", "Domains, mailboxes and aliases on a Mailcow server.", true, ""), "verified"),
+        offer(man("pihole", "Pi-hole", "dns", "DNS blocking statistics and lists from Pi-hole.", false, ""), "community"),
+        offer(man("mailcow", "Mailcow", "mail", "Domains, mailboxes and aliases on a Mailcow server.", true, ""), "community"),
     ];
     let installed: Vec<Value> = offers
         .iter()
@@ -338,7 +293,9 @@ pub static MARKETPLACE: Spec = Spec {
         Tab {
             path: "/api/marketplace",
             query: &[],
-            items: Items::With(offers),
+            // The whole answer, for market.rs: offers, installed plugins,
+            // catalogs and Core's categories.
+            items: Items::With(|v| vec![v]),
             admin: true,
             columns: &[("Plugin", 200.0), ("What It Does", 330.0), ("Trust", 120.0), ("Version", 80.0), ("", 120.0)],
             cells: offer_cells,
@@ -350,7 +307,7 @@ pub static MARKETPLACE: Spec = Spec {
             empty: "No plugins on offer. Add a catalog in the browser.",
             body: None,
             chart: None,
-            demo: || Value::Array(offers(demo())),
+            demo: || Value::Array(vec![demo()]),
         },
         Tab {
             path: "/api/marketplace",
@@ -401,7 +358,7 @@ pub static MARKETPLACE: Spec = Spec {
             empty: "No add-ons.",
             body: None,
             chart: None,
-            demo: || json!([{"id": "openbao", "name": "OpenBao", "category": "secrets", "summary": "A secrets store for Shared Configuration.", "version": "2.1", "status": "running", "footprint": {"cpu": "0.1", "memory": "128 MB", "disk": "1 GB"}, "installations": [{"name": "openbao", "environment": "nas-01", "status": "running"}]}, {"id": "valkey", "name": "Valkey", "category": "core", "summary": "Shares live updates between several Cores.", "status": "not-installed", "installations": []}]),
+            demo: || serde_json::from_str(include_str!("../addons-demo.json")).unwrap_or_default(),
         },
     ],
     web: "/#Marketplace",
@@ -414,25 +371,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn marks_updates() {
-        let o = offers(demo());
-        assert_eq!((s(&o[0], "id"), s(&o[0], "installedVersion")), ("proxmox-ve".into(), "1.0.0".into()));
-        assert_eq!(offer_cells(&o[0], 0)[4].text, "Installed");
-        assert_eq!(offer_cells(&o[2], 0)[4].text, "");
-        assert_eq!(s(&o[0], "appearsIn"), "Infrastructure");
-        assert_eq!(s(&o[4], "appearsIn"), "");
-        assert_eq!(s(&o[3], "categoryLabel"), "DNS & Networking");
-    }
-
-    #[test]
-    fn unknown_and_deprecated_categories() {
-        let cats = vec![
-            json!({"id": "identity", "label": "Identity"}),
-            json!({"id": "access", "label": "Identity", "deprecated": true, "replacement": "identity"}),
-            json!({"id": "other", "label": "Other"}),
-        ];
-        assert_eq!(category_label("access", &cats), "Identity");
-        assert_eq!(category_label("home", &cats), "Other");
-        assert_eq!(category_label("home", &[]), "Home");
+    fn installed_name_their_area() {
+        let i = installed(demo());
+        assert_eq!(s(&i[0], "appearsIn"), "Infrastructure");
+        assert_eq!(s(&i[2], "appearsIn"), "");
     }
 }

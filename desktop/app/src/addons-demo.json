@@ -1,0 +1,246 @@
+[
+ {
+  "id": "victoriametrics",
+  "name": "VictoriaMetrics",
+  "category": "observability",
+  "summary": "A time-series database that keeps metrics for months or years and answers PromQL (MetricsQL) queries.",
+  "improves": "Long-term metrics and PromQL for dashboards and alerts, once Postgres metric retention is not enough.",
+  "upstream": "https://victoriametrics.com/products/open-source/",
+  "source": "https://github.com/VictoriaMetrics/VictoriaMetrics",
+  "license": "Apache-2.0",
+  "version": "1.154.1",
+  "heavy": false,
+  "optIn": false,
+  "footprint": {
+   "cpu": "0.5 vCPU",
+   "memory": "150–500 MB",
+   "disk": "About 1 byte per sample; 5–20 GB for a year of a small fleet",
+   "note": "Single node. Memory grows with active series (roughly 1 KB each)."
+  },
+  "integration": {
+   "state": "available",
+   "summary": "Connected: choose it under Observe › Telemetry storage as the metrics store. Core writes with remote write and queries it with PromQL (MetricsQL), scoped to each viewer.",
+   "design": "docs/design/observability-workspace.md",
+   "usedBy": [
+    {
+     "feature": "Observe › Telemetry storage: long-term metric storage, with history copied from Postgres",
+     "state": "available"
+    },
+    {
+     "feature": "Dashboards and metric alert rules over long ranges",
+     "state": "available"
+    }
+   ]
+  },
+  "connect": [
+   "Prometheus-compatible query API: http://<server>:${PORT}/api/v1/query",
+   "Prometheus remote_write: http://<server>:${PORT}/api/v1/write"
+  ],
+  "note": "The HTTP API has no authentication. It listens on ${BIND_ADDRESS}; keep it on a private address.",
+  "images": [],
+  "definition": "services:\n  victoriametrics:\n    image: victoriametrics/victoria-metrics:v1.154.1@sha256:c7884f32920dd45a9d86542a717227e63af03e060e53bbf8031e6e6fd0e1e05d\n    restart: unless-stopped\n    command:\n      - -storageDataPath=/storage\n      - -retentionPeriod=${RETENTION}\n      - -httpListenAddr=:8428\n    ports:\n      - \"${BIND_ADDRESS}:${PORT}:8428\"\n    volumes:\n      - data:/storage\n    healthcheck:\n      test: [\"CMD\", \"wget\", \"-qO-\", \"http://127.0.0.1:8428/health\"]\n      interval: 30s\n      timeout: 5s\n      retries: 3\nvolumes:\n  data:\n",
+  "status": "running",
+  "installations": [
+   {
+    "id": "i1",
+    "name": "victoriametrics",
+    "environment": "nas-01",
+    "status": "running",
+    "requestedBy": "admin",
+    "createdAt": "2026-11-12T09:00:00Z",
+    "containers": 1,
+    "running": 1
+   }
+  ]
+ },
+ {
+  "id": "ntfy",
+  "name": "ntfy",
+  "category": "notifications",
+  "summary": "A self-hosted push notification server with Android, iOS and web apps.",
+  "improves": "Phone push notifications for alerts and on-call pages, with acknowledge buttons on the notification.",
+  "upstream": "https://ntfy.sh/",
+  "source": "https://github.com/binwiederhier/ntfy",
+  "license": "Apache-2.0 / GPL-2.0",
+  "version": "2.32.0",
+  "heavy": false,
+  "optIn": false,
+  "footprint": {
+   "cpu": "0.1 vCPU",
+   "memory": "30–100 MB",
+   "disk": "Under 1 GB (message cache and attachments)",
+   "note": "Phones must reach it: publish it through your reverse proxy at the base URL."
+  },
+  "integration": {
+   "state": "available",
+   "summary": "Alerts send to ntfy through an ntfy Alerter pointing at this server, and people add it as an on-call contact method under Incidents › My On-Call, where pages carry a one-tap Acknowledge button.",
+   "design": "docs/design/incidents-oncall.md",
+   "usedBy": [
+    {
+     "feature": "Alerts › Alerters: the ntfy kind sends alert notifications",
+     "state": "available"
+    },
+    {
+     "feature": "Incidents › My On-Call: personal ntfy contact methods, with an Acknowledge button on each page",
+     "state": "available"
+    }
+   ]
+  },
+  "connect": [
+   "Create a user and token on the server: docker exec <container> ntfy user add --role=admin wmi, then ntfy token add wmi",
+   "Alerts › Alerters › New › ntfy: server ${BASE_URL}, a topic such as wmi-alerts, and the token"
+  ],
+  "note": "Access is deny-all until you add users, so nobody can read or publish topics anonymously.",
+  "images": [],
+  "definition": "services:\n  ntfy:\n    image: binwiederhier/ntfy:v2.32.0@sha256:59250e1d8be2ee2186c4560322f625faef22ace380331f05b63f8842dbd62602\n    restart: unless-stopped\n    command: [\"serve\"]\n    environment:\n      NTFY_BASE_URL: ${BASE_URL}\n      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db\n      NTFY_AUTH_FILE: /var/lib/ntfy/user.db\n      NTFY_AUTH_DEFAULT_ACCESS: deny-all\n      NTFY_BEHIND_PROXY: \"true\"\n      NTFY_ATTACHMENT_CACHE_DIR: /var/cache/ntfy/attachments\n      NTFY_ENABLE_LOGIN: \"true\"\n    ports:\n      - \"${BIND_ADDRESS}:${PORT}:80\"\n    volumes:\n      - cache:/var/cache/ntfy\n      - auth:/var/lib/ntfy\n    healthcheck:\n      test: [\"CMD\", \"wget\", \"-q\", \"--tries=1\", \"--spider\", \"http://127.0.0.1:80/v1/health\"]\n      interval: 60s\n      timeout: 10s\n      retries: 3\nvolumes:\n  cache:\n  auth:\n",
+  "status": "not-installed",
+  "installations": []
+ },
+ {
+  "id": "ollama",
+  "name": "Ollama",
+  "category": "ai",
+  "summary": "Runs open-weight language models locally behind a small HTTP API.",
+  "improves": "Local AI models for future AI features, so prompts and infrastructure data never leave your servers.",
+  "upstream": "https://ollama.com/",
+  "source": "https://github.com/ollama/ollama",
+  "license": "MIT",
+  "version": "0.40.8",
+  "heavy": true,
+  "optIn": true,
+  "footprint": {
+   "cpu": "4+ vCPU or a GPU",
+   "memory": "8–16 GB",
+   "disk": "5–50 GB of models",
+   "note": "8–16 GB covers 7–8B models; larger models need more. A GPU makes it practical: add an NVIDIA device reservation to the stack after installing."
+  },
+  "integration": {
+   "state": "planned",
+   "summary": "Not used by Core yet. Reserved for future AI features; there is no design for them yet.",
+   "usedBy": [
+    {
+     "feature": "Future AI features (no design yet)",
+     "state": "planned"
+    }
+   ]
+  },
+  "connect": [
+   "Pull a model: docker exec <container> ollama pull llama3.1:8b",
+   "API: http://<server>:${PORT}/api"
+  ],
+  "note": "The API has no authentication. It listens on ${BIND_ADDRESS}; keep it on a private address.",
+  "images": [],
+  "definition": "services:\n  ollama:\n    image: ollama/ollama:0.40.8@sha256:2b8eecdb85aa6ea67c381c8ecffec04b2658496cf2821a8f88b0485bdff198e8\n    restart: unless-stopped\n    environment:\n      OLLAMA_KEEP_ALIVE: ${KEEP_ALIVE}\n    ports:\n      - \"${BIND_ADDRESS}:${PORT}:11434\"\n    volumes:\n      - models:/root/.ollama\nvolumes:\n  models:\n",
+  "status": "not-installed",
+  "installations": []
+ },
+ {
+  "id": "valkey",
+  "name": "Valkey",
+  "category": "database",
+  "summary": "An in-memory key-value store and message broker, the open-source fork of Redis.",
+  "improves": "Shared state for several Core replicas (high availability): sign-in rate limits, live-update fan-out and execution wake-ups.",
+  "upstream": "https://valkey.io/",
+  "source": "https://github.com/valkey-io/valkey",
+  "license": "BSD-3-Clause",
+  "version": "9.1.3",
+  "heavy": false,
+  "optIn": true,
+  "footprint": {
+   "cpu": "0.1 vCPU",
+   "memory": "20 MB, up to the memory limit",
+   "disk": "Under 1 GB (append-only file)",
+   "note": "Every Core replica must reach it: set the listen address to a private address unless Core runs on the same server."
+  },
+  "integration": {
+   "state": "available",
+   "summary": "Optional. When it is installed and turned on under Use for Core, every Core shares sign-in rate limits, publishes live updates for API changes and wakes the execution dispatcher through it. Without it, or while it is unreachable, Core keeps that state in each process and in Postgres, as before.",
+   "design": "docs/ADDONS.md",
+   "usedBy": [
+    {
+     "feature": "Sign-in rate limits: counted once for every Core replica",
+     "state": "available"
+    },
+    {
+     "feature": "Live updates: API changes fan out to every Core's open pages through Valkey",
+     "state": "available"
+    },
+    {
+     "feature": "Executions: queued executions wake the dispatcher at once instead of at its next poll",
+     "state": "available"
+    }
+   ]
+  },
+  "connect": [
+   "Install it, then turn it on under Use for Core on this page; Core connects to ${BIND_ADDRESS}:${PORT} with the generated password",
+   "With several Core replicas, use a private listen address every replica reaches, or enter that address under Use for Core"
+  ],
+  "note": "Data is kept in an append-only file. When the memory limit is reached, writes are refused rather than keys evicted, and Core falls back to in-process state.",
+  "images": [],
+  "definition": "services:\n  valkey:\n    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b\n    restart: unless-stopped\n    # The password stays out of the command line: the shell reads it from\n    # the environment ($$ is a literal $ in Compose).\n    command: [\"sh\", \"-c\", \"exec valkey-server --requirepass \\\"$$VALKEY_PASSWORD\\\" --appendonly yes --appendfsync everysec --save '' --maxmemory ${MAX_MEMORY_MB}mb --maxmemory-policy noeviction\"]\n    environment:\n      VALKEY_PASSWORD: ${PASSWORD}\n      REDISCLI_AUTH: ${PASSWORD}\n    ports:\n      - \"${BIND_ADDRESS}:${PORT}:6379\"\n    volumes:\n      - data:/data\n    healthcheck:\n      test: [\"CMD-SHELL\", \"valkey-cli ping | grep -q PONG\"]\n      interval: 30s\n      timeout: 5s\n      retries: 3\nvolumes:\n  data:\n",
+  "status": "not-installed",
+  "installations": []
+ },
+ {
+  "id": "openbao",
+  "name": "OpenBao",
+  "category": "security",
+  "summary": "An open-source secrets manager, the community fork of HashiCorp Vault, with versioned key/value secrets and its own audit log.",
+  "improves": "Keeps secrets out of WeManageIt: Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources refer to them as bao://mount/path#key, read at deploy or run time and never stored.",
+  "upstream": "https://openbao.org/",
+  "source": "https://github.com/openbao/openbao",
+  "license": "MPL-2.0",
+  "version": "2.7.2",
+  "heavy": false,
+  "optIn": false,
+  "footprint": {
+   "cpu": "0.25 vCPU",
+   "memory": "100–300 MB",
+   "disk": "Under 1 GB for most installations (integrated raft storage)",
+   "note": "One raft node. Deploys and runs that use bao:// references need it reachable and unsealed: Core unseals it by itself after a restart."
+  },
+  "integration": {
+   "state": "available",
+   "summary": "Core sets it up: after the install, Initialise it on this page. Core creates the secret/ store and its own AppRole, keeps the unseal keys sealed with its master key, unseals it after restarts and makes it the default secret backend.",
+   "usedBy": [
+    {
+     "feature": "Shared Values of type OpenBao reference, and every binding that uses them",
+     "state": "available"
+    },
+    {
+     "feature": "Stack env values, Action and Procedure secret inputs and plugin secret settings written as bao:// references",
+     "state": "available"
+    },
+    {
+     "feature": "Automation › Connections: bao:// references in connection resource fields",
+     "state": "available"
+    },
+    {
+     "feature": "Backups: raft snapshots through a container source",
+     "state": "available"
+    }
+   ]
+  },
+  "connect": [
+   "Wait until the add-on is running, then choose Initialise on its page and store the recovery kit away from WeManageIt",
+   "Core reaches it at https://${ADDRESS}:${PORT} with a certificate it generated and pins",
+   "Allow workspaces under Integrations › Shared Configuration › Secret Backends › openbao, optionally with a path prefix each"
+  ],
+  "note": "Core generates the TLS certificate and the snapshot token. After Initialise, the root token is revoked; recover with the unseal keys in the recovery kit.",
+  "images": [],
+  "definition": "services:\n  openbao:\n    image: openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f\n    command: [\"server\"]\n    restart: unless-stopped\n    environment:\n      BAO_ADDR: https://127.0.0.1:8200\n      BAO_CACERT: /openbao/tls/tls.crt\n      # Read by the backup pre-command (bao operator raft snapshot save).\n      WMI_SNAPSHOT_TOKEN: ${SNAPSHOT_TOKEN}\n    configs:\n      - source: bao\n        target: /openbao/config/wmi.hcl\n      - source: tls_cert\n        target: /openbao/tls/tls.crt\n      - source: tls_key\n        target: /openbao/tls/tls.key\n        mode: 0444\n    ports:\n      - \"${BIND_ADDRESS}:${PORT}:8200\"\n    volumes:\n      - data:/openbao/file\nconfigs:\n  bao:\n    content: |\n      ui = true\n      disable_mlock = true\n      api_addr = \"https://${ADDRESS}:${PORT}\"\n      cluster_addr = \"https://127.0.0.1:8201\"\n      storage \"raft\" {\n        path = \"/openbao/file\"\n        node_id = \"wmi-1\"\n      }\n      listener \"tcp\" {\n        address = \"0.0.0.0:8200\"\n        tls_cert_file = \"/openbao/tls/tls.crt\"\n        tls_key_file = \"/openbao/tls/tls.key\"\n      }\n  tls_cert:\n    content: ${TLS_CERT}\n  tls_key:\n    content: ${TLS_KEY}\nvolumes:\n  data:\n",
+  "status": "running",
+  "installations": [
+   {
+    "id": "i2",
+    "name": "openbao",
+    "environment": "nas-01",
+    "status": "running",
+    "requestedBy": "admin",
+    "createdAt": "2026-11-02T09:00:00Z",
+    "containers": 1,
+    "running": 1
+   }
+  ]
+ }
+]
