@@ -77,42 +77,151 @@ export function isForeground() {
 
 // ---- busy buttons ------------------------------------------------------
 
-const holds = new WeakMap<HTMLButtonElement, number>();
+// The rule for plain buttons (see DESIGN.md, Loading States):
+//
+// - A request started while a button's click (or a form's submit) is being
+//   handled belongs to that button. So does a request started while the
+//   button still has one in flight, or within HANDOFF ms of its last one
+//   answering: the next step of the same handler (await a; await b).
+// - A new click hands ownership to the new button at once, so a second
+//   button never marks the first.
+// - The spinner is applied on the next task, and only if the button is
+//   still on screen and not behind a dialog that opened since: a button
+//   that opens a dialog which then fetches is never marked.
+// - Buttons that switch or open things rather than start work are never
+//   marked: tabs, toggles (aria-pressed, aria-checked, role="switch"),
+//   menu and disclosure buttons (aria-haspopup, aria-expanded), items in
+//   menus and navigation, icon-only buttons, text and link buttons, and
+//   anything inside [data-no-busy].
+// - A hold ends when its request answers or fails, or after MAX_HOLD,
+//   whichever is first; the button is never disabled and keeps focus.
 
-/** holdButton marks a plain button busy until every hold is released.
- * Buttons from the shared Button component (data-busy-control) manage
- * their own busy state and are left alone. */
-export function holdButton(button: HTMLButtonElement): () => void {
-  if (button.hasAttribute("data-busy-control")) return noop;
-  const count = holds.get(button) || 0;
-  holds.set(button, count + 1);
-  if (count === 0) {
-    // Keep the width the label had, so the spinner does not move things.
-    const width = button.offsetWidth;
-    if (width) button.style.minWidth = width + "px";
-    button.setAttribute("aria-busy", "true");
-    button.setAttribute("data-auto-busy", "");
+/** How long after a button's last request answers a new one still
+ * belongs to it. */
+export const HANDOFF = 100;
+/** The longest a request keeps the top bar or a button busy. */
+export let MAX_HOLD = 30_000;
+
+const skipSelector = [
+  "[data-busy-control]",
+  "[data-no-busy]",
+  '[role="tab"]',
+  '[role="switch"]',
+  '[role^="menuitem"]',
+  "[aria-pressed]",
+  "[aria-checked]",
+  "[aria-haspopup]",
+  "[aria-expanded]",
+  ".icon-button",
+  ".text-button",
+  ".link-button",
+].join(",");
+const skipInside =
+  '[data-no-busy], [role="tablist"], [role="menu"], [role="menubar"], nav, .action-menu-list';
+
+/** showsBusy says whether a button gets the automatic busy state. */
+export function showsBusy(button: HTMLButtonElement) {
+  if (button.matches(skipSelector) || button.closest(skipInside)) return false;
+  // An icon-only button has nothing beside its icon for the spinner.
+  return !!(button.textContent || "").trim();
+}
+
+/** behindDialog: an open modal dialog that does not hold the button. */
+function behindDialog(button: HTMLButtonElement) {
+  const open = button.ownerDocument.querySelectorAll("dialog[open]");
+  if (!open.length) return false;
+  return button.closest("dialog") !== open[open.length - 1];
+}
+
+type Owner = {
+  button: HTMLButtonElement;
+  holds: number;
+  shown: boolean;
+  dropped: boolean;
+  grace?: ReturnType<typeof setTimeout>;
+};
+let owner: Owner | null = null;
+const owners = new WeakMap<HTMLButtonElement, Owner>();
+
+function show(o: Owner) {
+  if (o.dropped || o.shown || o.holds === 0) return;
+  const b = o.button;
+  if (!b.isConnected || behindDialog(b)) {
+    // It opened something else, which does its own loading.
+    o.dropped = true;
+    if (owner === o) owner = null;
+    return;
   }
+  o.shown = true;
+  // Keep the exact width, so nothing beside it moves: the spinner takes a
+  // leading icon's place, or sits over the label.
+  const width = b.offsetWidth;
+  if (width) b.style.width = width + "px";
+  b.setAttribute("aria-busy", "true");
+  b.setAttribute(
+    "data-auto-busy",
+    b.querySelector(":scope > svg:first-child") ? "icon" : "overlay",
+  );
+}
+
+function clearOwner(o: Owner) {
+  if (o.shown) {
+    o.button.removeAttribute("aria-busy");
+    o.button.removeAttribute("data-auto-busy");
+    o.button.style.width = "";
+  }
+  o.shown = false;
+  if (owners.get(o.button) === o) owners.delete(o.button);
+  if (owner === o) owner = null;
+}
+
+/** holdButton marks a plain button busy until every hold is released. */
+export function holdButton(button: HTMLButtonElement): () => void {
+  if (!showsBusy(button)) return noop;
+  let o = owners.get(button);
+  if (!o) {
+    o = { button, holds: 0, shown: false, dropped: false };
+    owners.set(button, o);
+  }
+  if (o.dropped) return noop;
+  clearTimeout(o.grace);
+  o.holds++;
+  owner = o;
+  const own = o;
+  if (!own.shown) setTimeout(() => show(own), 0);
   let done = false;
-  return () => {
+  const release = () => {
     if (done) return;
     done = true;
-    const left = (holds.get(button) || 1) - 1;
-    holds.set(button, left);
-    if (left === 0) {
-      button.removeAttribute("aria-busy");
-      button.removeAttribute("data-auto-busy");
-      button.style.minWidth = "";
-    }
+    clearTimeout(cap);
+    own.holds--;
+    if (own.holds > 0) return;
+    // The handler's next request may follow at once (await a; await b).
+    own.grace = setTimeout(() => {
+      if (own.holds === 0) clearOwner(own);
+    }, HANDOFF);
   };
+  const cap = setTimeout(release, MAX_HOLD);
+  return release;
 }
 
 /** trackRequest is called by api() as a request starts; call the result
  * when it settles. */
 export function trackRequest(): () => void {
-  const endBar = isForeground() ? beginForeground() : noop;
-  const endButton =
-    clicked && backgroundDepth === 0 ? holdButton(clicked) : noop;
+  let endBar = isForeground() ? beginForeground() : noop;
+  if (endBar !== noop) {
+    const end = endBar,
+      cap = setTimeout(end, MAX_HOLD);
+    endBar = () => {
+      clearTimeout(cap);
+      end();
+    };
+  }
+  let endButton = noop;
+  if (backgroundDepth === 0) {
+    if (clicked) endButton = holdButton(clicked);
+    else if (owner && !owner.dropped) endButton = holdButton(owner.button);
+  }
   return () => {
     endBar();
     endButton();
@@ -149,6 +258,10 @@ export function installLoadingSignals(doc: Document = document) {
       return;
     }
     clicked = button && !button.disabled ? button : null;
+    // A new click takes ownership: later requests are not the old button's.
+    owner = null;
+    const old = clicked && owners.get(clicked);
+    if (old && old.dropped) owners.delete(clicked!);
     // React stops propagation in some handlers; this clears it regardless.
     setTimeout(clear, 0);
   };
@@ -178,8 +291,14 @@ export function resetLoadingForTests(clock?: () => number) {
   pending = 0;
   backgroundDepth = 0;
   clicked = null;
+  owner = null;
   lastAction = now();
   listeners.clear();
+}
+
+/** For tests: shorten how long a request may hold. */
+export function setMaxHoldForTests(ms: number) {
+  MAX_HOLD = ms;
 }
 
 /** For tests: pretend a button is being clicked. */

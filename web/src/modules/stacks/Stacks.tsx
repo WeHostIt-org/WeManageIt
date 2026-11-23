@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { JobDialog, type Job } from "../jobs/Executions";
 import LogViewer from "../containers/LogViewer";
@@ -131,6 +132,7 @@ export default function Stacks({
 }) {
   const focus = only ? { stack: only } : requested;
   const [stacks, setStacks] = useState<Stack[]>([]),
+    [stacksRead, setStacksRead] = useState(false),
     [filters, setFilters] = useState<Filters>(() => ({
       ...filtersFromLocation(),
       ...(focus?.service ? { text: focus.service } : {}),
@@ -241,6 +243,7 @@ export default function Stacks({
     try {
       const list = await api<Stack[]>("/stacks");
       setStacks(list);
+      setStacksRead(true);
       // The list shows at once; status and image updates fill in after.
       if (!only) {
         void api<StackStatus[]>("/stacks/status")
@@ -255,6 +258,7 @@ export default function Stacks({
       return list;
     } catch (e) {
       setError(message(e));
+      setStacksRead(true);
       return [];
     }
   }
@@ -771,7 +775,14 @@ export default function Stacks({
                   })}
                 </Fragment>
               ))}
-              {stacks.length === 0 && (
+              {stacks.length === 0 && !stacksRead && (
+                <LoadingPlaceholder
+                  label="Loading Stacks…"
+                  rows={3}
+                  columns={1}
+                />
+              )}
+              {stacks.length === 0 && stacksRead && (
                 <p className="muted">Saved definitions will appear here.</p>
               )}
               {stacks.length > 0 && listed.length === 0 && (

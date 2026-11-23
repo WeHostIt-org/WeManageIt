@@ -27,7 +27,8 @@ export function Skeleton({
 const widths = ["72%", "54%", "64%", "46%", "68%", "58%"];
 const at = (i: number) => widths[i % widths.length];
 
-export type SkeletonKind = "table" | "card" | "stats" | "detail" | "dialog";
+export type SkeletonKind =
+  "table" | "card" | "cards" | "stats" | "overview" | "detail" | "dialog";
 
 /** LoadingPlaceholder stands where content is still loading: the matching
  * skeleton, announced once to screen readers as label. Never show an empty
@@ -56,8 +57,19 @@ export function LoadingPlaceholder({
     case "card":
       body = <SkeletonCard facts={rows} />;
       break;
+    case "cards":
+      body = <SkeletonCards cards={rows} columns={columns} />;
+      break;
     case "stats":
       body = <SkeletonStats tiles={rows} />;
+      break;
+    case "overview":
+      body = (
+        <>
+          <SkeletonStats tiles={columns} />
+          <SkeletonTable rows={rows ?? 3} />
+        </>
+      );
       break;
     case "detail":
       body = <SkeletonDetail />;
@@ -125,6 +137,31 @@ export function SkeletonCard({ facts = 4 }: { facts?: number }) {
           </div>
         ))}
       </dl>
+    </div>
+  );
+}
+
+/** SkeletonCards looks like a grid of cards, such as Servers or settings
+ * panels; columns fixes how many sit side by side. */
+export function SkeletonCards({
+  cards = 3,
+  columns,
+}: {
+  cards?: number;
+  columns?: number;
+}) {
+  return (
+    <div
+      className="skeleton-cards"
+      style={
+        columns
+          ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+          : undefined
+      }
+    >
+      {Array.from({ length: cards }, (_, i) => (
+        <SkeletonCard key={i} facts={4} />
+      ))}
     </div>
   );
 }

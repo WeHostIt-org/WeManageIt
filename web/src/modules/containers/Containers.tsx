@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import ContainerEditor from "./ContainerEditor";
 import ContainerActions from "./ContainerActions";
 import { RemoveContainers } from "./RemoveContainer";
@@ -399,16 +400,21 @@ export default function Containers({
                 ))}
               </tbody>
             </table>
-            {visible.length === 0 && (
+            {visible.length === 0 && loading && (
+              <LoadingPlaceholder
+                label="Loading containers…"
+                columns={5}
+                inset
+              />
+            )}
+            {visible.length === 0 && !loading && (
               <Empty
                 title={
-                  loading
-                    ? "Loading containers…"
-                    : error
-                      ? "Engine Unavailable"
-                      : search || filter !== "all"
-                        ? "No Matching Containers"
-                        : "Room for Something New"
+                  error
+                    ? "Engine Unavailable"
+                    : search || filter !== "all"
+                      ? "No Matching Containers"
+                      : "Room for Something New"
                 }
               >
                 {error

@@ -45,6 +45,7 @@
 .spinner {
   display: inline-block;
   flex: none;
+  box-sizing: border-box;
   width: 14px;
   height: 14px;
   border: 2px solid currentColor;
@@ -71,8 +72,11 @@ button[aria-busy="true"]:disabled {
   opacity: 1;
   cursor: progress;
 }
-/* Plain buttons marked busy by lib/loading.ts: the spinner takes the place
-   of a leading icon, or comes before the label. */
+/* Busy buttons keep their exact width. The spinner takes the place of a
+   leading icon; with no icon, or when the in-progress wording would not
+   fit, it sits over the label, which stays in place but unseen (and still
+   names the button). Plain buttons are marked by lib/loading.ts with
+   data-auto-busy="icon" or "overlay"; Button uses .busy-overlay. */
 button[data-auto-busy]::before {
   content: "";
   display: inline-block;
@@ -85,10 +89,25 @@ button[data-auto-busy]::before {
   border-radius: 50%;
   animation: spinner-turn 0.8s linear infinite;
 }
-button[data-auto-busy] > svg:first-child {
+button[data-auto-busy="icon"] > svg:first-child {
   display: none;
 }
-
+button[data-auto-busy="overlay"],
+button.busy-overlay {
+  position: relative;
+  -webkit-text-fill-color: transparent;
+}
+button[data-auto-busy="overlay"] > svg,
+button.busy-overlay > svg {
+  visibility: hidden;
+}
+button[data-auto-busy="overlay"]::before,
+button.busy-overlay > .spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: -7px 0 0 -7px;
+}
 /* ---- skeleton --------------------------------------------------------- */
 .skeleton {
   display: block;
@@ -108,6 +127,9 @@ button[data-auto-busy] > svg:first-child {
 }
 .loading-placeholder {
   padding: 4px 0;
+}
+.loading-placeholder:not(.inset):not(:last-child) {
+  margin-bottom: 16px;
 }
 .loading-placeholder.inset {
   padding: 0.875rem var(--panel-pad, 18px);
@@ -145,6 +167,22 @@ button[data-auto-busy] > svg:first-child {
 .skeleton-dialog > div {
   display: grid;
   gap: 8px;
+}
+.skeleton-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 20px;
+}
+@media (max-width: 800px) {
+  .skeleton-cards {
+    grid-template-columns: 1fr !important;
+  }
+}
+.skeleton-cards .skeleton-card dl {
+  grid-template-columns: 1fr;
+}
+.loading-placeholder > .skeleton-stats + .skeleton-table {
+  margin-top: 20px;
 }
 .skeleton-stats {
   display: grid;

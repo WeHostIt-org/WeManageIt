@@ -89,7 +89,7 @@ export default function SSHServers({
       </p>
       <ErrorBox error={error} />
       {list === null ? (
-        !error && <LoadingPlaceholder label="Loading SSH Servers…" />
+        !error && <LoadingPlaceholder label="Loading SSH Servers…" rows={2} />
       ) : list.length === 0 ? (
         <p>No SSH Servers yet.</p>
       ) : (

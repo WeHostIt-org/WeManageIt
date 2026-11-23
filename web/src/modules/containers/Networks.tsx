@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
@@ -420,12 +421,16 @@ export default function Networks({
             ))}
           </tbody>
         </table>
-        {networks.length === 0 && !error && (
-          <Empty title={loading ? "Loading networks…" : "No Networks"}>
-            Docker's bridge, host and none networks appear once the engine
-            answers.
-          </Empty>
-        )}
+        {networks.length === 0 &&
+          !error &&
+          (loading ? (
+            <LoadingPlaceholder label="Loading networks…" inset />
+          ) : (
+            <Empty title="No Networks">
+              Docker's bridge, host and none networks appear once the engine
+              answers.
+            </Empty>
+          ))}
       </div>
       {creating && (
         <CreateNetwork

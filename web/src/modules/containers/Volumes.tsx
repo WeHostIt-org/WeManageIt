@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, File, Folder, Link2, Plus, RefreshCw } from "lucide-react";
 import {
@@ -446,11 +447,15 @@ export default function Volumes({
             ))}
           </tbody>
         </table>
-        {volumes.length === 0 && !error && (
-          <Empty title={loading ? "Loading volumes…" : "No Volumes"}>
-            Create a volume, or deploy a container with a named volume.
-          </Empty>
-        )}
+        {volumes.length === 0 &&
+          !error &&
+          (loading ? (
+            <LoadingPlaceholder label="Loading volumes…" inset />
+          ) : (
+            <Empty title="No Volumes">
+              Create a volume, or deploy a container with a named volume.
+            </Empty>
+          ))}
       </div>
       {creating && (
         <CreateVolume

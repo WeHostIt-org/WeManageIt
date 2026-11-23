@@ -953,6 +953,9 @@ export default function Fail2banPage({
           {notice}
         </div>
       )}
+      {!fleet && !error && (
+        <LoadingPlaceholder label="Loading Fail2ban…" kind="overview" />
+      )}
       {fleet && fleet.servers.length === 0 ? (
         <Empty title="No Fail2ban Yet">
           WeManageIt reads Fail2ban on agent-managed Servers with host

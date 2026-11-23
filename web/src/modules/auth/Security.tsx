@@ -346,7 +346,12 @@ export default function Security({ user }: { user: User }) {
         window expires, sign out and sign in again.
       </p>
       {!info ? (
-        <LoadingPlaceholder label="Loading account security…" />
+        <LoadingPlaceholder
+          label="Loading account security…"
+          kind="cards"
+          rows={4}
+          columns={2}
+        />
       ) : (
         <div className="settings-grid">
           <section className="panel">
