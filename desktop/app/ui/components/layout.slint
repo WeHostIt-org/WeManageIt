@@ -299,12 +299,12 @@ component Chips inherits HorizontalLayout {
     alignment: start;
     for c in root.cells: HorizontalLayout {
         padding-right: c.tone == 50 ? 6px : 0px;
+        // The web's tag: filled grey, no frame.
         if c.tone == 50: Rectangle {
-            height: 24px;
+            height: 26px;
             width: chip.preferred-width + 14px;
             border-radius: 4px;
-            border-width: 1px;
-            border-color: Graphite.edge;
+            background: Tokens.neutral-tint;
             chip := Text {
                 text: c.text;
                 color: Graphite.secondary;
@@ -379,23 +379,27 @@ component RichCard inherits Rectangle {
                 }
             }
         }
-        if root.entry.cells[0].sub == "server": Text {
-            text: root.entry.cells[0].text;
-            color: Graphite.foreground;
-            font-weight: 600;
-            font-size: 16px;
-            overflow: elide;
+        // The web's room between the icon and the name.
+        if root.entry.cells[0].sub == "server": VerticalLayout {
+            padding-top: 5px;
+            Text {
+                text: root.entry.cells[0].text;
+                color: Graphite.foreground;
+                font-weight: 600;
+                font-size: 16px;
+                overflow: elide;
+            }
         }
         if root.server: Chips {
             cells: root.entry.cells;
         }
         VerticalLayout {
-            padding-top: root.server ? 6px : 0px;
+            padding-top: root.server ? 10px : 0px;
             padding-bottom: 0px;
             // Only the label lines take room: the other cells (tags, the
             // state) add no gap.
             for c in root.entry.cells: VerticalLayout {
-                padding-bottom: c.tone == 51 || c.tone == 52 ? (root.server ? 8px : 12px) : 0px;
+                padding-bottom: c.tone == 51 || c.tone == 52 ? (root.server ? 10px : 12px) : 0px;
                 if c.tone == 51: HorizontalLayout {
                     spacing: 12px;
                     Text {
