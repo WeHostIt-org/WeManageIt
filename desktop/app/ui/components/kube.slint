@@ -383,7 +383,7 @@ component Cell inherits VerticalLayout {
             }
         }
     }
-    if root.c.sub != "": Text {
+    if root.c.sub != "" && root.c.tone != 18: Text {
         text: root.c.sub;
         color: Graphite.secondary;
         font-size: root.c.submono && root.c.sub2 == "" ? 13px : Tokens.cell-sub-font;
@@ -420,8 +420,16 @@ component Cell inherits VerticalLayout {
                 text: l.text;
                 color: l.tone == 2 ? Tokens.warn : Graphite.foreground;
                 font-size: 13px;
+                font-family: root.c.mono ? Tokens.mono : Tokens.font;
             }
         }
+    }
+    // A chip cell's muted line under its chips (a route's match).
+    if root.c.tone == 18 && root.c.sub != "": Text {
+        text: root.c.sub;
+        color: Graphite.secondary;
+        font-size: Tokens.cell-sub-font;
+        wrap: word-wrap;
     }
     if root.c.lines.length > 0 && root.c.tone != 18: Lines {
         lines: root.c.lines;
