@@ -784,18 +784,17 @@ export default function Stacks({
           )}
           <section className="editor-panel">
             <ErrorBox error={error} />
-            {selected && onOpen && !only && (
-              <button
-                type="button"
-                className="open-stack"
-                onClick={() => onOpen(selected)}
-              >
-                <ArrowUpRight size={16} aria-hidden="true" />
-                Open {name}'s Page
-              </button>
-            )}
             {selected && (
               <Details
+                actions={
+                  onOpen &&
+                  !only && (
+                    <button type="button" onClick={() => onOpen(selected)}>
+                      <ArrowUpRight size={16} aria-hidden="true" />
+                      Open {name}'s Page
+                    </button>
+                  )
+                }
                 resource={details[selected]}
                 onEdit={
                   details[selected]

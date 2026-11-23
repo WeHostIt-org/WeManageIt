@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -113,35 +113,48 @@ export function SortHeader<T extends string>({
 
 // Details shows a resource's description, tags and quick links. Pages that
 // already show the description or tags hide them here.
+// actions, when given, share one button row with Add or Edit Details,
+// below the description and chips (a Stack's Open … Page).
 export function Details({
   resource: full,
   onEdit,
   hide = [],
+  actions,
 }: {
   resource?: ResourceDetails;
   onEdit?: () => void;
   hide?: ("description" | "tags")[];
+  actions?: ReactNode;
 }) {
-  if (!full) return null;
-  const resource = {
+  if (!full && !actions) return null;
+  const resource = full && {
     ...full,
     description: hide.includes("description") ? "" : full.description,
     tags: hide.includes("tags") ? [] : full.tags,
   };
   const empty =
-    !resource.description && !resource.tags.length && !resource.links.length;
-  if (empty && !onEdit) return null;
+    !resource ||
+    (!resource.description && !resource.tags.length && !resource.links.length);
+  if (empty && !onEdit && !actions) return null;
+  const edit = onEdit && resource && (
+    <button type="button" onClick={onEdit}>
+      <Pencil size={16} aria-hidden="true" />
+      {empty ? "Add Details" : "Edit Details"}
+    </button>
+  );
+  const chips =
+    resource && (resource.tags.length > 0 || resource.links.length > 0);
   return (
     <div className="resource-details">
-      {resource.description && <p>{resource.description}</p>}
-      {(resource.tags.length > 0 || resource.links.length > 0 || onEdit) && (
+      {resource?.description && <p>{resource.description}</p>}
+      {(chips || (edit && !actions)) && (
         <div className="resource-chips">
-          {resource.tags.map((t) => (
+          {resource?.tags.map((t) => (
             <span className="tag" key={t}>
               {t}
             </span>
           ))}
-          {resource.links.map((l) => (
+          {resource?.links.map((l) => (
             <a
               key={l.url}
               href={l.url}
@@ -153,12 +166,13 @@ export function Details({
               <ExternalLink size={12} />
             </a>
           ))}
-          {onEdit && (
-            <button type="button" onClick={onEdit}>
-              <Pencil size={16} aria-hidden="true" />
-              {empty ? "Add Details" : "Edit Details"}
-            </button>
-          )}
+          {!actions && edit}
+        </div>
+      )}
+      {actions && (
+        <div className="button-row">
+          {actions}
+          {edit}
         </div>
       )}
     </div>

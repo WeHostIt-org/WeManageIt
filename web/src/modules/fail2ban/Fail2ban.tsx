@@ -50,7 +50,7 @@ function Requests({ list }: { list: Fail2banRequest[] }) {
   if (!list.length)
     return <p className="panel-note">No Ban or Unban requests yet.</p>;
   return (
-    <div className="table-wrap">
+    <div className="table-scroll">
       <table aria-label="Ban and Unban requests">
         <thead>
           <tr>
@@ -444,7 +444,7 @@ export function ServerFail2ban({
               {data.jails.length === 0 ? (
                 <p className="panel-note">Fail2ban runs no jails.</p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Jails">
                     <thead>
                       <tr>
@@ -463,7 +463,7 @@ export function ServerFail2ban({
                           <td>
                             <button
                               type="button"
-                              className="link-button"
+                              className="link-button row-link"
                               onClick={() =>
                                 setJail(jail === j.name ? "" : j.name)
                               }
@@ -548,7 +548,7 @@ export function ServerFail2ban({
                     : "Nothing is banned."}
                 </p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Banned addresses">
                     <thead>
                       <tr>
@@ -609,7 +609,7 @@ export function ServerFail2ban({
               ) : events.length === 0 ? (
                 <p className="panel-note">No history yet.</p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Fail2ban history">
                     <thead>
                       <tr>
@@ -976,7 +976,7 @@ export default function Fail2banPage({
             />
             <div className="workspace-columns">
               <Panel title="Servers" flush>
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Servers">
                     <thead>
                       <tr>
@@ -996,7 +996,7 @@ export default function Fail2banPage({
                             <td>
                               <button
                                 type="button"
-                                className="link-button"
+                                className="link-button row-link"
                                 onClick={() => onOpenServer(s.environmentId)}
                               >
                                 {s.name}
@@ -1068,7 +1068,7 @@ export default function Fail2banPage({
             {search ? "No banned address matches." : "Nothing is banned."}
           </p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-scroll">
             <table aria-label="Banned addresses across the fleet">
               <thead>
                 <tr>
