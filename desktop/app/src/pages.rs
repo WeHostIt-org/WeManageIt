@@ -1435,6 +1435,24 @@ impl App {
 
     /// Space or a checkbox on the Image Updates tab ticks an update.
     fn toggled(&self, row: i32) {
+        // Containers: a row's box, or (-1) the select-all box.
+        let section = self.state().map(|ui| ui.global::<AppState>().get_section());
+        if section == Some(Section::Containers) {
+            let ids: Option<Vec<String>> = match &*self.data.borrow() {
+                Data::Containers(l) if row < 0 => Some(
+                    self.visible.borrow().iter().filter_map(|i| l.get(*i)).filter(|(_, c)| crate::docker::removable(c)).map(|(_, c)| c.id.clone()).collect(),
+                ),
+                Data::Containers(l) => self.index(row).and_then(|i| l.get(i)).filter(|(_, c)| crate::docker::removable(c)).map(|(_, c)| vec![c.id.clone()]),
+                _ => None,
+            };
+            match ids {
+                Some(ids) if row < 0 => crate::docker::toggle_all(&ids),
+                Some(ids) => ids.iter().for_each(|i| crate::docker::toggle(i)),
+                None => return,
+            }
+            self.render();
+            return;
+        }
         let Some(i) = self.index(row) else { return };
         let id = match &*self.data.borrow() {
             Data::Fleet(fl) => fl.updates.get(i).filter(|u| u.state == "available" && !u.targets.is_empty()).map(rows::update_id),
@@ -2845,6 +2863,10 @@ impl App {
         if id == "ctr-refresh" {
             return self.load();
         }
+        // Removing containers is the browser's, as every delete.
+        if id == "ctr-bulk" {
+            return self.open_browser("/#Containers");
+        }
         let item = match (&*self.data.borrow(), self.index(row)) {
             (Data::Containers(l), Some(i)) => l.get(i).cloned(),
             _ => None,
@@ -2902,6 +2924,9 @@ impl App {
         }
         if id.starts_with("ctr-") {
             return self.container_action(id, row);
+        }
+        if id == "bulk" && self.state().is_some_and(|ui| ui.global::<AppState>().get_section() == Section::Containers) {
+            return self.container_action("ctr-bulk", row);
         }
         if id.starts_with("eng-") {
             return self.engine_action(id, row);

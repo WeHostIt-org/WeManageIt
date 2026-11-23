@@ -106,7 +106,8 @@ pub fn choose(id: &str, index: i32) {
 /// A heading clicked: sort by it, or turn the order round.
 pub fn sort_clicked(column: i32) {
     let mut c = choice();
-    let col = usize::try_from(column).unwrap_or(0);
+    let shift = i32::from(CHECKS.load(std::sync::atomic::Ordering::Relaxed));
+    let col = usize::try_from(column - shift).unwrap_or(0);
     if c.sort == col {
         c.desc = !c.desc;
     } else {
@@ -118,11 +119,53 @@ pub fn sort_clicked(column: i32) {
     }
 }
 
+// Containers ticked for bulk removal (ids), and whether the table has the
+// check column (an administrator's), which shifts the sortable headings.
+static PICKED: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
+static CHECKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn picked() -> std::collections::BTreeSet<String> {
+    PICKED.lock().map(|p| p.clone()).unwrap_or_default()
+}
+
+/// Ticks or clears one container.
+pub fn toggle(id: &str) {
+    if let Ok(mut p) = PICKED.lock() {
+        if !p.remove(id) {
+            p.insert(id.to_string());
+        }
+    }
+}
+
+/// The select-all box: ticks every removable container shown, or clears
+/// them when all are ticked.
+pub fn toggle_all(ids: &[String]) {
+    if let Ok(mut p) = PICKED.lock() {
+        if !ids.is_empty() && ids.iter().all(|i| p.contains(i)) {
+            p.clear();
+        } else {
+            p.extend(ids.iter().cloned());
+        }
+    }
+}
+
+/// Whether a container can be picked for bulk removal: not one something
+/// manages.
+pub fn removable(c: &ContainerItem) -> bool {
+    c.managed_by.is_none()
+}
+
 static COUNTS: Mutex<std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>>> = Mutex::new(std::collections::BTreeMap::new());
 
 pub fn columns_web() -> ModelRc<crate::TableColumn> {
     // The web writes these headings in capitals.
     columns(&[("CONTAINER", 300.0), ("STATE", 220.0), ("CREATED", 140.0), ("PORTS", 170.0)])
+}
+
+/// The headings with the administrator's check column first; head is its
+/// select-all box ("@check", "@check-on" or "@check-off").
+fn columns_checked(head: &str) -> ModelRc<crate::TableColumn> {
+    columns(&[(head, 44.0), ("CONTAINER", 300.0), ("STATE", 220.0), ("CREATED", 140.0), ("PORTS", 170.0)])
 }
 
 fn day(created: i64) -> String {
@@ -244,13 +287,42 @@ pub fn render(s: &AppState, list: &[(Environment, ContainerItem)], filter: &str,
             o
         }
     });
+    // An administrator ticks standalone containers for bulk removal, as the
+    // web's; the count counts only those shown.
+    let ticked = picked();
+    let mut shown = 0;
+    let mut removable_shown = 0;
     for i in order {
         let x = &list[i].1;
         visible.push(i);
-        table.push(container_row(x));
+        let mut r = container_row(x);
+        if admin {
+            let on = removable(x) && ticked.contains(&x.id);
+            if removable(x) {
+                removable_shown += 1;
+            }
+            if on {
+                shown += 1;
+            }
+            let mut cells: Vec<crate::TableCell> = vec![cell(
+                "",
+                "",
+                if !removable(x) {
+                    22
+                } else if on {
+                    21
+                } else {
+                    20
+                },
+            )];
+            cells.extend(slint::Model::iter(&r.cells));
+            r.cells = ModelRc::new(VecModel::from(cells));
+        }
+        table.push(r);
         acts.push(row_actions(x, operator));
         menus.push(row_menu(x, operator, admin, servers.len()));
     }
+    CHECKS.store(admin, std::sync::atomic::Ordering::Relaxed);
     let picker = |id: &str, options: Vec<String>, chosen: usize| Picker {
         id: id.into(),
         options: ModelRc::new(VecModel::from(options.into_iter().map(SharedString::from).collect::<Vec<_>>())),
@@ -259,14 +331,32 @@ pub fn render(s: &AppState, list: &[(Environment, ContainerItem)], filter: &str,
     let at = servers.iter().position(|e| e.id == sid).unwrap_or(0);
     s.set_list_pickers(ModelRc::new(VecModel::from(vec![picker("server", servers.iter().map(|e| e.name.clone()).collect(), at)])));
     s.set_list_pickers_after(ModelRc::new(VecModel::from(vec![picker("state", labels, values.iter().position(|v| *v == state).unwrap_or(0))])));
-    s.set_list_columns(columns_web());
+    if admin {
+        let head = if removable_shown == 0 {
+            "@check-off"
+        } else if shown == removable_shown {
+            "@check-on"
+        } else {
+            "@check"
+        };
+        s.set_list_columns(columns_checked(head));
+    } else {
+        s.set_list_columns(columns_web());
+    }
+    if admin && shown > 0 {
+        s.set_list_bulk(format!("{shown} selected").into());
+        s.set_list_bulk_action("Remove Selected".into());
+    } else {
+        s.set_list_bulk(SharedString::new());
+        s.set_list_bulk_action(SharedString::new());
+    }
     s.set_list_row_actions(ModelRc::new(VecModel::from(acts)));
     s.set_list_row_menus(ModelRc::new(VecModel::from(menus)));
     s.set_list_actions_title("ACTIONS".into());
     s.set_list_actions_width(170.0);
     s.set_list_row_height(80.0);
-    s.set_list_sortable(3);
-    s.set_list_sort_column(c.sort as i32);
+    s.set_list_sortable(if admin { 4 } else { 3 });
+    s.set_list_sort_column(c.sort as i32 + i32::from(admin));
     s.set_list_sort_desc(c.desc);
     s.set_list_footer(format!("{} of {all} containers", table.len()).into());
     s.set_list_footer_right("Updates live".into());
@@ -286,6 +376,8 @@ pub fn clear(s: &AppState) {
     crate::detail::clear(s);
     s.set_list_pickers(ModelRc::default());
     s.set_list_pickers_after(ModelRc::default());
+    s.set_list_bulk(SharedString::new());
+    s.set_list_bulk_action(SharedString::new());
     s.set_list_row_actions(ModelRc::default());
     s.set_list_row_menus(ModelRc::default());
     s.set_list_actions_title(SharedString::new());

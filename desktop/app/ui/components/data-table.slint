@@ -14,7 +14,9 @@ export struct TableColumn {
 // accent). sub is a second, smaller line. tone 10–12 draw a meter (normal,
 // warning, bad) filled to sub, a fraction from 0 to 1, beside the text.
 // tone 20 and 21 draw a checkbox, clear and ticked; Space or a click on it
-// calls toggled. tone 30 and 31 draw a sparkline (normal, bad) from sub,
+// calls toggled; tone 22 is one that cannot be ticked (greyed). A column
+// titled "@check", "@check-on" or "@check-off" heads them with a select-all
+// box (clear, ticked, greyed) that calls head-toggled. tone 30 and 31 draw a sparkline (normal, bad) from sub,
 // path commands in a 100 × 24 box.
 export struct TableCell {
     text: string,
@@ -53,6 +55,7 @@ export component DataTable inherits Rectangle {
     in property <[TableMenuItem]> menu;
     callback button-clicked(int);
     callback toggled(int);
+    callback head-toggled();
     callback menu-chosen(int, string);
     // Inside a section card: no frame of its own.
     in property <bool> flat;
@@ -125,27 +128,68 @@ export component DataTable inherits Rectangle {
             HorizontalLayout {
                 padding-left: Tokens.cell-padding;
                 padding-right: Tokens.cell-padding;
-                for col[ci] in root.columns: Text {
+                for col[ci] in root.columns: Rectangle {
                     // Columns shrink together when the window is narrower
                     // than their widths; rows below use the same sizing.
                     min-width: 40px;
                     preferred-width: col.width;
                     horizontal-stretch: col.width / 1px;
-                    overflow: elide;
-                    text: col.title + (ci == root.sort-column ? (root.sort-desc ? " ↓" : " ↑") : "");
-                    TouchArea {
-                        enabled: ci < root.sortable;
-                        mouse-cursor: ci < root.sortable ? pointer : default;
-                        clicked => {
-                            root.sort-clicked(ci);
+                    if !(col.title == "@check" || col.title == "@check-on" || col.title == "@check-off"): Text {
+                        width: parent.width;
+                        height: parent.height;
+                        overflow: elide;
+                        text: col.title + (ci == root.sort-column ? (root.sort-desc ? " ↓" : " ↑") : "");
+                        TouchArea {
+                            enabled: ci < root.sortable;
+                            mouse-cursor: ci < root.sortable ? pointer : default;
+                            clicked => {
+                                root.sort-clicked(ci);
+                            }
+                        }
+                        color: Graphite.secondary;
+                        font-size: Tokens.table-head-font;
+                        font-weight: Tokens.table-head-weight;
+                        letter-spacing: Tokens.table-head-spacing;
+                        vertical-alignment: center;
+                        accessible-role: AccessibleRole.text;
+                    }
+                    // The select-all box over a column of check boxes.
+                    if (col.title == "@check" || col.title == "@check-on" || col.title == "@check-off"): Rectangle {
+                        x: 0px;
+                        y: (parent.height - 16px) / 2;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: col.title == "@check-on" ? Graphite.cyan : Graphite.edge;
+                        background: col.title == "@check-on" ? Graphite.cyan : col.title == "@check-off" ? Graphite.panel-raised : transparent;
+                        opacity: col.title == "@check-off" ? 0.6 : 1;
+                        accessible-role: AccessibleRole.checkbox;
+                        accessible-checkable: true;
+                        accessible-checked: col.title == "@check-on";
+                        accessible-label: "Select All";
+                        accessible-action-default => {
+                            root.head-toggled();
+                        }
+                        if col.title == "@check-on": Path {
+                            width: 10px;
+                            height: 10px;
+                            x: 3px;
+                            y: 3px;
+                            commands: "M 1 5 L 4 8 L 9 2";
+                            viewbox-width: 10;
+                            viewbox-height: 10;
+                            stroke: Graphite.canvas;
+                            stroke-width: 2px;
+                        }
+                        TouchArea {
+                            enabled: col.title != "@check-off";
+                            mouse-cursor: col.title != "@check-off" ? pointer : default;
+                            clicked => {
+                                root.head-toggled();
+                            }
                         }
                     }
-                    color: Graphite.secondary;
-                    font-size: Tokens.table-head-font;
-                    font-weight: Tokens.table-head-weight;
-                    letter-spacing: Tokens.table-head-spacing;
-                    vertical-alignment: center;
-                    accessible-role: AccessibleRole.text;
                 }
                 Rectangle {
                     width: root.button-width + root.menu-width;
@@ -311,7 +355,8 @@ export component DataTable inherits Rectangle {
                             border-radius: 4px;
                             border-width: 1px;
                             border-color: cell.tone == 21 ? Graphite.cyan : Graphite.edge;
-                            background: cell.tone == 21 ? Graphite.cyan : transparent;
+                            background: cell.tone == 21 ? Graphite.cyan : cell.tone == 22 ? Graphite.panel-raised : transparent;
+                            opacity: cell.tone == 22 ? 0.6 : 1;
                             accessible-role: AccessibleRole.checkbox;
                             accessible-checkable: true;
                             accessible-checked: cell.tone == 21;
@@ -331,7 +376,8 @@ export component DataTable inherits Rectangle {
                                 stroke-width: 2px;
                             }
                             TouchArea {
-                                mouse-cursor: pointer;
+                                enabled: cell.tone != 22;
+                                mouse-cursor: cell.tone != 22 ? pointer : default;
                                 clicked => {
                                     root.selected = i;
                                     root.toggled(i);

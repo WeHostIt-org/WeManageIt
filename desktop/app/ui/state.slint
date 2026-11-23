@@ -1423,6 +1423,9 @@ export global AppState {
     // The web's selects in the toolbar: before the search and after it.
     in property <[Picker]> list-pickers;
     in property <[Picker]> list-pickers-after;
+    // Ticked rows: "2 selected" and the bulk action's label, or empty.
+    in property <string> list-bulk;
+    in property <string> list-bulk-action;
     callback list-picker-chosen(string, int);
     // Each row's own buttons (the web's Actions column: "@stop" is an icon)
     // and, when set, its More menu; the column's title and width.

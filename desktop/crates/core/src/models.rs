@@ -461,6 +461,18 @@ pub struct ContainerItem {
     /// When it was created (Unix seconds).
     pub created: i64,
     pub ports: Vec<ContainerPort>,
+    /// What manages it (a Stack, a policy…): such a container is not
+    /// picked for bulk removal, as the web's.
+    pub managed_by: Option<ContainerManager>,
+}
+
+/// What manages a container, as Core reports it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ContainerManager {
+    pub kind: String,
+    pub name: String,
+    pub reason: String,
 }
 
 /// A port of a container; published when `public_port` is set.

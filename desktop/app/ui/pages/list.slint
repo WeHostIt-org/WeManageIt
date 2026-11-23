@@ -864,6 +864,25 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+        // Rows ticked for a bulk action: how many, then the action (the
+        // web's bulk-actions span; Remove Selected).
+        if AppState.list-bulk != "": Text {
+            text: AppState.list-bulk;
+            color: Graphite.foreground;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+        if AppState.list-bulk != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: AppState.list-bulk-action;
+                lead: Icons.lead(AppState.list-bulk-action);
+                danger: true;
+                clicked => {
+                    AppState.list-action("bulk", -1);
+                }
+            }
+        }
         if AppState.list-filter-wide && AppState.list-filter-off: Rectangle {
             horizontal-stretch: 1;
         }
@@ -1313,6 +1332,9 @@ export component ListPage inherits VerticalLayout {
                 }
                 toggled(i) => {
                     AppState.list-toggled(i);
+                }
+                head-toggled => {
+                    AppState.list-toggled(-1);
                 }
             }
             if AppState.list-footer != "" || AppState.list-footer-right != "": HorizontalLayout {
