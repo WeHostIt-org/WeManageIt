@@ -604,7 +604,7 @@ component Table inherits VerticalLayout {
     property <length> avail: root.width - 40px - root.menu-w;
     // Widths in pixels rather than shares (the panel scrolls it sideways).
     property <bool> px: root.s.widths.length > 0 && root.s.widths[0] > 1.5;
-    Rectangle {
+    if root.s.columns.length > 0: Rectangle {
         height: Tokens.table-head-height;
         background: Tokens.table-head-bg;
         HorizontalLayout {
@@ -1446,6 +1446,52 @@ component Shell inherits VerticalLayout {
     }
 }
 
+// Controls in a panel with buttons after them (the web's search in
+// Banned Addresses, Role under Why This Access).
+component PanelBar inherits HorizontalLayout {
+    in property <KSec> s;
+    padding-left: 20px;
+    padding-right: 20px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    spacing: 12px;
+    // A lone text box fills the row (a search); other controls keep
+    // the web's width each, from the left.
+    for r[ri] in root.s.bar: Rectangle {
+        property <bool> fill: root.s.bar.length == 1 && r.kind == 1;
+        horizontal-stretch: self.fill ? 1 : 0;
+        min-width: self.fill ? 0px : 232px;
+        max-width: self.fill ? 100000px : 232px;
+        min-height: br.preferred-height;
+        br := SetRow {
+            x: 0px;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: self.preferred-height;
+            filter: true;
+            s: root.s;
+            r: r;
+            ri: ri;
+        }
+    }
+    for a in root.s.bar-acts: VerticalLayout {
+        alignment: end;
+        horizontal-stretch: 0;
+        Button {
+            height: 36px;
+            text: a.label;
+            primary: a.primary;
+            enabled: !a.off;
+            clicked => {
+                AppState.kube-act(root.s.id, a.id, -1, -1);
+            }
+        }
+    }
+    if !(root.s.bar.length == 1 && root.s.bar[0].kind == 1): Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
 // One panel of any kind.
 component Panel inherits Rectangle {
     in property <KSec> s;
@@ -1465,38 +1511,8 @@ component Panel inherits Rectangle {
         if root.framed && root.s.title != "": Head {
             s: root.s;
         }
-        if root.framed && root.s.bar.length > 0: HorizontalLayout {
-            padding-left: 20px;
-            padding-right: 20px;
-            padding-top: 12px;
-            padding-bottom: 12px;
-            spacing: 12px;
-            for r[ri] in root.s.bar: Rectangle {
-                horizontal-stretch: 1;
-                min-height: br.preferred-height;
-                br := SetRow {
-                    x: 0px;
-                    y: parent.height - self.height;
-                    width: parent.width;
-                    height: self.preferred-height;
-                    filter: true;
-                    s: root.s;
-                    r: r;
-                    ri: ri;
-                }
-            }
-            for a in root.s.bar-acts: VerticalLayout {
-                alignment: end;
-                horizontal-stretch: 0;
-                Button {
-                    height: 36px;
-                    text: a.label;
-                    primary: a.primary;
-                    clicked => {
-                        AppState.kube-act(root.s.id, a.id, -1, -1);
-                    }
-                }
-            }
+        if root.framed && root.s.bar.length > 0 && !root.s.bar-after: PanelBar {
+            s: root.s;
         }
         if root.s.error != "": Text {
             text: root.s.error;
@@ -2743,6 +2759,9 @@ component Panel inherits Rectangle {
                 font-size: 14px;
                 wrap: word-wrap;
             }
+        }
+        if root.framed && root.s.bar.length > 0 && root.s.bar-after: PanelBar {
+            s: root.s;
         }
         if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && !root.actions: HorizontalLayout {
             padding: root.framed ? 20px : 0px;

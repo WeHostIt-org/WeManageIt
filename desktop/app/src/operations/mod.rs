@@ -109,7 +109,7 @@ mod workers;
 mod account;
 mod compliance;
 pub(crate) mod fail2ban;
-mod identity;
+pub(crate) mod identity;
 pub(crate) mod software;
 mod vulnerabilities;
 

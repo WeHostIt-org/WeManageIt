@@ -67,10 +67,11 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 20] = [
+const CATALOG: [&str; 21] = [
     "alerts",
     "software",
     "fail2ban",
+    "identity",
     "subscribers",
     "notify-events",
     "notify-sources",
@@ -111,6 +112,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "subscribers" => crate::operations::subscriberspage::draw(st, p),
         "software" => crate::operations::software::draw(st, p),
         "fail2ban" => crate::operations::fail2ban::draw(st, p),
+        "identity" => crate::operations::identity::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -135,6 +137,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "subscribers" => crate::operations::subscriberspage::header(app, id),
         "software" => crate::operations::software::header(app, id),
         "fail2ban" => crate::operations::fail2ban::header(app, id),
+        "identity" => crate::operations::identity::header(app, id),
         _ => false,
     }
 }
@@ -190,6 +193,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "fail2ban" => {
             crate::operations::fail2ban::panel_act(app, sid, id, row, item);
+            true
+        }
+        "identity" => {
+            crate::operations::identity::panel_act(app, sid, id, row, item);
             true
         }
         "notify-routes" => {
@@ -332,6 +339,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::software::panel_pick(app, sid, id, i);
             true
         }
+        "identity" => {
+            crate::operations::identity::panel_pick(app, sid, id, i);
+            true
+        }
         "incident-rules" => {
             crate::operations::incidentrules::panel_pick(id, i);
             true
@@ -406,6 +417,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "fail2ban" => {
             crate::operations::fail2ban::panel_edit(app, sid, row, text);
+            true
+        }
+        "identity" => {
+            crate::operations::identity::panel_edit(app, sid, row, text);
             true
         }
         "incident-rules" => {

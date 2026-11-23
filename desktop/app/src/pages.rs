@@ -2172,7 +2172,10 @@ impl App {
 
     /// A breadcrumb on a Server's or Stack's page.
     fn crumb(&self, i: i32) {
-        if crate::operations::eventspage::crumb(self, i) || crate::operations::sourcespage::crumb(self, i) || crate::operations::subscriberspage::crumb(self, i)
+        if crate::operations::eventspage::crumb(self, i)
+            || crate::operations::sourcespage::crumb(self, i)
+            || crate::operations::subscriberspage::crumb(self, i)
+            || crate::operations::identity::crumb(self, i)
         {
             return;
         }
