@@ -72,7 +72,7 @@ export component LineEdit inherits Rectangle {
     // The web's border; teal while it has the keyboard, as the web's focus.
     Rectangle {
         border-width: 1px;
-        border-color: edit.has-focus ? Graphite.cyan : Tokens.input-edge;
+        border-color: edit.has-focus ? Graphite.cyan : Tokens.control-edge;
         border-radius: 6px;
         opacity: root.enabled ? 1 : 0.6;
     }
@@ -193,7 +193,7 @@ export component ComboBox inherits Rectangle {
     }
     Rectangle {
         border-width: 1px;
-        border-color: box.has-focus ? Graphite.cyan : Tokens.input-edge;
+        border-color: box.has-focus ? Graphite.cyan : Tokens.control-edge;
         border-radius: 6px;
         opacity: root.enabled ? 1 : 0.6;
     }
