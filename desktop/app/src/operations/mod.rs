@@ -112,6 +112,7 @@ pub(crate) mod draft;
 pub(crate) mod fail2ban;
 pub(crate) mod idaccess;
 pub(crate) mod identity;
+pub(crate) mod idmappings;
 pub(crate) mod idprovider;
 pub(crate) mod idscim;
 pub(crate) mod idservices;

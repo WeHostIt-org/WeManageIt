@@ -841,6 +841,10 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         if let Some(rest) = view.strip_prefix("t:") {
             // identity~t:<n> opens tab n.
             tab = rest.parse().unwrap_or(0);
+        } else if let Some(rest) = view.strip_prefix("m:") {
+            // identity~m:<history|test|cond> opens Role Mappings so.
+            tab = 5;
+            super::idmappings::demo_state(rest);
         } else if let Some(rest) = view.strip_prefix("a:") {
             // identity~a:<n> opens Groups & Permissions on its tab n.
             tab = 2;
