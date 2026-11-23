@@ -170,11 +170,10 @@ component MkBy inherits HorizontalLayout {
             vertical-alignment: center;
         }
     }
-    Text {
+    if !c.addon: Text {
         text: c.publisher;
-        color: c.addon ? Tokens.warn : Graphite.secondary;
+        color: Graphite.secondary;
         font-size: 14px;
-        font-weight: c.addon ? 600 : 400;
         vertical-alignment: center;
     }
     if root.version && c.version != "": Text {
@@ -255,6 +254,13 @@ component MkCardView inherits Rectangle {
                 if !c.category: MkBy {
                     c: root.c;
                 }
+                // Heavy · opt-in under the add-on badge, as the web's.
+                if c.addon && c.publisher != "": Text {
+                    text: c.publisher;
+                    color: Tokens.warn;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
                 if c.category: Text {
                     text: c.publisher;
                     color: Graphite.secondary;
@@ -272,6 +278,7 @@ component MkCardView inherits Rectangle {
             text: c.lands;
             color: Graphite.secondary;
             font-size: 14px;
+            wrap: word-wrap;
         }
         Rectangle {
             vertical-stretch: 1;
@@ -296,7 +303,8 @@ component MkCardView inherits Rectangle {
                 Text {
                     horizontal-stretch: 1;
                     text: c.adds;
-                    color: Graphite.secondary;
+                    // A Core add-on Core uses today is marked good.
+                    color: c.addon && c.trust-tone == 1 ? Tokens.good : Graphite.secondary;
                     font-size: 14px;
                     vertical-alignment: center;
                 }
@@ -307,10 +315,15 @@ component MkCardView inherits Rectangle {
                         AppState.mk-review(c.id);
                     }
                 }
-                if c.update == "" && c.state != "": MkState {
+                if c.update == "" && c.state != "" && !c.addon: MkState {
+                    horizontal-stretch: 0;
                     text: c.state;
                     tone: c.state-tone;
                 }
+            }
+            if c.addon && c.state != "": MkState {
+                text: c.state;
+                tone: c.state-tone;
             }
         }
     }
@@ -677,12 +690,28 @@ component MkPanel inherits Rectangle {
 // A list of items, one a line, as the web's adds-items.
 component MkItems inherits VerticalLayout {
     in property <[string]> items;
+    in property <[int]> marks;
     spacing: 8px;
-    for t in root.items: Text {
-        text: t;
-        color: Graphite.foreground;
-        font-size: 15px;
-        wrap: word-wrap;
+    // A marked item sets its words beside the mark at a known width, so
+    // wrapped lines count in the height.
+    for t[i] in root.items: Rectangle {
+        property <bool> marked: i < root.marks.length && root.marks[i] > 0;
+        height: words.preferred-height;
+        if marked: MkState {
+            x: 0px;
+            y: 0px;
+            height: 22px;
+            text: root.marks[i] == 1 ? "Today" : "Planned";
+            tone: root.marks[i] == 1 ? 1 : 0;
+        }
+        words := Text {
+            x: marked ? 100px : 0px;
+            width: parent.width - self.x;
+            text: t;
+            color: Graphite.foreground;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
     }
 }
 
@@ -690,6 +719,7 @@ component MkItems inherits VerticalLayout {
 // What It Adds, as the web's PluginDetail.
 export component MarketDetail inherits VerticalLayout {
     spacing: 20px;
+    padding-top: 12px;
     alignment: start;
     // The tabs, underlined as the web's.
     if !AppState.mk-detail-addon: VerticalLayout {
@@ -756,12 +786,11 @@ export component MarketDetail inherits VerticalLayout {
                     colorize: Graphite.pink;
                 }
             }
-            Text {
+            StyledText {
                 horizontal-stretch: 1;
-                text: "This is a Core add-on, not a plugin. Services WeManageIt can deploy and use directly. Unlike plugins, they don't manage an outside product; they extend Core.";
-                color: Graphite.foreground;
-                font-size: 15px;
-                wrap: word-wrap;
+                default-color: Graphite.foreground;
+                default-font-size: 15px;
+                text: @markdown("**This is a Core add-on, not a plugin.** Services WeManageIt can deploy and use directly. Unlike plugins, they don't manage an outside product; they extend Core.");
             }
         }
     }
@@ -778,11 +807,10 @@ export component MarketDetail inherits VerticalLayout {
                 font-size: 15px;
                 wrap: word-wrap;
             }
-            if AppState.mk-detail-addon: Text {
-                text: "What it improves in WeManageIt: " + AppState.mk-detail-improves;
-                color: Graphite.foreground;
-                font-size: 15px;
-                wrap: word-wrap;
+            if AppState.mk-detail-addon: StyledText {
+                text: @markdown("**What it improves in WeManageIt:** \{AppState.mk-detail-improves}");
+                default-color: Graphite.foreground;
+                default-font-size: 15px;
             }
             if AppState.mk-detail-addon && AppState.mk-detail-warn != "": MkState {
                 text: AppState.mk-detail-warn;
@@ -795,6 +823,7 @@ export component MarketDetail inherits VerticalLayout {
                     meta: g.meta;
                     MkItems {
                         items: g.items;
+                        marks: g.marks;
                     }
                 }
                 MkPanel {
@@ -911,17 +940,17 @@ export component MarketDetail inherits VerticalLayout {
             width: 352px;
             title: AppState.mk-facts-title;
             VerticalLayout {
-                spacing: 12px;
-                for f in AppState.mk-facts: HorizontalLayout {
-                    spacing: 12px;
+                spacing: 16px;
+                // Each fact's label above its value, as the web's Facts.
+                for f in AppState.mk-facts: VerticalLayout {
+                    spacing: 4px;
                     Text {
-                        width: 120px;
                         text: f.label;
                         color: Graphite.secondary;
-                        font-size: 15px;
+                        font-size: 14px;
                     }
                     Text {
-                        horizontal-stretch: 1;
+                        width: 352px - 42px;
                         text: f.value;
                         color: Graphite.foreground;
                         font-size: 15px;

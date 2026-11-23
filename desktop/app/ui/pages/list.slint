@@ -979,7 +979,7 @@ export component ListPage inherits VerticalLayout {
         spacing: 16px;
         // The Marketplace's own rail in place of its tabs (market.rs).
         if AppState.mk-rail.length > 0: MarketRail { }
-        if AppState.list-tabs-side && AppState.list-tabs.length > 0 && AppState.mk-rail.length == 0: SideTabs {
+        if AppState.list-tabs-side && AppState.list-tabs.length > 0 && AppState.mk-rail.length == 0 && !AppState.mk-detail-on: SideTabs {
             tabs: AppState.list-tabs;
             counts: AppState.list-tab-counts;
             current: AppState.list-tab;

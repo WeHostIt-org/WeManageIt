@@ -66,10 +66,8 @@ fn yes(v: &Value, key: &str) -> bool {
 
 /// Joins offers with installed plugins, as the web's entries.
 pub fn entries(market: &Value) -> Vec<Entry> {
-    let mut out: Vec<Entry> = list(market, "offers")
-        .iter()
-        .map(|o| Entry { offer: o.clone(), installed: Value::Null, manifest: o["manifest"].clone(), update: false })
-        .collect();
+    let mut out: Vec<Entry> =
+        list(market, "offers").iter().map(|o| Entry { offer: o.clone(), installed: Value::Null, manifest: o["manifest"].clone(), update: false }).collect();
     for i in list(market, "installed") {
         let id = s(i, "id");
         match out.iter_mut().find(|e| s(&e.manifest, "id") == id) {
@@ -180,7 +178,9 @@ fn matches(e: &Entry, q: &str, cats: &[Value]) -> bool {
     if let Some(h) = m["handlers"].as_object() {
         text.extend(h.values().map(|x| s(x, "label").into_owned()));
     }
-    text.extend(m.pointer("/page/tabs").and_then(|t| t.as_array()).map(|t| t.iter().map(|x| s(x, "label").into_owned()).collect::<Vec<_>>()).unwrap_or_default());
+    text.extend(
+        m.pointer("/page/tabs").and_then(|t| t.as_array()).map(|t| t.iter().map(|x| s(x, "label").into_owned()).collect::<Vec<_>>()).unwrap_or_default(),
+    );
     let all = text.join(" ").to_lowercase();
     q.to_lowercase().split_whitespace().all(|w| all.contains(w))
 }
@@ -229,7 +229,7 @@ pub fn monogram(name: &str) -> String {
 fn plugin_icon(m: &Value) -> Image {
     let name = s(m, "icon");
     match name.strip_prefix("lucide:").and_then(|n| crate::nav::ICON_NAMES.iter().find(|x| **x == n)) {
-        Some(n) => icon(*n),
+        Some(n) => icon(n),
         None => Image::default(),
     }
 }
@@ -315,6 +315,7 @@ fn addon_card(a: &Value) -> MkCard {
         name: s(a, "name").as_ref().into(),
         trust: "Core add-on".into(),
         trust_icon: icon("boxes"),
+        trust_tone: if matches!(s(&a["integration"], "state").as_ref(), "available" | "partial") { 1 } else { 0 },
         publisher: if yes(a, "heavy") { "Heavy · opt-in".into() } else { SharedString::new() },
         summary: if s(a, "improves").is_empty() { s(a, "summary") } else { s(a, "improves") }.as_ref().into(),
         lands: format!("RAM {} · {}", s(f, "memory"), s(f, "cpu")).into(),
@@ -486,7 +487,8 @@ fn paint(st: &AppState, state: &mut State) {
             return;
         };
         let mut spot = card(&lead);
-        spot.summary = if s(&lead.manifest, "description").is_empty() { s(&lead.manifest, "summary") } else { s(&lead.manifest, "description") }.as_ref().into();
+        spot.summary =
+            if s(&lead.manifest, "description").is_empty() { s(&lead.manifest, "summary") } else { s(&lead.manifest, "description") }.as_ref().into();
         let page = lead.manifest.pointer("/page/title").and_then(|t| t.as_str()).map(String::from);
         // The primary button: Open the page, or review an install or update.
         spot.lands = match (&page, lead.installed.is_object() && !lead.update) {
@@ -575,11 +577,7 @@ fn paint(st: &AppState, state: &mut State) {
         _ => None,
     };
     let n = shown.len();
-    let mut sub = if query.is_empty() {
-        plural(n, "plugin")
-    } else {
-        format!("{n} {} “{query}”", if n == 1 { "plugin matches" } else { "plugins match" })
-    };
+    let mut sub = if query.is_empty() { plural(n, "plugin") } else { format!("{n} {} “{query}”", if n == 1 { "plugin matches" } else { "plugins match" }) };
     if let Some(d) = detail.filter(|d| !d.is_empty()) {
         sub = format!("{sub} · {d}");
     }
@@ -666,7 +664,7 @@ fn ask_addons() {
 fn facts(e: &Entry, cats: &[Value]) -> Vec<MkFact> {
     let m = &e.manifest;
     let i = &e.installed;
-    let fact = |label: &str, value: String| MkFact { label: label.into(), value: value.into() };
+    let fact = |label: &str, value: String| MkFact { label: label.into(), value: if value.is_empty() { "—".into() } else { value.into() } };
     let from = if e.offer.is_object() { s(&e.offer, "sourceName") } else { s(i, "sourceName") };
     let version = if e.update {
         format!("{} installed · {} available", s(i, "version"), s(m, "version"))
@@ -713,8 +711,14 @@ fn access(e: &Entry) -> Vec<MkAccess> {
     let egress: Vec<String> = list(m, "egress").iter().filter_map(|x| x.as_str()).map(String::from).collect();
     let relays = egress.iter().any(|x| x.contains(" via "));
     let hosts: Vec<String> = egress.iter().map(|x| x.split(" via ").next().unwrap_or(x).split(" pin ").next().unwrap_or(x).to_string()).collect();
-    let secrets: Vec<String> =
-        m.pointer("/connection/fields").and_then(|f| f.as_array()).into_iter().flatten().filter(|f| s(f, "type") == "secret").map(|f| s(f, "label").into_owned()).collect();
+    let secrets: Vec<String> = m
+        .pointer("/connection/fields")
+        .and_then(|f| f.as_array())
+        .into_iter()
+        .flatten()
+        .filter(|f| s(f, "type") == "secret")
+        .map(|f| s(f, "label").into_owned())
+        .collect();
     let w = writes(m);
     let ops: Vec<Value> = if e.offer.is_object() { list(&e.offer, "operations").to_vec() } else { list(&e.installed, "operations").to_vec() };
     let unavailable = ops.iter().any(|o| s(o, "access") == "unavailable");
@@ -745,7 +749,11 @@ fn access(e: &Entry) -> Vec<MkAccess> {
         ),
         row(
             "Changes",
-            if w > 0 { format!("{} can change things in the systems it reaches. Each is recorded in Activity.", plural(w, "action")) } else { "It only reads.".into() },
+            if w > 0 {
+                format!("{} can change things in the systems it reaches. Each is recorded in Activity.", plural(w, "action"))
+            } else {
+                "It only reads.".into()
+            },
             if w > 0 { "Can change things" } else { "Read only" },
             if w > 0 { 2 } else { 1 },
             vec![],
@@ -756,11 +764,20 @@ fn access(e: &Entry) -> Vec<MkAccess> {
     } else {
         let items = ops
             .iter()
-            .map(|o| if s(o, "access") == "unavailable" { format!("{} · Not offered by this WeManageIt", s(o, "name")) } else { format!("{} · {} {}", s(o, "title"), s(o, "method"), s(o, "path")) })
+            .map(|o| {
+                if s(o, "access") == "unavailable" {
+                    format!("{} · Not offered by this WeManageIt", s(o, "name"))
+                } else {
+                    format!("{} · {} {}", s(o, "title"), s(o, "method"), s(o, "path"))
+                }
+            })
             .collect();
         out.push(row(
             "WeManageIt",
-            format!("It can call {} as the administrator using it, with that administrator's role. Nothing else in WeManageIt.", plural(ops.len(), "WeManageIt operation")),
+            format!(
+                "It can call {} as the administrator using it, with that administrator's role. Nothing else in WeManageIt.",
+                plural(ops.len(), "WeManageIt operation")
+            ),
             if unavailable { "Cannot install" } else { "Acts as you" },
             if unavailable { 3 } else { 2 },
             items,
@@ -776,6 +793,7 @@ fn adds_groups(m: &Value) -> Vec<MkGroup> {
         title: title.into(),
         meta: meta.into(),
         items: ModelRc::new(VecModel::from(items.into_iter().map(SharedString::from).collect::<Vec<_>>())),
+        marks: ModelRc::default(),
     };
     let mut out = vec![];
     if let Some(title) = m.pointer("/page/title").and_then(|t| t.as_str()) {
@@ -784,7 +802,12 @@ fn adds_groups(m: &Value) -> Vec<MkGroup> {
     }
     let mut actions: Vec<String> = m["handlers"]
         .as_object()
-        .map(|h| h.values().filter(|x| s(x, "mode") != "read").map(|x| if s(x, "label").is_empty() { s(x, "export").into_owned() } else { s(x, "label").into_owned() }).collect())
+        .map(|h| {
+            h.values()
+                .filter(|x| s(x, "mode") != "read")
+                .map(|x| if s(x, "label").is_empty() { s(x, "export").into_owned() } else { s(x, "label").into_owned() })
+                .collect()
+        })
         .unwrap_or_default();
     actions.sort();
     if !actions.is_empty() {
@@ -823,7 +846,11 @@ fn paint_detail(st: &AppState, state: &mut State) {
     st.set_mk_rail(ModelRc::default());
     st.set_mk_detail_on(true);
     st.set_list_filter_off(true);
-    st.set_list_crumbs(ModelRc::new(VecModel::from(vec![SharedString::from("Integrations"), SharedString::from("Marketplace"), SharedString::from(name.as_str())])));
+    st.set_list_crumbs(ModelRc::new(VecModel::from(vec![
+        SharedString::from("Integrations"),
+        SharedString::from("Marketplace"),
+        SharedString::from(name.as_str()),
+    ])));
     st.set_list_title(name.as_str().into());
     st.set_list_tag("Plugin".into());
     st.set_list_tag_tone(0);
@@ -966,7 +993,7 @@ fn paint_addon(st: &AppState, state: &mut State) {
     st.set_mk_detail_def(s(&a, "definition").as_ref().into());
     st.set_mk_detail_images(ModelRc::new(VecModel::from(list(&a, "images").iter().filter_map(|i| i.as_str()).map(SharedString::from).collect::<Vec<_>>())));
     st.set_mk_facts_title("Footprint".into());
-    let fact = |label: &str, value: String| MkFact { label: label.into(), value: value.into() };
+    let fact = |label: &str, value: String| MkFact { label: label.into(), value: if value.is_empty() { "—".into() } else { value.into() } };
     let mut facts = vec![fact("CPU", s(f, "cpu").into_owned()), fact("Memory", s(f, "memory").into_owned()), fact("Disk", s(f, "disk").into_owned())];
     if !s(f, "note").is_empty() {
         facts.push(fact("Note", s(f, "note").into_owned()));
@@ -984,10 +1011,13 @@ fn addon_groups(a: &Value) -> Vec<MkGroup> {
         title: title.into(),
         meta: meta.into(),
         items: ModelRc::new(VecModel::from(items.into_iter().map(SharedString::from).collect::<Vec<_>>())),
+        marks: ModelRc::default(),
     };
     let i = &a["integration"];
     let mut used = vec![s(i, "summary").into_owned()];
-    let uses: Vec<String> = list(i, "usedBy").iter().map(|u| format!("{} · {}", if s(u, "state") == "available" { "Today" } else { "Planned" }, s(u, "feature"))).collect();
+    let uses: Vec<String> = list(i, "usedBy").iter().map(|u| s(u, "feature").into_owned()).collect();
+    let mut marks = vec![0];
+    marks.extend(list(i, "usedBy").iter().map(|u| if s(u, "state") == "available" { 1 } else { 2 }));
     if uses.is_empty() {
         used.push("No Core feature uses it.".into());
     }
@@ -995,7 +1025,9 @@ fn addon_groups(a: &Value) -> Vec<MkGroup> {
     if !s(i, "design").is_empty() {
         used.push(format!("Design: {}", s(i, "design")));
     }
-    let mut out = vec![group("Used By", &addon_card(a).adds, used)];
+    let mut first = group("Used By", &addon_card(a).adds, used);
+    first.marks = ModelRc::new(VecModel::from(marks));
+    let mut out = vec![first];
     let installs: Vec<String> = list(a, "installations")
         .iter()
         .map(|x| {
@@ -1361,7 +1393,6 @@ pub fn spotlight() -> Option<Entry> {
     STATE.with(|cell| cell.borrow().shown.first().cloned())
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1385,7 +1416,8 @@ mod tests {
     fn rail_groups_as_the_web() {
         let es = vec![entry("a", "cloud"), entry("b", "access"), entry("c", "home"), entry("d", "cloud")];
         let g = rail_groups(&es, &cats());
-        let names: Vec<(String, Vec<(String, usize)>)> = g.into_iter().map(|(h, i)| (h, i.into_iter().map(|(c, n)| (s(&c, "label").into_owned(), n)).collect())).collect();
+        let names: Vec<(String, Vec<(String, usize)>)> =
+            g.into_iter().map(|(h, i)| (h, i.into_iter().map(|(c, n)| (s(&c, "label").into_owned(), n)).collect())).collect();
         assert_eq!(
             names,
             vec![

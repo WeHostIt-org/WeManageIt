@@ -106,7 +106,7 @@ pub static LOOKS: &[Look] = &[
         buttons: true,
         side_off: true,
         tabs_side: true,
-        filter: Some("Search plugins, publishers, actions…"),
+        filter: Some("Search names, descriptions and keywords"),
         ..BASE
     },
     Look {
@@ -119,7 +119,7 @@ pub static LOOKS: &[Look] = &[
         buttons: true,
         side_off: true,
         tabs_side: true,
-        filter: Some("Search plugins, publishers, actions…"),
+        filter: Some("Search names, descriptions and keywords"),
         ..BASE
     },
     Look {
@@ -133,7 +133,7 @@ pub static LOOKS: &[Look] = &[
         buttons: true,
         side_off: true,
         tabs_side: true,
-        filter: Some("Search plugins, publishers, actions…"),
+        filter: Some("Search names, descriptions and keywords"),
         ..BASE
     },
     Look {
@@ -146,7 +146,7 @@ pub static LOOKS: &[Look] = &[
         buttons: true,
         side_off: true,
         tabs_side: true,
-        filter: Some("Search plugins, publishers, actions…"),
+        filter: Some("Search names, descriptions and keywords"),
         ..BASE
     },
     // The Read a Source form on the page, past imports under it.

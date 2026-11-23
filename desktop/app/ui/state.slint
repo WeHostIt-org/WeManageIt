@@ -216,6 +216,8 @@ export struct MkGroup {
     title: string,
     meta: string,
     items: [string],
+    // Per item, a Core add-on's Used By mark: 1 Today, 2 Planned.
+    marks: [int],
 }
 
 export struct MkShelf {
