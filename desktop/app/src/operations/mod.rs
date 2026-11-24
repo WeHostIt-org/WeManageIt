@@ -90,7 +90,7 @@ mod silences;
 mod slos;
 mod traces;
 // Automation (mockups 31–47).
-mod builds;
+pub(crate) mod builds;
 pub(crate) mod checkouts;
 mod connections;
 mod datatables;

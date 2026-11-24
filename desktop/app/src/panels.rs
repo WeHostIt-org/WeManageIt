@@ -67,8 +67,10 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 25] = [
+const CATALOG: [&str; 27] = [
     "checkouts",
+    "builds",
+    "runners",
     "alerts",
     "vulnerabilities",
     "account",
@@ -116,6 +118,8 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "subscribers" => crate::operations::subscriberspage::draw(st, p),
         "software" => crate::operations::software::draw(st, p),
         "checkouts" => crate::operations::checkouts::draw(st, p),
+        "builds" => crate::operations::builds::draw_builds(st, p),
+        "runners" => crate::operations::builds::draw_runners(st, p),
         "fail2ban" => crate::operations::fail2ban::draw(st, p),
         "identity" => crate::operations::identity::draw(st, p),
         "account" => crate::operations::account::draw(st, p),
@@ -145,6 +149,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "subscribers" => crate::operations::subscriberspage::header(app, id),
         "software" => crate::operations::software::header(app, id),
         "checkouts" => crate::operations::checkouts::header(app, id),
+        "builds" | "runners" => crate::operations::builds::header(app, id),
         "fail2ban" => crate::operations::fail2ban::header(app, id),
         "identity" => crate::operations::identity::header(app, id),
         "vulnerabilities" => crate::operations::vulnerabilities::header(app, id),
@@ -203,6 +208,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "checkouts" => {
             crate::operations::checkouts::panel_act(app, sid, id, row, item);
+            true
+        }
+        "builds" | "runners" => {
+            crate::operations::builds::panel_act(app, sid, id, row, item);
             true
         }
         "fail2ban" => {

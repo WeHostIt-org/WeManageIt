@@ -69,3 +69,7 @@ See the [OpenAPI contract](openapi.json).
 - `internal/server` `TestCheckouts` runs a checkout on a Builder through a real enrolled agent. It checks the fresh clone, the command, removal of the directory, a GitLab push webhook running the saved command at the pushed commit, and validation.
 
 Live acceptance (`BUILDER-LIVE`) still requires real EC2 launches (on-demand and Spot, with interruptions), the first-boot script on Amazon Linux, Ubuntu and Debian AMIs, and pools of real build servers under load.
+
+## Desktop app
+
+The desktop app shows Build Runners as the web does: New Build Runner, Edit, Check Servers or Check AWS Access and Edit Details are native. The AWS secret key is never shown; leaving it empty keeps the saved one. Delete opens the page in the browser.

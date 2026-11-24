@@ -89,6 +89,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "compliance" => super::compliance::demo_form(form),
             "vulnerabilities" => super::vulnerabilities::demo_form(form),
             "checkouts" => super::checkouts::demo_form(form),
+            "builds" | "runners" => super::builds::demo_form(p.spec.slug, form),
             _ => super::idaccess::demo_form(form),
         };
         if let Some(mut f) = dialog {

@@ -83,3 +83,7 @@ Live acceptance (`BUILD-LIVE`) still requires:
 - real Docker engines and agents, with Buildx multi-platform builds and BuildKit secrets;
 - pushes to Docker Hub, GHCR and private registries;
 - webhook bursts from real providers.
+
+## Desktop app
+
+The desktop app shows Image Builds as the web does: New Build, Edit, Build and Edit Details are native, and build secrets are never shown (saved ones are kept when left empty). Delete opens the page in the browser, because it removes the build for good.
