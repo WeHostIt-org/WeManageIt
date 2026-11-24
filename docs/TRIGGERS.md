@@ -62,3 +62,7 @@ The event holds `plugin`, `pluginName`, `connection`, `connectionName`, `source`
 ## API
 
 `GET /api/triggers[?workspace=]`, `POST /api/triggers`, `GET|PUT|DELETE /api/triggers/{id}` (updates and deletes take the current `version`). See the [OpenAPI contract](openapi.json).
+
+## Desktop app
+
+The desktop app shows Triggers as the web does: New Trigger, Edit, Enable and Disable are native, and Show Address and Show Endpoint show the token-bearing address once. Delete opens the page in the browser.

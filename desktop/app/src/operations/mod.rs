@@ -103,7 +103,7 @@ mod runbooks;
 mod schedules;
 mod scripts;
 mod storage;
-mod triggers;
+pub(crate) mod triggers;
 mod workers;
 // Security & Access (mockups 25–30).
 pub(crate) mod account;
