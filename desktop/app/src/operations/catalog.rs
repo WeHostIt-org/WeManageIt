@@ -845,6 +845,10 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
             // identity~r:<id> opens an access review.
             tab = 7;
             super::idreviews::demo_open(rest);
+        } else if let Some(rest) = view.strip_prefix("w:") {
+            // identity~w:<query>[/result] opens Who Can Access so.
+            tab = 12;
+            super::idinspect::demo_state(rest);
         } else if let Some(rest) = view.strip_prefix("m:") {
             // identity~m:<history|test|cond> opens Role Mappings so.
             tab = 5;
