@@ -44,6 +44,12 @@ fn picked(f: &Form, label: &str) -> Vec<String> {
 
 /// Details · {name}: the description, tags and quick links.
 pub fn details_form(x: &Value, r: Option<&Value>) -> Form {
+    resource_details_form("stack", x, r)
+}
+
+/// A resource's details (the web's DetailsEditor) for any kind of
+/// resource: a Stack, a checkout, an image build.
+pub fn resource_details_form(kind: &str, x: &Value, r: Option<&Value>) -> Form {
     let r = r.cloned().unwrap_or(json!({}));
     let mut fields = vec![
         Field::new("description", "Description", Kind::Multi).hint("Up to 500 characters.").value(&s(&r, "description")),
@@ -60,8 +66,13 @@ pub fn details_form(x: &Value, r: Option<&Value>) -> Form {
     add.button = "+  Add Link".into();
     add.across = true;
     fields.push(add);
-    let mut f =
-        Form::new("stk-details", &format!("Details · {}", s(x, "name")), "PUT", format!("/api/resources/stack/{}", crate::search::encode(&s(x, "id"))), fields);
+    let mut f = Form::new(
+        "stk-details",
+        &format!("Details · {}", s(x, "name")),
+        "PUT",
+        format!("/api/resources/{kind}/{}", crate::search::encode(&s(x, "id"))),
+        fields,
+    );
     f.done = "Details saved.".into();
     f.submit = "Save Details".into();
     f.valid_len();

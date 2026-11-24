@@ -384,6 +384,11 @@ async fn workspace(client: &Client) -> wemanageit::Result<Option<(String, String
     Ok(WORKSPACES.lock().ok().and_then(|w| w.0.iter().find(|(id, _)| *id == w.1).cloned()))
 }
 
+/// The chosen workspace's id, or "" before the list has loaded.
+pub(crate) fn workspace_id() -> String {
+    WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default()
+}
+
 /// Moves to the next workspace.
 pub fn next_workspace() {
     if let Ok(mut w) = WORKSPACES.lock() {

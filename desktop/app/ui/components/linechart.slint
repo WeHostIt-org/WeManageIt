@@ -1,0 +1,211 @@
+// The web's LineChart: time series over labelled axes, the second series
+// dashed (with hollow markers) so colour is never the only difference, a
+// legend with each series' latest value, and Show Data for the numbers.
+// linechart.rs lays it out over a box `w` wide and 220 high.
+
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+
+// A grid line (at: its y) or a time label (at: its x), with its words.
+export struct LineTick {
+    at: float,
+    text: string,
+}
+
+// A series' line (path commands, already dashed for the second) and its
+// markers (circles as path commands).
+export struct LinePath {
+    commands: string,
+    dots: string,
+    slot: int,
+}
+
+export struct LineRow {
+    cells: [string],
+}
+
+export struct LineFig {
+    // The figure's caption, above it (the web's figcaption).
+    title: string,
+    w: float,
+    empty: bool,
+    grid: [LineTick],
+    xticks: [LineTick],
+    paths: [LinePath],
+    // Each series' words (slot in at).
+    legend: [LineTick],
+    heads: [string],
+    rows: [LineRow],
+}
+
+export component LineChart inherits VerticalLayout {
+    in property <LineFig> c;
+    property <bool> open;
+    spacing: 8px;
+    pure function ink(slot: int) -> color {
+        return slot == 1 ? Graphite.pink : Graphite.cyan;
+    }
+    if root.c.title != "": Text {
+        text: root.c.title;
+        color: Graphite.secondary;
+        font-size: 14px;
+    }
+    if root.c.empty: Text {
+        text: "Not enough data yet.";
+        color: Graphite.secondary;
+        font-size: 14px;
+    }
+    if !root.c.empty: plot := Rectangle {
+        height: 220px;
+        property <float> k: self.width / 1px / max(root.c.w, 1);
+        for g in root.c.grid: Rectangle {
+            x: 0px;
+            y: g.at * 1px;
+            width: parent.width;
+            height: 12px;
+            Rectangle {
+                x: 40px * plot.k;
+                y: 0px;
+                width: parent.width - 52px * plot.k;
+                height: 1px;
+                background: Graphite.edge;
+            }
+            Text {
+                x: 0px;
+                y: -2px;
+                width: 34px * plot.k;
+                text: g.text;
+                color: Graphite.secondary;
+                font-size: 11px;
+                horizontal-alignment: right;
+            }
+        }
+        for t in root.c.xticks: Rectangle {
+            x: t.at * plot.k * 1px - 40px;
+            y: 192px;
+            width: 80px;
+            height: 28px;
+            Rectangle {
+                x: 40px;
+                y: 0px;
+                width: 1px;
+                height: 4px;
+                background: Graphite.edge;
+            }
+            Text {
+                y: 12px;
+                width: 80px;
+                text: t.text;
+                color: Graphite.secondary;
+                font-size: 11px;
+                horizontal-alignment: center;
+            }
+        }
+        for p in root.c.paths: Rectangle {
+            Path {
+                width: parent.width;
+                height: 220px;
+                viewbox-width: root.c.w;
+                viewbox-height: 220;
+                commands: p.commands;
+                stroke: root.ink(p.slot);
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            if p.dots != "": Path {
+                width: parent.width;
+                height: 220px;
+                viewbox-width: root.c.w;
+                viewbox-height: 220;
+                commands: p.dots;
+                stroke: p.slot == 1 ? Graphite.pink : transparent;
+                stroke-width: p.slot == 1 ? 2px : 0px;
+                fill: p.slot == 1 ? Graphite.panel : Graphite.cyan;
+            }
+        }
+    }
+    // The legend: a short line (dashed for the second) and the words.
+    HorizontalLayout {
+        spacing: 20px;
+        alignment: start;
+        for l in root.c.legend: HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Path {
+                    width: 22px;
+                    height: 8px;
+                    viewbox-width: 22;
+                    viewbox-height: 8;
+                    commands: l.at == 1 ? "M0 4 L6 4 M10 4 L16 4 M20 4 L22 4" : "M0 4 L22 4";
+                    stroke: root.ink(l.at);
+                    stroke-width: 2px;
+                }
+            }
+            Text {
+                text: l.text;
+                color: Graphite.secondary;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+    }
+    // Show Data: the numbers as a table, as the web's details.
+    if !root.c.empty: Rectangle {
+        height: 32px;
+        accessible-role: AccessibleRole.button;
+        accessible-label: "Show Data";
+        accessible-action-default => {
+            root.open = !root.open;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Path {
+                    width: 8px;
+                    height: 8px;
+                    viewbox-width: 8;
+                    viewbox-height: 8;
+                    commands: root.open ? "M0 1 L8 1 L4 7 Z" : "M1 0 L7 4 L1 8 Z";
+                    fill: Graphite.cyan;
+                }
+            }
+            Text {
+                text: "Show Data";
+                color: Graphite.cyan;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.open = !root.open;
+            }
+        }
+    }
+    if root.open: VerticalLayout {
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 8px;
+            for h in root.c.heads: Text {
+                horizontal-stretch: 1;
+                text: h;
+                color: Graphite.foreground;
+                font-size: 13px;
+                font-weight: 600;
+            }
+        }
+        for r in root.c.rows: HorizontalLayout {
+            spacing: 8px;
+            for x in r.cells: Text {
+                horizontal-stretch: 1;
+                text: x;
+                color: Graphite.secondary;
+                font-size: 13px;
+            }
+        }
+    }
+}

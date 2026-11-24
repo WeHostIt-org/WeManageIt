@@ -169,6 +169,26 @@ pub fn wrap_lines(options: &[&str]) -> Vec<i32> {
         .collect()
 }
 
+/// The line each pill of a segmented choice sits on (item 17): about
+/// 7px a character at 14px, the radio, gap and padding 48px, 6px between
+/// pills, 860px a line (a wide dialog).
+pub fn segment_lines(options: &[&str]) -> Vec<i32> {
+    let (mut line, mut used) = (0, 0.0f32);
+    options
+        .iter()
+        .map(|o| {
+            let w = o.chars().count() as f32 * 7.0 + 48.0;
+            if used > 0.0 && used + 6.0 + w > 860.0 {
+                line += 1;
+                used = w;
+            } else {
+                used += if used > 0.0 { 6.0 + w } else { w };
+            }
+            line
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct Field {
     /// Where the value goes in the body (`a.b` for nested); empty for a
@@ -210,6 +230,13 @@ pub struct Field {
     /// The web's fieldset frame round several rows: 1 opens it, 2 is
     /// inside, 3 closes it; 4 frames one row alone.
     pub frame: u8,
+    /// The web's gray group round several rows (Procedures' stages), its
+    /// framed rows white cards inside it: 1 opens it, 2 is inside, 3
+    /// closes it.
+    pub shade: u8,
+    /// A half field that ends its row: nothing goes beside it (the web's
+    /// odd field at the end of a form-grid).
+    pub ends_row: bool,
     /// A settings form's row starts here: its title and what it is for,
     /// drawn on the left (the web's Stack settings).
     pub setting: String,
@@ -244,7 +271,11 @@ pub struct Field {
     /// aria-pressed toggles; -2 draws the first as the primary button.
     pub pressed: i32,
     /// 1: a row of a list (bold label, hint and mono tag under it, buttons
-    /// at the end, a rule under it); 2: a heading inside the form.
+    /// at the end, a rule under it); 2: a heading inside the form; 15: a
+    /// notice in a gray box (its hint); 17: a radio choice as the web's
+    /// segmented pills under a small bold label; 16: a stage heading (its tag a big
+    /// number, then its label and box, then its buttons beside it, the
+    /// first two arrows).
     pub item: i32,
     /// A line under each radio or check box option (the web's choice
     /// descriptions), and the options that cannot be chosen.
@@ -293,6 +324,8 @@ impl Field {
             group: "",
             button_off: 0,
             frame: 0,
+            shade: 0,
+            ends_row: false,
             setting: String::new(),
             about: String::new(),
             card: String::new(),
@@ -484,6 +517,7 @@ impl Field {
             button4: self.button4.as_str().into(),
             button_off: self.button_off as i32,
             frame: self.frame as i32,
+            shade: self.shade as i32,
             step: 0,
             beside: -1,
             setting: self.setting.as_str().into(),
@@ -513,11 +547,16 @@ impl Field {
             table_marks: ModelRc::new(VecModel::from(self.table_marks.clone())),
             chips: ModelRc::new(VecModel::from(self.chips.iter().map(|c| SharedString::from(c.0.as_str())).collect::<Vec<_>>())),
             chip_tones: ModelRc::new(VecModel::from(self.chips.iter().map(|c| c.1).collect::<Vec<_>>())),
-            wrap: ModelRc::new(VecModel::from(if self.item == 14 {
-                wrap_lines(&match &self.kind {
+            wrap: ModelRc::new(VecModel::from(if self.item == 14 || self.item == 17 {
+                let o = match &self.kind {
                     Kind::Radio(o) => o.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(),
                     _ => vec![],
-                })
+                };
+                if self.item == 14 {
+                    wrap_lines(&o)
+                } else {
+                    segment_lines(&o)
+                }
             } else {
                 vec![]
             })),
@@ -1026,6 +1065,12 @@ impl App {
         if crate::operations::cmpwork::form_button(self, id) {
             return;
         }
+        if crate::operations::triggers::form_button(self, id) {
+            return;
+        }
+        if crate::operations::gitops::form_button(self, id) {
+            return;
+        }
         // Identity & Access: Remove Group and revoking a key are in the browser.
         if id == "ida-group-delete" || id == "ids-key-delete" {
             self.close_form();
@@ -1255,7 +1300,7 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
                 r = k;
                 continue;
             }
-            if f.fields[shown[r]].half && r + 1 < shown.len() && f.fields[shown[r + 1]].half {
+            if f.fields[shown[r]].half && !f.fields[shown[r]].ends_row && r + 1 < shown.len() && f.fields[shown[r + 1]].half {
                 let mut next = f.fields[shown[r + 1]].row();
                 next.step = r as i32 + 1;
                 row.beside = side.len() as i32;

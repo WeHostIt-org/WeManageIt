@@ -6,9 +6,10 @@
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, ComboBox, CheckBox } from "inputs.slint";
 import { Button, Icons } from "basics.slint";
-import { Icon, Status } from "infra.slint";
+import { Icon, Status, Rule } from "infra.slint";
 import { EmptyState } from "layout.slint";
 import { Plot } from "monitoring.slint";
+import { LineChart } from "linechart.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, KSec, KCell, KRow, KAct, KLine, KIcon } from "../state.slint";
@@ -466,7 +467,26 @@ component Cell inherits VerticalLayout {
         size: Tokens.cell-font;
         weight: 500;
     }
-    if root.c.tone == 0 && root.c.text != "" && root.c.button == "": Text {
+    // Words after a small icon (the web's Radio before a trigger's name).
+    if root.c.tone == 0 && root.c.text != "" && root.c.button == "" && root.c.lead != "": HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                d: root.c.lead;
+                size: 14px;
+            }
+        }
+        Text {
+            text: root.c.text;
+            color: Graphite.foreground;
+            font-size: Tokens.cell-font;
+            font-weight: root.c.bold ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+    if root.c.tone == 0 && root.c.text != "" && root.c.button == "" && root.c.lead == "": Text {
         text: root.c.text;
         color: root.c.link ? Tokens.link : Graphite.foreground;
         font-size: root.c.mono ? 14px : Tokens.cell-font;
@@ -499,9 +519,10 @@ component Cell inherits VerticalLayout {
             }
         }
     }
+    // Red when it is an error under its status (the web's error-text).
     if root.c.sub != "" && root.c.tone != 18: Text {
         text: root.c.sub;
-        color: Graphite.secondary;
+        color: root.c.red && root.c.button == "" ? Tokens.bad : Graphite.secondary;
         font-size: root.c.submono && root.c.sub2 == "" ? 13px : Tokens.cell-sub-font;
         font-family: root.c.submono && root.c.sub2 == "" ? Tokens.mono : Tokens.font;
         wrap: word-wrap;
@@ -686,7 +707,39 @@ component Head inherits Rectangle {
         for a in root.s.actions: VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;
-            if a.options.length > 0: ComboBox {
+            // The web's segmented range (trail "seg"): the chosen one shaded.
+            if a.options.length > 0 && a.trail == "seg": Rectangle {
+                height: 34px;
+                border-width: 1px;
+                border-radius: 7px;
+                border-color: Graphite.edge;
+                clip: true;
+                HorizontalLayout {
+                    for o[oi] in a.options: Rectangle {
+                        width: sl.preferred-width + 22px;
+                        background: oi == a.chosen ? Graphite.mint : transparent;
+                        border-width: 0px;
+                        Rectangle {
+                            x: 0px;
+                            width: oi > 0 ? 1px : 0px;
+                            background: Graphite.edge;
+                        }
+                        sl := Text {
+                            text: o;
+                            color: oi == a.chosen ? Graphite.cyan : Graphite.secondary;
+                            font-size: 14px;
+                            font-weight: oi == a.chosen ? 700 : 500;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AppState.kube-pick(root.s.id, a.id, oi);
+                            }
+                        }
+                    }
+                }
+            }
+            if a.options.length > 0 && a.trail != "seg": ComboBox {
                 height: 36px;
                 width: 200px;
                 model: a.options;
@@ -695,7 +748,21 @@ component Head inherits Rectangle {
                     AppState.kube-pick(root.s.id, a.id, self.current-index);
                 }
             }
-            if a.options.length == 0: Button {
+            // A badge (trail "badge", its tone in chosen: 1 good, 2 warning,
+            // 4 neutral), as the web's badges in a panel heading.
+            if a.options.length == 0 && a.trail == "badge": Rectangle {
+                height: 30px;
+                width: hb.preferred-width + 18px;
+                border-radius: 6px;
+                background: KTone.badge(a.chosen);
+                hb := Text {
+                    text: "• " + a.label;
+                    color: KTone.ink(a.chosen);
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+            }
+            if a.options.length == 0 && a.trail != "badge": Button {
                 height: 36px;
                 text: a.label;
                 primary: a.primary;
@@ -1727,19 +1794,273 @@ component PanelBar inherits VerticalLayout {
     }
 }
 
+// The web's git-card (kind 24): rows[0] is the heading (cells[0] the
+// name, its sub the line under it, its lead the icon; cells[1] the badge
+// in its tone); a row of kind 1 the resource's details (cells[0] the
+// description, then each tag, the last cell's button Edit Details); rows
+// of kind 2 the facts (cells[1] mono when set); rows of kind 3 a list
+// between rules, as the web's builder-servers (cells[0] the name, mono
+// when set; cells[1] its status in its tone; cells[2] a time after it;
+// cells[3] a line under it); a row of kind 4 a line of muted words, or a
+// status when cells[0] has a tone; a row of kind 5 the web's intro (an
+// icon, a bold line and the words under it); a row of kind 6 a stage
+// outline (each cell a stage: its number, name and sub). The panel's
+// buttons follow. Kind 25 is the same without its frame or padding.
+component GitCard inherits VerticalLayout {
+    in property <KSec> s;
+    padding: root.s.kind == 25 ? 0px : 24px;
+    alignment: start;
+    for r[ri] in root.s.rows: VerticalLayout {
+        // The web's gaps: details close under the heading, the facts and
+        // the list a little further down.
+        padding-top: ri == 0 ? 0px : r.kind == 1 ? 6px : r.kind == 6 ? 28px : r.kind == 2 ? (root.s.rows[ri - 1].kind == 2 ? 13px : 22px) : r.kind == 3 ? (root.s.rows[ri - 1].kind == 3 ? 0px : 13px) : 13px;
+        if r.kind == 0: HorizontalLayout {
+            spacing: 14px;
+            if r.cells[0].lead != "": VerticalLayout {
+                alignment: start;
+                padding-top: 3px;
+                Icon {
+                    d: r.cells[0].lead;
+                    size: 23px;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text {
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-size: 20px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                // Without an icon the line under is the web's p (body size).
+                if r.cells[0].sub != "": Text {
+                    text: r.cells[0].sub;
+                    color: Graphite.secondary;
+                    font-size: r.cells[0].lead != "" ? 14px : 15px;
+                    wrap: word-wrap;
+                }
+            }
+            if r.cells.length > 1 && r.cells[1].text != "": VerticalLayout {
+                alignment: start;
+                horizontal-stretch: 0;
+                padding-top: 4px;
+                Rectangle {
+                    height: 30px;
+                    width: bt.preferred-width + 30px;
+                    border-radius: Tokens.badge-radius;
+                    background: KTone.badge(r.cells[1].tone);
+                    Rectangle {
+                        x: 9px;
+                        width: 5px;
+                        height: 5px;
+                        border-radius: 2.5px;
+                        background: bt.color;
+                    }
+                    bt := Text {
+                        x: 20px;
+                        text: r.cells[1].text;
+                        color: KTone.ink(r.cells[1].tone);
+                        font-size: 14px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        // The resource's description, then its tags and Edit Details.
+        if r.kind == 1: VerticalLayout {
+            spacing: 8px;
+            if r.cells[0].text != "": Text {
+                text: r.cells[0].text;
+                color: Graphite.foreground;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for c[ci] in r.cells: HorizontalLayout {
+                    if ci > 0 && c.button == "": VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 28px;
+                            width: tg.preferred-width + 16px;
+                            border-radius: Tokens.badge-radius;
+                            background: Tokens.neutral-tint;
+                            tg := Text {
+                                text: c.text;
+                                color: Graphite.secondary;
+                                font-size: 14px;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    if c.button != "": Button {
+                        text: c.button;
+                        lead: c.lead;
+                        clicked => {
+                            AppState.kube-act(root.s.id, "cell-button", ri, ci);
+                        }
+                    }
+                }
+            }
+        }
+        if r.kind == 2: HorizontalLayout {
+            spacing: 12px;
+            Text {
+                width: 110px;
+                text: r.cells[0].text;
+                color: Graphite.secondary;
+                font-size: 14px;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: r.cells[1].text;
+                color: Graphite.foreground;
+                font-size: 14px;
+                font-family: r.cells[1].mono ? Tokens.mono : Tokens.font;
+                font-weight: r.cells[1].mono ? 600 : 400;
+                wrap: word-wrap;
+            }
+        }
+        if r.kind == 3: VerticalLayout {
+            if ri == 0 || root.s.rows[ri - 1].kind != 3: Rule { }
+            VerticalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: r.cells[0].text;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
+                        font-weight: r.cells[0].mono ? 600 : 400;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if r.cells.length > 1: Status {
+                        horizontal-stretch: 0;
+                        level: KTone.level(r.cells[1].tone);
+                        text: r.cells[1].text;
+                        size: 14px;
+                    }
+                    if r.cells.length > 2 && r.cells[2].text != "": Text {
+                        horizontal-stretch: 0;
+                        text: r.cells[2].text;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                    }
+                }
+                if r.cells.length > 3 && r.cells[3].text != "": Text {
+                    text: r.cells[3].text;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+            Rule { }
+        }
+        if r.kind == 5: HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 2px;
+                Icon {
+                    d: r.cells[0].lead;
+                    size: 28px;
+                    ink: Graphite.secondary;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+                Text {
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: r.cells[0].sub;
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if r.kind == 6: HorizontalLayout {
+            spacing: 18px;
+            alignment: start;
+            for c[ci] in r.cells: HorizontalLayout {
+                min-width: 210px;
+                spacing: 14px;
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: c.sub2;
+                        color: Graphite.secondary;
+                        font-family: Tokens.mono;
+                        font-size: 17px;
+                        font-weight: 600;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: c.text;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: 700;
+                    }
+                    Text {
+                        text: c.sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                    }
+                }
+            }
+        }
+        if r.kind == 4 && r.cells[0].tone == 0: Text {
+            text: r.cells[0].text;
+            color: Graphite.secondary;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if r.kind == 4 && r.cells[0].tone != 0: Status {
+            level: KTone.level(r.cells[0].tone);
+            text: r.cells[0].text;
+            size: 14px;
+        }
+    }
+    if root.s.buttons.length > 0: VerticalLayout {
+        padding-top: root.s.rows.length > 0 && root.s.rows[root.s.rows.length - 1].kind == 3 ? 13px : 22px;
+        Buttons {
+            s: root.s;
+        }
+    }
+}
+
 // One panel of any kind.
 component Panel inherits Rectangle {
     in property <KSec> s;
+    // A part of a band's shared frame: drawn without its own.
+    in property <bool> inner;
     // A strip of tiles with no title stands on the page, as Metrics' figures.
     property <bool> strip: root.s.kind == 6 && root.s.title == "";
-    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && root.s.kind != 32 && root.s.kind != 23 && !root.strip;
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && root.s.kind != 32 && root.s.kind != 23 && root.s.kind != 25 && !root.strip;
     // A bare form (16) keeps its buttons at the right under a rule too;
     // settings rows (7) with menu set keep them at the left, without one
     // (the web's Save Gate).
     property <bool> actions: root.s.buttons.length > 0 && root.s.kind != 19 && !(root.s.kind == 7 && root.s.menu) && (root.s.kind == 16 || root.s.foot || !root.s.buttons[0].primary);
-    background: root.framed ? Graphite.panel : transparent;
-    border-radius: root.framed ? Tokens.panel-radius : 0px;
-    border-width: root.framed ? 1px : 0px;
+    background: root.framed && !root.inner ? Graphite.panel : transparent;
+    border-radius: root.framed && !root.inner ? Tokens.panel-radius : 0px;
+    border-width: root.framed && !root.inner ? 1px : 0px;
     border-color: Graphite.edge;
     clip: root.framed;
     VerticalLayout {
@@ -1856,6 +2177,10 @@ component Panel inherits Rectangle {
         if root.s.kind == 15: HorizontalLayout {
             alignment: start;
             spacing: 14px;
+            // Inside a joined frame it keeps the panel's margins.
+            padding-left: root.inner ? 20px : 0px;
+            padding-right: root.inner ? 20px : 0px;
+            padding-top: root.inner ? 16px : 0px;
             Status {
                 level: KTone.level(root.s.note-tone);
                 text: root.s.note;
@@ -2212,8 +2537,26 @@ component Panel inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.s.kind == 0 && root.s.rows.length > 0 && !(root.s.widths.length > 0 && root.s.widths[0] > 1.5): Table {
+        if root.s.kind == 0 && root.s.rows.length > 0 && !root.s.boxed && !(root.s.widths.length > 0 && root.s.widths[0] > 1.5): Table {
             s: root.s;
+        }
+        if root.s.kind == 0 && root.s.rows.length > 0 && root.s.boxed: Rectangle {
+            height: bt.preferred-height + 36px;
+            Rectangle {
+                x: 20px;
+                y: 16px;
+                width: parent.width - 40px;
+                height: parent.height - 36px;
+                border-width: 1px;
+                border-radius: 8px;
+                border-color: Graphite.edge;
+                clip: true;
+                bt := Table {
+                    width: parent.width;
+                    height: parent.height;
+                    s: root.s;
+                }
+            }
         }
         // A table wider than the panel scrolls sideways, as the web's.
         if root.s.kind == 0 && root.s.rows.length > 0 && root.s.widths.length > 0 && root.s.widths[0] > 1.5: ScrollView {
@@ -3098,6 +3441,9 @@ component Panel inherits Rectangle {
         if root.s.kind == 8: Cards {
             s: root.s;
         }
+        if root.s.kind == 24 || root.s.kind == 25: GitCard {
+            s: root.s;
+        }
         if root.s.kind == 12: Shell {
             s: root.s;
         }
@@ -3123,6 +3469,23 @@ component Panel inherits Rectangle {
             padding: 20px;
             Plot {
                 c: root.s.chart;
+            }
+        }
+        // Line charts side by side under a rule (the web's queue charts).
+        if root.s.kind == 26: VerticalLayout {
+            padding: 20px;
+            padding-top: 0px;
+            spacing: 16px;
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+            HorizontalLayout {
+                spacing: 24px;
+                for f in root.s.figs: LineChart {
+                    width: (parent.width - (root.s.figs.length - 1) * 24px) / max(root.s.figs.length, 1);
+                    c: f;
+                }
             }
         }
         if root.s.footer != "" && root.s.kind != 17 && !root.s.bar-after: HorizontalLayout {
@@ -3152,7 +3515,7 @@ component Panel inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 19 && !root.actions: HorizontalLayout {
+        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 19 && root.s.kind != 24 && root.s.kind != 25 && !root.actions: HorizontalLayout {
             padding: root.framed ? 20px : 0px;
             padding-top: root.framed ? 0px : 4px;
             Buttons {
@@ -3160,7 +3523,7 @@ component Panel inherits Rectangle {
             }
         }
         // The web's form-actions: plain buttons at the right under a rule.
-        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.actions: VerticalLayout {
+        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 24 && root.s.kind != 25 && root.actions: VerticalLayout {
             padding: root.s.kind == 16 ? 0px : 20px;
             padding-top: root.s.kind == 16 ? 16px : 0px;
             spacing: 16px;
@@ -3207,7 +3570,21 @@ export component KubeBody inherits VerticalLayout {
         }
     }
     for b in AppState.kube-bands: VerticalLayout {
-        if !b.pair: Panel {
+        // Panels in one frame, one under another.
+        if b.parts.length > 0: Rectangle {
+            background: Graphite.panel;
+            border-radius: Tokens.panel-radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            clip: true;
+            VerticalLayout {
+                for p in b.parts: Panel {
+                    s: p;
+                    inner: true;
+                }
+            }
+        }
+        if !b.pair && b.parts.length == 0: Panel {
             s: b.a;
         }
         if b.pair: HorizontalLayout {

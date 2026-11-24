@@ -26,6 +26,7 @@ mod impact;
 mod infra;
 mod inventory;
 mod kube;
+mod linechart;
 mod menus;
 mod monitoring;
 mod nav;

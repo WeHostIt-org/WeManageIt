@@ -3,6 +3,7 @@
 import { TableColumn, TableRow, TableMenuItem, RowButtons } from "components/data-table.slint";
 import { TermRow } from "components/terminal-view.slint";
 import { ChartData } from "components/chart.slint";
+import { LineFig } from "components/linechart.slint";
 
 // kind: 0 text, 1 secret, 2 several lines, 3 a choice (list), 4 a check
 // box, 5 several check boxes, 6 a number, 7 a choice (buttons side by side),
@@ -54,6 +55,9 @@ export struct FormField {
     // 1: the first button is shown but not usable; 2: the second.
     button-off: int,
     frame: int,
+    // A gray group round rows, its framed cards white inside it (1 opens,
+    // 2 inside, 3 closes), as the web's procedure stages.
+    shade: int,
     // Its place among the shown fields, and the field beside it (an index
     // into form-side), or -1.
     step: int,
@@ -819,6 +823,11 @@ export struct KSec {
     // Settings in three columns, as the web's auto-fill form grid: widths
     // then holds each line's three row numbers (-1 empty, -2 across).
     cols: int,
+    // Line charts side by side (kind 26), as the web's queue charts.
+    figs: [LineFig],
+    // The table inset in its own bordered box (the web's table inside a
+    // card's padding, as Workers').
+    boxed: bool,
 }
 
 // Panels side by side when pair is set (the web's two columns).
@@ -829,6 +838,9 @@ export struct KBand {
     wa: float,
     // The pair's cards keep their own heights, at the top.
     own: bool,
+    // Panels in one frame, one under another (the web's panel of a
+    // metric strip, a table and charts); a, b and pair are not used.
+    parts: [KSec],
 }
 
 // An unread notification in the top bar's popover. tone as Dot: 1 good,

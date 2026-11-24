@@ -551,6 +551,11 @@ pub(crate) fn notice_on(text: &str, tone: i32, server: &str, name: &str) -> KSec
     k
 }
 
+/// Panels in one frame, one under another.
+pub(crate) fn joined(parts: Vec<KSec>) -> KBand {
+    KBand { parts: crate::operations::model(parts), ..Default::default() }
+}
+
 pub(crate) fn one(a: KSec) -> KBand {
     KBand { a, pair: false, ..Default::default() }
 }
@@ -562,7 +567,7 @@ pub(crate) fn two(a: KSec, b: KSec, wa: f32) -> KBand {
 /// Two cards side by side, each at its own height (the web's top-aligned
 /// grid of cards).
 pub(crate) fn two_own(a: KSec, b: KSec, wa: f32) -> KBand {
-    KBand { a, b, pair: true, wa, own: true }
+    KBand { a, b, pair: true, wa, own: true, ..Default::default() }
 }
 
 use slint::Model as _;

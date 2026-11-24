@@ -1,0 +1,1726 @@
+{
+  "/checkouts": [
+    {
+      "id": "co1",
+      "name": "ops-scripts",
+      "repositoryId": "g1",
+      "repository": "homelab-stacks",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "builderId": "",
+      "builderName": "",
+      "onClone": "./scripts/install.sh",
+      "onPull": "make build",
+      "command": "./scripts/backup.sh --verify",
+      "env": {},
+      "version": 3,
+      "lastCommit": "9f2c41ab7e3d55e0c1d2",
+      "syncedAt": "ago:5400"
+    },
+    {
+      "id": "co2",
+      "name": "site-build",
+      "repositoryId": "g2",
+      "repository": "website",
+      "environmentId": "",
+      "server": "",
+      "builderId": "b1",
+      "builderName": "builders",
+      "onClone": "",
+      "onPull": "",
+      "command": "npm ci && npm run build",
+      "env": {},
+      "version": 1,
+      "lastCommit": "4be01c9d2a7710aa",
+      "syncedAt": "ago:86400"
+    },
+    {
+      "id": "co3",
+      "name": "media-tools",
+      "repositoryId": "g1",
+      "repository": "homelab-stacks",
+      "environmentId": "e2",
+      "server": "media-02",
+      "builderId": "",
+      "builderName": "",
+      "onClone": "",
+      "onPull": "",
+      "command": "",
+      "env": {},
+      "version": 1,
+      "lastCommit": "",
+      "syncedAt": null
+    }
+  ],
+  "/builders": [
+    {
+      "id": "b1",
+      "name": "builders",
+      "kind": "servers",
+      "environmentIds": [
+        "e1",
+        "e2"
+      ],
+      "slots": 2,
+      "version": 3,
+      "updatedAt": "ago:604800",
+      "updatedBy": "kim",
+      "servers": [
+        {
+          "environmentId": "e1",
+          "name": "nas-01",
+          "agent": false,
+          "online": true,
+          "busy": 0
+        },
+        {
+          "environmentId": "e2",
+          "name": "media-02",
+          "agent": true,
+          "online": true,
+          "busy": 1
+        }
+      ]
+    },
+    {
+      "id": "b2",
+      "name": "aws-spot",
+      "kind": "aws",
+      "environmentIds": [],
+      "slots": 1,
+      "version": 2,
+      "updatedAt": "ago:1209600",
+      "updatedBy": "kim",
+      "aws": {
+        "region": "eu-central-1",
+        "accessKeyId": "AKIAEXAMPLE",
+        "hasSecret": true,
+        "imageId": "ami-0abcdef1234567890",
+        "instanceType": "c7i.large",
+        "subnetId": "",
+        "securityGroupIds": [
+          "sg-0a1b2c3d"
+        ],
+        "keyName": "",
+        "instanceProfile": "",
+        "spot": true,
+        "spotMaxPrice": "",
+        "onDemandFallback": true,
+        "maxInstances": 2,
+        "coreUrl": "",
+        "coreCa": "",
+        "agentImage": "",
+        "setup": "",
+        "bootMinutes": 10,
+        "maxMinutes": 360
+      },
+      "instances": [
+        {
+          "id": "i1",
+          "instanceId": "i-0f3a9c2e71b4d5a60",
+          "spot": true,
+          "state": "ready",
+          "detail": "",
+          "jobId": "j1",
+          "launchedAt": "ago:900",
+          "endedAt": null
+        },
+        {
+          "id": "i2",
+          "instanceId": "i-07c1d2e3f4a5b6c78",
+          "spot": true,
+          "state": "terminated",
+          "detail": "Finished build wmi-web #213",
+          "jobId": "j2",
+          "launchedAt": "ago:90000",
+          "endedAt": "ago:88000"
+        }
+      ]
+    }
+  ],
+  "/resources?kind=checkout&limit=500&offset=0": {
+    "items": [
+      {
+        "kind": "checkout",
+        "id": "co1",
+        "name": "ops-scripts",
+        "context": "",
+        "description": "Backup and maintenance scripts for the NAS.",
+        "tags": [
+          "ops",
+          "backups"
+        ],
+        "links": []
+      }
+    ],
+    "total": 1,
+    "offset": 0,
+    "limit": 500,
+    "kinds": {
+      "checkout": 1
+    },
+    "tags": [
+      "backups",
+      "ops"
+    ]
+  },
+  "/git/repositories": [
+    {
+      "id": "g1",
+      "name": "homelab-stacks",
+      "branch": "main",
+      "commit": "",
+      "composePath": "stacks/media/compose.yaml",
+      "environmentId": "e1"
+    },
+    {
+      "id": "g2",
+      "name": "website",
+      "branch": "",
+      "commit": ""
+    }
+  ],
+  "environments": [
+    {
+      "id": "e1",
+      "name": "nas-01",
+      "endpoint": "unix:///var/run/docker.sock",
+      "kind": "docker"
+    },
+    {
+      "id": "e2",
+      "name": "media-02",
+      "endpoint": "tcp://10.0.0.6:2376",
+      "kind": "docker"
+    }
+  ],
+  "/builds": [
+    {
+      "id": "ib1",
+      "name": "wmi-web",
+      "environmentId": "",
+      "environment": "",
+      "builderId": "b1",
+      "builderName": "builders",
+      "source": "git",
+      "repositoryId": "g1",
+      "repository": "homelab-stacks",
+      "branch": "main",
+      "commit": "",
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "dockerfileContent": "",
+      "builder": "buildx",
+      "args": {
+        "NODE_ENV": "production"
+      },
+      "secretNames": [
+        "npm_token"
+      ],
+      "labels": {
+        "org.opencontainers.image.source": "homelab-stacks"
+      },
+      "flags": [
+        "--platform=linux/amd64,linux/arm64"
+      ],
+      "preBuild": "",
+      "image": "registry.example.com/wmi/web",
+      "tags": [
+        "latest",
+        "{number}"
+      ],
+      "push": true,
+      "number": 214,
+      "version": 4,
+      "lastCommit": "a91c2e7f03d4b6e1",
+      "lastBuiltAt": "ago:7200",
+      "lastImages": [
+        "registry.example.com/wmi/web:latest",
+        "registry.example.com/wmi/web:214"
+      ]
+    },
+    {
+      "id": "ib2",
+      "name": "probe",
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "builderId": "",
+      "builderName": "",
+      "source": "inline",
+      "repositoryId": "",
+      "repository": "",
+      "branch": "",
+      "commit": "",
+      "context": ".",
+      "dockerfile": "Dockerfile",
+      "dockerfileContent": "FROM alpine:3\nRUN apk add --no-cache curl\n",
+      "builder": "docker",
+      "args": {},
+      "secretNames": [],
+      "labels": {},
+      "flags": [],
+      "preBuild": "",
+      "image": "wemanageit/probe",
+      "tags": [
+        "latest"
+      ],
+      "push": false,
+      "number": 33,
+      "version": 2,
+      "lastCommit": "",
+      "lastBuiltAt": "ago:259200",
+      "lastImages": [
+        "wemanageit/probe:latest"
+      ]
+    },
+    {
+      "id": "ib3",
+      "name": "media-tools",
+      "environmentId": "e2",
+      "environment": "media-02",
+      "builderId": "",
+      "builderName": "",
+      "source": "host",
+      "repositoryId": "",
+      "repository": "",
+      "branch": "",
+      "commit": "",
+      "context": "/srv/media-tools",
+      "dockerfile": "Dockerfile",
+      "dockerfileContent": "",
+      "builder": "buildx",
+      "args": {},
+      "secretNames": [],
+      "labels": {},
+      "flags": [],
+      "preBuild": "make assets",
+      "image": "registry.example.com/media/tools",
+      "tags": [
+        "latest",
+        "{date}"
+      ],
+      "push": true,
+      "number": 0,
+      "version": 1,
+      "lastCommit": "",
+      "lastBuiltAt": null,
+      "lastImages": []
+    }
+  ],
+  "/resources?kind=build&limit=500&offset=0": {
+    "items": [
+      {
+        "kind": "build",
+        "id": "ib1",
+        "name": "wmi-web",
+        "context": "",
+        "description": "The web console image, built for amd64 and arm64.",
+        "tags": [
+          "web",
+          "release"
+        ],
+        "links": []
+      }
+    ],
+    "total": 1,
+    "offset": 0,
+    "limit": 500,
+    "kinds": {
+      "build": 1
+    },
+    "tags": [
+      "release",
+      "web"
+    ]
+  },
+  "/resources?kind=builder&limit=500&offset=0": {
+    "items": [
+      {
+        "kind": "builder",
+        "id": "b1",
+        "name": "builders",
+        "context": "",
+        "description": "The two home Servers that take builds overnight.",
+        "tags": [
+          "home"
+        ],
+        "links": []
+      }
+    ],
+    "total": 1,
+    "offset": 0,
+    "limit": 500,
+    "kinds": {
+      "builder": 1
+    },
+    "tags": [
+      "home"
+    ]
+  },
+  "/procedures": [
+    {
+      "id": "pr1",
+      "name": "Nightly media refresh",
+      "description": "Pull the media stack's repository, check the Compose files, then redeploy.",
+      "version": 5,
+      "webhook": true,
+      "hasSecret": true,
+      "stages": [
+        {
+          "name": "Sync",
+          "steps": [
+            {
+              "action": "git.sync",
+              "targets": [
+                "g1"
+              ],
+              "tags": []
+            }
+          ]
+        },
+        {
+          "name": "Validate",
+          "steps": [
+            {
+              "action": "compose.validate",
+              "targets": [
+                "s1"
+              ],
+              "tags": []
+            },
+            {
+              "action": "compose.validate",
+              "targets": [
+                "s2"
+              ],
+              "tags": []
+            }
+          ]
+        },
+        {
+          "name": "Deploy",
+          "steps": [
+            {
+              "action": "compose.deploy",
+              "targets": [],
+              "tags": [
+                "media"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pr2",
+      "name": "Weekly image updates",
+      "description": "",
+      "version": 2,
+      "webhook": false,
+      "hasSecret": false,
+      "stages": [
+        {
+          "name": "Check updates",
+          "steps": [
+            {
+              "action": "image.updates",
+              "targets": [
+                "e1",
+                "e2"
+              ],
+              "tags": []
+            }
+          ]
+        },
+        {
+          "name": "Back up Core",
+          "steps": [
+            {
+              "action": "database.backup",
+              "targets": [
+                "core"
+              ],
+              "tags": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "/procedures/targets": [
+    {
+      "id": "g1",
+      "name": "homelab-stacks",
+      "kind": "git",
+      "tags": []
+    },
+    {
+      "id": "g2",
+      "name": "website",
+      "kind": "git",
+      "tags": []
+    },
+    {
+      "id": "s1",
+      "name": "jellyfin",
+      "kind": "stack",
+      "tags": [
+        "media"
+      ]
+    },
+    {
+      "id": "s2",
+      "name": "sonarr",
+      "kind": "stack",
+      "tags": [
+        "media"
+      ]
+    },
+    {
+      "id": "e1",
+      "name": "nas-01",
+      "kind": "environment",
+      "tags": [
+        "home"
+      ]
+    },
+    {
+      "id": "e2",
+      "name": "media-02",
+      "kind": "environment",
+      "tags": [
+        "media"
+      ]
+    },
+    {
+      "id": "core",
+      "name": "Core database",
+      "kind": "database",
+      "tags": []
+    }
+  ],
+  "/resources?kind=procedure&limit=500&offset=0": {
+    "items": [
+      {
+        "kind": "procedure",
+        "id": "pr1",
+        "name": "Nightly media refresh",
+        "context": "",
+        "description": "Pull the media stack's repository, check the Compose files, then redeploy.",
+        "tags": [
+          "media",
+          "nightly"
+        ],
+        "links": []
+      }
+    ],
+    "total": 1,
+    "offset": 0,
+    "limit": 500,
+    "kinds": {
+      "procedure": 1
+    },
+    "tags": [
+      "media",
+      "nightly"
+    ]
+  },
+  "/triggers": [
+    {
+      "id": "t1",
+      "workspaceId": "w1",
+      "name": "orders-mail",
+      "description": "Orders sent to the shop mailbox",
+      "kind": "email",
+      "config": {
+        "mode": "imap",
+        "host": "imap.example.com:993",
+        "security": "tls",
+        "mailbox": "INBOX",
+        "markSeen": true,
+        "intervalSeconds": 60
+      },
+      "secret": "shop-imap",
+      "actionId": "a1",
+      "flowId": "",
+      "argument": "event",
+      "enabled": true,
+      "version": 4,
+      "status": "listening",
+      "lastError": "",
+      "lastEventAt": "ago:1800",
+      "events": 182
+    },
+    {
+      "id": "t2",
+      "workspaceId": "w1",
+      "name": "camera-motion",
+      "description": "Motion events from the yard cameras",
+      "kind": "mqtt",
+      "config": {
+        "broker": "tcp://mqtt.lan:1883",
+        "topics": [
+          "cameras/+/motion"
+        ],
+        "qos": 1
+      },
+      "secret": "",
+      "actionId": "",
+      "flowId": "f1",
+      "argument": "event",
+      "enabled": true,
+      "version": 2,
+      "status": "error",
+      "lastError": "dial tcp 10.0.0.9:1883: connection refused",
+      "lastEventAt": "ago:93600",
+      "events": 57
+    },
+    {
+      "id": "t3",
+      "workspaceId": "w1",
+      "name": "inventory-changes",
+      "description": "",
+      "kind": "postgres",
+      "config": {
+        "publication": "wmi_inventory",
+        "tables": [
+          "public.items"
+        ],
+        "slot": ""
+      },
+      "secret": "inventory-db",
+      "actionId": "a2",
+      "flowId": "",
+      "argument": "",
+      "enabled": false,
+      "version": 1,
+      "status": "stopped",
+      "lastError": "",
+      "lastEventAt": null,
+      "events": 0
+    }
+  ],
+  "/actions": [
+    {
+      "id": "a1",
+      "name": "Import order",
+      "workspaceId": "w1"
+    },
+    {
+      "id": "a2",
+      "name": "Sync inventory",
+      "workspaceId": "w1"
+    }
+  ],
+  "/flows": [
+    {
+      "id": "f1",
+      "name": "Motion alert",
+      "workspaceId": "w1"
+    }
+  ],
+  "/stack-values": [
+    {
+      "name": "shop-imap",
+      "secret": true
+    },
+    {
+      "name": "inventory-db",
+      "secret": true
+    },
+    {
+      "name": "mqtt-user",
+      "secret": true
+    },
+    {
+      "name": "region",
+      "secret": false
+    }
+  ],
+  "/gitops/syncs": [
+    {
+      "id": "s1",
+      "name": "Production",
+      "repositoryId": "g1",
+      "path": "resources",
+      "prune": true,
+      "version": 3,
+      "planCommit": "4f2a91c0d7e3b6a5",
+      "planDigest": "d1",
+      "plannedAt": "ago:1500",
+      "summary": {
+        "create": 1,
+        "update": 1,
+        "unchanged": 4
+      },
+      "appliedCommit": "9e02d1a47c3f8b20",
+      "appliedDigest": "d0",
+      "appliedAt": "ago:86400"
+    },
+    {
+      "id": "s2",
+      "name": "Lab",
+      "repositoryId": "g1",
+      "path": "lab/resources.toml",
+      "prune": false,
+      "version": 1,
+      "planCommit": "9e02d1a47c3f8b20",
+      "planDigest": "d5",
+      "plannedAt": "ago:7200",
+      "summary": {
+        "unchanged": 3
+      },
+      "appliedCommit": "9e02d1a47c3f8b20",
+      "appliedDigest": "d5",
+      "appliedAt": "ago:7100"
+    },
+    {
+      "id": "s3",
+      "name": "Website",
+      "repositoryId": "g2",
+      "path": ".",
+      "prune": false,
+      "version": 1,
+      "planCommit": "",
+      "planDigest": "",
+      "plannedAt": "",
+      "summary": null,
+      "appliedCommit": "",
+      "appliedDigest": "",
+      "appliedAt": ""
+    }
+  ],
+  "/gitops/syncs/s1/plan": {
+    "commit": "4f2a91c0d7e3b6a5",
+    "files": [
+      "resources/stacks.toml",
+      "resources/repositories.toml"
+    ],
+    "sources": [
+      {
+        "repository": "homelab-stacks",
+        "commit": "4f2a91c0d7e3b6a5"
+      }
+    ],
+    "steps": [
+      {
+        "kind": "stack",
+        "name": "media",
+        "environment": "nas-01",
+        "action": "update",
+        "deploy": true,
+        "after": [
+          "repository homelab-stacks"
+        ],
+        "notes": [
+          "Redeploys 2 services."
+        ],
+        "diff": "  [stack.media]\n- image = \"jellyfin/jellyfin:10.9\"\n+ image = \"jellyfin/jellyfin:10.10\"\n  restart = \"unless-stopped\""
+      },
+      {
+        "kind": "repository",
+        "name": "monitoring",
+        "action": "create",
+        "deploy": false,
+        "diff": "+ url = \"https://git.example.com/ops/monitoring.git\"\n+ branch = \"main\""
+      },
+      {
+        "kind": "stack",
+        "name": "proxy",
+        "environment": "media-02",
+        "action": "unchanged",
+        "deploy": false
+      }
+    ],
+    "summary": {
+      "create": 1,
+      "update": 1,
+      "unchanged": 1
+    },
+    "digest": "d1"
+  },
+  "/gitops/export": {
+    "toml": "[[repository]]\nname = \"homelab-stacks\"\nurl = \"https://git.example.com/ops/homelab-stacks.git\"\nbranch = \"main\"\n\n[[stack]]\nname = \"media\"\nenvironment = \"nas-01\"\nrepository = \"homelab-stacks\"\ncompose = \"stacks/media/compose.yaml\"\n"
+  },
+  "/gitops/automations": [
+    {
+      "id": "au1",
+      "targetKind": "repository",
+      "targetId": "g1",
+      "targetName": "homelab-stacks",
+      "enabled": true,
+      "pollMinutes": 5,
+      "reconcileMinutes": 1440,
+      "autoApply": false,
+      "gitOnly": true,
+      "windows": [
+        {
+          "days": [
+            "mon",
+            "tue",
+            "wed",
+            "thu"
+          ],
+          "start": "20:00",
+          "end": "23:00"
+        }
+      ],
+      "timezone": "Europe/Berlin",
+      "owner": "kyle",
+      "version": 2,
+      "status": "current",
+      "message": "Deployed 4f2a91c0",
+      "pending": false,
+      "inWindow": false,
+      "headCommit": "4f2a91c0d7e3b6a5",
+      "lastCheckedAt": "ago:120",
+      "lastRunAt": "ago:3600",
+      "lastJobId": "j1",
+      "lastJobState": "succeeded"
+    },
+    {
+      "id": "au2",
+      "targetKind": "sync",
+      "targetId": "s1",
+      "targetName": "Production",
+      "enabled": true,
+      "pollMinutes": 15,
+      "reconcileMinutes": 0,
+      "autoApply": false,
+      "gitOnly": false,
+      "windows": [],
+      "timezone": "Europe/Berlin",
+      "owner": "kyle",
+      "version": 1,
+      "status": "waiting",
+      "message": "New commit 4f2a91c0 planned; review it in Resource Syncs",
+      "pending": true,
+      "inWindow": false,
+      "headCommit": "4f2a91c0d7e3b6a5",
+      "lastCheckedAt": "ago:300",
+      "lastRunAt": "ago:1500",
+      "lastJobId": "j2",
+      "lastJobState": "succeeded"
+    }
+  ],
+  "/worker-groups": [
+    {
+      "name": "gpu",
+      "description": "CUDA render boxes",
+      "tags": [
+        "gpu"
+      ],
+      "concurrency": 2,
+      "dedicated": "",
+      "initScript": "nvidia-smi",
+      "periodicScript": "",
+      "periodicMinutes": 0,
+      "autoscale": {
+        "enabled": true,
+        "min": 0,
+        "max": 4,
+        "actionId": "a1",
+        "cooldownSeconds": 300
+      },
+      "hasToken": true,
+      "version": 3,
+      "pending": 1,
+      "running": 2,
+      "workers": [
+        {
+          "id": "w1",
+          "name": "render-01",
+          "hostname": "render-01.lan",
+          "os": "linux",
+          "arch": "amd64",
+          "version": "4.2.0",
+          "runtimes": [
+            "python",
+            "bash"
+          ],
+          "running": 1,
+          "startedAt": "ago:86400",
+          "lastSeen": "ago:4",
+          "alive": true
+        },
+        {
+          "id": "w2",
+          "name": "render-02",
+          "hostname": "render-02.lan",
+          "os": "linux",
+          "arch": "amd64",
+          "version": "4.2.0",
+          "runtimes": [
+            "python",
+            "bash",
+            "deno"
+          ],
+          "running": 1,
+          "startedAt": "ago:7200",
+          "lastSeen": "ago:6",
+          "alive": true
+        }
+      ]
+    },
+    {
+      "name": "windows",
+      "description": "",
+      "tags": [
+        "windows"
+      ],
+      "concurrency": 1,
+      "dedicated": "action:a2",
+      "initScript": "",
+      "periodicScript": "",
+      "periodicMinutes": 0,
+      "autoscale": {
+        "enabled": false,
+        "min": 0,
+        "max": 4,
+        "actionId": ""
+      },
+      "hasToken": false,
+      "version": 1,
+      "pending": 2,
+      "running": 0,
+      "workers": [
+        {
+          "id": "w3",
+          "name": "win-build",
+          "hostname": "WIN-BUILD",
+          "os": "windows",
+          "arch": "amd64",
+          "version": "4.1.3",
+          "runtimes": [
+            "powershell"
+          ],
+          "running": 0,
+          "startedAt": "ago:172800",
+          "lastSeen": "ago:5400",
+          "alive": false
+        }
+      ]
+    }
+  ],
+  "/queue": {
+    "at": "ago:0",
+    "waiting": 3,
+    "waitingSeconds": 95,
+    "pools": [
+      {
+        "name": "core",
+        "kind": "core",
+        "tags": [
+          ""
+        ],
+        "pending": 0,
+        "oldestSeconds": 0,
+        "running": 3,
+        "slots": 8,
+        "workers": 0,
+        "lost": 0,
+        "paused": false
+      },
+      {
+        "name": "gpu",
+        "kind": "group",
+        "tags": [
+          "gpu"
+        ],
+        "pending": 1,
+        "oldestSeconds": 40,
+        "running": 2,
+        "slots": 4,
+        "workers": 2,
+        "lost": 0
+      },
+      {
+        "name": "windows",
+        "kind": "group",
+        "tags": [
+          "windows"
+        ],
+        "pending": 2,
+        "oldestSeconds": 95,
+        "running": 0,
+        "slots": 1,
+        "workers": 0,
+        "lost": 1,
+        "dedicated": "action:a2"
+      }
+    ],
+    "tags": [
+      {
+        "tag": "gpu",
+        "pending": 1,
+        "oldestSeconds": 40
+      },
+      {
+        "tag": "windows",
+        "pending": 2,
+        "oldestSeconds": 95
+      }
+    ],
+    "unserved": [
+      "arm64"
+    ],
+    "delay": [
+      {
+        "at": "ago:0",
+        "where": "core",
+        "started": 40,
+        "p50": 0.4,
+        "p95": 1.2,
+        "max": 3
+      },
+      {
+        "at": "ago:0",
+        "where": "workers",
+        "started": 12,
+        "p50": 2,
+        "p95": 8,
+        "max": 20
+      }
+    ]
+  },
+  "/queue/history": {
+    "range": "24h",
+    "bucketSeconds": 3600,
+    "from": "ago:86400",
+    "to": "ago:0",
+    "pools": [
+      {
+        "name": "core",
+        "points": [
+          {
+            "at": "ago:82800",
+            "pending": 0,
+            "running": 5,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:79200",
+            "pending": 0,
+            "running": 4,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:75600",
+            "pending": 2,
+            "running": 3,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:72000",
+            "pending": 0,
+            "running": 2,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:68400",
+            "pending": 0,
+            "running": 5,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:64800",
+            "pending": 0,
+            "running": 4,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:61200",
+            "pending": 0,
+            "running": 3,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:57600",
+            "pending": 0,
+            "running": 2,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:54000",
+            "pending": 0,
+            "running": 5,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:50400",
+            "pending": 2,
+            "running": 4,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:46800",
+            "pending": 0,
+            "running": 3,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:43200",
+            "pending": 0,
+            "running": 2,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:39600",
+            "pending": 0,
+            "running": 5,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:36000",
+            "pending": 0,
+            "running": 4,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:32400",
+            "pending": 0,
+            "running": 3,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:28800",
+            "pending": 0,
+            "running": 2,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:25200",
+            "pending": 2,
+            "running": 5,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:21600",
+            "pending": 0,
+            "running": 4,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:18000",
+            "pending": 0,
+            "running": 3,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:14400",
+            "pending": 0,
+            "running": 2,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:10800",
+            "pending": 0,
+            "running": 5,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:7200",
+            "pending": 0,
+            "running": 4,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:3600",
+            "pending": 0,
+            "running": 3,
+            "slots": 8,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:0",
+            "pending": 2,
+            "running": 2,
+            "slots": 8,
+            "oldestSeconds": 0
+          }
+        ]
+      },
+      {
+        "name": "gpu",
+        "points": [
+          {
+            "at": "ago:82800",
+            "pending": 0,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:79200",
+            "pending": 0,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:75600",
+            "pending": 0,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:72000",
+            "pending": 1,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:68400",
+            "pending": 0,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:64800",
+            "pending": 0,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:61200",
+            "pending": 0,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:57600",
+            "pending": 0,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:54000",
+            "pending": 1,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:50400",
+            "pending": 0,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:46800",
+            "pending": 0,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:43200",
+            "pending": 0,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:39600",
+            "pending": 0,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:36000",
+            "pending": 1,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:32400",
+            "pending": 0,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:28800",
+            "pending": 0,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:25200",
+            "pending": 0,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:21600",
+            "pending": 0,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:18000",
+            "pending": 1,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:14400",
+            "pending": 0,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:10800",
+            "pending": 0,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:7200",
+            "pending": 0,
+            "running": 2,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:3600",
+            "pending": 0,
+            "running": 1,
+            "slots": 4,
+            "oldestSeconds": 0
+          },
+          {
+            "at": "ago:0",
+            "pending": 1,
+            "running": 0,
+            "slots": 4,
+            "oldestSeconds": 0
+          }
+        ]
+      }
+    ],
+    "delay": [
+      {
+        "at": "ago:82800",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.7,
+        "max": 3
+      },
+      {
+        "at": "ago:79200",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.4,
+        "max": 3
+      },
+      {
+        "at": "ago:75600",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.1,
+        "max": 3
+      },
+      {
+        "at": "ago:72000",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 0.8,
+        "max": 3
+      },
+      {
+        "at": "ago:68400",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 2,
+        "max": 3
+      },
+      {
+        "at": "ago:64800",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.7,
+        "max": 3
+      },
+      {
+        "at": "ago:61200",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.4,
+        "max": 3
+      },
+      {
+        "at": "ago:57600",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.1,
+        "max": 3
+      },
+      {
+        "at": "ago:54000",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 0.8,
+        "max": 3
+      },
+      {
+        "at": "ago:50400",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 2,
+        "max": 3
+      },
+      {
+        "at": "ago:46800",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.7,
+        "max": 3
+      },
+      {
+        "at": "ago:43200",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.4,
+        "max": 3
+      },
+      {
+        "at": "ago:39600",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.1,
+        "max": 3
+      },
+      {
+        "at": "ago:36000",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 0.8,
+        "max": 3
+      },
+      {
+        "at": "ago:32400",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 2,
+        "max": 3
+      },
+      {
+        "at": "ago:28800",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.7,
+        "max": 3
+      },
+      {
+        "at": "ago:25200",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.4,
+        "max": 3
+      },
+      {
+        "at": "ago:21600",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.1,
+        "max": 3
+      },
+      {
+        "at": "ago:18000",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 0.8,
+        "max": 3
+      },
+      {
+        "at": "ago:14400",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 2,
+        "max": 3
+      },
+      {
+        "at": "ago:10800",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.7,
+        "max": 3
+      },
+      {
+        "at": "ago:7200",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.4,
+        "max": 3
+      },
+      {
+        "at": "ago:3600",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 1.1,
+        "max": 3
+      },
+      {
+        "at": "ago:0",
+        "where": "core",
+        "started": 30,
+        "p50": 0.4,
+        "p95": 0.8,
+        "max": 3
+      },
+      {
+        "at": "ago:82800",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 8,
+        "max": 20
+      },
+      {
+        "at": "ago:79200",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 7,
+        "max": 20
+      },
+      {
+        "at": "ago:75600",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 6,
+        "max": 20
+      },
+      {
+        "at": "ago:72000",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 5,
+        "max": 20
+      },
+      {
+        "at": "ago:68400",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 4,
+        "max": 20
+      },
+      {
+        "at": "ago:64800",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 3,
+        "max": 20
+      },
+      {
+        "at": "ago:61200",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 8,
+        "max": 20
+      },
+      {
+        "at": "ago:57600",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 7,
+        "max": 20
+      },
+      {
+        "at": "ago:54000",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 6,
+        "max": 20
+      },
+      {
+        "at": "ago:50400",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 5,
+        "max": 20
+      },
+      {
+        "at": "ago:46800",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 4,
+        "max": 20
+      },
+      {
+        "at": "ago:43200",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 3,
+        "max": 20
+      },
+      {
+        "at": "ago:39600",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 8,
+        "max": 20
+      },
+      {
+        "at": "ago:36000",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 7,
+        "max": 20
+      },
+      {
+        "at": "ago:32400",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 6,
+        "max": 20
+      },
+      {
+        "at": "ago:28800",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 5,
+        "max": 20
+      },
+      {
+        "at": "ago:25200",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 4,
+        "max": 20
+      },
+      {
+        "at": "ago:21600",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 3,
+        "max": 20
+      },
+      {
+        "at": "ago:18000",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 8,
+        "max": 20
+      },
+      {
+        "at": "ago:14400",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 7,
+        "max": 20
+      },
+      {
+        "at": "ago:10800",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 6,
+        "max": 20
+      },
+      {
+        "at": "ago:7200",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 5,
+        "max": 20
+      },
+      {
+        "at": "ago:3600",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 4,
+        "max": 20
+      },
+      {
+        "at": "ago:0",
+        "where": "workers",
+        "started": 10,
+        "p50": 2,
+        "p95": 3,
+        "max": 20
+      }
+    ]
+  }
+}
