@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { History, Plus, Trash2, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -669,13 +670,14 @@ export function Mappings({
             </>
           )}
           <div className="button-row">
-            <button
+            <Button
+              busyLabel="Testing…"
               type="button"
               disabled={busy}
-              onClick={() => void simulate()}
+              onClick={() => simulate()}
             >
               Test the Rules
-            </button>
+            </Button>
           </div>
           {sim && <SimulationResult sim={sim} />}
           {sim && sim.affected.length > 0 && (

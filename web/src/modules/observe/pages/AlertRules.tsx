@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Alert rules (#observe/rules, #observe/rules?uid=<uid>): rules by folder
 // and group with their states, health and last evaluation; the editor
 // (queries, expressions, condition, timing, labels, annotations, mute
@@ -293,7 +294,9 @@ export default function AlertRules({ user }: { user: User }) {
           </select>
         </label>
       </div>
-      {rules.loading && !rules.data && <p role="status">Loading rules…</p>}
+      {rules.loading && !rules.data && (
+        <LoadingPlaceholder label="Loading rules…" />
+      )}
       {rules.data && rules.data.length === 0 && (
         <Empty
           title="No Alert Rules Yet"

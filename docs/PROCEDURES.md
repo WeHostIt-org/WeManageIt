@@ -21,6 +21,8 @@ Each action selects either explicit resource IDs or a set of environment tags. A
 
 **Run an Action** (`action.run`) targets Actions by ID or by their tags. It runs each Action's deployed version, never a draft, as the Procedure's actor. **Action inputs** (`arguments`, a JSON object of up to 16 KiB) are merged over each Action's defaults and checked against its inputs when the Procedure run is requested, and the deployed version is captured then. Invalid inputs reject the run before anything is queued. Only Action steps take inputs. See [ACTIONS.md](ACTIONS.md#calling-actions).
 
+An Action placed on [Server hosts](ACTIONS.md#scripts-on-server-hosts) runs as one host run on all its Servers: the step's actor must be an instance administrator acting as themselves (not raised by a permission) with manage access to every target. The run always waits for its own [Approval](APPROVALS.md#scripts-on-server-hosts), even when **Run Without Approval** is on, and the step waits for the Approval and every Server within its execution timeout (30 minutes by default). Cancelling the step cancels the host run. The step fails when any Server failed or stayed offline; skipped Servers do not fail it.
+
 Examples: pull images across production environments, then deploy saved stacks; synchronize repositories in one stage, then deploy Git-backed projects in the next. A `git.deploy` fetches again at execution time according to existing Git semantics; an earlier sync does not pin its commit.
 
 ## Execution guarantees

@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { Field, ErrorBox, Modal } from "../../components/ui";
@@ -335,9 +337,14 @@ function ImageUpdates({ stack }: { stack: Stack }) {
         </>
       )}
       <div className="button-row">
-        <button type="button" disabled={busy} onClick={() => void save()}>
+        <Button
+          busyLabel="Saving…"
+          type="button"
+          disabled={busy}
+          onClick={() => save()}
+        >
           Save Image Updates
-        </button>
+        </Button>
         {saved && (
           <span className="muted small" role="status">
             {saved}
@@ -445,9 +452,14 @@ function GitPolling({ stack, pinned }: { stack: Stack; pinned: boolean }) {
         </p>
       )}
       <div className="button-row">
-        <button type="button" disabled={busy} onClick={() => void save()}>
+        <Button
+          busyLabel="Saving…"
+          type="button"
+          disabled={busy}
+          onClick={() => save()}
+        >
           Save Polling
-        </button>
+        </Button>
         {saved && (
           <span className="muted small" role="status">
             {saved}
@@ -1359,7 +1371,7 @@ export function SharedValues({ close }: { close?: () => void }) {
         keep their snapshots. Stored secret values are never returned here.
       </p>
       {!loaded ? (
-        <p>Loading values…</p>
+        <LoadingPlaceholder label="Loading values…" />
       ) : items.length === 0 ? (
         <p>No shared values yet.</p>
       ) : (

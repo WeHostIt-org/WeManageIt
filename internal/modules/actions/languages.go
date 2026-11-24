@@ -50,7 +50,7 @@ type Evidence struct {
 }
 
 // workerInterpreters are the runtimes workers report (internal/worker).
-var workerInterpreters = []string{"deno", "node", "bun", "python", "bash", "powershell", "php", "ruby", "go"}
+var workerInterpreters = []string{"deno", "node", "bun", "python", "bash", "sh", "perl", "lua", "powershell", "php", "ruby", "go"}
 
 // evidence names the tests that exercise each runtime. A runtime that is
 // not listed here has only its template and pinned image checked.
@@ -62,6 +62,9 @@ var evidence = map[string][]Evidence{
 	"ruby":       {{Test: "TestWrappers", Proves: "main receives the inputs and returns the result", Conditional: true}},
 	"powershell": {{Test: "TestWrappers", Proves: "param() receives the inputs and the result is returned", Conditional: true}},
 	"bash":       {{Test: "TestWrappers", Proves: "Inputs arrive as positional arguments", Conditional: true}},
+	"sh":         {{Test: "TestWrappers", Proves: "Inputs arrive as positional arguments", Conditional: true}},
+	"perl":       {{Test: "TestWrappers", Proves: "WMI_ARGS reaches the script and its result file is read", Conditional: true}},
+	"lua":        {{Test: "TestWrappers", Proves: "WMI_ARGS reaches the script and its result file is read", Conditional: true}},
 	"ssh":        {{Test: "TestWorkers", Proves: "Runs with bash on a host over SSH, checking its key", Conditional: true}},
 	"sql":        {{Test: "TestActionRuntimes", Proves: "Statements and parameters on PostgreSQL"}},
 	"ansible":    {{Test: "TestActionRuntimes", Proves: "Playbook, inventory and variables reach the container"}},
@@ -117,6 +120,10 @@ func (m *Module) Languages(ctx context.Context) []Language {
 	}
 	var servers int
 	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM environments WHERE kind='docker'`).Scan(&servers)
+	runner := map[string]bool{}
+	for _, id := range m.runner(ctx).Runtimes {
+		runner[id] = true
+	}
 	deno := m.DenoVersion()
 	out := make([]Language, 0, len(Runtimes))
 	for _, rt := range Runtimes {
@@ -142,12 +149,18 @@ func (m *Module) Languages(ctx context.Context) []Language {
 		case "ssh":
 			l.Runs, l.Version = "With bash on the host in an SSH secret", "The host's bash"
 		default:
-			l.Runs, l.Version = "In a container on a Docker server, or on a worker with a tag", rt.Image
+			l.Runs, l.Version = "On WeManageIt (the bundled runner, else the default Docker Server), in a container on a Docker Server, or on a worker with a tag", rt.Image
+			if runner[rt.ID] {
+				l.Runs = "On WeManageIt's bundled runner now, or in a container on a Docker Server, or on a worker with a tag"
+			}
+			if needsContainer(rt) {
+				l.Runs = "In a container on a Docker Server (placed on WeManageIt: the default Docker Server)"
+			}
 			if rt.ID == "container" {
 				l.Version = "The image you choose"
 			}
-			if servers == 0 && workers[rt.ID] == 0 {
-				l.Available, l.Reason = false, "Add a Docker server or a worker to run it"
+			if servers == 0 && (workers[rt.ID] == 0 || needsContainer(rt)) {
+				l.Available, l.Reason = false, "Add a Docker Server, start the bundled runner (wmi-runner) or add a worker to run it"
 			}
 		}
 		out = append(out, l)

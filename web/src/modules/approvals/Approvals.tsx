@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Check, Copy, RefreshCw, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -144,21 +146,23 @@ export function Respond({
             />
           </Field>
           <div className="form-actions">
-            <button
+            <Button
+              busyLabel="Approving…"
               type="button"
               disabled={busy || gaps.length > 0}
-              onClick={() => void answer(true)}
+              onClick={() => answer(true)}
             >
               <Check size={16} /> Approve
-            </button>
-            <button
+            </Button>
+            <Button
+              busyLabel="Rejecting…"
               type="button"
               className="danger"
               disabled={busy}
-              onClick={() => void answer(false)}
+              onClick={() => answer(false)}
             >
               <X size={16} /> Reject
-            </button>
+            </Button>
           </div>
         </>
       )}
@@ -185,7 +189,8 @@ export function Prompt({
       .catch((e) => setError(message(e)));
   }, [id]);
   if (error) return <ErrorBox error={error} />;
-  if (!approval) return <p className="muted">Loading the approval…</p>;
+  if (!approval)
+    return <LoadingPlaceholder label="Loading the approval…" kind="detail" />;
   return (
     <section className="approval-prompt" aria-label="Approval">
       {heading && <h4>{approval.title}</h4>}
@@ -418,7 +423,7 @@ export function ApprovalPage() {
       </div>
       <ErrorBox error={error} />
       {!info ? (
-        !error && <p>Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : (
         <section className="panel">
           <h1>{info.title}</h1>
@@ -471,13 +476,14 @@ export function ApprovalPage() {
                 >
                   <Check size={16} /> Approve
                 </button>
-                <button
+                <Button
+                  busyLabel="Rejecting…"
                   type="button"
                   className="danger"
-                  onClick={() => void answer(false)}
+                  onClick={() => answer(false)}
                 >
                   <X size={16} /> Reject
-                </button>
+                </Button>
               </div>
             </form>
           )}

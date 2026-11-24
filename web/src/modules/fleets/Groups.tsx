@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Save, Trash2, Users } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -640,7 +641,7 @@ function DeviceVariables({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         {vars === null ? (
-          <p className="muted">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : (
           <VariablesField
             label="Device variables"

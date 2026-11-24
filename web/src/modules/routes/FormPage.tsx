@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Send } from "lucide-react";
 import { message } from "../../lib/api";
@@ -164,7 +165,7 @@ export function FormPage() {
       </div>
       <ErrorBox error={error} />
       {!info ? (
-        !error && <p>Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : (
         <section className="panel">
           <h1>{info.title}</h1>

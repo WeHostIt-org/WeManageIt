@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Download, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -615,9 +616,13 @@ export default function Import({
           </p>
           <div className="form-actions">
             <button onClick={() => setConfirm(false)}>Cancel</button>
-            <button className="primary" onClick={() => void apply()}>
+            <Button
+              busyLabel="Importing…"
+              className="primary"
+              onClick={() => apply()}
+            >
               Import
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

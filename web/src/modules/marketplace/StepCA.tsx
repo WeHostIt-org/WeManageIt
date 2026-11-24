@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Copy, KeyRound, ShieldCheck } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -112,7 +113,11 @@ export function StepCAPanel() {
   if (!s)
     return (
       <Panel title="Set Up step-ca">
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" />
+        )}
       </Panel>
     );
   const [label, tone] = states[s.state];

@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 // Policies: Pod Security levels per namespace, the admission rules
 // WeManageIt applies to its own writes, Gatekeeper, and the admission
 // policies WeManageIt keeps in the cluster.
@@ -903,9 +904,13 @@ function PolicyDialog({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" onClick={() => void showPreview()}>
+          <Button
+            busyLabel="Previewing…"
+            type="button"
+            onClick={() => showPreview()}
+          >
             Preview YAML
-          </button>
+          </Button>
           <button
             className="primary"
             disabled={busy || !engine?.available}
@@ -1029,9 +1034,13 @@ function GatekeeperPanel({
           </p>
           <div className="form-actions">
             <button onClick={() => setConfirm(false)}>Cancel</button>
-            <button className="danger" onClick={() => void run("DELETE")}>
+            <Button
+              busyLabel="Removing…"
+              className="danger"
+              onClick={() => run("DELETE")}
+            >
               Remove Gatekeeper
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

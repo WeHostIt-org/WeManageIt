@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The Observe tab of a Server, Stack or container: its metrics with its
 // deploys marked, its recent logs and traces, each with Open in Explore,
 // and its top functions by CPU while a profile store is in use.
@@ -245,7 +246,7 @@ export default function ObjectTelemetry({
             {found.error}
           </p>
         ) : !found.loaded ? (
-          <p role="status">Loading traces…</p>
+          <LoadingPlaceholder label="Loading traces…" />
         ) : found.frames.some((f) =>
             f.fields.some((x) => x.name === "traceID" && x.values.length),
           ) ? (

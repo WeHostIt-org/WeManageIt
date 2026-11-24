@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The Events tab of an API 4 plugin's page: where Core gets the plugin's
 // events (polling or webhooks), each webhook's address and secret, and the
 // latest events with what Core did about them: alerts raised or resolved
@@ -75,7 +76,7 @@ export function EventsPanel({
             <Failure error={error} onRetry={() => void load()} />
           </div>
         ) : sources === null ? (
-          <p className="plugin-empty">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : mine.length === 0 ? (
           <p className="plugin-empty">
             Add a connection to receive {plugin.manifest.name}'s events.
@@ -175,7 +176,7 @@ export function EventsPanel({
         meta={events ? `${shown.length} shown` : undefined}
       >
         {events === null ? (
-          <p className="plugin-empty">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : shown.length === 0 ? (
           <p className="plugin-empty">No events yet.</p>
         ) : (

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Fragment, useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -201,7 +202,11 @@ export function DockerRestriction() {
         id="docker-restriction"
       >
         {heading}
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
 

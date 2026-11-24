@@ -1,4 +1,6 @@
+import { LoadingPlaceholder } from "./components/Skeleton";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
   GitBranch,
   Workflow,
@@ -1373,7 +1375,7 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <p role="status">Opening your workspace…</p>
+          <LoadingPlaceholder label="Opening your workspace…" kind="detail" />
         )}
       </div>
     );
@@ -1822,6 +1824,7 @@ export default function App() {
             wikiOpen={!!wiki}
           />
         </header>
+        <TopProgress />
         <main>
           {user.role === "admin" && (
             <HealthBanner onAlerts={() => go("Alerts")} />
@@ -1831,7 +1834,11 @@ export default function App() {
           <ErrorBox error={error} />
           <ErrorBoundary label="Page" resetKey={routeKey}>
             {wiki && (
-              <Suspense fallback={<p className="muted">Loading the Wiki…</p>}>
+              <Suspense
+                fallback={
+                  <RouteLoading label="Loading the Wiki…" kind="detail" />
+                }
+              >
                 <Wiki
                   route={wiki}
                   context={detail ? detailParents[detail.kind] : page}
@@ -2031,14 +2038,14 @@ export default function App() {
               {page === "Change calendar" && (
                 <Suspense
                   fallback={
-                    <p className="muted">Loading the Change Calendar…</p>
+                    <RouteLoading label="Loading the Change Calendar…" />
                   }
                 >
                   <ChangeCalendar role={user.role} />
                 </Suspense>
               )}
               {page === "Runbooks" && (
-                <Suspense fallback={<p className="muted">Loading Runbooks…</p>}>
+                <Suspense fallback={<RouteLoading label="Loading Runbooks…" />}>
                   <Runbooks workspace={workspaceId || undefined} />
                 </Suspense>
               )}
@@ -2455,9 +2462,7 @@ export default function App() {
               {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
                 <Suspense
                   fallback={
-                    <p className="muted" role="status">
-                      Opening {pageTitle(page)}…
-                    </p>
+                    <RouteLoading label={`Opening ${pageTitle(page)}…`} />
                   }
                 >
                   {page === "Explore" && <ObserveExplore user={user} />}

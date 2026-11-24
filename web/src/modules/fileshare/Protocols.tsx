@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The Protocols page of the File Sharing workspace (docs/FILE-SHARING.md):
 // the protocol servers on Core and the File Share page's settings, after
 // the approved mockup (docs/design/file-sharing/protocols.html). This
@@ -149,7 +151,7 @@ export default function Protocols() {
         </p>
       )}
       {!list || !page ? (
-        <p className="panel-note">Loading protocols…</p>
+        <LoadingPlaceholder label="Loading protocols…" inset />
       ) : (
         <>
           {sftp && (
@@ -388,13 +390,14 @@ function SFTPPanel({
           {problem && changed && <p className="fs-callout">{problem}</p>}
           {changed && (
             <div>
-              <button
+              <Button
+                busyLabel="Saving…"
                 className="primary"
                 disabled={busy || !!problem}
-                onClick={() => void save(p.enabled)}
+                onClick={() => save(p.enabled)}
               >
                 Save
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -422,12 +425,13 @@ function SFTPPanel({
           {p.rsaHostKey && <KeyRows k={p.rsaHostKey} label="RSA key:" />}
           {p.hostKey && (
             <div>
-              <button
+              <Button
+                busyLabel="Rotating…"
                 disabled={busy || !!p.oldHostKey}
-                onClick={() => void rotate()}
+                onClick={() => rotate()}
               >
                 Rotate Host Key
-              </button>{" "}
+              </Button>{" "}
               <span className="muted detail">
                 {p.oldHostKey
                   ? `The old key is offered until ${day(p.oldHostKey.until)}.`
@@ -625,13 +629,14 @@ function FTPSPanel({
           {problem && changed && <p className="fs-callout">{problem}</p>}
           {changed && (
             <div>
-              <button
+              <Button
+                busyLabel="Saving…"
                 className="primary"
                 disabled={busy || !!problem}
-                onClick={() => void save(p.enabled)}
+                onClick={() => save(p.enabled)}
               >
                 Save
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -755,13 +760,14 @@ function AnonymousPanel({
         {problem && changed && <p className="fs-callout">{problem}</p>}
         {changed && (
           <div>
-            <button
+            <Button
+              busyLabel="Saving…"
               className="primary"
               disabled={busy || !!problem}
-              onClick={() => void save()}
+              onClick={() => save()}
             >
               Save
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -859,14 +865,15 @@ function PagePanel({
                     <CopyRow text={page.token} />
                     <span>then point the hostname at Core.</span>
                     <span>
-                      <button
+                      <Button
+                        busyLabel="Verifying…"
                         type="button"
                         className="text-button"
                         disabled={busy}
-                        onClick={() => void verify()}
+                        onClick={() => verify()}
                       >
                         Verify
-                      </button>
+                      </Button>
                     </span>
                   </>
                 )}
@@ -907,13 +914,14 @@ function PagePanel({
         )}
         {changed && (
           <div>
-            <button
+            <Button
+              busyLabel="Saving…"
               className="primary"
               disabled={busy}
-              onClick={() => void save()}
+              onClick={() => save()}
             >
               Save
-            </button>
+            </Button>
           </div>
         )}
       </div>

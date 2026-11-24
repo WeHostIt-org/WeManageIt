@@ -40,6 +40,11 @@ test("refusals from agents and Core name the options they need", () => {
       "Host Terminal is",
     ],
     [
+      "Host Scripts are not enabled on this server. Restart the agent with -host-scripts",
+      ["host-scripts"],
+      "Host Scripts are",
+    ],
+    [
       "Image builds are not enabled on this server. Restart the agent with -builds",
       ["builds"],
       "Image Builds are",
@@ -130,6 +135,15 @@ test("tags show the change and the risk", () => {
   assert.deepEqual(labels("terminal", true, current, "docker"), [
     "Needs the System Service",
   ]);
+  assert.deepEqual(labels("host-scripts", true), [
+    "Will Turn On",
+    "Root Access",
+  ]);
+  for (const method of ["docker", "kubernetes"])
+    assert.deepEqual(labels("host-scripts", true, current, method), [
+      "Needs the System Service",
+    ]);
+  assert.equal(o("host-scripts").install, "hostScripts");
   assert.deepEqual(
     optionTags(o("backups"), false, null, { onboarding: true }).map(
       (t) => t.label,

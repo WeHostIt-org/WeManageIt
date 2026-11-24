@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // The Profiles card on a Server's, Stack's or container's Observe tab: the
 // five functions using the most CPU over the range, with Open in Profiles;
 // a Stack adds Compare With Last Deploy. On a Server without a Profiler an
@@ -168,7 +169,7 @@ export default function ProfilesCard({
             : ""}
         </p>
       ) : (
-        <p role="status">Reading profiles…</p>
+        <LoadingPlaceholder label="Reading profiles…" />
       )}
       {kind === "Server" && !profiler && status.admin && (
         <div className="button-row">

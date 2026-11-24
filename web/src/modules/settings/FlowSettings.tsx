@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { HardDrive, Network } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -91,7 +93,11 @@ export function FlowBinaryData() {
     return (
       <section className="panel" aria-label="Binary Data">
         {title}
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
   const repos = s.s3Repositories ?? [];
@@ -262,13 +268,14 @@ export function FlowBinaryData() {
           >
             Save
           </button>
-          <button
+          <Button
+            busyLabel="Testing…"
             type="button"
             disabled={busy || (store === "s3" && !repository)}
-            onClick={() => void test()}
+            onClick={() => test()}
           >
             Test Store
-          </button>
+          </Button>
         </div>
       </form>
     </section>
@@ -354,7 +361,7 @@ export function FlowPrivateHosts() {
           </div>
         </form>
       ) : (
-        !error && <p className="muted">Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" kind="card" />
       )}
     </section>
   );

@@ -180,6 +180,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		// OSUpdates allows package upgrades and restarts from remediation
 		// runs (-os-updates, with host management; systemd only).
 		OSUpdates bool
+		// HostScripts allows Host Scripts, run as root (-host-scripts;
+		// systemd only). Other users are set on the server with
+		// --host-script-users.
+		HostScripts bool
 		// Uptime runs uptime checks for Status (-uptime).
 		Uptime bool
 		// SSHCertificates lets sshd trust the SSH Login certificates Core
@@ -219,6 +223,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Method == "docker" && in.OSUpdates {
 		platform.Error(w, 400, "OS updates need the systemd service")
+		return
+	}
+	if in.Method == "docker" && in.HostScripts {
+		platform.Error(w, 400, "Host Scripts need the systemd service; in a container they would run inside the agent container")
 		return
 	}
 	if in.Method == "docker" && in.Terminal {
@@ -315,7 +323,7 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 		for _, f := range []struct {
 			flag string
 			on   bool
-		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--uptime", in.Uptime}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"},
+		}{{"--backups", in.Backups && !in.MachineBackups}, {"--machine-backups", in.MachineBackups}, {"--builds", in.Builds}, {"--host-management", in.HostManagement}, {"--terminal", in.Terminal}, {"--os-updates", in.OSUpdates}, {"--host-scripts", in.HostScripts}, {"--uptime", in.Uptime}, {"--ssh-certificates", in.SSHCertificates && in.Method == "systemd"},
 			{"--backup-commands", in.BackupCommands}, {"--plugin-relay", in.PluginRelay}, {"--projects", in.Projects && in.Method == "systemd"}, {"--compliance-tools", in.ComplianceTools && in.Method == "systemd"}, {"--file-connector nfs", in.FileConnector && in.Method == "systemd"}} {
 			if f.on {
 				args = append(args, f.flag)

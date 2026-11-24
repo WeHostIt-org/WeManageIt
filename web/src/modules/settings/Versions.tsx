@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -403,13 +404,21 @@ export function Versions() {
         Check for a new release daily
       </label>
       <div className="button-row">
-        <button disabled={busy} onClick={() => void save(o.autoCheck)}>
+        <Button
+          busyLabel="Saving…"
+          disabled={busy}
+          onClick={() => save(o.autoCheck)}
+        >
           Save Feed
-        </button>
+        </Button>
         {o.tokenSet && (
-          <button disabled={busy} onClick={() => void save(o.autoCheck, true)}>
+          <Button
+            busyLabel="Removing…"
+            disabled={busy}
+            onClick={() => save(o.autoCheck, true)}
+          >
             Remove Token
-          </button>
+          </Button>
         )}
         <button
           disabled={busy || !o.feed}
@@ -530,13 +539,14 @@ export function Versions() {
           </label>
           <div className="button-row">
             <button onClick={() => setConfirm(null)}>Cancel</button>
-            <button
+            <Button
+              busyLabel="Upgrading…"
               className="primary"
               disabled={busy}
-              onClick={() => void upgradeCore()}
+              onClick={() => upgradeCore()}
             >
               Upgrade Core
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
@@ -562,13 +572,14 @@ export function Versions() {
           </p>
           <div className="button-row">
             <button onClick={() => setConfirm(null)}>Cancel</button>
-            <button
+            <Button
+              busyLabel="Upgrading…"
               className="primary"
               disabled={busy}
-              onClick={() => void upgradeAgents(confirm)}
+              onClick={() => upgradeAgents(confirm)}
             >
               Upgrade
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

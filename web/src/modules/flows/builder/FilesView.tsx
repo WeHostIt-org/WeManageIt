@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { bytes } from "../../../components/workspace";
@@ -141,7 +142,8 @@ function TextPreview({ url, mimeType }: { url: string; mimeType: string }) {
     return () => abort.abort();
   }, [url]);
   if (error) return <p className="error small">{error}</p>;
-  if (text === null) return <p className="muted small">Loading the preview…</p>;
+  if (text === null)
+    return <LoadingPlaceholder label="Loading the preview…" kind="dialog" />;
   const t = mimeType.toLowerCase();
   const note = cut && (
     <p className="muted small">

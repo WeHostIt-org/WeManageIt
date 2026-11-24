@@ -50,6 +50,27 @@ count="${2:-1}"
 echo "hello $name"
 printf '{"greeting":"hi %s","double":%d}' "$name" $((count * 2)) > "$WMI_RESULT"
 `, map[string]any{"greeting": "hi web1", "double": 6.0}},
+		{"sh", "WMI_TEST_SH", `name="$1"
+count="${2:-1}"
+echo "hello $name"
+printf '{"greeting":"hi %s","double":%d}' "$name" $((count * 2)) > "$WMI_RESULT"
+`, map[string]any{"greeting": "hi web1", "double": 6.0}},
+		// Perl and Lua have no main: they read WMI_ARGS and write WMI_RESULT.
+		{"perl", "WMI_TEST_PERL", `use strict;
+use JSON::PP;
+my $args = decode_json($ENV{WMI_ARGS});
+print "hello $args->{name}\n";
+open my $out, ">", $ENV{WMI_RESULT} or die $!;
+print $out encode_json({ greeting => "hi $args->{name}", double => $args->{count} * 2 });
+close $out;
+`, map[string]any{"greeting": "hi web1", "double": 6.0}},
+		{"lua", "WMI_TEST_LUA", `local name = os.getenv("WMI_ARGS"):match('"name":"([^"]*)"')
+local count = tonumber(os.getenv("WMI_ARGS"):match('"count":(%d+)'))
+print("hello " .. name)
+local out = io.open(os.getenv("WMI_RESULT"), "w")
+out:write(string.format('{"greeting":"hi %s","double":%d}', name, count * 2))
+out:close()
+`, map[string]any{"greeting": "hi web1", "double": 6.0}},
 	}
 	ran := 0
 	for _, c := range cases {
@@ -61,20 +82,23 @@ printf '{"greeting":"hi %s","double":%d}' "$name" $((count * 2)) > "$WMI_RESULT"
 		ran++
 		t.Run(c.runtime, func(t *testing.T) {
 			rt, _ := RuntimeByID(c.runtime)
-			params, main := Infer(c.runtime, c.script)
-			if !main {
-				t.Fatal("no parameters inferred")
-			}
-			schema := Merge(nil, params, true)
 			given := map[string]any{"name": "web1", "Name": "web1", "count": 3.0, "Count": 3.0, "tags": []any{"a", "b"}, "Tags": []any{"a", "b"}}
-			if c.runtime == "bash" {
-				given["count"] = "3" // Bash parameters are text.
+			p := payload{Script: c.script, Arguments: given}
+			if Infers(c.runtime) {
+				params, main := Infer(c.runtime, c.script)
+				if !main {
+					t.Fatal("no parameters inferred")
+				}
+				schema := Merge(nil, params, true)
+				if c.runtime == "bash" || c.runtime == "sh" {
+					given["count"] = "3" // Shell parameters are text.
+				}
+				inputs, err := schema.Apply(given)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p = payload{Script: c.script, Arguments: inputs, Schema: schema}
 			}
-			inputs, err := schema.Apply(given)
-			if err != nil {
-				t.Fatal(err)
-			}
-			p := payload{Script: c.script, Arguments: inputs, Schema: schema}
 			files, command := entry(rt, p)
 			dir := filepath.ToSlash(t.TempDir())
 			local := func(s string) string { return strings.ReplaceAll(s, "/work/", dir+"/") }

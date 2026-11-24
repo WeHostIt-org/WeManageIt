@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The Cost view: what the fleet costs by Server, Stack, provider, tag and
 // Environment, with budgets, manual costs and settings (docs/COST.md).
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -1728,7 +1729,7 @@ export function ServerCostTab({
     return error ? (
       <ErrorBox error={error} />
     ) : (
-      <p className="panel-text">Loading costs…</p>
+      <LoadingPlaceholder label="Loading costs…" kind="stats" />
     );
   const chart = trendBars(data.trend);
   return (
@@ -1789,7 +1790,7 @@ export function StackCostTab({ id }: { id: string }) {
     return error ? (
       <ErrorBox error={error} />
     ) : (
-      <p className="panel-text">Loading costs…</p>
+      <LoadingPlaceholder label="Loading costs…" kind="stats" />
     );
   const chart = trendBars(data.trend);
   return (

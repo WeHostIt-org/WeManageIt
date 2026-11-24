@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // Share (design §10.3, decision 7): a link with the time range and the
 // variables, a snapshot for signed-in people, exports as WeManageIt or
 // Grafana JSON, and scheduled reports (a link plus CSV, decision 10).
@@ -648,7 +649,9 @@ function ReportForm({
       </Field>
       <fieldset className="dg-choices">
         <legend>Send through</legend>
-        {alerters === null && <p className="dg-note">Loading Alerters…</p>}
+        {alerters === null && (
+          <LoadingPlaceholder label="Loading Alerters…" inset />
+        )}
         {alertersError && (
           <p className="dg-note">
             The Alerters could not be listed: {alertersError}. Only admins may

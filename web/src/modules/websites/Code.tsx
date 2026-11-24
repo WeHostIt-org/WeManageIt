@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { FilePlus2, FileText, RotateCcw, Search } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -275,7 +276,14 @@ export default function Code({
                   <button onClick={onContent}>Open Content</button>
                 </p>
               )}
-              <Suspense fallback={<p className="muted">Loading the editor…</p>}>
+              <Suspense
+                fallback={
+                  <LoadingPlaceholder
+                    label="Loading the editor…"
+                    kind="detail"
+                  />
+                }
+              >
                 <div className="code-editor">
                   {mode === "edit" ? (
                     <CodeEditor

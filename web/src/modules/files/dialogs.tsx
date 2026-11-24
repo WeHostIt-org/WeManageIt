@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { message, type HostEntry } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
@@ -313,7 +314,7 @@ export function EditDialog({
           {refused}
         </p>
       ) : text === null ? (
-        !error && <p className="muted">Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : (
         <>
           <textarea

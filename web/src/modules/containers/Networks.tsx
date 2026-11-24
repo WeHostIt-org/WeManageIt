@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import {
@@ -403,9 +405,12 @@ export default function Networks({
                   <div className="button-row">
                     <button onClick={() => setViewing(n)}>Details</button>
                     {admin && !["host", "none"].includes(n.name) && (
-                      <button onClick={() => void openConnect(n)}>
+                      <Button
+                        busyLabel="Connecting…"
+                        onClick={() => openConnect(n)}
+                      >
                         Connect
-                      </button>
+                      </Button>
                     )}
                     {admin && !n.predefined && (
                       <button onClick={() => setRemoving(n)}>Remove</button>
@@ -416,12 +421,16 @@ export default function Networks({
             ))}
           </tbody>
         </table>
-        {networks.length === 0 && !error && (
-          <Empty title={loading ? "Loading networks…" : "No Networks"}>
-            Docker's bridge, host and none networks appear once the engine
-            answers.
-          </Empty>
-        )}
+        {networks.length === 0 &&
+          !error &&
+          (loading ? (
+            <LoadingPlaceholder label="Loading networks…" inset />
+          ) : (
+            <Empty title="No Networks">
+              Docker's bridge, host and none networks appear once the engine
+              answers.
+            </Empty>
+          ))}
       </div>
       {creating && (
         <CreateNetwork

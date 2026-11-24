@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { lazy, Suspense, type ComponentProps } from "react";
 
 // The Observe tab loads Observe's code only when it is opened.
@@ -7,7 +8,7 @@ export default function ObserveTab(
   props: ComponentProps<typeof ObjectTelemetry>,
 ) {
   return (
-    <Suspense fallback={<p role="status">Loading Observe…</p>}>
+    <Suspense fallback={<LoadingPlaceholder label="Loading Observe…" />}>
       <ObjectTelemetry {...props} />
     </Suspense>
   );

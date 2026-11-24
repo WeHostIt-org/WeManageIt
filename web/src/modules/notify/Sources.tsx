@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, Plus } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
@@ -311,7 +313,7 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
       </div>
       <Panel title={trash ? "Trash" : "Sources"} flush>
         {!list ? (
-          <p className="notify-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : shown.length === 0 ? (
           <p className="notify-pad">
             {trash
@@ -362,12 +364,13 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
                     </td>
                     {trash && admin && (
                       <td>
-                        <button
+                        <Button
+                          busyLabel="Restoring…"
                           className="small"
-                          onClick={() => void restore(s)}
+                          onClick={() => restore(s)}
                         >
                           Restore
-                        </button>
+                        </Button>
                       </td>
                     )}
                   </tr>
@@ -1027,17 +1030,18 @@ function SourcePage({
           ) : (
             <>
               {!polled && (
-                <button
+                <Button
+                  busyLabel="Sending…"
                   disabled={busy || samples.length === 0}
                   title={
                     samples.length === 0
                       ? "Send a request to the endpoint first"
                       : "Send the selected sample through the source"
                   }
-                  onClick={() => void test()}
+                  onClick={() => test()}
                 >
                   Send Test
-                </button>
+                </Button>
               )}
               <button disabled={busy || dirty} onClick={() => void pause()}>
                 {source.enabled ? "Pause" : "Resume"}
@@ -1663,7 +1667,7 @@ function TypesTab({ source }: { source: Source }) {
     <Panel title="Event Types" flush>
       <ErrorBox error={error} />
       {!list ? (
-        <p className="notify-pad">Loading…</p>
+        <LoadingPlaceholder label="Loading…" inset />
       ) : mine.length === 0 ? (
         <p className="notify-pad">
           No event types yet. They are learned from the events the source sends.
@@ -1755,7 +1759,7 @@ function RejectedTab({ source }: { source: Source }) {
     <Panel title="Rejected Requests" meta="Last 50 kept" flush>
       <ErrorBox error={error} />
       {!list ? (
-        <p className="notify-pad">Loading…</p>
+        <LoadingPlaceholder label="Loading…" inset />
       ) : list.length === 0 ? (
         <Empty title="Nothing Refused">No requests have been refused.</Empty>
       ) : (

@@ -663,9 +663,6 @@ td {
 .stack-layout.single {
   grid-template-columns: minmax(0, 1fr);
 }
-.open-stack {
-  justify-self: start;
-}
 
 /* Stack settings: General and Advanced cards of setting rows, with an index
    that stays in view. */
@@ -1771,6 +1768,34 @@ tbody th[scope="row"] {
 .security-row > button {
   flex: none;
 }
+/* Security & Sign-In: two independent column stacks, so a tall card on
+   one side leaves no hole on the other; wide cards (sessions) span both. */
+.security-grid > :not(.security-column) {
+  grid-column: 1 / -1;
+}
+.security-column {
+  display: grid;
+  gap: inherit;
+  align-content: start;
+  min-width: 0;
+}
+.security-column > * {
+  margin-block: 0;
+}
+/* A badge beside a card title sits on the title's line. */
+.settings-grid .card-top {
+  margin-bottom: 24px;
+}
+.settings-grid .card-top > h3 {
+  margin: 0;
+}
+.security-links {
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+.security-links:empty {
+  display: none;
+}
 /* Visually hidden labels are positioned: keep them inside the scroller. */
 .table-wrap {
   position: relative;
@@ -2384,6 +2409,21 @@ a.button:hover {
     .settings-grid
   )
   + :is(.panel, .rpanel, .workspace-columns, .table-wrap, .card-grid, .empty) {
+  margin-top: var(--gap);
+}
+/* A stat-tile strip ends on its rule; what follows keeps the page gap
+   below it (Fail2ban: the strip, then the Servers and Bans panels). */
+:is(.page-layer, .scoped-module)
+  > .metric-strip
+  + :is(
+    .panel,
+    .rpanel,
+    .workspace-columns,
+    .table-wrap,
+    .card-grid,
+    .empty,
+    .toolbar
+  ) {
   margin-top: var(--gap);
 }
 :is(.page-layer, .scoped-module)

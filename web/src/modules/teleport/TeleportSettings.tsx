@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useCallback,
   useEffect,
@@ -95,7 +96,7 @@ export function TeleportSettings() {
       </p>
       <ErrorBox error={error} />
       {list === null ? (
-        !error && <p className="muted">Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : list.length === 0 ? (
         <p className="muted">No Teleport cluster is connected.</p>
       ) : (
@@ -604,7 +605,7 @@ function NodesDialog({
       </p>
       <ErrorBox error={error} />
       {nodes === null ? (
-        <p className="muted">Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : nodes.length === 0 ? (
         <p className="muted">Teleport lists no nodes this identity can see.</p>
       ) : (
@@ -748,7 +749,7 @@ function RulesDialog({
           </p>
         )}
         {rules === null ? (
-          <p className="muted">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : (
           <>
             {rules.length === 0 && (

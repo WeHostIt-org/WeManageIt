@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, Plus, Rocket, Save, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -206,14 +207,15 @@ export default function Deployments({
               <button onClick={() => void review()} disabled={busy}>
                 Review Changes
               </button>
-              <button
+              <Button
+                busyLabel="Deploying…"
                 className="primary"
                 disabled={busy || !plan}
-                onClick={() => void deploy()}
+                onClick={() => deploy()}
               >
                 <Rocket size={16} aria-hidden />
                 Deploy Changes
-              </button>
+              </Button>
             </div>
           </header>
           <ErrorBox error={error} />

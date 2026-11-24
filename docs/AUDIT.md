@@ -16,6 +16,10 @@ WeManageIt records who did what in one audit trail: configuration changes, every
 
 Each entry has the person (name and ID), the connecting address, the action, the resource, the outcome, a category, the time and details. A request that a [permission or right](PERMISSIONS.md) raised to a higher role records which one (`delegation`) and the person's own role.
 
+### Scripts on Server hosts
+
+A [Script on Server hosts](ACTIONS.md#scripts-on-server-hosts) records `action.host.start` when a run starts, `action.host.cancel` when it is cancelled, and one `action.host.run` (category `execution`) for each Server the script was sent to, with the Action, the run, the deployed version, the script's SHA-256, the Server, its status and exit code, the user it ran as and whether it ran without an Approval (`waived`). The script's output is not in the trail; it is kept with the run. Turning on **Run Without Approval** records `action.approval.waived` (category `change`, with the version and SHA-256), each run it lets start without an Approval records it again (category `execution`, with the run), and turning it off records `action.approval.required`. Approving or rejecting a run is recorded by Approvals.
+
 ### Operations are recorded before they run
 
 Before an API operation that can change something runs, an entry with outcome `started` is written with the operation's route and title, its query parameters and its JSON body (up to 64 KiB). **If that entry cannot be written, the operation is refused** (`503`) and nothing changes, so there is no change without a record. When the response is complete the entry gets its outcome and status:

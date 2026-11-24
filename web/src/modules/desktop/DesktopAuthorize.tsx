@@ -65,9 +65,7 @@ export default function DesktopAuthorize({
             os: request.get("os") ?? "",
           });
       // Core answers with the app's loopback address; check it anyway.
-      const to = loopback(r.redirect.split("?")[0])
-        ? r.redirect
-        : undefined;
+      const to = loopback(r.redirect.split("?")[0]) ? r.redirect : undefined;
       finish(
         stepUp
           ? "Confirmed. Return to WeManageIt Desktop; you can close this tab."
@@ -89,10 +87,7 @@ export default function DesktopAuthorize({
       u.searchParams.set("state", request.get("state") ?? "");
       to = u.toString();
     }
-    finish(
-      "Nothing was shared with the app. You can close this tab.",
-      to,
-    );
+    finish("Nothing was shared with the app. You can close this tab.", to);
   }
 
   return (
@@ -105,14 +100,16 @@ export default function DesktopAuthorize({
       </div>
       <section className="panel">
         <h1>
-          {stepUp ? "Confirm It's You for WeManageIt Desktop" : "Allow WeManageIt Desktop?"}
+          {stepUp
+            ? "Confirm It's You for WeManageIt Desktop"
+            : "Allow WeManageIt Desktop?"}
         </h1>
         {done ? (
           <p role="status">{done}</p>
         ) : !valid ? (
           <p>
-            This link is incomplete or has expired. Start again from
-            WeManageIt Desktop.
+            This link is incomplete or has expired. Start again from WeManageIt
+            Desktop.
           </p>
         ) : (
           <>
@@ -125,7 +122,12 @@ export default function DesktopAuthorize({
                   The desktop app
                   {device && (
                     <>
-                      {" "}on <strong>{device}{system && ` (${system})`}</strong>
+                      {" "}
+                      on{" "}
+                      <strong>
+                        {device}
+                        {system && ` (${system})`}
+                      </strong>
                     </>
                   )}{" "}
                   asks to use your account.
@@ -133,7 +135,10 @@ export default function DesktopAuthorize({
               )}
             </p>
             {/^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(userCode) && (
-              <div className="desktop-code" aria-label={"Code shown in the app: " + userCode}>
+              <div
+                className="desktop-code"
+                aria-label={"Code shown in the app: " + userCode}
+              >
                 <span>Code shown in the app</span>
                 <code>{userCode}</code>
               </div>
@@ -157,7 +162,11 @@ export default function DesktopAuthorize({
             </p>
             <ErrorBox error={error} />
             <div className="form-actions">
-              <button className="primary" disabled={busy} onClick={() => void allow()}>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => void allow()}
+              >
                 {stepUp ? "Confirm" : "Allow"}
               </button>
               <button disabled={busy} onClick={deny}>

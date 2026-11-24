@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -79,7 +80,11 @@ export function AgentTrust() {
           <ShieldCheck size={20} />
           Agent Trust
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
   // Agents still pinned to Core's authority only; offline ones take the

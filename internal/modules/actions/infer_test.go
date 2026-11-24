@@ -52,6 +52,7 @@ def main(name: str, retries: int = 3, ratio: float = 0.5, dry_run: bool = False,
 		{"php", `<?php function main(string $name, int $count = 2, ?array $items = null) { return $name; }`, `name:string count:integer=2 items:array?`},
 		{"ruby", "def main(name, count = 2, enabled: true)\n  name\nend", `name: count:number=2`},
 		{"bash", "#!/bin/bash\nhost=\"$1\"\nport=\"${2:-22}\"\n", `host:string port:string="22"`},
+		{"sh", "#!/bin/sh\nhost=\"$1\"\nport=\"${2:-22}\"\n", `host:string port:string="22"`},
 		{"powershell", "# Rotate logs\nparam(\n  [Parameter(Mandatory)][string]$Path,\n  [int]$Keep = 7,\n  [switch]$DryRun\n)\nWrite-Output $Path", `Path:string Keep:integer=7? DryRun:boolean=false?`},
 		{"nushell", "def main [host: string, port: int = 22, --verbose] { print $host }", `host:string port:integer=22`},
 		{"sql", "-- $1 since (date)\n-- $2 limit (int) = 100\nSELECT * FROM t WHERE at > $1 LIMIT $2", `since:string/date limit:integer=100`},
@@ -64,8 +65,8 @@ def main(name: str, retries: int = 3, ratio: float = 0.5, dry_run: bool = False,
 	if _, main := Infer("python", "print('no main')\nif __name__ == '__main__': pass"); main {
 		t.Error("a script without main has no parameters")
 	}
-	if Infers("go") || Infers("container") {
-		t.Error("Go and containers have no main to read")
+	if Infers("go") || Infers("container") || Infers("perl") || Infers("lua") {
+		t.Error("Go, Perl, Lua and containers have no main to read")
 	}
 }
 
@@ -150,6 +151,18 @@ func TestEntry(t *testing.T) {
 		Schema: &Schema{Main: true, Order: []string{"host", "port", "opts", "missing"}}})
 	if files["main.sh"] != "echo" || !reflect.DeepEqual(command, []string{"bash", "/work/main.sh", "web1", "22", `{"a":true}`}) {
 		t.Fatalf("bash %v %v", files, command)
+	}
+	rt, _ = RuntimeByID("sh")
+	_, command = entry(rt, payload{Script: "echo", Arguments: map[string]any{"host": "web1"}, Schema: &Schema{Main: true, Order: []string{"host"}}})
+	if !reflect.DeepEqual(command, []string{"sh", "/work/main.sh", "web1"}) {
+		t.Fatalf("sh %v", command)
+	}
+	for _, id := range []string{"perl", "lua"} {
+		rt, _ = RuntimeByID(id)
+		files, command = entry(rt, payload{Script: "print 1", Arguments: map[string]any{"host": "web1"}})
+		if files[rt.File] != "print 1" || !reflect.DeepEqual(command, rt.Command) {
+			t.Fatalf("%s %v %v", id, files, command)
+		}
 	}
 	rt, _ = RuntimeByID("python")
 	files, _ = entry(rt, payload{Script: "def main(): pass"})

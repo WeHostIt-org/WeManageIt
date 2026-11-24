@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Waypoints, Plus, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -74,7 +75,11 @@ export function OpenTelemetry() {
           <Waypoints size={20} />
           OpenTelemetry
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
   async function act(fn: () => Promise<Settings>, done: string) {

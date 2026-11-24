@@ -24,6 +24,9 @@ func runOutcome(ctx context.Context, queue *jobs.Module, a *actions.Module, f *f
 	case "flow":
 		run, _ := f.Run(ctx, id)
 		return state, "", run.Result
+	case "hostrun":
+		// A run on Server hosts has a result per Server, not one result.
+		return state, message, nil
 	}
 	raw, _ := a.Result(ctx, id)
 	return state, "", raw
@@ -31,10 +34,14 @@ func runOutcome(ctx context.Context, queue *jobs.Module, a *actions.Module, f *f
 
 // followRun reports how a run started by a Schedule or an HTTP route
 // ended: "" while it runs, otherwise succeeded or failed with a message.
-// Refs are job:<id>, flow:<first execution> or workflow:<run>.
+// Refs are job:<id>, flow:<first execution>, workflow:<run> or
+// hostrun:<run> (a Script on Server hosts, whose message is its summary
+// per Server).
 func followRun(ctx context.Context, queue *jobs.Module, a *actions.Module, f *flows.Module, ref string) (string, string) {
 	kind, id, _ := strings.Cut(ref, ":")
 	switch kind {
+	case "hostrun":
+		return a.HostRunOutcome(ctx, id)
 	case "workflow":
 		run, err := a.WorkflowRun(ctx, id)
 		if err != nil {

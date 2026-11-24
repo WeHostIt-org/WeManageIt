@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../components/Skeleton";
 // A public link's page at /s/<token>, opened without signing in, after
 // the approved mockups (docs/design/file-sharing/link.html,
 // link-dropbox.html, link-password.html): a folder to browse and
@@ -62,7 +63,7 @@ export default function LinkPage({ token }: { token: string }) {
     return (
       <Card>
         <ErrorBox error={error} />
-        {!error && <p className="panel-note">Loading…</p>}
+        {!error && <LoadingPlaceholder label="Loading…" inset />}
       </Card>
     );
   if (info.protected && !info.unlocked)
@@ -508,7 +509,7 @@ function Files({
           }}
         >
           {folder && !entries ? (
-            !error && <p className="panel-note">Loading…</p>
+            !error && <LoadingPlaceholder label="Loading…" inset />
           ) : folder && entries!.length === 0 && path === "/" ? (
             <p className="panel-note">
               {uploads

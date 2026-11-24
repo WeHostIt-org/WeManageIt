@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Copy, KeyRound, Plus, Route as RouteIcon, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -807,7 +808,7 @@ export default function Routes({
       />
       <ErrorBox error={error} />
       {!ready ? (
-        <p>Loading routes…</p>
+        <LoadingPlaceholder label="Loading routes…" />
       ) : routes.length === 0 ? (
         <Empty title="No Routes Yet">
           Give an Action or Flow its own URL, with a method, path parameters and

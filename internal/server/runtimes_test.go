@@ -261,7 +261,7 @@ func TestActionRuntimes(t *testing.T) {
 		Dialects []string
 	}
 	json.Unmarshal(call("GET", "/api/actions/runtime", nil, 200), &info)
-	if len(info.Runtimes) != 20 || info.Runtimes[0].ID != "deno" || len(info.Dialects) != 6 {
+	if len(info.Runtimes) != 23 || info.Runtimes[0].ID != "deno" || len(info.Dialects) != 6 {
 		t.Fatalf("runtimes %d dialects %v", len(info.Runtimes), info.Dialects)
 	}
 	for _, rt := range info.Runtimes {
@@ -283,7 +283,47 @@ func TestActionRuntimes(t *testing.T) {
 		return id(call("POST", "/api/actions", body, want))
 	}
 	action(map[string]any{"name": "bad runtime", "runtime": "cobol"}, 400)
-	action(map[string]any{"name": "no server", "runtime": "python"}, 400)
+	action(map[string]any{"name": "container without a server", "runtime": "python", "settings": map[string]any{"placement": "container"}}, 400)
+	action(map[string]any{"name": "on hosts", "runtime": "python", "settings": map[string]any{"placement": "host"}}, 400)
+	action(map[string]any{"name": "bad placement", "runtime": "python", "settings": map[string]any{"placement": "moon"}}, 400)
+	// Any image and the browser need a real container: on WeManageIt only
+	// with a default Docker server.
+	action(map[string]any{"name": "any image on core", "runtime": "container", "settings": map[string]any{"image": "alpine:3"}}, 400)
+	// A script with no Server runs from WeManageIt; with no runner and no
+	// default Docker server its run says what to set up.
+	onCore := action(map[string]any{"name": "no server", "runtime": "python", "script": "print('core')"}, 200)
+	var placed struct{ Settings map[string]any }
+	json.Unmarshal(call("GET", "/api/actions/"+onCore, nil, 200), &placed)
+	if placed.Settings["placement"] != "core" || placed.Settings["environmentId"] != nil {
+		t.Fatalf("placed %+v", placed.Settings)
+	}
+	if state, output := wait(id(call("POST", "/api/actions/"+onCore+"/run", map[string]any{"version": 1}, 202))); state != "failed" ||
+		!strings.Contains(output, "No runner offers Python") || !strings.Contains(output, "Default Docker Server for Container Runtimes") {
+		t.Fatalf("core run without a runner: %s\n%s", state, output)
+	}
+	call("PUT", "/api/actions/placement", map[string]any{"defaultEnvironmentId": "not-a-server"}, 400)
+	var placement struct {
+		DefaultEnvironmentID string
+		Runner               struct {
+			Tag     string
+			Workers int
+		}
+	}
+	json.Unmarshal(call("PUT", "/api/actions/placement", map[string]any{"defaultEnvironmentId": server}, 200), &placement)
+	if placement.DefaultEnvironmentID != server || placement.Runner.Tag != "wmi-runner" || placement.Runner.Workers != 0 {
+		t.Fatalf("placement %+v", placement)
+	}
+	// With a default Docker server, the same script runs there.
+	if state, output := wait(id(call("POST", "/api/actions/"+onCore+"/run", map[string]any{"version": 1}, 202))); state != "succeeded" ||
+		!strings.Contains(output, "Default Docker Server for Container Runtimes") || !strings.Contains(output, "file work/action.py: print('core')") {
+		t.Fatalf("core run on the default server: %s\n%s", state, output)
+	}
+	action(map[string]any{"name": "any image on core", "runtime": "container", "settings": map[string]any{"image": "alpine:3"}}, 200)
+	call("PUT", "/api/actions/placement", map[string]any{"defaultEnvironmentId": ""}, 200)
+	// The checks below count the engine's containers from the start.
+	runner.mu.Lock()
+	runner.removed, runner.created, runner.files, runner.next = nil, map[string]map[string]any{}, map[string]map[string]string{}, 0
+	runner.mu.Unlock()
 	action(map[string]any{"name": "bad image", "runtime": "python", "settings": map[string]any{"environmentId": server, "image": "bad image"}}, 400)
 	action(map[string]any{"name": "no image", "runtime": "container", "settings": map[string]any{"environmentId": server}}, 400)
 	action(map[string]any{"name": "no dialect", "runtime": "sql", "settings": map[string]any{"connection": "DEPLOY_KEY"}}, 400)

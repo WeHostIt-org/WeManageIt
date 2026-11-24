@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // The Shares page of the File Sharing workspace (docs/FILE-SHARING.md):
 // the list, the New Share and Edit Share dialog, and a share's detail with
 // its Access and Activity tabs, after the approved mockups
@@ -287,7 +288,7 @@ function ShareList({ user }: { user: User }) {
           </select>
         </div>
         {!list ? (
-          <p className="panel-note">Loading shares…</p>
+          <LoadingPlaceholder label="Loading shares…" inset />
         ) : shown.length === 0 ? (
           <Empty
             title={list.length ? "No Share Matches" : "No Shares Yet"}
@@ -922,7 +923,9 @@ function ShareDetail({
       <>
         <Breadcrumbs items={crumbs} />
         <ErrorBox error={error} />
-        {!error && <p className="panel-note">Loading share…</p>}
+        {!error && (
+          <LoadingPlaceholder label="Loading share…" kind="detail" inset />
+        )}
       </>
     );
   const st = shareState(share);
@@ -1090,7 +1093,7 @@ function ShareDetail({
               }
             >
               {!grants ? (
-                <p className="panel-note">Loading grants…</p>
+                <LoadingPlaceholder label="Loading grants…" inset />
               ) : grants.length === 0 ? (
                 <p className="panel-note">
                   Nobody has access yet. Grant Access gives people or groups a
@@ -1630,7 +1633,7 @@ function Activity({ share }: { share: Share }) {
       </div>
       <ErrorBox error={error} />
       {!items ? (
-        <p className="panel-note">Loading activity…</p>
+        <LoadingPlaceholder label="Loading activity…" inset />
       ) : items.length === 0 ? (
         <p className="panel-note">Nothing yet.</p>
       ) : (

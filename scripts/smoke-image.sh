@@ -1,7 +1,7 @@
 #!/bin/sh
 # Smoke-tests a built image: its tools, and for the server a real start
 # against PostgreSQL with a healthy /healthz.
-#   scripts/smoke-image.sh server|agent IMAGE [EXPECTED_VERSION]
+#   scripts/smoke-image.sh server|agent|runner IMAGE [EXPECTED_VERSION]
 set -eu
 kind=$1 image=$2 want=${3:-}
 run() { docker run --rm --entrypoint "$@"; }
@@ -14,11 +14,45 @@ check_version() {
   fi
 }
 
-run docker "$image" --version
-run docker "$image" compose version
-run docker "$image" buildx version
+# The runner has no docker CLI: it never reaches a Docker engine.
+if [ "$kind" != runner ]; then
+  run docker "$image" --version
+  run docker "$image" compose version
+  run docker "$image" buildx version
+fi
 
 case $kind in
+runner)
+  check_version "$(run /usr/local/bin/wemanageit-worker "$image" -version)"
+  run bwrap "$image" --version
+  if run sh "$image" -c 'command -v docker' > /dev/null 2>&1; then
+    echo "the runner image has a docker CLI" >&2
+    exit 1
+  fi
+  # Every interpreter the image promises answers, under the names the
+  # worker looks for (internal/worker: runtimes).
+  run bash "$image" --version | head -n 1
+  run sh "$image" -c 'echo "sh ok"'
+  run python3 "$image" --version
+  run node "$image" --version
+  run perl "$image" -e 'print "perl $^V\n"'
+  run lua5.4 "$image" -v
+  run ruby "$image" --version
+  run php "$image" --version | head -n 1
+  # The worker runs as runner (uid 10002), not root.
+  uid=$(docker run --rm --entrypoint /usr/local/bin/runner-entrypoint "$image" id -u)
+  if [ "$uid" != 10002 ]; then
+    echo "the runner works as uid $uid, want 10002" >&2
+    exit 1
+  fi
+  echo "runner works as uid 10002"
+  # Without a Core address the worker must stop with an error, not hang.
+  if docker run --rm "$image" > /tmp/runner.log 2>&1; then
+    echo "runner started without --url" >&2
+    exit 1
+  fi
+  cat /tmp/runner.log
+  ;;
 agent)
   check_version "$(run /usr/local/bin/wemanageit-agent "$image" -version)"
   run sh "$image" -c 'echo "shell ok"'
@@ -135,7 +169,7 @@ server)
   echo "Core runs as wmi"
   ;;
 *)
-  echo "usage: $0 server|agent IMAGE [VERSION]" >&2
+  echo "usage: $0 server|agent|runner IMAGE [VERSION]" >&2
   exit 2
   ;;
 esac

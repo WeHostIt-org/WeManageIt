@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, Pencil, Play, Plus, Square, Upload } from "lucide-react";
 import { api, message } from "../../../lib/api";
@@ -156,7 +157,7 @@ export function Evaluations({
   }, [load]);
   useLive([`api:/flows/${flowId}/evaluations*`], load);
   const current = list?.find((e) => e.id === chosen);
-  if (!list) return <p className="muted">Loading evaluations…</p>;
+  if (!list) return <LoadingPlaceholder label="Loading evaluations…" />;
   return (
     <section className="ev-tab" aria-label="Evaluations">
       <p className="muted small">

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertOctagon, Plus, RefreshCw } from "lucide-react";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
@@ -181,7 +182,7 @@ export function IncidentsOverview({ role }: { role: Role }) {
         flush
       >
         {!open ? (
-          <p className="inc-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : open.length === 0 ? (
           <p className="inc-pad">
             <Status tone="good">No open incidents</Status>
@@ -319,7 +320,7 @@ export function IncidentList({ role }: { role: Role }) {
           {page ? (
             <IncidentRows list={page.items} />
           ) : (
-            <p className="inc-pad">Loading…</p>
+            <LoadingPlaceholder label="Loading…" inset />
           )}
         </Panel>
       )}

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Logs browser (#observe/logs): services and labels found in the logs,
 // volume by level over time, the labels with most values, and the latest
 // lines of a chosen service, each one step from Explore.
@@ -184,7 +185,7 @@ export default function LogsBrowser(_props: { user: User }) {
             </div>
           }
         >
-          {!labels && <p role="status">Reading labels…</p>}
+          {!labels && <LoadingPlaceholder label="Reading labels…" />}
           {labels && labels.length === 0 && (
             <p className="muted">
               No logs in the store yet. Agents send warnings and errors by

@@ -191,7 +191,8 @@ func lines(s string) []string {
 // Extensions are script file extensions by runtime.
 var Extensions = map[string]string{
 	"deno": ".ts", "bun": ".ts", "python": ".py", "php": ".php", "ruby": ".rb", "go": ".go", "rust": ".rs", "csharp": ".cs", "java": ".java",
-	"r": ".r", "bash": ".sh", "ssh": ".sh", "powershell": ".ps1", "nushell": ".nu", "sql": ".sql", "ansible": ".playbook.yml",
+	"r": ".r", "bash": ".sh", "sh": ".sh", "ssh": ".sh", "powershell": ".ps1", "nushell": ".nu", "perl": ".pl", "lua": ".lua", "sql": ".sql",
+	"ansible": ".playbook.yml",
 }
 
 var unsafe = regexp.MustCompile(`[^a-z0-9._-]+`)

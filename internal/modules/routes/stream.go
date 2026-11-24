@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
 )
 
@@ -21,7 +22,7 @@ func (m *Module) jobEvents(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	if _, err := m.Jobs.Get(r.Context(), r.PathValue("id")); err != nil {
+	if j, err := m.Jobs.Get(r.Context(), r.PathValue("id")); err != nil || !jobs.Visible(r.Context(), j.Kind) {
 		platform.Error(w, 404, "Execution unavailable")
 		return
 	}

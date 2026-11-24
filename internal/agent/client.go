@@ -125,6 +125,10 @@ type Config struct {
 	// Uptime runs uptime checks from the plan Core sends (a vantage point
 	// for Status monitors), and lets Core make this server a watcher.
 	Uptime bool
+	// HostScripts runs scripts Core sends on the host (Host Scripts), as
+	// one of HostScriptUsers (root when empty); Core cannot widen either.
+	HostScripts     bool
+	HostScriptUsers []string
 }
 
 // Options names the opt-in options this agent runs with, by flag name
@@ -153,6 +157,7 @@ func (c Config) Options() []string {
 	add(c.MachineBackups, "machine-backups")
 	add(c.Recovery, "recovery")
 	add(c.OSUpdates, "os-updates")
+	add(c.HostScripts, "host-scripts")
 	add(c.ComplianceTools, "compliance-tools")
 	add(c.PluginRelay, "plugin-relay")
 	add(c.Uptime, "uptime")
@@ -176,6 +181,12 @@ type Client struct {
 	identity  agentprotocol.Identity
 	procRoot  string // Host /proc parent; replaced in tests.
 	terminals chan struct{}
+	// hostScripts bounds Host Scripts running at once, outside the
+	// operation slots (agentprotocol.HostScriptConcurrent).
+	hostScripts chan struct{}
+	// inContainer is set when the agent finds it runs in a container, even
+	// when the engine cannot say which; Host Scripts are then refused.
+	inContainer bool
 	// fileChannels bounds open file channels (filechannel.MaxChannels).
 	fileChannels chan struct{}
 	// conns are the running LAN connectors (-file-connector).
@@ -270,6 +281,9 @@ func New(config Config) (*Client, error) {
 		return nil, errors.New("Socket, identity file, host root, checkouts and projects directories must be absolute paths")
 	}
 	config.Core = strings.TrimRight(config.Core, "/")
+	if config.HostScriptUsers, err = ParseHostScriptUsers(strings.Join(config.HostScriptUsers, ",")); err != nil {
+		return nil, err
+	}
 	protectOwnFiles(config)
 	useBundled(&config)
 	var caFile []byte
@@ -285,6 +299,7 @@ func New(config Config) (*Client, error) {
 		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
+	c.hostScripts = make(chan struct{}, agentprotocol.HostScriptConcurrent)
 	c.fileChannels = make(chan struct{}, filechannel.MaxChannels)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	c.loadSeen()
@@ -298,6 +313,7 @@ func New(config Config) (*Client, error) {
 	}
 	c.identifyContainer()
 	c.identifyInstall()
+	c.cleanHostScripts()
 	c.install = agentprotocol.Install
 	agentprotocol.Restrictions = "none"
 	if config.DockerRestricted {
@@ -581,8 +597,8 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 		verified = true
 	}
 	deadline := task.Deadline
-	if deadline.IsZero() || deadline.Sub(now) > 25*time.Hour {
-		deadline = now.Add(25 * time.Hour)
+	if deadline.IsZero() || deadline.Sub(now) > agentprotocol.MaxTaskLifetime {
+		deadline = now.Add(agentprotocol.MaxTaskLifetime)
 	}
 	c.taskMu.Lock()
 	c.seen[task.ID] = deadline
@@ -899,6 +915,19 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			go c.refuse(ctx, task, err)
 			continue
 		}
+		// Host Scripts can run for hours: they have their own small limit
+		// instead of an operation slot, and more are refused.
+		if task.Kind == agentprotocol.HostScriptTask {
+			<-slots
+			select {
+			case c.hostScripts <- struct{}{}:
+				workers.Add(1)
+				go func() { defer workers.Done(); defer func() { <-c.hostScripts }(); c.execute(ctx, task) }()
+			default:
+				go c.refuse(ctx, task, fmt.Errorf("%d Host Scripts already run on this server; try again when one ends", agentprotocol.HostScriptConcurrent))
+			}
+			continue
+		}
 		// Terminals are long-lived; they must not hold one of the operation slots.
 		if task.Kind == "terminal" {
 			<-slots
@@ -952,7 +981,7 @@ func (w *resultWriter) Write(p []byte) (int, error) {
 }
 func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	deadline, limit := task.Deadline, 2*time.Hour
-	if task.Kind == "backup" || task.Kind == "os-update" {
+	if task.Kind == "backup" || task.Kind == "os-update" || task.Kind == agentprotocol.HostScriptTask {
 		limit = 24 * time.Hour
 	}
 	if deadline.IsZero() || time.Until(deadline) > limit {
@@ -1160,6 +1189,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.observeTask(task, out)
 	case agentprotocol.SSHHostTask:
 		err = c.sshHost(ctx, task, out)
+	case agentprotocol.HostScriptTask:
+		err = c.hostScript(ctx, task, out, out.header)
 	case FileConnectorInfoTask:
 		out.header.Set("Content-Type", "application/json")
 		err = c.fileConnectorInfo(out)

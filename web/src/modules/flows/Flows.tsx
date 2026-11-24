@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
@@ -2632,14 +2633,15 @@ export default function Flows({
             <button type="button" onClick={() => setDialog(null)}>
               Cancel
             </button>
-            <button
+            <Button
+              busyLabel="Importing…"
               type="button"
               className="primary"
               disabled={!importText.trim()}
-              onClick={() => void importFlow()}
+              onClick={() => importFlow()}
             >
               <Upload size={16} /> Import
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

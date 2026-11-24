@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../components/Skeleton";
 // The File Share page after the approved mockups
 // (docs/design/file-sharing/portal-*.html): sign in, My Shares and the
 // File Browser.
@@ -67,7 +68,7 @@ export default function Portal() {
       <div className="fs-portal">
         <main className="fs-portal-main">
           <ErrorBox error={error} />
-          {!error && <p className="panel-note">Loading…</p>}
+          {!error && <LoadingPlaceholder label="Loading…" inset />}
         </main>
       </div>
     );
@@ -513,7 +514,7 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
           )}
         </div>
         {!listing ? (
-          !error && <p className="panel-note">Loading…</p>
+          !error && <LoadingPlaceholder label="Loading…" inset />
         ) : entries.length === 0 ? (
           <p className="panel-note">
             {filter

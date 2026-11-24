@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Ban, RefreshCw, Settings2, ShieldCheck } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
@@ -50,7 +51,7 @@ function Requests({ list }: { list: Fail2banRequest[] }) {
   if (!list.length)
     return <p className="panel-note">No Ban or Unban requests yet.</p>;
   return (
-    <div className="table-wrap">
+    <div className="table-scroll">
       <table aria-label="Ban and Unban requests">
         <thead>
           <tr>
@@ -359,7 +360,7 @@ export function ServerFail2ban({
     return error ? (
       <ErrorBox error={error} />
     ) : (
-      <p className="panel-text">Loading Fail2ban…</p>
+      <LoadingPlaceholder label="Loading Fail2ban…" />
     );
   const state = stateText(data.state, data.message);
   const act = canAct(user) && data.state === "ok";
@@ -444,7 +445,7 @@ export function ServerFail2ban({
               {data.jails.length === 0 ? (
                 <p className="panel-note">Fail2ban runs no jails.</p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Jails">
                     <thead>
                       <tr>
@@ -463,7 +464,7 @@ export function ServerFail2ban({
                           <td>
                             <button
                               type="button"
-                              className="link-button"
+                              className="link-button row-link"
                               onClick={() =>
                                 setJail(jail === j.name ? "" : j.name)
                               }
@@ -548,7 +549,7 @@ export function ServerFail2ban({
                     : "Nothing is banned."}
                 </p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Banned addresses">
                     <thead>
                       <tr>
@@ -605,11 +606,11 @@ export function ServerFail2ban({
           ) : (
             <Panel title="History" meta="Bans, unbans and expiries" flush>
               {!events ? (
-                <p className="panel-note">Loading history…</p>
+                <LoadingPlaceholder label="Loading history…" inset />
               ) : events.length === 0 ? (
                 <p className="panel-note">No history yet.</p>
               ) : (
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Fail2ban history">
                     <thead>
                       <tr>
@@ -735,7 +736,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
       <LiveNotice stale={stale} onReload={load} />
       <ErrorBox error={error} />
       {!s ? (
-        <p>Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : (
         <>
           <Field
@@ -952,6 +953,9 @@ export default function Fail2banPage({
           {notice}
         </div>
       )}
+      {!fleet && !error && (
+        <LoadingPlaceholder label="Loading Fail2ban…" kind="overview" />
+      )}
       {fleet && fleet.servers.length === 0 ? (
         <Empty title="No Fail2ban Yet">
           WeManageIt reads Fail2ban on agent-managed Servers with host
@@ -976,7 +980,7 @@ export default function Fail2banPage({
             />
             <div className="workspace-columns">
               <Panel title="Servers" flush>
-                <div className="table-wrap">
+                <div className="table-scroll">
                   <table aria-label="Servers">
                     <thead>
                       <tr>
@@ -996,7 +1000,7 @@ export default function Fail2banPage({
                             <td>
                               <button
                                 type="button"
-                                className="link-button"
+                                className="link-button row-link"
                                 onClick={() => onOpenServer(s.environmentId)}
                               >
                                 {s.name}
@@ -1062,13 +1066,13 @@ export default function Fail2banPage({
           )}
         </form>
         {!addresses ? (
-          <p className="panel-note">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : addresses.length === 0 ? (
           <p className="panel-note">
             {search ? "No banned address matches." : "Nothing is banned."}
           </p>
         ) : (
-          <div className="table-wrap">
+          <div className="table-scroll">
             <table aria-label="Banned addresses across the fleet">
               <thead>
                 <tr>

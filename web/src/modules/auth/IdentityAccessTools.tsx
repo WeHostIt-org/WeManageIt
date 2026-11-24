@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Copy, Search, Send } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -201,7 +202,7 @@ export function Invitations({
         flush
       >
         {!list ? (
-          <p className="panel-note">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : list.length === 0 ? (
           <p className="panel-note">No invitations yet.</p>
         ) : (

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 // Blocks are what a plugin's view handler returns: headings, text,
 // callouts, facts, tables, lists, steps, code, badges, actions, forms,
 // groups, tabs, links and charts. Core draws them; plugins never run code
@@ -209,7 +210,7 @@ export function ViewBlocks({
   const body = error ? (
     <Failure error={error} onRetry={() => void reload()} />
   ) : blocks === null ? (
-    <p className="muted">Loading…</p>
+    <LoadingPlaceholder label="Loading…" />
   ) : (
     <Blocks blocks={blocks} run={run} reload={reload} />
   );

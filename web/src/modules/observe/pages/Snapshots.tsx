@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Snapshots (#observe/snapshots, #observe/snapshot/<key>[?csv=<panelId>]):
 // dashboards frozen with the data their panels showed, readable by any
 // signed-in person with the link. The list shows yours (all, for
@@ -281,7 +282,9 @@ function SnapshotView({
         }
       />
       <ErrorBox error={error} />
-      {!data && !error && <p role="status">Opening the snapshot…</p>}
+      {!data && !error && (
+        <LoadingPlaceholder label="Opening the snapshot…" kind="detail" />
+      )}
       {data && (
         <p className="ox-note" role="note">
           This snapshot holds data as it was when taken. Everyone signed in with

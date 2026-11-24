@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -114,7 +116,7 @@ export default function Swarm({
         />
         <ErrorBox error={error} />
         {swarms === null && !error && (
-          <p className="panel-note">Loading Swarms…</p>
+          <LoadingPlaceholder label="Loading Swarms…" inset />
         )}
         {swarms?.length === 0 && (
           <Empty
@@ -395,14 +397,15 @@ function SwarmWorkspace({
           }
           actions={
             <>
-              <button
+              <Button
+                busyLabel="Checking…"
                 type="button"
-                onClick={() => void check()}
+                onClick={() => check()}
                 disabled={loading}
               >
                 <RefreshCw size={17} aria-hidden="true" />
                 Check Now
-              </button>
+              </Button>
               {admin && (
                 <>
                   <button type="button" onClick={() => setJoin(true)}>
@@ -485,7 +488,11 @@ function SwarmWorkspace({
                   meta={health ? healthWord[health.state] : undefined}
                 >
                   {!health && !error && (
-                    <p className="panel-note">Reading the Swarm…</p>
+                    <LoadingPlaceholder
+                      label="Reading the Swarm…"
+                      kind="detail"
+                      inset
+                    />
                   )}
                   {health && health.problems.length === 0 && (
                     <p className="panel-text">{health.summary}.</p>
@@ -874,7 +881,9 @@ function JoinCommands({
         tokens are secrets: anyone holding one can join a node. Reading them is
         recorded in the audit trail.
       </p>
-      {!join && !error && <p className="panel-note">Reading tokens…</p>}
+      {!join && !error && (
+        <LoadingPlaceholder label="Reading tokens…" kind="dialog" inset />
+      )}
       {join &&
         (
           [

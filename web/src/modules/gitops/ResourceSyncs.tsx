@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { FileDown, Plus, RefreshCw, Workflow } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -231,7 +232,9 @@ function PlanDialog({
   return (
     <Modal title={sync.name + " · plan"} onClose={onClose} wide>
       <ErrorBox error={error} />
-      {!plan && !error && <p>Loading plan…</p>}
+      {!plan && !error && (
+        <LoadingPlaceholder label="Loading plan…" kind="detail" />
+      )}
       {plan && (
         <>
           <dl className="plan-meta">

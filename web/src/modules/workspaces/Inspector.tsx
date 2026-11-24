@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import {
   ExternalLink,
@@ -120,7 +121,7 @@ export default function Inspector({
       </div>
       {item.description && <p>{item.description}</p>}
       {!d ? (
-        !error && <p className="muted">Loading…</p>
+        !error && <LoadingPlaceholder label="Loading…" />
       ) : (
         <>
           {d.script !== undefined && (

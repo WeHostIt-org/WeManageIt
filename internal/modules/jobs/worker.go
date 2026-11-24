@@ -82,10 +82,10 @@ type Module struct {
 
 // ownSlots are kinds counted apart from the shared concurrency limit, up
 // to four running each (Flow runs: Settings.FlowSlots): Procedure and
-// Flow runs, which wait on their child executions, and plugin installs,
-// which a person waits for and which must not queue behind background
-// work.
-const ownSlots = `'procedure.run','flow.run','plugin.install'`
+// Flow runs, which wait on their child executions, host runs of Scripts,
+// which wait on Servers' agents, and plugin installs, which a person waits
+// for and which must not queue behind background work.
+const ownSlots = `'procedure.run','flow.run','plugin.install','action.host'`
 
 func (m *Module) stopGrace() time.Duration {
 	if m.StopGrace > 0 {

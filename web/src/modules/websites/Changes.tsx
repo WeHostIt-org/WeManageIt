@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, GitCommitHorizontal, XCircle } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -330,7 +332,9 @@ export default function Changes({
       <>
         {header}
         <ErrorBox error={error} />
-        {!error && <p className="muted">Reading the draft…</p>}
+        {!error && (
+          <LoadingPlaceholder label="Reading the draft…" kind="detail" />
+        )}
       </>
     );
   const state = draft.reviewState;
@@ -509,20 +513,22 @@ export default function Changes({
               )}
               {state === "review" && publisher && (
                 <>
-                  <button
+                  <Button
+                    busyLabel="Approving…"
                     className="primary"
                     disabled={busy}
-                    onClick={() => void review("approve")}
+                    onClick={() => review("approve")}
                   >
                     <CheckCircle2 size={18} />
                     Approve
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    busyLabel="Sending…"
                     disabled={busy || !note.trim()}
-                    onClick={() => void review("reject")}
+                    onClick={() => review("reject")}
                   >
                     Send Back
-                  </button>
+                  </Button>
                 </>
               )}
               {(state === "review" || state === "approved") && (
@@ -531,14 +537,15 @@ export default function Changes({
                 </button>
               )}
               {publisher && (state === "editing" || state === "approved") && (
-                <button
+                <Button
+                  busyLabel="Publishing…"
                   className="primary"
                   disabled={busy}
-                  onClick={() => void publish()}
+                  onClick={() => publish()}
                 >
                   <GitCommitHorizontal size={18} />
                   Publish
-                </button>
+                </Button>
               )}
             </div>
             <p className="muted small">

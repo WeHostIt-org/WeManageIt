@@ -31,6 +31,9 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Execution unavailable")
 		return
 	}
+	if hidden(w, r, j.Kind) {
+		return
+	}
 	if j.State == "pending" {
 		why := m.Why(r.Context(), j)
 		j.Waiting = &why
@@ -63,6 +66,9 @@ func (m *Module) health(w http.ResponseWriter, r *http.Request) {
 }
 func (m *Module) cancel(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if current, err := m.Get(r.Context(), r.PathValue("id")); err == nil && hidden(w, r, current.Kind) {
 		return
 	}
 	j, err := m.Cancel(r.Context(), platform.CurrentUser(r), r.PathValue("id"))

@@ -134,7 +134,7 @@ func entry(rt Runtime, p payload) (map[string]string, []string) {
 	case "powershell":
 		files["main.ps1"], files["wrapper.ps1"] = p.Script, powershellWrapper
 		command = []string{"sh", "-c", `exec "$(command -v pwsh || command -v pwsh-preview)" -NoLogo -NonInteractive -File /work/wrapper.ps1`}
-	case "bash", "nushell":
+	case "bash", "sh", "nushell":
 		files[rt.File] = p.Script
 		command = append(command, positional(order, p.Arguments)...)
 	default:
@@ -306,6 +306,10 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if !ok {
 		return errors.New("Unknown Action runtime " + p.Runtime)
 	}
+	if onHosts(p.Runtime, p.Settings) {
+		// A Procedure step or Flow node: a host run it waits for.
+		return m.runHostStep(ctx, p, out)
+	}
 	_, _ = m.DB.Exec(ctx, `INSERT INTO action_results(job_id,action_id,test,version) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`, p.Job, p.ActionID, p.Test, p.Version)
 	if p.Test {
 		fmt.Fprintln(out, "Test run of the draft.")
@@ -339,6 +343,22 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		m.saveResult(ctx, p, result, out)
 		return err
 	case "container":
+		// Placed on WeManageIt and run on Core: the default Docker server
+		// takes it, or the run says what to set up.
+		if p.Settings.EnvironmentID == "" && rt.ID != "deno" {
+			r, err := chooseRoute(rt, Settings{Placement: p.Settings.Where(rt), Sandbox: p.Settings.Sandbox}, false, m.defaultServer(ctx))
+			if err != nil && hasDependencies(p.Manifest) {
+				err = errDependenciesNeedServer
+			}
+			if err != nil {
+				return err
+			}
+			if err = m.defaultServerAllowed(ctx, p.Job, p.UserID, r.EnvironmentID); err != nil {
+				return err
+			}
+			p.Settings.EnvironmentID = r.EnvironmentID
+			fmt.Fprintln(out, "No runner took this run; it runs on the Default Docker Server for Container Runtimes.")
+		}
 		token, done, err := m.credentials(ctx, p)
 		if err != nil {
 			return err

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 // Profiles (#observe/profiles?…): continuous profiles from the Pyroscope
 // add-on. Pick a service, a profile type and label filters; the timeline
 // shows the total over time (drag to narrow), the flame graph and Top
@@ -313,7 +314,7 @@ export default function Profiles(_props: { user: User }) {
         </Empty>
       )}
       {!status && !statusError && (
-        <p role="status">Reading the profile store…</p>
+        <LoadingPlaceholder label="Reading the profile store…" kind="detail" />
       )}
       {installed && (
         <>
@@ -360,7 +361,7 @@ export default function Profiles(_props: { user: User }) {
             </div>
           </Panel>
           {!types.data && !types.error && (
-            <p role="status">Reading profile types…</p>
+            <LoadingPlaceholder label="Reading profile types…" />
           )}
           {types.data && !typeList.length && (
             <Empty title="No Profiles Yet">
@@ -386,7 +387,7 @@ export default function Profiles(_props: { user: User }) {
               >
                 <ErrorBox error={flame.error} />
                 {!flame.data && flame.loading && (
-                  <p role="status">Reading profiles…</p>
+                  <LoadingPlaceholder label="Reading profiles…" />
                 )}
                 {flame.data && (
                   <ProfileViewer

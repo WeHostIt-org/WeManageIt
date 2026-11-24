@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { api, message, type User } from "../../lib/api";
 import { Empty, ErrorBox } from "../../components/ui";
@@ -152,7 +153,7 @@ export function NotificationsOverview({ user }: { user: User }) {
             flush
           >
             {!deliveries || !failing ? (
-              <p className="notify-pad">Loading…</p>
+              <LoadingPlaceholder label="Loading…" inset />
             ) : failing.size === 0 && deliveries.exhausted === 0 ? (
               <p className="notify-pad">
                 <Status tone="good">Every Channel is delivering</Status>
@@ -186,7 +187,7 @@ export function NotificationsOverview({ user }: { user: User }) {
         )}
         <Panel title="Recent Events" flush>
           {!overview ? (
-            <p className="notify-pad">Loading…</p>
+            <LoadingPlaceholder label="Loading…" inset />
           ) : overview.recent.length === 0 ? (
             <p className="notify-pad">
               No events yet. Alerts appear here as they open and resolve.

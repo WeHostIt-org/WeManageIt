@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -167,7 +168,7 @@ export function UsedBy({ id }: { id: string }) {
       {error ? (
         <p className="error-text">{error}</p>
       ) : !usages ? (
-        <p>Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : inUse(usages) ? (
         <UsageList usages={usages} />
       ) : (

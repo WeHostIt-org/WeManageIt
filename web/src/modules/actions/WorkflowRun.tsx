@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import { Square } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -157,7 +158,7 @@ export default function WorkflowRunView({
     <Modal title={`Workflow Run: ${run?.name ?? ""}`} onClose={onClose} wide>
       <ErrorBox error={error} />
       {!run ? (
-        <p className="muted">Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       ) : (
         <div className="workflow-run">
           <p aria-label="Workflow state">

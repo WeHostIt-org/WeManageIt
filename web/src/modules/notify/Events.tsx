@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import { api, message, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
@@ -210,7 +211,7 @@ function EventList({ digest }: { digest: string }) {
       </div>
       <Panel title="Events" flush>
         {!page ? (
-          <p className="notify-pad">Loading…</p>
+          <LoadingPlaceholder label="Loading…" inset />
         ) : page.events.length === 0 ? (
           <p className="notify-pad">
             {type || source || level

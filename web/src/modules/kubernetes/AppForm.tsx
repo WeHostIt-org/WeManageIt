@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 // The guided application form: an image becomes a workload with its
 // Service, Ingress, variables and volumes. A preview runs everything as a
 // dry run first; Create or Save then applies exactly that form.
@@ -924,9 +925,14 @@ export function AppForm({
           <button type="button" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" disabled={busy} onClick={() => void send(true)}>
+          <Button
+            busyLabel="Previewing…"
+            type="button"
+            disabled={busy}
+            onClick={() => send(true)}
+          >
             Preview
-          </button>
+          </Button>
           <button
             className="primary"
             disabled={busy || !preview || stale}

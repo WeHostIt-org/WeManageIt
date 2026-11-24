@@ -20,13 +20,14 @@ type Param struct {
 }
 
 // Inferring runtimes and how each passes inputs: TypeScript, Python, PHP
-// and Ruby call main with them in order; Bash and Nushell pass them as
-// positional arguments; PowerShell binds them to the script's param()
-// block by name; SQL binds them as positional parameters.
+// and Ruby call main with them in order; Bash, POSIX Shell and Nushell pass
+// them as positional arguments; PowerShell binds them to the script's
+// param() block by name; SQL binds them as positional parameters. Perl and
+// Lua have no main to read: inputs arrive as WMI_ARGS and /work/args.json.
 var inferring = map[string]func(string) ([]Param, bool){
 	"deno": inferTypeScript, "bun": inferTypeScript, "node": inferTypeScript,
 	"python": inferPython, "browser": inferPython, "php": inferPHP, "ruby": inferRuby,
-	"bash": inferBash, "powershell": inferPowerShell, "nushell": inferNushell, "sql": inferSQL,
+	"bash": inferBash, "sh": inferBash, "powershell": inferPowerShell, "nushell": inferNushell, "sql": inferSQL,
 }
 
 // Infers reports whether a runtime reads parameters from the script.

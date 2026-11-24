@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCcw, Save, X } from "lucide-react";
 import { api, message } from "../../../lib/api";
@@ -224,7 +225,7 @@ export function FlowCompare({
         )}
       </div>
       {!ready ? (
-        <p className="muted">Loading versions…</p>
+        <LoadingPlaceholder label="Loading versions…" />
       ) : !graphs ? (
         <JsonCompare
           before={older!.graph ?? older!.definition}

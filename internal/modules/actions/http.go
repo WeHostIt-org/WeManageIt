@@ -40,6 +40,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	m.registerDependencies(mux)
 	m.registerWorkflows(mux)
 	m.registerIsolation(mux)
+	m.registerPlacement(mux)
+	m.registerHost(mux)
 }
 
 const runColumns = `id,state,actor,cancel_requested,created_at,started_at,finished_at`
@@ -140,6 +142,14 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 	if controls.Tag != "" && !Remote(in.Runtime) {
 		return errors.New("SQL and SSH Actions run on Core; leave the worker tag empty")
 	}
+	if in.Settings.Placement == PlacementHost {
+		// A host run reaches its Servers' agents from Core: no worker,
+		// queue controls, volumes or isolation apply.
+		if controls.Tag != "" {
+			return errors.New("Scripts on Server hosts run through their agents; leave the worker tag empty")
+		}
+		return nil
+	}
 	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
 	if err := controls.checkVolumes(); err != nil {
 		return err
@@ -215,20 +225,19 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 		}
 		return nil
 	}
-	in.Settings = Settings{EnvironmentID: s.EnvironmentID, Image: s.Image, Env: s.Env}
+	where := s.Where(rt)
+	if s.Placement != "" && s.Placement != PlacementCore && s.Placement != PlacementContainer && s.Placement != PlacementHost {
+		return errors.New("Choose where it runs: core (WeManageIt), container (Container on a Server) or host (Server Hosts)")
+	}
+	if where == PlacementHost {
+		return m.validateHost(ctx, in, rt, s)
+	}
+	in.Settings = Settings{Placement: where, Image: s.Image, Env: s.Env}
 	if rt.ID == "container" {
 		in.Settings.Command = s.Command
 	}
 	if rt.ID == "ansible" {
 		in.Settings.Inventory = s.Inventory
-	}
-	// Runs routed to workers run natively there; no Docker server needed.
-	if s.Tag != "" && s.EnvironmentID == "" {
-		return sharedvalues.Validate(s.Env)
-	}
-	var docker bool
-	if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
-		return errors.New("Choose the Docker server this Action runs on")
 	}
 	switch {
 	case s.Image != "" && !imageRef.MatchString(s.Image):
@@ -238,7 +247,24 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 	case len(s.Command) > 4096 || len(s.Inventory) > 64<<10:
 		return errors.New("Keep the command under 4 KiB and the inventory under 64 KiB")
 	}
+	if where == PlacementContainer {
+		in.Settings.EnvironmentID = s.EnvironmentID
+		var docker bool
+		if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments WHERE id::text=$1 AND kind<>'kubernetes')`, s.EnvironmentID).Scan(&docker) != nil || !docker {
+			return errors.New("Choose the Docker server this Action runs on")
+		}
+	} else if needsContainer(rt) && s.Tag == "" && m.defaultServer(ctx) == "" {
+		// Any image and the browser need a real container: placed on
+		// WeManageIt, they run on the default Docker server.
+		return noRunnerError(rt)
+	}
 	return sharedvalues.Validate(s.Env)
+}
+
+// onHosts reports a script placed on Server hosts.
+func onHosts(runtime string, s Settings) bool {
+	rt, ok := RuntimeByID(runtime)
+	return ok && rt.Kind == "container" && s.Where(rt) == PlacementHost
 }
 
 func validate(in *Input) (string, error) {
@@ -271,6 +297,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if id := r.PathValue("id"); id != "" {
 		in.WorkspaceID = m.workspaceOf(r.Context(), id)
+		if m.hostPlaced(r.Context(), id) && !instanceAdmin(r.Context()) {
+			platform.Error(w, 403, errHostAdmin.Error())
+			return
+		}
 	}
 	arguments, err := validate(&in)
 	if err == nil && len(in.Message) > 500 {
@@ -334,6 +364,8 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	action := "action.create"
 	if r.PathValue("id") != "" {
 		action = "action.update"
+		// Saving makes a new version: Run Without Approval turns off.
+		clearHostWaiver(r.Context(), m.DB, id)
 	}
 	platform.Audit(m.DB, r, action, id, "success")
 	m.recordVersion(r, id, strings.TrimSpace(in.Message), user)
@@ -352,6 +384,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if m.hostPlaced(r.Context(), r.PathValue("id")) && !instanceAdmin(r.Context()) {
+		platform.Error(w, 403, errHostAdmin.Error())
 		return
 	}
 	var in struct {
@@ -384,6 +420,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The Action is missing or changed since you opened it")
 		return
 	}
+	clearHostWaiver(r.Context(), tx, r.PathValue("id"))
 	if tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not delete the Action")
 		return
@@ -414,6 +451,12 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
+	if err == nil && onHosts(a.Runtime, a.Settings) {
+		// Only the deployed version runs on hosts, as a host run.
+		p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+		m.startHost(w, r, a.WorkspaceID, p, "manual")
+		return
+	}
 	if err == nil {
 		p.Codebase = a.Codebase
 		err = m.prepare(r.Context(), &p, a.WorkspaceID)

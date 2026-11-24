@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { api, message } from "../../../lib/api";
@@ -42,7 +43,7 @@ export function FlowVersions({
     void load();
   }, [flowId, version]);
   useLive(["api:/flows"], load);
-  if (!list) return <p className="muted">Loading versions…</p>;
+  if (!list) return <LoadingPlaceholder label="Loading versions…" />;
   return (
     <section aria-label="Versions">
       <p className="muted small">

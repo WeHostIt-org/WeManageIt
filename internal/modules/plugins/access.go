@@ -46,10 +46,10 @@ type Relayer interface {
 // reserved are paths no plugin may be granted: managing plugins, the
 // relay (which every token reaches anyway), and what would let a plugin
 // take Core itself or its secrets: upgrades, settings, registry
-// credentials, Actions isolation, and backup downloads (any path ending
-// in /download, below).
+// credentials, Actions isolation and placement, and backup downloads (any
+// path ending in /download, below).
 var reserved = []string{"/api/plugins", "/api/marketplace", "/api/plugin-runtime", "/api/versions", "/api/settings", "/api/registries",
-	"/api/actions/isolation", "/api/backup-downloads"}
+	"/api/actions/isolation", "/api/actions/placement", "/api/backup-downloads"}
 
 const relayPath = "/api/plugin-runtime/relay"
 

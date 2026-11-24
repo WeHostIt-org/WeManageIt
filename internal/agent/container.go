@@ -4,12 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/selfupgrade"
 )
+
+// inContainerHint reports the files Docker and Podman put in a
+// container's root; tests replace it.
+var inContainerHint = func() bool {
+	for _, f := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(f); err == nil {
+			return true
+		}
+	}
+	return false
+}
 
 // identifyContainer tells Core, with every request, which container this
 // agent runs in and its image, so an administrator can upgrade an agent on
@@ -19,6 +31,7 @@ func (c *Client) identifyContainer() {
 		return
 	}
 	id := selfupgrade.OwnContainer()
+	c.inContainer = id != "" || inContainerHint()
 	if id == "" {
 		agentprotocol.Container, agentprotocol.Image = "none", ""
 		return

@@ -966,6 +966,23 @@ main {
 .card-bottom button {
   white-space: nowrap;
 }
+/* A card whose facts sit in .card-body shares two grid rows with the
+   other cards in its row (subgrid): the bodies take the tallest body's
+   height, so every footer starts at the same line and actions line up
+   (Servers, Environments). The body keeps normal flow inside, so its
+   margins are unchanged. */
+.environment-card:has(> .card-body) {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+/* Many actions: one left-aligned row that wraps with an even gap. */
+.card-bottom.card-actions {
+  justify-content: flex-start;
+  align-content: flex-start;
+  gap: 0.5rem;
+}
 .connection-error {
   font-size: 0.875rem;
   color: var(--text-a15d50);
@@ -3564,6 +3581,9 @@ dialog .form-actions {
   margin: 0 0 12px;
   min-width: 0;
 }
+.resource-details > .button-row {
+  flex-wrap: wrap;
+}
 td .resource-details {
   margin: 0;
 }
@@ -4213,6 +4233,54 @@ pre.draft {
   display: grid;
   gap: 10px;
   margin-bottom: 10px;
+}
+/* Where It Runs: one card per placement; the chosen one has the accent
+   border. */
+.placement-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.6rem;
+}
+.placement-choice {
+  border: 1px solid var(--control-edge);
+  border-radius: 9px;
+  padding: 0.7rem 0.8rem;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.55rem;
+  row-gap: 0.2rem;
+  align-items: start;
+  cursor: pointer;
+  background: var(--panel);
+  color: var(--foreground);
+  text-align: left;
+  min-height: 0;
+  font: inherit;
+}
+.placement-choice svg {
+  grid-row: span 2;
+  margin-top: 2px;
+  color: var(--secondary);
+}
+.placement-choice strong {
+  font-size: 0.9375rem;
+}
+.placement-choice small {
+  color: var(--secondary);
+  font-size: 0.875rem;
+  white-space: normal;
+}
+.placement-choice[aria-checked="true"] {
+  border: 2px solid var(--cyan);
+  background: var(--selected);
+  padding: calc(0.7rem - 1px) calc(0.8rem - 1px);
+}
+.placement-choice[aria-checked="true"] svg {
+  color: var(--cyan);
+}
+.placement-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 .runtime-env {
   min-width: 0;
@@ -4983,6 +5051,16 @@ pre.draft {
 }
 .agent-options-status {
   margin-top: 14px;
+}
+/* A medium modal only scrolls its pick-list, so a dialog body or form that
+   is taller than the window scrolls here: everything down to its buttons
+   stays reachable. */
+.modal.medium > .agent-options-dialog,
+.modal.medium > form {
+  flex-shrink: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
 }
 .agent-block {
   display: flex;

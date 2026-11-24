@@ -1,3 +1,5 @@
+import { Button } from "../../components/Button";
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useCallback,
   useEffect,
@@ -178,7 +180,7 @@ function RunbookList({
               Show deleted Runbooks
             </label>
             {items === null ? (
-              <p role="status">Loading Runbooks…</p>
+              <LoadingPlaceholder label="Loading Runbooks…" />
             ) : items.length === 0 ? (
               <Empty
                 title={
@@ -246,7 +248,7 @@ function RunbookList({
             )}
           </>
         ) : runs === null ? (
-          <p role="status">Loading runs…</p>
+          <LoadingPlaceholder label="Loading runs…" />
         ) : runs.length === 0 ? (
           <Empty title="No Runs Yet">
             Start a run from a Runbook, an incident, a Server or a Stack.
@@ -385,7 +387,7 @@ function RunbookPage({ id, tab }: { id: string; tab: string }) {
     return error ? (
       <ErrorBox error={error} />
     ) : (
-      <p role="status">Loading the Runbook…</p>
+      <LoadingPlaceholder label="Loading the Runbook…" kind="detail" />
     );
   const edit = b.can.includes("edit") && !b.deletedAt;
   async function act(path: string, method: string, body: unknown) {
@@ -454,12 +456,13 @@ function RunbookPage({ id, tab }: { id: string; tab: string }) {
             )}
             {edit && (
               <>
-                <button
+                <Button
+                  busyLabel="Saving…"
                   disabled={busy || !dirty}
-                  onClick={() => void saveDraft()}
+                  onClick={() => saveDraft()}
                 >
                   Save Draft
-                </button>
+                </Button>
                 <button
                   disabled={busy || dirty || !b.draft}
                   onClick={() => setConfirm("publish")}
@@ -1239,14 +1242,15 @@ function AppliesTo({
               <span className="kind-tag">{linkLabels[l.kind] ?? l.kind}</span>{" "}
               {l.name || l.ref}
               {edit && (
-                <button
+                <Button
+                  busyLabel="Removing…"
                   type="button"
                   className="small"
                   disabled={busy}
-                  onClick={() => void save(links.filter((x) => x !== l))}
+                  onClick={() => save(links.filter((x) => x !== l))}
                 >
                   Remove
-                </button>
+                </Button>
               )}
             </li>
           ))}
@@ -1343,7 +1347,7 @@ function Versions({ runbook: b }: { runbook: Runbook }) {
     <>
       <ErrorBox error={error} />
       {list === null ? (
-        <p role="status">Loading versions…</p>
+        <LoadingPlaceholder label="Loading versions…" />
       ) : list.length === 0 ? (
         <Empty title="Not Published Yet">
           Publish the draft to make version 1.
@@ -1417,7 +1421,7 @@ function RunbookRuns({ runbook: b }: { runbook: Runbook }) {
     <>
       <ErrorBox error={error} />
       {runs === null ? (
-        <p role="status">Loading runs…</p>
+        <LoadingPlaceholder label="Loading runs…" />
       ) : runs.length === 0 ? (
         <Empty title="Not Run Yet">
           Runs of this Runbook appear here, with who did each step.
@@ -1466,7 +1470,7 @@ function RunPage({ number }: { number: string }) {
     return error ? (
       <ErrorBox error={error} />
     ) : (
-      <p role="status">Loading the run…</p>
+      <LoadingPlaceholder label="Loading the run…" kind="detail" />
     );
   const current = currentStep(run);
   const complete = run.steps?.every(
@@ -1963,9 +1967,13 @@ function RunStepCard({
                   def.kind === "input" ||
                   def.kind === "instruction" ||
                   runs) && (
-                  <button disabled={busy} onClick={() => void send("retry")}>
+                  <Button
+                    busyLabel="Retrying…"
+                    disabled={busy}
+                    onClick={() => send("retry")}
+                  >
                     Retry
-                  </button>
+                  </Button>
                 )}
               {(s.state === "running" || s.state === "waiting") && runs && (
                 <button disabled={busy} onClick={() => void send("cancel")}>

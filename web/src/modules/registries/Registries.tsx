@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Download, PlugZap, Plus, Save, Search, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -549,9 +550,13 @@ export default function Registries({
           </p>
           <div className="form-actions">
             <button onClick={() => setRemove(false)}>Cancel</button>
-            <button className="danger" onClick={() => void destroy()}>
+            <Button
+              busyLabel="Deleting…"
+              className="danger"
+              onClick={() => destroy()}
+            >
               Delete Registry
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

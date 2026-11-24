@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   createElement,
   lazy,
@@ -268,7 +269,7 @@ export default function Dashboard(props: {
   }, []);
   if (ref === "import")
     return (
-      <Suspense fallback={<p className="dg-note">Loading…</p>}>
+      <Suspense fallback={<LoadingPlaceholder label="Loading…" inset />}>
         <Import />
       </Suspense>
     );
@@ -1021,7 +1022,7 @@ function DashboardView({
     });
     const err = resolved[inst.copyOf ?? id]?.error;
     return (
-      <Suspense fallback={<p className="dg-note">Loading…</p>}>
+      <Suspense fallback={<LoadingPlaceholder label="Loading…" inset />}>
         <PanelView
           type={registryId(w.type)}
           title={labels[id] ?? "Panel"}
@@ -1186,7 +1187,8 @@ function DashboardView({
     );
   }
 
-  if (!list) return <p className="dg-note">Loading your dashboards…</p>;
+  if (!list)
+    return <LoadingPlaceholder label="Loading your dashboards…" inset />;
   if (list.length === 0)
     return (
       <div className="workspace-page">
@@ -1222,7 +1224,13 @@ function DashboardView({
     return (
       <div className="workspace-page dg-page">
         <Suspense
-          fallback={<p className="dg-note">Loading the panel editor…</p>}
+          fallback={
+            <LoadingPlaceholder
+              label="Loading the panel editor…"
+              kind="detail"
+              inset
+            />
+          }
         >
           <PanelEditor
             widget={r.widget}

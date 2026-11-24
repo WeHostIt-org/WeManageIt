@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, Empty, ErrorBox } from "../../components/ui";
@@ -125,12 +126,13 @@ export function Deliveries() {
                   </td>
                   <td>
                     {(d.state === "failed" || d.state === "exhausted") && (
-                      <button
+                      <Button
+                        busyLabel="Retrying…"
                         className="text-button"
-                        onClick={() => void retry(d)}
+                        onClick={() => retry(d)}
                       >
                         Retry Now
-                      </button>
+                      </Button>
                     )}
                   </td>
                 </tr>

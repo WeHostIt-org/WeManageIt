@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Plus, RefreshCw, Lock } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -228,7 +229,7 @@ function PromotionDialog({
     return (
       <Modal title="Promotion" onClose={onClose} wide>
         <ErrorBox error={error} />
-        <p>Loading…</p>
+        <LoadingPlaceholder label="Loading…" />
       </Modal>
     );
   return (
@@ -660,13 +661,16 @@ export default function Promotions({
     [open, setOpen] = useState(""),
     [creating, setCreating] = useState(false),
     [protectedHere, setProtected] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [loaded, setLoaded] = useState(false);
   async function load() {
     try {
       setList(await api<Promotion[]>("/promotions?workspace=" + workspaceId));
       setError("");
     } catch (e) {
       setError(message(e));
+    } finally {
+      setLoaded(true);
     }
   }
   useEffect(() => {
@@ -738,7 +742,8 @@ export default function Promotions({
             ))}
           </tbody>
         </table>
-        {list.length === 0 && (
+        {!loaded && <LoadingPlaceholder label="Loading promotions…" inset />}
+        {loaded && list.length === 0 && (
           <Empty title="No Promotions Yet">
             Promote changes to send this workspace's items to another workspace
             or instance.

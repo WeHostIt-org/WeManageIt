@@ -1,7 +1,8 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { ErrorBox, Field, Modal } from "../../components/ui";
-import { api, message } from "../../lib/api";
+import { api, message, type Environment } from "../../lib/api";
 
 export type Sandbox = {
   mode?: "" | "process" | "container";
@@ -230,11 +231,21 @@ type Isolation = { required: boolean; default: Sandbox; process?: string };
 export function IsolationDialog({ onClose }: { onClose: () => void }) {
   const [iso, setIso] = useState<Isolation | null>(null),
     [error, setError] = useState(""),
-    [saved, setSaved] = useState(false);
+    [saved, setSaved] = useState(false),
+    // The Default Docker Server for Container Runtimes (where scripts
+    // placed on WeManageIt run when no runner offers their language).
+    [fallback, setFallback] = useState<string | null>(null),
+    [servers, setServers] = useState<Environment[]>([]);
   useEffect(() => {
     api<Isolation>("/actions/isolation")
       .then(setIso)
       .catch((e) => setError(message(e)));
+    api<{ defaultEnvironmentId: string }>("/actions/placement")
+      .then((p) => setFallback(p.defaultEnvironmentId))
+      .catch(() => {});
+    api<Environment[]>("/environments")
+      .then((list) => setServers(list.filter((s) => s.kind === "docker")))
+      .catch(() => {});
   }, []);
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -250,6 +261,14 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
           default: iso.default,
         }),
       );
+      if (fallback !== null) {
+        const p = await api<{ defaultEnvironmentId: string }>(
+          "/actions/placement",
+          "PUT",
+          { defaultEnvironmentId: fallback },
+        );
+        setFallback(p.defaultEnvironmentId);
+      }
       setSaved(true);
     } catch (err) {
       setError(message(err));
@@ -260,7 +279,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
       <form onSubmit={save} className="fleet-form">
         <ErrorBox error={error} />
         {!iso ? (
-          <p className="muted">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         ) : (
           <>
             <p
@@ -300,6 +319,38 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
               Workers run process sandboxes; container sandboxes run from Core
               on a Docker Server.
             </p>
+            {fallback !== null && (
+              <Field
+                label="Default Docker Server for Container Runtimes"
+                hint="Scripts set to run on WeManageIt use it when no runner offers their language, and always for Container Image and Browser scripts and scripts with dependencies. Runs by people who are not administrators use it only when they may run on that Server. With none, those runs fail and say why."
+              >
+                <select
+                  value={fallback}
+                  onChange={(e) => {
+                    setFallback(e.target.value);
+                    setSaved(false);
+                  }}
+                >
+                  <option value="">None</option>
+                  {servers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {fallback !== null && (
+              <p className="muted">
+                In-app upgrades replace Core only. Update the bundled runner on
+                Core&apos;s host with{" "}
+                <code>
+                  docker compose pull runner &amp;&amp; docker compose up -d
+                  runner
+                </code>
+                .
+              </p>
+            )}
           </>
         )}
         {saved && (

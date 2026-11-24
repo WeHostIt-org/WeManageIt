@@ -1,3 +1,5 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
+import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GripVertical, MoreHorizontal, Plus, X } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
@@ -255,7 +257,7 @@ function RouteList({
           </div>
           <Panel title={trash ? "Trash" : "Routes"} flush>
             {!list ? (
-              <p className="notify-pad">Loading…</p>
+              <LoadingPlaceholder label="Loading…" inset />
             ) : shown.length === 0 ? (
               <p className="notify-pad">
                 {trash
@@ -355,12 +357,13 @@ function RouteList({
                           </td>
                           {trash && admin && (
                             <td>
-                              <button
+                              <Button
+                                busyLabel="Restoring…"
                                 className="small"
-                                onClick={() => void restore(r)}
+                                onClick={() => restore(r)}
                               >
                                 Restore
-                              </button>
+                              </Button>
                             </td>
                           )}
                         </tr>
@@ -729,13 +732,14 @@ function RouteEditor({
                   </button>
                 </>
               )}
-              <button
+              <Button
+                busyLabel="Saving…"
                 className="primary"
                 disabled={busy || (!dirty && !!route) || !draft.name.trim()}
-                onClick={() => void save()}
+                onClick={() => save()}
               >
                 Save Route
-              </button>
+              </Button>
             </>
           ))
         }

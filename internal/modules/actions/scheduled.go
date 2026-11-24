@@ -48,6 +48,10 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 	var d map[string]any
 	_ = json.Unmarshal(defaults, &d)
 	p, err := runPayload(id, name, runtime, settings, script, d, schema, args)
+	if err == nil && onHosts(runtime, settings) {
+		p.Version = version
+		return m.scheduledHost(p, workspaceID), version, nil
+	}
 	if err == nil {
 		p.Codebase = codebase
 		err = m.prepare(ctx, &p, workspaceID)

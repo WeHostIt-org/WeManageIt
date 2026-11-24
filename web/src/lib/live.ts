@@ -7,6 +7,7 @@
 //   job@<resource>                    executions working on a resource
 // A key ending in * matches by prefix. When the stream is down, views poll.
 import { useEffect, useRef, useState } from "react";
+import { inBackground } from "./loading";
 
 export type Change = { kind: string; id: string; resource?: string };
 
@@ -220,7 +221,8 @@ export function useLive(
       }
       running = true;
       try {
-        await latest.current.reload();
+        // A refresh from a live change is background work: no top bar.
+        await inBackground(() => latest.current.reload());
       } catch {
         /* The view shows its own load errors. */
       } finally {

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Plus } from "lucide-react";
 import { Empty, ErrorBox } from "../../components/ui";
@@ -171,7 +172,12 @@ export default function StatusPages({ role }: { role: Role }) {
                   {!pages && (
                     <tr>
                       <td colSpan={5} className="st-quiet">
-                        Loading status pages…
+                        <LoadingPlaceholder
+                          label="Loading status pages…"
+                          rows={3}
+                          columns={5}
+                          inset
+                        />
                       </td>
                     </tr>
                   )}

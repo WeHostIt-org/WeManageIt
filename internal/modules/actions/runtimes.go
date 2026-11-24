@@ -162,6 +162,40 @@ let args = ($env.WMI_ARGS | from json)
 let environments = (http get --headers [Authorization $"Bearer ($env.WMI_TOKEN)"] $"($env.WMI_API_URL)/api/environments")
 print $"Found ($environments | length) environments; arguments ($args | to json -r)"
 `},
+	{ID: "sh", Label: "POSIX Shell", Kind: "container", Image: "alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6", File: "main.sh", Command: []string{"sh", "/work/main.sh"}, Language: "shell", Template: `# ` + apiNote + `
+# POSIX sh (BusyBox ash on Alpine); inputs also arrive as $1, $2, …
+set -eu
+target="${1:-none}"
+echo "Arguments: $WMI_ARGS; target $target"
+wget -qO- --header "Authorization: Bearer $WMI_TOKEN" "$WMI_API_URL/api/environments" | head -c 200
+echo
+`},
+	{ID: "perl", Label: "Perl", Kind: "container", Image: "perl:5.42-slim", File: "main.pl", Command: []string{"perl", "/work/main.pl"}, Language: "perl", Template: `# ` + apiNote + `
+use strict;
+use warnings;
+use JSON::PP;
+use HTTP::Tiny;
+
+my $args = decode_json($ENV{WMI_ARGS} || "{}");
+my $response = HTTP::Tiny->new->get("$ENV{WMI_API_URL}/api/environments",
+    { headers => { Authorization => "Bearer $ENV{WMI_TOKEN}" } });
+my $environments = $response->{success} ? decode_json($response->{content}) : [];
+printf "Found %d environments; target %s\n", scalar @$environments, $args->{target} // "none";
+
+# Write JSON to the file in WMI_RESULT to return a result.
+open my $result, ">", $ENV{WMI_RESULT} || "/work/result.json" or die $!;
+print $result encode_json({ environments => scalar @$environments });
+close $result;
+`},
+	{ID: "lua", Label: "Lua", Kind: "container", Image: "nickblah/lua:5.4-alpine", File: "main.lua", Command: []string{"lua", "/work/main.lua"}, Language: "lua", Template: `-- ` + apiNote + `
+-- Lua 5.4 with its standard library only: WMI_ARGS is JSON text.
+local args = os.getenv("WMI_ARGS") or "{}"
+print("Arguments: " .. args)
+-- Write JSON to the file in WMI_RESULT to return a result.
+local result = io.open(os.getenv("WMI_RESULT") or "/work/result.json", "w")
+result:write('{"ok": true}')
+result:close()
+`},
 	{ID: "ssh", Label: "Shell over SSH", Kind: "ssh", Language: "shell", Template: `# Runs with bash on the host in the SSH secret. WMI_ARGS holds the
 # arguments as JSON; print "WMI_RESULT <json>" last to return a result.
 echo "Running on $(hostname) as $(whoami)"
@@ -210,8 +244,106 @@ func RuntimeByID(id string) (Runtime, bool) {
 	return Runtimes[i], true
 }
 
+// Placements say where a script runs (Settings.Placement).
+const (
+	// PlacementCore runs it from WeManageIt itself with no Server: Deno, SQL
+	// and SSH on Core; container runtimes on the bundled runner (or a tagged
+	// worker), else on the Default Docker Server for Container Runtimes.
+	PlacementCore = "core"
+	// PlacementContainer runs it in a short-lived container on the Docker
+	// server in EnvironmentID.
+	PlacementContainer = "container"
+	// PlacementHost runs it on each target Server itself through the agent
+	// (Host Scripts, hostrun.go); host-capable runtimes only.
+	PlacementHost = "host"
+)
+
+// RunnerTag is the reserved worker tag of the bundled runner (the
+// wmi-runner service in compose.yaml), which runs container runtimes'
+// interpreters in a process sandbox for scripts placed on WeManageIt.
+const RunnerTag = "wmi-runner"
+
+// Where is the placement a script runs with. Settings saved before
+// placements existed keep their behaviour: a Docker server means a
+// container on it; otherwise (a worker tag, or Deno, SQL and SSH) it runs
+// from WeManageIt. Only container runtimes have a choice.
+func (s Settings) Where(rt Runtime) string {
+	if rt.Kind != "container" {
+		return PlacementCore
+	}
+	switch s.Placement {
+	case PlacementCore, PlacementContainer, PlacementHost:
+		return s.Placement
+	}
+	if s.EnvironmentID != "" {
+		return PlacementContainer
+	}
+	return PlacementCore
+}
+
+// needsContainer reports runtimes that only run in a real container: any
+// image, and the browser with its Chromium. Placed on WeManageIt, they run
+// on the Default Docker Server for Container Runtimes.
+func needsContainer(rt Runtime) bool {
+	return rt.ID == "container" || rt.ID == "browser"
+}
+
+// Route is where one run goes: a worker tag (the runner's, or the
+// Action's own) or, on Core, the Docker server its container starts on.
+type Route struct {
+	Tag           string
+	EnvironmentID string
+	// Runner is true when the bundled runner takes the run.
+	Runner bool
+}
+
+// errHostPlacement refuses to route a script placed on Server hosts to a
+// worker or a container: it runs as a host run (hostrun.go) instead.
+var errHostPlacement = errors.New("This script runs on Server hosts through their agents, not in a container")
+
+// noRunnerError explains why a script placed on WeManageIt has nowhere to
+// run, and what fixes it.
+func noRunnerError(rt Runtime) error {
+	why := "No runner offers " + rt.Label
+	if needsContainer(rt) {
+		why = rt.Label + " needs a real container"
+	}
+	return errors.New(why + ", and no Default Docker Server for Container Runtimes is set. " +
+		"Start the wmi-runner service from compose.yaml, set a Default Docker Server for Container Runtimes in Script Isolation (Instance Defaults and Requirement… in a Script's Settings), " +
+		"or choose Container on a Server in this Script's Settings")
+}
+
+// chooseRoute decides where a run goes: runner says whether a live bundled
+// runner offers the runtime, fallback is the Default Docker Server for
+// Container Runtimes ("" when none).
+func chooseRoute(rt Runtime, s Settings, runner bool, fallback string) (Route, error) {
+	if rt.Kind != "container" {
+		return Route{Tag: s.Tag}, nil
+	}
+	switch s.Where(rt) {
+	case PlacementHost:
+		return Route{}, errHostPlacement
+	case PlacementContainer:
+		return Route{Tag: s.Tag, EnvironmentID: s.EnvironmentID}, nil
+	}
+	switch {
+	case s.Tag != "":
+		return Route{Tag: s.Tag}, nil
+	case runner && !needsContainer(rt) && (s.Sandbox == nil || s.Sandbox.Mode != "container"):
+		// The runner runs process sandboxes; a container sandbox needs a
+		// Docker server.
+		return Route{Tag: RunnerTag, Runner: true}, nil
+	case fallback != "":
+		return Route{EnvironmentID: fallback}, nil
+	}
+	return Route{}, noRunnerError(rt)
+}
+
 // Settings configure how a runtime runs an Action.
 type Settings struct {
+	// Placement is core, container or host (see Where); empty is decided
+	// from the other settings, as before placements existed.
+	Placement string `json:"placement,omitempty"`
 	// EnvironmentID is the Docker server container runtimes run on.
 	EnvironmentID string `json:"environmentId,omitempty"`
 	// Image overrides the runtime's image; the container runtime needs one.
@@ -244,6 +376,8 @@ type Settings struct {
 	// between runs: copied into the run's directory before it starts and
 	// saved back after it succeeds (Deno on Core).
 	Volumes []Volume `json:"volumes,omitempty"`
+	// Host are the settings of a script placed on Server hosts.
+	Host *HostSettings `json:"host,omitempty"`
 }
 
 // Volume mounts a named volume at a folder of the run's directory.
@@ -277,6 +411,7 @@ func (s *Settings) normalize() {
 	s.EnvironmentID, s.Image, s.Command = strings.TrimSpace(s.EnvironmentID), strings.TrimSpace(s.Image), strings.TrimSpace(s.Command)
 	s.Connection, s.Dialect = strings.TrimSpace(s.Connection), strings.TrimSpace(s.Dialect)
 	s.Tag, s.SSH = strings.TrimSpace(s.Tag), strings.TrimSpace(s.SSH)
+	s.Placement = strings.TrimSpace(s.Placement)
 }
 
 // checkControls validates the routing settings every runtime shares.

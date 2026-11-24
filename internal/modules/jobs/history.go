@@ -74,7 +74,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+`,output FROM jobs WHERE (cardinality($1::text[])=0 OR state=ANY($1)) AND ($2::bigint=0 OR sequence<$2)
  AND ($3='' OR kind=$3) AND ($4='' OR resource=$4) AND ($5='-' OR tag=$5) AND ($6='' OR actor=$6)
  AND ($7='' OR ($7='true')=(resolved_at IS NOT NULL)) AND ($8::timestamptz IS NULL OR created_at>=$8) AND ($9::timestamptz IS NULL OR created_at<$9)
- ORDER BY sequence DESC LIMIT $10`, states, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), resolved, from, to, scan)
+ AND kind<>ALL($11::text[]) ORDER BY sequence DESC LIMIT $10`, states, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), resolved, from, to, scan, hiddenKinds(r.Context()))
 	if err != nil {
 		platform.Error(w, 500, "Could not load executions")
 		return
@@ -144,6 +144,9 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Execution unavailable")
 		return
 	}
+	if hidden(w, r, j.Kind) {
+		return
+	}
 	d := Details{Job: j}
 	if in, ok := m.inspectors[j.Kind]; ok && !j.Scrubbed {
 		var sealed string
@@ -176,6 +179,9 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(in.Note) > 500 {
 		platform.Error(w, 400, "Use a note of up to 500 characters")
+		return
+	}
+	if current, err := m.Get(r.Context(), r.PathValue("id")); err == nil && hidden(w, r, current.Kind) {
 		return
 	}
 	u := platform.CurrentUser(r)
@@ -290,3 +296,11 @@ func (m *Module) Prune(ctx context.Context) (int64, error) {
 }
 
 func quoteIdent(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+
+// hiddenKinds are the kinds of execution ctx may not list.
+func hiddenKinds(ctx context.Context) []string {
+	if InstanceAdmin(ctx) {
+		return []string{}
+	}
+	return AdminOnlyKinds()
+}

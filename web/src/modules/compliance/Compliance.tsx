@@ -1,3 +1,4 @@
+import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, message } from "../../lib/api";
 import {
@@ -806,9 +807,13 @@ function Benchmarks({
             <td>{when(a.lastRun)}</td>
             <td>
               {admin && (
-                <button type="button" onClick={() => void run(a.id)}>
+                <Button
+                  busyLabel="Scanning…"
+                  type="button"
+                  onClick={() => run(a.id)}
+                >
                   Scan Now
-                </button>
+                </Button>
               )}
             </td>
           </tr>
@@ -1099,9 +1104,13 @@ function Policies({ operator }: { operator: boolean }) {
               </p>
             )}
             <div className="button-row">
-              <button type="button" onClick={() => void preview()}>
+              <Button
+                busyLabel="Previewing…"
+                type="button"
+                onClick={() => preview()}
+              >
                 Preview on Inventory
-              </button>
+              </Button>
               <button className="primary">Save</button>
             </div>
           </form>
@@ -1186,9 +1195,9 @@ function DriftTab({
       <ErrorBox error={error} />
       {operator && (
         <div className="toolbar">
-          <button type="button" onClick={() => void check()}>
+          <Button busyLabel="Checking…" type="button" onClick={() => check()}>
             Check for Drift Now
-          </button>
+          </Button>
         </div>
       )}
       {list.length === 0 ? (

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useEffect,
   useMemo,
@@ -195,7 +196,7 @@ export default function PageEditor({
         {loadError ? (
           <ErrorBox error={loadError} />
         ) : (
-          <p className="st-quiet">Loading…</p>
+          <LoadingPlaceholder label="Loading…" />
         )}
       </div>
     );

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Siren } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -77,7 +78,11 @@ export function ErrorHandler({
           <Siren size={18} />
           Error Handler
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" />
+        )}
       </section>
     );
   function save(e: FormEvent, clear = false) {

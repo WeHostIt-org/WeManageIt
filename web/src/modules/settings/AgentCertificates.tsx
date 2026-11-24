@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -98,7 +99,11 @@ export function AgentCertificates() {
           <KeyRound size={20} />
           Agent Certificates
         </h3>
-        {error ? <ErrorBox error={error} /> : <p className="muted">Loading…</p>}
+        {error ? (
+          <ErrorBox error={error} />
+        ) : (
+          <LoadingPlaceholder label="Loading…" kind="card" />
+        )}
       </section>
     );
   const m = o.migration;
