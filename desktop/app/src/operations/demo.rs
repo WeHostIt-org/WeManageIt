@@ -85,7 +85,11 @@ pub fn catalog(s: &AppState, which: &str) {
         } else {
             super::catalog::demo_side(s, &ops);
         }
-        let dialog = if p.spec.slug == "compliance" { super::compliance::demo_form(form) } else { super::idaccess::demo_form(form) };
+        let dialog = match p.spec.slug {
+            "compliance" => super::compliance::demo_form(form),
+            "vulnerabilities" => super::vulnerabilities::demo_form(form),
+            _ => super::idaccess::demo_form(form),
+        };
         if let Some(mut f) = dialog {
             (f.adjust)(&mut f);
             crate::forms::paint(s, &f, true);

@@ -251,6 +251,8 @@ pub fn choose(index: usize) {
         super::identity::reset();
         super::account::reset();
         super::compliance::reset();
+        super::vulnerabilities::reset();
+        super::vulnpolicy::reset();
     }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
@@ -447,6 +449,9 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "identity" => Some(super::identity::extra(client, admin, tab).await),
         None if spec.slug == "account" => Some(super::account::extra(client).await),
         None if spec.slug == "compliance" => Some(super::compliance::extra(client, tab).await),
+        None if spec.slug == "vulnerabilities" => {
+            Some(super::vulnerabilities::extra(client, tab, &items(v.clone(), &t.items).first().cloned().unwrap_or_default()).await)
+        }
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -509,24 +514,6 @@ pub fn tag(state: &str) -> (String, i32) {
         _ => 0,
     };
     (crate::rows::title_case(&k), tone)
-}
-
-/// A severity as a Title Case word and tone: critical red, high amber.
-pub fn severity(level: &str) -> (String, i32) {
-    let tone = match level.to_ascii_lowercase().as_str() {
-        "critical" => 3,
-        "high" => 2,
-        _ => 0,
-    };
-    (crate::rows::title_case(level), tone)
-}
-
-/// A due time: `In 3 d` ahead, otherwise as [`time`].
-pub fn due(v: &Value, key: &str, now: i64) -> String {
-    match super::secs(&s(v, key)) {
-        Some(t) if t > now => format!("In {}", super::span(t - now)),
-        _ => time(v, key, now, "—"),
-    }
 }
 
 pub fn tag_cell(state: &str, sub: impl Into<SharedString>) -> TableCell {
@@ -870,6 +857,12 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
             tab = rest.parse().unwrap_or(0);
         }
     }
+    // vulnerabilities~t:<n> opens tab n.
+    if which.starts_with("vulnerabilities") {
+        if let Some(rest) = view.strip_prefix("t:") {
+            tab = rest.parse().unwrap_or(0);
+        }
+    }
     // software~<name> opens that package.
     if which == "software" && !view.is_empty() {
         super::software::demo_open(view);
@@ -930,6 +923,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::account::demo_extra())
     } else if spec.slug == "compliance" {
         Some(super::compliance::demo_extra())
+    } else if spec.slug == "vulnerabilities" {
+        Some(super::vulnerabilities::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };

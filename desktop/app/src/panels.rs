@@ -67,8 +67,9 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 23] = [
+const CATALOG: [&str; 24] = [
     "alerts",
+    "vulnerabilities",
     "account",
     "compliance",
     "software",
@@ -117,6 +118,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "identity" => crate::operations::identity::draw(st, p),
         "account" => crate::operations::account::draw(st, p),
         "compliance" => crate::operations::compliance::draw(st, p),
+        "vulnerabilities" => crate::operations::vulnerabilities::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -142,6 +144,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "software" => crate::operations::software::header(app, id),
         "fail2ban" => crate::operations::fail2ban::header(app, id),
         "identity" => crate::operations::identity::header(app, id),
+        "vulnerabilities" => crate::operations::vulnerabilities::header(app, id),
         _ => false,
     }
 }
@@ -205,6 +208,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "account" => {
             crate::operations::account::panel_act(app, sid, id, row, item);
+            true
+        }
+        "vulnerabilities" => {
+            crate::operations::vulnerabilities::panel_act(app, sid, id, row, item);
             true
         }
         "compliance" => {
@@ -359,6 +366,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::account::panel_pick(app, sid, id, i);
             true
         }
+        "vulnerabilities" => {
+            crate::operations::vulnerabilities::panel_pick(app, sid, id, i);
+            true
+        }
         "compliance" => {
             crate::operations::compliance::panel_pick(app, sid, id, i);
             true
@@ -445,6 +456,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "account" => {
             crate::operations::account::panel_edit(app, sid, row, text);
+            true
+        }
+        "vulnerabilities" => {
+            crate::operations::vulnerabilities::panel_edit(app, sid, row, text);
             true
         }
         "compliance" => {

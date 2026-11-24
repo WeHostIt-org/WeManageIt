@@ -124,7 +124,10 @@ pub(crate) mod idreviews;
 pub(crate) mod idscim;
 pub(crate) mod idservices;
 pub(crate) mod software;
-mod vulnerabilities;
+pub(crate) mod vulnerabilities;
+pub(crate) mod vulngov;
+pub(crate) mod vulnplans;
+pub(crate) mod vulnpolicy;
 
 use std::rc::Rc;
 
