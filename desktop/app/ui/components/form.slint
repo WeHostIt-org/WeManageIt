@@ -182,7 +182,7 @@ component FieldRow inherits VerticalLayout {
                         height: 22px;
                         width: fb.preferred-width + 16px;
                         border-radius: 11px;
-                        background: ft == 11 ? Tokens.good-tint : ft == 12 ? Tokens.warn-tint : ft == 13 ? Tokens.bad-tint : Tokens.neutral-tint;
+                        background: ft == 11 ? Tokens.good-tint : Tokens.neutral-tint;
                         fb := Text {
                             text: "•  " + (f.table.length > 0 ? f.table[0][hi] : "");
                             color: ft == 11 ? Tokens.good : ft == 12 ? Tokens.warn : ft == 13 ? Tokens.bad : Graphite.secondary;
@@ -564,7 +564,7 @@ component FieldRow inherits VerticalLayout {
             width: st >= 10 && st < 20 ? lt.preferred-width + 16px : icon ? lt.preferred-width + 22px : lt.preferred-width;
             height: st == 5 ? 26px : 28px;
             border-radius: 4px;
-            background: st == 11 ? Tokens.good-tint : st == 12 ? Tokens.warn-tint : st == 13 ? Tokens.bad-tint : st == 10 ? Tokens.neutral-tint : transparent;
+            background: st == 11 ? Tokens.good-tint : st >= 10 && st <= 13 ? Tokens.neutral-tint : transparent;
             if icon: Path {
                 x: 0px;
                 width: 15px;
@@ -723,7 +723,7 @@ component FieldRow inherits VerticalLayout {
                                 height: 22px;
                                 width: tb.preferred-width + 16px;
                                 border-radius: 11px;
-                                background: f.table-tones[ri] == 1 ? Tokens.good-tint : f.table-tones[ri] == 2 ? Tokens.warn-tint : f.table-tones[ri] == 3 ? Tokens.bad-tint : Tokens.neutral-tint;
+                                background: f.table-tones[ri] == 1 ? Tokens.good-tint : Tokens.neutral-tint;
                                 // The web's badge, its dot before the words.
                                 tb := Text {
                                     text: "•  " + c;
@@ -772,8 +772,9 @@ component FieldRow inherits VerticalLayout {
     if f.item == 0 && f.kind != 20 && !((f.kind == 5 || f.kind == 0) && f.across) && f.button != "" && !(f.kind == 8 && f.placeholder != ""): HorizontalLayout {
         // A note's button across the form is the web's full-width Add Link.
         // -2: at the end, the first primary; -3: at the end, flat (the
-        // web's ghost buttons above a listing).
-        alignment: f.pressed == -2 || f.pressed == -3 ? LayoutAlignment.end : (AppState.form-settings && f.kind == 8 && f.label != "") || (f.kind == 8 && f.across) ? LayoutAlignment.stretch : LayoutAlignment.start;
+        // web's ghost buttons above a listing); -5: at the end, the last
+        // primary (the web's workflow actions).
+        alignment: f.pressed == -2 || f.pressed == -3 || f.pressed == -5 ? LayoutAlignment.end : (AppState.form-settings && f.kind == 8 && f.label != "") || (f.kind == 8 && f.across) ? LayoutAlignment.stretch : LayoutAlignment.start;
         spacing: 8px;
         // A note's label sits before its buttons (the web's order list);
         // in a settings form it is a sub-heading with its button at the end
@@ -792,7 +793,7 @@ component FieldRow inherits VerticalLayout {
         Button {
             text: f.button;
             lead: f.lead;
-            primary: f.pressed == -2;
+            primary: f.pressed == -2 || (f.pressed == -5 && f.button2 == "");
             flat: f.pressed == -3;
             pressed: f.pressed == 0;
             enabled: !AppState.form-busy && f.button-off != 1 && f.button-off != 3;
@@ -803,6 +804,7 @@ component FieldRow inherits VerticalLayout {
         if f.button2 != "": Button {
             text: f.button2;
             lead: f.lead2;
+            primary: f.pressed == -5 && f.button3 == "";
             flat: f.pressed == -3;
             pressed: f.pressed == 1;
             enabled: !AppState.form-busy && f.button-off != 2 && f.button-off != 3 && f.button-off < 6;
@@ -812,9 +814,18 @@ component FieldRow inherits VerticalLayout {
         }
         if f.button3 != "": Button {
             text: f.button3;
+            primary: f.pressed == -5 && f.button4 == "";
             enabled: !AppState.form-busy && f.button-off < 4;
             clicked => {
                 AppState.form-field-button(step, 2);
+            }
+        }
+        if f.button4 != "": Button {
+            text: f.button4;
+            primary: f.pressed == -5;
+            enabled: !AppState.form-busy;
+            clicked => {
+                AppState.form-field-button(step, 3);
             }
         }
     }

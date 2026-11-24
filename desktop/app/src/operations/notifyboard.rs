@@ -134,7 +134,7 @@ pub fn draw_overview(st: &crate::AppState, p: &super::catalog::Page) {
         table(sec("no-recent", 0, "Recent Events"), &["Time", "Event", "Source"], &[0.2, 0.65, 0.15], rows)
     };
     if admin {
-        bands.push(crate::KBand { a: attention, b: events, pair: true, wa: 0.4 });
+        bands.push(crate::KBand { a: attention, b: events, pair: true, wa: 0.4, ..Default::default() });
     } else {
         bands.push(one(events));
     }

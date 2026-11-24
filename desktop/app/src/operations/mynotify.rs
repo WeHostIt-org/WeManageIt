@@ -300,7 +300,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         )
         .into()
     };
-    bands.push(crate::KBand { a: left, b: right, pair: true, wa: 0.33 });
+    bands.push(crate::KBand { a: left, b: right, pair: true, wa: 0.33, ..Default::default() });
     crate::panels::show(st, "my-notifications", meta, actions, bands);
     st.set_list_tag(muted.as_deref().map(|m| format!("Muted until {}", local_short(m))).unwrap_or_default().into());
     st.set_list_tag_tone(2);

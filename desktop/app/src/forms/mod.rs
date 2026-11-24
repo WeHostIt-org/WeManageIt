@@ -201,6 +201,8 @@ pub struct Field {
     pub button: String,
     pub button2: String,
     pub button3: String,
+    /// A fourth (the web's Save Workflow after three others).
+    pub button4: String,
     /// Which rows a form shows together (its adjust reads it); not drawn.
     pub group: &'static str,
     /// Buttons shown but not usable: 1 the first, 2 the second, 4 the third.
@@ -287,6 +289,7 @@ impl Field {
             button: String::new(),
             button2: String::new(),
             button3: String::new(),
+            button4: String::new(),
             group: "",
             button_off: 0,
             frame: 0,
@@ -478,6 +481,7 @@ impl Field {
             button: self.button.as_str().into(),
             button2: self.button2.as_str().into(),
             button3: self.button3.as_str().into(),
+            button4: self.button4.as_str().into(),
             button_off: self.button_off as i32,
             frame: self.frame as i32,
             step: 0,

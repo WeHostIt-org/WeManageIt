@@ -25,6 +25,11 @@ global KTone {
     public pure function tint(t: int) -> color {
         return t == 1 ? Tokens.good-tint : t == 2 ? Tokens.warn-tint : t == 3 ? Tokens.bad-tint : Tokens.neutral-tint;
     }
+    // The web's Badge behind its words: green when good, otherwise the
+    // neutral grey (its warn and bad badges differ only in their words).
+    public pure function badge(t: int) -> color {
+        return t == 1 ? Tokens.good-tint : Tokens.neutral-tint;
+    }
 }
 
 // One run's mark: filled when it succeeded, half filled when partial,
@@ -61,9 +66,41 @@ component Lines inherits VerticalLayout {
     in property <[KLine]> lines;
     // A kind 5 line's link was clicked.
     callback clicked;
+    // A kind 15 line's nth download link was clicked.
+    callback link(int);
     spacing: 4px;
     for l in root.lines: VerticalLayout {
         padding-top: l.gap ? 10px : 0px;
+        // Up to three download links side by side (15): text, sub and
+        // icon as their words (the web's MD, CSV and JSON).
+        if l.kind == 15: HorizontalLayout {
+            spacing: 18px;
+            alignment: start;
+            for w[wi] in [l.text, l.sub, l.icon]: HorizontalLayout {
+                visible: w != "";
+                spacing: 3px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
+                        ink: Graphite.foreground;
+                    }
+                }
+                Text {
+                    text: w;
+                    color: Tokens.link;
+                    font-size: Tokens.cell-font;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.button;
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.link(wi);
+                        }
+                    }
+                }
+            }
+        }
         if l.kind == 0 || l.kind == 1: Text {
             text: l.text;
             color: Graphite.foreground;
@@ -133,6 +170,60 @@ component Lines inherits VerticalLayout {
                     font-weight: 600;
                 }
             }
+        }
+        // Up to three of the web's Badges on one line (11): text in tone,
+        // sub in marks[0], icon in marks[1] (1 good, 2 warn, 3 bad, 4
+        // neutral).
+        if l.kind == 11: HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            if l.text != "": Rectangle {
+                height: 26px;
+                width: b1.preferred-width + 16px;
+                border-radius: 6px;
+                background: KTone.badge(l.tone);
+                b1 := Text {
+                    text: "• " + l.text;
+                    color: KTone.ink(l.tone);
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+            }
+            if l.sub != "": Rectangle {
+                height: 26px;
+                width: b2.preferred-width + 16px;
+                border-radius: 6px;
+                background: KTone.badge(l.marks.length > 0 ? l.marks[0] : 4);
+                b2 := Text {
+                    text: "• " + l.sub;
+                    color: KTone.ink(l.marks.length > 0 ? l.marks[0] : 4);
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+            }
+            if l.icon != "": Rectangle {
+                height: 26px;
+                width: b3.preferred-width + 16px;
+                border-radius: 6px;
+                background: KTone.badge(l.marks.length > 1 ? l.marks[1] : 4);
+                b3 := Text {
+                    text: "• " + l.icon;
+                    color: KTone.ink(l.marks.length > 1 ? l.marks[1] : 4);
+                    font-size: 13px;
+                    font-weight: 600;
+                }
+            }
+        }
+        // Small grey words (12, the web's small), small mono grey words
+        // (13, the web's versions and aliases), or small words in a tone
+        // (14, the web's fix-line), under a cell's words.
+        if l.kind == 12 || l.kind == 13 || l.kind == 14: Text {
+            text: l.text;
+            color: l.kind == 14 ? KTone.ink(l.tone) : Graphite.secondary;
+            font-size: Tokens.cell-sub-font;
+            font-family: l.kind == 13 ? Tokens.mono : Tokens.font;
+            font-weight: l.kind == 14 ? 600 : 400;
+            wrap: word-wrap;
         }
         // Muted words (3); red in the bad tone, as the web's last error.
         if l.kind == 3: Text {
@@ -338,7 +429,7 @@ component Cell inherits VerticalLayout {
             }
         }
     }
-    // The web's Badge: a tinted pill with a dot (tones 11 good, 12 warn,
+    // The web's Badge: a pill with a dot, green when good, else grey (tones 11 good, 12 warn,
     // 13 bad, 14 neutral).
     if root.c.tone >= 11 && root.c.tone <= 14: HorizontalLayout {
         alignment: start;
@@ -346,7 +437,7 @@ component Cell inherits VerticalLayout {
             height: 26px;
             width: bt.preferred-width + 16px;
             border-radius: 6px;
-            background: KTone.tint(root.c.tone - 10);
+            background: KTone.badge(root.c.tone - 10);
             bt := Text {
                 text: "• " + root.c.text;
                 color: KTone.ink(root.c.tone - 10);
@@ -460,6 +551,9 @@ component Cell inherits VerticalLayout {
         lines: root.c.lines;
         clicked => {
             root.clicked();
+        }
+        link(i) => {
+            root.icon(i);
         }
     }
 }
@@ -642,7 +736,19 @@ component Table inherits VerticalLayout {
                 property <bool> right: root.s.rows.length > 0 && i < root.s.rows[0].cells.length && (root.s.rows[0].cells[i].tone == 21 || root.s.rows[0].cells[i].tone == 22);
                 width: root.px ? root.s.widths[i] * 1px : root.avail * (i < root.s.widths.length ? root.s.widths[i] : 0.2);
                 padding-right: self.mid || self.right ? 12px : 0px;
-                Text {
+                // A heading of [ ] or [x]: the web's select-all check box,
+                // sending "head-check" with the column.
+                if h == "[ ]" || h == "[x]": HorizontalLayout {
+                    alignment: center;
+                    CheckBox {
+                        checked: h == "[x]";
+                        accessible-label: "Select all shown";
+                        toggled => {
+                            AppState.kube-act(root.s.id, "head-check", -1, i);
+                        }
+                    }
+                }
+                if h != "[ ]" && h != "[x]": Text {
                     text: h;
                     horizontal-alignment: parent.mid ? TextHorizontalAlignment.center : parent.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
                     color: Graphite.foreground;
@@ -991,7 +1097,20 @@ component SetRow inherits VerticalLayout {
             }
         }
     }
-    if root.r.kind == 2: ComboBox {
+    // In a filter bar the select takes its slot, however long its
+    // options (the web's narrow selects side by side).
+    if root.r.kind == 2 && root.filter: ComboBox {
+        min-width: 0px;
+        height: Tokens.control-height;
+        model: root.r.options;
+        accessible-label: root.r.cells[0].text;
+        current-index: root.r.pick;
+        enabled: !root.r.off;
+        selected(v) => {
+            AppState.kube-pick(root.sid, "row-" + root.ri, self.current-index);
+        }
+    }
+    if root.r.kind == 2 && !root.filter: ComboBox {
         height: Tokens.control-height;
         model: root.r.options;
         accessible-label: root.r.cells[0].text;
@@ -1026,7 +1145,9 @@ component SetRow inherits VerticalLayout {
             font-weight: 700;
             vertical-alignment: center;
         }
-        VerticalLayout {
+        // Tone 1: the heading alone, without the rule (the web's form
+        // headings in Vulnerabilities' Policy).
+        if root.r.cells[0].tone != 1: VerticalLayout {
             alignment: center;
             Rectangle {
                 height: 1px;
@@ -1550,8 +1671,9 @@ component PanelBarRow inherits HorizontalLayout {
     for r[ri] in root.s.bar: Rectangle {
         property <bool> fill: root.s.bar.length == 1 && r.kind == 1;
         horizontal-stretch: self.fill ? 1 : 0;
-        min-width: self.fill ? 0px : 232px;
+        min-width: self.fill ? 0px : 160px;
         max-width: self.fill ? 100000px : 232px;
+        preferred-width: self.fill ? 0px : 232px;
         min-height: br.preferred-height;
         br := SetRow {
             x: 0px;
@@ -1570,6 +1692,7 @@ component PanelBarRow inherits HorizontalLayout {
         Button {
             height: 36px;
             text: a.label;
+            lead: a.lead;
             primary: a.primary;
             enabled: !a.off;
             clicked => {
@@ -1922,7 +2045,7 @@ component Panel inherits Rectangle {
                 VerticalLayout {
                     padding: 16px;
                     spacing: k.detail != "" ? 8px : 4px;
-                    if k.detail != "" && k.tone != 14: Text {
+                    if k.detail != "" && k.tone != 14 && k.tone < 21: Text {
                         text: k.label;
                         color: Graphite.secondary;
                         font-size: 14px;
@@ -1940,6 +2063,24 @@ component Panel inherits Rectangle {
                             sb := Text {
                                 text: "• " + k.label;
                                 color: KTone.ink(4);
+                                font-size: 14px;
+                                font-weight: 600;
+                            }
+                        }
+                    }
+                    // Tones 21–24: the label as the web's Badge (good, warn,
+                    // bad, neutral) over a plain value (Vulnerabilities'
+                    // P1–P4 counts).
+                    if k.tone >= 21: HorizontalLayout {
+                        alignment: start;
+                        Rectangle {
+                            height: 30px;
+                            width: pb.preferred-width + 16px;
+                            border-radius: 6px;
+                            background: KTone.badge(k.tone - 20);
+                            pb := Text {
+                                text: "• " + k.label;
+                                color: KTone.ink(k.tone - 20);
                                 font-size: 14px;
                                 font-weight: 600;
                             }
@@ -2984,7 +3125,7 @@ component Panel inherits Rectangle {
                 c: root.s.chart;
             }
         }
-        if root.s.footer != "" && root.s.kind != 17: HorizontalLayout {
+        if root.s.footer != "" && root.s.kind != 17 && !root.s.bar-after: HorizontalLayout {
             padding: 20px;
             padding-top: root.s.kind == 0 ? 16px : 0px;
             Text {
@@ -2994,8 +3135,22 @@ component Panel inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.framed && root.s.bar.length > 0 && root.s.bar-after: PanelBar {
+        if root.framed && (root.s.bar.length > 0 || root.s.bar-acts.length > 0) && root.s.bar-after: PanelBar {
             s: root.s;
+        }
+        // Words under the bar's buttons (the web's offline note), their
+        // wrapped height measured at the card's width.
+        if root.s.footer != "" && root.s.kind != 17 && root.s.bar-after: Rectangle {
+            min-height: ft.preferred-height + 20px;
+            ft := Text {
+                x: 20px;
+                y: 0px;
+                width: parent.width - 40px;
+                text: root.s.footer;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
         }
         if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 19 && !root.actions: HorizontalLayout {
             padding: root.framed ? 20px : 0px;
@@ -3058,15 +3213,30 @@ export component KubeBody inherits VerticalLayout {
         if b.pair: HorizontalLayout {
             spacing: 20px;
             alignment: stretch;
-            Panel {
+            if !b.own: Panel {
                 width: (parent.width - 20px) * b.wa;
                 s: b.a;
             }
+            // Cards that keep their own heights, at the top.
+            if b.own: VerticalLayout {
+                width: (parent.width - 20px) * b.wa;
+                alignment: start;
+                Panel {
+                    s: b.a;
+                }
+            }
             // A pair whose second section has no id keeps the first at
             // its width and leaves the rest empty.
-            if b.b.id != "": Panel {
+            if b.b.id != "" && !b.own: Panel {
                 width: (parent.width - 20px) * (1 - b.wa);
                 s: b.b;
+            }
+            if b.b.id != "" && b.own: VerticalLayout {
+                width: (parent.width - 20px) * (1 - b.wa);
+                alignment: start;
+                Panel {
+                    s: b.b;
+                }
             }
             if b.b.id == "": Rectangle {
                 width: (parent.width - 20px) * (1 - b.wa);

@@ -50,6 +50,7 @@ export struct FormField {
     button: string,
     button2: string,
     button3: string,
+    button4: string,
     // 1: the first button is shown but not usable; 2: the second.
     button-off: int,
     frame: int,
@@ -826,6 +827,8 @@ export struct KBand {
     b: KSec,
     pair: bool,
     wa: float,
+    // The pair's cards keep their own heights, at the top.
+    own: bool,
 }
 
 // An unread notification in the top bar's popover. tone as Dot: 1 good,

@@ -556,7 +556,13 @@ pub(crate) fn one(a: KSec) -> KBand {
 }
 
 pub(crate) fn two(a: KSec, b: KSec, wa: f32) -> KBand {
-    KBand { a, b, pair: true, wa }
+    KBand { a, b, pair: true, wa, ..Default::default() }
+}
+
+/// Two cards side by side, each at its own height (the web's top-aligned
+/// grid of cards).
+pub(crate) fn two_own(a: KSec, b: KSec, wa: f32) -> KBand {
+    KBand { a, b, pair: true, wa, own: true }
 }
 
 use slint::Model as _;
