@@ -456,6 +456,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "compliance" => Some(super::compliance::extra(client, tab).await),
         None if spec.slug == "checkouts" => Some(super::checkouts::extra(client).await),
         None if spec.slug == "builds" || spec.slug == "runners" => Some(super::builds::extra(client, spec.slug).await),
+        None if spec.slug == "workers" => Some(super::workers::extra(client).await),
         None if spec.slug == "gitops" || spec.slug == "syncs" => Some(super::gitops::extra(client, spec.slug).await),
         None if spec.slug == "procedures" => Some(super::procedures::extra(client).await),
         None if spec.slug == "triggers" => Some(super::triggers::extra(client).await),
@@ -939,6 +940,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::checkouts::demo_extra())
     } else if spec.slug == "builds" || spec.slug == "runners" {
         Some(super::builds::demo_extra(spec.slug))
+    } else if spec.slug == "workers" {
+        Some(super::workers::demo_extra())
     } else if spec.slug == "gitops" || spec.slug == "syncs" {
         Some(super::gitops::demo_extra(spec.slug))
     } else if spec.slug == "procedures" {

@@ -104,7 +104,7 @@ mod schedules;
 mod scripts;
 mod storage;
 pub(crate) mod triggers;
-mod workers;
+pub(crate) mod workers;
 // Security & Access (mockups 25–30).
 pub(crate) mod account;
 pub(crate) mod cmpwork;

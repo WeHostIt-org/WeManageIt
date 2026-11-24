@@ -99,3 +99,7 @@ Core's own log and each worker's log go to **Overview → Service Logs**: search
 Give the key only `s3:PutObject` and `s3:DeleteObject` on the prefix. The delete is used only for the probe. A bucket lifecycle rule decides how long archives are kept.
 
 The API is `GET`/`PUT /api/service-logs/archive` and `POST /api/service-logs/archive/run` (administrators).
+
+## Desktop app
+
+The desktop app's Workers page is the web's: the Queue and Concurrency panel with its range choice and charts, then each worker group with its workers. Creating and editing groups, issuing or replacing a group's token (shown once, with the command to start a worker) and reading a group's events are native. Deleting a group is for good, so it opens the page in the browser.
