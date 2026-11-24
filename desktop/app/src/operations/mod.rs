@@ -97,7 +97,7 @@ mod datatables;
 mod delivery;
 mod flows;
 mod gitops;
-mod procedures;
+pub(crate) mod procedures;
 mod promotions;
 mod runbooks;
 mod schedules;
