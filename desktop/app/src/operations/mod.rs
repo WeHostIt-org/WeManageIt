@@ -106,7 +106,7 @@ mod storage;
 mod triggers;
 mod workers;
 // Security & Access (mockups 25–30).
-mod account;
+pub(crate) mod account;
 mod compliance;
 pub(crate) mod draft;
 pub(crate) mod fail2ban;

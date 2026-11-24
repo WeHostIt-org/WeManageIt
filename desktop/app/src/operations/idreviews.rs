@@ -86,7 +86,7 @@ fn ago(x: &str) -> String {
 }
 
 /// What the account had at the start (the web's snapshotWords).
-fn snapshot_words(x: &Value) -> String {
+pub(crate) fn snapshot_words(x: &Value) -> String {
     let mut parts = vec![if s(x, "role").is_empty() { "unknown role".to_string() } else { s(x, "role").into_owned() }];
     let src = s(x, "roleSource");
     if src.starts_with("provider:") {

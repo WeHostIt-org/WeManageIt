@@ -821,10 +821,12 @@ component SetRow inherits VerticalLayout {
         }
     }
     // Pieces side by side, as a list line (tags, status, small words).
+    // Two pieces, the second a lone button, sit at the two edges (the
+    // web's security-row: a passkey and Remove Passkey).
     if root.r.kind == 27: HorizontalLayout {
         spacing: 8px;
-        alignment: start;
-        for c in root.r.cells: VerticalLayout {
+        alignment: root.r.cells.length == 2 && root.r.cells[1].text == "" && root.r.cells[1].button != "" ? space-between : start;
+        for c[ci] in root.r.cells: VerticalLayout {
             alignment: center;
             if c.tone == 17: Rectangle {
                 width: 22px;
@@ -865,6 +867,12 @@ component SetRow inherits VerticalLayout {
             }
             if c.tone != 9 && c.tone != 15 && c.tone != 16 && c.tone != 17: Cell {
                 c: c;
+                pressed => {
+                    AppState.kube-act(root.s.id, "cell-button", root.ri, ci);
+                }
+                pressed2 => {
+                    AppState.kube-act(root.s.id, "cell-button2", root.ri, ci);
+                }
             }
         }
     }

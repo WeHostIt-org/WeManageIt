@@ -249,6 +249,7 @@ pub fn choose(index: usize) {
         super::software::reset();
         super::fail2ban::reset();
         super::identity::reset();
+        super::account::reset();
     }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
@@ -443,6 +444,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "subscribers" => Some(super::subscriberspage::extra(client, admin).await),
         None if spec.slug == "fail2ban" => Some(super::fail2ban::extra(client, admin).await),
         None if spec.slug == "identity" => Some(super::identity::extra(client, admin, tab).await),
+        None if spec.slug == "account" => Some(super::account::extra(client).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -515,14 +517,6 @@ pub fn severity(level: &str) -> (String, i32) {
         _ => 0,
     };
     (crate::rows::title_case(level), tone)
-}
-
-/// A role as people read it: `Administrator`, `Operator`, `Viewer`.
-pub fn role(name: &str) -> String {
-    match name {
-        "admin" => "Administrator".into(),
-        other => crate::rows::title_case(other),
-    }
 }
 
 /// A due time: `In 3 d` ahead, otherwise as [`time`].
@@ -921,6 +915,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::fail2ban::demo_extra())
     } else if spec.slug == "identity" {
         Some(super::identity::demo_extra())
+    } else if spec.slug == "account" {
+        Some(super::account::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };

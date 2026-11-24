@@ -67,8 +67,9 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 21] = [
+const CATALOG: [&str; 22] = [
     "alerts",
+    "account",
     "software",
     "fail2ban",
     "identity",
@@ -113,6 +114,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "software" => crate::operations::software::draw(st, p),
         "fail2ban" => crate::operations::fail2ban::draw(st, p),
         "identity" => crate::operations::identity::draw(st, p),
+        "account" => crate::operations::account::draw(st, p),
         "status-overview" => crate::operations::statusoverview::draw(st, p),
         "incidents-overview" => crate::operations::incoverview::draw(st, p),
         "incident-reports" => crate::operations::increports::draw(st, p),
@@ -197,6 +199,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "identity" => {
             crate::operations::identity::panel_act(app, sid, id, row, item);
+            true
+        }
+        "account" => {
+            crate::operations::account::panel_act(app, sid, id, row, item);
             true
         }
         "notify-routes" => {
@@ -343,6 +349,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::identity::panel_pick(app, sid, id, i);
             true
         }
+        "account" => {
+            crate::operations::account::panel_pick(app, sid, id, i);
+            true
+        }
         "incident-rules" => {
             crate::operations::incidentrules::panel_pick(id, i);
             true
@@ -421,6 +431,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "identity" => {
             crate::operations::identity::panel_edit(app, sid, row, text);
+            true
+        }
+        "account" => {
+            crate::operations::account::panel_edit(app, sid, row, text);
             true
         }
         "incident-rules" => {
