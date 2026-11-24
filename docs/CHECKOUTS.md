@@ -80,3 +80,7 @@ A Git webhook with the **Pull checkout** action pulls the pushed commit (see [WE
   - removal, deletion and the mobile layout.
 
 Live acceptance (`CHK-LIVE`) still requires Linux servers with the systemd drop-in, large repositories, long-running builds, and agents reconnecting during a transfer.
+
+## Desktop app
+
+The desktop app shows Checkouts as the web does: New Checkout, Edit, Pull, Run and Edit Details are native, and variable values are never shown. Removing a checkout or its files opens the page in the browser, because it is for good.

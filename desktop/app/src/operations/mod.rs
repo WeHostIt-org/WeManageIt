@@ -91,7 +91,7 @@ mod slos;
 mod traces;
 // Automation (mockups 31–47).
 mod builds;
-mod checkouts;
+pub(crate) mod checkouts;
 mod connections;
 mod datatables;
 mod delivery;

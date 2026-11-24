@@ -454,6 +454,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "identity" => Some(super::identity::extra(client, admin, tab).await),
         None if spec.slug == "account" => Some(super::account::extra(client).await),
         None if spec.slug == "compliance" => Some(super::compliance::extra(client, tab).await),
+        None if spec.slug == "checkouts" => Some(super::checkouts::extra(client).await),
         None if spec.slug == "vulnerabilities" => {
             Some(super::vulnerabilities::extra(client, tab, &items(v.clone(), &t.items).first().cloned().unwrap_or_default()).await)
         }
@@ -930,6 +931,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::compliance::demo_extra())
     } else if spec.slug == "vulnerabilities" {
         Some(super::vulnerabilities::demo_extra())
+    } else if spec.slug == "checkouts" {
+        Some(super::checkouts::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };
