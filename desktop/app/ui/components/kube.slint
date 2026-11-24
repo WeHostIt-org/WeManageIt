@@ -2041,11 +2041,13 @@ component Panel inherits Rectangle {
                 alignment: start;
                 // A code cell (submono) takes the panel's width under a
                 // bold label, as the web's Fields block.
+                // A value without a label (a finding, a note) takes the
+                // panel's width.
                 for c[ci] in r.cells: VerticalLayout {
-                    width: c.submono ? root.width - 40px : root.s.widths.length > 0 ? root.s.widths[0] * 1px : 160px;
+                    width: c.submono || c.text == "" ? root.width - 40px : root.s.widths.length > 0 ? root.s.widths[0] * 1px : 160px;
                     spacing: c.submono ? 10px : 6px;
                     alignment: start;
-                    Text {
+                    if c.text != "": Text {
                         text: c.text;
                         color: c.submono ? Graphite.foreground : Graphite.secondary;
                         font-size: 14px;

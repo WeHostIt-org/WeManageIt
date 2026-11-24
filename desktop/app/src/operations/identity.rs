@@ -226,6 +226,9 @@ pub async fn extra(client: &wemanageit::Client, admin: bool, tab: i32) -> Value 
     if tab == 9 || tab == 10 {
         super::idelevation::extra(client, tab, &mut out).await;
     }
+    if tab == 11 {
+        super::idpolicy::extra(client, &mut out).await;
+    }
     out
 }
 
@@ -279,6 +282,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         8 => super::idlifecycle::bands(&extra),
         9 => super::idelevation::elevation_bands(&extra),
         10 => super::idelevation::session_bands(&extra),
+        11 => super::idpolicy::bands(&extra),
         _ => {
             let mut k = crate::kube::sec("id-later", 14, TABS[tab as usize]);
             k.note = "This tab opens in the browser for now.".into();
@@ -1305,6 +1309,9 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
     {
         return;
     }
+    if super::idpolicy::panel_act(app, sid, id, row) {
+        return;
+    }
     let i = row.max(0) as usize;
     let a = &extra["access"];
     let pending: Vec<&Value> = all.iter().filter(|u| s(u, "status") == "pending").collect();
@@ -1416,6 +1423,7 @@ pub fn panel_pick(app: &crate::App, sid: &str, id: &str, i: i32) {
         || super::idinvites::panel_pick(app, sid, id, i)
         || super::idreviews::panel_pick(app, sid, id, i)
         || super::idlifecycle::panel_pick(app, sid, i)
+        || super::idpolicy::panel_pick(app, sid, id, i)
     {
         return;
     }
@@ -1442,6 +1450,7 @@ pub fn panel_edit(app: &crate::App, sid: &str, row: i32, text: &str) {
         || super::idmappings::panel_edit(app, sid, row, text)
         || super::idinvites::panel_edit(app, sid, row, text)
         || super::idreviews::panel_edit(app, sid, row, text)
+        || super::idpolicy::panel_edit(app, sid, row, text)
     {
         return;
     }
@@ -1548,6 +1557,7 @@ pub fn demo_extra() -> Value {
     super::idreviews::demo_extra(&mut out);
     super::idlifecycle::demo_extra(&mut out);
     super::idelevation::demo_extra(&mut out);
+    super::idpolicy::demo_extra(&mut out);
     if state().open == "u2" {
         out["access"] = json!({
             "id": "u2", "username": "kyle", "role": "operator", "roleSource": "provider:p1", "status": "active", "scope": "admin",
