@@ -223,6 +223,9 @@ pub async fn extra(client: &wemanageit::Client, admin: bool, tab: i32) -> Value 
     if tab == 8 {
         super::idlifecycle::extra(client, &mut out).await;
     }
+    if tab == 9 || tab == 10 {
+        super::idelevation::extra(client, tab, &mut out).await;
+    }
     out
 }
 
@@ -274,6 +277,8 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         6 => super::idinvites::bands(&extra),
         7 => super::idreviews::bands(&extra),
         8 => super::idlifecycle::bands(&extra),
+        9 => super::idelevation::elevation_bands(&extra),
+        10 => super::idelevation::session_bands(&extra),
         _ => {
             let mut k = crate::kube::sec("id-later", 14, TABS[tab as usize]);
             k.note = "This tab opens in the browser for now.".into();
@@ -1294,7 +1299,10 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
     if super::idmappings::panel_act(app, sid, id, row, item) || super::idinvites::panel_act(app, sid, id, row) {
         return;
     }
-    if super::idreviews::panel_act(app, sid, id, row) || super::idlifecycle::panel_act(app, sid, id, row) {
+    if super::idreviews::panel_act(app, sid, id, row)
+        || super::idlifecycle::panel_act(app, sid, id, row)
+        || super::idelevation::panel_act(app, sid, id, row, item)
+    {
         return;
     }
     let i = row.max(0) as usize;
@@ -1539,6 +1547,7 @@ pub fn demo_extra() -> Value {
     super::idinvites::demo_extra(&mut out);
     super::idreviews::demo_extra(&mut out);
     super::idlifecycle::demo_extra(&mut out);
+    super::idelevation::demo_extra(&mut out);
     if state().open == "u2" {
         out["access"] = json!({
             "id": "u2", "username": "kyle", "role": "operator", "roleSource": "provider:p1", "status": "active", "scope": "admin",

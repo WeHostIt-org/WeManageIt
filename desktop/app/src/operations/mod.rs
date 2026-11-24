@@ -111,6 +111,7 @@ mod compliance;
 pub(crate) mod draft;
 pub(crate) mod fail2ban;
 pub(crate) mod idaccess;
+pub(crate) mod idelevation;
 pub(crate) mod identity;
 pub(crate) mod idinvites;
 pub(crate) mod idlifecycle;
