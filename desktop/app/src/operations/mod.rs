@@ -96,7 +96,7 @@ mod connections;
 mod datatables;
 mod delivery;
 mod flows;
-mod gitops;
+pub(crate) mod gitops;
 pub(crate) mod procedures;
 mod promotions;
 mod runbooks;
