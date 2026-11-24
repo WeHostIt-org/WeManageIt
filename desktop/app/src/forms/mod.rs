@@ -1019,6 +1019,9 @@ impl App {
         if crate::operations::subscriberspage::form_extra(self, id) {
             return;
         }
+        if crate::operations::cmpwork::form_button(self, id) {
+            return;
+        }
         // Identity & Access: Remove Group and revoking a key are in the browser.
         if id == "ida-group-delete" || id == "ids-key-delete" {
             self.close_form();

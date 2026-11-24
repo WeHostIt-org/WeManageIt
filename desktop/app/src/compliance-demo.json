@@ -1,0 +1,98 @@
+{
+  "/compliance/overview": {
+    "score": {"effective": 86.4, "raw": 84.9, "passed": 412, "failed": 38, "waived": 9, "errors": 0, "assets": 14},
+    "frameworks": [
+      {"id": "cis-docker", "name": "CIS Docker Benchmark 1.6", "score": {"effective": 88.2, "raw": 86.9, "passed": 180, "failed": 14, "waived": 3, "errors": 0, "assets": 9}, "controls": 117, "passing": 98, "failing": 12, "manual": 7},
+      {"id": "cis-debian", "name": "CIS Debian Linux 12 Benchmark", "score": {"effective": 81.7, "raw": 80.2, "passed": 160, "failed": 19, "waived": 4, "errors": 0, "assets": 3}, "controls": 214, "passing": 171, "failing": 28, "manual": 15},
+      {"id": "iso27001", "name": "ISO/IEC 27001:2022 Annex A", "score": {"effective": 91.0, "raw": 89.5, "passed": 72, "failed": 5, "waived": 2, "errors": 0, "assets": 14}, "controls": 93, "passing": 61, "failing": 4, "manual": 28}
+    ],
+    "environments": [],
+    "projects": [],
+    "lowestAssets": [
+      {"key": "a1", "name": "nas-01 (host)", "score": {"effective": 71.2, "raw": 70.0, "passed": 52, "failed": 18, "waived": 1, "errors": 0, "assets": 1}},
+      {"key": "a2", "name": "media / jellyfin", "score": {"effective": 78.9, "raw": 77.1, "passed": 30, "failed": 8, "waived": 2, "errors": 0, "assets": 1}},
+      {"key": "a3", "name": "lab-tools / gitea", "score": {"effective": 83.3, "raw": 83.3, "passed": 25, "failed": 5, "waived": 0, "errors": 0, "assets": 1}}
+    ],
+    "open": {"critical": 1, "high": 6, "medium": 19, "low": 12},
+    "drift": {"compose": 2, "host": 1},
+    "newThisWeek": 4,
+    "waiversExpiring": [{"id": "w1", "reason": "Legacy NFS export needed by the media library until migration", "kind": "accept", "severity": "medium", "ownerName": "kim", "ownerActive": true, "expiresAt": "ago:-777600", "status": "active", "source": "compliance", "covered": 1}],
+    "blockedLast7Days": 2,
+    "pendingApprovals": 1
+  },
+  "/compliance/findings": {"items": [
+    {"id": "c1", "checkId": "cis-debian-5.2.8", "asset": "server:e1", "assetName": "nas-01", "source": "benchmark", "severity": "high", "state": "open", "title": "SSH allows password sign-in", "firstSeen": "ago:259200", "lastSeen": "ago:3600"},
+    {"id": "c2", "checkId": "no-root-containers", "asset": "container:e2/media-jellyfin-1", "assetName": "media / jellyfin", "source": "policy", "severity": "medium", "state": "open", "title": "Container runs as root", "firstSeen": "ago:86400", "lastSeen": "ago:5400"},
+    {"id": "c3", "checkId": "tls-expiry", "asset": "endpoint:git.example.com:443", "assetName": "git.example.com:443", "source": "endpoint", "severity": "medium", "state": "open", "title": "TLS certificate expires in 9 days", "firstSeen": "ago:172800", "lastSeen": "ago:7200"},
+    {"id": "c4", "checkId": "cis-docker-2.14", "asset": "server:e2", "assetName": "media-02", "source": "benchmark", "severity": "low", "state": "open", "title": "Live restore is not enabled", "firstSeen": "ago:1641600", "lastSeen": "ago:3600"}
+  ], "total": 4},
+  "/compliance/findings/c1": {
+    "id": "c1", "checkId": "cis-debian-5.2.8", "asset": "server:e1", "assetName": "nas-01", "source": "benchmark", "severity": "high", "state": "open", "title": "SSH allows password sign-in",
+    "firstSeen": "ago:259200", "lastSeen": "ago:3600", "evidence": {"PasswordAuthentication": "yes"},
+    "rationale": "Passwords can be guessed; keys cannot.",
+    "fix": {"text": "Set PasswordAuthentication no in /etc/ssh/sshd_config, then reload sshd."},
+    "controls": [{"framework": "CIS Debian 12", "control": "5.2.8", "strength": "direct"}, {"framework": "ISO 27001", "control": "A.8.5", "strength": "supporting"}],
+    "events": [{"at": "ago:259200", "kind": "opened", "actor": "scan"}, {"at": "ago:3600", "kind": "seen", "actor": "scan"}]
+  },
+  "/compliance/frameworks": [
+    {"id": "cis-docker", "name": "CIS Docker Benchmark", "version": "1.6", "origin": "built-in", "description": "", "controls": []},
+    {"id": "iso27001", "name": "ISO/IEC 27001 Annex A", "version": "2022", "origin": "built-in", "description": "", "controls": []}
+  ],
+  "/compliance/frameworks/cis-docker": {"id": "cis-docker", "name": "CIS Docker Benchmark", "version": "1.6", "origin": "built-in", "description": "", "controls": [
+    {"control": "2.1", "title": "Run the Docker daemon as a non-root user, if possible", "manual": false, "state": "failing", "checks": ["cis-docker-2.1"], "passed": 1, "failed": 2, "waived": 0},
+    {"control": "2.14", "title": "Enable live restore", "manual": false, "state": "failing", "checks": ["cis-docker-2.14"], "passed": 2, "failed": 1, "waived": 0},
+    {"control": "4.1", "title": "Create a user for the container", "manual": false, "state": "supported", "checks": ["no-root-containers"], "passed": 11, "failed": 1, "waived": 1},
+    {"control": "5.10", "title": "Limit container memory", "manual": false, "state": "passing", "checks": ["mem-limit"], "passed": 14, "failed": 0, "waived": 0},
+    {"control": "1.1.1", "title": "Keep a separate partition for containers", "manual": true, "state": "manual", "checks": [], "passed": 0, "failed": 0, "waived": 0}
+  ]},
+  "/compliance/assignments": [
+    {"id": "as1", "benchmarkId": "cis-debian", "schedule": "daily", "enabled": true, "lastRun": "ago:3600"},
+    {"id": "as2", "benchmarkId": "cis-docker", "schedule": "daily", "enabled": true, "lastRun": "ago:5400"}
+  ],
+  "/compliance/benchmarks": [
+    {"id": "cis-debian", "name": "CIS Debian Linux 12", "assetKind": "server", "source": "built-in", "checks": ["a", "b", "c", "d", "e", "f", "g", "h"]},
+    {"id": "cis-docker", "name": "CIS Docker 1.6", "assetKind": "server", "source": "built-in", "checks": ["a", "b", "c", "d", "e"]},
+    {"id": "lynis", "name": "Lynis", "assetKind": "server", "source": "tool", "checks": []}
+  ],
+  "/compliance/endpoints": [
+    {"id": "ep1", "host": "git.example.com", "port": 443, "source": "monitor", "internal": false, "daysLeft": 9, "posture": {"passed": 11, "failed": 1}},
+    {"id": "ep2", "host": "core.lan", "port": 8443, "source": "core", "internal": true, "daysLeft": 61, "posture": {"passed": 12, "failed": 0}},
+    {"id": "ep3", "host": "media.example.com", "port": 443, "source": "added", "internal": false}
+  ],
+  "/compliance/policies": [
+    {"id": "p1", "name": "No root containers", "description": "", "subjects": ["compose", "container"], "expr": "!has(object.user) || object.user != 'root'", "message": "'runs as root'", "params": {}, "severity": "medium", "admission": "warn", "continuous": true, "enabled": true, "origin": "compliance", "readOnly": false, "openFindings": 3, "version": 2},
+    {"id": "p2", "name": "Pinned image tags", "description": "", "subjects": ["image"], "expr": "", "message": "", "params": {}, "severity": "low", "admission": "audit", "continuous": true, "enabled": true, "origin": "compliance", "readOnly": false, "openFindings": 0, "version": 1, "template": "pinned-tags"},
+    {"id": "p3", "name": "Approved registries", "description": "", "subjects": ["compose"], "expr": "", "message": "", "params": {}, "severity": "high", "admission": "enforce", "continuous": false, "enabled": true, "origin": "fleets", "readOnly": true, "openFindings": 1, "version": 1}
+  ],
+  "/compliance/policies/templates": [
+    {"id": "pinned-tags", "name": "Pinned image tags", "description": "", "subjects": ["image"], "severity": "low", "admission": "audit"},
+    {"id": "no-privileged", "name": "No privileged containers", "description": "", "subjects": ["compose", "container"], "severity": "high", "admission": "enforce"}
+  ],
+  "/compliance/admissions": [
+    {"id": "ad1", "at": "ago:7200", "hook": "stack.deploy", "subject": "media", "outcome": "warned", "actor": "kim", "breaches": [{"name": "No root containers", "message": "jellyfin runs as root", "severity": "medium"}]},
+    {"id": "ad2", "at": "ago:90000", "hook": "stack.deploy", "subject": "lab-tools", "outcome": "blocked", "actor": "kyle", "breaches": [{"name": "Approved registries", "message": "ghcr.io/unknown/tool is not approved", "severity": "high"}]}
+  ],
+  "/compliance/drift": [
+    {"id": "d1", "detector": "git-stack", "asset": "stack:s1", "assetName": "media", "key": "compose.yaml", "kind": "changed", "desired": "a41c9e2", "actual": "edited on the server", "diff": "--- desired\n+++ actual\n@@ -4 +4 @@\n-    image: jellyfin/jellyfin:10.9\n+    image: jellyfin/jellyfin:10.10", "firstSeen": "ago:10800", "fixes": []},
+    {"id": "d2", "detector": "host", "asset": "server:e1", "assetName": "nas-01", "key": "/etc/ssh/sshd_config", "kind": "changed", "desired": "sha256:9f2c…", "actual": "sha256:41ab…", "diff": "", "firstSeen": "ago:86400", "fixes": []}
+  ],
+  "/compliance/waivers": [
+    {"id": "w1", "reason": "Legacy NFS export needed by the media library until migration", "kind": "accept", "severity": "medium", "ownerName": "kim", "ownerActive": true, "expiresAt": "ago:-777600", "status": "active", "source": "compliance", "covered": 1},
+    {"id": "w2", "reason": "Live restore conflicts with Swarm on media-02", "kind": "compensating", "severity": "high", "ownerName": "sam", "ownerActive": false, "expiresAt": "ago:-2592000", "status": "pending", "source": "compliance", "covered": 1},
+    {"id": "v1", "reason": "Not reachable: the service is internal only", "kind": "accepted", "severity": "high", "ownerName": "kyle", "ownerActive": true, "expiresAt": "ago:-5184000", "status": "active", "source": "vulnerabilities", "covered": 2}
+  ],
+  "/compliance/plans": [
+    {"id": "pl1", "name": "Fix 3 findings on nas-01", "status": "draft", "createdBy": "kim", "steps": [
+      {"name": "nas-01", "label": "Harden SSH (procedure)", "kind": "procedure", "findings": ["c1"]},
+      {"name": "media-02", "label": "Enable live restore (action)", "kind": "action", "findings": ["c4", "c5"]}
+    ]},
+    {"id": "pl2", "name": "Fix 1 finding on media", "status": "approved", "createdBy": "kyle", "steps": [
+      {"name": "media", "label": "Redeploy with a non-root user", "kind": "reconcile", "status": "pending", "findings": ["c2"]}
+    ]}
+  ],
+  "/compliance/reports": [
+    {"id": "r1", "kind": "framework", "format": "pdf", "sha256": "4f9a1c2b7e3d8a6f0c5b9e2d1a7f3c4b8e6d2a9f", "size": 81234, "actor": "kim", "at": "ago:172800"},
+    {"id": "r2", "kind": "executive", "format": "pdf", "sha256": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "size": 40211, "actor": "kyle", "at": "ago:604800"}
+  ],
+  "/compliance/settings": {"scanHours": 24, "tlsHours": 12, "driftMinutes": 15, "gitStacks": {"graceMinutes": 30, "behindAlertHours": 24}, "resultDays": 90, "scoreDays": 730, "version": 3}
+}

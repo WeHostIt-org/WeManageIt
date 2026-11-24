@@ -107,7 +107,8 @@ mod triggers;
 mod workers;
 // Security & Access (mockups 25–30).
 pub(crate) mod account;
-mod compliance;
+pub(crate) mod cmpwork;
+pub(crate) mod compliance;
 pub(crate) mod draft;
 pub(crate) mod fail2ban;
 pub(crate) mod idaccess;
@@ -504,17 +505,6 @@ pub fn when(t: &str, now: i64) -> String {
     }
 }
 
-/// How long something took, as `6:12` or `1:02:09`.
-pub fn took(from: &str, to: Option<&str>) -> String {
-    let (Some(a), Some(b)) = (secs(from), to.and_then(secs)) else { return "—".into() };
-    let d = (b - a).max(0);
-    if d >= 3600 {
-        format!("{}:{:02}:{:02}", d / 3600, d / 60 % 60, d % 60)
-    } else {
-        format!("{}:{:02}", d / 60, d % 60)
-    }
-}
-
 pub(crate) fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
@@ -846,7 +836,6 @@ mod tests {
         assert_eq!(secs("1970-01-02T00:00:00Z"), Some(86_400));
         assert_eq!(secs("1970-01-01T01:00:00.123+01:00"), Some(0));
         assert_eq!(span(400), "6 min");
-        assert_eq!(took("2026-01-01T02:30:00Z", Some("2026-01-01T02:36:12Z")), "6:12");
         let now = secs("2026-11-18T12:00:00Z").unwrap();
         assert_eq!(when("2026-11-18T03:00:00Z", now), "Today 03:00");
         assert_eq!(when("2026-11-17T23:00:00Z", now), "Yesterday 23:00");

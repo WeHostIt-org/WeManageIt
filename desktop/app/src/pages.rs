@@ -2700,7 +2700,7 @@ impl App {
     }
 
     /// An execution named by id, in the split pane.
-    fn show_job_id(&self, id: String) {
+    pub(crate) fn show_job_id(&self, id: String) {
         let Some(client) = self.client() else { return };
         self.rt.spawn(async move {
             if let Ok(job) = client.call_as::<Job>("GET", &path("/api/jobs/{id}", &[("id", &id)]), &[], None).await {

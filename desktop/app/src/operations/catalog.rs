@@ -250,6 +250,7 @@ pub fn choose(index: usize) {
         super::fail2ban::reset();
         super::identity::reset();
         super::account::reset();
+        super::compliance::reset();
     }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
@@ -445,6 +446,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "fail2ban" => Some(super::fail2ban::extra(client, admin).await),
         None if spec.slug == "identity" => Some(super::identity::extra(client, admin, tab).await),
         None if spec.slug == "account" => Some(super::account::extra(client).await),
+        None if spec.slug == "compliance" => Some(super::compliance::extra(client, tab).await),
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -859,6 +861,15 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
             super::identity::demo_open(view);
         }
     }
+    // compliance~t:<n> opens tab n; compliance~tick ticks two findings.
+    if which.starts_with("compliance") && !view.is_empty() {
+        if view == "tick" {
+            tab = 1;
+            super::compliance::demo_tick();
+        } else if let Some(rest) = view.strip_prefix("t:") {
+            tab = rest.parse().unwrap_or(0);
+        }
+    }
     // software~<name> opens that package.
     if which == "software" && !view.is_empty() {
         super::software::demo_open(view);
@@ -917,6 +928,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::identity::demo_extra())
     } else if spec.slug == "account" {
         Some(super::account::demo_extra())
+    } else if spec.slug == "compliance" {
+        Some(super::compliance::demo_extra())
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };
