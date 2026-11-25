@@ -85,6 +85,7 @@ pub fn catalog(s: &AppState, which: &str) {
     // Workspace Home with a search shown, as `workspace+search`.
     super::wshome::demo_view(which == "workspace" && form == "search");
     super::pipelines::demo_view(if which == "pipelines" { form } else { "" });
+    super::logs::demo_view(if which == "logs" { form } else { "" });
     super::rules::demo_view(if which == "rules" { form } else { "" });
     super::silences::demo_view(if which == "silences" { form } else { "" });
     super::datatables::demo_view(if which == "datatables" { form } else { "" });
@@ -111,6 +112,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "connections" => super::connections::demo_form(form),
             "datatables" => super::datatables::demo_form(form),
             "pipelines" => super::pipelines::demo_form(form),
+            "logs" => super::logs::demo_form(form),
             "profiles" => super::profiles::demo_form(form),
             "datasources" => super::datasources::demo_form(form),
             "telemetry-storage" => super::telemetry::demo_form(form),
