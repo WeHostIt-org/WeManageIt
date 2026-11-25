@@ -111,6 +111,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "connections" => super::connections::demo_form(form),
             "datatables" => super::datatables::demo_form(form),
             "pipelines" => super::pipelines::demo_form(form),
+            "telemetry-storage" => super::telemetry::demo_form(form),
             "silences" => super::silences::demo_form(form),
             "rules" => super::rules::demo_form(form),
             "slos" => super::slos::demo_form(form),

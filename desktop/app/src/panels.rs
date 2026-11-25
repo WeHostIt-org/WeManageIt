@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 54] = [
+const CATALOG: [&str; 55] = [
+    "telemetry-storage",
     "silences",
     "rules",
     "slos",
@@ -154,6 +155,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "connections" => crate::operations::connections::draw(st, p),
         "datatables" => crate::operations::datatables::draw(st, p),
         "pipelines" => crate::operations::pipelines::draw(st, p),
+        "telemetry-storage" => crate::operations::telemetry::draw(st, p),
         "silences" => crate::operations::silences::draw(st, p),
         "rules" => crate::operations::rules::draw(st, p),
         "slos" => crate::operations::slos::draw(st, p),
@@ -316,6 +318,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "pipelines" => {
             crate::operations::pipelines::panel_act(app, sid, id, row, item);
+            true
+        }
+        "telemetry-storage" => {
+            crate::operations::telemetry::panel_act(app, sid, id, row, item);
             true
         }
         "silences" => {
@@ -514,6 +520,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::pipelines::pick(app, sid, id, i);
             true
         }
+        "telemetry-storage" => {
+            crate::operations::telemetry::pick(app, sid, id, i);
+            true
+        }
         "rules" => {
             crate::operations::rules::pick(app, sid, id, i);
             true
@@ -652,6 +662,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "pipelines" => {
             crate::operations::pipelines::edit(app, sid, row, text);
+            true
+        }
+        "telemetry-storage" => {
+            crate::operations::telemetry::edit(app, sid, row, text);
             true
         }
         "rules" => {

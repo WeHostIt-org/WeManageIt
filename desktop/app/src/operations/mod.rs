@@ -64,6 +64,7 @@ pub(crate) mod pipelines;
 pub(crate) mod rules;
 pub(crate) mod silences;
 pub(crate) mod snapshots;
+pub(crate) mod telemetry;
 pub(crate) mod versions;
 pub(crate) mod wscommon;
 pub(crate) mod wsfolders;
@@ -75,7 +76,6 @@ mod resources;
 // Security.
 mod activity;
 // Observe.
-mod telemetry;
 // Websites.
 mod websites;
 mod webviews;
