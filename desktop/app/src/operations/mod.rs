@@ -57,6 +57,7 @@ pub(crate) mod sharedconfig;
 mod aiusage;
 pub(crate) mod apps;
 pub(crate) mod correlations;
+pub(crate) mod datasources;
 pub(crate) mod dependencies;
 pub(crate) mod httproutes;
 pub(crate) mod ingestion;

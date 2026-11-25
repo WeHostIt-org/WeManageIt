@@ -173,6 +173,7 @@ pub static PAGES: &[&Spec] = &[
     &super::rules::RULES,
     &super::silences::SILENCES,
     &super::slos::SLOS,
+    &super::datasources::DATASOURCES,
     &super::cost::COST,
     &super::shares::SHARES,
     &super::shareusers::SHARE_USERS,
@@ -460,6 +461,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "connections" => Some(super::connections::extra(client).await),
         None if spec.slug == "datatables" => Some(super::datatables::extra(client).await),
         None if spec.slug == "pipelines" => Some(super::pipelines::extra(client).await),
+        None if spec.slug == "datasources" => Some(super::datasources::extra(client).await),
         None if spec.slug == "telemetry-storage" => Some(super::telemetry::extra(client).await),
         None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
@@ -976,6 +978,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::datatables::demo_extra())
     } else if spec.slug == "pipelines" {
         Some(super::pipelines::demo_extra())
+    } else if spec.slug == "datasources" {
+        Some(super::datasources::demo_extra())
     } else if spec.slug == "telemetry-storage" {
         Some(super::telemetry::demo_extra())
     } else if spec.slug == "silences" {
