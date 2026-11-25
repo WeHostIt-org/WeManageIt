@@ -97,7 +97,7 @@ mod traces;
 pub(crate) mod builds;
 pub(crate) mod checkouts;
 pub(crate) mod connections;
-mod datatables;
+pub(crate) mod datatables;
 pub(crate) mod delivery;
 mod flows;
 pub(crate) mod gitops;

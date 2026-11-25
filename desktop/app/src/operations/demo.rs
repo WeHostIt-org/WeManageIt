@@ -84,6 +84,7 @@ pub fn catalog(s: &AppState, which: &str) {
     super::promotions::demo_view(which == "promotions" && form == "remotes");
     // Workspace Home with a search shown, as `workspace+search`.
     super::wshome::demo_view(which == "workspace" && form == "search");
+    super::datatables::demo_view(if which == "datatables" { form } else { "" });
     super::storage::demo_view(if which == "storage" && form == "reports" { "reports/" } else { "" });
     if let Some((tab, ops)) = super::catalog::demo(s, which) {
         show(s, Section::Catalog, tab, &ops);
@@ -105,6 +106,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "workspace-settings" => super::wssettings::demo_form(form),
             "storage" => super::storage::demo_form(form),
             "connections" => super::connections::demo_form(form),
+            "datatables" => super::datatables::demo_form(form),
             "delivery" => super::delivery::demo_form(form),
             "promotions" => super::promotions::demo_form(form),
             "versions" => super::versions::demo_form(form),

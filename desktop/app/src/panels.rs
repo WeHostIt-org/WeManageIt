@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 46] = [
+const CATALOG: [&str; 47] = [
+    "datatables",
     "connections",
     "storage",
     "workspace-settings",
@@ -144,6 +145,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "workspace-settings" => crate::operations::wssettings::draw(st, p),
         "storage" => crate::operations::storage::draw(st, p),
         "connections" => crate::operations::connections::draw(st, p),
+        "datatables" => crate::operations::datatables::draw(st, p),
         "trash" => crate::operations::wstrash::draw(st, p),
         "delivery" => crate::operations::delivery::draw(st, p),
         "promotions" => crate::operations::promotions::draw(st, p),
@@ -192,6 +194,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "folders" => crate::operations::wsfolders::header(app, id),
         "storage" => crate::operations::storage::header(app, id),
         "connections" => crate::operations::connections::header(app, id),
+        "datatables" => crate::operations::datatables::header(app, id),
         "promotions" => crate::operations::promotions::header(app, id),
         "versions" => crate::operations::versions::header(app, id),
         "http-routes" => crate::operations::httproutes::header(app, id),
@@ -285,6 +288,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "connections" => {
             crate::operations::connections::panel_act(app, sid, id, row, item);
+            true
+        }
+        "datatables" => {
+            crate::operations::datatables::panel_act(app, sid, id, row, item);
             true
         }
             crate::operations::wstrash::panel_act(app, sid, id, row, item);
@@ -576,6 +583,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "connections" => {
             crate::operations::connections::edit(app, sid, row, text);
+            true
+        }
+        "datatables" => {
+            crate::operations::datatables::edit(app, sid, row, text);
             true
         }
         "delivery" => {
