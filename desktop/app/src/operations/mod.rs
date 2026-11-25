@@ -62,6 +62,8 @@ pub(crate) mod dependencies;
 pub(crate) mod httproutes;
 pub(crate) mod ingestion;
 pub(crate) mod logs;
+pub(crate) mod metrics;
+pub(crate) mod obstime;
 pub(crate) mod pipelines;
 pub(crate) mod profiles;
 pub(crate) mod rules;
@@ -92,7 +94,6 @@ pub mod chart;
 mod cost;
 mod dashboards;
 pub(crate) mod slos;
-mod metrics;
 mod traces;
 // Automation (mockups 31–47).
 pub(crate) mod builds;
