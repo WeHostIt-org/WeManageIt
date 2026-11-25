@@ -76,6 +76,8 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
 /// pages where the web edits beside the list.
 pub fn catalog(s: &AppState, which: &str) {
     let (which, form) = which.split_once('+').unwrap_or((which, ""));
+    // Schedules' Timeline view, as `schedules+timeline`.
+    super::schedules::demo_view(which == "schedules" && form == "timeline");
     if let Some((tab, ops)) = super::catalog::demo(s, which) {
         show(s, Section::Catalog, tab, &ops);
         let Ops::Catalog(p) = &ops else { return };
@@ -91,6 +93,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "checkouts" => super::checkouts::demo_form(form),
             "builds" | "runners" => super::builds::demo_form(p.spec.slug, form),
             "gitops" | "syncs" => super::gitops::demo_form(p.spec.slug, form),
+            "schedules" => super::schedules::demo_form(form),
             "workers" => super::workers::demo_form(form),
             "procedures" => super::procedures::demo_form(form),
             "triggers" => super::triggers::demo_form(form),

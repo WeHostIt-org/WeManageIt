@@ -23,6 +23,9 @@ serde_json.workspace = true
 futures-util.workspace = true
 arboard = { version = "3", default-features = false }
 png = "0.17"
+# Times in a named time zone (a Schedule's, as the web shows them); the
+# zone database is bundled on Windows.
+jiff = "0.2"
 # Web pages in the window (webpage.rs): WebView2, WKWebView or WebKitGTK.
 # x11: child views on Linux; linux-body: request bodies through the app's
 # scheme on Linux (WebKitGTK 2.40 or later).

@@ -464,7 +464,7 @@ fn window_fields(w: &Value, n: usize) -> Vec<F> {
     vec![days, start, end]
 }
 
-fn hhmm(t: &str) -> bool {
+pub(crate) fn hhmm(t: &str) -> bool {
     let Some((h, m)) = t.trim().split_once(':') else { return false };
     h.len() == 2 && m.len() == 2 && h.parse::<u8>().is_ok_and(|h| h < 24) && m.parse::<u8>().is_ok_and(|m| m < 60)
 }

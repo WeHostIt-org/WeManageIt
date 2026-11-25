@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 32] = [
+const CATALOG: [&str; 33] = [
+    "schedules",
     "workers",
     "gitops",
     "syncs",
@@ -125,6 +126,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "software" => crate::operations::software::draw(st, p),
         "checkouts" => crate::operations::checkouts::draw(st, p),
         "builds" => crate::operations::builds::draw_builds(st, p),
+        "schedules" => crate::operations::schedules::draw(st, p),
         "workers" => crate::operations::workers::draw(st, p),
         "gitops" => crate::operations::gitops::draw_gitops(st, p),
         "syncs" => crate::operations::gitops::draw_syncs(st, p),
@@ -161,6 +163,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "software" => crate::operations::software::header(app, id),
         "checkouts" => crate::operations::checkouts::header(app, id),
         "builds" | "runners" => crate::operations::builds::header(app, id),
+        "schedules" => crate::operations::schedules::header(app, id),
         "workers" => crate::operations::workers::header(app, id),
         "gitops" | "syncs" => crate::operations::gitops::header(app, id),
         "procedures" => crate::operations::procedures::header(app, id),
@@ -230,6 +233,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             true
         }
         "folders" => {
+        "schedules" => {
+            crate::operations::schedules::panel_act(app, sid, id, row, item);
+            true
+        }
         "workers" => {
             crate::operations::workers::panel_act(app, sid, id, row, item);
             true
@@ -346,6 +353,11 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
 pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
     match owner(app).as_str() {
         "" => false,
+        "schedules" => {
+            crate::operations::schedules::pick(app, sid, id, i);
+            true
+        }
+        "workspace" => {
         "workers" => {
             crate::operations::workers::pick(app, sid, id, i);
             true

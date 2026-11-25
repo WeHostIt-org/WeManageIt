@@ -100,7 +100,7 @@ pub(crate) mod gitops;
 pub(crate) mod procedures;
 mod promotions;
 mod runbooks;
-mod schedules;
+pub(crate) mod schedules;
 mod scripts;
 mod storage;
 pub(crate) mod triggers;
