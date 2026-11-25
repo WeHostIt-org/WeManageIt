@@ -129,6 +129,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "software" => crate::operations::software::draw(st, p),
         "checkouts" => crate::operations::checkouts::draw(st, p),
         "builds" => crate::operations::builds::draw_builds(st, p),
+        "http-routes" => crate::operations::httproutes::draw(st, p),
         "dependencies" => crate::operations::dependencies::draw(st, p),
         "apps" => crate::operations::apps::draw(st, p),
         "runbooks" => crate::operations::runbooks::draw(st, p),
@@ -169,6 +170,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "software" => crate::operations::software::header(app, id),
         "checkouts" => crate::operations::checkouts::header(app, id),
         "builds" | "runners" => crate::operations::builds::header(app, id),
+        "http-routes" => crate::operations::httproutes::header(app, id),
         "dependencies" => crate::operations::dependencies::header(app, id),
         "apps" => crate::operations::apps::header(app, id),
         "runbooks" => crate::operations::runbooks::header(app, id),
@@ -242,6 +244,9 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             true
         }
         "folders" => {
+            crate::operations::httproutes::panel_act(app, sid, id, row, item);
+            true
+        }
         "dependencies" => {
             crate::operations::dependencies::panel_act(app, sid, id, row, item);
             true

@@ -95,6 +95,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "checkouts" => super::checkouts::demo_form(form),
             "builds" | "runners" => super::builds::demo_form(p.spec.slug, form),
             "gitops" | "syncs" => super::gitops::demo_form(p.spec.slug, form),
+            "http-routes" => super::httproutes::demo_form(form),
             "dependencies" => super::dependencies::demo_form(form),
             "apps" => super::apps::demo_form(form),
             "runbooks" => super::runbooks::demo_form(form),
