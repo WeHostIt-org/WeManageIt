@@ -59,7 +59,7 @@ pub(crate) mod apps;
 pub(crate) mod dependencies;
 pub(crate) mod httproutes;
 mod pipelines;
-mod versions;
+pub(crate) mod versions;
 mod workspaces;
 // Infrastructure.
 mod resources;
