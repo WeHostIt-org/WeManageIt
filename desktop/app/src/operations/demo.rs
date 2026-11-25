@@ -87,6 +87,7 @@ pub fn catalog(s: &AppState, which: &str) {
     super::pipelines::demo_view(if which == "pipelines" { form } else { "" });
     super::logs::demo_view(if which == "logs" { form } else { "" });
     super::metrics::demo_view(if which == "metrics" { form } else { "" });
+    super::traces::demo_view(if which == "traces" { form } else { "" });
     super::rules::demo_view(if which == "rules" { form } else { "" });
     super::silences::demo_view(if which == "silences" { form } else { "" });
     super::datatables::demo_view(if which == "datatables" { form } else { "" });

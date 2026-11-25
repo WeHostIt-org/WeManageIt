@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 59] = [
+const CATALOG: [&str; 60] = [
+    "traces",
     "metrics",
     "logs",
     "profiles",
@@ -159,6 +160,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "connections" => crate::operations::connections::draw(st, p),
         "datatables" => crate::operations::datatables::draw(st, p),
         "pipelines" => crate::operations::pipelines::draw(st, p),
+        "traces" => crate::operations::traces::draw(st, p),
         "metrics" => crate::operations::metrics::draw(st, p),
         "logs" => crate::operations::logs::draw(st, p),
         "profiles" => crate::operations::profiles::draw(st, p),
@@ -220,6 +222,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "connections" => crate::operations::connections::header(app, id),
         "datatables" => crate::operations::datatables::header(app, id),
         "pipelines" => crate::operations::pipelines::header(app, id),
+        "traces" => crate::operations::traces::header(app, id),
         "metrics" => crate::operations::metrics::header(app, id),
         "logs" => crate::operations::logs::header(app, id),
         "profiles" => crate::operations::profiles::header(app, id),
@@ -330,6 +333,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "pipelines" => {
             crate::operations::pipelines::panel_act(app, sid, id, row, item);
+            true
+        }
+        "traces" => {
+            crate::operations::traces::panel_act(app, sid, id, row, item);
             true
         }
         "metrics" => {
@@ -548,6 +555,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::pipelines::pick(app, sid, id, i);
             true
         }
+        "traces" => {
+            crate::operations::traces::pick(app, sid, id, i);
+            true
+        }
         "metrics" => {
             crate::operations::metrics::pick(app, sid, id, i);
             true
@@ -702,6 +713,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "pipelines" => {
             crate::operations::pipelines::edit(app, sid, row, text);
+            true
+        }
+        "traces" => {
+            crate::operations::traces::edit(app, sid, row, text);
             true
         }
         "metrics" => {

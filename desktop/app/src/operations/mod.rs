@@ -70,6 +70,7 @@ pub(crate) mod rules;
 pub(crate) mod silences;
 pub(crate) mod snapshots;
 pub(crate) mod telemetry;
+pub(crate) mod traces;
 pub(crate) mod versions;
 pub(crate) mod wscommon;
 pub(crate) mod wsfolders;
@@ -94,7 +95,6 @@ pub mod chart;
 mod cost;
 mod dashboards;
 pub(crate) mod slos;
-mod traces;
 // Automation (mockups 31–47).
 pub(crate) mod builds;
 pub(crate) mod checkouts;
