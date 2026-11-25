@@ -99,7 +99,7 @@ mod flows;
 pub(crate) mod gitops;
 pub(crate) mod procedures;
 mod promotions;
-mod runbooks;
+pub(crate) mod runbooks;
 pub(crate) mod schedules;
 mod scripts;
 mod storage;

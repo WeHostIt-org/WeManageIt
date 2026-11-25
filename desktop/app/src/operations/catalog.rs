@@ -454,6 +454,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "compliance" => Some(super::compliance::extra(client, tab).await),
         None if spec.slug == "checkouts" => Some(super::checkouts::extra(client).await),
         None if spec.slug == "builds" || spec.slug == "runners" => Some(super::builds::extra(client, spec.slug).await),
+        None if spec.slug == "runbooks" => Some(super::runbooks::extra(client).await),
         None if spec.slug == "schedules" => Some(super::schedules::extra(client).await),
         None if spec.slug == "workers" => Some(super::workers::extra(client).await),
         None if spec.slug == "gitops" || spec.slug == "syncs" => Some(super::gitops::extra(client, spec.slug).await),
@@ -943,6 +944,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
     } else if spec.slug == "builds" || spec.slug == "runners" {
         Some(super::builds::demo_extra(spec.slug))
     } else if spec.slug == "folders" {
+    } else if spec.slug == "runbooks" {
+        Some(super::runbooks::demo_extra())
     } else if spec.slug == "schedules" {
         Some(super::schedules::demo_extra())
     } else if spec.slug == "workers" {
