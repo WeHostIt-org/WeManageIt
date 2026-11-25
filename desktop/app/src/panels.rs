@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 39] = [
+const CATALOG: [&str; 40] = [
+    "delivery",
     "promotions",
     "versions",
     "http-routes",
@@ -132,6 +133,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "software" => crate::operations::software::draw(st, p),
         "checkouts" => crate::operations::checkouts::draw(st, p),
         "builds" => crate::operations::builds::draw_builds(st, p),
+        "delivery" => crate::operations::delivery::draw(st, p),
         "promotions" => crate::operations::promotions::draw(st, p),
         "versions" => crate::operations::versions::draw(st, p),
         "http-routes" => crate::operations::httproutes::draw(st, p),
@@ -251,6 +253,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             true
         }
         "folders" => {
+        "delivery" => {
+            crate::operations::delivery::panel_act(app, sid, id, row, item);
+            true
+        }
         "promotions" => {
             crate::operations::promotions::panel_act(app, sid, id, row, item);
             true
@@ -400,6 +406,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             true
         }
         "workspace" => {
+        "delivery" => {
+            crate::operations::delivery::pick(app, sid, id, i);
+            true
+        }
         "versions" => {
             crate::operations::versions::pick(app, sid, id, i);
             true
@@ -509,6 +519,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
     match owner(app).as_str() {
         "" => false,
         "workspace" => {
+        "delivery" => {
+            crate::operations::delivery::edit(app, sid, row, text);
+            true
+        }
         "promotions" => {
             crate::operations::promotions::edit(app, sid, row, text);
             true

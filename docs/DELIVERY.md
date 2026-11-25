@@ -101,3 +101,7 @@ The [VS Code extension](../clients/vscode/README.md) validates definitions as yo
 ## API
 
 `/api/item-versions`, `/api/workspaces/{id}/delivery`, `/api/workspaces/{id}/definitions`, `/api/workspaces/{id}/git/{push,pull,plan}`, `/api/workspaces/{id}/fork`, `/api/promotions`, `/api/remote-instances`, `/api/ci-tests`, `/api/ci-results`, `/api/jobs/{id}/links` and the public `/hooks/workspace-git/{id}` and `/run-links/{token}`. See the [OpenAPI contract](openapi.json).
+
+## Desktop app
+
+The desktop app shows Versions, Changes & Promotion and Delivery Settings as the web does, natively: comparing and redeploying versions, reviewing, approving, rejecting and applying promotions, Promote Changes with its preview, adding remote instances (their key is typed once and never shown), the promotion, protection and Git settings with Preview a Pull, Pull Now and Commit Now, forks and their updates, and adding tests. Removing a remote instance and removing a test open the browser.

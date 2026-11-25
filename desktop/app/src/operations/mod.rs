@@ -94,7 +94,7 @@ pub(crate) mod builds;
 pub(crate) mod checkouts;
 mod connections;
 mod datatables;
-mod delivery;
+pub(crate) mod delivery;
 mod flows;
 pub(crate) mod gitops;
 pub(crate) mod procedures;
