@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 38] = [
+const CATALOG: [&str; 39] = [
+    "promotions",
     "versions",
     "http-routes",
     "dependencies",
@@ -131,6 +132,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "software" => crate::operations::software::draw(st, p),
         "checkouts" => crate::operations::checkouts::draw(st, p),
         "builds" => crate::operations::builds::draw_builds(st, p),
+        "promotions" => crate::operations::promotions::draw(st, p),
         "versions" => crate::operations::versions::draw(st, p),
         "http-routes" => crate::operations::httproutes::draw(st, p),
         "dependencies" => crate::operations::dependencies::draw(st, p),
@@ -173,6 +175,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "software" => crate::operations::software::header(app, id),
         "checkouts" => crate::operations::checkouts::header(app, id),
         "builds" | "runners" => crate::operations::builds::header(app, id),
+        "promotions" => crate::operations::promotions::header(app, id),
         "versions" => crate::operations::versions::header(app, id),
         "http-routes" => crate::operations::httproutes::header(app, id),
         "dependencies" => crate::operations::dependencies::header(app, id),
@@ -248,6 +251,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             true
         }
         "folders" => {
+        "promotions" => {
+            crate::operations::promotions::panel_act(app, sid, id, row, item);
+            true
+        }
         "versions" => {
             crate::operations::versions::panel_act(app, sid, id, row, item);
             true
@@ -502,6 +509,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
     match owner(app).as_str() {
         "" => false,
         "workspace" => {
+        "promotions" => {
+            crate::operations::promotions::edit(app, sid, row, text);
+            true
+        }
         "versions" => {
             crate::operations::versions::edit(app, sid, row, text);
             true
