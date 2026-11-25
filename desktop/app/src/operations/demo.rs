@@ -109,6 +109,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "connections" => super::connections::demo_form(form),
             "datatables" => super::datatables::demo_form(form),
             "pipelines" => super::pipelines::demo_form(form),
+            "slos" => super::slos::demo_form(form),
             "correlations" => super::correlations::demo_form(form),
             "delivery" => super::delivery::demo_form(form),
             "promotions" => super::promotions::demo_form(form),

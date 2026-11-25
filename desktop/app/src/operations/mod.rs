@@ -86,13 +86,12 @@ mod shareusers;
 pub mod chart;
 mod cost;
 mod dashboards;
-mod explore;
+pub(crate) mod slos;
 mod logs;
 mod metrics;
 mod profiles;
 mod rules;
 mod silences;
-mod slos;
 mod traces;
 // Automation (mockups 31–47).
 pub(crate) mod builds;

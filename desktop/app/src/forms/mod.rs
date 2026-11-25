@@ -1071,6 +1071,9 @@ impl App {
         if crate::operations::promotions::form_button(self, id) {
             return;
         }
+        if crate::operations::slos::form_button(self, id) {
+            return;
+        }
         if crate::operations::triggers::form_button(self, id) {
             return;
         }
