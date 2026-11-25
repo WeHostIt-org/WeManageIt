@@ -222,7 +222,7 @@ pub static PAGES: &[&Spec] = &[
     &super::ingestion::INGESTION,
     &super::telemetry::TELEMETRY_STORAGE,
     &super::observeshare::CORRELATIONS,
-    &super::observeshare::SNAPSHOTS,
+    &super::snapshots::SNAPSHOTS,
     &super::websites::WEBSITES,
     &super::webviews::WEB_VIEWS,
 ];

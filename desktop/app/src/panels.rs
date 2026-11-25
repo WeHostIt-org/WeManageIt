@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 48] = [
+const CATALOG: [&str; 49] = [
+    "snapshots",
     "pipelines",
     "datatables",
     "connections",
@@ -148,6 +149,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "connections" => crate::operations::connections::draw(st, p),
         "datatables" => crate::operations::datatables::draw(st, p),
         "pipelines" => crate::operations::pipelines::draw(st, p),
+        "snapshots" => crate::operations::snapshots::draw(st, p),
         "trash" => crate::operations::wstrash::draw(st, p),
         "delivery" => crate::operations::delivery::draw(st, p),
         "promotions" => crate::operations::promotions::draw(st, p),
@@ -299,6 +301,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "pipelines" => {
             crate::operations::pipelines::panel_act(app, sid, id, row, item);
+            true
+        }
+        "snapshots" => {
+            crate::operations::snapshots::panel_act(app, sid, id, row, item);
             true
         }
         "trash" => {
@@ -603,6 +609,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "pipelines" => {
             crate::operations::pipelines::edit(app, sid, row, text);
+            true
+        }
+        "snapshots" => {
+            crate::operations::snapshots::edit(app, sid, row, text);
             true
         }
         "delivery" => {

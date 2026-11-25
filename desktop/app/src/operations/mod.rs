@@ -59,6 +59,7 @@ pub(crate) mod apps;
 pub(crate) mod dependencies;
 pub(crate) mod httproutes;
 pub(crate) mod pipelines;
+pub(crate) mod snapshots;
 pub(crate) mod versions;
 pub(crate) mod wscommon;
 pub(crate) mod wsfolders;
