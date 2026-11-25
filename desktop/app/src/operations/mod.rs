@@ -96,7 +96,7 @@ mod traces;
 // Automation (mockups 31–47).
 pub(crate) mod builds;
 pub(crate) mod checkouts;
-mod connections;
+pub(crate) mod connections;
 mod datatables;
 pub(crate) mod delivery;
 mod flows;

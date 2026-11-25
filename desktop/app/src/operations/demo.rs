@@ -102,6 +102,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "folders" => super::wsfolders::demo_form(form),
             "workspace" => super::wshome::demo_form(form),
             "workspace-settings" => super::wssettings::demo_form(form),
+            "connections" => super::connections::demo_form(form),
             "delivery" => super::delivery::demo_form(form),
             "promotions" => super::promotions::demo_form(form),
             "versions" => super::versions::demo_form(form),

@@ -457,6 +457,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "folders" => Some(super::wsfolders::extra(client).await),
         None if spec.slug == "workspace" => Some(super::wshome::extra(client).await),
         None if spec.slug == "workspace-settings" => Some(super::wssettings::extra(client).await),
+        None if spec.slug == "connections" => Some(super::connections::extra(client).await),
         None if spec.slug == "trash" => Some(super::wstrash::extra(client).await),
         None if spec.slug == "delivery" => Some(super::delivery::extra(client).await),
         None if spec.slug == "promotions" => Some(super::promotions::extra(client).await),
@@ -959,6 +960,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::wshome::demo_extra())
     } else if spec.slug == "workspace-settings" {
         Some(super::wssettings::demo_extra())
+    } else if spec.slug == "connections" {
+        Some(super::connections::demo_extra())
         Some(super::wstrash::demo_extra())
     } else if spec.slug == "delivery" {
         Some(super::delivery::demo_extra())

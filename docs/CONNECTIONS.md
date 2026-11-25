@@ -128,3 +128,7 @@ Live acceptance (`CONN-LIVE`) still requires:
 - kubeconfig files from managed providers;
 - managed clusters connected with EKS access keys, AKS service principals and GKE service account keys, and their upgrades;
 - Talos clusters provisioned through a real Sidero Omni instance.
+
+## Desktop app
+
+The desktop app shows Connections as the web does: resources, credentials and types with their searches, New Resource, New Credential, Test Connection and editing a resource's typed fields are native, and secret fields are never sent to it. Deleting a credential, OAuth2 Connect, Reconnect and Disconnect, and editing a workspace's own types (the schema editor) open the browser.
