@@ -371,6 +371,91 @@ component TopBar inherits Rectangle {
 
 // The sidebar by workspace area (nav.rs): the area's name, its pages with
 // the web's icons, and the Workspace group's Settings at the bottom.
+// The Automation workspace picker on the dark sidebar, as the web's: a
+// small label, then a box with the chosen name and a chevron; a click
+// lists the workspaces.
+component WorkspacePicker inherits VerticalLayout {
+    vertical-stretch: 0;
+    alignment: start;
+    spacing: 6px;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: 10px;
+    Text {
+        text: "Automation workspace";
+        color: Tokens.sidebar-label;
+        font-size: Tokens.nav-label-font;
+    }
+    Rectangle {
+        height: 44px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Tokens.sidebar-edge;
+        background: ta.has-hover ? Tokens.sidebar-hover-bg : Tokens.sidebar-bg;
+        accessible-role: AccessibleRole.combobox;
+        accessible-label: "Automation workspace";
+        accessible-value: AppState.nav-workspace >= 0 ? AppState.nav-workspaces[AppState.nav-workspace] : "";
+        Text {
+            x: 12px;
+            width: parent.width - 40px;
+            text: AppState.nav-workspace >= 0 ? AppState.nav-workspaces[AppState.nav-workspace] : "";
+            color: Tokens.sidebar-ink-strong;
+            font-size: 15px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Path {
+            x: parent.width - 26px;
+            width: 12px;
+            height: 12px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: "M6 9l6 6 6-6";
+            stroke: Tokens.sidebar-ink;
+            stroke-width: 2px;
+            fill: transparent;
+        }
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                menu.show();
+            }
+        }
+        menu := PopupWindow {
+            x: 0px;
+            y: parent.height + 4px;
+            width: parent.width;
+            Rectangle {
+                background: Tokens.sidebar-bg;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Tokens.sidebar-edge;
+                VerticalLayout {
+                    padding: 4px;
+                    for w[i] in AppState.nav-workspaces: Rectangle {
+                        height: 34px;
+                        border-radius: 4px;
+                        background: i == AppState.nav-workspace ? Tokens.sidebar-active-bg : wa.has-hover ? Tokens.sidebar-hover-bg : transparent;
+                        Text {
+                            x: 10px;
+                            text: w;
+                            color: i == AppState.nav-workspace ? Tokens.sidebar-active-ink : Tokens.sidebar-ink-strong;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+                        wa := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AppState.choose-workspace(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 component Sidebar inherits Rectangle {
     width: Tokens.sidebar-width;
     background: Tokens.sidebar-bg;
@@ -416,6 +501,7 @@ component Sidebar inherits Rectangle {
             }
         }
         SectionLabel { text: AppState.nav-area; }
+        if AppState.nav-workspaces.length > 0: WorkspacePicker { }
         // The list shows whole rows only: its height is the most rows that fit.
         slot := Rectangle {
             vertical-stretch: 1;
@@ -438,6 +524,7 @@ component Sidebar inherits Rectangle {
                         : e.count-of == 2 && AppState.image-update-count > 0 ? "\{AppState.image-update-count}"
                         : e.count-of == 3 && AppState.incidents-count > 0 ? "\{AppState.incidents-count}"
                         : e.count-of == 4 && AppState.approvals-count > 0 ? "\{AppState.approvals-count}"
+                        : e.count-of == 6 && AppState.invitations-count > 0 ? "\{AppState.invitations-count}"
                         : e.count-of == 5 && AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
                     clicked => { AppState.choose-nav(i); }
                 }

@@ -275,18 +275,10 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         k = sec("tr-empty", 14, "No Triggers in This Workspace");
         k.note = "A trigger listens to a source and starts its Action or Flow with each event.".into();
     }
-    let mut head = vec![];
-    if !p.workspace.is_empty() && p.workspace != "none" {
-        head.push(crate::ActionItem {
-            id: "cat-ws".into(),
-            label: format!("Workspace: {} ›", p.workspace).into(),
-            primary: false,
-            needs_row: false,
-            danger: false,
-        });
-    }
-    head.push(crate::ActionItem { id: "tr-refresh".into(), label: "Refresh".into(), primary: false, needs_row: false, danger: false });
-    head.push(crate::ActionItem { id: "tr-new".into(), label: "New Trigger".into(), primary: true, needs_row: false, danger: false });
+    let head = vec![
+        crate::ActionItem { id: "tr-refresh".into(), label: "Refresh".into(), primary: false, needs_row: false, danger: false },
+        crate::ActionItem { id: "tr-new".into(), label: "New Trigger".into(), primary: true, needs_row: false, danger: false },
+    ];
     crate::panels::show(st, "triggers", TRIGGERS.description, head, vec![crate::kube::one(k)]);
 }
 

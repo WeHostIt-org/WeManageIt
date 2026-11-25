@@ -332,6 +332,13 @@ impl App {
     /// after connecting only remembers what is there.
     pub fn poll_approvals(&self) {
         let Some(client) = self.client() else { return };
+        // Workspace Home's count: invitations waiting, as the web's sidebar.
+        let c = client.clone();
+        self.rt.spawn(async move {
+            let Ok(v) = c.call("GET", "/api/invitations", &[], None).await else { return };
+            let n = v.as_array().map_or(0, |a| a.len()) as i32;
+            crate::on_ui(move |_, ui| ui.global::<AppState>().set_invitations_count(n));
+        });
         self.rt.spawn(async move {
             let Ok(list) = waiting(&client).await else { return };
             crate::on_ui(move |app, ui| {

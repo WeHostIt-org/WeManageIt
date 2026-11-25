@@ -91,18 +91,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     for (i, p) in all.iter().enumerate() {
         bands.push(crate::kube::one(card(i, p, &x)));
     }
-    let mut head = vec![];
-    // The Automation workspace it reads; the catalog moves to the next.
-    if !p.workspace.is_empty() && p.workspace != "none" {
-        head.push(crate::ActionItem {
-            id: "cat-ws".into(),
-            label: format!("Workspace: {} ›", p.workspace).into(),
-            primary: false,
-            needs_row: false,
-            danger: false,
-        });
-    }
-    head.push(crate::ActionItem { id: "pr-new".into(), label: "Create Procedure".into(), primary: true, needs_row: false, danger: false });
+    let head = vec![crate::ActionItem { id: "pr-new".into(), label: "Create Procedure".into(), primary: true, needs_row: false, danger: false }];
     crate::panels::show(st, "procedures", PROCEDURES.description, head, bands);
 }
 

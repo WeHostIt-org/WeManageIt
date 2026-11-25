@@ -71,9 +71,6 @@ pub enum Items {
     Auto,
     /// At a JSON pointer, such as `/servers`.
     At(&'static str),
-    /// At a JSON pointer, a list of stored files whose `key` (their path,
-    /// not a secret) is kept as `path` before scrubbing.
-    Files(&'static str),
     /// Made from the whole response before secret-named fields are dropped
     /// (Core's query answers keep their numbers in `values`); what it makes
     /// is scrubbed.
@@ -331,22 +328,13 @@ pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
         list.iter_mut().for_each(scrub);
         return list;
     }
-    if let Items::Files(pointer) = at {
-        if let Some(Value::Array(a)) = v.pointer_mut(pointer) {
-            for o in a.iter_mut().filter_map(Value::as_object_mut) {
-                if let Some(k) = o.remove("key") {
-                    o.insert("path".into(), k);
-                }
-            }
-        }
-    }
     scrub(&mut v);
     let list = match at {
         Items::Auto => match v {
             Value::Object(mut o) => o.remove("items").unwrap_or(Value::Null),
             other => other,
         },
-        Items::At(pointer) | Items::Files(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
+        Items::At(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
         Items::With(f) => return f(v),
         Items::Raw(_) => Value::Null,
     };
@@ -389,19 +377,29 @@ pub(crate) fn workspace_id() -> String {
     WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default()
 }
 
-/// Moves to the next workspace.
-pub fn next_workspace() {
-    if let Ok(mut w) = WORKSPACES.lock() {
-        let at = w.0.iter().position(|(id, _)| *id == w.1).map_or(0, |i| (i + 1) % w.0.len().max(1));
-        if let Some((id, _)) = w.0.get(at).cloned() {
-            w.1 = id;
-        }
-    }
+/// The sidebar's Automation workspace picker: the workspaces' names and
+/// the chosen one, or nothing outside Automation.
+pub fn picker(st: &AppState, on: bool) {
+    let (names, at) = WORKSPACES
+        .lock()
+        .map(|w| {
+            let names: Vec<slint::SharedString> = w.0.iter().map(|(_, n)| n.as_str().into()).collect();
+            let at = w.0.iter().position(|(id, _)| *id == w.1).map_or(-1, |i| i as i32);
+            (names, at)
+        })
+        .unwrap_or_default();
+    let names = if on { names } else { vec![] };
+    st.set_nav_workspaces(slint::ModelRc::new(slint::VecModel::from(names)));
+    st.set_nav_workspace(if on { at } else { -1 });
 }
 
-/// The chosen Automation workspace's id, for actions on its items.
-pub fn chosen_workspace() -> String {
-    WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default()
+/// Chooses the workspace at this place in the picker.
+pub fn choose_workspace(i: usize) -> bool {
+    let Ok(mut w) = WORKSPACES.lock() else { return false };
+    let Some((id, _)) = w.0.get(i).cloned() else { return false };
+    let changed = w.1 != id;
+    w.1 = id;
+    changed
 }
 
 /// Forgets the workspaces, when signing in elsewhere.
@@ -664,6 +662,8 @@ pub fn setup(s: &AppState, tab: i32) {
 }
 
 pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
+    // The workspaces are known once a page has read them.
+    picker(s, s.get_nav_area() == "Automation");
     // The Marketplace draws its own Discover and lists (market.rs).
     if p.spec.slug == "marketplace" && super::market::draw(s, p) {
         return;
@@ -682,7 +682,8 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     match p.workspace.as_str() {
         "" => {}
         "none" => s.set_list_empty("You are in no Automation workspace yet.".into()),
-        name => head.push(button("cat-ws", &format!("Workspace: {name} ›"), false)),
+        // Chosen in the sidebar's Automation workspace picker, as the web's.
+        _ => {}
     }
     if ranged(p.spec) {
         head.push(button("cat-range", &format!("Range: {} ›", super::chart::range().0), false));
@@ -940,6 +941,7 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::checkouts::demo_extra())
     } else if spec.slug == "builds" || spec.slug == "runners" {
         Some(super::builds::demo_extra(spec.slug))
+    } else if spec.slug == "folders" {
     } else if spec.slug == "workers" {
         Some(super::workers::demo_extra())
     } else if spec.slug == "gitops" || spec.slug == "syncs" {
@@ -951,6 +953,14 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
     } else {
         tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
     };
+    // The sample workspaces fill the sidebar's picker, the first chosen.
+    if let Ok(mut w) = WORKSPACES.lock() {
+        if w.0.is_empty() {
+            let list = super::checkouts::arr(&super::checkouts::demo_data()["/workspaces"]);
+            w.0 = list.iter().map(|x| (x["id"].as_str().unwrap_or_default().to_string(), x["name"].as_str().unwrap_or_default().to_string())).collect();
+            w.1 = w.0.first().map(|x| x.0.clone()).unwrap_or_default();
+        }
+    }
     Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false, workspace, chart })))
 }
 
@@ -1074,14 +1084,13 @@ impl App {
         self.ops.borrow_mut().side_row = None;
     }
 
-    pub(super) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
+    pub(crate) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
         if crate::panels::header(self, current().slug, id) {
             return true;
         }
-        if id == "cat-ws" || id == "cat-range" {
-            if id == "cat-ws" {
-                next_workspace();
-            } else {
+        if id == "cat-pick" || id == "cat-range" {
+            // A workspace is chosen in the sidebar already.
+            if id == "cat-range" {
                 super::chart::next_range();
             }
             let mut ops = self.ops.borrow_mut();

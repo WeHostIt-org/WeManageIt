@@ -1144,6 +1144,11 @@ export global AppState {
     in property <string> list-tag;
     in property <int> list-tag-tone;
     in property <[ActionItem]> list-header-actions;
+    // A role beside the header buttons with its workspace color dot (the
+    // web's Automation workspace role): 0 none, 1 cyan, 2 magenta, 3 green,
+    // 4 amber, 5 blue, 6 violet, 7 red, 8 gray.
+    in property <string> list-role;
+    in property <int> list-role-color;
     // The header button with this id opens a menu of these; a choice
     // calls list-action(id + ":" + index, -1). The one whose id is
     // list-header-off is drawn disabled (the web's Save before a change).
@@ -1387,6 +1392,8 @@ export global AppState {
     callback cal-step(int);
     callback cal-chosen(int, int);
     in property <int> approvals-count;
+    // Automation invitations waiting for the signed-in account (Workspace Home's count).
+    in property <int> invitations-count;
     in property <int> incidents-count;
     // Which platform's list a cluster page belongs to, for the sidebar.
     in property <Section> platform-kind;
@@ -1639,6 +1646,11 @@ export global AppState {
     in property <int> plugin-active: -1;
     callback choose-plugin(int);
     callback choose-nav(int);
+    // The Automation workspace picker under the area's label, as the
+    // web's: the workspaces' names and the chosen one (none: hidden).
+    in property <[string]> nav-workspaces;
+    in property <int> nav-workspace: -1;
+    callback choose-workspace(int);
     callback choose-area(int);
     callback nav-sync();
     callback choose-settings();

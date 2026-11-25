@@ -564,6 +564,7 @@ impl Nav {
         s.set_areas(ModelRc::new(VecModel::from(areas)));
         s.set_area_index(area as i32);
         s.set_nav_area(AREAS[area].name.into());
+        crate::operations::catalog::picker(s, area == AUTOMATION);
         s.set_nav_area_icon(icon(AREAS[area].icon));
         // The open page is marked only when it is in this area.
         self.mark_rows(s);
@@ -669,6 +670,20 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
             (Some(i), _) => a.open_item(i),
             (None, Some(p)) => a.open_nav_plugin(p),
             _ => {}
+        }
+    });
+    let a = app.clone();
+    s.on_choose_workspace(move |i| {
+        if !crate::operations::catalog::choose_workspace(i.max(0) as usize) {
+            return;
+        }
+        if let Some(ui) = a.ui.upgrade() {
+            let st = ui.global::<AppState>();
+            crate::operations::catalog::picker(&st, true);
+            // The page shown reads the chosen workspace again.
+            if st.get_section() == Section::Catalog {
+                a.catalog_action("cat-pick", None);
+            }
         }
     });
     let a = app.clone();
@@ -868,6 +883,7 @@ fn count_of(page: &str) -> i32 {
         "Incidents" => 3,
         "Approvals" => 4,
         "Alerts" => 5,
+        "Workspace home" => 6,
         _ => 0,
     }
 }
