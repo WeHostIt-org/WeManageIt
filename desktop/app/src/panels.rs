@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 52] = [
+const CATALOG: [&str; 53] = [
+    "silences",
     "rules",
     "slos",
     "correlations",
@@ -152,6 +153,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "connections" => crate::operations::connections::draw(st, p),
         "datatables" => crate::operations::datatables::draw(st, p),
         "pipelines" => crate::operations::pipelines::draw(st, p),
+        "silences" => crate::operations::silences::draw(st, p),
         "rules" => crate::operations::rules::draw(st, p),
         "slos" => crate::operations::slos::draw(st, p),
         "correlations" => crate::operations::correlations::draw(st, p),
@@ -206,6 +208,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "connections" => crate::operations::connections::header(app, id),
         "datatables" => crate::operations::datatables::header(app, id),
         "pipelines" => crate::operations::pipelines::header(app, id),
+        "silences" => crate::operations::silences::header(app, id),
         "rules" => crate::operations::rules::header(app, id),
         "slos" => crate::operations::slos::header(app, id),
         "correlations" => crate::operations::correlations::header(app, id),
@@ -310,6 +313,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "pipelines" => {
             crate::operations::pipelines::panel_act(app, sid, id, row, item);
+            true
+        }
+        "silences" => {
+            crate::operations::silences::panel_act(app, sid, id, row, item);
             true
         }
         "rules" => {

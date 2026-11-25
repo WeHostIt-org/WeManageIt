@@ -61,6 +61,7 @@ pub(crate) mod dependencies;
 pub(crate) mod httproutes;
 pub(crate) mod pipelines;
 pub(crate) mod rules;
+pub(crate) mod silences;
 pub(crate) mod snapshots;
 pub(crate) mod versions;
 pub(crate) mod wscommon;
@@ -91,7 +92,6 @@ pub(crate) mod slos;
 mod logs;
 mod metrics;
 mod profiles;
-mod silences;
 mod traces;
 // Automation (mockups 31–47).
 pub(crate) mod builds;

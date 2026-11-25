@@ -460,6 +460,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "connections" => Some(super::connections::extra(client).await),
         None if spec.slug == "datatables" => Some(super::datatables::extra(client).await),
         None if spec.slug == "pipelines" => Some(super::pipelines::extra(client).await),
+        None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
         None if spec.slug == "slos" => Some(super::slos::extra(client).await),
         None if spec.slug == "correlations" => Some(super::correlations::extra(client).await),
@@ -973,6 +974,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::datatables::demo_extra())
     } else if spec.slug == "pipelines" {
         Some(super::pipelines::demo_extra())
+    } else if spec.slug == "silences" {
+        Some(super::silences::demo_extra())
     } else if spec.slug == "rules" {
         Some(super::rules::demo_extra())
     } else if spec.slug == "slos" {
