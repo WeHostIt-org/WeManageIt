@@ -31,6 +31,7 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, ba
     st.set_list_header_off(SharedString::new());
     st.set_list_header_off2(SharedString::new());
     st.set_list_tag(SharedString::new());
+    st.set_list_role(SharedString::new());
     if same {
         let old = st.get_kube_bands();
         for (i, b) in bands.into_iter().enumerate() {
@@ -228,6 +229,7 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             crate::operations::builds::panel_act(app, sid, id, row, item);
             true
         }
+        "folders" => {
         "workers" => {
             crate::operations::workers::panel_act(app, sid, id, row, item);
             true
@@ -444,6 +446,7 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
 pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
     match owner(app).as_str() {
         "" => false,
+        "workspace" => {
         "backup-policies" => {
             crate::operations::bkpolicies::edit(app, sid, row, text);
             true

@@ -5,7 +5,7 @@
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
 import { Button, Tag } from "basics.slint";
-import { Icon } from "infra.slint";
+import { Icon, Status } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, ActionItem, FormField, FormCheck, FormIndex, FormCell } from "../state.slint";
@@ -75,6 +75,16 @@ component FieldRow inherits VerticalLayout {
                         font-size: 13px;
                         vertical-alignment: center;
                     }
+                }
+            }
+            // Its badges between the words and the buttons (the web's
+            // schedule history outcome).
+            for c[ci] in f.chips: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Tag {
+                    text: c;
+                    tone: f.chip-tones[ci];
                 }
             }
             VerticalLayout {
@@ -171,7 +181,8 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    // Facts side by side (item 10), as the web's detail header.
+    // Facts side by side (item 10), as the web's detail header; on: no
+    // rule under them (a grid of facts, two a line); tone 2 a mono value.
     if f.item == 10: VerticalLayout {
         spacing: 14px;
         HorizontalLayout {
@@ -179,6 +190,8 @@ component FieldRow inherits VerticalLayout {
             for h[hi] in f.table-head: VerticalLayout {
                 horizontal-stretch: 1;
                 min-width: 0px;
+                // Equal columns, as the web's Facts grid.
+                preferred-width: 0px;
                 alignment: start;
                 spacing: 4px;
                 Text {
@@ -191,6 +204,7 @@ component FieldRow inherits VerticalLayout {
                     text: f.table.length > 0 ? f.table[0][hi] : "";
                     color: Graphite.foreground;
                     font-size: 14px;
+                    font-family: ft == 2 ? Tokens.mono : Tokens.font;
                     wrap: word-wrap;
                 }
                 // A badge (tones 10-13 as the line pieces), the web's Status.
@@ -211,7 +225,7 @@ component FieldRow inherits VerticalLayout {
                 }
             }
         }
-        Rectangle {
+        if !f.on: Rectangle {
             height: 1px;
             background: Graphite.edge;
         }
@@ -296,6 +310,196 @@ component FieldRow inherits VerticalLayout {
             color: Graphite.secondary;
             font-size: 13px;
             wrap: word-wrap;
+        }
+    }
+    // A preview box (item 18), as the web's schedule preview: a bold
+    // heading (label), its lines (hint) and a small note under them (about).
+    // A line diff (item 20), as the web's DiffView: notes are the lines,
+    // table-tones their kinds (1 added, 2 removed, 3 a skipped stretch).
+    if f.item == 20: Rectangle {
+        // Dark in both themes, as the web code boxes; changed lines on a
+        // light band, removed ones red.
+        background: Tokens.code-bg;
+        border-radius: 8px;
+        VerticalLayout {
+            padding: 16px;
+            if f.notes.length == 0: Text {
+                text: f.hint;
+                color: Tokens.code-ink;
+                font-size: 14px;
+            }
+            for l[li] in f.notes: Rectangle {
+                property <int> tone: li < f.table-tones.length ? f.table-tones[li] : 0;
+                height: dl.preferred-height;
+                background: self.tone == 1 || self.tone == 2 ? Graphite.canvas : transparent;
+                dl := Text {
+                    x: 4px;
+                    width: parent.width - 8px;
+                    text: l;
+                    color: parent.tone == 1 ? Graphite.foreground : parent.tone == 2 ? Tokens.bad : parent.tone == 3 ? Tokens.code-tag-ink : Tokens.code-ink;
+                    font-italic: parent.tone == 3;
+                    font-family: Tokens.mono;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+    // Status lines (item 21), as the web's promotion stages and reviews:
+    // each table row is [status, words after it, small words]; table-tones
+    // the Status level (3 good, 1 warning, 2 bad, 4 neutral). Framed unless
+    // across.
+    if f.item == 21: Rectangle {
+        border-radius: 8px;
+        border-width: f.across ? 0px : 1px;
+        border-color: Graphite.edge;
+        VerticalLayout {
+            padding: f.across ? 0px : 16px;
+            spacing: 10px;
+            for r[ri] in f.table: HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Status {
+                    level: ri < f.table-tones.length ? f.table-tones[ri] : 4;
+                    text: r[0];
+                    size: 14px;
+                    weight: 500;
+                }
+                if r.length > 1 && r[1] != "": Text {
+                    text: r[1];
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+                if r.length > 2 && r[2] != "": Text {
+                    text: r[2];
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+    // A change as the web's details panel (item 22): a triangle, the
+    // operation (tag), the kind (label) and the name (hint, bold), its test
+    // state (the first chip, a Status level); open (on), the notes (about)
+    // and the diff (notes as lines, table-tones as item 20).
+    if f.item == 22: Rectangle {
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        VerticalLayout {
+            padding: 16px;
+            padding-bottom: f.on ? 16px : 36px;
+            spacing: 12px;
+            TouchArea {
+                height: chd.preferred-height;
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.form-field-button(step, 0);
+                }
+                chd := HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 18px;
+                        Path {
+                            width: 9px;
+                            height: 9px;
+                            viewbox-width: 10;
+                            viewbox-height: 10;
+                            fill: Graphite.foreground;
+                            commands: f.on ? "M0 2 L10 2 L5 9 Z" : "M2 0 L9 5 L2 10 Z";
+                        }
+                    }
+                    Tag {
+                        text: f.tag;
+                        tone: 5;
+                    }
+                    Text {
+                        text: f.label;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: f.hint;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    if f.chips.length > 0: Status {
+                        level: f.chip-tones[0];
+                        text: f.chips[0];
+                        size: 14px;
+                        weight: 500;
+                    }
+                }
+            }
+            if f.on && f.about != "": Text {
+                text: f.about;
+                color: Graphite.muted;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if f.on: Rectangle {
+                background: Tokens.code-bg;
+                border-radius: 8px;
+                VerticalLayout {
+                    padding: 16px;
+                    if f.notes.length == 0: Text {
+                        text: "No differences.";
+                        color: Tokens.code-ink;
+                        font-size: 14px;
+                    }
+                    for l[li] in f.notes: Rectangle {
+                        property <int> tone: li < f.table-tones.length ? f.table-tones[li] : 0;
+                        height: cdl.preferred-height;
+                        background: self.tone == 1 || self.tone == 2 ? Graphite.canvas : transparent;
+                        cdl := Text {
+                            x: 4px;
+                            width: parent.width - 8px;
+                            text: l;
+                            color: parent.tone == 1 ? Graphite.foreground : parent.tone == 2 ? Tokens.bad : parent.tone == 3 ? Tokens.code-tag-ink : Tokens.code-ink;
+                            font-italic: parent.tone == 3;
+                            font-family: Tokens.mono;
+                            font-size: 13px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if f.item == 18: Rectangle {
+        background: Graphite.canvas;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        // The box grows with its lines, wrapped at its own width.
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Text {
+                text: f.label;
+                color: Graphite.foreground;
+                font-size: 14px;
+                font-weight: 700;
+            }
+            Text {
+                text: f.hint;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+            if f.about != "": Text {
+                text: f.about;
+                color: Graphite.foreground;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
         }
     }
     // A stage heading (item 16): its number, its name over the box, then
@@ -687,7 +891,7 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.item != 3 && f.item != 10 && f.table.length > 0: Rectangle {
+    if f.item != 3 && f.item != 10 && f.item != 21 && f.item != 22 && f.table.length > 0: Rectangle {
         border-width: 1px;
         border-color: Graphite.edge;
         border-radius: Tokens.table-radius;
@@ -953,7 +1157,33 @@ component FieldRow inherits VerticalLayout {
     if f.kind == 5 && f.item != 7 && f.item != 8 && f.item != 11 && !f.across: VerticalLayout {
         spacing: 2px;
         for c[ci] in f.checks: VerticalLayout {
-            CheckBox {
+            if ci < f.chips.length: HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                height: 40px;
+                CheckBox {
+                    text: "";
+                    checked: c.on;
+                    enabled: !f.disabled;
+                    toggled => {
+                        AppState.form-checked(step, ci, self.checked);
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Tag {
+                        text: f.chips[ci];
+                        tone: f.chip-tones[ci];
+                    }
+                }
+                Text {
+                    text: c.label;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+            if ci >= f.chips.length: CheckBox {
                 text: c.label;
                 checked: c.on;
                 enabled: !f.disabled && !(ci < f.offs.length && f.offs[ci]);
@@ -974,6 +1204,45 @@ component FieldRow inherits VerticalLayout {
     }
     // A choice group in a box with its name on the border (item 14), the
     // choices side by side and wrapping, as the web's fieldset.
+    // A choice as the web's segmented tabs (item 19): the choices in one
+    // strip, ruled between, the chosen one tinted; no label.
+    if f.kind == 9 && f.item == 19: HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            height: 40px;
+            background: Graphite.panel;
+            border-radius: 8px;
+            clip: true;
+            HorizontalLayout {
+                alignment: start;
+                for o[oi] in f.options: Rectangle {
+                    width: segt.preferred-width + 26px;
+                    background: oi == f.chosen ? Graphite.mint : transparent;
+                    accessible-role: AccessibleRole.radio-button;
+                    accessible-label: o;
+                    accessible-checked: oi == f.chosen;
+                    Rectangle {
+                        x: 0px;
+                        width: oi > 0 ? 1px : 0px;
+                        background: Graphite.edge;
+                    }
+                    segt := Text {
+                        text: o;
+                        color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
+                        font-size: 15px;
+                        font-weight: 600;
+                    }
+                    TouchArea {
+                        enabled: !f.disabled;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.form-chosen(step, oi);
+                        }
+                    }
+                }
+            }
+        }
+    }
     // A choice as the web's segmented pills (item 17): a small bold
     // label, then each choice in its own box, the chosen one shaded and
     // the ones that cannot be chosen faded.
@@ -1117,7 +1386,7 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 9 && f.item != 14 && f.item != 17 && !f.across: VerticalLayout {
+    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && !f.across: VerticalLayout {
         spacing: 10px;
         for o[oi] in f.options: opt := Rectangle {
             property <bool> noted: oi < f.notes.length && f.notes[oi] != "";
@@ -1171,7 +1440,7 @@ component FieldRow inherits VerticalLayout {
         }
     }
     // Side by side, as the web's choice of source.
-    if f.kind == 9 && f.item != 14 && f.item != 17 && f.across: HorizontalLayout {
+    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.across: HorizontalLayout {
         spacing: 22px;
         alignment: start;
         for o[oi] in f.options: Rectangle {
@@ -1522,6 +1791,9 @@ export component FormPanel inherits Rectangle {
     accessible-label: AppState.form-title;
     ScrollView {
         VerticalLayout {
+            // Beside a panel page (an inspector), the form keeps its own
+            // height at the top, as the web's.
+            alignment: AppState.kube-on ? LayoutAlignment.start : LayoutAlignment.stretch;
             padding: Tokens.panel-padding;
             spacing: 14px;
             Text {

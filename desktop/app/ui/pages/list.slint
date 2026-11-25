@@ -524,6 +524,28 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
+        if AppState.list-role != "": HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            horizontal-stretch: 0;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 4.5px;
+                    border-width: AppState.list-role-color == 0 ? 1px : 0px;
+                    border-color: Graphite.edge;
+                    background: AppState.list-role-color == 1 ? Graphite.cyan : AppState.list-role-color == 2 ? Graphite.pink : AppState.list-role-color == 3 ? Tokens.good : AppState.list-role-color == 4 ? Tokens.warn : AppState.list-role-color == 5 ? Tokens.link : AppState.list-role-color == 6 ? Graphite.pink.mix(Tokens.link, 0.5) : AppState.list-role-color == 7 ? Tokens.bad : AppState.list-role-color == 8 ? Graphite.secondary : transparent;
+                }
+            }
+            Text {
+                text: AppState.list-role;
+                color: Graphite.secondary;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
         for action in AppState.list-header-actions: VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;

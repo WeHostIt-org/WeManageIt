@@ -1722,5 +1722,4204 @@
         "max": 20
       }
     ]
+  },
+  "/schedules": [
+    {
+      "args": {},
+      "primary": false,
+      "checkActionId": "",
+      "errorHandlerId": "a1",
+      "recoveryHandlerId": "",
+      "failures": 0,
+      "nodeId": "",
+      "endsAt": null,
+      "runAt": null,
+      "procedureId": "pr1",
+      "flowId": "",
+      "actionId": "",
+      "missedPolicy": "skip",
+      "owner": "admin",
+      "id": "sc1",
+      "name": "Nightly media refresh",
+      "kind": "cron",
+      "expression": "0 2 * * *",
+      "timezone": "Europe/Berlin",
+      "enabled": true,
+      "version": 4,
+      "nextRun": "ago:-30600"
+    },
+    {
+      "args": {},
+      "primary": true,
+      "checkActionId": "a1",
+      "errorHandlerId": "",
+      "recoveryHandlerId": "",
+      "failures": 2,
+      "nodeId": "",
+      "endsAt": null,
+      "runAt": null,
+      "procedureId": "",
+      "flowId": "",
+      "actionId": "a2",
+      "missedPolicy": "once",
+      "owner": "admin",
+      "id": "sc2",
+      "name": "Hourly inventory sync",
+      "kind": "cron",
+      "expression": "15 * * * *",
+      "timezone": "UTC",
+      "enabled": true,
+      "version": 7,
+      "nextRun": "ago:-1500"
+    },
+    {
+      "args": {},
+      "primary": false,
+      "checkActionId": "",
+      "errorHandlerId": "",
+      "recoveryHandlerId": "",
+      "failures": 0,
+      "nodeId": "n3",
+      "endsAt": null,
+      "runAt": null,
+      "procedureId": "",
+      "flowId": "f1",
+      "actionId": "",
+      "missedPolicy": "skip",
+      "owner": "admin",
+      "id": "sc3",
+      "name": "Weekday motion digest",
+      "kind": "cron",
+      "expression": "0 8 * * 1,2,3,4,5",
+      "timezone": "Europe/London",
+      "enabled": true,
+      "version": 2,
+      "nextRun": "ago:-52200"
+    },
+    {
+      "args": {},
+      "primary": false,
+      "checkActionId": "",
+      "errorHandlerId": "",
+      "recoveryHandlerId": "",
+      "failures": 0,
+      "nodeId": "",
+      "endsAt": null,
+      "runAt": "ago:-2592000",
+      "procedureId": "",
+      "flowId": "",
+      "actionId": "a1",
+      "missedPolicy": "skip",
+      "owner": "admin",
+      "id": "sc4",
+      "name": "Year-end order import",
+      "kind": "once",
+      "expression": "",
+      "timezone": "UTC",
+      "enabled": false,
+      "version": 1,
+      "nextRun": "ago:-2592000"
+    }
+  ],
+  "/jobs/settings": {
+    "paused": false
+  },
+  "/schedules/sc1/history": [
+    {
+      "id": 31,
+      "due": "ago:55800",
+      "recordedAt": "ago:55790",
+      "outcome": "queued",
+      "detail": "Started Nightly media refresh",
+      "jobId": "j31",
+      "jobState": "succeeded",
+      "jobs": null,
+      "runState": "succeeded",
+      "checkJobId": "",
+      "handlerJobId": ""
+    },
+    {
+      "id": 30,
+      "due": "ago:142200",
+      "recordedAt": "ago:142190",
+      "outcome": "queued",
+      "detail": "Started Nightly media refresh",
+      "jobId": "j30",
+      "jobState": "failed",
+      "jobs": null,
+      "runState": "failed",
+      "checkJobId": "",
+      "handlerJobId": "j30h"
+    },
+    {
+      "id": 29,
+      "due": "ago:228600",
+      "recordedAt": "ago:228600",
+      "outcome": "skipped",
+      "detail": "The previous run was still active",
+      "jobId": "",
+      "jobState": "",
+      "jobs": null,
+      "runState": "",
+      "checkJobId": "",
+      "handlerJobId": ""
+    }
+  ],
+  "/schedules/preview": [
+    "ago:-30600",
+    "ago:-117000",
+    "ago:-203400",
+    "ago:-289800",
+    "ago:-376200"
+  ],
+  "/schedules/timeline": [
+    {
+      "scheduleId": "sc2",
+      "name": "Hourly inventory sync",
+      "target": "action",
+      "at": "ago:6300",
+      "upcoming": false,
+      "outcome": "queued",
+      "jobId": "j40",
+      "jobState": "failed",
+      "runState": "failed"
+    },
+    {
+      "scheduleId": "sc2",
+      "name": "Hourly inventory sync",
+      "target": "action",
+      "at": "ago:2100",
+      "upcoming": false,
+      "outcome": "queued",
+      "jobId": "j41",
+      "jobState": "failed",
+      "runState": "failed"
+    },
+    {
+      "scheduleId": "sc2",
+      "name": "Hourly inventory sync",
+      "target": "action",
+      "at": "ago:-1500",
+      "upcoming": true
+    },
+    {
+      "scheduleId": "sc2",
+      "name": "Hourly inventory sync",
+      "target": "action",
+      "at": "ago:-5100",
+      "upcoming": true
+    },
+    {
+      "scheduleId": "sc1",
+      "name": "Nightly media refresh",
+      "target": "procedure",
+      "at": "ago:-30600",
+      "upcoming": true
+    }
+  ],
+  "/runbook-runs": {
+    "runs": [
+      {
+        "id": "rr12",
+        "number": 12,
+        "runbookId": "rb1",
+        "runbookName": "Server stopped answering",
+        "version": 2,
+        "current": 1,
+        "test": false,
+        "workspaceId": "w1",
+        "title": "Server stopped answering",
+        "state": "running",
+        "inputs": {},
+        "startedBy": "admin",
+        "startedAt": "ago:1800",
+        "finishedAt": null,
+        "rev": 3,
+        "progress": {
+          "done": 1,
+          "total": 3,
+          "current": "Is the disk more than 90% full?"
+        },
+        "can": [
+          "work"
+        ]
+      },
+      {
+        "id": "rr11",
+        "number": 11,
+        "runbookId": "rb2",
+        "runbookName": "Restore a Stack from backup",
+        "version": 2,
+        "current": 4,
+        "test": false,
+        "workspaceId": "w1",
+        "title": "Restore a Stack from backup",
+        "state": "completed",
+        "inputs": {},
+        "startedBy": "admin",
+        "startedAt": "ago:86400",
+        "finishedAt": "ago:85800",
+        "rev": 3,
+        "progress": {
+          "done": 4,
+          "total": 3,
+          "current": ""
+        },
+        "can": [
+          "work"
+        ]
+      },
+      {
+        "id": "rr10",
+        "number": 10,
+        "runbookId": "rb1",
+        "runbookName": "Server stopped answering",
+        "version": 2,
+        "current": 2,
+        "test": false,
+        "workspaceId": "w1",
+        "title": "Server stopped answering",
+        "state": "failed",
+        "inputs": {},
+        "startedBy": "admin",
+        "startedAt": "ago:259200",
+        "finishedAt": "ago:258600",
+        "rev": 3,
+        "progress": {
+          "done": 2,
+          "total": 3,
+          "current": ""
+        },
+        "can": [
+          "work"
+        ]
+      }
+    ]
+  },
+  "/runbooks": [
+    {
+      "id": "rb1",
+      "workspaceId": "w1",
+      "folderId": null,
+      "name": "Server stopped answering",
+      "description": "What to check when a Server goes quiet, and how to bring it back.",
+      "owner": "admin",
+      "published": 2,
+      "definition": {
+        "steps": [
+          {
+            "id": "instruction-1",
+            "kind": "instruction",
+            "title": "Look at the Server's dashboard",
+            "body": "Open the Server and check CPU, memory and disk."
+          },
+          {
+            "id": "check-1",
+            "kind": "check",
+            "title": "Is the disk more than 90% full?",
+            "answers": [
+              {
+                "label": "No",
+                "pass": true
+              },
+              {
+                "label": "Yes",
+                "pass": false
+              }
+            ]
+          },
+          {
+            "id": "action-1",
+            "kind": "action",
+            "title": "Clean old images",
+            "item": "a1"
+          }
+        ]
+      },
+      "links": [
+        {
+          "kind": "environment",
+          "ref": "e1",
+          "name": "nas-01"
+        },
+        {
+          "kind": "stack",
+          "ref": "s1",
+          "name": "media"
+        }
+      ],
+      "version": 5,
+      "updatedAt": "ago:7200",
+      "lastRun": {
+        "id": "rr12",
+        "number": 12,
+        "state": "running",
+        "startedAt": "ago:1800",
+        "progress": {
+          "done": 1,
+          "total": 3,
+          "current": "Is the disk more than 90% full?"
+        }
+      },
+      "openRuns": 1,
+      "can": [
+        "edit",
+        "run"
+      ]
+    },
+    {
+      "id": "rb2",
+      "workspaceId": "w1",
+      "folderId": null,
+      "name": "Restore a Stack from backup",
+      "description": "",
+      "owner": "admin",
+      "published": 1,
+      "definition": {
+        "steps": [
+          {
+            "id": "instruction-1",
+            "kind": "instruction",
+            "title": "Look at the Server's dashboard",
+            "body": "Open the Server and check CPU, memory and disk."
+          },
+          {
+            "id": "check-1",
+            "kind": "check",
+            "title": "Is the disk more than 90% full?",
+            "answers": [
+              {
+                "label": "No",
+                "pass": true
+              },
+              {
+                "label": "Yes",
+                "pass": false
+              }
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "kind": "stack",
+          "ref": "s1",
+          "name": "media"
+        },
+        {
+          "kind": "stack",
+          "ref": "s2",
+          "name": "proxy"
+        },
+        {
+          "kind": "stack",
+          "ref": "s3",
+          "name": "monitoring"
+        },
+        {
+          "kind": "stack",
+          "ref": "s4",
+          "name": "website"
+        }
+      ],
+      "version": 2,
+      "updatedAt": "ago:604800",
+      "lastRun": {
+        "id": "rr11",
+        "number": 11,
+        "state": "completed",
+        "startedAt": "ago:86400",
+        "progress": {
+          "done": 4,
+          "total": 4
+        }
+      },
+      "openRuns": 0,
+      "can": [
+        "edit",
+        "run"
+      ]
+    },
+    {
+      "id": "rb3",
+      "workspaceId": "w1",
+      "folderId": null,
+      "name": "Rotate the backup key",
+      "description": "Quarterly key rotation.",
+      "owner": "admin",
+      "published": 0,
+      "draft": {
+        "steps": [
+          {
+            "id": "instruction-1",
+            "kind": "instruction",
+            "title": "Look at the Server's dashboard",
+            "body": "Open the Server and check CPU, memory and disk."
+          }
+        ]
+      },
+      "links": [],
+      "version": 1,
+      "updatedAt": "ago:3600",
+      "openRuns": 0,
+      "can": [
+        "edit",
+        "run"
+      ]
+    }
+  ],
+  "/apps": [
+    {
+      "id": "ap1",
+      "workspaceId": "w1",
+      "name": "Stock Counter",
+      "description": "Count stock in the store room.",
+      "path": "stock-counter",
+      "framework": "react",
+      "version": 7,
+      "access": "members",
+      "runAs": "publisher",
+      "settings": {
+        "timeoutSeconds": 30
+      },
+      "tables": [],
+      "deployed": {
+        "id": "bd7",
+        "version": 6,
+        "preview": false,
+        "state": "succeeded",
+        "jobId": "j-bd7",
+        "backends": [
+          "hello"
+        ],
+        "createdBy": "admin",
+        "createdAt": "ago:86400",
+        "finishedAt": "ago:86340"
+      },
+      "publisher": "admin",
+      "updatedAt": "ago:7200",
+      "updatedBy": "admin"
+    },
+    {
+      "id": "ap2",
+      "workspaceId": "w1",
+      "name": "Shift Planner",
+      "description": "",
+      "path": "shift-planner",
+      "framework": "svelte",
+      "version": 3,
+      "access": "guests",
+      "runAs": "publisher",
+      "settings": {
+        "timeoutSeconds": 30
+      },
+      "tables": [],
+      "deployed": {
+        "id": "bd3",
+        "version": 3,
+        "preview": false,
+        "state": "succeeded",
+        "jobId": "j-bd3",
+        "backends": [
+          "hello"
+        ],
+        "createdBy": "admin",
+        "createdAt": "ago:259200",
+        "finishedAt": "ago:259140"
+      },
+      "publisher": "admin",
+      "updatedAt": "ago:7200",
+      "updatedBy": "admin"
+    },
+    {
+      "id": "ap3",
+      "workspaceId": "w1",
+      "name": "Label Printer",
+      "description": "Print shelf labels.",
+      "path": "label-printer",
+      "framework": "vanilla",
+      "version": 1,
+      "access": "members",
+      "runAs": "publisher",
+      "settings": {
+        "timeoutSeconds": 30
+      },
+      "tables": [],
+      "publisher": "",
+      "updatedAt": "ago:7200",
+      "updatedBy": "admin"
+    }
+  ],
+  "/apps/settings": {
+    "anonymous": false
+  },
+  "/action-dependencies/settings": {
+    "registries": {
+      "python": {
+        "url": "https://pypi.example.com/simple",
+        "credential": "inventory-db",
+        "exclusive": true
+      },
+      "npm": {
+        "url": "https://npm.example.com",
+        "credential": "",
+        "scope": "@acme",
+        "exclusive": false
+      }
+    },
+    "cache": {
+      "retentionDays": 30,
+      "s3": {
+        "endpoint": "https://s3.eu-west-1.amazonaws.com",
+        "region": "eu-west-1",
+        "bucket": "wmi-deps",
+        "prefix": "cache/",
+        "accessKey": "shop-imap",
+        "secretKey": "mqtt-user",
+        "pathStyle": true
+      }
+    },
+    "ecosystems": [
+      {
+        "id": "python",
+        "label": "Python (pip)",
+        "runtimes": [
+          "python",
+          "browser"
+        ],
+        "syntax": "requests==2.32.3",
+        "infers": true
+      },
+      {
+        "id": "npm",
+        "label": "JavaScript and TypeScript (npm)",
+        "runtimes": [
+          "deno",
+          "bun",
+          "node"
+        ],
+        "syntax": "lodash@^4.17.21",
+        "infers": true
+      },
+      {
+        "id": "composer",
+        "label": "PHP (Composer)",
+        "runtimes": [
+          "php"
+        ],
+        "syntax": "guzzlehttp/guzzle@^7.9",
+        "infers": true
+      },
+      {
+        "id": "rubygems",
+        "label": "Ruby (Bundler)",
+        "runtimes": [
+          "ruby"
+        ],
+        "syntax": "faraday@~> 2.12",
+        "infers": true
+      },
+      {
+        "id": "go",
+        "label": "Go modules",
+        "runtimes": [
+          "go"
+        ],
+        "syntax": "github.com/google/uuid@v1.6.0",
+        "infers": true
+      },
+      {
+        "id": "cargo",
+        "label": "Rust (Cargo)",
+        "runtimes": [
+          "rust"
+        ],
+        "syntax": "serde_json@1",
+        "infers": true
+      }
+    ]
+  },
+  "/action-dependency-sets": [
+    {
+      "id": "ds1",
+      "workspaceId": "w1",
+      "name": "data-tools",
+      "ecosystem": "python",
+      "content": "requests==2.32.3\npandas==2.2.3\n# for the reports\nopenpyxl==3.1.5",
+      "default": true,
+      "updatedAt": "ago:86400",
+      "updatedBy": "admin"
+    },
+    {
+      "id": "ds2",
+      "workspaceId": "w1",
+      "name": "web-client",
+      "ecosystem": "npm",
+      "content": "lodash@^4.17.21\naxios@^1.7.7",
+      "default": false,
+      "updatedAt": "ago:259200",
+      "updatedBy": "admin"
+    }
+  ],
+  "/action-dependencies/caches": [
+    {
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "key": "k1",
+      "volume": "wmi-deps-python-3f2a",
+      "installer": "pip",
+      "image": "python:3.12-slim",
+      "packages": 14,
+      "fromS3": false,
+      "usedAt": "ago:3600"
+    },
+    {
+      "environmentId": "e2",
+      "environment": "web-02",
+      "key": "k2",
+      "volume": "wmi-deps-npm-9c41",
+      "installer": "npm",
+      "image": "node:22-alpine",
+      "packages": 37,
+      "fromS3": true,
+      "usedAt": "ago:172800"
+    }
+  ],
+  "/http-routes": [
+    {
+      "id": "rt1",
+      "workspaceId": "w1",
+      "name": "Order webhook",
+      "description": "Shop orders arrive here.",
+      "method": "POST",
+      "path": "/orders",
+      "kind": "run",
+      "actionId": "a1",
+      "flowId": "",
+      "mode": "sync",
+      "auth": "token",
+      "hasSecret": false,
+      "preprocessorId": "",
+      "requestArg": "",
+      "rawResponse": false,
+      "timeoutSeconds": 60,
+      "legacySignature": false,
+      "rateLimit": 120,
+      "maxConcurrent": 10,
+      "enabled": true,
+      "version": 2,
+      "owner": "admin",
+      "files": 0,
+      "surface": "r"
+    },
+    {
+      "id": "rt2",
+      "workspaceId": "w1",
+      "name": "Stock lookup",
+      "description": "",
+      "method": "GET",
+      "path": "/stock/:sku",
+      "kind": "run",
+      "actionId": "a2",
+      "flowId": "",
+      "mode": "stream",
+      "auth": "none",
+      "hasSecret": false,
+      "preprocessorId": "",
+      "requestArg": "",
+      "rawResponse": false,
+      "timeoutSeconds": 60,
+      "legacySignature": false,
+      "rateLimit": 30,
+      "maxConcurrent": 2,
+      "enabled": true,
+      "version": 2,
+      "owner": "admin",
+      "files": 0,
+      "surface": "r"
+    },
+    {
+      "id": "rt3",
+      "workspaceId": "w1",
+      "name": "Payment events",
+      "description": "",
+      "method": "POST",
+      "path": "/payments",
+      "kind": "run",
+      "actionId": "",
+      "flowId": "f1",
+      "mode": "async",
+      "auth": "signature",
+      "hasSecret": true,
+      "preprocessorId": "",
+      "requestArg": "request",
+      "rawResponse": false,
+      "timeoutSeconds": 60,
+      "legacySignature": true,
+      "rateLimit": 120,
+      "maxConcurrent": 10,
+      "enabled": true,
+      "version": 2,
+      "owner": "admin",
+      "files": 0,
+      "surface": "r"
+    },
+    {
+      "id": "rt4",
+      "workspaceId": "w1",
+      "name": "Help pages",
+      "description": "",
+      "method": "GET",
+      "path": "/help",
+      "kind": "static",
+      "actionId": "",
+      "flowId": "",
+      "mode": "async",
+      "auth": "none",
+      "hasSecret": false,
+      "preprocessorId": "",
+      "requestArg": "",
+      "rawResponse": false,
+      "timeoutSeconds": 60,
+      "legacySignature": false,
+      "rateLimit": 120,
+      "maxConcurrent": 10,
+      "enabled": false,
+      "version": 2,
+      "owner": "admin",
+      "files": 12,
+      "surface": "r"
+    },
+    {
+      "id": "rt5",
+      "workspaceId": "w1",
+      "name": "Motion form",
+      "description": "",
+      "method": "POST",
+      "path": "/motion",
+      "kind": "run",
+      "actionId": "",
+      "flowId": "f1",
+      "mode": "async",
+      "auth": "token",
+      "hasSecret": false,
+      "preprocessorId": "",
+      "requestArg": "",
+      "rawResponse": false,
+      "timeoutSeconds": 60,
+      "legacySignature": false,
+      "rateLimit": 120,
+      "maxConcurrent": 10,
+      "enabled": true,
+      "version": 2,
+      "owner": "admin",
+      "files": 0,
+      "surface": "form",
+      "nodeId": "n2"
+    }
+  ],
+  "/webhook-tokens": [
+    {
+      "id": "wt1",
+      "name": "Shop",
+      "scopes": [
+        "route:rt1"
+      ],
+      "expiresAt": null,
+      "lastUsed": "ago:5400",
+      "createdBy": "admin",
+      "createdAt": "ago:2592000"
+    },
+    {
+      "id": "wt2",
+      "name": "Monitoring",
+      "scopes": [
+        "*"
+      ],
+      "expiresAt": null,
+      "lastUsed": null,
+      "createdBy": "admin",
+      "createdAt": "ago:604800"
+    }
+  ],
+  "/item-versions": [
+    {
+      "id": "iv6",
+      "workspaceId": "w1",
+      "kind": "action",
+      "itemId": "Import order",
+      "name": "Import order",
+      "number": 7,
+      "message": "Retry failed rows once",
+      "hash": "a81c2f09e17",
+      "author": "admin",
+      "createdAt": "ago:3600"
+    },
+    {
+      "id": "iv5",
+      "workspaceId": "w1",
+      "kind": "flow",
+      "itemId": "Motion alert",
+      "name": "Motion alert",
+      "number": 3,
+      "message": "",
+      "hash": "a81c2f09e13",
+      "author": "admin",
+      "createdAt": "ago:86400"
+    },
+    {
+      "id": "iv4",
+      "workspaceId": "w1",
+      "kind": "schedule",
+      "itemId": "Nightly media refresh",
+      "name": "Nightly media refresh",
+      "number": 2,
+      "message": "Move to 02:00",
+      "hash": "a81c2f09e12",
+      "author": "admin",
+      "createdAt": "ago:172800"
+    },
+    {
+      "id": "iv3",
+      "workspaceId": "w1",
+      "kind": "route",
+      "itemId": "Order webhook",
+      "name": "Order webhook",
+      "number": 4,
+      "message": "Require a webhook token",
+      "hash": "a81c2f09e14",
+      "author": "admin",
+      "createdAt": "ago:259200"
+    },
+    {
+      "id": "iv2",
+      "workspaceId": "w1",
+      "kind": "variable",
+      "itemId": "region",
+      "name": "region",
+      "number": 2,
+      "message": "",
+      "hash": "a81c2f09e12",
+      "author": "admin",
+      "createdAt": "ago:604800"
+    }
+  ],
+  "/item-versions/iv6/diff": {
+    "diff": "@@ -12,4 +12,5 @@\n   for row in rows:\n-    import_row(row)\n+    if not import_row(row):\n+        import_row(row)\n   log.info(\"done\")\n"
+  },
+  "/promotions": [
+    {
+      "id": "pm1",
+      "sourceId": "w1",
+      "sourceName": "Media",
+      "targetId": "w2",
+      "targetName": "Payments",
+      "remoteId": null,
+      "items": [
+        {
+          "kind": "action",
+          "name": "Import order"
+        },
+        {
+          "kind": "route",
+          "name": "Order webhook"
+        }
+      ],
+      "message": "Retry failed rows",
+      "runAs": "",
+      "status": "open",
+      "reviews": [
+        {
+          "reviewer": "lee",
+          "approve": true,
+          "comment": "Looks right",
+          "at": "ago:3600"
+        }
+      ],
+      "createdBy": "dana",
+      "createdAt": "ago:7200",
+      "appliedAt": null,
+      "drift": [],
+      "gates": [
+        "1 more approval",
+        "Tests for Import order have not passed"
+      ],
+      "changes": [
+        {
+          "kind": "action",
+          "name": "Import order",
+          "op": "update",
+          "diff": "@@ -12,2 +12,3 @@\n   for row in rows:\n-    import_row(row)\n+    if not import_row(row):\n+        import_row(row)\n",
+          "notes": [
+            "Comes with: Sync inventory"
+          ]
+        },
+        {
+          "kind": "route",
+          "name": "Order webhook",
+          "op": "create",
+          "diff": "+ method: POST\n+ path: /orders\n+ auth: token\n"
+        }
+      ],
+      "tests": [
+        {
+          "kind": "action",
+          "name": "Import order",
+          "state": "running",
+          "runs": [
+            {
+              "action": "Import order test",
+              "state": "running",
+              "jobId": "j77"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pm2",
+      "sourceId": "w1",
+      "sourceName": "Media",
+      "targetId": "w2",
+      "targetName": "Payments",
+      "remoteId": null,
+      "items": [
+        {
+          "kind": "schedule",
+          "name": "Nightly media refresh"
+        }
+      ],
+      "message": "Nightly refresh at 02:00",
+      "runAs": "",
+      "status": "applied",
+      "reviews": [
+        {
+          "reviewer": "lee",
+          "approve": true,
+          "comment": "",
+          "at": "ago:257000"
+        }
+      ],
+      "createdBy": "admin",
+      "createdAt": "ago:259200",
+      "appliedAt": "ago:255600",
+      "drift": [],
+      "gates": []
+    },
+    {
+      "id": "pm3",
+      "sourceId": "w1",
+      "sourceName": "Media",
+      "targetId": null,
+      "targetName": "Shop (prod.example.org)",
+      "remoteId": "ri1",
+      "items": [
+        {
+          "kind": "flow",
+          "name": "Motion alert"
+        },
+        {
+          "kind": "app",
+          "name": "Stock Counter"
+        }
+      ],
+      "message": "",
+      "runAs": "",
+      "status": "partial",
+      "reviews": [],
+      "createdBy": "dana",
+      "createdAt": "ago:604800",
+      "appliedAt": "ago:600000",
+      "drift": [],
+      "gates": []
+    }
+  ],
+  "/promotions/pm1": {
+    "id": "pm1",
+    "sourceId": "w1",
+    "sourceName": "Media",
+    "targetId": "w2",
+    "targetName": "Payments",
+    "remoteId": null,
+    "items": [
+      {
+        "kind": "action",
+        "name": "Import order"
+      },
+      {
+        "kind": "route",
+        "name": "Order webhook"
+      }
+    ],
+    "message": "Retry failed rows",
+    "runAs": "",
+    "status": "open",
+    "reviews": [
+      {
+        "reviewer": "lee",
+        "approve": true,
+        "comment": "Looks right",
+        "at": "ago:3600"
+      }
+    ],
+    "createdBy": "dana",
+    "createdAt": "ago:7200",
+    "appliedAt": null,
+    "drift": [],
+    "gates": [
+      "1 more approval",
+      "Tests for Import order have not passed"
+    ],
+    "changes": [
+      {
+        "kind": "action",
+        "name": "Import order",
+        "op": "update",
+        "diff": "@@ -12,2 +12,3 @@\n   for row in rows:\n-    import_row(row)\n+    if not import_row(row):\n+        import_row(row)\n",
+        "notes": [
+          "Comes with: Sync inventory"
+        ]
+      },
+      {
+        "kind": "route",
+        "name": "Order webhook",
+        "op": "create",
+        "diff": "+ method: POST\n+ path: /orders\n+ auth: token\n"
+      }
+    ],
+    "tests": [
+      {
+        "kind": "action",
+        "name": "Import order",
+        "state": "running",
+        "runs": [
+          {
+            "action": "Import order test",
+            "state": "running",
+            "jobId": "j77"
+          }
+        ]
+      }
+    ]
+  },
+  "/workspaces/w1/delivery": {
+    "promotesTo": "w2",
+    "promotesFrom": "",
+    "protected": false,
+    "requireApprovals": 1,
+    "requireCi": true,
+    "restrictForks": false,
+    "restrictPublicApps": true,
+    "restrictPublicLinks": false,
+    "bypassUsers": [
+      "admin"
+    ],
+    "bypassGroups": [],
+    "pathPrefix": "",
+    "git": {
+      "repositoryId": "g2",
+      "path": "automation/media",
+      "push": true,
+      "pull": true,
+      "prune": false,
+      "intervalSeconds": 300,
+      "commit": "4f1c2a9be07d",
+      "status": "synced",
+      "error": "",
+      "syncedAt": "ago:1800",
+      "webhook": "https://wmi.example.org/api/hooks/git/••••"
+    },
+    "version": 4
+  },
+  "/remote-instances": [
+    {
+      "id": "ri1",
+      "name": "Shop (prod.example.org)",
+      "url": "https://prod.example.org",
+      "requireApprovals": 2,
+      "requireCi": true
+    }
+  ],
+  "/promotions/preview": {
+    "id": "",
+    "sourceId": "w1",
+    "sourceName": "Media",
+    "targetId": "w2",
+    "targetName": "Payments",
+    "remoteId": null,
+    "items": [
+      {
+        "kind": "action",
+        "name": "Import order"
+      },
+      {
+        "kind": "route",
+        "name": "Order webhook"
+      }
+    ],
+    "message": "Retry failed rows",
+    "runAs": "",
+    "status": "open",
+    "reviews": [],
+    "createdBy": "kim",
+    "createdAt": "ago:7200",
+    "appliedAt": null,
+    "drift": [],
+    "gates": [],
+    "changes": [
+      {
+        "kind": "action",
+        "name": "Import order",
+        "op": "update",
+        "diff": "@@ -12,2 +12,3 @@\n   for row in rows:\n-    import_row(row)\n+    if not import_row(row):\n+        import_row(row)\n",
+        "notes": [
+          "Comes with: Sync inventory"
+        ]
+      },
+      {
+        "kind": "route",
+        "name": "Order webhook",
+        "op": "create",
+        "diff": "+ method: POST\n+ path: /orders\n+ auth: token\n"
+      }
+    ],
+    "tests": [
+      {
+        "kind": "action",
+        "name": "Import order",
+        "state": "passed"
+      }
+    ]
+  },
+  "/ci-tests": [
+    {
+      "workspaceId": "w1",
+      "kind": "action",
+      "name": "Import order",
+      "actionId": "a9",
+      "action": "Import order test"
+    },
+    {
+      "workspaceId": "w1",
+      "kind": "flow",
+      "name": "Motion alert",
+      "actionId": "a10",
+      "action": "Motion alert smoke"
+    }
+  ],
+  "/ci-results": [
+    {
+      "kind": "action",
+      "name": "Import order",
+      "number": 7,
+      "action": "Import order test",
+      "state": "running",
+      "createdAt": "ago:600"
+    },
+    {
+      "kind": "flow",
+      "name": "Motion alert",
+      "number": 3,
+      "action": "Motion alert smoke",
+      "state": "succeeded",
+      "createdAt": "ago:86000"
+    }
+  ],
+  "/workspaces/w1/git/plan": {
+    "changes": [
+      {
+        "kind": "action",
+        "name": "Import order",
+        "op": "update",
+        "diff": "@@ -3 +3 @@\n- retries: 1\n+ retries: 2\n"
+      },
+      {
+        "kind": "schedule",
+        "name": "Nightly media refresh",
+        "op": "unchanged"
+      }
+    ]
+  },
+  "/workspaces/w1/fork": "@404",
+  "/workspaces": [
+    {
+      "id": "w1",
+      "name": "Media",
+      "description": "Media server automation: imports, refreshes and alerts.",
+      "color": "cyan",
+      "trashDays": 30,
+      "version": 3,
+      "default": true,
+      "createdAt": "ago:8000000",
+      "createdBy": "admin",
+      "role": "owner",
+      "items": 7,
+      "members": 4
+    },
+    {
+      "id": "w2",
+      "name": "Payments",
+      "description": "Production payment jobs.",
+      "color": "magenta",
+      "trashDays": 30,
+      "version": 1,
+      "default": false,
+      "createdAt": "ago:6000000",
+      "createdBy": "admin",
+      "role": "owner",
+      "items": 3,
+      "members": 2
+    }
+  ],
+  "/workspaces/w1/items": [
+    {
+      "kind": "action",
+      "id": "a1",
+      "name": "Import order",
+      "description": "Imports the day's orders from the shop.",
+      "detail": "python",
+      "folderId": "f1",
+      "folder": "Imports",
+      "tags": [
+        "shop",
+        "nightly"
+      ],
+      "updatedAt": "ago:3600",
+      "updatedBy": "admin",
+      "lastRun": {
+        "id": "r1800",
+        "state": "failed",
+        "actor": "scheduler",
+        "at": "ago:1800"
+      }
+    },
+    {
+      "kind": "action",
+      "id": "a2",
+      "name": "Sync inventory",
+      "description": "",
+      "detail": "bash",
+      "folderId": "f1",
+      "folder": "Imports",
+      "tags": [
+        "shop"
+      ],
+      "updatedAt": "ago:90000",
+      "updatedBy": "dana",
+      "lastRun": {
+        "id": "r7200",
+        "state": "succeeded",
+        "actor": "scheduler",
+        "at": "ago:7200"
+      }
+    },
+    {
+      "kind": "flow",
+      "id": "fl1",
+      "name": "Motion alert",
+      "description": "Notifies on camera motion.",
+      "detail": "Builder Flow",
+      "folderId": null,
+      "folder": "",
+      "tags": [
+        "alerts"
+      ],
+      "updatedAt": "ago:172800",
+      "updatedBy": "admin",
+      "lastRun": {
+        "id": "r600",
+        "state": "succeeded",
+        "actor": "webhook",
+        "at": "ago:600"
+      }
+    },
+    {
+      "kind": "app",
+      "id": "ap1",
+      "name": "Stock Counter",
+      "description": "Counts stock in the store room.",
+      "detail": "react",
+      "folderId": null,
+      "folder": "",
+      "tags": [],
+      "updatedAt": "ago:259200",
+      "updatedBy": "lee",
+      "lastRun": null
+    },
+    {
+      "kind": "procedure",
+      "id": "p1",
+      "name": "Refresh libraries",
+      "description": "Rescans the media libraries.",
+      "detail": "2 stages",
+      "folderId": "f2",
+      "folder": "Maintenance",
+      "tags": [
+        "nightly"
+      ],
+      "updatedAt": "ago:400000",
+      "updatedBy": "admin",
+      "lastRun": {
+        "id": "r120",
+        "state": "running",
+        "actor": "scheduler",
+        "at": "ago:120"
+      }
+    },
+    {
+      "kind": "schedule",
+      "id": "s1",
+      "name": "Nightly media refresh",
+      "description": "",
+      "detail": "0 2 * * *",
+      "folderId": "f2",
+      "folder": "Maintenance",
+      "tags": [
+        "nightly"
+      ],
+      "updatedAt": "ago:500000",
+      "updatedBy": "admin",
+      "lastRun": {
+        "id": "r50000",
+        "state": "succeeded",
+        "actor": "scheduler",
+        "at": "ago:50000"
+      }
+    }
+  ],
+  "/workspaces/w1/folders": [
+    {
+      "id": "f1",
+      "workspaceId": "w1",
+      "name": "Imports",
+      "description": "Jobs that bring data in from the shop.",
+      "owners": [
+        {
+          "id": "u2",
+          "username": "dana"
+        }
+      ],
+      "restricted": false,
+      "version": 2,
+      "items": 2,
+      "createdAt": "ago:5000000",
+      "createdBy": "admin",
+      "canManage": true
+    },
+    {
+      "id": "f2",
+      "workspaceId": "w1",
+      "name": "Maintenance",
+      "description": "",
+      "owners": [],
+      "restricted": true,
+      "version": 1,
+      "items": 2,
+      "createdAt": "ago:4000000",
+      "createdBy": "admin",
+      "canManage": true
+    }
+  ],
+  "/workspaces/w1/trash": [
+    {
+      "id": "t1",
+      "kind": "action",
+      "itemId": "a7",
+      "name": "old-cleanup",
+      "folder": "Maintenance",
+      "deletedBy": "kim",
+      "deletedAt": "ago:86400",
+      "purgeAt": "ago:-2505600"
+    },
+    {
+      "id": "t2",
+      "kind": "schedule",
+      "itemId": "s4",
+      "name": "Hourly thumbnails",
+      "folder": "",
+      "deletedBy": "dana",
+      "deletedAt": "ago:432000",
+      "purgeAt": "ago:-2160000"
+    }
+  ],
+  "/invitations": [
+    {
+      "id": "inv1",
+      "workspaceId": "w3",
+      "workspace": "Analytics",
+      "userId": "u1",
+      "username": "kim",
+      "role": "developer",
+      "invitedBy": "lee",
+      "createdAt": "ago:7200",
+      "expiresAt": "ago:-597600"
+    }
+  ],
+  "/workspaces/search": [
+    {
+      "workspaceId": "w1",
+      "workspace": "Media",
+      "kind": "action",
+      "id": "a1",
+      "name": "Import order",
+      "folder": "Imports",
+      "tags": [
+        "shop"
+      ],
+      "matches": [
+        {
+          "field": "script",
+          "line": 12,
+          "snippet": "for row in rows: import_row(row)"
+        }
+      ]
+    }
+  ],
+  "/workspaces/w1/items/action/a1": {
+    "kind": "action",
+    "id": "a1",
+    "name": "Import order",
+    "description": "Imports the day's orders from the shop.",
+    "detail": "python",
+    "folderId": "f1",
+    "folder": "Imports",
+    "tags": [
+      "shop",
+      "nightly"
+    ],
+    "updatedAt": "ago:3600",
+    "updatedBy": "admin",
+    "lastRun": {
+      "id": "r1800",
+      "state": "failed",
+      "actor": "scheduler",
+      "at": "ago:1800"
+    },
+    "version": 7,
+    "script": "import shop\n\nrows = shop.orders(today=True)\nfor row in rows:\n    if not import_row(row):\n        import_row(row)\n",
+    "arguments": {
+      "store": "main",
+      "dryRun": false
+    },
+    "runs": [
+      {
+        "id": "r1800",
+        "state": "failed",
+        "actor": "scheduler",
+        "at": "ago:1800"
+      },
+      {
+        "id": "r88000",
+        "state": "succeeded",
+        "actor": "admin",
+        "at": "ago:88000"
+      }
+    ]
+  },
+  "/workspaces/w1/runs/r1800": {
+    "id": "r1800",
+    "state": "failed",
+    "label": "Import order #42",
+    "output": "Fetching orders…\n118 orders\nError: shop API returned 503 (try again later)\n"
+  },
+  "/workspaces/w1/members": {
+    "members": [
+      {
+        "userId": "u1",
+        "username": "kim",
+        "role": "admin",
+        "addedBy": "admin",
+        "addedAt": "ago:5000000"
+      },
+      {
+        "userId": "u2",
+        "username": "dana",
+        "role": "developer",
+        "addedBy": "kim",
+        "addedAt": "ago:4000000"
+      },
+      {
+        "userId": "u3",
+        "username": "lee",
+        "role": "operator",
+        "addedBy": "kim",
+        "addedAt": "ago:3000000"
+      }
+    ],
+    "invitations": [
+      {
+        "id": "inv9",
+        "workspaceId": "w1",
+        "workspace": "Media",
+        "userId": "u6",
+        "username": "sam",
+        "role": "viewer",
+        "invitedBy": "kim",
+        "createdAt": "ago:3600",
+        "expiresAt": "ago:-601200"
+      }
+    ]
+  },
+  "/workspaces/w1/groups": [
+    {
+      "id": "g1",
+      "name": "Media editors",
+      "description": "Approve media changes.",
+      "members": [
+        {
+          "id": "u2",
+          "username": "dana"
+        },
+        {
+          "id": "u3",
+          "username": "lee"
+        }
+      ],
+      "version": 2
+    },
+    {
+      "id": "g2",
+      "name": "On call",
+      "description": "",
+      "members": [],
+      "version": 1
+    }
+  ],
+  "/workspaces/w1/permissions": [
+    {
+      "id": "pe1",
+      "targetKind": "folder",
+      "targetId": "f1",
+      "principal": "group:g1",
+      "principalName": "Media editors",
+      "level": "run",
+      "createdBy": "kim"
+    }
+  ],
+  "/workspaces/w1/error-handler": {
+    "actionId": "a2",
+    "action": "Sync inventory",
+    "includeTests": false,
+    "skip": [
+      "flow:fl1"
+    ],
+    "owner": "admin",
+    "since": "ago:604800",
+    "version": 4,
+    "recent": [
+      {
+        "jobId": "9f3c1a7e5b2d",
+        "kind": "action",
+        "itemId": "a1",
+        "item": "Import order",
+        "handlerJob": "c41d88e0aa12",
+        "state": "succeeded",
+        "at": "ago:1800"
+      },
+      {
+        "jobId": "7a21be44c0d9",
+        "kind": "flow",
+        "itemId": "fl1",
+        "item": "Motion alert",
+        "problem": "Skipped: left out",
+        "at": "ago:86400"
+      }
+    ]
+  },
+  "/workspaces/w1/encryption-key": {
+    "fingerprint": "sha256:3f9a 21c7 88d0 b4e2",
+    "createdAt": "ago:8000000",
+    "rotatedAt": "ago:2592000",
+    "rotatedBy": "admin",
+    "values": 12,
+    "resources": 5,
+    "canRotate": true,
+    "canImport": true
+  },
+  "/workspaces/w1/storage": {
+    "configured": true,
+    "resourceId": "cr10",
+    "resource": "media-bucket",
+    "type": "s3",
+    "prefix": "automation/media",
+    "configuredBy": "kim",
+    "configuredAt": "ago:2592000"
+  },
+  "/workspaces/w1/storage/objects": {
+    "objects": [
+      {
+        "key": "exports/orders-2026-11.parquet",
+        "size": 81264000,
+        "contentType": "application/octet-stream",
+        "modified": "ago:259200",
+        "writtenBy": "admin",
+        "writtenJob": "j850",
+        "writtenAt": "ago:259200",
+        "reads": 0
+      },
+      {
+        "key": "reports/2026-11-23.csv",
+        "size": 48210,
+        "contentType": "text/csv",
+        "modified": "ago:3600",
+        "writtenBy": "scheduler",
+        "writtenJob": "j901",
+        "writtenAt": "ago:3600",
+        "reads": 3
+      },
+      {
+        "key": "reports/2026-11-22.csv",
+        "size": 47102,
+        "contentType": "text/csv",
+        "modified": "ago:90000",
+        "writtenBy": "scheduler",
+        "writtenJob": "j877",
+        "writtenAt": "ago:90000",
+        "reads": 1
+      },
+      {
+        "key": "reports/summary.pdf",
+        "size": 1843200,
+        "contentType": "application/pdf",
+        "modified": "ago:172800",
+        "writtenBy": "dana",
+        "writtenJob": null,
+        "writtenAt": "ago:172800",
+        "reads": 7
+      },
+      {
+        "key": "artwork/poster.png",
+        "size": 2621440,
+        "contentType": "image/png",
+        "modified": "ago:604800",
+        "writtenBy": "lee",
+        "writtenJob": null,
+        "writtenAt": "ago:604800",
+        "reads": 12
+      },
+      {
+        "key": "libraries.json",
+        "size": 5120,
+        "contentType": "application/json",
+        "modified": "ago:7200",
+        "writtenBy": "kim",
+        "writtenJob": null,
+        "writtenAt": "ago:7200",
+        "reads": 24
+      },
+      {
+        "key": "refresh.log",
+        "size": 912,
+        "contentType": "text/plain",
+        "modified": "ago:600",
+        "writtenBy": "scheduler",
+        "writtenJob": "j905",
+        "writtenAt": "ago:600",
+        "reads": 0
+      }
+    ],
+    "next": "p2"
+  },
+  "/workspaces/w1/storage/objects?prefix=&page=p2": {
+    "objects": [
+      {
+        "key": "thumbnails.zip",
+        "size": 15728640,
+        "contentType": "application/zip",
+        "modified": "ago:1209600",
+        "writtenBy": "scheduler",
+        "writtenJob": "j700",
+        "writtenAt": "ago:1209600",
+        "reads": 2
+      }
+    ],
+    "next": ""
+  },
+  "/workspaces/w1/storage/objects?prefix=reports%2F": {
+    "objects": [
+      {
+        "key": "reports/2026-11-23.csv",
+        "size": 48210,
+        "contentType": "text/csv",
+        "modified": "ago:3600",
+        "writtenBy": "scheduler",
+        "writtenJob": "j901",
+        "writtenAt": "ago:3600",
+        "reads": 3
+      },
+      {
+        "key": "reports/2026-11-22.csv",
+        "size": 47102,
+        "contentType": "text/csv",
+        "modified": "ago:90000",
+        "writtenBy": "scheduler",
+        "writtenJob": "j877",
+        "writtenAt": "ago:90000",
+        "reads": 1
+      },
+      {
+        "key": "reports/summary.pdf",
+        "size": 1843200,
+        "contentType": "application/pdf",
+        "modified": "ago:172800",
+        "writtenBy": "dana",
+        "writtenJob": null,
+        "writtenAt": "ago:172800",
+        "reads": 7
+      }
+    ],
+    "next": ""
+  },
+  "/connection-resources?workspaceId=w1": [
+    {
+      "id": "cr1",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "orders-db",
+      "description": "The shop's order database.",
+      "type": "postgresql",
+      "value": {
+        "host": "db.shop.internal",
+        "port": 5432,
+        "user": "importer",
+        "dbname": "orders",
+        "sslmode": "require"
+      },
+      "secrets": [
+        "password"
+      ],
+      "version": 4,
+      "updatedAt": "ago:7200",
+      "updatedBy": "dana",
+      "access": "edit"
+    },
+    {
+      "id": "cr2",
+      "workspaceId": "w1",
+      "folderId": "f2",
+      "folder": "Maintenance",
+      "name": "media-archive",
+      "description": "Long-term copies of the libraries.",
+      "type": "s3",
+      "value": {
+        "bucket": "media-archive",
+        "region": "eu-central-1",
+        "accessKeyId": "AKIAEXAMPLE7Q"
+      },
+      "secrets": [
+        "secretAccessKey"
+      ],
+      "version": 2,
+      "updatedAt": "ago:260000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr3",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "status-api",
+      "description": "",
+      "type": "http",
+      "value": {
+        "baseUrl": "https://status.example.com/api"
+      },
+      "secrets": [],
+      "version": 1,
+      "updatedAt": "ago:900000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr4",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "alerts-mail",
+      "description": "Sends alert emails.",
+      "type": "smtp",
+      "value": {
+        "host": "smtp.example.com",
+        "port": 587,
+        "user": "alerts",
+        "from": "alerts@example.com",
+        "tls": false
+      },
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:1800000",
+      "updatedBy": "lee",
+      "access": "read"
+    },
+    {
+      "id": "cr5",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "shop",
+      "description": "Main store.",
+      "type": "shop_api",
+      "value": {
+        "store": "$res:orders-db",
+        "region": "eu"
+      },
+      "secrets": [
+        "apiKey"
+      ],
+      "version": 2,
+      "updatedAt": "ago:86400",
+      "updatedBy": "dana",
+      "access": "edit"
+    },
+    {
+      "id": "cr6",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "github-ops",
+      "description": "The ops bot's sign-in.",
+      "type": "oauth2",
+      "value": {
+        "grant": "authorization_code",
+        "authUrl": "https://github.com/login/oauth/authorize",
+        "tokenUrl": "https://github.com/login/oauth/access_token",
+        "clientId": "Iv1.8a61f9b3a2",
+        "scopes": "repo read:org",
+        "clientAuth": "header",
+        "pkce": true,
+        "allowedHosts": "api.github.com"
+      },
+      "secrets": [
+        "clientSecret"
+      ],
+      "version": 3,
+      "updatedAt": "ago:3000000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr7",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "shop-key",
+      "description": "Order API key.",
+      "type": "api_key",
+      "value": {
+        "in": "header",
+        "name": "X-Shop-Key",
+        "allowedHosts": "api.shop.example.com"
+      },
+      "secrets": [
+        "key"
+      ],
+      "version": 2,
+      "updatedAt": "ago:500000",
+      "updatedBy": "dana",
+      "access": "edit"
+    },
+    {
+      "id": "cr8",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "slack-bot",
+      "description": "",
+      "type": "bearer_token",
+      "value": {
+        "allowedHosts": "slack.com *.slack.com"
+      },
+      "secrets": [
+        "token"
+      ],
+      "version": 1,
+      "updatedAt": "ago:4000000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr9",
+      "workspaceId": "w1",
+      "folderId": "f2",
+      "folder": "Maintenance",
+      "name": "drive-backup",
+      "description": "Copies reports to Drive.",
+      "type": "oauth2",
+      "value": {
+        "grant": "authorization_code",
+        "authUrl": "https://accounts.example.com/o/oauth2/auth",
+        "tokenUrl": "https://oauth2.example.com/token",
+        "clientId": "drive-reports",
+        "scopes": "drive.file",
+        "clientAuth": "body",
+        "pkce": true,
+        "allowedHosts": "www.example-apis.com"
+      },
+      "secrets": [
+        "clientSecret"
+      ],
+      "version": 1,
+      "updatedAt": "ago:1500000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr10",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "media-bucket",
+      "description": "The media team's S3 bucket.",
+      "type": "s3",
+      "value": {},
+      "secrets": [
+        "secretAccessKey"
+      ],
+      "version": 3,
+      "updatedAt": "ago:2592000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr11",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "archive",
+      "description": "",
+      "type": "azure_blob",
+      "value": {},
+      "secrets": [
+        "accountKey"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr12",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "analytics",
+      "description": "",
+      "type": "gcs",
+      "value": {},
+      "secrets": [
+        "serviceAccount"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "admin",
+      "access": "read"
+    },
+    {
+      "id": "cr13",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "automation-db",
+      "description": "The workspace's own PostgreSQL database.",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 2,
+      "updatedAt": "ago:1209600",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr14",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "reporting-db",
+      "description": "",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:2592000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr15",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "warehouse-replica",
+      "description": "",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "dana",
+      "access": "read"
+    }
+  ],
+  "/resource-types": [
+    {
+      "id": "",
+      "workspaceId": "",
+      "name": "postgresql",
+      "title": "PostgreSQL",
+      "description": "A PostgreSQL database.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port",
+            "default": 5432
+          },
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "format": "password"
+          },
+          "dbname": {
+            "type": "string",
+            "title": "Database"
+          },
+          "sslmode": {
+            "type": "string",
+            "title": "TLS",
+            "enum": [
+              "disable",
+              "prefer",
+              "require",
+              "verify-ca",
+              "verify-full"
+            ],
+            "default": "prefer"
+          }
+        },
+        "required": [
+          "host",
+          "user",
+          "dbname"
+        ],
+        "x-wmi-order": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "dbname",
+          "sslmode"
+        ]
+      },
+      "builtin": true,
+      "testable": true,
+      "credential": false,
+      "version": 1,
+      "updatedAt": null,
+      "updatedBy": ""
+    },
+    {
+      "id": "",
+      "workspaceId": "",
+      "name": "s3",
+      "title": "S3 bucket",
+      "description": "An Amazon S3 bucket, or a bucket on an S3-compatible store such as Cloudflare R2 or MinIO.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string",
+            "title": "Bucket"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region",
+            "default": "us-east-1"
+          },
+          "endpoint": {
+            "type": "string",
+            "title": "Endpoint",
+            "description": "For S3-compatible stores only."
+          },
+          "accessKeyId": {
+            "type": "string",
+            "title": "Access key ID"
+          },
+          "secretAccessKey": {
+            "type": "string",
+            "title": "Secret access key",
+            "format": "password"
+          }
+        },
+        "required": [
+          "bucket"
+        ],
+        "x-wmi-order": [
+          "bucket",
+          "region",
+          "endpoint",
+          "accessKeyId",
+          "secretAccessKey"
+        ]
+      },
+      "builtin": true,
+      "testable": true,
+      "credential": false,
+      "version": 1,
+      "updatedAt": null,
+      "updatedBy": ""
+    },
+    {
+      "id": "",
+      "workspaceId": "",
+      "name": "http",
+      "title": "HTTP API",
+      "description": "An HTTP API with a base address and an authorization header.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string",
+            "title": "Base address",
+            "format": "uri"
+          },
+          "authorization": {
+            "type": "string",
+            "title": "Authorization header",
+            "format": "password",
+            "description": "For example: Bearer <token>."
+          }
+        },
+        "required": [
+          "baseUrl"
+        ],
+        "x-wmi-order": [
+          "baseUrl",
+          "authorization"
+        ]
+      },
+      "builtin": true,
+      "testable": true,
+      "credential": false,
+      "version": 1,
+      "updatedAt": null,
+      "updatedBy": ""
+    },
+    {
+      "id": "",
+      "workspaceId": "",
+      "name": "smtp",
+      "title": "SMTP server",
+      "description": "An SMTP server for sending email.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port",
+            "default": 587
+          },
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "format": "password"
+          },
+          "from": {
+            "type": "string",
+            "title": "From",
+            "format": "email"
+          },
+          "tls": {
+            "type": "boolean",
+            "title": "Implicit TLS",
+            "description": "Connect with TLS from the start (port 465) instead of STARTTLS."
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "x-wmi-order": [
+          "host",
+          "port",
+          "user",
+          "password",
+          "from",
+          "tls"
+        ]
+      },
+      "builtin": true,
+      "testable": false,
+      "credential": false,
+      "version": 1,
+      "updatedAt": null,
+      "updatedBy": ""
+    },
+    {
+      "id": "rt1",
+      "workspaceId": "w1",
+      "name": "shop_api",
+      "title": "Shop API",
+      "description": "The shop's order API, with its store and key.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "store": {
+            "type": "string",
+            "title": "Store",
+            "description": "The store's handle, such as main."
+          },
+          "region": {
+            "type": "string",
+            "title": "Region",
+            "enum": [
+              "eu",
+              "us"
+            ]
+          },
+          "apiKey": {
+            "type": "string",
+            "title": "API key",
+            "format": "password"
+          }
+        },
+        "required": [
+          "store"
+        ],
+        "x-wmi-order": [
+          "store",
+          "region",
+          "apiKey"
+        ]
+      },
+      "builtin": false,
+      "testable": false,
+      "credential": false,
+      "version": 3,
+      "updatedAt": "ago:1200000",
+      "updatedBy": "dana"
+    },
+    {
+      "id": "",
+      "workspaceId": "",
+      "name": "api_key",
+      "title": "API Key",
+      "description": "An API key sent in a header or a query parameter.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "in": {
+            "type": "string",
+            "title": "Send in",
+            "enum": [
+              "header",
+              "query"
+            ],
+            "default": "header"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The header or query parameter, such as X-API-Key.",
+            "default": "X-API-Key"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "format": "password"
+          },
+          "allowedHosts": {
+            "type": "string",
+            "title": "Allowed hosts",
+            "description": "Core adds this credential only to requests to these hosts, separated by commas or spaces. *.example.com matches subdomains; host:port limits the port."
+          }
+        },
+        "required": [
+          "name",
+          "key",
+          "allowedHosts"
+        ],
+        "x-wmi-order": [
+          "in",
+          "name",
+          "key",
+          "allowedHosts"
+        ]
+      },
+      "builtin": true,
+      "testable": false,
+      "credential": true,
+      "version": 1,
+      "updatedAt": null,
+      "updatedBy": ""
+    },
+    {
+      "id": "",
+      "workspaceId": "",
+      "name": "bearer_token",
+      "title": "Bearer Token",
+      "description": "A token sent as Authorization: Bearer.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token",
+            "format": "password"
+          },
+          "allowedHosts": {
+            "type": "string",
+            "title": "Allowed hosts",
+            "description": "Core adds this credential only to requests to these hosts, separated by commas or spaces. *.example.com matches subdomains; host:port limits the port."
+          }
+        },
+        "required": [
+          "token",
+          "allowedHosts"
+        ],
+        "x-wmi-order": [
+          "token",
+          "allowedHosts"
+        ]
+      },
+      "builtin": true,
+      "testable": false,
+      "credential": true,
+      "version": 1,
+      "updatedAt": null,
+      "updatedBy": ""
+    },
+    {
+      "id": "",
+      "workspaceId": "",
+      "name": "oauth2",
+      "title": "OAuth2",
+      "description": "An OAuth2 client: Authorization Code with PKCE, or Client Credentials. Core keeps and refreshes the tokens.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "grant": {
+            "type": "string",
+            "title": "Grant",
+            "enum": [
+              "authorization_code",
+              "client_credentials"
+            ],
+            "default": "authorization_code"
+          },
+          "authUrl": {
+            "type": "string",
+            "title": "Authorization URL",
+            "description": "For Authorization Code: where people sign in and consent."
+          },
+          "tokenUrl": {
+            "type": "string",
+            "title": "Token URL"
+          },
+          "clientId": {
+            "type": "string",
+            "title": "Client ID"
+          },
+          "clientSecret": {
+            "type": "string",
+            "title": "Client secret",
+            "format": "password",
+            "description": "Leave empty for public clients that use PKCE."
+          },
+          "scopes": {
+            "type": "string",
+            "title": "Scopes",
+            "description": "Separated by spaces."
+          },
+          "clientAuth": {
+            "type": "string",
+            "title": "Send client credentials in",
+            "enum": [
+              "header",
+              "body"
+            ],
+            "default": "header"
+          },
+          "pkce": {
+            "type": "boolean",
+            "title": "PKCE",
+            "description": "Protect the sign-in with a code challenge (S256).",
+            "default": true
+          },
+          "allowedHosts": {
+            "type": "string",
+            "title": "Allowed hosts",
+            "description": "Core adds this credential only to requests to these hosts, separated by commas or spaces. *.example.com matches subdomains; host:port limits the port."
+          }
+        },
+        "required": [
+          "grant",
+          "tokenUrl",
+          "clientId",
+          "allowedHosts"
+        ],
+        "x-wmi-order": [
+          "grant",
+          "authUrl",
+          "tokenUrl",
+          "clientId",
+          "clientSecret",
+          "scopes",
+          "clientAuth",
+          "pkce",
+          "allowedHosts"
+        ]
+      },
+      "builtin": true,
+      "testable": false,
+      "credential": true,
+      "version": 1,
+      "updatedAt": null,
+      "updatedBy": "",
+      "kind": "oauth2"
+    }
+  ],
+  "/connection-resources": [
+    {
+      "id": "cr1",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "orders-db",
+      "description": "The shop's order database.",
+      "type": "postgresql",
+      "value": {
+        "host": "db.shop.internal",
+        "port": 5432,
+        "user": "importer",
+        "dbname": "orders",
+        "sslmode": "require"
+      },
+      "secrets": [
+        "password"
+      ],
+      "version": 4,
+      "updatedAt": "ago:7200",
+      "updatedBy": "dana",
+      "access": "edit"
+    },
+    {
+      "id": "cr2",
+      "workspaceId": "w1",
+      "folderId": "f2",
+      "folder": "Maintenance",
+      "name": "media-archive",
+      "description": "Long-term copies of the libraries.",
+      "type": "s3",
+      "value": {
+        "bucket": "media-archive",
+        "region": "eu-central-1",
+        "accessKeyId": "AKIAEXAMPLE7Q"
+      },
+      "secrets": [
+        "secretAccessKey"
+      ],
+      "version": 2,
+      "updatedAt": "ago:260000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr3",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "status-api",
+      "description": "",
+      "type": "http",
+      "value": {
+        "baseUrl": "https://status.example.com/api"
+      },
+      "secrets": [],
+      "version": 1,
+      "updatedAt": "ago:900000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr4",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "alerts-mail",
+      "description": "Sends alert emails.",
+      "type": "smtp",
+      "value": {
+        "host": "smtp.example.com",
+        "port": 587,
+        "user": "alerts",
+        "from": "alerts@example.com",
+        "tls": false
+      },
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:1800000",
+      "updatedBy": "lee",
+      "access": "read"
+    },
+    {
+      "id": "cr5",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "shop",
+      "description": "Main store.",
+      "type": "shop_api",
+      "value": {
+        "store": "$res:orders-db",
+        "region": "eu"
+      },
+      "secrets": [
+        "apiKey"
+      ],
+      "version": 2,
+      "updatedAt": "ago:86400",
+      "updatedBy": "dana",
+      "access": "edit"
+    },
+    {
+      "id": "cr6",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "github-ops",
+      "description": "The ops bot's sign-in.",
+      "type": "oauth2",
+      "value": {
+        "grant": "authorization_code",
+        "authUrl": "https://github.com/login/oauth/authorize",
+        "tokenUrl": "https://github.com/login/oauth/access_token",
+        "clientId": "Iv1.8a61f9b3a2",
+        "scopes": "repo read:org",
+        "clientAuth": "header",
+        "pkce": true,
+        "allowedHosts": "api.github.com"
+      },
+      "secrets": [
+        "clientSecret"
+      ],
+      "version": 3,
+      "updatedAt": "ago:3000000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr7",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "shop-key",
+      "description": "Order API key.",
+      "type": "api_key",
+      "value": {
+        "in": "header",
+        "name": "X-Shop-Key",
+        "allowedHosts": "api.shop.example.com"
+      },
+      "secrets": [
+        "key"
+      ],
+      "version": 2,
+      "updatedAt": "ago:500000",
+      "updatedBy": "dana",
+      "access": "edit"
+    },
+    {
+      "id": "cr8",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "slack-bot",
+      "description": "",
+      "type": "bearer_token",
+      "value": {
+        "allowedHosts": "slack.com *.slack.com"
+      },
+      "secrets": [
+        "token"
+      ],
+      "version": 1,
+      "updatedAt": "ago:4000000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr9",
+      "workspaceId": "w1",
+      "folderId": "f2",
+      "folder": "Maintenance",
+      "name": "drive-backup",
+      "description": "Copies reports to Drive.",
+      "type": "oauth2",
+      "value": {
+        "grant": "authorization_code",
+        "authUrl": "https://accounts.example.com/o/oauth2/auth",
+        "tokenUrl": "https://oauth2.example.com/token",
+        "clientId": "drive-reports",
+        "scopes": "drive.file",
+        "clientAuth": "body",
+        "pkce": true,
+        "allowedHosts": "www.example-apis.com"
+      },
+      "secrets": [
+        "clientSecret"
+      ],
+      "version": 1,
+      "updatedAt": "ago:1500000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr10",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "media-bucket",
+      "description": "The media team's S3 bucket.",
+      "type": "s3",
+      "value": {},
+      "secrets": [
+        "secretAccessKey"
+      ],
+      "version": 3,
+      "updatedAt": "ago:2592000",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr11",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "archive",
+      "description": "",
+      "type": "azure_blob",
+      "value": {},
+      "secrets": [
+        "accountKey"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr12",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "analytics",
+      "description": "",
+      "type": "gcs",
+      "value": {},
+      "secrets": [
+        "serviceAccount"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "admin",
+      "access": "read"
+    },
+    {
+      "id": "cr13",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "automation-db",
+      "description": "The workspace's own PostgreSQL database.",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 2,
+      "updatedAt": "ago:1209600",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr14",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "reporting-db",
+      "description": "",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:2592000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr15",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "warehouse-replica",
+      "description": "",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "dana",
+      "access": "read"
+    }
+  ],
+  "/credentials": {
+    "redirectUrl": "https://core.example.com/api/credentials/oauth/callback",
+    "credentials": [
+      {
+        "id": "cr6",
+        "workspaceId": "w1",
+        "folderId": null,
+        "folder": "",
+        "name": "github-ops",
+        "description": "The ops bot's sign-in.",
+        "type": "oauth2",
+        "value": {
+          "grant": "authorization_code",
+          "authUrl": "https://github.com/login/oauth/authorize",
+          "tokenUrl": "https://github.com/login/oauth/access_token",
+          "clientId": "Iv1.8a61f9b3a2",
+          "scopes": "repo read:org",
+          "clientAuth": "header",
+          "pkce": true,
+          "allowedHosts": "api.github.com"
+        },
+        "secrets": [
+          "clientSecret"
+        ],
+        "version": 3,
+        "updatedAt": "ago:3000000",
+        "updatedBy": "kim",
+        "access": "edit",
+        "allowedHosts": [
+          "api.github.com"
+        ],
+        "status": "connected",
+        "error": "",
+        "scope": "repo read:org",
+        "expiresAt": "ago:-2400",
+        "connectedBy": "kim",
+        "connectedAt": "ago:2900000",
+        "refreshedAt": "ago:1200",
+        "uses": 1482,
+        "lastUsedAt": "ago:600",
+        "lastUsedIn": "Motion alert"
+      },
+      {
+        "id": "cr7",
+        "workspaceId": "w1",
+        "folderId": "f1",
+        "folder": "Imports",
+        "name": "shop-key",
+        "description": "Order API key.",
+        "type": "api_key",
+        "value": {
+          "in": "header",
+          "name": "X-Shop-Key",
+          "allowedHosts": "api.shop.example.com"
+        },
+        "secrets": [
+          "key"
+        ],
+        "version": 2,
+        "updatedAt": "ago:500000",
+        "updatedBy": "dana",
+        "access": "edit",
+        "allowedHosts": [
+          "api.shop.example.com"
+        ],
+        "status": "ready",
+        "error": "",
+        "scope": "",
+        "expiresAt": null,
+        "connectedBy": "",
+        "connectedAt": null,
+        "refreshedAt": null,
+        "uses": 312,
+        "lastUsedAt": "ago:1800",
+        "lastUsedIn": "Import order"
+      },
+      {
+        "id": "cr8",
+        "workspaceId": "w1",
+        "folderId": null,
+        "folder": "",
+        "name": "slack-bot",
+        "description": "",
+        "type": "bearer_token",
+        "value": {
+          "allowedHosts": "slack.com *.slack.com"
+        },
+        "secrets": [
+          "token"
+        ],
+        "version": 1,
+        "updatedAt": "ago:4000000",
+        "updatedBy": "admin",
+        "access": "use",
+        "allowedHosts": [
+          "slack.com",
+          "*.slack.com"
+        ],
+        "status": "ready",
+        "error": "",
+        "scope": "",
+        "expiresAt": null,
+        "connectedBy": "",
+        "connectedAt": null,
+        "refreshedAt": null,
+        "uses": 0,
+        "lastUsedAt": null,
+        "lastUsedIn": ""
+      },
+      {
+        "id": "cr9",
+        "workspaceId": "w1",
+        "folderId": "f2",
+        "folder": "Maintenance",
+        "name": "drive-backup",
+        "description": "Copies reports to Drive.",
+        "type": "oauth2",
+        "value": {
+          "grant": "authorization_code",
+          "authUrl": "https://accounts.example.com/o/oauth2/auth",
+          "tokenUrl": "https://oauth2.example.com/token",
+          "clientId": "drive-reports",
+          "scopes": "drive.file",
+          "clientAuth": "body",
+          "pkce": true,
+          "allowedHosts": "www.example-apis.com"
+        },
+        "secrets": [
+          "clientSecret"
+        ],
+        "version": 1,
+        "updatedAt": "ago:1500000",
+        "updatedBy": "kim",
+        "access": "edit",
+        "allowedHosts": [
+          "www.example-apis.com"
+        ],
+        "status": "reconnect",
+        "error": "The provider refused the refresh token (invalid_grant). Connect again.",
+        "scope": "",
+        "expiresAt": null,
+        "connectedBy": "kim",
+        "connectedAt": "ago:1400000",
+        "refreshedAt": "ago:700000",
+        "uses": 57,
+        "lastUsedAt": "ago:700000",
+        "lastUsedIn": "Nightly media refresh"
+      }
+    ]
+  },
+  "/connection-resources/cr1/test": {
+    "ok": true,
+    "message": "",
+    "milliseconds": 18
+  },
+  "/workspaces/w1/datatables": {
+    "configured": true,
+    "resourceId": "cr13",
+    "resource": "automation-db",
+    "searchPath": [
+      "public",
+      "audit"
+    ],
+    "configuredBy": "kim",
+    "configuredAt": "ago:1209600"
+  },
+  "/workspaces/w1/datatables/schema": [
+    {
+      "name": "public",
+      "tables": [
+        {
+          "name": "orders",
+          "kind": "table",
+          "rows": 1284,
+          "key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "bigint",
+              "nullable": false,
+              "default": "nextval('orders_id_seq'::regclass)"
+            },
+            {
+              "name": "customer",
+              "type": "text",
+              "nullable": false,
+              "default": null
+            },
+            {
+              "name": "status",
+              "type": "text",
+              "nullable": false,
+              "default": "'open'::text"
+            },
+            {
+              "name": "total",
+              "type": "numeric",
+              "nullable": true,
+              "default": null
+            },
+            {
+              "name": "placed_at",
+              "type": "timestamp with time zone",
+              "nullable": false,
+              "default": "now()"
+            },
+            {
+              "name": "notes",
+              "type": "text",
+              "nullable": true,
+              "default": null
+            }
+          ]
+        },
+        {
+          "name": "customers",
+          "kind": "table",
+          "rows": 312,
+          "key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "uuid",
+              "nullable": false,
+              "default": "gen_random_uuid()"
+            },
+            {
+              "name": "name",
+              "type": "text",
+              "nullable": false,
+              "default": null
+            },
+            {
+              "name": "email",
+              "type": "text",
+              "nullable": true,
+              "default": null
+            },
+            {
+              "name": "tags",
+              "type": "jsonb",
+              "nullable": false,
+              "default": "'{}'::jsonb"
+            }
+          ]
+        },
+        {
+          "name": "import_log",
+          "kind": "table",
+          "rows": -1,
+          "key": [],
+          "columns": [
+            {
+              "name": "at",
+              "type": "timestamp with time zone",
+              "nullable": false,
+              "default": "now()"
+            },
+            {
+              "name": "message",
+              "type": "text",
+              "nullable": true,
+              "default": null
+            }
+          ]
+        },
+        {
+          "name": "open_orders",
+          "kind": "view",
+          "rows": -1,
+          "key": [],
+          "columns": [
+            {
+              "name": "id",
+              "type": "bigint",
+              "nullable": true,
+              "default": null
+            },
+            {
+              "name": "customer",
+              "type": "text",
+              "nullable": true,
+              "default": null
+            },
+            {
+              "name": "total",
+              "type": "numeric",
+              "nullable": true,
+              "default": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "audit",
+      "tables": [
+        {
+          "name": "events",
+          "kind": "table",
+          "rows": 20480,
+          "key": [
+            "id"
+          ],
+          "columns": [
+            {
+              "name": "id",
+              "type": "bigint",
+              "nullable": false,
+              "default": "nextval('audit.events_id_seq'::regclass)"
+            },
+            {
+              "name": "at",
+              "type": "timestamp with time zone",
+              "nullable": false,
+              "default": "now()"
+            },
+            {
+              "name": "actor",
+              "type": "text",
+              "nullable": false,
+              "default": null
+            },
+            {
+              "name": "action",
+              "type": "text",
+              "nullable": false,
+              "default": null
+            },
+            {
+              "name": "detail",
+              "type": "jsonb",
+              "nullable": true,
+              "default": null
+            }
+          ]
+        },
+        {
+          "name": "daily_totals",
+          "kind": "materialized view",
+          "rows": 365,
+          "key": [],
+          "columns": [
+            {
+              "name": "day",
+              "type": "date",
+              "nullable": true,
+              "default": null
+            },
+            {
+              "name": "total",
+              "type": "numeric",
+              "nullable": true,
+              "default": null
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "/workspaces/w1/datatables/rows?schema=public&table=orders&offset=0&limit=100&order=id": {
+    "columns": [
+      {
+        "name": "id",
+        "type": "int8"
+      },
+      {
+        "name": "customer",
+        "type": "text"
+      },
+      {
+        "name": "status",
+        "type": "text"
+      },
+      {
+        "name": "total",
+        "type": "numeric"
+      },
+      {
+        "name": "placed_at",
+        "type": "timestamptz"
+      },
+      {
+        "name": "notes",
+        "type": "text"
+      }
+    ],
+    "rows": [
+      [
+        1042,
+        "Ada Lovelace",
+        "shipped",
+        "129.90",
+        "2026-11-20T09:14:02Z",
+        null
+      ],
+      [
+        1043,
+        "Grace Hopper",
+        "open",
+        "48.00",
+        "2026-11-21T11:02:45Z",
+        "Gift wrap"
+      ],
+      [
+        1044,
+        "Alan Turing",
+        "open",
+        null,
+        "2026-11-21T16:40:10Z",
+        null
+      ],
+      [
+        1045,
+        "Katherine Johnson",
+        "cancelled",
+        "15.50",
+        "2026-11-22T08:05:31Z",
+        "Duplicate order"
+      ],
+      [
+        1046,
+        "Edsger Dijkstra",
+        "shipped",
+        "302.75",
+        "2026-11-22T13:27:09Z",
+        null
+      ],
+      [
+        1047,
+        "Barbara Liskov",
+        "open",
+        "77.20",
+        "2026-11-23T10:11:58Z",
+        null
+      ]
+    ],
+    "affected": 6,
+    "truncated": false,
+    "milliseconds": 4,
+    "reads": [
+      "public.orders"
+    ],
+    "writes": null
+  },
+  "/workspaces/w1/datatables/assets": [
+    {
+      "name": "public.orders",
+      "reads": 18,
+      "writes": 4,
+      "lastReadAt": "ago:1800",
+      "lastReadBy": "scheduler",
+      "lastReadJob": "j912",
+      "lastWriteAt": "ago:7200",
+      "lastWriteBy": "kim",
+      "lastWriteJob": null
+    },
+    {
+      "name": "public.customers",
+      "reads": 6,
+      "writes": 0,
+      "lastReadAt": "ago:86400",
+      "lastReadBy": "dana",
+      "lastReadJob": null,
+      "lastWriteAt": null,
+      "lastWriteBy": "",
+      "lastWriteJob": null
+    },
+    {
+      "name": "audit.events",
+      "reads": 2,
+      "writes": 311,
+      "lastReadAt": "ago:604800",
+      "lastReadBy": "kim",
+      "lastReadJob": null,
+      "lastWriteAt": "ago:300",
+      "lastWriteBy": "scheduler",
+      "lastWriteJob": "j915"
+    }
+  ],
+  "/workspaces/w1/datatables/query": {
+    "columns": [
+      {
+        "name": "status",
+        "type": "text"
+      },
+      {
+        "name": "orders",
+        "type": "int8"
+      },
+      {
+        "name": "total",
+        "type": "numeric"
+      }
+    ],
+    "rows": [
+      [
+        "shipped",
+        801,
+        "96102.25"
+      ],
+      [
+        "open",
+        412,
+        "48210.50"
+      ],
+      [
+        "cancelled",
+        71,
+        null
+      ]
+    ],
+    "affected": 3,
+    "truncated": false,
+    "milliseconds": 14,
+    "reads": [
+      "public.orders"
+    ],
+    "writes": []
+  },
+  "/workspaces/w1/datatables/change": {
+    "sql": "CREATE TABLE public.shipments (\n  id bigserial NOT NULL,\n  PRIMARY KEY (id)\n)",
+    "applied": false
+  },
+  "/connection-resources?workspaceId=w1&type=postgresql": [
+    {
+      "id": "cr1",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "orders-db",
+      "description": "The shop's order database.",
+      "type": "postgresql",
+      "value": {
+        "host": "db.shop.internal",
+        "port": 5432,
+        "user": "importer",
+        "dbname": "orders",
+        "sslmode": "require"
+      },
+      "secrets": [
+        "password"
+      ],
+      "version": 4,
+      "updatedAt": "ago:7200",
+      "updatedBy": "dana",
+      "access": "edit"
+    },
+    {
+      "id": "cr13",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "automation-db",
+      "description": "The workspace's own PostgreSQL database.",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 2,
+      "updatedAt": "ago:1209600",
+      "updatedBy": "kim",
+      "access": "edit"
+    },
+    {
+      "id": "cr14",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "reporting-db",
+      "description": "",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:2592000",
+      "updatedBy": "admin",
+      "access": "use"
+    },
+    {
+      "id": "cr15",
+      "workspaceId": "w1",
+      "folderId": "f1",
+      "folder": "Imports",
+      "name": "warehouse-replica",
+      "description": "",
+      "type": "postgresql",
+      "value": {},
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "dana",
+      "access": "read"
+    }
+  ],
+  "/pipelines?workspaceId=w1": [
+    {
+      "id": "p1",
+      "name": "Orders analytics",
+      "description": "The shop's orders, cleaned, then rolled up by day and region.",
+      "folderId": "f1",
+      "folder": "Imports",
+      "autoRefresh": true,
+      "runOnSourceChange": true,
+      "semantic": {
+        "measures": [
+          {
+            "name": "revenue",
+            "model": "analytics.orders_daily",
+            "sql": "sum(revenue)",
+            "description": "Order totals, before refunds"
+          },
+          {
+            "name": "orders",
+            "model": "analytics.orders_daily",
+            "sql": "sum(orders)",
+            "description": ""
+          }
+        ],
+        "dimensions": [
+          {
+            "name": "region",
+            "model": "analytics.orders_daily",
+            "column": "region",
+            "description": ""
+          },
+          {
+            "name": "day",
+            "model": "analytics.orders_daily",
+            "column": "day",
+            "description": ""
+          }
+        ]
+      },
+      "owner": "dana",
+      "version": 3,
+      "updatedAt": "ago:86400",
+      "access": "edit"
+    },
+    {
+      "id": "p2",
+      "name": "Library stats",
+      "description": "",
+      "folderId": "f2",
+      "folder": "Maintenance",
+      "autoRefresh": false,
+      "runOnSourceChange": false,
+      "semantic": {
+        "measures": null,
+        "dimensions": null
+      },
+      "owner": "kim",
+      "version": 1,
+      "updatedAt": "ago:900000",
+      "access": "run"
+    }
+  ],
+  "/pipelines/p1": {
+    "id": "p1",
+    "name": "Orders analytics",
+    "description": "The shop's orders, cleaned, then rolled up by day and region.",
+    "folderId": "f1",
+    "folder": "Imports",
+    "autoRefresh": true,
+    "runOnSourceChange": true,
+    "semantic": {
+      "measures": [
+        {
+          "name": "revenue",
+          "model": "analytics.orders_daily",
+          "sql": "sum(revenue)",
+          "description": "Order totals, before refunds"
+        },
+        {
+          "name": "orders",
+          "model": "analytics.orders_daily",
+          "sql": "sum(orders)",
+          "description": ""
+        }
+      ],
+      "dimensions": [
+        {
+          "name": "region",
+          "model": "analytics.orders_daily",
+          "column": "region",
+          "description": ""
+        },
+        {
+          "name": "day",
+          "model": "analytics.orders_daily",
+          "column": "day",
+          "description": ""
+        }
+      ]
+    },
+    "owner": "dana",
+    "version": 3,
+    "updatedAt": "ago:86400",
+    "access": "edit",
+    "sources": [
+      "shop.orders",
+      "shop.customers"
+    ],
+    "problems": [
+      {
+        "action": "Draft refunds model",
+        "error": "line 1: a model starts with -- @model schema.table"
+      }
+    ],
+    "runs": [
+      {
+        "id": "pr3",
+        "jobId": "j-pr3",
+        "reason": "Refresh of stale models: analytics.orders_daily",
+        "models": [
+          "analytics.orders_daily"
+        ],
+        "partitions": [],
+        "state": "succeeded",
+        "error": "",
+        "actor": "dana",
+        "createdAt": "ago:3600",
+        "finishedAt": "ago:3590"
+      },
+      {
+        "id": "pr2",
+        "jobId": "j-pr2",
+        "reason": "Backfill of analytics.orders_daily, 2026-11-20 to 2026-11-22",
+        "models": [
+          "analytics.orders_daily"
+        ],
+        "partitions": [
+          "2026-11-20",
+          "2026-11-21",
+          "2026-11-22"
+        ],
+        "state": "succeeded",
+        "error": "",
+        "actor": "kim",
+        "createdAt": "ago:90000",
+        "finishedAt": "ago:89960"
+      },
+      {
+        "id": "pr1",
+        "jobId": "j-pr1",
+        "reason": "Run by dana",
+        "models": [
+          "staging.orders_clean",
+          "analytics.orders_daily",
+          "analytics.customer_ltv"
+        ],
+        "partitions": [],
+        "state": "failed",
+        "error": "A test failed on analytics.orders_daily",
+        "actor": "dana",
+        "createdAt": "ago:180000",
+        "finishedAt": "ago:179950"
+      }
+    ],
+    "models": [
+      {
+        "actionId": "a20",
+        "action": "Orders clean",
+        "name": "staging.orders_clean",
+        "materialize": "table",
+        "key": [
+          "order_id"
+        ],
+        "partition": null,
+        "tests": [
+          {
+            "kind": "not_null",
+            "columns": [
+              "order_id",
+              "customer_id"
+            ]
+          },
+          {
+            "kind": "unique",
+            "columns": [
+              "order_id"
+            ]
+          }
+        ],
+        "contract": [
+          {
+            "name": "order_id",
+            "type": "bigint"
+          },
+          {
+            "name": "customer_id",
+            "type": "bigint"
+          },
+          {
+            "name": "total",
+            "type": "numeric"
+          },
+          {
+            "name": "ordered_at",
+            "type": "timestamptz"
+          }
+        ],
+        "requires": [],
+        "freshness": "6h",
+        "reads": [
+          "shop.orders"
+        ],
+        "upstream": [],
+        "lineage": {
+          "customer_id": [
+            "shop.orders.customer_id"
+          ],
+          "order_id": [
+            "shop.orders.id"
+          ],
+          "ordered_at": [
+            "shop.orders.created_at"
+          ],
+          "total": [
+            "shop.orders.total"
+          ]
+        },
+        "lastSuccess": "ago:3600",
+        "lastRows": 18233,
+        "columns": [
+          {
+            "name": "order_id",
+            "type": "bigint"
+          },
+          {
+            "name": "customer_id",
+            "type": "bigint"
+          },
+          {
+            "name": "total",
+            "type": "numeric"
+          },
+          {
+            "name": "ordered_at",
+            "type": "timestamptz"
+          }
+        ],
+        "fresh": "fresh",
+        "partitions": []
+      },
+      {
+        "actionId": "a21",
+        "action": "Orders daily",
+        "name": "analytics.orders_daily",
+        "materialize": "incremental",
+        "key": [
+          "day",
+          "region"
+        ],
+        "partition": {
+          "grain": "day",
+          "column": "day"
+        },
+        "tests": [
+          {
+            "kind": "not_null",
+            "columns": [
+              "day"
+            ]
+          },
+          {
+            "kind": "accepted_values",
+            "columns": [
+              "region"
+            ],
+            "values": [
+              "eu",
+              "us"
+            ]
+          }
+        ],
+        "contract": [],
+        "requires": [
+          {
+            "table": "shop.customers",
+            "columns": [
+              "id",
+              "region"
+            ]
+          }
+        ],
+        "freshness": "1h",
+        "reads": [
+          "staging.orders_clean",
+          "shop.customers"
+        ],
+        "upstream": [
+          "staging.orders_clean"
+        ],
+        "lineage": {
+          "day": [
+            "staging.orders_clean.ordered_at"
+          ],
+          "orders": [],
+          "region": [
+            "shop.customers.region"
+          ],
+          "revenue": [
+            "staging.orders_clean.total"
+          ]
+        },
+        "lastSuccess": "ago:3600",
+        "lastRows": 412,
+        "columns": [
+          {
+            "name": "day",
+            "type": "date"
+          },
+          {
+            "name": "region",
+            "type": "text"
+          },
+          {
+            "name": "orders",
+            "type": "bigint"
+          },
+          {
+            "name": "revenue",
+            "type": "numeric"
+          }
+        ],
+        "fresh": "stale",
+        "partitions": [
+          {
+            "partition": "2026-11-24",
+            "rows": 14,
+            "at": "ago:3600"
+          },
+          {
+            "partition": "2026-11-23",
+            "rows": 16,
+            "at": "ago:90000"
+          },
+          {
+            "partition": "2026-11-22",
+            "rows": 15,
+            "at": "ago:89970"
+          }
+        ]
+      },
+      {
+        "actionId": "a22",
+        "action": "Customer lifetime value",
+        "name": "analytics.customer_ltv",
+        "materialize": "view",
+        "key": [],
+        "partition": null,
+        "tests": [
+          {
+            "kind": "relationship",
+            "columns": [
+              "customer_id"
+            ],
+            "ref": "shop.customers.id"
+          }
+        ],
+        "contract": [],
+        "requires": [],
+        "freshness": "",
+        "reads": [
+          "staging.orders_clean",
+          "shop.customers"
+        ],
+        "upstream": [
+          "staging.orders_clean"
+        ],
+        "lineage": {
+          "customer_id": [
+            "shop.customers.id"
+          ],
+          "lifetime_value": [
+            "staging.orders_clean.total"
+          ]
+        },
+        "lastSuccess": null,
+        "lastRows": null,
+        "columns": [],
+        "fresh": "never",
+        "partitions": []
+      }
+    ]
+  },
+  "/pipelines/p2": {
+    "id": "p2",
+    "name": "Library stats",
+    "description": "",
+    "folderId": "f2",
+    "folder": "Maintenance",
+    "autoRefresh": false,
+    "runOnSourceChange": false,
+    "semantic": {
+      "measures": null,
+      "dimensions": null
+    },
+    "owner": "kim",
+    "version": 1,
+    "updatedAt": "ago:900000",
+    "access": "run",
+    "sources": [
+      "media.items"
+    ],
+    "problems": [],
+    "runs": [],
+    "models": [
+      {
+        "actionId": "a23",
+        "action": "Library sizes",
+        "name": "stats.library_sizes",
+        "materialize": "table",
+        "key": [],
+        "partition": null,
+        "tests": [],
+        "contract": [],
+        "requires": [],
+        "freshness": "",
+        "reads": [
+          "media.items"
+        ],
+        "upstream": [],
+        "lineage": {
+          "library": [
+            "media.items.library"
+          ],
+          "items": []
+        },
+        "lastSuccess": null,
+        "lastRows": null,
+        "columns": [],
+        "fresh": "unset",
+        "partitions": []
+      }
+    ]
+  },
+  "/pipelines/p1/runs/pr3": {
+    "id": "pr3",
+    "jobId": "j-pr3",
+    "reason": "Refresh of stale models: analytics.orders_daily",
+    "models": [
+      "analytics.orders_daily"
+    ],
+    "partitions": [],
+    "state": "succeeded",
+    "error": "",
+    "actor": "dana",
+    "createdAt": "ago:3600",
+    "finishedAt": "ago:3590",
+    "steps": [
+      {
+        "model": "analytics.orders_daily",
+        "partition": "2026-11-24",
+        "state": "succeeded",
+        "rows": 14,
+        "tests": [
+          {
+            "test": {
+              "kind": "not_null",
+              "columns": [
+                "day"
+              ]
+            },
+            "passed": true,
+            "failing": 0
+          },
+          {
+            "test": {
+              "kind": "accepted_values",
+              "columns": [
+                "region"
+              ],
+              "values": [
+                "eu",
+                "us"
+              ]
+            },
+            "passed": true,
+            "failing": 0
+          }
+        ],
+        "error": ""
+      }
+    ]
+  },
+  "/pipelines/p1/runs/pr1": {
+    "id": "pr1",
+    "jobId": "j-pr1",
+    "reason": "Run by dana",
+    "models": [
+      "staging.orders_clean",
+      "analytics.orders_daily",
+      "analytics.customer_ltv"
+    ],
+    "partitions": [],
+    "state": "failed",
+    "error": "A test failed on analytics.orders_daily",
+    "actor": "dana",
+    "createdAt": "ago:180000",
+    "finishedAt": "ago:179950",
+    "steps": [
+      {
+        "model": "staging.orders_clean",
+        "partition": "",
+        "state": "succeeded",
+        "rows": 18233,
+        "tests": [
+          {
+            "test": {
+              "kind": "not_null",
+              "columns": [
+                "order_id",
+                "customer_id"
+              ]
+            },
+            "passed": true,
+            "failing": 0
+          },
+          {
+            "test": {
+              "kind": "unique",
+              "columns": [
+                "order_id"
+              ]
+            },
+            "passed": true,
+            "failing": 0
+          }
+        ],
+        "error": ""
+      },
+      {
+        "model": "analytics.orders_daily",
+        "partition": "2026-11-22",
+        "state": "failed",
+        "rows": 15,
+        "tests": [
+          {
+            "test": {
+              "kind": "not_null",
+              "columns": [
+                "day"
+              ]
+            },
+            "passed": true,
+            "failing": 0
+          },
+          {
+            "test": {
+              "kind": "accepted_values",
+              "columns": [
+                "region"
+              ],
+              "values": [
+                "eu",
+                "us"
+              ]
+            },
+            "passed": false,
+            "failing": 2
+          }
+        ],
+        "error": "2 rows have a region outside eu, us"
+      },
+      {
+        "model": "analytics.customer_ltv",
+        "partition": "",
+        "state": "succeeded",
+        "rows": null,
+        "tests": [
+          {
+            "test": {
+              "kind": "relationship",
+              "columns": [
+                "customer_id"
+              ],
+              "ref": "shop.customers.id"
+            },
+            "passed": true,
+            "failing": 0
+          }
+        ],
+        "error": ""
+      }
+    ]
+  },
+  "/pipelines/p1/run": {
+    "id": "pr4",
+    "jobId": "j-pr4",
+    "reason": "Run by kim",
+    "models": [
+      "staging.orders_clean",
+      "analytics.orders_daily",
+      "analytics.customer_ltv"
+    ],
+    "partitions": [],
+    "state": "pending",
+    "error": "",
+    "actor": "kim",
+    "createdAt": "ago:2",
+    "finishedAt": null
+  },
+  "/pipelines/p1/runs/pr4": {
+    "id": "pr4",
+    "jobId": "j-pr4",
+    "reason": "Run by kim",
+    "models": [
+      "staging.orders_clean",
+      "analytics.orders_daily",
+      "analytics.customer_ltv"
+    ],
+    "partitions": [],
+    "state": "running",
+    "error": "",
+    "actor": "kim",
+    "createdAt": "ago:2",
+    "finishedAt": null,
+    "steps": []
+  },
+  "/pipelines/p1/snapshots?model=analytics.orders_daily": [
+    {
+      "model": "analytics.orders_daily",
+      "runId": "pr3",
+      "version": 4,
+      "rows": 412,
+      "columns": [
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "region",
+          "type": "text"
+        },
+        {
+          "name": "orders",
+          "type": "bigint"
+        },
+        {
+          "name": "revenue",
+          "type": "numeric"
+        }
+      ],
+      "reason": "",
+      "createdAt": "ago:3600"
+    },
+    {
+      "model": "analytics.orders_daily",
+      "runId": "pr2",
+      "version": 3,
+      "rows": 398,
+      "columns": [
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "region",
+          "type": "text"
+        },
+        {
+          "name": "orders",
+          "type": "bigint"
+        },
+        {
+          "name": "revenue",
+          "type": "numeric"
+        }
+      ],
+      "reason": "",
+      "createdAt": "ago:89960"
+    },
+    {
+      "model": "analytics.orders_daily",
+      "runId": null,
+      "version": 2,
+      "rows": 383,
+      "columns": [
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "region",
+          "type": "text"
+        },
+        {
+          "name": "orders",
+          "type": "bigint"
+        },
+        {
+          "name": "revenue",
+          "type": "numeric"
+        }
+      ],
+      "reason": "rollback to version 1 by kim",
+      "createdAt": "ago:170000"
+    },
+    {
+      "model": "analytics.orders_daily",
+      "runId": "pr0",
+      "version": 1,
+      "rows": 383,
+      "columns": [
+        {
+          "name": "day",
+          "type": "date"
+        },
+        {
+          "name": "region",
+          "type": "text"
+        },
+        {
+          "name": "orders",
+          "type": "bigint"
+        },
+        {
+          "name": "revenue",
+          "type": "numeric"
+        }
+      ],
+      "reason": "",
+      "createdAt": "ago:260000"
+    }
+  ],
+  "/pipelines/p1/snapshots/rows": {
+    "columns": [
+      {
+        "name": "day",
+        "type": "date"
+      },
+      {
+        "name": "region",
+        "type": "text"
+      },
+      {
+        "name": "orders",
+        "type": "bigint"
+      },
+      {
+        "name": "revenue",
+        "type": "numeric"
+      }
+    ],
+    "rows": [
+      [
+        "2026-11-22",
+        "eu",
+        9,
+        1243.5
+      ],
+      [
+        "2026-11-22",
+        "us",
+        6,
+        802.25
+      ],
+      [
+        "2026-11-21",
+        "eu",
+        8,
+        1104
+      ],
+      [
+        "2026-11-21",
+        "us",
+        7,
+        null
+      ]
+    ],
+    "affected": 0,
+    "truncated": false,
+    "milliseconds": 4,
+    "reads": [
+      "analytics.orders_daily"
+    ],
+    "writes": null
+  },
+  "/pipelines/p1/metrics": {
+    "columns": [
+      {
+        "name": "region",
+        "type": "text"
+      },
+      {
+        "name": "revenue",
+        "type": "numeric"
+      }
+    ],
+    "rows": [
+      [
+        "eu",
+        18234.5
+      ],
+      [
+        "us",
+        22410.25
+      ]
+    ],
+    "affected": 0,
+    "truncated": false,
+    "milliseconds": 7,
+    "reads": [
+      "analytics.orders_daily"
+    ],
+    "writes": null
   }
 }
