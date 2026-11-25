@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 47] = [
+const CATALOG: [&str; 48] = [
+    "pipelines",
     "datatables",
     "connections",
     "storage",
@@ -146,6 +147,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "storage" => crate::operations::storage::draw(st, p),
         "connections" => crate::operations::connections::draw(st, p),
         "datatables" => crate::operations::datatables::draw(st, p),
+        "pipelines" => crate::operations::pipelines::draw(st, p),
         "trash" => crate::operations::wstrash::draw(st, p),
         "delivery" => crate::operations::delivery::draw(st, p),
         "promotions" => crate::operations::promotions::draw(st, p),
@@ -195,6 +197,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "storage" => crate::operations::storage::header(app, id),
         "connections" => crate::operations::connections::header(app, id),
         "datatables" => crate::operations::datatables::header(app, id),
+        "pipelines" => crate::operations::pipelines::header(app, id),
         "promotions" => crate::operations::promotions::header(app, id),
         "versions" => crate::operations::versions::header(app, id),
         "http-routes" => crate::operations::httproutes::header(app, id),
@@ -294,6 +297,11 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             crate::operations::datatables::panel_act(app, sid, id, row, item);
             true
         }
+        "pipelines" => {
+            crate::operations::pipelines::panel_act(app, sid, id, row, item);
+            true
+        }
+        "trash" => {
             crate::operations::wstrash::panel_act(app, sid, id, row, item);
             true
         }
@@ -461,6 +469,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::connections::pick(app, sid, id, i);
             true
         }
+        "pipelines" => {
+            crate::operations::pipelines::pick(app, sid, id, i);
+            true
+        }
         "delivery" => {
             crate::operations::delivery::pick(app, sid, id, i);
             true
@@ -587,6 +599,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "datatables" => {
             crate::operations::datatables::edit(app, sid, row, text);
+            true
+        }
+        "pipelines" => {
+            crate::operations::pipelines::edit(app, sid, row, text);
             true
         }
         "delivery" => {

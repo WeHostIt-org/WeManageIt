@@ -58,7 +58,7 @@ mod aiusage;
 pub(crate) mod apps;
 pub(crate) mod dependencies;
 pub(crate) mod httproutes;
-mod pipelines;
+pub(crate) mod pipelines;
 pub(crate) mod versions;
 pub(crate) mod wscommon;
 pub(crate) mod wsfolders;

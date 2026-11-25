@@ -460,6 +460,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "storage" => Some(super::storage::extra(client).await),
         None if spec.slug == "connections" => Some(super::connections::extra(client).await),
         None if spec.slug == "datatables" => Some(super::datatables::extra(client).await),
+        None if spec.slug == "pipelines" => Some(super::pipelines::extra(client).await),
         None if spec.slug == "trash" => Some(super::wstrash::extra(client).await),
         None if spec.slug == "delivery" => Some(super::delivery::extra(client).await),
         None if spec.slug == "promotions" => Some(super::promotions::extra(client).await),
@@ -968,6 +969,9 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::connections::demo_extra())
     } else if spec.slug == "datatables" {
         Some(super::datatables::demo_extra())
+    } else if spec.slug == "pipelines" {
+        Some(super::pipelines::demo_extra())
+    } else if spec.slug == "trash" {
         Some(super::wstrash::demo_extra())
     } else if spec.slug == "delivery" {
         Some(super::delivery::demo_extra())
