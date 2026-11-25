@@ -68,10 +68,11 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 53] = [
+const CATALOG: [&str; 54] = [
     "silences",
     "rules",
     "slos",
+    "ingestion",
     "correlations",
     "snapshots",
     "pipelines",
@@ -156,6 +157,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "silences" => crate::operations::silences::draw(st, p),
         "rules" => crate::operations::rules::draw(st, p),
         "slos" => crate::operations::slos::draw(st, p),
+        "ingestion" => crate::operations::ingestion::draw(st, p),
         "correlations" => crate::operations::correlations::draw(st, p),
         "snapshots" => crate::operations::snapshots::draw(st, p),
         "trash" => crate::operations::wstrash::draw(st, p),
@@ -211,6 +213,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "silences" => crate::operations::silences::header(app, id),
         "rules" => crate::operations::rules::header(app, id),
         "slos" => crate::operations::slos::header(app, id),
+        "ingestion" => crate::operations::ingestion::header(app, id),
         "correlations" => crate::operations::correlations::header(app, id),
         "promotions" => crate::operations::promotions::header(app, id),
         "versions" => crate::operations::versions::header(app, id),
@@ -325,6 +328,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "slos" => {
             crate::operations::slos::panel_act(app, sid, id, row, item);
+            true
+        }
+        "ingestion" => {
+            crate::operations::ingestion::panel_act(app, sid, id, row, item);
             true
         }
         "correlations" => {
@@ -511,6 +518,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::rules::pick(app, sid, id, i);
             true
         }
+        "ingestion" => {
+            crate::operations::ingestion::pick(app, sid, id, i);
+            true
+        }
         "delivery" => {
             crate::operations::delivery::pick(app, sid, id, i);
             true
@@ -645,6 +656,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "rules" => {
             crate::operations::rules::edit(app, sid, row, text);
+            true
+        }
+        "ingestion" => {
+            crate::operations::ingestion::edit(app, sid, row, text);
             true
         }
         "snapshots" => {

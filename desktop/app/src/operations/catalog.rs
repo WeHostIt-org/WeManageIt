@@ -463,6 +463,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
         None if spec.slug == "slos" => Some(super::slos::extra(client).await),
+        None if spec.slug == "ingestion" => Some(super::ingestion::extra(client).await),
         None if spec.slug == "correlations" => Some(super::correlations::extra(client).await),
         None if spec.slug == "trash" => Some(super::wstrash::extra(client).await),
         None if spec.slug == "delivery" => Some(super::delivery::extra(client).await),
@@ -980,6 +981,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::rules::demo_extra())
     } else if spec.slug == "slos" {
         Some(super::slos::demo_extra())
+    } else if spec.slug == "ingestion" {
+        Some(super::ingestion::demo_extra())
     } else if spec.slug == "correlations" {
         Some(super::correlations::demo_extra())
     } else if spec.slug == "trash" {

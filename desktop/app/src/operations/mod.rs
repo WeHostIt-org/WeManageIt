@@ -59,6 +59,7 @@ pub(crate) mod apps;
 pub(crate) mod correlations;
 pub(crate) mod dependencies;
 pub(crate) mod httproutes;
+pub(crate) mod ingestion;
 pub(crate) mod pipelines;
 pub(crate) mod rules;
 pub(crate) mod silences;
@@ -74,7 +75,6 @@ mod resources;
 // Security.
 mod activity;
 // Observe.
-mod ingestion;
 mod telemetry;
 // Websites.
 mod websites;

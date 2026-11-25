@@ -114,6 +114,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "silences" => super::silences::demo_form(form),
             "rules" => super::rules::demo_form(form),
             "slos" => super::slos::demo_form(form),
+            "ingestion" => super::ingestion::demo_form(form),
             "correlations" => super::correlations::demo_form(form),
             "delivery" => super::delivery::demo_form(form),
             "promotions" => super::promotions::demo_form(form),
