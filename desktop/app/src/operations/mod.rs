@@ -56,7 +56,7 @@ pub(crate) mod sharedconfig;
 // Automation.
 mod aiusage;
 pub(crate) mod apps;
-mod dependencies;
+pub(crate) mod dependencies;
 mod httproutes;
 mod pipelines;
 mod versions;

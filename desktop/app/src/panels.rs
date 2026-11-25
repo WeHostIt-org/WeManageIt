@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 35] = [
+const CATALOG: [&str; 36] = [
+    "dependencies",
     "apps",
     "runbooks",
     "schedules",
@@ -128,6 +129,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "software" => crate::operations::software::draw(st, p),
         "checkouts" => crate::operations::checkouts::draw(st, p),
         "builds" => crate::operations::builds::draw_builds(st, p),
+        "dependencies" => crate::operations::dependencies::draw(st, p),
         "apps" => crate::operations::apps::draw(st, p),
         "runbooks" => crate::operations::runbooks::draw(st, p),
         "schedules" => crate::operations::schedules::draw(st, p),
@@ -167,6 +169,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "software" => crate::operations::software::header(app, id),
         "checkouts" => crate::operations::checkouts::header(app, id),
         "builds" | "runners" => crate::operations::builds::header(app, id),
+        "dependencies" => crate::operations::dependencies::header(app, id),
         "apps" => crate::operations::apps::header(app, id),
         "runbooks" => crate::operations::runbooks::header(app, id),
         "schedules" => crate::operations::schedules::header(app, id),
@@ -239,6 +242,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             true
         }
         "folders" => {
+        "dependencies" => {
+            crate::operations::dependencies::panel_act(app, sid, id, row, item);
+            true
+        }
         "apps" => {
             crate::operations::apps::panel_act(app, sid, id, row, item);
             true
@@ -372,6 +379,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             true
         }
         "workspace" => {
+        "dependencies" => {
+            crate::operations::dependencies::pick(app, sid, id, i);
+            true
+        }
         "workers" => {
             crate::operations::workers::pick(app, sid, id, i);
             true
@@ -473,6 +484,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
     match owner(app).as_str() {
         "" => false,
         "workspace" => {
+        "dependencies" => {
+            crate::operations::dependencies::edit(app, sid, row, text);
+            true
+        }
         "backup-policies" => {
             crate::operations::bkpolicies::edit(app, sid, row, text);
             true

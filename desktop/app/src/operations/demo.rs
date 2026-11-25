@@ -78,6 +78,8 @@ pub fn catalog(s: &AppState, which: &str) {
     let (which, form) = which.split_once('+').unwrap_or((which, ""));
     // Schedules' Timeline view, as `schedules+timeline`.
     super::schedules::demo_view(which == "schedules" && form == "timeline");
+    // Dependencies with a set open in the page, as `dependencies+edit`.
+    super::dependencies::demo_view(which == "dependencies" && form == "edit");
     if let Some((tab, ops)) = super::catalog::demo(s, which) {
         show(s, Section::Catalog, tab, &ops);
         let Ops::Catalog(p) = &ops else { return };
@@ -93,6 +95,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "checkouts" => super::checkouts::demo_form(form),
             "builds" | "runners" => super::builds::demo_form(p.spec.slug, form),
             "gitops" | "syncs" => super::gitops::demo_form(p.spec.slug, form),
+            "dependencies" => super::dependencies::demo_form(form),
             "apps" => super::apps::demo_form(form),
             "runbooks" => super::runbooks::demo_form(form),
             "schedules" => super::schedules::demo_form(form),
