@@ -1065,6 +1065,9 @@ impl App {
         if crate::operations::cmpwork::form_button(self, id) {
             return;
         }
+        if crate::operations::wshome::form_button(self, id) {
+            return;
+        }
         if crate::operations::promotions::form_button(self, id) {
             return;
         }

@@ -83,6 +83,7 @@ pub fn catalog(s: &AppState, which: &str) {
     // Changes & Promotion with its instances open, as `promotions+remotes`.
     super::promotions::demo_view(which == "promotions" && form == "remotes");
     // Workspace Home with a search shown, as `workspace+search`.
+    super::wshome::demo_view(which == "workspace" && form == "search");
     if let Some((tab, ops)) = super::catalog::demo(s, which) {
         show(s, Section::Catalog, tab, &ops);
         let Ops::Catalog(p) = &ops else { return };
@@ -98,6 +99,9 @@ pub fn catalog(s: &AppState, which: &str) {
             "checkouts" => super::checkouts::demo_form(form),
             "builds" | "runners" => super::builds::demo_form(p.spec.slug, form),
             "gitops" | "syncs" => super::gitops::demo_form(p.spec.slug, form),
+            "folders" => super::wsfolders::demo_form(form),
+            "workspace" => super::wshome::demo_form(form),
+            "workspace-settings" => super::wssettings::demo_form(form),
             "delivery" => super::delivery::demo_form(form),
             "promotions" => super::promotions::demo_form(form),
             "versions" => super::versions::demo_form(form),

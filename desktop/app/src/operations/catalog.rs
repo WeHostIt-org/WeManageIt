@@ -208,10 +208,10 @@ pub static PAGES: &[&Spec] = &[
     &super::gitwebhooks::GIT_WEBHOOKS,
     &super::sharedconfig::SHARED_CONFIGURATION,
     &super::imports::IMPORT,
-    &super::workspaces::WORKSPACE_HOME,
-    &super::workspaces::FOLDERS,
-    &super::workspaces::TRASH,
-    &super::workspaces::WORKSPACE_SETTINGS,
+    &super::wshome::WORKSPACE_HOME,
+    &super::wsfolders::FOLDERS,
+    &super::wstrash::TRASH_PAGE,
+    &super::wssettings::WORKSPACE_SETTINGS,
     &super::apps::APPS,
     &super::aiusage::AI_USAGE,
     &super::pipelines::PIPELINES,
@@ -454,6 +454,10 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "compliance" => Some(super::compliance::extra(client, tab).await),
         None if spec.slug == "checkouts" => Some(super::checkouts::extra(client).await),
         None if spec.slug == "builds" || spec.slug == "runners" => Some(super::builds::extra(client, spec.slug).await),
+        None if spec.slug == "folders" => Some(super::wsfolders::extra(client).await),
+        None if spec.slug == "workspace" => Some(super::wshome::extra(client).await),
+        None if spec.slug == "workspace-settings" => Some(super::wssettings::extra(client).await),
+        None if spec.slug == "trash" => Some(super::wstrash::extra(client).await),
         None if spec.slug == "delivery" => Some(super::delivery::extra(client).await),
         None if spec.slug == "promotions" => Some(super::promotions::extra(client).await),
         None if spec.slug == "versions" => Some(super::versions::extra(client).await),
@@ -950,6 +954,12 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
     } else if spec.slug == "builds" || spec.slug == "runners" {
         Some(super::builds::demo_extra(spec.slug))
     } else if spec.slug == "folders" {
+        Some(super::wsfolders::demo_extra())
+    } else if spec.slug == "workspace" {
+        Some(super::wshome::demo_extra())
+    } else if spec.slug == "workspace-settings" {
+        Some(super::wssettings::demo_extra())
+        Some(super::wstrash::demo_extra())
     } else if spec.slug == "delivery" {
         Some(super::delivery::demo_extra())
     } else if spec.slug == "promotions" {

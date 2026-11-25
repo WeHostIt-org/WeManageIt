@@ -68,7 +68,11 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 40] = [
+const CATALOG: [&str; 44] = [
+    "workspace-settings",
+    "folders",
+    "workspace",
+    "trash",
     "delivery",
     "promotions",
     "versions",
@@ -133,6 +137,10 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "software" => crate::operations::software::draw(st, p),
         "checkouts" => crate::operations::checkouts::draw(st, p),
         "builds" => crate::operations::builds::draw_builds(st, p),
+        "folders" => crate::operations::wsfolders::draw(st, p),
+        "workspace" => crate::operations::wshome::draw(st, p),
+        "workspace-settings" => crate::operations::wssettings::draw(st, p),
+        "trash" => crate::operations::wstrash::draw(st, p),
         "delivery" => crate::operations::delivery::draw(st, p),
         "promotions" => crate::operations::promotions::draw(st, p),
         "versions" => crate::operations::versions::draw(st, p),
@@ -177,6 +185,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "software" => crate::operations::software::header(app, id),
         "checkouts" => crate::operations::checkouts::header(app, id),
         "builds" | "runners" => crate::operations::builds::header(app, id),
+        "folders" => crate::operations::wsfolders::header(app, id),
         "promotions" => crate::operations::promotions::header(app, id),
         "versions" => crate::operations::versions::header(app, id),
         "http-routes" => crate::operations::httproutes::header(app, id),
@@ -253,6 +262,20 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
             true
         }
         "folders" => {
+            crate::operations::wsfolders::panel_act(app, sid, id, row, item);
+            true
+        }
+        "workspace" => {
+            crate::operations::wshome::panel_act(app, sid, id, row, item);
+            true
+        }
+        "workspace-settings" => {
+            crate::operations::wssettings::panel_act(app, sid, id, row, item);
+            true
+        }
+            crate::operations::wstrash::panel_act(app, sid, id, row, item);
+            true
+        }
         "delivery" => {
             crate::operations::delivery::panel_act(app, sid, id, row, item);
             true
@@ -406,6 +429,13 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             true
         }
         "workspace" => {
+            crate::operations::wshome::pick(app, sid, id, i);
+            true
+        }
+        "workspace-settings" => {
+            crate::operations::wssettings::pick(app, sid, id, i);
+            true
+        }
         "delivery" => {
             crate::operations::delivery::pick(app, sid, id, i);
             true
@@ -519,6 +549,13 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
     match owner(app).as_str() {
         "" => false,
         "workspace" => {
+            crate::operations::wshome::edit(app, sid, row, text);
+            true
+        }
+        "workspace-settings" => {
+            crate::operations::wssettings::edit(app, sid, row, text);
+            true
+        }
         "delivery" => {
             crate::operations::delivery::edit(app, sid, row, text);
             true

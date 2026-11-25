@@ -60,7 +60,11 @@ pub(crate) mod dependencies;
 pub(crate) mod httproutes;
 mod pipelines;
 pub(crate) mod versions;
-mod workspaces;
+pub(crate) mod wscommon;
+pub(crate) mod wsfolders;
+pub(crate) mod wshome;
+pub(crate) mod wssettings;
+pub(crate) mod wstrash;
 // Infrastructure.
 mod resources;
 // Security.
