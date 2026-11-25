@@ -105,3 +105,7 @@ Core records each file's history when it is written or read through WeManageIt:
   - file inputs: refused on non-object inputs and when a run passes something other than a reference;
   - a named volume counting across runs, unchanged by a failed run, and stored in the bucket.
 - `web/tests/storage.mjs` drives the real server with a stand-in bucket. It chooses the storage, uploads, browses folders, downloads and deletes. It runs an Action whose file input is uploaded from the run form and whose file result shows as a download link, and checks the phone layout.
+
+## Desktop app
+
+The desktop app shows Storage as the web does: choosing the workspace's storage resource and prefix, uploading, downloading, folders and Show More are native, with files passing through Core. Deleting a file opens the browser.

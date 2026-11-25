@@ -106,7 +106,7 @@ pub(crate) mod promotions;
 pub(crate) mod runbooks;
 pub(crate) mod schedules;
 mod scripts;
-mod storage;
+pub(crate) mod storage;
 pub(crate) mod triggers;
 pub(crate) mod workers;
 // Security & Access (mockups 25–30).
