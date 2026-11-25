@@ -166,7 +166,6 @@ pub static PAGES: &[&Spec] = &[
     &super::flows::FLOWS,
     &super::scripts::SCRIPTS,
     &super::dashboards::DASHBOARDS,
-    &super::explore::EXPLORE,
     &super::metrics::METRICS,
     &super::logs::LOGS,
     &super::traces::TRACES,

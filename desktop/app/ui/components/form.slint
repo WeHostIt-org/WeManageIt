@@ -259,6 +259,25 @@ component FieldRow inherits VerticalLayout {
         font-size: 15px;
         wrap: word-wrap;
     }
+    // A wizard's steps (item 23), as the web's ox-steps: the notes in a
+    // row, the current one (chosen) cyan and bold, a rule under them.
+    if f.item == 23: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 20px;
+            for o[oi] in f.notes: Text {
+                text: o;
+                color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
+                font-weight: oi == f.chosen ? 650 : 400;
+                font-size: 15px;
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Tokens.divider;
+        }
+    }
     if f.item == 6 && f.hint != "": Text {
         text: f.hint;
         color: Graphite.muted;

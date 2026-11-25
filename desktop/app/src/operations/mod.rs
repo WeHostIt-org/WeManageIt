@@ -71,7 +71,6 @@ mod resources;
 mod activity;
 // Observe.
 mod ingestion;
-mod observeshare;
 mod telemetry;
 // Websites.
 mod websites;

@@ -10,6 +10,7 @@ import { Icon, Status, Rule } from "infra.slint";
 import { EmptyState } from "layout.slint";
 import { Plot } from "monitoring.slint";
 import { LineChart } from "linechart.slint";
+import { Chart } from "chart.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, KSec, KCell, KRow, KAct, KLine, KIcon } from "../state.slint";
@@ -542,10 +543,12 @@ component Cell inherits VerticalLayout {
     }
     if root.c.tone == 0 && root.c.text != "" && root.c.button == "" && root.c.lead == "": Text {
         text: root.c.text;
-        color: root.c.link ? Tokens.link : Graphite.foreground;
+        // A plain link (plain2) keeps the ink, cyan and bold when chosen
+        // (the web's name lists).
+        color: root.c.link && !root.c.plain2 ? Tokens.link : root.c.plain2 && root.c.bold ? Graphite.cyan : Graphite.foreground;
         font-size: root.c.mono ? 14px : Tokens.cell-font;
         font-family: root.c.mono ? Tokens.mono : Tokens.font;
-        font-weight: root.c.link || root.c.bold ? 600 : 400;
+        font-weight: (root.c.link && !root.c.plain2) || root.c.bold ? 600 : 400;
         wrap: word-wrap;
         TouchArea {
             enabled: root.c.link;
@@ -640,7 +643,18 @@ component Cell inherits VerticalLayout {
             }
         }
     }
-    if root.c.lines.length > 0 && root.c.tone != 18 && root.c.tone != 25: Lines {
+    // Statuses side by side (tone 30): the web's StateCounts in a row.
+    if root.c.tone == 30: HorizontalLayout {
+        alignment: start;
+        spacing: 14px;
+        for l in root.c.lines: Status {
+            level: KTone.level(l.tone);
+            text: l.text;
+            size: Tokens.cell-font;
+            weight: 600;
+        }
+    }
+    if root.c.lines.length > 0 && root.c.tone != 18 && root.c.tone != 25 && root.c.tone != 30: Lines {
         lines: root.c.lines;
         clicked => {
             root.clicked();
@@ -2464,8 +2478,32 @@ component Panel inherits Rectangle {
                 }
             }
         }
+        // A warning card (15 with boxed): the Status over its words in a
+        // bordered box, as Telemetry Storage's trigram notice.
+        if root.s.kind == 15 && root.s.boxed: Rectangle {
+            border-width: 1px;
+            border-color: Graphite.edge;
+            border-radius: Tokens.panel-radius;
+            background: Graphite.panel;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+                Status {
+                    level: KTone.level(root.s.note-tone);
+                    text: root.s.note;
+                    size: 15px;
+                    weight: 600;
+                }
+                Text {
+                    text: root.s.meta;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+        }
         // A Status line on the page, as Status Overview's verdict.
-        if root.s.kind == 15: HorizontalLayout {
+        if root.s.kind == 15 && !root.s.boxed: HorizontalLayout {
             alignment: start;
             spacing: 14px;
             // Inside a joined frame it keeps the panel's margins.
@@ -2476,6 +2514,14 @@ component Panel inherits Rectangle {
                 level: KTone.level(root.s.note-tone);
                 text: root.s.note;
                 size: root.s.meta != "" ? 18px : 16px;
+                weight: 600;
+            }
+            // Further bad verdicts on the same line (Alert Rules' evaluation
+            // errors after the firing count), one per column.
+            for w in root.s.columns: Status {
+                level: KTone.level(3);
+                text: w;
+                size: 16px;
                 weight: 600;
             }
             // The verdict's words after it (Backups).
@@ -3031,6 +3077,39 @@ component Panel inherits Rectangle {
                             size: 15px;
                             weight: 600;
                         }
+                    }
+                }
+                // A name in the web's ox-namelist (39): centred, monospace,
+                // the chosen one (on) raised in the accent; choosing one sends
+                // "link".
+                if r.kind == 39: VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: ri == 0 ? 20px : 0px;
+                    padding-bottom: ri == root.s.rows.length - 1 ? 20px : 0px;
+                    Rectangle {
+                        height: 40px;
+                        border-radius: 4px;
+                        background: r.on ? Graphite.selected : nla.has-hover ? Graphite.panel-raised : transparent;
+                        Text {
+                            text: r.cells[0].text;
+                            color: r.on ? Tokens.link : Graphite.foreground;
+                            font-family: Tokens.mono;
+                            font-size: 14px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        nla := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "link", ri, 0);
+                            }
+                        }
+                    }
+                    Rectangle {
+                        height: 1px;
+                        background: Graphite.edge;
                     }
                 }
                 if r.kind == 23: HorizontalLayout {
@@ -3973,6 +4052,35 @@ component Panel inherits Rectangle {
                             }
                         }
                     }
+                }
+            }
+        }
+        // An Observe chart in the panel (kind 36), as the web's Viz: its
+        // frame is the panel's; or one under facts (1, the Metrics
+        // Browser's overall chart under the metric's type and labels).
+        if root.s.kind == 36 || (root.s.kind == 1 && root.s.plot.ratio > 0): VerticalLayout {
+            padding: 4px;
+            Chart {
+                data: root.s.plot;
+                border-width: 0px;
+                background: transparent;
+            }
+        }
+        // Observe charts two to a row (kind 37), each in its own box.
+        if root.s.kind == 37: VerticalLayout {
+            padding: 20px;
+            padding-top: root.s.title != "" ? 0px : 20px;
+            Rectangle {
+                property <length> gap: 16px;
+                property <length> cw: (self.width - self.gap) / 2;
+                property <length> ch: self.cw * (root.s.plots.length > 0 ? root.s.plots[0].ratio : 0.3) + 64px;
+                height: Math.ceil(root.s.plots.length / 2) * (self.ch + self.gap) - self.gap;
+                for p[i] in root.s.plots: Chart {
+                    x: Math.mod(i, 2) * (parent.cw + parent.gap);
+                    y: Math.floor(i / 2) * (parent.ch + parent.gap);
+                    width: parent.cw;
+                    height: parent.ch;
+                    data: p;
                 }
             }
         }

@@ -133,6 +133,8 @@ pub fn demo(now: i64) -> View {
 pub(crate) fn ago(v: Value, now: i64) -> Value {
     match v {
         Value::String(s) if s.starts_with("ago:") => Value::String(crate::infra::iso(now - s[4..].parse::<i64>().unwrap_or(0))),
+        // Epoch milliseconds that long ago (a chart frame's time values).
+        Value::String(s) if s.starts_with("agoms:") => Value::from((now - s[6..].parse::<i64>().unwrap_or(0)) * 1000),
         Value::Array(a) => Value::Array(a.into_iter().map(|x| ago(x, now)).collect()),
         Value::Object(o) => Value::Object(o.into_iter().map(|(k, x)| (k, ago(x, now))).collect()),
         other => other,
