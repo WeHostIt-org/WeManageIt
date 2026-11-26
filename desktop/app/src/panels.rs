@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 60] = [
+const CATALOG: [&str; 61] = [
+    "shares",
     "traces",
     "metrics",
     "logs",
@@ -166,6 +167,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "profiles" => crate::operations::profiles::draw(st, p),
         "datasources" => crate::operations::datasources::draw(st, p),
         "telemetry-storage" => crate::operations::telemetry::draw(st, p),
+        "shares" => crate::operations::shares::draw(st, p),
         "silences" => crate::operations::silences::draw(st, p),
         "rules" => crate::operations::rules::draw(st, p),
         "slos" => crate::operations::slos::draw(st, p),
@@ -227,6 +229,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "logs" => crate::operations::logs::header(app, id),
         "profiles" => crate::operations::profiles::header(app, id),
         "datasources" => crate::operations::datasources::header(app, id),
+        "shares" => crate::operations::shares::header(app, id),
         "silences" => crate::operations::silences::header(app, id),
         "rules" => crate::operations::rules::header(app, id),
         "slos" => crate::operations::slos::header(app, id),
@@ -357,6 +360,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "telemetry-storage" => {
             crate::operations::telemetry::panel_act(app, sid, id, row, item);
+            true
+        }
+        "shares" => {
+            crate::operations::shares::panel_act(app, sid, id, row, item);
             true
         }
         "silences" => {
@@ -547,6 +554,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::wssettings::pick(app, sid, id, i);
             true
         }
+        "shares" => {
+            crate::operations::shares::pick(app, sid, id, i);
+            true
+        }
         "connections" => {
             crate::operations::connections::pick(app, sid, id, i);
             true
@@ -701,6 +712,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "workspace-settings" => {
             crate::operations::wssettings::edit(app, sid, row, text);
+            true
+        }
+        "shares" => {
+            crate::operations::shares::edit(app, sid, row, text);
             true
         }
         "connections" => {

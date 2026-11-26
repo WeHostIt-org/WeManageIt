@@ -89,6 +89,7 @@ pub fn catalog(s: &AppState, which: &str) {
     super::metrics::demo_view(if which == "metrics" { form } else { "" });
     super::traces::demo_view(if which == "traces" { form } else { "" });
     super::rules::demo_view(if which == "rules" { form } else { "" });
+    super::shares::demo_view(if which == "shares" { form } else { "" });
     super::silences::demo_view(if which == "silences" { form } else { "" });
     super::datatables::demo_view(if which == "datatables" { form } else { "" });
     super::storage::demo_view(if which == "storage" && form == "reports" { "reports/" } else { "" });
@@ -118,6 +119,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "profiles" => super::profiles::demo_form(form),
             "datasources" => super::datasources::demo_form(form),
             "telemetry-storage" => super::telemetry::demo_form(form),
+            "shares" => super::shares::demo_form(form),
             "silences" => super::silences::demo_form(form),
             "rules" => super::rules::demo_form(form),
             "slos" => super::slos::demo_form(form),

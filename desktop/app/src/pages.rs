@@ -2176,6 +2176,7 @@ impl App {
             || crate::operations::sourcespage::crumb(self, i)
             || crate::operations::subscriberspage::crumb(self, i)
             || crate::operations::identity::crumb(self, i)
+            || crate::operations::shares::crumb(self, i)
         {
             return;
         }

@@ -67,6 +67,7 @@ pub(crate) mod obstime;
 pub(crate) mod pipelines;
 pub(crate) mod profiles;
 pub(crate) mod rules;
+pub(crate) mod shares;
 pub(crate) mod silences;
 pub(crate) mod snapshots;
 pub(crate) mod telemetry;
@@ -88,7 +89,6 @@ mod webviews;
 // File Sharing.
 mod fileconnections;
 mod protocols;
-mod shares;
 mod shareusers;
 // Observe (mockups 48–57).
 pub mod chart;
