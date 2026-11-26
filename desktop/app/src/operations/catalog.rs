@@ -468,6 +468,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "datasources" => Some(super::datasources::extra(client).await),
         None if spec.slug == "telemetry-storage" => Some(super::telemetry::extra(client).await),
         None if spec.slug == "shares" => Some(super::shares::extra(client).await),
+        None if spec.slug == "share-users" => Some(super::shareusers::extra(client).await),
         None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
         None if spec.slug == "slos" => Some(super::slos::extra(client).await),
@@ -997,6 +998,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::telemetry::demo_extra())
     } else if spec.slug == "shares" {
         Some(super::shares::demo_extra())
+    } else if spec.slug == "share-users" {
+        Some(super::shareusers::demo_extra())
     } else if spec.slug == "silences" {
         Some(super::silences::demo_extra())
     } else if spec.slug == "rules" {
