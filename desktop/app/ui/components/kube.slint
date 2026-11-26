@@ -216,6 +216,47 @@ component Lines inherits VerticalLayout {
                 }
             }
         }
+        // A small grey tag, then words (17, the web's .fs-kind before a
+        // server's name): sub the tag, text the words (either may be empty).
+        if l.kind == 17: HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            if l.sub != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: fk.preferred-height + 2px;
+                    width: fk.preferred-width + 14px;
+                    border-radius: 5px;
+                    background: Graphite.panel-raised;
+                    fk := Text {
+                        text: l.sub;
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 500;
+                    }
+                }
+            }
+            if l.text != "": Text {
+                text: l.text;
+                color: Graphite.foreground;
+                font-size: Tokens.cell-font;
+                vertical-alignment: center;
+            }
+        }
+        // A meter (16, the web's quota meter): marks[0] per cent full, in
+        // the warning colour at tone 2.
+        if l.kind == 16: Rectangle {
+            width: 120px;
+            height: 6px;
+            border-radius: 3px;
+            background: Graphite.panel-raised;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: parent.width * clamp(l.marks.length > 0 ? l.marks[0] : 0, 0, 100) / 100;
+                background: l.tone == 2 ? Tokens.warn : Graphite.cyan;
+            }
+        }
         // Small grey words (12, the web's small), small mono grey words
         // (13, the web's versions and aliases), or small words in a tone
         // (14, the web's fix-line), under a cell's words.
@@ -848,7 +889,28 @@ component Head inherits Rectangle {
                     font-weight: 600;
                 }
             }
-            if a.options.length == 0 && a.trail != "badge": Button {
+            // A switch (trail "check", chosen 1 when ticked), as the web's
+            // On box in a protocol's heading; it sends the action's id.
+            if a.options.length == 0 && a.trail == "check": HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Tick {
+                        on: a.chosen == 1;
+                        off: a.off;
+                        toggled => {
+                            AppState.kube-act(root.s.id, a.id, -1, -1);
+                        }
+                    }
+                }
+                Text {
+                    text: a.label;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+            if a.options.length == 0 && a.trail != "badge" && a.trail != "check": Button {
                 height: 36px;
                 text: a.label;
                 primary: a.primary;
@@ -1314,14 +1376,22 @@ component SetRow inherits VerticalLayout {
         font-size: 14px;
         wrap: word-wrap;
     }
-    if root.r.kind == 6: Text {
-        text: root.r.cells[0].text;
-        color: Graphite.secondary;
-        font-size: 14px;
-        wrap: word-wrap;
+    // Muted words, their wrapped height measured at the row's width so a
+    // narrow panel does not cut them off.
+    if root.r.kind == 6: Rectangle {
+        min-height: mw.preferred-height;
+        mw := Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            text: root.r.cells[0].text;
+            color: Graphite.secondary;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
     }
     // Output in a tinted box, monospaced (the web's restore log).
-    if root.r.kind == 29: Rectangle {
+    if root.r.kind == 29 && root.r.cells.length < 2: Rectangle {
         background: Tokens.neutral-tint;
         border-radius: Tokens.radius;
         HorizontalLayout {
@@ -1332,6 +1402,39 @@ component SetRow inherits VerticalLayout {
                 font-family: Tokens.mono;
                 font-size: 13px;
                 wrap: word-wrap;
+            }
+        }
+    }
+    // The same box with a button beside it (cells[1].button, the web's
+    // host key and Copy); the words wrap at the box's width and the box
+    // takes their height. It sends "cell-button" for column 1.
+    if root.r.kind == 29 && root.r.cells.length >= 2: HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            horizontal-stretch: 1;
+            min-height: kb.preferred-height + 24px;
+            background: Tokens.neutral-tint;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            kb := Text {
+                x: 12px;
+                y: 12px;
+                width: parent.width - 24px;
+                text: root.r.cells[0].text;
+                color: Graphite.foreground;
+                font-family: Tokens.mono;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Cell {
+                c: root.r.cells[1];
+                pressed => {
+                    AppState.kube-act(root.s.id, "cell-button", root.ri, 1);
+                }
             }
         }
     }
@@ -3001,11 +3104,30 @@ component Panel inherits Rectangle {
                             }
                         }
                     }
-                    if c.tone > 0: Status {
+                    if c.tone > 0 && c.sub2 == "": Status {
                         level: KTone.level(c.tone);
                         text: c.sub;
                         size: 15px;
                         weight: 500;
+                    }
+                    // A status with plain words after it (sub2), as the
+                    // web's "Allowed needed for write grants".
+                    if c.tone > 0 && c.sub2 != "": VerticalLayout {
+                        spacing: 4px;
+                        alignment: start;
+                        Status {
+                            level: KTone.level(c.tone);
+                            text: c.sub;
+                            size: 15px;
+                            weight: 500;
+                        }
+                        Text {
+                            text: c.sub2;
+                            color: Graphite.secondary;
+                            font-size: 15px;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
                     }
                     // A link value sends "link" with its row and column.
                     if c.tone == 0 && !c.submono: Text {

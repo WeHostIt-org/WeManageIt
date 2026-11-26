@@ -3768,6 +3768,66 @@
       "updatedAt": "ago:5184000",
       "updatedBy": "dana",
       "access": "read"
+    },
+    {
+      "id": "cr16",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "offsite-sftp-key",
+      "description": "Signs in to the offsite backup server.",
+      "type": "ssh",
+      "value": {
+        "username": "wmi-backup",
+        "allowedHosts": "backup.example.net"
+      },
+      "secrets": [
+        "privateKey"
+      ],
+      "version": 1,
+      "updatedAt": "ago:10368000",
+      "updatedBy": "kyle",
+      "access": "use"
+    },
+    {
+      "id": "cr17",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "accountant-dav",
+      "description": "The accountant's WebDAV folder.",
+      "type": "basic_auth",
+      "value": {
+        "username": "handy",
+        "allowedHosts": "dav.shah-accounting.com"
+      },
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:5184000",
+      "updatedBy": "dana",
+      "access": "use"
+    },
+    {
+      "id": "cr18",
+      "workspaceId": "w1",
+      "folderId": null,
+      "folder": "",
+      "name": "scanner-ftp",
+      "description": "The scanner's FTPS drop.",
+      "type": "basic_auth",
+      "value": {
+        "username": "scanner",
+        "allowedHosts": "192.168.1.60"
+      },
+      "secrets": [
+        "password"
+      ],
+      "version": 1,
+      "updatedAt": "ago:12096000",
+      "updatedBy": "kyle",
+      "access": "use"
     }
   ],
   "/resource-types": [
@@ -14736,5 +14796,2963 @@
         ]
       }
     }
+  },
+  "/file-shares?state=active&q=": [
+    {
+      "description": "Films, music and family photos for the house.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": 2000000000000,
+      "usedBytes": 1380000000000,
+      "usedAt": "ago:7200",
+      "maxFileBytes": 50000000000,
+      "protocols": [
+        "web",
+        "sftp",
+        "scp",
+        "webdav",
+        "nfs",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [
+          "webdav"
+        ],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 4,
+      "links": 2,
+      "manage": true,
+      "level": "manage",
+      "id": "f1",
+      "name": "Media",
+      "slug": "media",
+      "source": "folder",
+      "path": "/srv/media",
+      "createdAt": "ago:18144000",
+      "updatedAt": "ago:518400",
+      "version": 7
+    },
+    {
+      "description": "The office scanner drops PDFs here.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "UUID 3f9a2c71-55e0",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 18400000000,
+      "usedAt": "ago:18000",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "ftps",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": true,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 2,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f2",
+      "name": "Scans",
+      "slug": "scans",
+      "source": "mount",
+      "path": "/mnt/scans",
+      "createdAt": "ago:12096000",
+      "updatedAt": "ago:2592000",
+      "version": 3
+    },
+    {
+      "description": "Website backups kept offsite, read only.",
+      "environmentId": "",
+      "server": "",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "fc1",
+      "connection": "Offsite SFTP",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 0,
+      "usedAt": null,
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "sftp"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 1,
+      "manage": true,
+      "level": "manage",
+      "id": "f3",
+      "name": "Site Backups",
+      "slug": "site-backups",
+      "source": "remote",
+      "path": "/backups/site",
+      "writesUnavailable": "the share is read only",
+      "createdAt": "ago:7776000",
+      "updatedAt": "ago:1036800",
+      "version": 2
+    },
+    {
+      "description": "Dashboards and plugins of the Grafana container.",
+      "environmentId": "e2",
+      "server": "media-02",
+      "mountIdentity": "",
+      "volume": "grafana_data",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 412000000,
+      "usedAt": "ago:28800",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "nfs"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f4",
+      "name": "Grafana Data",
+      "slug": "grafana-data",
+      "source": "volume",
+      "path": "/var/lib/docker/volumes/grafana_data/_data",
+      "writesUnavailable": "Docker volumes are read only on this server",
+      "createdAt": "ago:3888000",
+      "updatedAt": "ago:3888000",
+      "version": 1
+    }
+  ],
+  "/file-shares?state=active": [
+    {
+      "description": "Films, music and family photos for the house.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": 2000000000000,
+      "usedBytes": 1380000000000,
+      "usedAt": "ago:7200",
+      "maxFileBytes": 50000000000,
+      "protocols": [
+        "web",
+        "sftp",
+        "scp",
+        "webdav",
+        "nfs",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [
+          "webdav"
+        ],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 4,
+      "links": 2,
+      "manage": true,
+      "level": "manage",
+      "id": "f1",
+      "name": "Media",
+      "slug": "media",
+      "source": "folder",
+      "path": "/srv/media",
+      "createdAt": "ago:18144000",
+      "updatedAt": "ago:518400",
+      "version": 7
+    },
+    {
+      "description": "The office scanner drops PDFs here.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "UUID 3f9a2c71-55e0",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 18400000000,
+      "usedAt": "ago:18000",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "ftps",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": true,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 2,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f2",
+      "name": "Scans",
+      "slug": "scans",
+      "source": "mount",
+      "path": "/mnt/scans",
+      "createdAt": "ago:12096000",
+      "updatedAt": "ago:2592000",
+      "version": 3
+    },
+    {
+      "description": "Website backups kept offsite, read only.",
+      "environmentId": "",
+      "server": "",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "fc1",
+      "connection": "Offsite SFTP",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 0,
+      "usedAt": null,
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "sftp"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 1,
+      "manage": true,
+      "level": "manage",
+      "id": "f3",
+      "name": "Site Backups",
+      "slug": "site-backups",
+      "source": "remote",
+      "path": "/backups/site",
+      "writesUnavailable": "the share is read only",
+      "createdAt": "ago:7776000",
+      "updatedAt": "ago:1036800",
+      "version": 2
+    },
+    {
+      "description": "Dashboards and plugins of the Grafana container.",
+      "environmentId": "e2",
+      "server": "media-02",
+      "mountIdentity": "",
+      "volume": "grafana_data",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 412000000,
+      "usedAt": "ago:28800",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "nfs"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f4",
+      "name": "Grafana Data",
+      "slug": "grafana-data",
+      "source": "volume",
+      "path": "/var/lib/docker/volumes/grafana_data/_data",
+      "writesUnavailable": "Docker volumes are read only on this server",
+      "createdAt": "ago:3888000",
+      "updatedAt": "ago:3888000",
+      "version": 1
+    }
+  ],
+  "/file-shares?state=archived&q=": [
+    {
+      "description": "Client work from before 2023.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 96000000000,
+      "usedAt": "ago:1728000",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "sftp"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "archived",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 2,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f9",
+      "name": "Old Projects",
+      "slug": "old-projects",
+      "source": "folder",
+      "path": "/srv/archive/projects",
+      "createdAt": "ago:60480000",
+      "updatedAt": "ago:5184000",
+      "version": 5
+    }
+  ],
+  "/file-shares?state=all&q=": [
+    {
+      "description": "Films, music and family photos for the house.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": 2000000000000,
+      "usedBytes": 1380000000000,
+      "usedAt": "ago:7200",
+      "maxFileBytes": 50000000000,
+      "protocols": [
+        "web",
+        "sftp",
+        "scp",
+        "webdav",
+        "nfs",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [
+          "webdav"
+        ],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 4,
+      "links": 2,
+      "manage": true,
+      "level": "manage",
+      "id": "f1",
+      "name": "Media",
+      "slug": "media",
+      "source": "folder",
+      "path": "/srv/media",
+      "createdAt": "ago:18144000",
+      "updatedAt": "ago:518400",
+      "version": 7
+    },
+    {
+      "description": "The office scanner drops PDFs here.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "UUID 3f9a2c71-55e0",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 18400000000,
+      "usedAt": "ago:18000",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "ftps",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": true,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 2,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f2",
+      "name": "Scans",
+      "slug": "scans",
+      "source": "mount",
+      "path": "/mnt/scans",
+      "createdAt": "ago:12096000",
+      "updatedAt": "ago:2592000",
+      "version": 3
+    },
+    {
+      "description": "Website backups kept offsite, read only.",
+      "environmentId": "",
+      "server": "",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "fc1",
+      "connection": "Offsite SFTP",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 0,
+      "usedAt": null,
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "sftp"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 1,
+      "manage": true,
+      "level": "manage",
+      "id": "f3",
+      "name": "Site Backups",
+      "slug": "site-backups",
+      "source": "remote",
+      "path": "/backups/site",
+      "writesUnavailable": "the share is read only",
+      "createdAt": "ago:7776000",
+      "updatedAt": "ago:1036800",
+      "version": 2
+    },
+    {
+      "description": "Dashboards and plugins of the Grafana container.",
+      "environmentId": "e2",
+      "server": "media-02",
+      "mountIdentity": "",
+      "volume": "grafana_data",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 412000000,
+      "usedAt": "ago:28800",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "nfs"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f4",
+      "name": "Grafana Data",
+      "slug": "grafana-data",
+      "source": "volume",
+      "path": "/var/lib/docker/volumes/grafana_data/_data",
+      "writesUnavailable": "Docker volumes are read only on this server",
+      "createdAt": "ago:3888000",
+      "updatedAt": "ago:3888000",
+      "version": 1
+    },
+    {
+      "description": "Client work from before 2023.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 96000000000,
+      "usedAt": "ago:1728000",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "sftp"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "archived",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 2,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f9",
+      "name": "Old Projects",
+      "slug": "old-projects",
+      "source": "folder",
+      "path": "/srv/archive/projects",
+      "createdAt": "ago:60480000",
+      "updatedAt": "ago:5184000",
+      "version": 5
+    }
+  ],
+  "/file-shares": [
+    {
+      "description": "Films, music and family photos for the house.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": 2000000000000,
+      "usedBytes": 1380000000000,
+      "usedAt": "ago:7200",
+      "maxFileBytes": 50000000000,
+      "protocols": [
+        "web",
+        "sftp",
+        "scp",
+        "webdav",
+        "nfs",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [
+          "webdav"
+        ],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 4,
+      "links": 2,
+      "manage": true,
+      "level": "manage",
+      "id": "f1",
+      "name": "Media",
+      "slug": "media",
+      "source": "folder",
+      "path": "/srv/media",
+      "createdAt": "ago:18144000",
+      "updatedAt": "ago:518400",
+      "version": 7
+    },
+    {
+      "description": "The office scanner drops PDFs here.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "UUID 3f9a2c71-55e0",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 18400000000,
+      "usedAt": "ago:18000",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "ftps",
+        "smb"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": true,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 2,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f2",
+      "name": "Scans",
+      "slug": "scans",
+      "source": "mount",
+      "path": "/mnt/scans",
+      "createdAt": "ago:12096000",
+      "updatedAt": "ago:2592000",
+      "version": 3
+    },
+    {
+      "description": "Website backups kept offsite, read only.",
+      "environmentId": "",
+      "server": "",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "fc1",
+      "connection": "Offsite SFTP",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 0,
+      "usedAt": null,
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "sftp"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 1,
+      "manage": true,
+      "level": "manage",
+      "id": "f3",
+      "name": "Site Backups",
+      "slug": "site-backups",
+      "source": "remote",
+      "path": "/backups/site",
+      "writesUnavailable": "the share is read only",
+      "createdAt": "ago:7776000",
+      "updatedAt": "ago:1036800",
+      "version": 2
+    },
+    {
+      "description": "Dashboards and plugins of the Grafana container.",
+      "environmentId": "e2",
+      "server": "media-02",
+      "mountIdentity": "",
+      "volume": "grafana_data",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": true,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 412000000,
+      "usedAt": "ago:28800",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "nfs"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "active",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": false,
+      "grants": 1,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f4",
+      "name": "Grafana Data",
+      "slug": "grafana-data",
+      "source": "volume",
+      "path": "/var/lib/docker/volumes/grafana_data/_data",
+      "writesUnavailable": "Docker volumes are read only on this server",
+      "createdAt": "ago:3888000",
+      "updatedAt": "ago:3888000",
+      "version": 1
+    },
+    {
+      "description": "Client work from before 2023.",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "mountIdentity": "",
+      "volume": "",
+      "connectionId": "",
+      "connection": "",
+      "readOnly": false,
+      "allowSystem": false,
+      "quotaBytes": null,
+      "usedBytes": 96000000000,
+      "usedAt": "ago:1728000",
+      "maxFileBytes": null,
+      "protocols": [
+        "web",
+        "sftp"
+      ],
+      "showHidden": false,
+      "anonymous": {
+        "protocols": [],
+        "upload": false
+      },
+      "state": "archived",
+      "mountChanged": false,
+      "createdBy": "kyle",
+      "hostManagement": true,
+      "allowChanges": true,
+      "writable": true,
+      "grants": 2,
+      "links": 0,
+      "manage": true,
+      "level": "manage",
+      "id": "f9",
+      "name": "Old Projects",
+      "slug": "old-projects",
+      "source": "folder",
+      "path": "/srv/archive/projects",
+      "createdAt": "ago:60480000",
+      "updatedAt": "ago:5184000",
+      "version": 5
+    }
+  ],
+  "/file-shares/f1": {
+    "description": "Films, music and family photos for the house.",
+    "environmentId": "e1",
+    "server": "nas-01",
+    "mountIdentity": "",
+    "volume": "",
+    "connectionId": "",
+    "connection": "",
+    "readOnly": false,
+    "allowSystem": false,
+    "quotaBytes": 2000000000000,
+    "usedBytes": 1380000000000,
+    "usedAt": "ago:7200",
+    "maxFileBytes": 50000000000,
+    "protocols": [
+      "web",
+      "sftp",
+      "scp",
+      "webdav",
+      "nfs",
+      "smb"
+    ],
+    "showHidden": false,
+    "anonymous": {
+      "protocols": [
+        "webdav"
+      ],
+      "upload": false
+    },
+    "state": "active",
+    "mountChanged": false,
+    "createdBy": "kyle",
+    "hostManagement": true,
+    "allowChanges": true,
+    "writable": true,
+    "grants": 4,
+    "links": 2,
+    "manage": true,
+    "level": "manage",
+    "id": "f1",
+    "name": "Media",
+    "slug": "media",
+    "source": "folder",
+    "path": "/srv/media",
+    "createdAt": "ago:18144000",
+    "updatedAt": "ago:518400",
+    "version": 7
+  },
+  "/file-shares/f2": {
+    "description": "The office scanner drops PDFs here.",
+    "environmentId": "e1",
+    "server": "nas-01",
+    "mountIdentity": "UUID 3f9a2c71-55e0",
+    "volume": "",
+    "connectionId": "",
+    "connection": "",
+    "readOnly": false,
+    "allowSystem": false,
+    "quotaBytes": null,
+    "usedBytes": 18400000000,
+    "usedAt": "ago:18000",
+    "maxFileBytes": null,
+    "protocols": [
+      "web",
+      "ftps",
+      "smb"
+    ],
+    "showHidden": false,
+    "anonymous": {
+      "protocols": [],
+      "upload": false
+    },
+    "state": "active",
+    "mountChanged": true,
+    "createdBy": "kyle",
+    "hostManagement": true,
+    "allowChanges": true,
+    "writable": true,
+    "grants": 2,
+    "links": 0,
+    "manage": true,
+    "level": "manage",
+    "id": "f2",
+    "name": "Scans",
+    "slug": "scans",
+    "source": "mount",
+    "path": "/mnt/scans",
+    "createdAt": "ago:12096000",
+    "updatedAt": "ago:2592000",
+    "version": 3
+  },
+  "/file-shares/f3": {
+    "description": "Website backups kept offsite, read only.",
+    "environmentId": "",
+    "server": "",
+    "mountIdentity": "",
+    "volume": "",
+    "connectionId": "fc1",
+    "connection": "Offsite SFTP",
+    "readOnly": true,
+    "allowSystem": false,
+    "quotaBytes": null,
+    "usedBytes": 0,
+    "usedAt": null,
+    "maxFileBytes": null,
+    "protocols": [
+      "web",
+      "sftp"
+    ],
+    "showHidden": false,
+    "anonymous": {
+      "protocols": [],
+      "upload": false
+    },
+    "state": "active",
+    "mountChanged": false,
+    "createdBy": "kyle",
+    "hostManagement": true,
+    "allowChanges": true,
+    "writable": false,
+    "grants": 1,
+    "links": 1,
+    "manage": true,
+    "level": "manage",
+    "id": "f3",
+    "name": "Site Backups",
+    "slug": "site-backups",
+    "source": "remote",
+    "path": "/backups/site",
+    "writesUnavailable": "the share is read only",
+    "createdAt": "ago:7776000",
+    "updatedAt": "ago:1036800",
+    "version": 2
+  },
+  "/file-shares/f4": {
+    "description": "Dashboards and plugins of the Grafana container.",
+    "environmentId": "e2",
+    "server": "media-02",
+    "mountIdentity": "",
+    "volume": "grafana_data",
+    "connectionId": "",
+    "connection": "",
+    "readOnly": true,
+    "allowSystem": false,
+    "quotaBytes": null,
+    "usedBytes": 412000000,
+    "usedAt": "ago:28800",
+    "maxFileBytes": null,
+    "protocols": [
+      "web",
+      "nfs"
+    ],
+    "showHidden": false,
+    "anonymous": {
+      "protocols": [],
+      "upload": false
+    },
+    "state": "active",
+    "mountChanged": false,
+    "createdBy": "kyle",
+    "hostManagement": true,
+    "allowChanges": true,
+    "writable": false,
+    "grants": 1,
+    "links": 0,
+    "manage": true,
+    "level": "manage",
+    "id": "f4",
+    "name": "Grafana Data",
+    "slug": "grafana-data",
+    "source": "volume",
+    "path": "/var/lib/docker/volumes/grafana_data/_data",
+    "writesUnavailable": "Docker volumes are read only on this server",
+    "createdAt": "ago:3888000",
+    "updatedAt": "ago:3888000",
+    "version": 1
+  },
+  "/file-shares/f9": {
+    "description": "Client work from before 2023.",
+    "environmentId": "e1",
+    "server": "nas-01",
+    "mountIdentity": "",
+    "volume": "",
+    "connectionId": "",
+    "connection": "",
+    "readOnly": false,
+    "allowSystem": false,
+    "quotaBytes": null,
+    "usedBytes": 96000000000,
+    "usedAt": "ago:1728000",
+    "maxFileBytes": null,
+    "protocols": [
+      "web",
+      "sftp"
+    ],
+    "showHidden": false,
+    "anonymous": {
+      "protocols": [],
+      "upload": false
+    },
+    "state": "archived",
+    "mountChanged": false,
+    "createdBy": "kyle",
+    "hostManagement": true,
+    "allowChanges": true,
+    "writable": true,
+    "grants": 2,
+    "links": 0,
+    "manage": true,
+    "level": "manage",
+    "id": "f9",
+    "name": "Old Projects",
+    "slug": "old-projects",
+    "source": "folder",
+    "path": "/srv/archive/projects",
+    "createdAt": "ago:60480000",
+    "updatedAt": "ago:5184000",
+    "version": 5
+  },
+  "/file-sharing/summary": {
+    "shares": 4,
+    "archived": 1,
+    "onServers": 2,
+    "volumes": 1,
+    "gateway": 1,
+    "people": 7,
+    "shareUsers": 3,
+    "users": 4,
+    "links": 2,
+    "linksExpiringSoon": 1,
+    "bytes24h": 4200000000,
+    "files24h": 318,
+    "refused24h": 3
+  },
+  "/file-shares/f1/grants": [
+    {
+      "userId": "u2",
+      "groupId": "",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "Looks after the photo library.",
+      "createdBy": "kyle",
+      "members": 0,
+      "id": "g1",
+      "shareId": "f1",
+      "principal": "user",
+      "level": "manage",
+      "name": "Kim Tanaka",
+      "detail": "kim@home.lan",
+      "kind": "user",
+      "createdAt": "ago:17280000"
+    },
+    {
+      "userId": "",
+      "groupId": "gr1",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 5,
+      "id": "g2",
+      "shareId": "f1",
+      "principal": "group",
+      "level": "read",
+      "name": "Family",
+      "detail": "Household members",
+      "kind": "group",
+      "createdAt": "ago:15552000"
+    },
+    {
+      "userId": "",
+      "groupId": "",
+      "providerId": "ldap1",
+      "directoryGroup": "CN=Media Editors,OU=Groups,DC=home,DC=lan",
+      "expiresAt": null,
+      "allowCidrs": [
+        "192.168.1.0/24",
+        "10.8.0.0/24"
+      ],
+      "protocols": [
+        "sftp",
+        "webdav"
+      ],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 3,
+      "id": "g3",
+      "shareId": "f1",
+      "principal": "directory-group",
+      "level": "write",
+      "name": "Media Editors",
+      "detail": "Home Directory",
+      "kind": "directory-group",
+      "createdAt": "ago:5184000"
+    },
+    {
+      "userId": "su1",
+      "groupId": "",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": "ago:-259200",
+      "allowCidrs": [],
+      "protocols": [
+        "web"
+      ],
+      "note": "Wedding photographer, delivering the album.",
+      "createdBy": "kyle",
+      "members": 0,
+      "id": "g4",
+      "shareId": "f1",
+      "principal": "user",
+      "level": "upload",
+      "name": "Mara Lopez",
+      "detail": "mara@lopez-photo.com",
+      "kind": "share",
+      "createdAt": "ago:864000"
+    }
+  ],
+  "/file-shares/f2/grants": [
+    {
+      "userId": "u3",
+      "groupId": "",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 0,
+      "id": "g5",
+      "shareId": "f2",
+      "principal": "user",
+      "level": "write",
+      "name": "Dana Novak",
+      "detail": "dana@home.lan",
+      "kind": "user",
+      "createdAt": "ago:12096000"
+    },
+    {
+      "userId": "su2",
+      "groupId": "",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 0,
+      "id": "g6",
+      "shareId": "f2",
+      "principal": "user",
+      "level": "read",
+      "name": "Jonas Weber",
+      "detail": "jweber · Home Directory",
+      "kind": "share",
+      "createdAt": "ago:3456000"
+    }
+  ],
+  "/file-shares/f3/grants": [
+    {
+      "userId": "u1",
+      "groupId": "",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 0,
+      "id": "g7",
+      "shareId": "f3",
+      "principal": "user",
+      "level": "read",
+      "name": "Kyle Handy",
+      "detail": "kyle@home.lan",
+      "kind": "user",
+      "createdAt": "ago:7776000"
+    }
+  ],
+  "/file-shares/f4/grants": [
+    {
+      "userId": "",
+      "groupId": "gr2",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 2,
+      "id": "g8",
+      "shareId": "f4",
+      "principal": "group",
+      "level": "read",
+      "name": "Admins",
+      "detail": "Server administrators",
+      "kind": "group",
+      "createdAt": "ago:3888000"
+    }
+  ],
+  "/file-shares/f9/grants": [
+    {
+      "userId": "u3",
+      "groupId": "",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 0,
+      "id": "g9",
+      "shareId": "f9",
+      "principal": "user",
+      "level": "read",
+      "name": "Dana Novak",
+      "detail": "dana@home.lan",
+      "kind": "user",
+      "createdAt": "ago:60480000"
+    },
+    {
+      "userId": "",
+      "groupId": "gr1",
+      "providerId": "",
+      "directoryGroup": "",
+      "expiresAt": null,
+      "allowCidrs": [],
+      "protocols": [],
+      "note": "",
+      "createdBy": "kyle",
+      "members": 5,
+      "id": "g10",
+      "shareId": "f9",
+      "principal": "group",
+      "level": "read",
+      "name": "Family",
+      "detail": "Household members",
+      "kind": "group",
+      "createdAt": "ago:51840000"
+    }
+  ],
+  "/file-shares/f1/principals?q=": [
+    {
+      "principal": "user",
+      "id": "u1",
+      "name": "Kyle Handy",
+      "detail": "kyle@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "u3",
+      "name": "Dana Novak",
+      "detail": "dana@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "su3",
+      "name": "Priya Shah",
+      "detail": "priya@shah-accounting.com",
+      "kind": "share"
+    },
+    {
+      "principal": "group",
+      "id": "gr2",
+      "name": "Admins",
+      "detail": "Server administrators",
+      "kind": "group"
+    },
+    {
+      "principal": "directory-group",
+      "id": "ldap1:CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "name": "Home Directory",
+      "detail": "CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "kind": "directory-group"
+    }
+  ],
+  "/file-shares/f2/principals?q=": [
+    {
+      "principal": "user",
+      "id": "u1",
+      "name": "Kyle Handy",
+      "detail": "kyle@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "u3",
+      "name": "Dana Novak",
+      "detail": "dana@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "su3",
+      "name": "Priya Shah",
+      "detail": "priya@shah-accounting.com",
+      "kind": "share"
+    },
+    {
+      "principal": "group",
+      "id": "gr2",
+      "name": "Admins",
+      "detail": "Server administrators",
+      "kind": "group"
+    },
+    {
+      "principal": "directory-group",
+      "id": "ldap1:CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "name": "Home Directory",
+      "detail": "CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "kind": "directory-group"
+    }
+  ],
+  "/file-shares/f3/principals?q=": [
+    {
+      "principal": "user",
+      "id": "u1",
+      "name": "Kyle Handy",
+      "detail": "kyle@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "u3",
+      "name": "Dana Novak",
+      "detail": "dana@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "su3",
+      "name": "Priya Shah",
+      "detail": "priya@shah-accounting.com",
+      "kind": "share"
+    },
+    {
+      "principal": "group",
+      "id": "gr2",
+      "name": "Admins",
+      "detail": "Server administrators",
+      "kind": "group"
+    },
+    {
+      "principal": "directory-group",
+      "id": "ldap1:CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "name": "Home Directory",
+      "detail": "CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "kind": "directory-group"
+    }
+  ],
+  "/file-shares/f4/principals?q=": [
+    {
+      "principal": "user",
+      "id": "u1",
+      "name": "Kyle Handy",
+      "detail": "kyle@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "u3",
+      "name": "Dana Novak",
+      "detail": "dana@home.lan",
+      "kind": "user"
+    },
+    {
+      "principal": "user",
+      "id": "su3",
+      "name": "Priya Shah",
+      "detail": "priya@shah-accounting.com",
+      "kind": "share"
+    },
+    {
+      "principal": "group",
+      "id": "gr2",
+      "name": "Admins",
+      "detail": "Server administrators",
+      "kind": "group"
+    },
+    {
+      "principal": "directory-group",
+      "id": "ldap1:CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "name": "Home Directory",
+      "detail": "CN=Office Staff,OU=Groups,DC=home,DC=lan",
+      "kind": "directory-group"
+    }
+  ],
+  "/file-shares/f1/links": [
+    {
+      "target": "folder",
+      "allowUpload": false,
+      "protected": true,
+      "maxDownloads": 50,
+      "downloads": 12,
+      "uploads": 0,
+      "maxUploadBytes": null,
+      "notify": false,
+      "message": "All the photos from Lisbon, enjoy!",
+      "hint": "x7Qa",
+      "createdBy": "u1",
+      "createdByName": "Kyle Handy",
+      "revokedAt": null,
+      "lockedUntil": null,
+      "state": "active",
+      "id": "l1",
+      "shareId": "f1",
+      "kind": "files",
+      "path": "/photos/2026/summer-trip",
+      "label": "Summer trip photos",
+      "expiresAt": "ago:-432000",
+      "createdAt": "ago:777600"
+    },
+    {
+      "target": "folder",
+      "allowUpload": true,
+      "protected": false,
+      "maxDownloads": null,
+      "downloads": 0,
+      "uploads": 214,
+      "maxUploadBytes": 20000000000,
+      "notify": true,
+      "message": "Drop the finished album here.",
+      "hint": "m2Fd",
+      "createdBy": "u2",
+      "createdByName": "Kim Tanaka",
+      "revokedAt": null,
+      "lockedUntil": null,
+      "state": "active",
+      "id": "l2",
+      "shareId": "f1",
+      "kind": "dropbox",
+      "path": "/incoming/wedding",
+      "label": "Wedding album upload",
+      "expiresAt": "ago:-1814400",
+      "createdAt": "ago:864000"
+    },
+    {
+      "target": "file",
+      "allowUpload": false,
+      "protected": false,
+      "maxDownloads": null,
+      "downloads": 4,
+      "uploads": 0,
+      "maxUploadBytes": null,
+      "notify": false,
+      "message": "",
+      "hint": "T9kw",
+      "createdBy": "u1",
+      "createdByName": "Kyle Handy",
+      "revokedAt": "ago:172800",
+      "lockedUntil": null,
+      "state": "revoked",
+      "id": "l3",
+      "shareId": "f1",
+      "kind": "files",
+      "path": "/music/mixes/party.zip",
+      "label": "Party mix",
+      "expiresAt": "ago:-2592000",
+      "createdAt": "ago:1382400"
+    }
+  ],
+  "/file-shares/f3/links": [
+    {
+      "target": "folder",
+      "allowUpload": false,
+      "protected": true,
+      "maxDownloads": 5,
+      "downloads": 1,
+      "uploads": 0,
+      "maxUploadBytes": null,
+      "notify": false,
+      "message": "",
+      "hint": "pR4z",
+      "createdBy": "u1",
+      "createdByName": "Kyle Handy",
+      "revokedAt": null,
+      "lockedUntil": null,
+      "state": "active",
+      "id": "l4",
+      "shareId": "f3",
+      "kind": "files",
+      "path": "/2026-11",
+      "label": "November backups for the web agency",
+      "expiresAt": "ago:-172800",
+      "createdAt": "ago:432000"
+    }
+  ],
+  "/file-shares/f2/links": [],
+  "/file-shares/f4/links": [],
+  "/file-shares/f9/links": [],
+  "/file-shares/f1/activity?action=&protocol=": {
+    "before": 0,
+    "items": [
+      {
+        "id": 9120,
+        "at": "ago:240",
+        "shareId": "f1",
+        "who": "Mara Lopez",
+        "protocol": "web",
+        "action": "upload",
+        "path": "/incoming/wedding/IMG_4410.jpg",
+        "bytes": 8400000,
+        "outcome": "success",
+        "address": "203.0.113.27",
+        "session": "s6",
+        "userId": "su1"
+      },
+      {
+        "id": 9119,
+        "at": "ago:300",
+        "shareId": "f1",
+        "who": "Mara Lopez",
+        "protocol": "web",
+        "action": "upload",
+        "path": "/incoming/wedding/IMG_4409.jpg",
+        "bytes": 7900000,
+        "outcome": "success",
+        "address": "203.0.113.27",
+        "session": "s5",
+        "userId": "su1"
+      },
+      {
+        "id": 9118,
+        "at": "ago:900",
+        "shareId": "f1",
+        "who": "Kim Tanaka",
+        "protocol": "sftp",
+        "action": "rename",
+        "path": "/photos/2026/summer-trip/day-3",
+        "bytes": 0,
+        "outcome": "success",
+        "address": "192.168.1.23",
+        "session": "s4",
+        "userId": "u2"
+      },
+      {
+        "id": 9117,
+        "at": "ago:1800",
+        "shareId": "f1",
+        "who": "Summer trip photos (link)",
+        "protocol": "web",
+        "action": "zip",
+        "path": "/photos/2026/summer-trip",
+        "bytes": 1200000000,
+        "outcome": "success",
+        "address": "198.51.100.8",
+        "session": "s3",
+        "linkId": "l1"
+      },
+      {
+        "id": 9116,
+        "at": "ago:3600",
+        "shareId": "f1",
+        "who": "anonymous",
+        "protocol": "webdav",
+        "action": "upload",
+        "path": "/films/new.mkv",
+        "bytes": 0,
+        "outcome": "refused: anonymous access is read only",
+        "address": "192.168.1.77",
+        "session": "s2"
+      },
+      {
+        "id": 9115,
+        "at": "ago:7200",
+        "shareId": "f1",
+        "who": "Dana Novak",
+        "protocol": "webdav",
+        "action": "download",
+        "path": "/music/albums/Kind of Blue/01 So What.flac",
+        "bytes": 52000000,
+        "outcome": "success",
+        "address": "192.168.1.31",
+        "session": "s1",
+        "userId": "u3"
+      },
+      {
+        "id": 9114,
+        "at": "ago:10800",
+        "shareId": "f1",
+        "who": "Kim Tanaka",
+        "protocol": "web",
+        "action": "mkdir",
+        "path": "/photos/2026/summer-trip",
+        "bytes": 0,
+        "outcome": "success",
+        "address": "192.168.1.23",
+        "session": "s0",
+        "userId": "u2"
+      },
+      {
+        "id": 9113,
+        "at": "ago:18000",
+        "shareId": "f1",
+        "who": "Dana Novak",
+        "protocol": "sftp",
+        "action": "signin",
+        "path": "",
+        "bytes": 0,
+        "outcome": "refused: address not allowed",
+        "address": "100.64.12.9",
+        "session": "s6",
+        "userId": "u3"
+      },
+      {
+        "id": 9112,
+        "at": "ago:25200",
+        "shareId": "f1",
+        "who": "Kyle Handy",
+        "protocol": "scp",
+        "action": "delete",
+        "path": "/films/old-rip.avi",
+        "bytes": 0,
+        "outcome": "success",
+        "address": "192.168.1.10",
+        "session": "s5",
+        "userId": "u1"
+      }
+    ]
+  },
+  "/file-shares/f2/activity?action=&protocol=": {
+    "before": 0,
+    "items": [
+      {
+        "id": 9101,
+        "at": "ago:93600",
+        "shareId": "f2",
+        "who": "Dana Novak",
+        "protocol": "web",
+        "action": "download",
+        "path": "/2026/invoice-0412.pdf",
+        "bytes": 240000,
+        "outcome": "refused: mount changed",
+        "address": "192.168.1.31",
+        "session": "s1",
+        "userId": "u3"
+      },
+      {
+        "id": 9100,
+        "at": "ago:172800",
+        "shareId": "f2",
+        "who": "scanner",
+        "protocol": "ftps",
+        "action": "upload",
+        "path": "/2026/invoice-0411.pdf",
+        "bytes": 310000,
+        "outcome": "success",
+        "address": "192.168.1.60",
+        "session": "s0"
+      }
+    ]
+  },
+  "/file-shares/f3/activity?action=&protocol=": {
+    "before": 0,
+    "items": []
+  },
+  "/file-shares/f4/activity?action=&protocol=": {
+    "before": 0,
+    "items": []
+  },
+  "/file-shares/f9/activity?action=&protocol=": {
+    "before": 0,
+    "items": []
+  },
+  "/file-shares/sources?environment=e1": {
+    "hostManagement": true,
+    "allowChanges": true,
+    "problems": [],
+    "mounts": [
+      {
+        "path": "/",
+        "device": "/dev/nvme0n1p2",
+        "fsType": "ext4",
+        "identity": "UUID 9b1e44d0-1a2f"
+      },
+      {
+        "path": "/mnt/scans",
+        "device": "/dev/sdb1",
+        "fsType": "ext4",
+        "identity": "UUID 3f9a2c71-55e0"
+      },
+      {
+        "path": "/srv/pool",
+        "device": "tank/data",
+        "fsType": "zfs",
+        "identity": "ZFS tank/data"
+      },
+      {
+        "path": "/mnt/usb-archive",
+        "device": "/dev/sdc1",
+        "fsType": "exfat",
+        "identity": "UUID 61F2-0A3C"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "media_config",
+        "driver": "local",
+        "mountpoint": "/var/lib/docker/volumes/media_config/_data"
+      },
+      {
+        "name": "paperless_data",
+        "driver": "local",
+        "mountpoint": "/var/lib/docker/volumes/paperless_data/_data"
+      },
+      {
+        "name": "vaultwarden_data",
+        "driver": "local",
+        "mountpoint": "/var/lib/docker/volumes/vaultwarden_data/_data"
+      },
+      {
+        "name": "nfs_photos",
+        "driver": "nfs",
+        "mountpoint": ""
+      }
+    ]
+  },
+  "/file-shares/sources?environment=e2": {
+    "hostManagement": true,
+    "allowChanges": false,
+    "problems": [],
+    "mounts": [
+      {
+        "path": "/",
+        "device": "/dev/sda2",
+        "fsType": "ext4",
+        "identity": "UUID 0c7d9e12-88ab"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "grafana_data",
+        "driver": "local",
+        "mountpoint": "/var/lib/docker/volumes/grafana_data/_data"
+      },
+      {
+        "name": "redis_data",
+        "driver": "local",
+        "mountpoint": "/var/lib/docker/volumes/redis_data/_data"
+      }
+    ]
+  },
+  "/file-shares/sources?environment=e3": {
+    "hostManagement": false,
+    "allowChanges": false,
+    "problems": [
+      "Host management is off on edge-ber-1: reinstall the agent with -host-root to share its folders."
+    ],
+    "mounts": [],
+    "volumes": []
+  },
+  "/file-shares/sources?environment=e4": {
+    "hostManagement": true,
+    "allowChanges": true,
+    "problems": [],
+    "mounts": [
+      {
+        "path": "/",
+        "device": "/dev/vda1",
+        "fsType": "xfs",
+        "identity": "UUID 77a0b3c4-e5f6"
+      }
+    ],
+    "volumes": []
+  },
+  "/share-users?state=active&source=&q=": [
+    {
+      "providerId": "",
+      "provider": "",
+      "directoryName": "",
+      "state": "active",
+      "statusReason": "",
+      "expiresAt": "ago:-259200",
+      "selfService": true,
+      "sponsor": "Kim Tanaka",
+      "note": "Wedding photographer.",
+      "hasPassword": true,
+      "twoFactor": true,
+      "fileAccessPassword": false,
+      "sshKeys": 0,
+      "shares": [
+        "Media"
+      ],
+      "lastUsed": "ago:240",
+      "lastProtocol": "web",
+      "id": "su1",
+      "username": "mara",
+      "displayName": "Mara Lopez",
+      "email": "mara@lopez-photo.com",
+      "source": "local",
+      "createdAt": "ago:864000"
+    },
+    {
+      "providerId": "ldap1",
+      "provider": "Home Directory",
+      "directoryName": "CN=Jonas Weber,OU=People,DC=home,DC=lan",
+      "state": "active",
+      "statusReason": "",
+      "expiresAt": null,
+      "selfService": true,
+      "sponsor": "Kyle Handy",
+      "note": "",
+      "hasPassword": false,
+      "twoFactor": false,
+      "fileAccessPassword": false,
+      "sshKeys": 1,
+      "shares": [
+        "Scans"
+      ],
+      "lastUsed": "ago:259200",
+      "lastProtocol": "ftps",
+      "id": "su2",
+      "username": "jweber",
+      "displayName": "Jonas Weber",
+      "email": "jonas.weber@home.lan",
+      "source": "ldap",
+      "createdAt": "ago:3456000"
+    },
+    {
+      "providerId": "sso1",
+      "provider": "Google",
+      "directoryName": "",
+      "state": "active",
+      "statusReason": "",
+      "expiresAt": "ago:-10368000",
+      "selfService": true,
+      "sponsor": "Kyle Handy",
+      "note": "Our accountant: year-end papers.",
+      "hasPassword": false,
+      "twoFactor": false,
+      "fileAccessPassword": true,
+      "sshKeys": 2,
+      "shares": [
+        "Scans",
+        "Site Backups"
+      ],
+      "lastUsed": "ago:93600",
+      "lastProtocol": "sftp",
+      "id": "su3",
+      "username": "priya",
+      "displayName": "Priya Shah",
+      "email": "priya@shah-accounting.com",
+      "source": "sso",
+      "createdAt": "ago:6480000"
+    }
+  ],
+  "/share-users?state=suspended&source=&q=": [
+    {
+      "providerId": "",
+      "provider": "",
+      "directoryName": "",
+      "state": "suspended",
+      "statusReason": "Expired",
+      "expiresAt": "ago:1209600",
+      "selfService": true,
+      "sponsor": "Kyle Handy",
+      "note": "",
+      "hasPassword": true,
+      "twoFactor": false,
+      "fileAccessPassword": false,
+      "sshKeys": 0,
+      "shares": [
+        "Old Projects"
+      ],
+      "lastUsed": "ago:3456000",
+      "lastProtocol": "sftp",
+      "id": "su4",
+      "username": "oldtenant",
+      "displayName": "Ben Carter",
+      "email": "ben@example.org",
+      "source": "local",
+      "createdAt": "ago:34560000"
+    }
+  ],
+  "/share-users?state=expired&source=&q=": [],
+  "/share-users?state=&source=&q=": [
+    {
+      "providerId": "",
+      "provider": "",
+      "directoryName": "",
+      "state": "active",
+      "statusReason": "",
+      "expiresAt": "ago:-259200",
+      "selfService": true,
+      "sponsor": "Kim Tanaka",
+      "note": "Wedding photographer.",
+      "hasPassword": true,
+      "twoFactor": true,
+      "fileAccessPassword": false,
+      "sshKeys": 0,
+      "shares": [
+        "Media"
+      ],
+      "lastUsed": "ago:240",
+      "lastProtocol": "web",
+      "id": "su1",
+      "username": "mara",
+      "displayName": "Mara Lopez",
+      "email": "mara@lopez-photo.com",
+      "source": "local",
+      "createdAt": "ago:864000"
+    },
+    {
+      "providerId": "ldap1",
+      "provider": "Home Directory",
+      "directoryName": "CN=Jonas Weber,OU=People,DC=home,DC=lan",
+      "state": "active",
+      "statusReason": "",
+      "expiresAt": null,
+      "selfService": true,
+      "sponsor": "Kyle Handy",
+      "note": "",
+      "hasPassword": false,
+      "twoFactor": false,
+      "fileAccessPassword": false,
+      "sshKeys": 1,
+      "shares": [
+        "Scans"
+      ],
+      "lastUsed": "ago:259200",
+      "lastProtocol": "ftps",
+      "id": "su2",
+      "username": "jweber",
+      "displayName": "Jonas Weber",
+      "email": "jonas.weber@home.lan",
+      "source": "ldap",
+      "createdAt": "ago:3456000"
+    },
+    {
+      "providerId": "sso1",
+      "provider": "Google",
+      "directoryName": "",
+      "state": "active",
+      "statusReason": "",
+      "expiresAt": "ago:-10368000",
+      "selfService": true,
+      "sponsor": "Kyle Handy",
+      "note": "Our accountant: year-end papers.",
+      "hasPassword": false,
+      "twoFactor": false,
+      "fileAccessPassword": true,
+      "sshKeys": 2,
+      "shares": [
+        "Scans",
+        "Site Backups"
+      ],
+      "lastUsed": "ago:93600",
+      "lastProtocol": "sftp",
+      "id": "su3",
+      "username": "priya",
+      "displayName": "Priya Shah",
+      "email": "priya@shah-accounting.com",
+      "source": "sso",
+      "createdAt": "ago:6480000"
+    },
+    {
+      "providerId": "",
+      "provider": "",
+      "directoryName": "",
+      "state": "suspended",
+      "statusReason": "Expired",
+      "expiresAt": "ago:1209600",
+      "selfService": true,
+      "sponsor": "Kyle Handy",
+      "note": "",
+      "hasPassword": true,
+      "twoFactor": false,
+      "fileAccessPassword": false,
+      "sshKeys": 0,
+      "shares": [
+        "Old Projects"
+      ],
+      "lastUsed": "ago:3456000",
+      "lastProtocol": "sftp",
+      "id": "su4",
+      "username": "oldtenant",
+      "displayName": "Ben Carter",
+      "email": "ben@example.org",
+      "source": "local",
+      "createdAt": "ago:34560000"
+    }
+  ],
+  "/share-users/providers": [
+    {
+      "id": "ldap1",
+      "name": "Home Directory",
+      "kind": "ldap",
+      "shareUsers": true
+    },
+    {
+      "id": "sso1",
+      "name": "Google",
+      "kind": "oidc",
+      "shareUsers": true
+    },
+    {
+      "id": "sso2",
+      "name": "Microsoft Entra",
+      "kind": "saml",
+      "shareUsers": true
+    }
+  ],
+  "/file-protocols": [
+    {
+      "protocol": "sftp",
+      "enabled": true,
+      "listen": ":2222",
+      "available": true,
+      "updatedAt": "ago:1728000",
+      "version": 4,
+      "options": {
+        "scp": true,
+        "rsaKey": false,
+        "maxConnections": 200,
+        "maxPerAddress": 10,
+        "idleMinutes": 15
+      },
+      "hostKey": {
+        "algorithm": "ssh-ed25519",
+        "fingerprint": "SHA256:Qm4b7tX2kP9vLr3sYh8eWc1nZf6uJd0aGi5oNx3TyEw",
+        "knownHosts": "[files.home.lan]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGx3Yt8Vb2kQm7rPz1wLcN4sUe9hDf6aJo0iXg5RtKyM"
+      },
+      "oldHostKey": {
+        "algorithm": "ssh-ed25519",
+        "fingerprint": "SHA256:7hTq2Lm9Vx4cRb1nYk8sWe3uZp6aGf0dJo5iNt2XyQe",
+        "knownHosts": "[files.home.lan]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK9pXw2Lm4Vt7Qb1nRc8sYe3uZh6aJf0dGo5iNk2TyWx",
+        "until": "ago:-777600"
+      },
+      "state": {
+        "listening": true,
+        "address": "0.0.0.0:2222",
+        "sessions": 3,
+        "error": "",
+        "role": "active"
+      }
+    },
+    {
+      "protocol": "webdav",
+      "enabled": true,
+      "listen": "",
+      "available": true,
+      "updatedAt": "ago:2592000",
+      "version": 2,
+      "options": {
+        "scp": false,
+        "rsaKey": false,
+        "maxConnections": 100,
+        "maxPerAddress": 8,
+        "idleMinutes": 30
+      },
+      "state": {
+        "listening": true,
+        "address": "",
+        "sessions": 1,
+        "error": "",
+        "role": "active"
+      }
+    },
+    {
+      "protocol": "ftps",
+      "enabled": false,
+      "listen": ":2121",
+      "available": true,
+      "updatedAt": "ago:2592000",
+      "version": 1,
+      "options": {
+        "scp": false,
+        "rsaKey": false,
+        "maxConnections": 50,
+        "maxPerAddress": 4,
+        "idleMinutes": 10,
+        "implicitListen": "",
+        "passiveStart": 50000,
+        "passiveEnd": 50099,
+        "passiveHost": "",
+        "allowPlain": false
+      },
+      "state": {
+        "listening": false,
+        "address": "",
+        "sessions": 0,
+        "error": "",
+        "role": "active"
+      }
+    }
+  ],
+  "/file-page": {
+    "path": "/files/",
+    "hostname": "files.home.lan",
+    "state": "verified",
+    "record": "_wmi-verify.files.home.lan",
+    "token": "wmi-verify=7c1e9a04b2d6",
+    "sameSite": false,
+    "check": {
+      "txt": true,
+      "routing": true,
+      "at": "ago:21600"
+    },
+    "verifiedAt": "ago:2592000",
+    "certificate": {
+      "mode": "acme",
+      "state": "valid",
+      "notAfter": "ago:-5356800"
+    },
+    "title": "Handy Family Files",
+    "helpText": "Trouble signing in? Text Kyle."
+  },
+  "/file-sharing/settings": {
+    "anonConnMbps": 20,
+    "anonShareMbps": 50,
+    "anonSessions": 10,
+    "anonActive": 1,
+    "updatedAt": "ago:1209600"
+  },
+  "/file-connectors": [
+    {
+      "id": "cn1",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "protocol": "nfs",
+      "listen": [
+        "192.168.1.5:2049"
+      ],
+      "allowCidrs": [
+        "192.168.1.0/24",
+        "10.8.0.0/24"
+      ],
+      "shares": [
+        {
+          "id": "f1",
+          "name": "Media",
+          "slug": "media",
+          "server": "nas-01",
+          "elsewhere": false
+        },
+        {
+          "id": "f4",
+          "name": "Grafana Data",
+          "slug": "grafana-data",
+          "server": "media-02",
+          "elsewhere": true
+        }
+      ],
+      "identityId": "u3",
+      "identity": "dana",
+      "enabled": true,
+      "options": {
+        "uid": 1000,
+        "gid": 1000
+      },
+      "state": "option-missing",
+      "stateDetail": "",
+      "seenAt": "ago:30",
+      "version": 1
+    },
+    {
+      "id": "cn2",
+      "environmentId": "e1",
+      "server": "nas-01",
+      "protocol": "smb",
+      "listen": [
+        "192.168.1.5:445"
+      ],
+      "allowCidrs": [
+        "192.168.1.0/24"
+      ],
+      "shares": [
+        {
+          "id": "f1",
+          "name": "Media",
+          "slug": "media",
+          "server": "nas-01",
+          "elsewhere": false
+        },
+        {
+          "id": "f2",
+          "name": "Scans",
+          "slug": "scans",
+          "server": "nas-01",
+          "elsewhere": false
+        }
+      ],
+      "identityId": "u1",
+      "identity": "kyle",
+      "enabled": true,
+      "options": {
+        "uid": 1000,
+        "gid": 1000
+      },
+      "state": "listening",
+      "stateDetail": "",
+      "seenAt": "ago:30",
+      "version": 3
+    }
+  ],
+  "/file-connectors/servers/e1": {
+    "protocols": [
+      "smb",
+      "nfs"
+    ],
+    "interfaces": [
+      {
+        "name": "eth0",
+        "address": "192.168.1.5",
+        "private": true
+      },
+      {
+        "name": "wg0",
+        "address": "10.8.0.1",
+        "private": true
+      },
+      {
+        "name": "eth1",
+        "address": "84.21.7.103",
+        "private": false
+      }
+    ]
+  },
+  "/file-connectors/servers/e2": {
+    "protocols": [],
+    "interfaces": [
+      {
+        "name": "eth0",
+        "address": "192.168.1.6",
+        "private": true
+      }
+    ],
+    "problem": "media-02 is offline"
+  },
+  "/file-connectors/servers/e3": {
+    "protocols": [
+      "smb"
+    ],
+    "interfaces": [
+      {
+        "name": "eth0",
+        "address": "10.20.0.4",
+        "private": true
+      }
+    ]
+  },
+  "/file-connectors/servers/e4": {
+    "protocols": [],
+    "interfaces": [
+      {
+        "name": "ens3",
+        "address": "192.168.1.40",
+        "private": true
+      }
+    ]
+  },
+  "/file-connections": [
+    {
+      "basePath": "/backups",
+      "workspaceId": "w1",
+      "viaEnvironmentId": "",
+      "options": {},
+      "adminSaved": true,
+      "savedBy": "kyle",
+      "version": 3,
+      "usedBy": [
+        "Site Backups"
+      ],
+      "source": "connection",
+      "id": "fc1",
+      "name": "Offsite SFTP",
+      "protocol": "sftp",
+      "host": "backup.example.net",
+      "port": 22,
+      "credentialId": "cr16",
+      "credentialName": "offsite-sftp-key",
+      "createdAt": "ago:10368000",
+      "updatedAt": "ago:1036800",
+      "lastCheck": "ago:1200",
+      "lastResult": "Listed 14 entries in 0.4 s",
+      "lastOk": true
+    },
+    {
+      "basePath": "/remote.php/dav/files/handy",
+      "workspaceId": "w1",
+      "viaEnvironmentId": "",
+      "options": {},
+      "adminSaved": true,
+      "savedBy": "dana",
+      "version": 1,
+      "usedBy": [],
+      "source": "connection",
+      "id": "fc2",
+      "name": "Accountant WebDAV",
+      "protocol": "webdav",
+      "host": "dav.shah-accounting.com",
+      "port": 443,
+      "credentialId": "cr17",
+      "credentialName": "accountant-dav",
+      "createdAt": "ago:5184000",
+      "updatedAt": "ago:5184000",
+      "lastCheck": "ago:10800",
+      "lastResult": "x509: certificate has expired or is not yet valid",
+      "lastOk": false
+    },
+    {
+      "basePath": "/scans",
+      "workspaceId": "w1",
+      "viaEnvironmentId": "",
+      "options": {
+        "tls": "explicit",
+        "pinCertificate": true,
+        "certificate": "SHA256:5e:a1:0c:9f:44:2b:7d:e3"
+      },
+      "adminSaved": true,
+      "savedBy": "kyle",
+      "version": 2,
+      "usedBy": [],
+      "source": "connection",
+      "id": "fc3",
+      "name": "Scanner FTPS",
+      "protocol": "ftps",
+      "host": "192.168.1.60",
+      "port": 21,
+      "credentialId": "cr18",
+      "credentialName": "scanner-ftp",
+      "createdAt": "ago:12096000",
+      "updatedAt": "ago:3456000",
+      "lastCheck": "ago:86400",
+      "lastResult": "Listed 212 entries in 1.1 s",
+      "lastOk": true
+    },
+    {
+      "basePath": "/",
+      "workspaceId": "w1",
+      "viaEnvironmentId": "",
+      "options": {},
+      "adminSaved": true,
+      "savedBy": "kyle",
+      "version": 1,
+      "usedBy": null,
+      "source": "ssh-server",
+      "id": "e1",
+      "name": "nas-01",
+      "protocol": "sftp",
+      "host": "192.168.1.5",
+      "port": 22,
+      "credentialId": "",
+      "credentialName": "",
+      "createdAt": "ago:25920000",
+      "updatedAt": "ago:25920000",
+      "lastCheck": null,
+      "lastResult": "",
+      "lastOk": false
+    }
+  ],
+  "/file-connections/fc1": {
+    "basePath": "/backups",
+    "workspaceId": "w1",
+    "viaEnvironmentId": "",
+    "options": {},
+    "adminSaved": true,
+    "savedBy": "kyle",
+    "version": 3,
+    "usedBy": [
+      "Site Backups"
+    ],
+    "source": "connection",
+    "id": "fc1",
+    "name": "Offsite SFTP",
+    "protocol": "sftp",
+    "host": "backup.example.net",
+    "port": 22,
+    "credentialId": "cr16",
+    "credentialName": "offsite-sftp-key",
+    "createdAt": "ago:10368000",
+    "updatedAt": "ago:1036800",
+    "lastCheck": "ago:1200",
+    "lastResult": "Listed 14 entries in 0.4 s",
+    "lastOk": true
+  },
+  "/file-connections/fc2": {
+    "basePath": "/remote.php/dav/files/handy",
+    "workspaceId": "w1",
+    "viaEnvironmentId": "",
+    "options": {},
+    "adminSaved": true,
+    "savedBy": "dana",
+    "version": 1,
+    "usedBy": [],
+    "source": "connection",
+    "id": "fc2",
+    "name": "Accountant WebDAV",
+    "protocol": "webdav",
+    "host": "dav.shah-accounting.com",
+    "port": 443,
+    "credentialId": "cr17",
+    "credentialName": "accountant-dav",
+    "createdAt": "ago:5184000",
+    "updatedAt": "ago:5184000",
+    "lastCheck": "ago:10800",
+    "lastResult": "x509: certificate has expired or is not yet valid",
+    "lastOk": false
+  },
+  "/file-connections/fc3": {
+    "basePath": "/scans",
+    "workspaceId": "w1",
+    "viaEnvironmentId": "",
+    "options": {
+      "tls": "explicit",
+      "pinCertificate": true,
+      "certificate": "SHA256:5e:a1:0c:9f:44:2b:7d:e3"
+    },
+    "adminSaved": true,
+    "savedBy": "kyle",
+    "version": 2,
+    "usedBy": [],
+    "source": "connection",
+    "id": "fc3",
+    "name": "Scanner FTPS",
+    "protocol": "ftps",
+    "host": "192.168.1.60",
+    "port": 21,
+    "credentialId": "cr18",
+    "credentialName": "scanner-ftp",
+    "createdAt": "ago:12096000",
+    "updatedAt": "ago:3456000",
+    "lastCheck": "ago:86400",
+    "lastResult": "Listed 212 entries in 1.1 s",
+    "lastOk": true
+  },
+  "/transfer-jobs": [
+    {
+      "workspaceId": "w1",
+      "editedInFlowBuilder": false,
+      "alerters": [
+        "al1"
+      ],
+      "ownerId": "u1",
+      "owner": "Kyle Handy",
+      "id": "tj1",
+      "name": "Photos to offsite",
+      "flowId": "fl41",
+      "mode": "copy",
+      "source": {
+        "kind": "share",
+        "id": "f1",
+        "path": "/photos",
+        "name": "Media"
+      },
+      "target": {
+        "kind": "connection",
+        "id": "fc1",
+        "path": "/photos",
+        "name": "Offsite SFTP"
+      },
+      "options": {
+        "include": [],
+        "exclude": [
+          "*.tmp",
+          ".DS_Store"
+        ],
+        "newerThanDays": 0,
+        "largerThan": 0,
+        "overwrite": "ifNewer",
+        "verify": "sha256",
+        "mirrorDeletions": false
+      },
+      "schedule": {
+        "kind": "daily",
+        "time": "02:30",
+        "timezone": "Europe/London"
+      },
+      "createdAt": "ago:8640000",
+      "updatedAt": "ago:864000",
+      "version": 4,
+      "nextRun": "ago:-32400",
+      "runs": [
+        {
+          "runId": "tr88",
+          "state": "succeeded",
+          "startedAt": "ago:54000",
+          "finishedAt": "ago:52740",
+          "actor": "schedule",
+          "copied": 142,
+          "bytes": 1900000000,
+          "skipped": 48210,
+          "moved": 0,
+          "trashed": 0,
+          "failed": 0
+        },
+        {
+          "runId": "tr87",
+          "state": "succeeded",
+          "startedAt": "ago:140400",
+          "finishedAt": "ago:139500",
+          "actor": "schedule",
+          "copied": 37,
+          "bytes": 410000000,
+          "skipped": 48173,
+          "moved": 0,
+          "trashed": 0,
+          "failed": 0
+        },
+        {
+          "runId": "tr86",
+          "state": "failed",
+          "startedAt": "ago:226800",
+          "finishedAt": "ago:226680",
+          "actor": "schedule",
+          "copied": 3,
+          "bytes": 12000000,
+          "skipped": 0,
+          "moved": 0,
+          "trashed": 0,
+          "failed": 1,
+          "firstFailure": "/photos/2026/raw/DSC0091.NEF: connection reset by peer"
+        }
+      ]
+    },
+    {
+      "workspaceId": "w1",
+      "editedInFlowBuilder": false,
+      "alerters": [],
+      "ownerId": "u3",
+      "owner": "Dana Novak",
+      "id": "tj2",
+      "name": "Scans from the scanner",
+      "flowId": "fl42",
+      "mode": "move",
+      "source": {
+        "kind": "connection",
+        "id": "fc3",
+        "path": "/scans",
+        "name": "Scanner FTPS"
+      },
+      "target": {
+        "kind": "share",
+        "id": "f2",
+        "path": "/inbox",
+        "name": "Scans"
+      },
+      "options": {
+        "include": [
+          "*.pdf"
+        ],
+        "exclude": [],
+        "newerThanDays": 0,
+        "largerThan": 0,
+        "overwrite": "ifNewer",
+        "verify": "size",
+        "mirrorDeletions": false
+      },
+      "schedule": {
+        "kind": "hours",
+        "every": 1,
+        "timezone": "Europe/London"
+      },
+      "createdAt": "ago:6912000",
+      "updatedAt": "ago:6912000",
+      "version": 1,
+      "nextRun": "ago:-1500",
+      "runs": [
+        {
+          "runId": "tr90",
+          "state": "running",
+          "startedAt": "ago:120",
+          "finishedAt": null,
+          "actor": "schedule",
+          "copied": 0,
+          "bytes": 640000,
+          "skipped": 0,
+          "moved": 2,
+          "trashed": 0,
+          "failed": 0
+        },
+        {
+          "runId": "tr89",
+          "state": "succeeded",
+          "startedAt": "ago:3720",
+          "finishedAt": "ago:3702",
+          "actor": "schedule",
+          "copied": 0,
+          "bytes": 1600000,
+          "skipped": 0,
+          "moved": 5,
+          "trashed": 0,
+          "failed": 0
+        }
+      ]
+    },
+    {
+      "workspaceId": "w1",
+      "editedInFlowBuilder": true,
+      "alerters": [],
+      "ownerId": "u1",
+      "owner": "Kyle Handy",
+      "id": "tj3",
+      "name": "Year-end papers to accountant",
+      "flowId": "fl43",
+      "mode": "sync",
+      "source": {
+        "kind": "share",
+        "id": "f2",
+        "path": "/2026",
+        "name": "Scans"
+      },
+      "target": {
+        "kind": "connection",
+        "id": "fc2",
+        "path": "/handy/2026",
+        "name": "Accountant WebDAV"
+      },
+      "options": {
+        "include": [],
+        "exclude": [],
+        "newerThanDays": 365,
+        "largerThan": 0,
+        "overwrite": "ifNewer",
+        "verify": "size",
+        "mirrorDeletions": true
+      },
+      "schedule": {
+        "kind": "manual"
+      },
+      "createdAt": "ago:1728000",
+      "updatedAt": "ago:518400",
+      "version": 2,
+      "nextRun": null,
+      "runs": []
+    }
+  ],
+  "/transfer-jobs/tj1": {
+    "workspaceId": "w1",
+    "editedInFlowBuilder": false,
+    "alerters": [
+      "al1"
+    ],
+    "ownerId": "u1",
+    "owner": "Kyle Handy",
+    "id": "tj1",
+    "name": "Photos to offsite",
+    "flowId": "fl41",
+    "mode": "copy",
+    "source": {
+      "kind": "share",
+      "id": "f1",
+      "path": "/photos",
+      "name": "Media"
+    },
+    "target": {
+      "kind": "connection",
+      "id": "fc1",
+      "path": "/photos",
+      "name": "Offsite SFTP"
+    },
+    "options": {
+      "include": [],
+      "exclude": [
+        "*.tmp",
+        ".DS_Store"
+      ],
+      "newerThanDays": 0,
+      "largerThan": 0,
+      "overwrite": "ifNewer",
+      "verify": "sha256",
+      "mirrorDeletions": false
+    },
+    "schedule": {
+      "kind": "daily",
+      "time": "02:30",
+      "timezone": "Europe/London"
+    },
+    "createdAt": "ago:8640000",
+    "updatedAt": "ago:864000",
+    "version": 4,
+    "nextRun": "ago:-32400",
+    "runs": [
+      {
+        "runId": "tr88",
+        "state": "succeeded",
+        "startedAt": "ago:54000",
+        "finishedAt": "ago:52740",
+        "actor": "schedule",
+        "copied": 142,
+        "bytes": 1900000000,
+        "skipped": 48210,
+        "moved": 0,
+        "trashed": 0,
+        "failed": 0
+      },
+      {
+        "runId": "tr87",
+        "state": "succeeded",
+        "startedAt": "ago:140400",
+        "finishedAt": "ago:139500",
+        "actor": "schedule",
+        "copied": 37,
+        "bytes": 410000000,
+        "skipped": 48173,
+        "moved": 0,
+        "trashed": 0,
+        "failed": 0
+      },
+      {
+        "runId": "tr86",
+        "state": "failed",
+        "startedAt": "ago:226800",
+        "finishedAt": "ago:226680",
+        "actor": "schedule",
+        "copied": 3,
+        "bytes": 12000000,
+        "skipped": 0,
+        "moved": 0,
+        "trashed": 0,
+        "failed": 1,
+        "firstFailure": "/photos/2026/raw/DSC0091.NEF: connection reset by peer"
+      }
+    ]
+  },
+  "/transfer-jobs/tj2": {
+    "workspaceId": "w1",
+    "editedInFlowBuilder": false,
+    "alerters": [],
+    "ownerId": "u3",
+    "owner": "Dana Novak",
+    "id": "tj2",
+    "name": "Scans from the scanner",
+    "flowId": "fl42",
+    "mode": "move",
+    "source": {
+      "kind": "connection",
+      "id": "fc3",
+      "path": "/scans",
+      "name": "Scanner FTPS"
+    },
+    "target": {
+      "kind": "share",
+      "id": "f2",
+      "path": "/inbox",
+      "name": "Scans"
+    },
+    "options": {
+      "include": [
+        "*.pdf"
+      ],
+      "exclude": [],
+      "newerThanDays": 0,
+      "largerThan": 0,
+      "overwrite": "ifNewer",
+      "verify": "size",
+      "mirrorDeletions": false
+    },
+    "schedule": {
+      "kind": "hours",
+      "every": 1,
+      "timezone": "Europe/London"
+    },
+    "createdAt": "ago:6912000",
+    "updatedAt": "ago:6912000",
+    "version": 1,
+    "nextRun": "ago:-1500",
+    "runs": [
+      {
+        "runId": "tr90",
+        "state": "running",
+        "startedAt": "ago:120",
+        "finishedAt": null,
+        "actor": "schedule",
+        "copied": 0,
+        "bytes": 640000,
+        "skipped": 0,
+        "moved": 2,
+        "trashed": 0,
+        "failed": 0
+      },
+      {
+        "runId": "tr89",
+        "state": "succeeded",
+        "startedAt": "ago:3720",
+        "finishedAt": "ago:3702",
+        "actor": "schedule",
+        "copied": 0,
+        "bytes": 1600000,
+        "skipped": 0,
+        "moved": 5,
+        "trashed": 0,
+        "failed": 0
+      }
+    ]
+  },
+  "/transfer-jobs/tj3": {
+    "workspaceId": "w1",
+    "editedInFlowBuilder": true,
+    "alerters": [],
+    "ownerId": "u1",
+    "owner": "Kyle Handy",
+    "id": "tj3",
+    "name": "Year-end papers to accountant",
+    "flowId": "fl43",
+    "mode": "sync",
+    "source": {
+      "kind": "share",
+      "id": "f2",
+      "path": "/2026",
+      "name": "Scans"
+    },
+    "target": {
+      "kind": "connection",
+      "id": "fc2",
+      "path": "/handy/2026",
+      "name": "Accountant WebDAV"
+    },
+    "options": {
+      "include": [],
+      "exclude": [],
+      "newerThanDays": 365,
+      "largerThan": 0,
+      "overwrite": "ifNewer",
+      "verify": "size",
+      "mirrorDeletions": true
+    },
+    "schedule": {
+      "kind": "manual"
+    },
+    "createdAt": "ago:1728000",
+    "updatedAt": "ago:518400",
+    "version": 2,
+    "nextRun": null,
+    "runs": []
+  },
+  "/file-connections/fc1/files?path=%2F": {
+    "path": "/",
+    "entries": [
+      {
+        "name": "photos",
+        "type": "directory",
+        "size": 0,
+        "modified": "ago:54000"
+      },
+      {
+        "name": "site",
+        "type": "directory",
+        "size": 0,
+        "modified": "ago:93600"
+      },
+      {
+        "name": "db-dumps",
+        "type": "directory",
+        "size": 0,
+        "modified": "ago:259200"
+      },
+      {
+        "name": "README.txt",
+        "type": "file",
+        "size": 1240,
+        "modified": "ago:10368000"
+      },
+      {
+        "name": "restore-notes.md",
+        "type": "file",
+        "size": 5820,
+        "modified": "ago:3456000"
+      }
+    ]
+  },
+  "/file-connections/fc2/files?path=%2F": {
+    "path": "/",
+    "entries": [
+      {
+        "name": "2025",
+        "type": "directory",
+        "size": 0,
+        "modified": "ago:25920000"
+      },
+      {
+        "name": "2026",
+        "type": "directory",
+        "size": 0,
+        "modified": "ago:518400"
+      },
+      {
+        "name": "engagement-letter.pdf",
+        "type": "file",
+        "size": 182000,
+        "modified": "ago:6048000"
+      }
+    ]
+  },
+  "/file-connections/fc3/files?path=%2F": {
+    "path": "/",
+    "entries": [
+      {
+        "name": "invoice-0412.pdf",
+        "type": "file",
+        "size": 240000,
+        "modified": "ago:93600"
+      },
+      {
+        "name": "invoice-0411.pdf",
+        "type": "file",
+        "size": 310000,
+        "modified": "ago:172800"
+      }
+    ]
   }
 }

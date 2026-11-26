@@ -612,6 +612,9 @@ pub struct Form {
     pub data: Value,
     pub done: String,
     pub reveal: Option<Reveal>,
+    /// More one-time values to look for when reveal finds none (the first
+    /// Core answered with shows).
+    pub reveals: Vec<Reveal>,
     /// In the page's side panel rather than a dialog.
     pub inline: bool,
     /// Buttons beside Save: (id, label).
@@ -641,6 +644,10 @@ pub struct Form {
     pub press: fn(&mut Form, usize, usize),
     /// Save drawn as a plain button, as the web's Save Windows.
     pub plain: bool,
+    /// Muted words before the buttons, and a code word after them (the
+    /// web's "Recorded as fileshare.grant.create").
+    pub aside: String,
+    pub aside_code: String,
     /// Whether Save can be used yet (the web's disabled Connect until a
     /// manager is chosen).
     pub ready: fn(&Form) -> bool,
@@ -692,6 +699,7 @@ impl Form {
             data: Value::Null,
             done: "Saved.".into(),
             reveal: None,
+            reveals: vec![],
             inline: false,
             buttons: vec![],
             buttons_right: false,
@@ -705,6 +713,8 @@ impl Form {
             stay: false,
             press: no_press,
             plain: false,
+            aside: String::new(),
+            aside_code: String::new(),
             ready: always,
             local: None,
             watch: None,
@@ -988,9 +998,10 @@ impl App {
             f.busy = false;
             match result {
                 Ok(answer) => {
-                    if let Some(r) = &f.reveal {
-                        if let Some(secret) = answer.pointer(r.pointer).and_then(Value::as_str) {
+                    for r in f.reveal.iter().chain(f.reveals.iter()) {
+                        if let Some(secret) = answer.pointer(r.pointer).and_then(Value::as_str).filter(|x| !x.is_empty()) {
                             reveal = Some((r.clone(), secret.to_string()));
+                            break;
                         }
                     }
                     f.notice = f.done.clone();
@@ -1247,6 +1258,8 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     // The web's editors beside a list have no Cancel: another row or Add
     // replaces them.
     s.set_form_cancel_label(if f.inline && f.stay { SharedString::new() } else { f.cancel.as_str().into() });
+    s.set_form_aside(f.aside.as_str().into());
+    s.set_form_aside_code(f.aside_code.as_str().into());
     let buttons: Vec<ActionItem> =
         // needs_row marks a danger button (Disconnect), drawn red as the web's.
         f.buttons

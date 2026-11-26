@@ -1435,6 +1435,10 @@ export global AppState {
     // Save shown but not usable until the form is ready.
     in property <bool> form-submit-off;
     in property <string> form-cancel-label: "Cancel";
+    // Muted words before the buttons (the web's "Recorded as" note), and a
+    // code word after them.
+    in property <string> form-aside;
+    in property <string> form-aside-code;
     in property <[ActionItem]> form-buttons;
     // The buttons go after Cancel, before Save (the web's Pull Images), with
     // these icons (Lucide paths), one a button.

@@ -331,6 +331,102 @@ component FieldRow inherits VerticalLayout {
             wrap: word-wrap;
         }
     }
+    // The web's callout (item 26, .fs-callout): words (hint) in a bordered
+    // box with a coloured left edge, its bold start (label) first;
+    // table-tones[0] the edge: 0 warning, 1 cyan (info), 3 bad. A Status
+    // line (chips) may come before the words.
+    if f.item == 26: Rectangle {
+        property <int> edge: f.table-tones.length > 0 ? f.table-tones[0] : 0;
+        background: Graphite.panel;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        height: cl.preferred-height + 22px;
+        Rectangle {
+            x: 0px;
+            width: 3px;
+            border-radius: 2px;
+            background: parent.edge == 1 ? Graphite.cyan : parent.edge == 3 ? Tokens.bad : Tokens.warn;
+        }
+        cl := HorizontalLayout {
+            x: 15px;
+            y: 11px;
+            width: parent.width - 30px;
+            spacing: 6px;
+            // Chips keep their own width; the words take the rest.
+            for c[ci] in f.chips: HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 0;
+                Status {
+                    level: ci < f.chip-tones.length ? f.chip-tones[ci] : 4;
+                    text: c;
+                    size: 15px;
+                }
+                if ci < f.chips.length - 1: Text {
+                    text: "·";
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: (f.label != "" ? f.label + " " : "") + f.hint;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+    }
+    // The web's picker (item 25, .fs-picker): a framed list of choices,
+    // each its name and a small line under it (notes), the chosen one
+    // highlighted; no circles.
+    if f.kind == 9 && f.item == 25: Rectangle {
+        border-width: 1px;
+        border-color: Graphite.edge;
+        border-radius: 7px;
+        height: min(pk.preferred-height, 224px) + 10px;
+        clip: true;
+        pk := VerticalLayout {
+            x: 5px;
+            y: 5px;
+            width: parent.width - 10px;
+            spacing: 4px;
+            if f.options.length == 0: Text {
+                text: f.placeholder;
+                color: Graphite.secondary;
+                font-size: 14px;
+            }
+            for o[oi] in f.options: Rectangle {
+                border-radius: 5px;
+                background: oi == f.chosen || ta.has-hover ? Graphite.selected : transparent;
+                accessible-role: AccessibleRole.list-item;
+                accessible-label: o;
+                VerticalLayout {
+                    padding: 7px;
+                    padding-left: 8px;
+                    spacing: 1px;
+                    Text {
+                        text: o;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                    }
+                    if oi < f.notes.length && f.notes[oi] != "": Text {
+                        text: f.notes[oi];
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                    }
+                }
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.form-chosen(step, oi);
+                    }
+                }
+            }
+        }
+    }
     // A preview box (item 18), as the web's schedule preview: a bold
     // heading (label), its lines (hint) and a small note under them (about).
     // A line diff (item 20), as the web's DiffView: notes are the lines,
@@ -1405,7 +1501,65 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && !f.across: VerticalLayout {
+    // The web's choice cards (.fs-choice): a bold name and a line under it
+    // in a bordered card, rows of f.rows cards; the chosen one cyan.
+    if f.kind == 9 && f.item == 24: cg := VerticalLayout {
+        property <int> cols: max(1, f.rows);
+        spacing: 10px;
+        for r in ceil(f.options.length / max(1, f.rows)): HorizontalLayout {
+            spacing: 10px;
+            for c in cg.cols: card := Rectangle {
+                property <int> oi: r * cg.cols + c;
+                property <bool> real: self.oi < f.options.length;
+                property <bool> on: self.oi == f.chosen;
+                property <bool> shut: self.oi < f.offs.length && f.offs[self.oi];
+                // Equal shares of the line, as the web grid.
+                horizontal-stretch: 1;
+                preferred-width: 0px;
+                min-width: 0px;
+                // A fixed height, as the web's cards (two lines of words).
+                height: f.notes.length > 0 ? 82px : 46px;
+                border-width: !self.real ? 0px : self.on ? 2px : 1px;
+                border-color: self.on ? Graphite.cyan : Graphite.edge;
+                border-radius: 9px;
+                background: !self.real ? transparent : self.on ? Graphite.selected : Graphite.panel;
+                opacity: self.shut ? 0.6 : 1;
+                accessible-role: AccessibleRole.radio-button;
+                accessible-label: self.real ? f.options[self.oi] : "";
+                accessible-checked: self.on;
+                // Always there (not under an if), so the card takes its
+                // words' height and the row does not fold to nothing.
+                VerticalLayout {
+                    padding-left: 13px;
+                    padding-right: 13px;
+                    padding-top: 11px;
+                    padding-bottom: 11px;
+                    spacing: 3px;
+                    if card.real: Text {
+                        text: f.options[card.oi];
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                    }
+                    if card.oi < f.notes.length && f.notes[card.oi] != "": Text {
+                        text: f.notes[card.oi];
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                }
+                TouchArea {
+                    enabled: card.real && !f.disabled && !card.shut;
+                    mouse-cursor: card.real && !card.shut ? pointer : default;
+                    clicked => {
+                        AppState.form-chosen(step, card.oi);
+                    }
+                }
+            }
+        }
+    }
+    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.item != 24 && f.item != 25 && !f.across: VerticalLayout {
         spacing: 10px;
         for o[oi] in f.options: opt := Rectangle {
             property <bool> noted: oi < f.notes.length && f.notes[oi] != "";
@@ -1459,7 +1613,7 @@ component FieldRow inherits VerticalLayout {
         }
     }
     // Side by side, as the web's choice of source.
-    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.across: HorizontalLayout {
+    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.item != 24 && f.item != 25 && f.across: HorizontalLayout {
         spacing: 22px;
         alignment: start;
         for o[oi] in f.options: Rectangle {
@@ -1756,6 +1910,30 @@ export component FormBody inherits VerticalLayout {
         }
         Rectangle {
             horizontal-stretch: 1;
+        }
+        if AppState.form-aside != "": HorizontalLayout {
+            spacing: 5px;
+            Text {
+                text: AppState.form-aside;
+                color: Graphite.secondary;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            if AppState.form-aside-code != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    background: Graphite.panel-raised;
+                    border-radius: 4px;
+                    height: asc.preferred-height + 4px;
+                    width: asc.preferred-width + 10px;
+                    asc := Text {
+                        text: AppState.form-aside-code;
+                        color: Graphite.foreground;
+                        font-family: Tokens.mono;
+                        font-size: 13px;
+                    }
+                }
+            }
         }
         if AppState.form-buttons-mid.length > 0: HorizontalLayout {
             spacing: 10px;
