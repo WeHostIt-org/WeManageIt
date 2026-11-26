@@ -853,7 +853,7 @@ component Head inherits Rectangle {
                 text: a.label;
                 primary: a.primary;
                 danger: a.danger;
-                lead: a.lead;
+                lead: a.lead != "" ? a.lead : Icons.lead(a.label);
                 enabled: !a.off;
                 clicked => {
                     AppState.kube-act(root.s.id, a.id, -1, -1);
@@ -1003,7 +1003,7 @@ component Buttons inherits HorizontalLayout {
         text: b.label;
         primary: b.primary;
         danger: b.danger;
-        lead: b.lead;
+        lead: b.lead != "" ? b.lead : Icons.lead(b.label);
         enabled: !b.off;
         clicked => {
             AppState.kube-act(root.s.id, b.id, -1, -1);

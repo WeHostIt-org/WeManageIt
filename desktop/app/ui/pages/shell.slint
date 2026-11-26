@@ -502,7 +502,8 @@ component Sidebar inherits Rectangle {
         }
         SectionLabel { text: AppState.nav-area; }
         if AppState.nav-workspaces.length > 0: WorkspacePicker { }
-        // The list shows whole rows only: its height is the most rows that fit.
+        // The list fills the space down to the Workspace group, as the
+        // web's, and scrolls when it does not fit.
         slot := Rectangle {
             vertical-stretch: 1;
             min-height: root.step;
@@ -510,7 +511,7 @@ component Sidebar inherits Rectangle {
             x: 0px;
             y: 0px;
             width: parent.width;
-            height: max(root.step, floor(slot.height / root.step) * root.step);
+            height: parent.height;
             VerticalLayout {
                 spacing: 2px;
                 alignment: start;
