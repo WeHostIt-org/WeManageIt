@@ -1091,6 +1091,9 @@ impl App {
         if crate::operations::gitops::form_button(self, id) {
             return;
         }
+        if crate::operations::fileconnections::form_button(self, id) {
+            return;
+        }
         // Identity & Access: Remove Group and revoking a key are in the browser.
         if id == "ida-group-delete" || id == "ids-key-delete" {
             self.close_form();

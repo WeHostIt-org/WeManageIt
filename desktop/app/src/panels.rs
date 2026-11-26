@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 63] = [
+const CATALOG: [&str; 64] = [
+    "file-connections",
     "protocols",
     "share-users",
     "shares",
@@ -172,6 +173,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "shares" => crate::operations::shares::draw(st, p),
         "share-users" => crate::operations::shareusers::draw(st, p),
         "protocols" => crate::operations::protocols::draw(st, p),
+        "file-connections" => crate::operations::fileconnections::draw(st, p),
         "silences" => crate::operations::silences::draw(st, p),
         "rules" => crate::operations::rules::draw(st, p),
         "slos" => crate::operations::slos::draw(st, p),
@@ -236,6 +238,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "shares" => crate::operations::shares::header(app, id),
         "share-users" => crate::operations::shareusers::header(app, id),
         "protocols" => crate::operations::protocols::header(app, id),
+        "file-connections" => crate::operations::fileconnections::header(app, id),
         "silences" => crate::operations::silences::header(app, id),
         "rules" => crate::operations::rules::header(app, id),
         "slos" => crate::operations::slos::header(app, id),
@@ -378,6 +381,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "protocols" => {
             crate::operations::protocols::panel_act(app, sid, id, row, item);
+            true
+        }
+        "file-connections" => {
+            crate::operations::fileconnections::panel_act(app, sid, id, row, item);
             true
         }
         "silences" => {
@@ -580,6 +587,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::protocols::pick(app, sid, id, i);
             true
         }
+        "file-connections" => {
+            crate::operations::fileconnections::pick(app, sid, id, i);
+            true
+        }
         "connections" => {
             crate::operations::connections::pick(app, sid, id, i);
             true
@@ -746,6 +757,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "protocols" => {
             crate::operations::protocols::edit(app, sid, row, text);
+            true
+        }
+        "file-connections" => {
+            crate::operations::fileconnections::edit(app, sid, row, text);
             true
         }
         "connections" => {

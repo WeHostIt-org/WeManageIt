@@ -92,6 +92,7 @@ pub fn catalog(s: &AppState, which: &str) {
     super::shares::demo_view(if which == "shares" { form } else { "" });
     super::shareusers::demo_view(if which == "share-users" { form } else { "" });
     super::protocols::demo_view(if which == "protocols" { form } else { "" });
+    super::fileconnections::demo_view(if which == "file-connections" { form } else { "" });
     super::silences::demo_view(if which == "silences" { form } else { "" });
     super::datatables::demo_view(if which == "datatables" { form } else { "" });
     super::storage::demo_view(if which == "storage" && form == "reports" { "reports/" } else { "" });
@@ -124,6 +125,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "shares" => super::shares::demo_form(form),
             "share-users" => super::shareusers::demo_form(form),
             "protocols" => super::protocols::demo_form(form),
+            "file-connections" => super::fileconnections::demo_form(form),
             "silences" => super::silences::demo_form(form),
             "rules" => super::rules::demo_form(form),
             "slos" => super::slos::demo_form(form),
