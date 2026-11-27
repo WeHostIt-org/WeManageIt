@@ -1596,6 +1596,18 @@ fn adjust_share(f: &mut Form) {
             _ => {}
         }
     }
+    close_source_frame(f);
+}
+
+/// The Source group's box closes under its last shown field (frame 3), so
+/// a hidden problem line never takes the box's bottom edge and padding.
+fn close_source_frame(f: &mut Form) {
+    let end = f.fields.iter().position(|x| x.label == "Limits" && x.frame == 1).unwrap_or(f.fields.len());
+    let inside: Vec<usize> = (0..end).filter(|&i| matches!(f.fields[i].frame, 2 | 3)).collect();
+    let last = inside.iter().rev().find(|&&i| !f.fields[i].hidden).copied();
+    for i in inside {
+        f.fields[i].frame = if Some(i) == last { 3 } else { 2 };
+    }
 }
 
 /// Reads a server's mounts and volumes when it is chosen.
@@ -1735,7 +1747,7 @@ fn grant_form(v: &Value, g: Option<&Value>, is_manager: bool) -> Form {
     fields.push(
         F::text("", "Expires")
             .value(&expires)
-            .placeholder("YYYY-MM-DD")
+            .placeholder("yyyy-mm-dd")
             .half()
             .hint("Empty for never.")
             .valid(|t| t.is_empty() || t.parse::<jiff::civil::Date>().is_ok(), "Enter a day such as 2026-12-31."),
@@ -1984,7 +1996,7 @@ fn link_form(v: &Value) -> Form {
     fields.extend([
         F::text("", "Folder Or File").value("/").half().hint("A path in the share; / is the whole share."),
         F::text("", "Label").half().hint("Empty: the folder’s or file’s name."),
-        F::text("", "Expires").value(&day_after(7)).placeholder("YYYY-MM-DD").half().hint("Required · at most 365 days"),
+        F::text("", "Expires").value(&day_after(7)).placeholder("yyyy-mm-dd").half().hint("Required · at most 365 days"),
         F::text("", "Download Limit").half().hint("Empty for no limit."),
         F::new("", "Password", FK::Secret).half().hint("Optional · 8 to 72 characters"),
         F::text("", "Upload Size Limit").placeholder("2 GB").half().hint("Per file · empty for none."),
