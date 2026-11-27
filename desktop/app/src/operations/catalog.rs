@@ -225,6 +225,7 @@ pub static PAGES: &[&Spec] = &[
     &super::correlations::CORRELATIONS,
     &super::snapshots::SNAPSHOTS,
     &super::websites::WEBSITES,
+    &super::siteassets::ASSETS,
     &super::webapps::WEB_APPS,
     &super::embedpolicy::EMBED_POLICY,
 ];
@@ -481,6 +482,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "file-connections" => Some(super::fileconnections::extra(client).await),
         None if spec.slug == "web-apps" => Some(super::webapps::extra(client).await),
         None if spec.slug == "embed-policy" => Some(super::embedpolicy::extra(client).await),
+        None if spec.slug == "site-assets" => Some(super::siteassets::extra(client).await),
         None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
         None if spec.slug == "slos" => Some(super::slos::extra(client).await),
@@ -1020,6 +1022,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::webapps::demo_extra())
     } else if spec.slug == "embed-policy" {
         Some(super::embedpolicy::demo_extra())
+    } else if spec.slug == "site-assets" {
+        Some(super::siteassets::demo_extra())
     } else if spec.slug == "silences" {
         Some(super::silences::demo_extra())
     } else if spec.slug == "rules" {

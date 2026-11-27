@@ -225,7 +225,7 @@ pub static ITEMS: &[Item] = &[
     item("Delivery settings", "Delivery Settings", "settings-2", AUTOMATION, A, C("delivery", -1)),
     item("Git webhooks", "Git Webhooks", "git-branch", INTEGRATIONS, A, C("webhooks", -1)),
     item("Content", "Content", "file-text", WEBSITES, E, W),
-    item("Assets", "Assets", "image", WEBSITES, E, W),
+    item("Assets", "Assets", "image", WEBSITES, E, C("site-assets", -1)),
     item("Code", "Code", "file-code-corner", WEBSITES, A, W),
     item("Preview", "Preview", "monitor-play", WEBSITES, E, W),
     item("Changes", "Changes", "git-pull-request", WEBSITES, E, W),
