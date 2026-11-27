@@ -936,11 +936,11 @@ component Head inherits Rectangle {
     HorizontalLayout {
         padding-left: 20px;
         padding-right: 20px;
+        padding-top: root.s.card ? 21px : 0px;
+        padding-bottom: root.s.card ? 4px : 0px;
         spacing: 12px;
         Text {
             text: root.s.title;
-        padding-top: root.s.card ? 21px : 0px;
-        padding-bottom: root.s.card ? 4px : 0px;
             color: Graphite.foreground;
             font-size: root.s.card ? 16px : 17px;
             font-weight: 700;
@@ -4422,39 +4422,39 @@ component Panel inherits Rectangle {
                     background: Graphite.panel;
                     accessible-role: AccessibleRole.button;
                     accessible-label: r.cells[0].text;
+                    // At its own width, so the box hugs the words and badge.
                     chl := HorizontalLayout {
                         x: 15px;
+                        width: self.preferred-width;
+                        height: parent.height;
                         spacing: 8px;
                         Text {
+                            horizontal-stretch: 0;
                             text: r.cells[0].text;
                             color: Graphite.foreground;
                             font-size: 15px;
                             font-weight: 700;
                             vertical-alignment: center;
                         }
-                    // At its own width, so the box hugs the words and badge.
                         Text {
+                            horizontal-stretch: 0;
                             text: r.cells[1].text;
-                        width: self.preferred-width;
-                        height: parent.height;
                             color: Graphite.foreground;
                             font-size: 15px;
-                            horizontal-stretch: 0;
                             vertical-alignment: center;
                         }
                         VerticalLayout {
+                            horizontal-stretch: 0;
                             alignment: center;
                             Rectangle {
                                 height: 26px;
                                 width: cbt.preferred-width + 16px;
-                            horizontal-stretch: 0;
                                 border-radius: 6px;
                                 background: KTone.badge(r.cells[2].tone - 10);
                                 cbt := Text {
                                     text: "• " + r.cells[2].text;
                                     color: KTone.ink(r.cells[2].tone - 10);
                                     font-size: 13px;
-                            horizontal-stretch: 0;
                                     font-weight: 600;
                                 }
                             }
@@ -4725,6 +4725,10 @@ export component KubeBody inherits VerticalLayout {
             if b.own: VerticalLayout {
                 width: (parent.width - parent.gap) * b.wa;
                 alignment: start;
+                spacing: parent.gap;
+                for p in b.left: Panel {
+                    s: p;
+                }
                 Panel {
                     s: b.a;
                 }
@@ -4741,10 +4745,6 @@ export component KubeBody inherits VerticalLayout {
                 spacing: b.left.length > 0 ? 24px : 20px;
                 for p in b.parts: Panel {
                     s: p;
-                spacing: parent.gap;
-                for p in b.left: Panel {
-                    s: p;
-                }
                 }
                 Panel {
                     s: b.b;
