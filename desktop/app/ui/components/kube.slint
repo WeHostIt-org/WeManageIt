@@ -530,6 +530,9 @@ component Cell inherits VerticalLayout {
             text: root.c.button;
             lead: root.c.lead;
             danger: root.c.red;
+            // A bold button cell (no words) is filled, as the web's
+            // primary Accept.
+            primary: root.c.bold && root.c.text == "" && !root.c.red;
             clicked => {
                 root.pressed();
             }
@@ -1370,7 +1373,14 @@ component SetRow inherits VerticalLayout {
                 color: Graphite.foreground;
                 font-size: 13px;
             }
-            if c.tone != 9 && c.tone != 15 && c.tone != 16 && c.tone != 17: Cell {
+            // Tone 54: words led by a bold name in sub (the web's
+            // invitation line).
+            if c.tone == 54: StyledText {
+                text: @markdown("**\{c.sub}**\{c.text}");
+                default-color: Graphite.foreground;
+                default-font-size: Tokens.cell-font;
+            }
+            if c.tone != 9 && c.tone != 15 && c.tone != 16 && c.tone != 17 && c.tone != 54: Cell {
                 c: c;
                 pressed => {
                     AppState.kube-act(root.s.id, "cell-button", root.ri, ci);

@@ -109,12 +109,16 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         let rows = invitations
             .iter()
             .map(|i| {
-                let mut words =
-                    t(format!("{} as {}, from {}. Expires {}.", s(i, "workspace"), role_word(&s(i, "role")), s(i, "invitedBy"), when(&s(i, "expiresAt"))));
+                // The workspace's name in bold, then the rest (tone 54).
+                let mut words = t(format!(" as {}, from {}. Expires {}.", role_word(&s(i, "role")), s(i, "invitedBy"), when(&s(i, "expiresAt"))));
+                words.sub = s(i, "workspace").into_owned().into();
+                words.tone = 54;
                 words.bold = false;
                 let mut b = t("");
                 b.button = "Accept".into();
                 b.lead = CHECK.into();
+                // Filled, as the web's primary Accept.
+                b.bold = true;
                 b.button2 = "Decline".into();
                 b.lead2 = X.into();
                 b.plain2 = true;
@@ -125,6 +129,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             })
             .collect::<Vec<_>>();
         let mut k = sec("wh-invites", 7, "Invitations");
+        k.card = true;
         let n = rows.len();
         k.rows = super::model(rows);
         k.widths = super::model((0..n).flat_map(|i| [i as f32, -2.0]).collect::<Vec<_>>());
@@ -189,6 +194,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             .collect();
         let n = rows.len();
         let mut k = sec("wh-failures", 7, "Recent Failures");
+        k.card = true;
         k.rows = super::model(rows);
         k.widths = super::model((0..n).flat_map(|i| [i as f32, -2.0]).collect::<Vec<_>>());
         k.cols = 2;
@@ -259,12 +265,13 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 row(vec![t(kind(&s(i, "kind"))), name, t(folder), tg, t(when(&s(i, "updatedAt"))), run])
             })
             .collect();
-        bands.push(crate::kube::one(crate::kube::table(
+        // Headed in capitals, as the web's table.
+        bands.push(crate::kube::one(crate::kube::scroll(crate::kube::table(
             sec("wh-items", 0, ""),
             &["Type", "Name", "Folder", "Tags", "Modified", "Last Run"],
             &[0.1, 0.27, 0.12, 0.18, 0.2, 0.13],
             rows,
-        )));
+        ))));
     }
     let description =
         if s(w, "description").is_empty() { "Actions, Procedures and Schedules organized together.".to_string() } else { s(w, "description").into_owned() };
