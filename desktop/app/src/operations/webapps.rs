@@ -207,6 +207,24 @@ fn app_row(app: &Value, boards: &[Value]) -> crate::KRow {
     menu_row(cells, &refs)
 }
 
+/// The columns' shares, as the web's table sizes itself to what it holds:
+/// when an app's container and image run longer than any address line,
+/// the App column widens so they stay on one line (media-02's Homepage).
+fn column_widths(apps: &[Value]) -> [f32; 3] {
+    let app = apps.iter().map(|a| s(a, "container").chars().count() + 3 + s(a, "image").chars().count()).max().unwrap_or(0);
+    let addr = apps
+        .iter()
+        .flat_map(|a| address_lines(a).0)
+        .map(|l| l.text.chars().count() + if l.kind == 18 { l.sub.chars().count() + 2 } else { 0 })
+        .max()
+        .unwrap_or(0);
+    if app > addr {
+        [0.44, 0.15, 0.41]
+    } else {
+        [0.31, 0.12, 0.57]
+    }
+}
+
 fn scan_sec(i: usize, scan: &Value, boards: &[Value], admin: bool) -> crate::KSec {
     let env = &scan["environment"];
     let d = &scan["discovery"];
@@ -215,8 +233,10 @@ fn scan_sec(i: usize, scan: &Value, boards: &[Value], admin: bool) -> crate::KSe
     let mut k = if apps.is_empty() {
         sec(&format!("wa-{i}"), 0, &s(env, "name"))
     } else {
-        crate::kube::table(sec(&format!("wa-{i}"), 0, &s(env, "name")), &["App", "State", "Addresses"], &[0.31, 0.12, 0.57], rows)
+        crate::kube::table(sec(&format!("wa-{i}"), 0, &s(env, "name")), &["App", "State", "Addresses"], &column_widths(&apps), rows)
     };
+    // Cells at the top of their rows, as the web's.
+    k.top = true;
     let found = d.is_object();
     if !s(d, "address").is_empty() {
         k.meta = format!("Ports at {} ({})", s(d, "address"), address_words(&s(d, "addressSource"))).into();
