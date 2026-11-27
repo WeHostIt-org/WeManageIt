@@ -838,6 +838,10 @@ export struct KSec {
     // A table's cells at the top of their rows, not the middle (the web's
     // td vertical-align: top, as Web Apps').
     top: bool,
+    // The web's settings-grid card (Security & Sign-In): the title inside
+    // the card without a rule, its state as a badge, words at 16px in the
+    // text colour and form fields at the web's sizes.
+    card: bool,
 }
 
 // Panels side by side when pair is set (the web's two columns).
@@ -851,6 +855,10 @@ export struct KBand {
     // Panels in one frame, one under another (the web's panel of a
     // metric strip, a table and charts); a, b and pair are not used.
     parts: [KSec],
+    // Two column stacks (an own pair): left are the cards above a, parts
+    // the cards above b, each card at its own height, 24px apart (the
+    // web's security-column).
+    left: [KSec],
 }
 
 // An unread notification in the top bar's popover. tone as Dot: 1 good,

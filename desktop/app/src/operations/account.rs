@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use super::catalog::{list, n, s, Items, Spec, Tab};
 use super::draft::{self, field, note, Field, Kind};
 use crate::forms::Form;
-use crate::kube::{one, row, sec, t, table, two, Cx};
+use crate::kube::{one, row, sec, t, table, Cx};
 
 thread_local! {
     /// The forms as typed, by panel (Null: as loaded).
@@ -170,30 +170,27 @@ fn email_fields(a: &Value) -> Vec<Field> {
         words += " This account signs in through an identity provider, so its password is reset there.";
     }
     vec![
-        field("", "Email", Kind::Note),
         note(words),
         across(field("/email", "Email address", Kind::Text).hint("Leave empty to remove it.")),
         across(field("/current", "Current password", Kind::Secret)),
     ]
 }
 
-fn profile(a: &Value) -> crate::KSec {
-    let d = draft_of("profile", json!({"displayName": s(a, "displayName"), "email": s(a, "email"), "current": ""}));
-    let nf = name_fields(a);
-    let mut k = form_panel("acc-profile", "Name", &nf, &d);
+fn profile_draft(a: &Value) -> Value {
+    draft_of("profile", json!({"displayName": s(a, "displayName"), "email": s(a, "email"), "current": ""}))
+}
+
+/// Name and Email, each its own card as the web's (AccountEmail).
+fn name_card(a: &Value) -> crate::KSec {
+    let mut k = form_panel("acc-profile", "Name", &name_fields(a), &profile_draft(a));
     draft::push_across(&mut k, buttons(&["Save Name"]));
-    let (rows, _, _) = draft::rows(&email_fields(a), &d);
-    for (at, r) in rows.into_iter().enumerate() {
-        // "Email" as the web's second heading.
-        draft::push_across(&mut k, if at == 0 { crate::kube::tabs::legend("Email", "") } else { r });
-    }
-    draft::push_across(&mut k, buttons(&["Save Email"]));
     k
 }
 
-/// How many rows the Name part takes, with its button.
-fn name_rows(a: &Value, d: &Value) -> usize {
-    draft::rows(&name_fields(a), d).0.len() + 1
+fn email_card(a: &Value) -> crate::KSec {
+    let mut k = form_panel("acc-email", "Email", &email_fields(a), &profile_draft(a));
+    draft::push_across(&mut k, buttons(&["Save Email"]));
+    k
 }
 
 fn linked(i: &Value, local: bool) -> crate::KSec {
@@ -203,7 +200,7 @@ fn linked(i: &Value, local: bool) -> crate::KSec {
         r.kind = 27;
         rows.push(r);
     }
-    let links: Vec<String> = list(i, "providers").iter().map(|p| format!("Link {}", s(p, "name"))).collect();
+    let links: Vec<String> = unlinked(i).iter().map(|p| format!("Link {}", s(p, "name"))).collect();
     if !links.is_empty() {
         let refs: Vec<&str> = links.iter().map(String::as_str).collect();
         rows.push(buttons(&refs));
@@ -220,9 +217,16 @@ fn linked(i: &Value, local: bool) -> crate::KSec {
     k
 }
 
+/// The providers this account has no login from yet, as the web's: only
+/// these get a Link button.
+fn unlinked(i: &Value) -> Vec<&Value> {
+    let ids = list(i, "identities");
+    list(i, "providers").iter().filter(|p| !ids.iter().any(|x| s(x, "name") == s(p, "name") && s(x, "kind") == s(p, "kind"))).collect()
+}
+
 /// The rows before the local-password field in Linked Login Methods.
 fn linked_head(i: &Value) -> usize {
-    1 + list(i, "identities").len() + usize::from(!list(i, "providers").is_empty())
+    1 + list(i, "identities").len() + usize::from(!unlinked(i).is_empty())
 }
 
 fn key_fields(role: &str) -> Vec<Field> {
@@ -397,23 +401,32 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     notice.note = "Security changes require a sign-in within the last five minutes. If that window expires, sign out and sign in again.".into();
     bands.push(one(notice));
     if i.is_object() {
-        let mut panels = vec![authenticator(&i), passkeys(&i), recovery(&i)];
+        // The web's two column stacks, each card at its own height: second
+        // factors and logins on the left, name, email and keys on the right.
+        let card = |mut k: crate::KSec| {
+            k.card = true;
+            k
+        };
+        let left = vec![authenticator(&i), passkeys(&i), recovery(&i), linked(&i, e["local"].as_bool() == Some(true))];
+        let mut right = vec![];
         if e["account"].is_object() {
-            panels.push(profile(&e["account"]));
+            right.push(name_card(&e["account"]));
+            right.push(email_card(&e["account"]));
         }
-        panels.push(linked(&i, e["local"].as_bool() == Some(true)));
-        panels.push(api_keys(&e, &role));
-        panels.extend(reviews(&e));
-        panels.extend(elevation(&e, &role));
-        panels.push(sessions(&e));
-        let mut it = panels.into_iter();
-        while let Some(a) = it.next() {
-            let b = it.next().unwrap_or_else(|| sec("acc-blank", 11, ""));
-            bands.push(two(a, b, 0.5));
+        right.push(api_keys(&e, &role));
+        bands.push(crate::kube::columns(left.into_iter().map(card).collect(), right.into_iter().map(card).collect()));
+        // Wide cards span both columns.
+        let mut wide: Vec<crate::KSec> = vec![];
+        wide.extend(reviews(&e));
+        wide.extend(elevation(&e, &role));
+        wide.push(sessions(&e));
+        for k in wide {
+            bands.push(one(card(k)));
         }
     }
     if role == "admin" {
         let mut k = sec("acc-sso", 7, "Single Sign-On and Accounts");
+        k.card = true;
         k.rows = super::model(vec![
             crate::kube::tabs::muted("Identity providers, sign-in settings, approvals and everyone's access are managed in Identity & access."),
             buttons(&["Open Identity & Access"]),
@@ -552,15 +565,8 @@ pub fn panel_act(app: &std::rc::Rc<crate::App>, sid: &str, id: &str, row: i32, i
                 browser(app);
             }
         }
-        ("acc-profile", "cell-button") => {
-            let a = &e["account"];
-            let d = draft_of("profile", Value::Null);
-            if r + 1 == name_rows(a, &d) {
-                save_name(app, a);
-            } else {
-                save_email(app, a);
-            }
-        }
+        ("acc-profile", "cell-button") => save_name(app, &e["account"]),
+        ("acc-email", "cell-button") => save_email(app, &e["account"]),
         ("acc-linked", "cell-button") => {
             if label(&linked(&i, e["local"].as_bool() == Some(true))) == "Set Local Password" {
                 set_password(app);
@@ -616,18 +622,10 @@ fn edit_in(app: &crate::App, sid: &str, row: i32, how: Edit) {
     let role = s(&e["me"], "role").into_owned();
     let r = row.max(0) as usize;
     let (key, fields, at, start) = match sid {
-        "acc-profile" => {
+        "acc-profile" | "acc-email" => {
             let a = &e["account"];
             let start = json!({"displayName": s(a, "displayName"), "email": s(a, "email"), "current": ""});
-            let d = draft_of("profile", start.clone());
-            let head = name_rows(a, &d);
-            if r + 1 < head {
-                ("profile", name_fields(a), r, start)
-            } else if r >= head {
-                ("profile", email_fields(a), r - head, start)
-            } else {
-                return;
-            }
+            ("profile", if sid == "acc-profile" { name_fields(a) } else { email_fields(a) }, r, start)
         }
         "acc-linked" => match r.checked_sub(linked_head(&i)) {
             Some(at) => ("password", vec![across(field("/password", "Add a local password", Kind::Secret))], at, json!({"password": ""})),
@@ -729,11 +727,16 @@ mod tests {
     fn rows_line_up_with_the_forms() {
         let e = demo_extra();
         let a = &e["account"];
-        let d = draft_of("profile", json!({"displayName": "Kim Lee", "email": "", "current": ""}));
-        // A note, the name box, then Save Name.
-        assert_eq!(name_rows(a, &d), 3);
+        // Name: a note, the name box, then Save Name; Email: a note, two
+        // boxes, then Save Email, each its own card.
+        use slint::Model;
+        assert_eq!(name_card(a).rows.row_count(), 3);
+        assert_eq!(email_card(a).rows.row_count(), 4);
         assert_eq!(key_head(&e), 2);
         let i = (ACCOUNT.tabs[0].demo)();
+        // Example SSO is linked, so only Office directory gets a Link button.
+        let links: Vec<String> = unlinked(&i[0]).iter().map(|p| s(p, "name").into_owned()).collect();
+        assert_eq!(links, ["Office directory"]);
         assert_eq!(linked_head(&i[0]), 3);
         // Keys are never in the page's data.
         assert!(!e.to_string().contains("wmi_"));

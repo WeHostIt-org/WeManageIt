@@ -570,6 +570,23 @@ pub(crate) fn two_own(a: KSec, b: KSec, wa: f32) -> KBand {
     KBand { a, b, pair: true, wa, own: true, ..Default::default() }
 }
 
+/// A table as the web's .table-scroll (Fail2ban, Web Apps): the raised
+/// heading band in capitals, lighter rules, cells at the top of their rows.
+pub(crate) fn scroll(mut k: KSec) -> KSec {
+    let heads: Vec<slint::SharedString> = k.columns.iter().map(|h| h.to_uppercase().into()).collect();
+    k.columns = crate::operations::model(heads);
+    k.top = true;
+    k
+}
+
+/// Two column stacks of cards, each at its own height, 24px apart (the
+/// web's security-column pair).
+pub(crate) fn columns(mut left: Vec<KSec>, mut right: Vec<KSec>) -> KBand {
+    let a = left.pop().unwrap_or_default();
+    let b = right.pop().unwrap_or_default();
+    KBand { a, b, pair: true, wa: 0.5, own: true, left: crate::operations::model(left), parts: crate::operations::model(right) }
+}
+
 use slint::Model as _;
 
 /// "{n} · read {ago}", the web's Section meta.
