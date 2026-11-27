@@ -485,6 +485,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "embed-policy" => Some(super::embedpolicy::extra(client).await),
         None if spec.slug == "site-assets" => Some(super::siteassets::extra(client).await),
         None if spec.slug == "site-changes" => Some(super::sitechanges::extra(client).await),
+        None if spec.slug == "sites" => Some(super::websites::extra(client).await),
         None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
         None if spec.slug == "slos" => Some(super::slos::extra(client).await),
@@ -601,11 +602,6 @@ fn detail_paths(template: &str, id: &str, ws: &str) -> Vec<(Option<String>, Stri
             _ => (None, fill(p)),
         })
         .collect()
-}
-
-/// The `sideRow`th of a list made from an item, for a side row's button.
-pub fn side_pick<T: Clone>(v: &Value, list: Vec<T>) -> Option<T> {
-    v.get("sideRow").and_then(Value::as_u64).and_then(|r| list.get(r as usize).cloned())
 }
 
 pub fn urlencode(x: &str) -> String {
@@ -1028,6 +1024,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::siteassets::demo_extra())
     } else if spec.slug == "site-changes" {
         Some(super::sitechanges::demo_extra())
+    } else if spec.slug == "sites" {
+        Some(super::websites::demo_extra())
     } else if spec.slug == "silences" {
         Some(super::silences::demo_extra())
     } else if spec.slug == "rules" {

@@ -97,10 +97,12 @@ pub fn catalog(s: &AppState, which: &str) {
     super::embedpolicy::demo_view(if which == "embed-policy" { form } else { "" });
     super::siteassets::demo_view(if which == "site-assets" { form } else { "" });
     super::sitechanges::demo_view(if which == "site-changes" { form } else { "" });
+    super::websites::demo_view(if which == "sites" { form } else { "" });
     // Each Websites page chooses a site in its demo: the page shown chooses last.
     match which {
         "site-assets" => super::siteassets::demo_view(form),
         "site-changes" => super::sitechanges::demo_view(form),
+        "sites" => super::websites::demo_view(form),
         _ => {}
     }
     super::silences::demo_view(if which == "silences" { form } else { "" });
@@ -140,6 +142,7 @@ pub fn catalog(s: &AppState, which: &str) {
             "embed-policy" => super::embedpolicy::demo_form(form),
             "site-assets" => super::siteassets::demo_form(form),
             "site-changes" => super::sitechanges::demo_form(form),
+            "sites" => super::websites::demo_form(form),
             "silences" => super::silences::demo_form(form),
             "rules" => super::rules::demo_form(form),
             "slos" => super::slos::demo_form(form),
