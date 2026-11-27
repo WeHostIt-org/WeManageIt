@@ -189,12 +189,12 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 ])
             })
             .collect();
-        let servers_k = table(
+        let servers_k = crate::kube::scroll(table(
             sec("f2b-servers", 0, "Servers"),
             &["Server", "Fail2ban", "Jails", "Banned", "Bans in 24 h", "Last Read"],
             &[0.17, 0.27, 0.1, 0.12, 0.16, 0.18],
             rows,
-        );
+        ));
         let b = bars(list(&v, "hourly"));
         let top = b.iter().map(|x| x.1).max().unwrap_or(0);
         let mut chart = sec("f2b-chart", 17, "Bans");
@@ -248,11 +248,11 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 row(cells)
             })
             .collect();
-        if can_act {
+        crate::kube::scroll(if can_act {
             table(sec("f2b-addresses", 0, "Banned Addresses"), &["Address", "Servers", "Where", "Last Banned", ""], &[0.18, 0.12, 0.3, 0.18, 0.22], rows)
         } else {
             table(sec("f2b-addresses", 0, "Banned Addresses"), &["Address", "Servers", "Where", "Last Banned"], &[0.22, 0.14, 0.4, 0.24], rows)
-        }
+        })
     };
     k.meta = "Most widely banned first".into();
     k.bar = super::model(vec![input("", &f.query, "Address or range, such as 203.0.113.0/24", "")]);
@@ -292,7 +292,12 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 ])
             })
             .collect();
-        table(sec("f2b-requests", 0, "Ban and Unban Requests"), &["Request", "Where", "By", "When", "State"], &[0.22, 0.24, 0.14, 0.18, 0.22], rows)
+        crate::kube::scroll(table(
+            sec("f2b-requests", 0, "Ban and Unban Requests"),
+            &["Request", "Where", "By", "When", "State"],
+            &[0.22, 0.24, 0.14, 0.18, 0.22],
+            rows,
+        ))
     };
     bands.push(one(req));
     let mut foot = sec("f2b-foot", 32, "");
