@@ -111,18 +111,59 @@ pub(crate) fn describe(schema: &Value, value: &Value, pointer: &str) -> String {
     }
 }
 
+/// The schema field a JSON pointer lands on, as describe walks it.
+pub(crate) fn field_at(schema: &Value, pointer: &str) -> Value {
+    let mut field = schema.clone();
+    for raw in pointer.split('/').skip(1) {
+        let t = raw.replace("~1", "/").replace("~0", "~");
+        field = if s(&field, "type") == "list" {
+            field["item"].clone()
+        } else {
+            arr(&field["fields"]).into_iter().find(|f| s(f, "key") == t).unwrap_or(Value::Null)
+        };
+    }
+    field
+}
+
+/// JSON with one space of indent, an object's keys in the schema's field
+/// order (the source order the web keeps), any others after them.
+fn ordered(field: &Value, v: &Value, depth: usize) -> String {
+    let pad = |d: usize| " ".repeat(d);
+    match v {
+        Value::Object(o) if !o.is_empty() => {
+            let mut keys: Vec<String> = arr(&field["fields"]).iter().map(|f| s(f, "key").into_owned()).filter(|k| o.contains_key(k)).collect();
+            keys.extend(o.keys().filter(|k| !keys.contains(k)).cloned().collect::<Vec<_>>());
+            let lines: Vec<String> = keys
+                .iter()
+                .map(|k| {
+                    let sub = arr(&field["fields"]).into_iter().find(|f| s(f, "key") == k.as_str()).unwrap_or(Value::Null);
+                    format!("{}{}: {}", pad(depth + 1), Value::String(k.clone()), ordered(&sub, &o[k], depth + 1))
+                })
+                .collect();
+            format!("{{\n{}\n{}}}", lines.join(",\n"), pad(depth))
+        }
+        Value::Array(a) if !a.is_empty() => {
+            let item = if s(field, "type") == "list" { field["item"].clone() } else { Value::Null };
+            let lines: Vec<String> = a.iter().map(|x| format!("{}{}", pad(depth + 1), ordered(&item, x, depth + 1))).collect();
+            format!("[\n{}\n{}]", lines.join(",\n"), pad(depth))
+        }
+        other => other.to_string(),
+    }
+}
+
 /// The web's show: a value as words (JSON with one space of indent).
+#[cfg(test)]
 fn show(v: &Value) -> String {
+    show_in(&Value::Null, v)
+}
+
+/// show, with the schema field the value sits at for key order.
+pub(crate) fn show_in(field: &Value, v: &Value) -> String {
     match v {
         Value::Null => "empty".into(),
         Value::String(x) if x.is_empty() => "empty".into(),
         Value::String(x) => x.clone(),
-        other => {
-            let mut buf = Vec::new();
-            let fmt = serde_json::ser::PrettyFormatter::with_indent(b" ");
-            let mut ser = serde_json::Serializer::with_formatter(&mut buf, fmt);
-            serde::Serialize::serialize(other, &mut ser).map(|_| String::from_utf8_lossy(&buf).into_owned()).unwrap_or_default()
-        }
+        other => ordered(field, other, 0),
     }
 }
 
@@ -409,14 +450,16 @@ fn changes_sec(x: &Value, admin: bool) -> crate::KSec {
         rows.push(gap(10));
         let mine: Vec<&Value> = changes.iter().filter(|c| s(c, "path") == path.as_str()).collect();
         let n = mine.len();
+        let schema = content_file(content, path).map(|f| f["schema"].clone()).unwrap_or(Value::Null);
         for (i, c) in mine.iter().enumerate() {
             let op = s(c, "op");
+            let field = field_at(&schema, &s(c, "pointer"));
             let mut diff = vec![];
             if op != "insert" {
-                diff.push(t(show(&c["before"])).tone(51));
+                diff.push(t(show_in(&field, &c["before"])).tone(51));
             }
             if op != "remove" {
-                diff.push(t(show(&c["after"])).tone(52));
+                diff.push(t(show_in(&field, &c["after"])).tone(52));
             }
             item(&mut rows, t(change_name(content, &values, c)), op_label(&op), vec![(18, diff)], i == 0, i + 1 == n);
         }
@@ -862,6 +905,13 @@ mod tests {
         assert_eq!(show(&json!("")), "empty");
         assert_eq!(show(&json!(5.2)), "5.2");
         assert_eq!(show(&json!({"a": 1})), "{\n \"a\": 1\n}");
+        let post = field_at(&schema, "/posts/-");
+        assert_eq!(s(&post, "label"), "Post");
+        let entry = json!({"summary": "S", "title": "T", "extra": [1]});
+        assert_eq!(
+            show_in(&json!({"fields": [{"key": "title"}, {"key": "summary"}]}), &entry),
+            "{\n \"title\": \"T\",\n \"summary\": \"S\",\n \"extra\": [\n  1\n ]\n}"
+        );
         assert_eq!(op_label("insert"), "Added");
     }
 

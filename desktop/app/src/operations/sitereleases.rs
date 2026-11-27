@@ -156,22 +156,10 @@ pub(crate) fn describe(schema: &Value, value: &Value, pointer: &str) -> String {
     }
 }
 
-/// The web's show: a value as words.
-pub(crate) fn show(v: &Value) -> String {
-    match v {
-        Value::Null => "empty".into(),
-        Value::String(x) if x.is_empty() => "empty".into(),
-        Value::String(x) => x.clone(),
-        other => {
-            let mut out = Vec::new();
-            let mut ser = serde_json::Serializer::with_formatter(&mut out, serde_json::ser::PrettyFormatter::with_indent(b" "));
-            if serde::Serialize::serialize(other, &mut ser).is_ok() {
-                String::from_utf8(out).unwrap_or_default()
-            } else {
-                other.to_string()
-            }
-        }
-    }
+/// The web's show: a value as words, an entry's keys in source order.
+#[cfg(test)]
+fn show(v: &Value) -> String {
+    super::sitechanges::show_in(&Value::Null, v)
 }
 
 fn op_label(op: &str) -> &'static str {
@@ -270,6 +258,8 @@ pub(crate) fn change_blocks(changes: &[Value], content: &Value) -> Vec<KRow> {
             edge(&mut head, i, list.len(), false);
             head.pick = i32::from(i > 0);
             out.push(head);
+            let field = super::sitechanges::field_at(&file["schema"], &s(c, "pointer"));
+            let show = |v: &Value| super::sitechanges::show_in(&field, v);
             let mut values = vec![];
             if op != "insert" {
                 values.push(t(show(&c["before"])).tone(51));
