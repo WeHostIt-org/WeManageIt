@@ -225,7 +225,7 @@ pub static PAGES: &[&Spec] = &[
     &super::correlations::CORRELATIONS,
     &super::snapshots::SNAPSHOTS,
     &super::websites::WEBSITES,
-    &super::webviews::WEB_VIEWS,
+    &super::webapps::WEB_APPS,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -478,6 +478,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "share-users" => Some(super::shareusers::extra(client).await),
         None if spec.slug == "protocols" => Some(super::protocols::extra(client).await),
         None if spec.slug == "file-connections" => Some(super::fileconnections::extra(client).await),
+        None if spec.slug == "web-apps" => Some(super::webapps::extra(client).await),
         None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
         None if spec.slug == "slos" => Some(super::slos::extra(client).await),
@@ -1013,6 +1014,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::protocols::demo_extra())
     } else if spec.slug == "file-connections" {
         Some(super::fileconnections::demo_extra())
+    } else if spec.slug == "web-apps" {
+        Some(super::webapps::demo_extra())
     } else if spec.slug == "silences" {
         Some(super::silences::demo_extra())
     } else if spec.slug == "rules" {

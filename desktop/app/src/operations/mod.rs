@@ -76,6 +76,7 @@ pub(crate) mod snapshots;
 pub(crate) mod telemetry;
 pub(crate) mod traces;
 pub(crate) mod versions;
+pub(crate) mod webapps;
 pub(crate) mod wscommon;
 pub(crate) mod wsfolders;
 pub(crate) mod wshome;
@@ -88,7 +89,6 @@ mod activity;
 // Observe.
 // Websites.
 mod websites;
-mod webviews;
 pub(crate) mod sitecommon;
 // File Sharing.
 // Observe (mockups 48–57).
