@@ -228,7 +228,7 @@ pub static ITEMS: &[Item] = &[
     item("Assets", "Assets", "image", WEBSITES, E, C("site-assets", -1)),
     item("Code", "Code", "file-code-corner", WEBSITES, A, W),
     item("Preview", "Preview", "monitor-play", WEBSITES, E, W),
-    item("Changes", "Changes", "git-pull-request", WEBSITES, E, W),
+    item("Changes", "Changes", "git-pull-request", WEBSITES, E, C("site-changes", -1)),
     item("Releases", "Releases", "rocket", WEBSITES, E, W),
     item("Onboarding report", "Onboarding Report", "clipboard-check", WEBSITES, E, W),
     item("Sites", "Sites", "globe", WEBSITES, E, C("sites", -1)),
