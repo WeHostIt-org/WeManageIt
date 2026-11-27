@@ -226,6 +226,7 @@ pub static PAGES: &[&Spec] = &[
     &super::snapshots::SNAPSHOTS,
     &super::websites::WEBSITES,
     &super::sitereleases::SITE_RELEASES,
+    &super::sitereport::SITE_REPORT,
     &super::siteassets::ASSETS,
     &super::sitechanges::CHANGES,
     &super::webapps::WEB_APPS,
@@ -488,6 +489,7 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         None if spec.slug == "site-changes" => Some(super::sitechanges::extra(client).await),
         None if spec.slug == "sites" => Some(super::websites::extra(client).await),
         None if spec.slug == "site-releases" => Some(super::sitereleases::extra(client).await),
+        None if spec.slug == "site-report" => Some(super::sitereport::extra(client).await),
         None if spec.slug == "silences" => Some(super::silences::extra(client).await),
         None if spec.slug == "rules" => Some(super::rules::extra(client).await),
         None if spec.slug == "slos" => Some(super::slos::extra(client).await),
@@ -1030,6 +1032,8 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         Some(super::websites::demo_extra())
     } else if spec.slug == "site-releases" {
         Some(super::sitereleases::demo_extra())
+    } else if spec.slug == "site-report" {
+        Some(super::sitereport::demo_extra())
     } else if spec.slug == "silences" {
         Some(super::silences::demo_extra())
     } else if spec.slug == "rules" {
