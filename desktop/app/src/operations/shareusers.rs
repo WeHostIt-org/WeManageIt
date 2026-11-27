@@ -386,17 +386,17 @@ fn callout(group: &'static str, words: &str) -> F {
     c
 }
 
-fn key_fields(n: usize) -> Vec<F> {
-    let mut key = F::new("", &format!("Public Key {n}"), FK::Multi).hint("ed25519, ECDSA, or RSA of 3072 bits or more");
+fn key_fields() -> Vec<F> {
+    let mut key = F::new("", "Public Key", FK::Multi).hint("ed25519, ECDSA, or RSA of 3072 bits or more");
     key.rows = 3;
     key.mono = false;
     key.frame = 2;
     key.group = "keys";
     key.about = "key".into();
-    let mut kn = F::text("", &format!("Key Name {n}")).half();
+    let mut kn = F::text("", "Key Name").half();
     kn.frame = 2;
     kn.group = "keys";
-    let mut ke = F::text("", &format!("Key Expires {n}")).half().placeholder("YYYY-MM-DD").valid(valid_day, "Enter a day such as 2026-12-31.");
+    let mut ke = F::text("", "Key Expires").half().placeholder("yyyy-mm-dd").valid(valid_day, "Enter a day such as 2026-12-31.");
     ke.frame = 2;
     ke.group = "keys";
     vec![key, kn, ke]
@@ -464,7 +464,7 @@ fn user_form(u: Option<&Value>, x: &Value) -> Form {
     fields.push(email);
     let expires = g("expiresAt").chars().take(10).collect::<String>();
     let mut exp =
-        F::text("", "Expires").value(&expires).half().placeholder("YYYY-MM-DD").hint("Suspended at expiry").valid(valid_day, "Enter a day such as 2026-12-31.");
+        F::text("", "Expires").value(&expires).half().placeholder("yyyy-mm-dd").hint("Suspended at expiry").valid(valid_day, "Enter a day such as 2026-12-31.");
     exp.group = "local";
     fields.push(exp);
     if u.is_none() {
@@ -484,7 +484,7 @@ fn user_form(u: Option<&Value>, x: &Value) -> Form {
         let mut l = legend("SSH Keys");
         l.group = "new-local";
         fields.push(l);
-        fields.extend(key_fields(1));
+        fields.extend(key_fields());
         let mut more = F::new("", "", FK::Note);
         more.button = "Add Another Key".into();
         more.frame = 3;
@@ -509,7 +509,7 @@ fn user_form(u: Option<&Value>, x: &Value) -> Form {
         let mut account = F::text("", "Directory Account").half();
         account.group = "ldap";
         fields.push(account);
-        let mut lexp = F::text("", "Expires ").half().placeholder("YYYY-MM-DD").hint("Suspended at expiry").valid(valid_day, "Enter a day such as 2026-12-31.");
+        let mut lexp = F::text("", "Expires ").half().placeholder("yyyy-mm-dd").hint("Suspended at expiry").valid(valid_day, "Enter a day such as 2026-12-31.");
         lexp.group = "ldap";
         lexp.ends_row = true;
         fields.push(lexp);
@@ -524,7 +524,7 @@ fn user_form(u: Option<&Value>, x: &Value) -> Form {
         semail.group = "sso";
         fields.push(semail);
         let mut sexp =
-            F::text("", "Expires  ").half().placeholder("YYYY-MM-DD").hint("Suspended at expiry").valid(valid_day, "Enter a day such as 2026-12-31.");
+            F::text("", "Expires  ").half().placeholder("yyyy-mm-dd").hint("Suspended at expiry").valid(valid_day, "Enter a day such as 2026-12-31.");
         sexp.group = "sso";
         sexp.ends_row = true;
         fields.push(sexp);
@@ -621,7 +621,7 @@ fn press(f: &mut Form, i: usize, _which: usize) {
     if n >= MOST_KEYS {
         return;
     }
-    for (k, x) in key_fields(n + 1).into_iter().enumerate() {
+    for (k, x) in key_fields().into_iter().enumerate() {
         f.fields.insert(i + k, x);
     }
     adjust(f);
