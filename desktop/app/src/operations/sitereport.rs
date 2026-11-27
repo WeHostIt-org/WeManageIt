@@ -153,60 +153,44 @@ fn findings_sec(x: &Value) -> crate::KSec {
         k.note = "The build, release and content checks found nothing to act on.".into();
         return k;
     }
-    k.rows = super::model(finding_rows(x).into_iter().map(|(r, _)| r).collect::<Vec<_>>());
+    let content = &x["content"];
+    let open = SHOWN.with(|x| x.borrow().groups.clone());
+    k.rows = super::model(groups(report).iter().map(|(title, list)| finding_row(title, list, content, open.contains(title))).collect::<Vec<_>>());
     k
 }
 
-/// The findings' rows, each with the group it opens: a group's own row, then
-/// its items when Show All is open, each a row of its own as the web's list
-/// (the path in bold, the reason under it).
-fn finding_rows(x: &Value) -> Vec<(KRow, Option<usize>)> {
-    let report = &x["report"];
-    let content = &x["content"];
-    let open = SHOWN.with(|x| x.borrow().groups.clone());
-    let mut out = vec![];
-    for (gi, (title, list)) in groups(report).iter().enumerate() {
-        let (r, items) = finding_row(title, list, content, open.contains(title));
-        out.push((r, Some(gi)));
-        out.extend(items.into_iter().map(|r| (r, None)));
-    }
-    out
-}
-
-fn finding_row(title: &str, list: &[Value], content: &Value, shown: bool) -> (KRow, Vec<KRow>) {
-    let mut items = vec![];
+/// A finding, or those with one title together, as the web's
+/// report-finding (row kind 44): the mark (tone 2 a warning), the title,
+/// then its place and words, or Show All with each item's place and words.
+fn finding_row(title: &str, list: &[Value], content: &Value, shown: bool) -> KRow {
     let f = &list[0];
     let warn = s(f, "severity") == "warn";
-    let mut head = t(if list.len() > 1 { format!("{title} · {}", list.len()) } else { title.to_string() });
+    // The count after the title is muted, as the web's.
+    let mut head = t(title.to_string());
+    if list.len() > 1 {
+        head.sub = format!(" · {}", list.len()).into();
+    }
     head.lead = if warn { WARN } else { INFO }.into();
-    head.bold = true;
+    head.tone = if warn { 2 } else { 0 };
     let mut under = t("");
     if list.len() == 1 {
-        under.text = whereabouts(f, content).into();
-        under.sub = s(f, "detail").into_owned().into();
+        // Its place small and muted, then its words.
+        under.sub = whereabouts(f, content).into();
+        under.text = s(f, "detail").into_owned().into();
     } else {
-        // Clicking the title opens the list, as the web's Show All.
-        head.link = true;
-        head.plain2 = true;
-        under.text = format!("{} Show All {}", if shown { "▼" } else { "▶" }, list.len()).into();
-        if shown {
-            for x in list {
-                let w = whereabouts(x, content);
-                let mut path = t(if w.is_empty() { s(x, "detail").into_owned() } else { w.clone() });
-                path.bold = !w.is_empty();
-                let mut why = t("");
-                if !w.is_empty() {
-                    why.text = s(x, "detail").into_owned().into();
-                }
-                items.push(row(vec![path, t(""), t(""), why]));
-            }
-        }
+        under.link = true;
+        under.on = shown;
+        under.text = format!("Show All {}", list.len()).into();
+        let lines: Vec<crate::KLine> =
+            list.iter().map(|x| crate::KLine { text: whereabouts(x, content).into(), sub: s(x, "detail").into_owned().into(), ..Default::default() }).collect();
+        under.lines = super::model(lines);
     }
-    let mut r = row(vec![head, t(""), t(""), under]);
+    let mut r = row(vec![head, under]);
+    r.kind = 44;
     if !s(f, "file").is_empty() {
         r.options = crate::kube::strings(&["Open in Content".to_string()]);
     }
-    (r, items)
+    r
 }
 
 fn build_sec(report: &Value) -> crate::KSec {
@@ -273,6 +257,7 @@ fn space(px: i32) -> KRow {
 #[derive(PartialEq)]
 enum Line {
     Other,
+    Propose,
     Rejected,
     Read,
     File(String),
@@ -281,17 +266,17 @@ enum Line {
 
 fn extraction_rows(x: &Value) -> Vec<(KRow, Line)> {
     let site = &x["site"];
-    let mut out = vec![(
-        blk(
-            8,
-            vec![t(format!(
-                "Claude reads the site's pages and components and proposes content files in {}, changing the components to read them so the site looks the same. Nothing changes until you add the proposal to the draft.",
-                s(site, "contentDir")
-            ))],
-        ),
-        Line::Other,
-    )];
     let list = arr(&x["extractions"]);
+    // The web's extraction-head: the heading and its words, Propose at the
+    // right, a rule under them.
+    let mut head = t("Content Extraction").sub(format!(
+        "Claude reads the site's pages and components and proposes content files in {}, changing the components to read them so the site looks the same. Nothing changes until you add the proposal to the draft.",
+        s(site, "contentDir")
+    ));
+    head.button = if list.is_empty() { "Propose Content Files" } else { "Propose Again" }.into();
+    head.lead = SPARKLES.into();
+    head.on = list.first().is_some_and(|l| s(l, "state") == "running");
+    let mut out = vec![(blk(21, vec![head]), Line::Propose)];
     let Some(latest) = list.first() else {
         if x["extractions"].is_array() {
             out.push((space(14), Line::Other));
@@ -303,7 +288,7 @@ fn extraction_rows(x: &Value) -> Vec<(KRow, Line)> {
     let sent = arr(&latest["sent"]);
     let omitted = arr(&latest["omitted"]);
     let rejected = arr(&latest["rejected"]);
-    out.push((space(14), Line::Other));
+    out.push((space(16), Line::Other));
     match state.as_ref() {
         "running" => {
             let what = if sent.is_empty() { "the source".to_string() } else { format!("{} files", sent.len()) };
@@ -330,28 +315,25 @@ fn extraction_rows(x: &Value) -> Vec<(KRow, Line)> {
                 Line::Other,
             ));
             for p in s(latest, "summary").split("\n\n").filter(|p| !p.trim().is_empty()) {
-                out.push((space(10), Line::Other));
-                out.push((blk(12, vec![t(p.trim().to_string())]), Line::Other));
+                out.push((space(12), Line::Other));
+                out.push((blk(23, vec![t(p.trim().to_string())]), Line::Other));
             }
-            out.push((space(10), Line::Other));
+            out.push((space(12), Line::Other));
             out.push((blk(8, vec![t("Check that the site still looks the same once it is built: the proposal has not been rendered.")]), Line::Other));
             out.push((space(14), Line::Other));
             let files = arr(&latest["files"]);
             for (i, f) in files.iter().enumerate() {
-                let mut path = t(s(f, "path").into_owned());
-                path.mono = true;
-                // The path with New right after it and Show Changes at the
-                // right, as the web's proposed file.
-                let mut show = t("");
-                show.button = "Show Changes".into();
-                let mut head = blk(2, vec![path, t(if f["new"].as_bool() == Some(true) { "New" } else { "" }).tone(1), show]);
-                head.on = i == 0;
-                head.pick = i32::from(i > 0);
-                out.push((head, Line::File(s(f, "path").into_owned())));
-                let mut r = blk(19, vec![t(s(f, "reason").into_owned())]);
-                r.off = i + 1 == files.len();
-                r.pick = 2;
-                out.push((r, Line::Other));
+                // The path with the web's New badge, its reason under it and
+                // Show Changes at the right, ruled, as the web's list.
+                let mut c = t(s(f, "path").into_owned()).sub(s(f, "reason").into_owned());
+                c.mono = true;
+                c.button = "Show Changes".into();
+                if f["new"].as_bool() == Some(true) {
+                    c.sub2 = "New".into();
+                }
+                let mut r = blk(22, vec![c]);
+                r.pick = i32::from(i + 1 == files.len());
+                out.push((r, Line::File(s(f, "path").into_owned())));
             }
             let (open_rejected, open_read) = SHOWN.with(|x| (x.borrow().rejected, x.borrow().read));
             if !rejected.is_empty() {
@@ -361,10 +343,12 @@ fn extraction_rows(x: &Value) -> Vec<(KRow, Line)> {
                 d.on = open_rejected;
                 out.push((d, Line::Rejected));
                 if open_rejected {
+                    out.push((space(10), Line::Other));
                     for r in &rejected {
-                        let mut x = t(s(r, "path").into_owned()).sub(s(r, "reason").into_owned());
+                        let mut x = t(s(r, "path").into_owned()).sub(s(r, "reason").into_owned()).tone(9);
                         x.mono = true;
                         out.push((blk(11, vec![x]), Line::Other));
+                        out.push((space(6), Line::Other));
                     }
                 }
             }
@@ -377,20 +361,26 @@ fn extraction_rows(x: &Value) -> Vec<(KRow, Line)> {
             d.on = open_read;
             out.push((d, Line::Read));
             if open_read {
+                out.push((space(10), Line::Other));
                 // Paths in mono, as the web's code list.
                 for p in &sent {
                     let mut x = t(p.as_str().unwrap_or_default());
                     x.mono = true;
                     out.push((blk(11, vec![x]), Line::Other));
+                    out.push((space(6), Line::Other));
                 }
                 for p in &omitted {
                     let mut x = t(format!("{} (not read)", p.as_str().unwrap_or_default()));
                     x.mono = true;
                     out.push((blk(11, vec![x]), Line::Other));
+                    out.push((space(6), Line::Other));
                 }
             }
             if state == "ready" && !files.is_empty() {
-                out.push((space(20), Line::Other));
+                // Under a rule, as the web's form actions.
+                out.push((space(16), Line::Other));
+                out.push((blk(24, vec![t("")]), Line::Other));
+                out.push((space(16), Line::Other));
                 // At the right, as the web's form actions.
                 let mut add = blk(7, vec![t("Add to Draft").tone(1)]);
                 add.pick = 1;
@@ -403,11 +393,8 @@ fn extraction_rows(x: &Value) -> Vec<(KRow, Line)> {
 
 fn extraction_sec(x: &Value) -> crate::KSec {
     let latest = arr(&x["extractions"]).first().cloned();
-    let mut k = sec("rp-extract", 61, "Content Extraction");
-    let mut propose = crate::kube::act("rp-propose", if latest.is_some() { "Propose Again" } else { "Propose Content Files" }, false);
-    propose.lead = SPARKLES.into();
-    propose.off = latest.as_ref().is_some_and(|l| s(l, "state") == "running");
-    k.actions = super::model(vec![propose]);
+    // The heading is the first block (the web's extraction-head), not a band.
+    let mut k = sec("rp-extract", 61, "");
     if x["extractions"]["error"].is_string() {
         k.error = s(&x["extractions"], "error").into_owned().into();
     } else if let Some(l) = latest.filter(|l| s(l, "state") == "failed") {
@@ -485,8 +472,7 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, item: i32)
     let site = s(&x["site"], "id").into_owned();
     match (sid, id) {
         ("rp-findings", "link") => {
-            let Some(Some(g)) = finding_rows(&x).get(r).map(|(_, g)| *g) else { return };
-            let Some((title, _)) = groups(&x["report"]).into_iter().nth(g) else { return };
+            let Some((title, _)) = groups(&x["report"]).into_iter().nth(r) else { return };
             SHOWN.with(|x| {
                 let mut x = x.borrow_mut();
                 if !x.groups.remove(&title) {
@@ -497,12 +483,13 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, item: i32)
         }
         // Content is an editor: it opens in the web view.
         ("rp-findings", "button") => app.open_hash("Content"),
-        (_, "rp-propose") => {
-            super::vulnerabilities::call(app, "POST", format!("/api/websites/sites/{}/extractions", enc(&site)), None, |app, _| again(app));
-        }
         ("rp-extract", "toggle" | "link" | "button") => {
             let rows = extraction_rows(&x);
             match rows.get(r).map(|(_, l)| l) {
+                Some(Line::Propose) => {
+                    super::vulnerabilities::call(app, "POST", format!("/api/websites/sites/{}/extractions", enc(&site)), None, |app, _| again(app));
+                    return;
+                }
                 Some(Line::Rejected) => SHOWN.with(|x| {
                     let mut x = x.borrow_mut();
                     x.rejected = !x.rejected;
