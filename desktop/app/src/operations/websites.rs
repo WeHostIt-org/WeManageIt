@@ -249,7 +249,7 @@ Only administrators can open this site."
 fn preview_fields() -> Vec<draft::Field> {
     vec![
         note("Each preview gets its own address, such as p-….preview.example.com, apart from WeManageIt's, so a site's scripts can never act as someone signed in here. Point a wildcard DNS record for the domain, and a certificate that covers it, at WeManageIt. Leave the domain empty to turn previews off."),
-        field("/domain", "Preview Domain", DK::Text).placeholder("preview.example.com"),
+        field("/domain", "Preview Domain", DK::Text).placeholder("preview.example.com").mono(),
         field("/minutes", "Minutes a Preview Runs", DK::Number).hint("From 10 to 1440, counted from when it is ready."),
     ]
 }
@@ -543,6 +543,11 @@ fn site_form(v: Option<&Value>, x: &Value) -> Form {
     let mut preview = vec![(String::new(), "Same as the site's Server".to_string())];
     preview.extend(envs.iter().cloned());
     let mut fields = vec![];
+    // Paths, images and addresses in monospace, as the web's input.mono.
+    let mono = |mut f: F| {
+        f.mono = true;
+        f
+    };
     if v.is_none() {
         let mut n = F::new("", "", FK::Note);
         n.item = 15;
@@ -560,14 +565,15 @@ fn site_form(v: Option<&Value>, x: &Value) -> Form {
     repo.choose(&at);
     fields.push(repo);
     fields.push(F::text("", "Branch").value(&g("branch")).half());
-    fields.push(
+    fields.push(mono(
         F::text("", "Content Directory")
             .value(&if v.is_some() { g("contentDir") } else { "src/content".into() })
             .half()
             .hint("Where the site keeps its content files."),
-    );
+    ));
     let mut assets = F::new("", "Asset Directories", FK::Multi).value(&list("assetDirs", "public")).half().hint("One per line, such as public.");
     assets.rows = 2;
+    assets.mono = true;
     fields.push(assets);
     fields.push(heading("Where It Runs"));
     let mut server = F::new("", "Server", FK::Select(servers)).half().hint("Optional until you publish. The environment running the site.");
@@ -580,19 +586,19 @@ fn site_form(v: Option<&Value>, x: &Value) -> Form {
             .placeholder("public_website")
             .hint("The container that serves the site. For a Compose service, its container, such as site-web-1; the project must be saved under Stacks."),
     );
-    fields.push(
+    fields.push(mono(
         F::text("", "Image Repository")
             .value(&g("image"))
             .half()
             .placeholder("registry.example.com/team/site")
             .hint("The image CI pushes, without a tag. Releases deploy the tag of the published commit."),
-    );
-    fields.push(
+    ));
+    fields.push(mono(
         F::text("", "Check Address")
             .value(&g("checkUrl"))
             .half()
             .hint("Fetched after each release starts; it must answer below 400 or the release goes back. Empty uses the first domain over HTTPS."),
-    );
+    ));
     fields.push(heading("Previews"));
     let mut ps = F::new("", "Preview Server", FK::Select(preview))
         .half()
@@ -600,13 +606,13 @@ fn site_form(v: Option<&Value>, x: &Value) -> Form {
     ps.choose(&g("previewEnvironmentId"));
     fields.push(ps);
     let dockerfile = if v.is_some() { g("previewDockerfile") } else { "Dockerfile".into() };
-    fields.push(
+    fields.push(mono(
         F::text("", "Dockerfile")
             .value(&dockerfile)
             .half()
             .placeholder("Dockerfile")
             .hint("Its path in the repository. The build gets no secrets or production settings."),
-    );
+    ));
     let port = v.and_then(|v| v["previewPort"].as_i64()).unwrap_or(80);
     let mut pf = F::new("", "Port", FK::Number).value(&port.to_string()).half().hint("The port the built image serves the site on.");
     pf.ends_row = true;
