@@ -4,6 +4,7 @@ import { ListView } from "std-widgets.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Tag, Button, Icons } from "basics.slint";
+import { SkeletonTable } from "loading.slint";
 
 export struct TableColumn {
     title: string,
@@ -210,7 +211,13 @@ export component DataTable inherits Rectangle {
                 background: Tokens.divider;
             }
         }
-        if root.rows.length == 0: Text {
+        // Still loading: the web's skeleton rows under the headings.
+        if root.rows.length == 0 && root.empty-text == "Loading…": SkeletonTable {
+            framed: false;
+            rows: 5;
+            columns: max(1, min(root.columns.length, 6));
+        }
+        if root.rows.length == 0 && root.empty-text != "Loading…": Text {
             height: 64px;
             text: root.empty-text;
             color: Graphite.muted;

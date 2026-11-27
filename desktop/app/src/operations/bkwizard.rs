@@ -1277,7 +1277,7 @@ fn follow(app: &App, job: String) {
     let Some(client) = app.client() else { return };
     let plan = get().and_then(|w| w.plan).map(|p| s(&p, "id").to_string()).unwrap_or_default();
     let gen = GEN.load(Ordering::SeqCst);
-    app.rt.spawn(async move {
+    app.rt.background(async move {
         loop {
             if GEN.load(Ordering::SeqCst) != gen {
                 return;

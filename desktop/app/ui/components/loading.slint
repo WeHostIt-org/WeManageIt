@@ -1,0 +1,130 @@
+// Loading states, as the web's (loading.css): one top bar, one spinner,
+// one skeleton. Colours are Graphite's, so light, dark and high contrast
+// follow.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+
+// The 3px bar under the top bar while foreground work is pending
+// (src/loading.rs): a cyan stripe sliding along a tinted track.
+export component TopProgress inherits Rectangle {
+    height: 3px;
+    clip: true;
+    background: Graphite.selected;
+    accessible-role: AccessibleRole.progress-indicator;
+    accessible-label: "Loading";
+    // 1.2s a pass, eased in and out, from -100% to 250% of its own width.
+    property <float> t: Math.mod(animation-tick() / 1ms, 1200) / 1200;
+    property <float> e: self.t < 0.5 ? 2 * self.t * self.t : 1 - Math.pow(-2 * self.t + 2, 2) / 2;
+    Rectangle {
+        width: parent.width * 0.4;
+        x: self.width * (-1 + 3.5 * parent.e);
+        border-radius: 2px;
+        background: Graphite.cyan;
+    }
+}
+
+// The 14px ring in a busy button: three quarters of a circle in the
+// button's ink, turning once every 0.8s.
+export component Spinner inherits Path {
+    in property <color> ink;
+    property <angle> a: Math.mod(animation-tick() / 1ms, 800) / 800 * 360deg;
+    width: 14px;
+    height: 14px;
+    viewbox-width: 14;
+    viewbox-height: 14;
+    stroke: root.ink;
+    stroke-width: 2px;
+    fill: transparent;
+    MoveTo {
+        x: 7 + 6 * Math.cos(root.a);
+        y: 7 + 6 * Math.sin(root.a);
+    }
+    ArcTo {
+        x: 7 + 6 * Math.cos(root.a + 270deg);
+        y: 7 + 6 * Math.sin(root.a + 270deg);
+        radius-x: 6;
+        radius-y: 6;
+        large-arc: true;
+        sweep: true;
+    }
+}
+
+// One grey rounded placeholder shape with a gentle pulse.
+export component Skeleton inherits Rectangle {
+    property <float> t: Math.mod(animation-tick() / 1ms, 2000) / 2000;
+    height: 14px;
+    border-radius: 7px;
+    background: Graphite.panel-raised;
+    opacity: 1 - 0.45 * (1 - Math.abs(self.t * 2 - 1));
+}
+
+// A list's table still loading: a header and rows in a framed panel,
+// widths varying a little row to row (the web's SkeletonTable).
+export component SkeletonTable inherits Rectangle {
+    in property <int> rows: 5;
+    in property <int> columns: 4;
+    // Off inside a table that already draws its frame and headings: the
+    // rows alone.
+    in property <bool> framed: true;
+    property <[float]> widths: [0.72, 0.54, 0.64, 0.46, 0.68, 0.58];
+    background: root.framed ? Graphite.panel : transparent;
+    border-radius: Tokens.panel-radius;
+    border-width: root.framed ? 1px : 0px;
+    border-color: Graphite.edge;
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Loading…";
+    VerticalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        spacing: 18px;
+        if root.framed: HorizontalLayout {
+            spacing: 24px;
+            for c in root.columns: Rectangle {
+                horizontal-stretch: c == 0 ? 2 : 1;
+                height: 10px;
+                Skeleton {
+                    x: 0px;
+                    width: parent.width * 0.4;
+                    height: 10px;
+                }
+            }
+        }
+        for r in root.rows: HorizontalLayout {
+            spacing: 24px;
+            for c in root.columns: Rectangle {
+                horizontal-stretch: c == 0 ? 2 : 1;
+                height: 14px;
+                Skeleton {
+                    x: 0px;
+                    width: parent.width * root.widths[Math.mod(c == 0 ? r : r + c + 2, 6)];
+                }
+            }
+        }
+    }
+}
+
+// A dialog's form still loading: labelled fields (the web's SkeletonDialog).
+export component SkeletonDialog inherits VerticalLayout {
+    in property <int> fields: 3;
+    padding-top: 4px;
+    padding-bottom: 8px;
+    spacing: 18px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Loading…";
+    for f in root.fields: VerticalLayout {
+        spacing: 8px;
+        Rectangle {
+            height: 12px;
+            Skeleton {
+                x: 0px;
+                width: parent.width * 0.3;
+                height: 12px;
+            }
+        }
+        Skeleton {
+            height: 38px;
+        }
+    }
+}

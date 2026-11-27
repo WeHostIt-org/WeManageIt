@@ -5,6 +5,7 @@
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
 import { Button, Tag } from "basics.slint";
+import { SkeletonDialog } from "loading.slint";
 import { Icon, Status } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
@@ -1923,8 +1924,10 @@ export component FormBody inherits VerticalLayout {
         // A form in a page's own panel (form-place 4) saves from the left, as the web's.
         if AppState.form-place == 4 && AppState.form-submit-label != "": Button {
             primary: !AppState.form-submit-plain;
-            text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
-            lead: AppState.form-busy ? "" : AppState.form-submit-lead;
+            // Busy keeps its words, with the web's spinner.
+            text: AppState.form-submit-label;
+            lead: AppState.form-submit-lead;
+            busy: AppState.form-busy;
             enabled: !AppState.form-busy && !AppState.form-loading;
             clicked => {
                 AppState.form-submit();
@@ -2003,8 +2006,9 @@ export component FormBody inherits VerticalLayout {
         if AppState.form-place != 4 && AppState.form-submit-label != "": Button {
             primary: !AppState.form-submit-danger;
             danger: AppState.form-submit-danger;
-            text: AppState.form-busy ? "Saving…" : AppState.form-submit-label;
-            lead: AppState.form-busy ? "" : AppState.form-submit-lead;
+            text: AppState.form-submit-label;
+            lead: AppState.form-submit-lead;
+            busy: AppState.form-busy;
             enabled: !AppState.form-busy && !AppState.form-loading && !AppState.form-submit-off;
             clicked => {
                 AppState.form-submit();
@@ -2035,10 +2039,7 @@ export component FormPanel inherits Rectangle {
                 font-weight: 700;
                 wrap: word-wrap;
             }
-            if AppState.form-loading: Text {
-                text: "Loading…";
-                color: Graphite.secondary;
-            }
+            if AppState.form-loading: SkeletonDialog { }
             if !AppState.form-loading: FormBody { }
         }
     }
@@ -2120,10 +2121,7 @@ export component FormDialog inherits Rectangle {
                             }
                         }
                     }
-                    if AppState.form-loading: Text {
-                        text: "Loading…";
-                        color: Graphite.secondary;
-                    }
+                    if AppState.form-loading: SkeletonDialog { }
                     if !AppState.form-loading: FormBody {
                         pair-width: AppState.form-settings ? 0px : (card.width - 2 * Tokens.dialog-padding - 16px) / 2;
                     }

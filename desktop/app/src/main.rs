@@ -27,6 +27,7 @@ mod infra;
 mod inventory;
 mod kube;
 mod linechart;
+mod loading;
 mod menus;
 mod monitoring;
 mod nav;
@@ -89,7 +90,8 @@ struct Pending {
 
 struct App {
     ui: slint::Weak<AppWindow>,
-    rt: tokio::runtime::Runtime,
+    // Foreground tasks spawned here show the top bar (src/loading.rs).
+    rt: loading::Rt,
     settings: RefCell<Settings>,
     settings_file: Option<PathBuf>,
     keychain: Keychain,
@@ -219,7 +221,7 @@ fn main() {
     );
     let app = Rc::new(App {
         ui: ui.as_weak(),
-        rt: tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("start the runtime"),
+        rt: loading::Rt::new(tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("start the runtime")),
         settings: RefCell::new(settings),
         settings_file,
         keychain: Keychain,
@@ -267,6 +269,14 @@ fn main() {
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
+    {
+        let weak = ui.as_weak();
+        loading::wire(move |on| {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<AppState>().set_top_progress(on);
+            }
+        });
+    }
     pages::wire(&app, &ui);
     stepup::wire(&app, &ui);
     password::wire(&app, &ui);
@@ -762,61 +772,65 @@ impl App {
         let (stop, stop_rx) = watch::channel(false);
         let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
         let router = Router::new();
-        {
-            let router = router.clone();
-            let client = client.clone();
-            self.rt.spawn(async move { router.run(client, state_tx, stop_rx).await });
-        }
-        {
-            let mut stop_rx = stop.subscribe();
-            self.rt.spawn(async move {
-                loop {
-                    tokio::select! {
-                        _ = stop_rx.changed() => return,
-                        changed = state_rx.changed() => {
-                            if changed.is_err() { return; }
-                            let live = match *state_rx.borrow() {
-                                LiveState::Connecting => 0,
-                                LiveState::Live => 1,
-                                LiveState::Reconnecting => 2,
-                            };
-                            on_ui(move |_, ui| ui.global::<AppState>().set_live_state(live));
+        // The live connection and its watchers last as long as the sign-in:
+        // never the top bar's work.
+        loading::in_background(|| {
+            {
+                let router = router.clone();
+                let client = client.clone();
+                self.rt.spawn(async move { router.run(client, state_tx, stop_rx).await });
+            }
+            {
+                let mut stop_rx = stop.subscribe();
+                self.rt.spawn(async move {
+                    loop {
+                        tokio::select! {
+                            _ = stop_rx.changed() => return,
+                            changed = state_rx.changed() => {
+                                if changed.is_err() { return; }
+                                let live = match *state_rx.borrow() {
+                                    LiveState::Connecting => 0,
+                                    LiveState::Live => 1,
+                                    LiveState::Reconnecting => 2,
+                                };
+                                on_ui(move |_, ui| ui.global::<AppState>().set_live_state(live));
+                            }
                         }
                     }
-                }
-            });
-        }
-        // Approvals waiting: checked every minute until Core sends an
-        // "approval requested" event (docs/DESKTOP.md, known limits).
-        {
-            let mut stop_rx = stop.subscribe();
-            self.rt.spawn(async move {
-                let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
-                loop {
-                    tokio::select! {
-                        _ = stop_rx.changed() => return,
-                        _ = every.tick() => on_ui(|app, _| app.poll_approvals()),
-                    }
-                }
-            });
-        }
-        operations::catalog::forget_workspaces();
-        // Each list refreshes when what it shows changes.
-        for key in pages::LIVE_KEYS.into_iter().chain(operations::catalog::live_keys()) {
-            let mut changed = router.subscribe(key);
-            let mut stop_rx = stop.subscribe();
-            self.rt.spawn(async move {
-                loop {
-                    tokio::select! {
-                        _ = stop_rx.changed() => return,
-                        c = changed.changed() => {
-                            if c.is_err() { return; }
-                            on_ui(move |app, _| app.on_live(key));
+                });
+            }
+            // Approvals waiting: checked every minute until Core sends an
+            // "approval requested" event (docs/DESKTOP.md, known limits).
+            {
+                let mut stop_rx = stop.subscribe();
+                self.rt.spawn(async move {
+                    let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+                    loop {
+                        tokio::select! {
+                            _ = stop_rx.changed() => return,
+                            _ = every.tick() => on_ui(|app, _| loading::in_background(|| app.poll_approvals())),
                         }
                     }
-                }
-            });
-        }
+                });
+            }
+            operations::catalog::forget_workspaces();
+            // Each list refreshes when what it shows changes.
+            for key in pages::LIVE_KEYS.into_iter().chain(operations::catalog::live_keys()) {
+                let mut changed = router.subscribe(key);
+                let mut stop_rx = stop.subscribe();
+                self.rt.spawn(async move {
+                    loop {
+                        tokio::select! {
+                            _ = stop_rx.changed() => return,
+                            c = changed.changed() => {
+                                if c.is_err() { return; }
+                                on_ui(move |app, _| loading::in_background(|| app.on_live(key)));
+                            }
+                        }
+                    }
+                });
+            }
+        });
         let settings = self.settings.borrow();
         let saved = settings.servers.iter().find(|s| s.address == address).cloned().unwrap_or_default();
         drop(settings);

@@ -10,6 +10,7 @@ import { ListPage } from "list.slint";
 import { SearchPanel } from "menus.slint";
 import { AppearancePage } from "appearance.slint";
 import { AppState, Section } from "../state.slint";
+import { TopProgress } from "../components/loading.slint";
 
 // The notifications bell with the unread count (mockup 07).
 component Bell inherits Rectangle {
@@ -821,6 +822,13 @@ export component ShellPage inherits Rectangle {
             }
             StatusBar {}
         }
+    }
+    // The web's 3px bar along the top bar's foot while foreground work is
+    // pending (src/loading.rs decides when).
+    if AppState.top-progress: TopProgress {
+        x: Tokens.sidebar-width;
+        y: Tokens.topbar-height;
+        width: parent.width - Tokens.sidebar-width;
     }
     // The search results float under the box; a click elsewhere below the
     // top bar closes them.

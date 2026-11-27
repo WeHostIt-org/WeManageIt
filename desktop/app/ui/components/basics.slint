@@ -2,6 +2,7 @@
 import { LineEdit } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
+import { Spinner } from "loading.slint";
 
 // The web's icons (lucide), as path commands in a 24-unit box.
 export global Icons {
@@ -70,25 +71,50 @@ export component Button inherits Rectangle {
     // edge on the selected tint; and a count in a cyan pill after the words.
     in property <bool> pressed;
     in property <string> count;
+    // While the work it started runs (the web's busy button): a spinner in
+    // place of the leading icon (or before the words), the words kept or
+    // busy-text when given, never narrower than at rest, full strength
+    // even when disabled, and no further clicks.
+    in property <bool> busy;
+    in property <string> busy-text;
     callback clicked;
+    property <bool> lit: root.enabled || root.busy;
+    property <bool> leading: root.lead != "" || root.busy;
     height: Tokens.control-height;
     // As wide as its words in a row, as the web's; a column still fills.
     horizontal-stretch: 0;
-    min-width: root.icon != "" ? Tokens.control-height : label.preferred-width + 2 * Tokens.button-padding + (root.lead != "" ? 24px : 0px) + (root.trail != "" ? 24px : 0px) + (root.count != "" ? pill.width + 6px : 0px);
+    min-width: root.icon != "" ? Tokens.control-height : max(label.preferred-width, rest.preferred-width) + 2 * Tokens.button-padding + (root.leading ? 24px : 0px) + (root.trail != "" ? 24px : 0px) + (root.count != "" ? pill.width + 6px : 0px);
     border-radius: Tokens.radius;
     border-width: root.primary || root.flat || root.danger ? 0px : 1px;
     border-color: root.pressed ? Graphite.cyan : Graphite.edge;
-    opacity: root.enabled ? 1 : 0.5;
+    opacity: root.lit ? 1 : 0.5;
     background: root.danger ? (touch.has-hover && root.enabled ? Tokens.danger-fill.darker(0.15) : Tokens.danger-fill) : root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : root.pressed ? Graphite.selected : (touch.has-hover && root.enabled ? Graphite.panel-raised : root.flat ? transparent : Graphite.panel);
     accessible-role: AccessibleRole.button;
     accessible-label: root.icon != "" ? root.label-for-icon : root.text;
     accessible-action-default => {
-        if (root.enabled) {
+        if (root.enabled && !root.busy) {
             root.clicked();
         }
     }
     forward-focus: focus;
-    if root.icon != "": Path {
+    // The resting words, unseen: the busy button keeps their width.
+    rest := Text {
+        visible: false;
+        text: root.icon != "" ? "" : root.text;
+        font-size: Tokens.control-font;
+        font-weight: root.primary ? Tokens.primary-weight : 500;
+    }
+    if root.busy && root.icon != "": Spinner {
+        x: (parent.width - 14px) / 2;
+        y: (parent.height - 14px) / 2;
+        ink: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
+    }
+    if root.busy && root.icon == "": Spinner {
+        x: (root.width - 24px - label.preferred-width) / 2 + 1px;
+        y: (parent.height - 14px) / 2;
+        ink: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
+    }
+    if root.icon != "" && !root.busy: Path {
         x: (parent.width - 16px) / 2;
         y: (parent.height - 16px) / 2;
         width: 16px;
@@ -101,7 +127,7 @@ export component Button inherits Rectangle {
         fill: transparent;
     }
     // Just before the words, which sit centred after it.
-    if root.lead != "" && root.icon == "": Path {
+    if root.lead != "" && root.icon == "" && !root.busy: Path {
         x: (root.width - 24px - label.preferred-width) / 2;
         y: (parent.height - 16px) / 2;
         width: 16px;
@@ -128,7 +154,7 @@ export component Button inherits Rectangle {
     }
     focus := FocusScope {
         key-pressed(event) => {
-            if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+            if (root.enabled && !root.busy && (event.text == Key.Return || event.text == " ")) {
                 root.clicked();
                 return accept;
             }
@@ -136,10 +162,10 @@ export component Button inherits Rectangle {
         }
     }
     label := Text {
-        x: root.lead != "" && root.icon == "" ? 24px : 0px;
+        x: root.leading && root.icon == "" ? 24px : 0px;
         width: parent.width - self.x - (root.count != "" ? pill.width + 6px : 0px) - (root.trail != "" && root.icon == "" ? 24px : 0px);
         height: parent.height;
-        text: root.icon != "" ? "" : root.text;
+        text: root.icon != "" ? "" : root.busy && root.busy-text != "" ? root.busy-text : root.text;
         color: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
         font-size: Tokens.control-font;
         font-weight: root.primary ? Tokens.primary-weight : 500;
@@ -165,8 +191,8 @@ export component Button inherits Rectangle {
         }
     }
     touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
+        enabled: root.enabled && !root.busy;
+        mouse-cursor: root.busy ? MouseCursor.progress : MouseCursor.pointer;
         clicked => {
             root.clicked();
         }

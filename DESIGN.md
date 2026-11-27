@@ -246,6 +246,8 @@ One system, three pieces, in `web/src/components` and `web/src/lib/loading.ts`:
 
 With reduced motion (the system setting or the app's Reduce motion preference) nothing moves: the bar is a still full-width line, the spinner a still ring, the skeleton still shapes.
 
+The desktop app draws the same three pieces (`desktop/app/ui/components/loading.slint`, decided in `desktop/app/src/loading.rs`): every task the app spawns counts for the top bar unless it was started as background work (the live connection, its refreshes, polling, followed runs and logs), with the same 150 ms, 300 ms and 30 s timings; its `Button` takes `busy` and `busy-text`; a table still loading shows skeleton rows under its headings and a form still loading shows the `dialog` shape. It has no reduced-motion setting yet, so these always move.
+
 ### Resource Header
 Title (headline) with a kind tag beside it, an optional secondary meta line (environment, connection, data age, using relative times that stay current and show the exact time on hover), and wrapping actions at the right.
 

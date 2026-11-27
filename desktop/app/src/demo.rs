@@ -633,7 +633,31 @@ fn sample_servers() -> Vec<Environment> {
     ]
 }
 
+/// "loading" is the fleet still loading, with the top bar and a form's
+/// skeleton; "<slug>-busy" is that slug's form with its button busy
+/// (docs/DESIGN.md, Loading States).
 pub fn show(ui: &AppWindow, which: &str) {
+    let (base, busy) = match which.strip_suffix("-busy") {
+        Some(b) => (b, true),
+        None => (if which == "loading" { "shell" } else { which }, false),
+    };
+    show_page(ui, base);
+    let s = ui.global::<AppState>();
+    if which == "loading" {
+        s.set_list_rows(ModelRc::default());
+        s.set_list_empty("Loading…".into());
+        s.set_list_cards(false);
+        s.set_top_progress(true);
+        s.set_form_title("Edit Server".into());
+        s.set_form_loading(true);
+        s.set_form_open(true);
+    }
+    if busy {
+        s.set_form_busy(true);
+    }
+}
+
+fn show_page(ui: &AppWindow, which: &str) {
     let s = ui.global::<AppState>();
     s.set_saved(ModelRc::new(VecModel::from(vec![
         SavedServerItem { name: "Production".into(), detail: "wmi.example.com · signed out".into(), tone: 0 },

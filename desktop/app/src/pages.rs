@@ -958,7 +958,7 @@ impl App {
             };
             self.poll.start(slint::TimerMode::Repeated, Duration::from_secs(every), move || {
                 if weak.upgrade().is_some() {
-                    on_ui(|app, _| app.load());
+                    on_ui(|app, _| crate::loading::in_background(|| app.load()));
                 }
             });
         } else {
@@ -3268,7 +3268,7 @@ impl App {
         if (live_key(section) != key && !server_page) || self.reload.running() {
             return;
         }
-        self.reload.start(slint::TimerMode::SingleShot, Duration::from_secs(1), || on_ui(|app, _| app.load()));
+        self.reload.start(slint::TimerMode::SingleShot, Duration::from_secs(1), || on_ui(|app, _| crate::loading::in_background(|| app.load())));
     }
 
     // The split pane --------------------------------------------------------
@@ -3314,7 +3314,7 @@ impl App {
         let mut stop = self.open_pane(&label, &format!("{} · {}", job.kind, rows::job_state(&job.state).0), job_actions(job.is_active()));
         *self.pane.borrow_mut() = Some(Pane::Job { id: job.id.clone(), active: job.is_active(), output: String::new() });
         let id = job.id.clone();
-        self.rt.spawn(async move {
+        self.rt.background(async move {
             let mut changed = router.subscribe(&format!("job:{id}"));
             loop {
                 let result: wemanageit::Result<Job> = client.call_as("GET", &path("/api/jobs/{id}", &[("id", &id)]), &[], None).await;
@@ -3429,7 +3429,7 @@ impl App {
         let mut query: Vec<(String, String)> = query.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         query.push(("tail".into(), "500".into()));
         let container = key;
-        self.rt.spawn(async move {
+        self.rt.background(async move {
             let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
             let mut last = String::new();
             loop {

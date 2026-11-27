@@ -548,7 +548,7 @@ fn follow(app: &crate::App) {
     let Some(client) = app.client() else { return };
     let id = s(&run, "id").into_owned();
     let path = format!("/api/pipelines/{}/runs/{}", enc(&pid), enc(&id));
-    app.rt.spawn(async move {
+    app.rt.background(async move {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
             let r = client.call("GET", &path, &[], None).await;
