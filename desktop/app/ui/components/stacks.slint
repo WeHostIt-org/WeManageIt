@@ -620,26 +620,17 @@ component Workspace inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if AppState.stk-selected != "": HorizontalLayout {
-            alignment: start;
-            Button {
-                text: "Open " + AppState.stk-selected + "'s Page";
-                lead: StkIcons.open;
-                clicked => {
-                    AppState.stk-act("page");
-                }
-            }
-        }
-        if AppState.stk-selected != "" && AppState.stk-has-details: VerticalLayout {
+        // The web's resource details: the description, the tags and links,
+        // then one button row with Open …'s Page and Edit Details.
+        if AppState.stk-selected != "": VerticalLayout {
             spacing: 8px;
-            if AppState.stk-desc != "": Text {
+            if AppState.stk-has-details && AppState.stk-desc != "": Text {
                 text: AppState.stk-desc;
                 color: Graphite.foreground;
                 font-size: 14px;
                 wrap: word-wrap;
             }
-            // Tags, links and the details button on one line, as the web's.
-            HorizontalLayout {
+            if AppState.stk-has-details && AppState.stk-tags.length + AppState.stk-links.length > 0: HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
                 for t in AppState.stk-tags: VerticalLayout {
@@ -690,7 +681,18 @@ component Workspace inherits Rectangle {
                         }
                     }
                 }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
                 Button {
+                    text: "Open " + AppState.stk-selected + "'s Page";
+                    lead: StkIcons.open;
+                    clicked => {
+                        AppState.stk-act("page");
+                    }
+                }
+                if AppState.stk-has-details: Button {
                     text: AppState.stk-desc == "" && AppState.stk-tags.length + AppState.stk-links.length == 0 ? "Add Details" : "Edit Details";
                     lead: StkIcons.pencil;
                     clicked => {
