@@ -59,6 +59,7 @@ pub(crate) mod apps;
 pub(crate) mod correlations;
 pub(crate) mod datasources;
 pub(crate) mod dependencies;
+pub(crate) mod embedpolicy;
 pub(crate) mod fileconnections;
 pub(crate) mod httproutes;
 pub(crate) mod ingestion;

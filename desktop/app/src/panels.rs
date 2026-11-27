@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 65] = [
+const CATALOG: [&str; 66] = [
+    "embed-policy",
     "web-apps",
     "file-connections",
     "protocols",
@@ -176,6 +177,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "protocols" => crate::operations::protocols::draw(st, p),
         "file-connections" => crate::operations::fileconnections::draw(st, p),
         "web-apps" => crate::operations::webapps::draw(st, p),
+        "embed-policy" => crate::operations::embedpolicy::draw(st, p),
         "silences" => crate::operations::silences::draw(st, p),
         "rules" => crate::operations::rules::draw(st, p),
         "slos" => crate::operations::slos::draw(st, p),
@@ -242,6 +244,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "protocols" => crate::operations::protocols::header(app, id),
         "file-connections" => crate::operations::fileconnections::header(app, id),
         "web-apps" => crate::operations::webapps::header(app, id),
+        "embed-policy" => crate::operations::embedpolicy::header(app, id),
         "silences" => crate::operations::silences::header(app, id),
         "rules" => crate::operations::rules::header(app, id),
         "slos" => crate::operations::slos::header(app, id),
@@ -392,6 +395,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "web-apps" => {
             crate::operations::webapps::panel_act(app, sid, id, row, item);
+            true
+        }
+        "embed-policy" => {
+            crate::operations::embedpolicy::panel_act(app, sid, id, row, item);
             true
         }
         "silences" => {
@@ -602,6 +609,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::webapps::pick(app, sid, id, i);
             true
         }
+        "embed-policy" => {
+            crate::operations::embedpolicy::pick(app, sid, id, i);
+            true
+        }
         "connections" => {
             crate::operations::connections::pick(app, sid, id, i);
             true
@@ -776,6 +787,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "web-apps" => {
             crate::operations::webapps::edit(app, sid, row, text);
+            true
+        }
+        "embed-policy" => {
+            crate::operations::embedpolicy::edit(app, sid, row, text);
             true
         }
         "connections" => {
