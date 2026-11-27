@@ -4356,11 +4356,17 @@ component Panel inherits Rectangle {
                 padding-bottom: root.s.boxed ? 20px : 40px;
                 spacing: 8px;
                 alignment: start;
-                Text {
-                    text: root.s.boxed ? "▼" : "▶";
-                    color: Graphite.foreground;
-                    font-size: 11px;
-                    vertical-alignment: center;
+                // Drawn rather than "▶" so it never turns into an emoji.
+                VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 10px;
+                        height: 10px;
+                        commands: root.s.boxed ? "M0 1.5 L10 1.5 L5 9.5 Z" : "M1.5 0 L9.5 5 L1.5 10 Z";
+                        fill: Graphite.foreground;
+                        viewbox-width: 10;
+                        viewbox-height: 10;
+                    }
                 }
                 Text {
                     text: root.s.title;

@@ -484,12 +484,12 @@ export component SiteBlocks inherits VerticalLayout {
                     }
                     Rectangle {
                         height: hd.preferred-height;
-                        hd := Text {
+                        // cells[1] is the content folder, in the code font.
+                        hd := StyledText {
                             width: parent.width;
-                            text: r.cells[0].sub;
-                            color: Graphite.secondary;
-                            font-size: 14px;
-                            wrap: word-wrap;
+                            text: @markdown("\{r.cells[0].sub}`\{r.cells[1].text}`\{r.cells[2].text}");
+                            default-color: Graphite.secondary;
+                            default-font-size: 14px;
                         }
                     }
                 }

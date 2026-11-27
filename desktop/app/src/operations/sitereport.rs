@@ -269,14 +269,17 @@ fn extraction_rows(x: &Value) -> Vec<(KRow, Line)> {
     let list = arr(&x["extractions"]);
     // The web's extraction-head: the heading and its words, Propose at the
     // right, a rule under them.
-    let mut head = t("Content Extraction").sub(format!(
-        "Claude reads the site's pages and components and proposes content files in {}, changing the components to read them so the site looks the same. Nothing changes until you add the proposal to the draft.",
-        s(site, "contentDir")
-    ));
+    // The words around the content folder, which is in the code font.
+    let mut head = t("Content Extraction").sub("Claude reads the site's pages and components and proposes content files in ");
     head.button = if list.is_empty() { "Propose Content Files" } else { "Propose Again" }.into();
     head.lead = SPARKLES.into();
     head.on = list.first().is_some_and(|l| s(l, "state") == "running");
-    let mut out = vec![(blk(21, vec![head]), Line::Propose)];
+    let words = vec![
+        head,
+        t(s(site, "contentDir")),
+        t(", changing the components to read them so the site looks the same. Nothing changes until you add the proposal to the draft."),
+    ];
+    let mut out = vec![(blk(21, words), Line::Propose)];
     let Some(latest) = list.first() else {
         if x["extractions"].is_array() {
             out.push((space(14), Line::Other));
