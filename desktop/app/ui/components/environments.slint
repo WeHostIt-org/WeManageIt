@@ -142,7 +142,6 @@ component Card inherits Rectangle {
     border-color: Graphite.edge;
     VerticalLayout {
         padding: 22px;
-        alignment: start;
         HorizontalLayout {
             height: 39px;
             Rectangle {
@@ -208,6 +207,7 @@ component Card inherits Rectangle {
             wrap: word-wrap;
         }
         if root.c.refuses != "": HorizontalLayout {
+            vertical-stretch: 0;
             padding-bottom: 2px;
             spacing: 6px;
             VerticalLayout {
@@ -227,6 +227,7 @@ component Card inherits Rectangle {
             }
         }
         if root.c.tags.length > 0: HorizontalLayout {
+            vertical-stretch: 0;
             spacing: 5px;
             alignment: start;
             for t in root.c.tags: Chip {
@@ -300,6 +301,12 @@ component Card inherits Rectangle {
             font-size: 14px;
             wrap: word-wrap;
             overflow: elide;
+        }
+        // The row's cards share its height; the room goes above the
+        // footer so every footer starts at the same line (the web's
+        // subgrid card-body).
+        Rectangle {
+            vertical-stretch: 1;
         }
         Rectangle {
             height: 15px;
