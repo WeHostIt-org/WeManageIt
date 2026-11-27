@@ -68,7 +68,8 @@ fn owner(app: &App) -> String {
 }
 
 /// The catalog pages drawn as panels, by slug.
-const CATALOG: [&str; 69] = [
+const CATALOG: [&str; 70] = [
+    "site-releases",
     "sites",
     "site-changes",
     "site-assets",
@@ -184,6 +185,7 @@ pub fn catalog(st: &AppState, p: &crate::operations::catalog::Page) -> bool {
         "site-assets" => crate::operations::siteassets::draw(st, p),
         "site-changes" => crate::operations::sitechanges::draw(st, p),
         "sites" => crate::operations::websites::draw(st, p),
+        "site-releases" => crate::operations::sitereleases::draw(st, p),
         "silences" => crate::operations::silences::draw(st, p),
         "rules" => crate::operations::rules::draw(st, p),
         "slos" => crate::operations::slos::draw(st, p),
@@ -254,6 +256,7 @@ pub fn header(app: &App, slug: &str, id: &str) -> bool {
         "site-assets" => crate::operations::siteassets::header(app, id),
         "site-changes" => crate::operations::sitechanges::header(app, id),
         "sites" => crate::operations::websites::header(app, id),
+        "site-releases" => crate::operations::sitereleases::header(app, id),
         "silences" => crate::operations::silences::header(app, id),
         "rules" => crate::operations::rules::header(app, id),
         "slos" => crate::operations::slos::header(app, id),
@@ -420,6 +423,10 @@ pub fn act(app: &Rc<App>, sid: &str, id: &str, row: i32, item: i32) -> bool {
         }
         "sites" => {
             crate::operations::websites::panel_act(app, sid, id, row, item);
+            true
+        }
+        "site-releases" => {
+            crate::operations::sitereleases::panel_act(app, sid, id, row, item);
             true
         }
         "silences" => {
@@ -646,6 +653,10 @@ pub fn pick(app: &App, sid: &str, id: &str, i: i32) -> bool {
             crate::operations::websites::pick(app, sid, id, i);
             true
         }
+        "site-releases" => {
+            crate::operations::sitereleases::pick(app, sid, id, i);
+            true
+        }
         "connections" => {
             crate::operations::connections::pick(app, sid, id, i);
             true
@@ -836,6 +847,10 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
         }
         "sites" => {
             crate::operations::websites::edit(app, sid, row, text);
+            true
+        }
+        "site-releases" => {
+            crate::operations::sitereleases::edit(app, sid, row, text);
             true
         }
         "connections" => {

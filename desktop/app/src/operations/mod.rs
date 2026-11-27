@@ -75,6 +75,7 @@ pub(crate) mod shareusers;
 pub(crate) mod silences;
 pub(crate) mod siteassets;
 pub(crate) mod sitechanges;
+pub(crate) mod sitereleases;
 pub(crate) mod snapshots;
 pub(crate) mod telemetry;
 pub(crate) mod traces;
