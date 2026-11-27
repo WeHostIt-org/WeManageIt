@@ -828,7 +828,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                 let on = fleet.agents.iter().filter(|a| a.online).count();
                 let rev = fleet.agents.iter().filter(|a| a.revoked).count();
                 s.set_stats(crate::pages::fleet_stats(on, fleet.agents.len() - on - rev, rev));
-                s.set_list_rows(rows::model(fleet.agents.iter().map(crate::servers::card).collect()));
+                s.set_list_rows(rows::model(crate::servers::cards(&fleet.agents.iter().collect::<Vec<_>>())));
                 s.set_list_card_buttons(ModelRc::new(VecModel::from(fleet.agents.iter().map(|a| crate::servers::buttons(a, true)).collect::<Vec<_>>())));
                 s.set_list_card_height(crate::servers::RICH);
                 s.set_list_card_per_row(3);

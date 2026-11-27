@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 use wemanageit::Client;
 use wmi_desktop_core::models::{Agent, AgentKey, Environment, EnvironmentConnection, SshServer};
 
@@ -132,7 +132,7 @@ fn details(a: &Agent) -> Vec<(&'static str, String)> {
     d.push(("Last connected", stamp(&a.last_seen)));
     d.push(("Certificate expires", day(&a.certificate_expires)));
     if !a.transport.is_empty() {
-        d.push(("Connection", format!("{}{}", transport(&a.transport), if a.require_mtls { " · mutual TLS required" } else { "" })));
+        d.push(("Reaches Core over", format!("{}{}", transport(&a.transport), if a.require_mtls { " · mutual TLS required" } else { "" })));
     }
     match a.trust_mode.as_str() {
         "pinned" => d.push(("Trusts for Core", "Core's own authority only".into())),
@@ -191,6 +191,40 @@ pub fn card(a: &Agent) -> TableRow {
     row(&a.id, cells)
 }
 
+/// Cards in rows of three, as `card`, each with room (a tone 53 cell, its
+/// height in px) after its rows so every footer in a grid row starts at
+/// the same line, as the web's card bodies share their row's height.
+pub fn cards(agents: &[&Agent]) -> Vec<TableRow> {
+    let mut out: Vec<TableRow> = agents.iter().map(|a| card(a)).collect();
+    let heights: Vec<f32> = out.iter().map(body_height).collect();
+    for (k, r) in out.iter_mut().enumerate() {
+        let start = k / 3 * 3;
+        let tallest = heights[start..(start + 3).min(heights.len())].iter().cloned().fold(0.0, f32::max);
+        let room = tallest - heights[k];
+        if room > 0.0 {
+            let mut cells: Vec<crate::TableCell> = r.cells.iter().collect();
+            cells.push(cell(format!("{room}"), "", 53));
+            *r = row(&r.id, cells);
+        }
+    }
+    out
+}
+
+/// What a card's tags and rows take in the desktop's card (layout.slint's
+/// RichCard): the chips' 26px, and per row its 17px lines and 10px gap.
+fn body_height(r: &TableRow) -> f32 {
+    let mut h = 0.0;
+    let mut tags = false;
+    for c in r.cells.iter() {
+        match c.tone {
+            50 => tags = true,
+            51 => h += 17.0 * (c.text.matches('\n').count() + 1) as f32 + 10.0,
+            _ => {}
+        }
+    }
+    h + if tags { 26.0 } else { 0.0 }
+}
+
 /// Any height above zero draws the web's rich cards, each grid row as tall
 /// as its tallest card.
 pub const RICH: f32 = 1.0;
@@ -199,16 +233,18 @@ fn act(id: &str, label: &str, primary: bool) -> ActionItem {
     ActionItem { id: id.into(), label: label.into(), primary, needs_row: true, danger: false }
 }
 
-/// A card's buttons: View Containers (or View Cluster) on the left; for
-/// administrators Edit, Approve, Change Agent Options, SSH Certificates,
-/// Wake and Revoke.
+/// A card's buttons, as the web's one left-aligned row that wraps: Approve
+/// first while it waits (administrators), View Containers (or View
+/// Cluster), then for administrators Edit, Change Agent Options, SSH
+/// Certificates, Wake and Revoke.
 pub fn buttons(a: &Agent, admin: bool) -> CardButtons {
-    let mut items = vec![act("open", if a.kind == "kubernetes" { "View Cluster" } else { "View Containers" }, false)];
+    let mut items = vec![];
+    if admin && !a.approved && !a.revoked {
+        items.push(act("srv-approve", "Approve", true));
+    }
+    items.push(act("open", if a.kind == "kubernetes" { "View Cluster" } else { "View Containers" }, false));
     if admin {
         items.push(act("srv-edit", "@edit", false));
-        if !a.approved && !a.revoked {
-            items.push(act("srv-approve", "Approve", true));
-        }
         if !a.revoked && !a.recovery {
             items.push(act("srv-opts", "Change Agent Options", false));
         }
@@ -235,13 +271,14 @@ fn button_width(label: &str) -> f32 {
     }
 }
 
-/// The web wraps the buttons after the first to fit the card (a third of
-/// a 1400px window, less its padding): where each line starts.
+/// The web wraps the buttons to fit the card (a third of a 1400px window,
+/// less its padding): where each line starts. The first line starts at 0,
+/// which tells RichCard to lay every line out from the left.
 fn wrap(items: &[ActionItem]) -> Vec<i32> {
-    const ROOM: f32 = 310.0;
+    const ROOM: f32 = 300.0;
     let mut starts = vec![];
     let mut used = ROOM + 1.0;
-    for (i, b) in items.iter().enumerate().skip(1) {
+    for (i, b) in items.iter().enumerate() {
         let w = button_width(&b.label);
         if used + 8.0 + w > ROOM {
             starts.push(i as i32);
@@ -489,7 +526,6 @@ pub fn woke(name: &str, answer: &serde_json::Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use slint::Model;
 
     #[test]
     fn cards_read_as_the_web() {
@@ -504,9 +540,20 @@ mod tests {
         let b = buttons(&a, true);
         let ids: Vec<String> = b.items.iter().map(|x| x.id.to_string()).collect();
         assert_eq!(ids, ["open", "srv-edit", "srv-opts", "srv-ssh", "srv-revoke"]);
+        // One row from the left, wrapping as the web's: View Containers
+        // and Edit, Change Agent Options, then SSH Certificates and Revoke.
+        let starts: Vec<i32> = b.starts.iter().collect();
+        assert_eq!(starts, [0, 2, 3]);
         let waiting = Agent { approved: false, ..a.clone() };
         assert_eq!(state(&waiting).0, "Waiting for approval");
-        assert!(buttons(&waiting, true).items.iter().any(|x| x.id == "srv-approve"));
+        assert_eq!(buttons(&waiting, true).items.row_data(0).unwrap().id, "srv-approve", "Approve comes first");
+        // Footers line up: the shorter card gets the difference as room.
+        let tall = Agent { approved: false, pending_tags: Some(vec!["lab".into()]), ..a.clone() };
+        let rows = cards(&[&a, &tall]);
+        let room: Vec<f32> = rows[0].cells.iter().filter(|c| c.tone == 53).map(|c| c.text.parse().unwrap()).collect();
+        assert_eq!(room.len(), 1);
+        assert!(room[0] > 0.0);
+        assert!(!rows[1].cells.iter().any(|c| c.tone == 53));
         assert_eq!(every(300), "5m");
     }
 

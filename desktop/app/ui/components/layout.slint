@@ -294,7 +294,8 @@ export component SideTabs inherits VerticalLayout {
 // top, the name, chips (tone 50), label and value rows (tone 51: sub is the
 // label, in the web's 1 : 1.2 columns, long values wrapping), lines (tone 52),
 // then the buttons under a rule: the first on the left, the rest right-aligned
-// and wrapped where CardButtons.starts says.
+// and wrapped where CardButtons.starts says (or, for Servers, all of them
+// in one row from the left that wraps).
 // A card's tags (tone 50) as the web's chips.
 component Chips inherits HorizontalLayout {
     in property <[TableCell]> cells;
@@ -320,6 +321,8 @@ component RichCard inherits Rectangle {
     in property <TableRow> entry;
     property <bool> server: root.entry.cells[0].sub == "server";
     in property <CardButtons> buttons;
+    // starts[0] == 0: every button flows from the left (Servers).
+    property <bool> flow: root.buttons.starts.length > 0 && root.buttons.starts[0] == 0;
     in property <bool> chosen;
     callback picked();
     callback pressed(string);
@@ -429,6 +432,10 @@ component RichCard inherits Rectangle {
                     color: Graphite.foreground;
                     font-size: 14px;
                 }
+                // Room so the footers in a grid row start together.
+                if c.tone == 53: Rectangle {
+                    height: c.text.to-float() * 1px;
+                }
             }
         }
         // Other cards (Onboarding Keys) show their tags under the lines,
@@ -440,7 +447,7 @@ component RichCard inherits Rectangle {
             height: 1px;
             background: Graphite.edge;
         }
-        if root.buttons.items.length > 0: HorizontalLayout {
+        if root.buttons.items.length > 0 && !root.flow: HorizontalLayout {
             alignment: start;
             Button {
                 text: Icons.name(root.buttons.items[0].label);
@@ -453,20 +460,42 @@ component RichCard inherits Rectangle {
             }
         }
         // Lines of the other buttons: line l runs from starts[l] to the
-        // next start (or the end).
-        for _[l] in root.buttons.starts.length: HorizontalLayout {
-            alignment: end;
+        // next start (or the end). In a flow (Servers) every button is in
+        // the lines, from the left, 8px apart as the web's card-actions.
+        if root.flow: VerticalLayout {
             spacing: 8px;
-            for _[k] in (l + 1 < root.buttons.starts.length ? root.buttons.starts[l + 1] : root.buttons.items.length) - root.buttons.starts[l]: Button {
-                property <ActionItem> b: root.buttons.items[root.buttons.starts[l] + k];
-                text: Icons.name(self.b.label);
-                icon: Icons.of(self.b.label);
-                label-for-icon: Icons.name(self.b.label);
-                primary: self.b.primary;
-                // The web draws an icon-only button (the pencil) without a frame.
-                flat: Icons.of(self.b.label) != "";
-                clicked => {
-                    root.pressed(self.b.id);
+            for _[l] in root.buttons.starts.length: HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                for _[k] in (l + 1 < root.buttons.starts.length ? root.buttons.starts[l + 1] : root.buttons.items.length) - root.buttons.starts[l]: Button {
+                    property <ActionItem> b: root.buttons.items[root.buttons.starts[l] + k];
+                    text: Icons.name(self.b.label);
+                    icon: Icons.of(self.b.label);
+                    label-for-icon: Icons.name(self.b.label);
+                    primary: self.b.primary;
+                    flat: Icons.of(self.b.label) != "";
+                    clicked => {
+                        root.pressed(self.b.id);
+                    }
+                }
+            }
+        }
+        if !root.flow: VerticalLayout {
+            spacing: 12px;
+            for _[l] in root.buttons.starts.length: HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                for _[k] in (l + 1 < root.buttons.starts.length ? root.buttons.starts[l + 1] : root.buttons.items.length) - root.buttons.starts[l]: Button {
+                    property <ActionItem> b: root.buttons.items[root.buttons.starts[l] + k];
+                    text: Icons.name(self.b.label);
+                    icon: Icons.of(self.b.label);
+                    label-for-icon: Icons.name(self.b.label);
+                    primary: self.b.primary;
+                    // The web draws an icon-only button (the pencil) without a frame.
+                    flat: Icons.of(self.b.label) != "";
+                    clicked => {
+                        root.pressed(self.b.id);
+                    }
                 }
             }
         }

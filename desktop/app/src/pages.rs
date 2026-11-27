@@ -1673,11 +1673,11 @@ impl App {
                 for (i, a) in fleet.agents.iter().enumerate().take(list.len()) {
                     if keep(format!("{} {}", a.name, a.tags.as_deref().unwrap_or_default().join(" "))) {
                         visible.push(i);
-                        table.push(crate::servers::card(a));
                         buttons.push(crate::servers::buttons(a, admin));
                         shown.push(a);
                     }
                 }
+                table.extend(crate::servers::cards(&shown));
                 s.set_list_card_buttons(ModelRc::new(VecModel::from(buttons)));
                 s.set_list_card_height(crate::servers::RICH);
                 s.set_list_sections(if admin { crate::servers::sections(&fleet) } else { ModelRc::default() });
