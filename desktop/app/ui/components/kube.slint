@@ -4422,10 +4422,14 @@ component Panel inherits Rectangle {
                             font-weight: 700;
                             vertical-alignment: center;
                         }
+                    // At its own width, so the box hugs the words and badge.
                         Text {
                             text: r.cells[1].text;
+                        width: self.preferred-width;
+                        height: parent.height;
                             color: Graphite.foreground;
                             font-size: 15px;
+                            horizontal-stretch: 0;
                             vertical-alignment: center;
                         }
                         VerticalLayout {
@@ -4433,12 +4437,14 @@ component Panel inherits Rectangle {
                             Rectangle {
                                 height: 26px;
                                 width: cbt.preferred-width + 16px;
+                            horizontal-stretch: 0;
                                 border-radius: 6px;
                                 background: KTone.badge(r.cells[2].tone - 10);
                                 cbt := Text {
                                     text: "• " + r.cells[2].text;
                                     color: KTone.ink(r.cells[2].tone - 10);
                                     font-size: 13px;
+                            horizontal-stretch: 0;
                                     font-weight: 600;
                                 }
                             }
