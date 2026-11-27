@@ -11,6 +11,7 @@ import { EmptyState } from "layout.slint";
 import { Plot } from "monitoring.slint";
 import { LineChart } from "linechart.slint";
 import { Chart } from "chart.slint";
+import { AssetGrid, SiteBlocks } from "siteblocks.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, KSec, KCell, KRow, KAct, KLine, KIcon } from "../state.slint";
@@ -71,7 +72,7 @@ component Lines inherits VerticalLayout {
     // A kind 15 line's nth download link was clicked.
     callback link(int);
     spacing: 4px;
-    for l in root.lines: VerticalLayout {
+    for l[li] in root.lines: VerticalLayout {
         padding-top: l.gap ? 10px : 0px;
         // Up to three download links side by side (15): text, sub and
         // icon as their words (the web's MD, CSV and JSON).
@@ -260,9 +261,10 @@ component Lines inherits VerticalLayout {
         // Small grey words (12, the web's small), small mono grey words
         // (13, the web's versions and aliases), or small words in a tone
         // (14, the web's fix-line), under a cell's words.
-        if l.kind == 12 || l.kind == 13 || l.kind == 14: Text {
+        // 19: small words in a tone at regular weight (Web Apps' blocked).
+        if l.kind == 12 || l.kind == 13 || l.kind == 14 || l.kind == 19: Text {
             text: l.text;
-            color: l.kind == 14 ? KTone.ink(l.tone) : Graphite.secondary;
+            color: l.kind == 14 || l.kind == 19 ? KTone.ink(l.tone) : Graphite.secondary;
             font-size: Tokens.cell-sub-font;
             font-family: l.kind == 13 ? Tokens.mono : Tokens.font;
             font-weight: l.kind == 14 ? 600 : 400;
@@ -359,6 +361,62 @@ component Lines inherits VerticalLayout {
                 }
             }
         }
+        // An address (18, the web's Web Apps address): a small framed tag
+        // (sub), the host as a link (text) and the external-link icon;
+        // clicking sends the line's index as link().
+        if l.kind == 18: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            if l.sub != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: at.preferred-height + 8px;
+                    width: at.preferred-width + 16px;
+                    border-radius: 5px;
+                    border-width: 1px;
+                    border-color: Graphite.edge;
+                    background: Graphite.panel-raised;
+                    at := Text {
+                        text: l.sub;
+                        color: Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 500;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                accessible-role: AccessibleRole.button;
+                accessible-label: l.text;
+                VerticalLayout {
+                    alignment: center;
+                    ah := Text {
+                        text: l.text;
+                        color: Tokens.link;
+                        font-size: Tokens.cell-font;
+                    }
+                    Rectangle {
+                        height: 1px;
+                        width: ah.preferred-width;
+                        background: Tokens.link;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Icon {
+                        d: "M15 3h6v6 M10 14 21 3 M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6";
+                        ink: Tokens.link;
+                        size: 13px;
+                    }
+                }
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.link(li);
+                    }
+                }
+            }
+        }
         if l.kind == 4: HorizontalLayout {
             spacing: 3px;
             alignment: start;
@@ -366,6 +424,28 @@ component Lines inherits VerticalLayout {
                 m: m;
             }
         }
+    }
+}
+
+// Wrapped words whose height is measured at the width they are given, so a
+// card that keeps its own height (a pair's own) does not cut them off.
+component Wrapped inherits Rectangle {
+    in property <string> text;
+    in property <brush> ink: Graphite.foreground;
+    in property <length> font-size: 14px;
+    in property <string> font-family: Tokens.font;
+    in property <int> font-weight: 400;
+    min-height: wt.preferred-height;
+    wt := Text {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        text: root.text;
+        color: root.ink;
+        font-size: root.font-size;
+        font-family: root.font-family;
+        font-weight: root.font-weight;
+        wrap: word-wrap;
     }
 }
 
@@ -589,7 +669,8 @@ component Cell inherits VerticalLayout {
         color: root.c.link && !root.c.plain2 ? Tokens.link : root.c.plain2 && root.c.bold ? Graphite.cyan : Graphite.foreground;
         font-size: root.c.mono ? 14px : Tokens.cell-font;
         font-family: root.c.mono ? Tokens.mono : Tokens.font;
-        font-weight: (root.c.link && !root.c.plain2) || root.c.bold ? 600 : 400;
+        // A bold link is the web's strong row link (Web Apps' names).
+        font-weight: root.c.link && root.c.bold && !root.c.plain2 ? 700 : (root.c.link && !root.c.plain2) || root.c.bold ? 600 : 400;
         wrap: word-wrap;
         TouchArea {
             enabled: root.c.link;
@@ -1007,47 +1088,51 @@ component Table inherits VerticalLayout {
             }
         }
         // One-line rows are dense as the web's tables (about 40px); rows
-        // with a second line keep room for it. Cells sit in the middle.
-        if r.kind != 1: HorizontalLayout {
-            property <bool> lines: (r.cells.length > 0 && r.cells[0].sub != "") || (r.cells.length > 1 && r.cells[1].sub != "") || (r.cells.length > 2 && r.cells[2].sub != "") || (r.cells.length > 3 && r.cells[3].sub != "");
-            padding-top: self.lines ? 14px : 9px;
-            padding-bottom: self.lines ? 14px : 9px;
-            padding-left: 20px;
-            padding-right: 20px;
-            for c[ci] in r.cells: Cell {
-                width: root.px ? root.s.widths[ci] * 1px : root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
-                alignment: center;
-                padding-right: 12px;
-                c: c;
-                choices: r.options;
-                clicked => {
-                    AppState.kube-act(root.s.id, "link", ri, ci);
+        // with a second line keep room for it. Cells sit in the middle. A
+        // row of kind 40 is the chosen one, as the web's tr.selected.
+        if r.kind != 1: Rectangle {
+            background: r.kind == 40 ? Graphite.selected : transparent;
+            HorizontalLayout {
+                property <bool> lines: (r.cells.length > 0 && r.cells[0].sub != "") || (r.cells.length > 1 && r.cells[1].sub != "") || (r.cells.length > 2 && r.cells[2].sub != "") || (r.cells.length > 3 && r.cells[3].sub != "");
+                padding-top: self.lines ? 14px : 9px;
+                padding-bottom: self.lines ? 14px : 9px;
+                padding-left: 20px;
+                padding-right: 20px;
+                for c[ci] in r.cells: Cell {
+                    width: root.px ? root.s.widths[ci] * 1px : root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
+                    alignment: center;
+                    padding-right: 12px;
+                    c: c;
+                    choices: r.options;
+                    clicked => {
+                        AppState.kube-act(root.s.id, "link", ri, ci);
+                    }
+                    pressed => {
+                        AppState.kube-act(root.s.id, "cell-button", ri, ci);
+                    }
+                    pressed2 => {
+                        AppState.kube-act(root.s.id, "cell-button2", ri, ci);
+                    }
+                    icon(i) => {
+                        AppState.kube-act(root.s.id, "cell-icon", ri, ci * 100 + i);
+                    }
+                    // The column and the choice: column * 100 + index.
+                    chosen(i) => {
+                        AppState.kube-act(root.s.id, "cell-choice", ri, ci * 100 + i);
+                    }
+                    checked => {
+                        AppState.kube-act(root.s.id, "cell-check", ri, ci);
+                    }
                 }
-                pressed => {
-                    AppState.kube-act(root.s.id, "cell-button", ri, ci);
-                }
-                pressed2 => {
-                    AppState.kube-act(root.s.id, "cell-button2", ri, ci);
-                }
-                icon(i) => {
-                    AppState.kube-act(root.s.id, "cell-icon", ri, ci * 100 + i);
-                }
-                // The column and the choice: column * 100 + index.
-                chosen(i) => {
-                    AppState.kube-act(root.s.id, "cell-choice", ri, ci * 100 + i);
-                }
-                checked => {
-                    AppState.kube-act(root.s.id, "cell-check", ri, ci);
-                }
-            }
-            if root.s.menu: Rectangle {
-                width: root.menu-w;
-                if r.menu.length > 0: RowMenu {
-                    x: parent.width - self.width;
-                    y: 0px;
-                    r: r;
-                    chose(i) => {
-                        AppState.kube-act(root.s.id, "menu", ri, i);
+                if root.s.menu: Rectangle {
+                    width: root.menu-w;
+                    if r.menu.length > 0: RowMenu {
+                        x: parent.width - self.width;
+                        y: 0px;
+                        r: r;
+                        chose(i) => {
+                            AppState.kube-act(root.s.id, "menu", ri, i);
+                        }
                     }
                 }
             }
@@ -1335,8 +1420,9 @@ component SetRow inherits VerticalLayout {
             AppState.kube-pick(root.sid, "row-" + root.ri, self.current-index);
         }
     }
+    // pick sets a taller box in pixels (the web's rows=5).
     if root.r.kind == 3: TextEdit {
-        height: 96px;
+        height: root.r.pick > 0 ? root.r.pick * 1px : 96px;
         text: root.r.cells[0].sub2;
         font-size: 14px;
         enabled: !root.r.off;
@@ -1586,7 +1672,8 @@ component SetTriple inherits HorizontalLayout {
     spacing: 20px;
     alignment: start;
     SetRow {
-        width: root.b == -2 ? root.third * 3 + 40px : root.third;
+        // b is -3 when a takes two thirds (the web's narrower form).
+        width: root.b == -2 ? root.third * 3 + 40px : root.b == -3 ? root.third * 2 + 20px : root.third;
         s: root.s;
         r: root.s.rows[root.a];
         ri: root.a;
@@ -1990,10 +2077,11 @@ component PanelBarRow inherits HorizontalLayout {
             ri: ri;
         }
     }
+    // (cols 2: the buttons go on a line of their own, under PanelBar.)
     for a in root.s.bar-acts: VerticalLayout {
         alignment: end;
         horizontal-stretch: 0;
-        Button {
+        if root.s.cols != 2: Button {
             height: 36px;
             text: a.label;
             lead: a.lead;
@@ -2028,6 +2116,25 @@ component PanelBar inherits VerticalLayout {
     }
     if root.s.cols != 1: PanelBarRow {
         s: root.s;
+    }
+    // cols 2: the buttons under the controls, as the web's Add a Person.
+    if root.s.cols == 2 && root.s.bar-acts.length > 0: HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 4px;
+        padding-bottom: 16px;
+        spacing: 12px;
+        alignment: start;
+        for a in root.s.bar-acts: Button {
+            height: 36px;
+            text: a.label;
+            lead: a.lead;
+            primary: a.primary;
+            enabled: !a.off;
+            clicked => {
+                AppState.kube-act(root.s.id, a.id, -1, -1);
+            }
+        }
     }
 }
 
@@ -2165,14 +2272,13 @@ component GitCard inherits VerticalLayout {
                 color: Graphite.secondary;
                 font-size: 14px;
             }
-            Text {
+            Wrapped {
                 horizontal-stretch: 1;
                 text: r.cells[1].text;
-                color: Graphite.foreground;
+                ink: Graphite.foreground;
                 font-size: 14px;
                 font-family: r.cells[1].mono ? Tokens.mono : Tokens.font;
                 font-weight: r.cells[1].mono ? 600 : 400;
-                wrap: word-wrap;
             }
         }
         if r.kind == 3: VerticalLayout {
@@ -2403,11 +2509,12 @@ component Panel inherits Rectangle {
     in property <bool> inner;
     // A strip of tiles with no title stands on the page, as Metrics' figures.
     property <bool> strip: root.s.kind == 6 && root.s.title == "";
-    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && (root.s.kind != 32 || root.inner) && root.s.kind != 23 && root.s.kind != 25 && root.s.kind != 27 && root.s.kind != 28 && root.s.kind != 29 && root.s.kind != 34 && !root.strip;
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && (root.s.kind != 32 || root.inner) && root.s.kind != 23 && root.s.kind != 25 && root.s.kind != 27 && root.s.kind != 28 && root.s.kind != 29 && root.s.kind != 34 && root.s.kind != 38 && !root.strip;
     // A bare form (16) keeps its buttons at the right under a rule too;
     // settings rows (7) with menu set keep them at the left, without one
     // (the web's Save Gate).
-    property <bool> actions: root.s.buttons.length > 0 && root.s.kind != 19 && !(root.s.kind == 7 && root.s.menu) && (root.s.kind == 16 || root.s.foot || !root.s.buttons[0].primary);
+    // A bare empty page (14 with foot) draws its own button.
+    property <bool> actions: root.s.buttons.length > 0 && root.s.kind != 19 && !(root.s.kind == 14 && root.s.foot) && !(root.s.kind == 7 && root.s.menu) && (root.s.kind == 16 || root.s.foot || !root.s.buttons[0].primary);
     background: root.framed && !root.inner ? Graphite.panel : transparent;
     border-radius: root.framed && !root.inner ? Tokens.panel-radius : 0px;
     border-width: root.framed && !root.inner ? 1px : 0px;
@@ -2723,7 +2830,7 @@ component Panel inherits Rectangle {
             bare: root.s.foot;
             title: root.s.title;
             text: root.s.note;
-            action: { id: root.s.buttons.length > 0 ? root.s.buttons[0].id : "", label: root.s.buttons.length > 0 ? root.s.buttons[0].label : "" };
+            action: { id: root.s.buttons.length > 0 ? root.s.buttons[0].id : "", label: root.s.buttons.length > 0 ? root.s.buttons[0].label : "", primary: root.s.buttons.length > 0 && root.s.buttons[0].primary };
             clicked(id) => {
                 AppState.kube-act(root.s.id, id, -1, -1);
             }
@@ -2791,6 +2898,21 @@ component Panel inherits Rectangle {
                     clicked => {
                         AppState.kube-act(root.s.id, b.id, -1, -1);
                     }
+                }
+            }
+        }
+        // The web's lede (38): words with code names in monospace, as
+        // five cells: words, code, words, code, words.
+        if root.s.kind == 38 && root.s.rows.length > 0: HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: min(parent.width, 560px);
+                height: lede.preferred-height;
+                lede := StyledText {
+                    width: parent.width;
+                    text: @markdown("\{root.s.rows[0].cells[0].text}`\{root.s.rows[0].cells[1].text}`\{root.s.rows[0].cells[2].text}`\{root.s.rows[0].cells[3].text}`\{root.s.rows[0].cells[4].text}");
+                    default-color: Graphite.secondary;
+                    default-font-size: 16px;
                 }
             }
         }
@@ -2970,11 +3092,11 @@ component Panel inherits Rectangle {
         if root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 9 && root.s.kind != 12 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 17 && root.s.kind != 20 && root.s.note != "": HorizontalLayout {
             padding: 20px;
             padding-bottom: root.s.rows.length > 0 || root.s.kind == 10 ? 0px : 20px;
-            Text {
+            Wrapped {
+                horizontal-stretch: 1;
                 text: root.s.note;
-                color: root.s.note-tone == 0 ? Graphite.secondary : KTone.ink(root.s.note-tone);
+                ink: root.s.note-tone == 0 ? Graphite.secondary : KTone.ink(root.s.note-tone);
                 font-size: 15px;
-                wrap: word-wrap;
             }
         }
         if root.s.kind == 0 && root.s.rows.length > 0 && !root.s.boxed && !(root.s.widths.length > 0 && root.s.widths[0] > 1.5): Table {
@@ -3818,17 +3940,15 @@ component Panel inherits Rectangle {
                             }
                         }
                         // Two lines under the status: muted, then plain.
-                        if r.cells.length > 3 && r.cells[3].text != "": Text {
+                        if r.cells.length > 3 && r.cells[3].text != "": Wrapped {
                             text: r.cells[3].text;
-                            color: Graphite.secondary;
+                            ink: Graphite.secondary;
                             font-size: 14px;
-                            wrap: word-wrap;
                         }
-                        if r.cells.length > 3 && r.cells[3].sub != "": Text {
+                        if r.cells.length > 3 && r.cells[3].sub != "": Wrapped {
                             text: r.cells[3].sub;
-                            color: Graphite.foreground;
+                            ink: Graphite.foreground;
                             font-size: 14px;
-                            wrap: word-wrap;
                         }
                     }
                     if r.cells.length > 1 && r.cells[1].text != "": VerticalLayout {
@@ -3932,6 +4052,13 @@ component Panel inherits Rectangle {
             pad: 0px;
         }
         if root.s.kind == 8: Cards {
+            s: root.s;
+        }
+        // The Websites pages' image cards and blocks (siteblocks.slint).
+        if root.s.kind == 60: AssetGrid {
+            s: root.s;
+        }
+        if root.s.kind == 61: SiteBlocks {
             s: root.s;
         }
         if root.s.kind == 24 || root.s.kind == 25: GitCard {
@@ -4250,7 +4377,7 @@ component Panel inherits Rectangle {
                 wrap: word-wrap;
             }
         }
-        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 19 && root.s.kind != 24 && root.s.kind != 25 && !root.actions: HorizontalLayout {
+        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 19 && root.s.kind != 24 && root.s.kind != 25 && !(root.s.kind == 14 && root.s.foot) && !root.actions: HorizontalLayout {
             padding: root.framed ? 20px : 0px;
             padding-top: root.framed ? 0px : 4px;
             Buttons {

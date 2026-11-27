@@ -178,6 +178,24 @@
       "name": "website",
       "branch": "",
       "commit": ""
+    },
+    {
+      "id": "g3",
+      "name": "family-blog",
+      "branch": "main",
+      "commit": ""
+    },
+    {
+      "id": "g4",
+      "name": "bakery-site",
+      "branch": "main",
+      "commit": ""
+    },
+    {
+      "id": "g5",
+      "name": "club-news",
+      "branch": "",
+      "commit": ""
     }
   ],
   "environments": [
@@ -17754,5 +17772,1290 @@
         "modified": "ago:172800"
       }
     ]
+  },
+  "/websites/sites": [
+    {
+      "contentDir": "src/content",
+      "assetDirs": [
+        "public"
+      ],
+      "previewDockerfile": "",
+      "previewPort": 4321,
+      "version": 4,
+      "id": "s1",
+      "name": "Family Blog",
+      "domains": [
+        "blog.example.com"
+      ],
+      "repositoryId": "g3",
+      "repository": "family-blog",
+      "branch": "main",
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "container": "blog",
+      "image": "registry.lan/blog",
+      "checkUrl": "https://blog.example.com",
+      "previewEnvironmentId": "e1",
+      "updatedAt": "ago:7200",
+      "role": "admin"
+    },
+    {
+      "contentDir": "content",
+      "assetDirs": [
+        "static",
+        "public/img"
+      ],
+      "previewDockerfile": "",
+      "previewPort": 0,
+      "version": 2,
+      "id": "s2",
+      "name": "Bakery Shop",
+      "domains": [
+        "shop.example.com",
+        "www.shop.example.com"
+      ],
+      "repositoryId": "g4",
+      "repository": "bakery-site",
+      "branch": "main",
+      "environmentId": "e2",
+      "environment": "media-02",
+      "container": "shop-web",
+      "image": "registry.lan/shop",
+      "checkUrl": "",
+      "previewEnvironmentId": "",
+      "updatedAt": "ago:259200",
+      "role": "publisher"
+    },
+    {
+      "contentDir": "src/content",
+      "assetDirs": [
+        "public"
+      ],
+      "previewDockerfile": "",
+      "previewPort": 0,
+      "version": 1,
+      "id": "s3",
+      "name": "Club Newsletter",
+      "domains": [],
+      "repositoryId": "g5",
+      "repository": "club-news",
+      "branch": "main",
+      "environmentId": "",
+      "environment": "",
+      "container": "",
+      "image": "",
+      "checkUrl": "",
+      "previewEnvironmentId": "",
+      "updatedAt": "ago:1209600",
+      "role": "editor"
+    }
+  ],
+  "/web-views/settings": {
+    "anyUrlRole": "operator",
+    "allowedHosts": [
+      "grafana.lan",
+      "status.example.com",
+      "*.home.arpa"
+    ],
+    "allowHttp": true,
+    "probe": true,
+    "version": 3,
+    "updatedAt": "ago:432000"
+  },
+  "/web-views/boards": [
+    {
+      "id": "b1",
+      "name": "Home Lab",
+      "layout": "grid",
+      "position": 0,
+      "version": 3,
+      "updatedAt": "ago:86400",
+      "items": [
+        {
+          "id": "i1",
+          "title": "Grafana",
+          "url": "https://grafana.lan",
+          "icon": "",
+          "w": 6,
+          "h": 8,
+          "sandbox": "standard",
+          "zoom": 100,
+          "refresh": 0
+        },
+        {
+          "id": "i2",
+          "title": "Router",
+          "url": "http://192.168.1.1",
+          "icon": "",
+          "w": 6,
+          "h": 8,
+          "sandbox": "isolated",
+          "zoom": 100,
+          "refresh": 0
+        }
+      ]
+    },
+    {
+      "id": "b2",
+      "name": "Media",
+      "layout": "tabs",
+      "position": 1,
+      "version": 1,
+      "updatedAt": "ago:604800",
+      "items": []
+    }
+  ],
+  "/environments/e1/web-apps": {
+    "environmentId": "e1",
+    "environment": "nas-01",
+    "address": "192.168.1.20",
+    "addressSource": "saved",
+    "states": {},
+    "notes": [],
+    "unaddressed": [],
+    "apps": [
+      {
+        "container": "jellyfin",
+        "containerId": "c11",
+        "name": "Jellyfin",
+        "image": "jellyfin/jellyfin:10.9",
+        "state": "running",
+        "status": "Up 3 days",
+        "health": "healthy",
+        "project": "media",
+        "service": "jellyfin",
+        "urls": [
+          {
+            "url": "https://jellyfin.home.arpa",
+            "source": "traefik",
+            "detail": "websecure",
+            "likely": true,
+            "allowed": true
+          },
+          {
+            "url": "http://192.168.1.20:8096",
+            "source": "port",
+            "detail": "8096/tcp",
+            "likely": true,
+            "allowed": true
+          }
+        ],
+        "unaddressed": []
+      },
+      {
+        "container": "grafana",
+        "containerId": "c12",
+        "name": "Grafana",
+        "image": "grafana/grafana:11.2",
+        "state": "running",
+        "status": "Up 3 days",
+        "health": "",
+        "project": "observe",
+        "service": "grafana",
+        "urls": [
+          {
+            "url": "https://grafana.lan",
+            "source": "label",
+            "detail": "wemanageit.web.url",
+            "likely": true,
+            "allowed": true
+          }
+        ],
+        "unaddressed": []
+      },
+      {
+        "container": "paperless",
+        "containerId": "c13",
+        "name": "paperless",
+        "image": "paperlessngx/paperless-ngx:2.11",
+        "state": "running",
+        "status": "Up 5 hours",
+        "health": "starting",
+        "project": "docs",
+        "service": "webserver",
+        "urls": [
+          {
+            "url": "http://paperless.example.org",
+            "source": "caddy",
+            "detail": "paperless.example.org",
+            "likely": true,
+            "allowed": false,
+            "blocked": "paperless.example.org is not an allowed host"
+          }
+        ],
+        "unaddressed": [
+          8010
+        ]
+      }
+    ]
+  },
+  "/environments/e2/web-apps": {
+    "environmentId": "e2",
+    "environment": "media-02",
+    "address": "10.0.0.6",
+    "addressSource": "endpoint",
+    "states": {},
+    "notes": [
+      "Traefik labels on this Server use a network WeManageIt cannot see; their addresses may be missing."
+    ],
+    "apps": [
+      {
+        "container": "homepage",
+        "containerId": "c21",
+        "name": "Homepage",
+        "image": "ghcr.io/gethomepage/homepage:v0.9",
+        "state": "exited",
+        "status": "Exited (0) 2 hours ago",
+        "health": "",
+        "project": "",
+        "service": "",
+        "urls": [
+          {
+            "url": "http://10.0.0.6:3000",
+            "source": "port",
+            "detail": "3000/tcp",
+            "likely": true,
+            "allowed": true
+          }
+        ],
+        "unaddressed": []
+      }
+    ]
+  },
+  "/websites/sites/s1/assets": {
+    "commit": "9c1e4b27f0a3",
+    "assets": [
+      {
+        "path": "public/images/beach.png",
+        "url": "/images/beach.png",
+        "size": 284311,
+        "draft": true,
+        "references": [
+          {
+            "file": "src/content/posts.json",
+            "pointer": "/posts/3/image"
+          }
+        ]
+      },
+      {
+        "path": "public/images/garden.png",
+        "url": "/images/garden.png",
+        "size": 412876,
+        "draft": false,
+        "references": [
+          {
+            "file": "src/content/posts.json",
+            "pointer": "/posts/0/image"
+          },
+          {
+            "file": "src/content/posts.json",
+            "pointer": "/posts/2/image"
+          }
+        ]
+      },
+      {
+        "path": "public/images/hero.png",
+        "url": "/images/hero.png",
+        "size": 538204,
+        "draft": true,
+        "references": [
+          {
+            "file": "src/content/home.json",
+            "pointer": "/hero/image"
+          }
+        ]
+      },
+      {
+        "path": "public/images/kitchen.png",
+        "url": "/images/kitchen.png",
+        "size": 196530,
+        "draft": false,
+        "references": [
+          {
+            "file": "src/content/posts.json",
+            "pointer": "/posts/1/image"
+          }
+        ]
+      },
+      {
+        "path": "public/images/old-banner.png",
+        "url": "/images/old-banner.png",
+        "size": 88214,
+        "draft": false,
+        "references": []
+      },
+      {
+        "path": "public/logo.svg",
+        "url": "/logo.svg",
+        "size": 1874,
+        "draft": false,
+        "references": [
+          {
+            "file": "src/content/site.json",
+            "pointer": "/logo"
+          }
+        ]
+      }
+    ]
+  },
+  "/websites/sites/s1/content": {
+    "commit": "9c1e4b27f0a3",
+    "branch": "main",
+    "schema": true,
+    "files": [
+      {
+        "path": "src/content/home.json",
+        "label": "Home Page",
+        "schema": {
+          "key": "",
+          "label": "Home Page",
+          "type": "object",
+          "fields": [
+            {
+              "key": "hero",
+              "label": "Hero",
+              "type": "object",
+              "fields": [
+                {
+                  "key": "title",
+                  "label": "Title",
+                  "type": "text"
+                },
+                {
+                  "key": "subtitle",
+                  "label": "Subtitle",
+                  "type": "text"
+                },
+                {
+                  "key": "image",
+                  "label": "Image",
+                  "type": "image"
+                }
+              ]
+            },
+            {
+              "key": "intro",
+              "label": "Introduction",
+              "type": "longtext"
+            }
+          ]
+        },
+        "value": {
+          "hero": {
+            "title": "Welcome to our family blog",
+            "subtitle": "Recipes, holidays and the garden",
+            "image": "/images/hero.png"
+          },
+          "intro": "We write about what we cook, where we go and what grows."
+        },
+        "source": "{\n  \"hero\": {\n    \"title\": \"Welcome to our family blog\",\n    \"subtitle\": \"Recipes, holidays and the garden\",\n    \"image\": \"/images/hero.png\"\n  },\n  \"intro\": \"We write about what we cook, where we go and what grows.\"\n}"
+      },
+      {
+        "path": "src/content/posts.json",
+        "label": "Blog Posts",
+        "schema": {
+          "key": "",
+          "label": "Blog Posts",
+          "type": "object",
+          "fields": [
+            {
+              "key": "posts",
+              "label": "Posts",
+              "type": "list",
+              "title": "title",
+              "item": {
+                "key": "",
+                "label": "Post",
+                "type": "object",
+                "fields": [
+                  {
+                    "key": "title",
+                    "label": "Title",
+                    "type": "text"
+                  },
+                  {
+                    "key": "date",
+                    "label": "Date",
+                    "type": "text"
+                  },
+                  {
+                    "key": "image",
+                    "label": "Image",
+                    "type": "image"
+                  },
+                  {
+                    "key": "summary",
+                    "label": "Summary",
+                    "type": "longtext"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "value": {
+          "posts": [
+            {
+              "title": "Spring in the garden",
+              "date": "2026-04-12",
+              "image": "/images/garden.png",
+              "summary": "The tulips came up at last."
+            },
+            {
+              "title": "Sunday roast",
+              "date": "2026-05-03",
+              "image": "/images/kitchen.png",
+              "summary": "Our slow roast lamb, step by step."
+            },
+            {
+              "title": "Summer harvest",
+              "date": "2026-08-21",
+              "image": "/images/garden.png",
+              "summary": "Beans, courgettes and far too many tomatoes."
+            }
+          ]
+        },
+        "source": "{\n  \"posts\": [\n    {\n      \"title\": \"Spring in the garden\",\n      \"date\": \"2026-04-12\",\n      \"image\": \"/images/garden.png\",\n      \"summary\": \"The tulips came up at last.\"\n    },\n    {\n      \"title\": \"Sunday roast\",\n      \"date\": \"2026-05-03\",\n      \"image\": \"/images/kitchen.png\",\n      \"summary\": \"Our slow roast lamb, step by step.\"\n    },\n    {\n      \"title\": \"Summer harvest\",\n      \"date\": \"2026-08-21\",\n      \"image\": \"/images/garden.png\",\n      \"summary\": \"Beans, courgettes and far too many tomatoes.\"\n    }\n  ]\n}"
+      },
+      {
+        "path": "src/content/site.json",
+        "label": "Site Settings",
+        "schema": {
+          "key": "",
+          "label": "Site Settings",
+          "type": "object",
+          "fields": [
+            {
+              "key": "name",
+              "label": "Site Name",
+              "type": "text"
+            },
+            {
+              "key": "logo",
+              "label": "Logo",
+              "type": "image"
+            },
+            {
+              "key": "footer",
+              "label": "Footer",
+              "type": "text"
+            }
+          ]
+        },
+        "value": {
+          "name": "Family Blog",
+          "logo": "/logo.svg",
+          "footer": "Written at the kitchen table."
+        },
+        "source": "{\n  \"name\": \"Family Blog\",\n  \"logo\": \"/logo.svg\",\n  \"footer\": \"Written at the kitchen table.\"\n}"
+      }
+    ]
+  },
+  "/websites/sites/s1/draft": {
+    "baseCommit": "9c1e4b27f0a3",
+    "headCommit": "9c1e4b27f0a3",
+    "version": 7,
+    "operations": [],
+    "updatedBy": "kim",
+    "updatedAt": "ago:1800",
+    "files": [
+      {
+        "path": "src/content/home.json",
+        "source": "",
+        "value": {
+          "hero": {
+            "title": "Welcome to our family blog: now with recipes",
+            "subtitle": "Recipes, holidays and the garden",
+            "image": "/images/hero.png"
+          },
+          "intro": "We write about what we cook, where we go and what grows."
+        }
+      },
+      {
+        "path": "src/content/posts.json",
+        "source": "",
+        "value": {
+          "posts": [
+            {
+              "title": "Spring in the garden",
+              "date": "2026-04-12",
+              "image": "/images/garden.png",
+              "summary": "The tulips came up at last."
+            },
+            {
+              "title": "Sunday roast",
+              "date": "2026-05-03",
+              "image": "/images/kitchen.png",
+              "summary": "Our slow roast lamb, step by step, with the gravy at last."
+            },
+            {
+              "title": "Summer harvest",
+              "date": "2026-08-21",
+              "image": "/images/garden.png",
+              "summary": "Beans, courgettes and far too many tomatoes."
+            },
+            {
+              "title": "A week by the sea",
+              "date": "2026-11-20",
+              "image": "/images/beach.png",
+              "summary": "Rock pools, chips and one very windy picnic."
+            }
+          ]
+        }
+      }
+    ],
+    "changes": [
+      {
+        "path": "src/content/home.json",
+        "pointer": "/hero/title",
+        "op": "set",
+        "before": "Welcome to our family blog",
+        "after": "Welcome to our family blog: now with recipes",
+        "changed": true
+      },
+      {
+        "path": "src/content/posts.json",
+        "pointer": "/posts/1/summary",
+        "op": "set",
+        "before": "Our slow roast lamb, step by step.",
+        "after": "Our slow roast lamb, step by step, with the gravy at last.",
+        "changed": true
+      },
+      {
+        "path": "src/content/posts.json",
+        "pointer": "/posts/3",
+        "op": "insert",
+        "before": null,
+        "after": {
+          "title": "A week by the sea",
+          "date": "2026-11-20",
+          "image": "/images/beach.png",
+          "summary": "Rock pools, chips and one very windy picnic."
+        },
+        "changed": true
+      }
+    ],
+    "assets": [
+      {
+        "path": "public/images/beach.png",
+        "size": 284311,
+        "sha256": "ab36e84344729d2bc762ee67e55bb3ceb69fdcfd7585a792b220c2a7cd1e6c0d",
+        "new": true
+      },
+      {
+        "path": "public/images/hero.png",
+        "size": 538204,
+        "sha256": "efec7d56bb0c591bedfbe69b6c417fb2a37fd13729876bca5b0b7a94271ace97",
+        "new": false
+      }
+    ],
+    "code": [
+      {
+        "path": "src/styles/site.css",
+        "size": 6214,
+        "sha256": "36e64f19f57a05c8cd5b6bf7eff72703b4bbab19def7832eb4e686e7fa482eef",
+        "new": false
+      }
+    ],
+    "reviewState": "review",
+    "requestedBy": "kim",
+    "approvedBy": "",
+    "reviewNote": "A new hero photo and the seaside post, ready for the weekend."
+  },
+  "/websites/sites/s2/assets": {
+    "commit": "4be7a90c12d5",
+    "assets": [
+      {
+        "path": "public/img/croissant.png",
+        "url": "/img/croissant.png",
+        "size": 301442,
+        "draft": false,
+        "references": [
+          {
+            "file": "content/menu.json",
+            "pointer": "/items/0/image"
+          },
+          {
+            "file": "content/menu.json",
+            "pointer": "/items/2/image"
+          }
+        ]
+      },
+      {
+        "path": "public/img/shop-front.png",
+        "url": "/img/shop-front.png",
+        "size": 742118,
+        "draft": false,
+        "references": []
+      },
+      {
+        "path": "public/img/sourdough.png",
+        "url": "/img/sourdough.png",
+        "size": 356020,
+        "draft": true,
+        "references": [
+          {
+            "file": "content/menu.json",
+            "pointer": "/items/1/image"
+          }
+        ]
+      },
+      {
+        "path": "static/logo.png",
+        "url": "/logo.png",
+        "size": 24310,
+        "draft": false,
+        "references": [
+          {
+            "file": "content/shop.json",
+            "pointer": "/logo"
+          }
+        ]
+      }
+    ]
+  },
+  "/websites/sites/s2/content": {
+    "commit": "4be7a90c12d5",
+    "branch": "main",
+    "schema": true,
+    "files": [
+      {
+        "path": "content/menu.json",
+        "label": "Menu",
+        "schema": {
+          "key": "",
+          "label": "Menu",
+          "type": "object",
+          "fields": [
+            {
+              "key": "items",
+              "label": "Items",
+              "type": "list",
+              "title": "name",
+              "item": {
+                "key": "",
+                "label": "Item",
+                "type": "object",
+                "fields": [
+                  {
+                    "key": "name",
+                    "label": "Name",
+                    "type": "text"
+                  },
+                  {
+                    "key": "price",
+                    "label": "Price",
+                    "type": "number"
+                  },
+                  {
+                    "key": "image",
+                    "label": "Photo",
+                    "type": "image"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "value": {
+          "items": [
+            {
+              "name": "Butter Croissant",
+              "price": 2.4,
+              "image": "/img/croissant.png"
+            },
+            {
+              "name": "Country Sourdough",
+              "price": 4.8,
+              "image": "/img/sourdough.png"
+            },
+            {
+              "name": "Almond Croissant",
+              "price": 3.1,
+              "image": "/img/croissant.png"
+            }
+          ]
+        },
+        "source": "{\n  \"items\": [\n    {\n      \"name\": \"Butter Croissant\",\n      \"price\": 2.4,\n      \"image\": \"/img/croissant.png\"\n    },\n    {\n      \"name\": \"Country Sourdough\",\n      \"price\": 4.8,\n      \"image\": \"/img/sourdough.png\"\n    },\n    {\n      \"name\": \"Almond Croissant\",\n      \"price\": 3.1,\n      \"image\": \"/img/croissant.png\"\n    }\n  ]\n}"
+      },
+      {
+        "path": "content/shop.json",
+        "label": "Shop Details",
+        "schema": {
+          "key": "",
+          "label": "Shop Details",
+          "type": "object",
+          "fields": [
+            {
+              "key": "hours",
+              "label": "Opening Hours",
+              "type": "text"
+            },
+            {
+              "key": "phone",
+              "label": "Phone",
+              "type": "text"
+            },
+            {
+              "key": "logo",
+              "label": "Logo",
+              "type": "image"
+            }
+          ]
+        },
+        "value": {
+          "hours": "Tuesday to Saturday, 7am to 3pm",
+          "phone": "01632 960 123",
+          "logo": "/logo.png"
+        },
+        "source": "{\n  \"hours\": \"Tuesday to Saturday, 7am to 3pm\",\n  \"phone\": \"01632 960 123\",\n  \"logo\": \"/logo.png\"\n}"
+      }
+    ]
+  },
+  "/websites/sites/s2/draft": {
+    "baseCommit": "1f03d8e6b7a2",
+    "headCommit": "4be7a90c12d5",
+    "version": 3,
+    "operations": [],
+    "updatedBy": "sam",
+    "updatedAt": "ago:5400",
+    "files": [
+      {
+        "path": "content/menu.json",
+        "source": "",
+        "value": {
+          "items": [
+            {
+              "name": "Butter Croissant",
+              "price": 2.4,
+              "image": "/img/croissant.png"
+            },
+            {
+              "name": "Country Sourdough",
+              "price": 5.2,
+              "image": "/img/sourdough.png"
+            },
+            {
+              "name": "Almond Croissant",
+              "price": 3.1,
+              "image": "/img/croissant.png"
+            }
+          ]
+        }
+      },
+      {
+        "path": "content/shop.json",
+        "source": "",
+        "value": {
+          "hours": "Tuesday to Sunday, 7am to 3pm",
+          "phone": "01632 960 123",
+          "logo": "/logo.png"
+        }
+      }
+    ],
+    "changes": [
+      {
+        "path": "content/menu.json",
+        "pointer": "/items/1/price",
+        "op": "set",
+        "before": 4.8,
+        "after": 5.2,
+        "changed": true
+      },
+      {
+        "path": "content/shop.json",
+        "pointer": "/hours",
+        "op": "set",
+        "before": "Tuesday to Saturday, 7am to 3pm",
+        "after": "Tuesday to Sunday, 7am to 3pm",
+        "changed": true
+      }
+    ],
+    "assets": [
+      {
+        "path": "public/img/sourdough.png",
+        "size": 356020,
+        "sha256": "06f79da95026a50ab6bd41dbb65850cf36407ca7c8f0c37b6b8f7aef22258aa1",
+        "new": false
+      }
+    ],
+    "code": [],
+    "reviewState": "editing",
+    "requestedBy": "",
+    "approvedBy": "",
+    "reviewNote": ""
+  },
+  "/websites/sites/s3/assets": {
+    "commit": "70d2c4e81b9f",
+    "assets": []
+  },
+  "/websites/sites/s3/draft": {
+    "baseCommit": "70d2c4e81b9f",
+    "headCommit": "70d2c4e81b9f",
+    "version": 1,
+    "operations": [],
+    "updatedBy": "",
+    "updatedAt": null,
+    "files": [],
+    "changes": [],
+    "assets": [],
+    "code": [],
+    "reviewState": "editing",
+    "requestedBy": "",
+    "approvedBy": "",
+    "reviewNote": ""
+  },
+  "/websites/sites/s3/content": {
+    "commit": "70d2c4e81b9f",
+    "branch": "main",
+    "schema": true,
+    "files": []
+  },
+  "/websites/sites/s1/assets/file?path=public/images/hero.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAAETklEQVR42u3YR2+UVxiG4eenZZUfEWWRHtJ7b6T33nvFDWNjY2NsbGyMCQQCIRAcSiCQhaf3YimrLGYTyYDR+JtzzveeW7p+wDzvuaUZjW7YsgKYoRv7VgAzdFPfCmCGbu7PAGbolv4MYIZuHcgAZui2wQxghm4fzABmaNNQBjBDdwxlATN059YsYIbuGs4CZuju4Sxghu7ZlgXM0L0jWcAM3TeSA8zQ/aM5wAw9MJoDzNCD23OAGXpoLAeYoYfHcoAZemQ8D5ihR8fzgBl6bEce6Ph3+borC3+CHp/II3LrdrxWsFv0xEQeMeui5o4w5+jJyTzi1HXK/xfaKD01WUCEEqm5I6hdenpnAbFJsOaOcKbpmakCopJ4zR2BrNOzUwVEpUdBB7JOz+0qIB49qrkjhIHaPF1AJHpac4f3jXp+uohIOAja+0a9MFNEJBwE7X2jXpwpIgYOau7wO1Mv7S4iBs6C9jtTL88WEQNnQfudqVdmi4iBs6D9ztSrcyXEwFnQfmfqtbkSYuAsaL8z9fqeEmLgLGi/M/XGfAkxcBa035l6c76EGDgL2u9MvbVQQgycBe13pt5eKCMGzoL2O1Pv7C0jEg5q9r5R7y6WEQkHQXvfqPcWy4iEg6C9b9T7+8qIR09rDmGgPliqICo9qjmQdfpwqYKo9CjoQNbpo/0VxCbxmsOZpo/3VxChBGsOapc++bmCOCVSc2ij9OmBCmLWdcphztFnB6qIXBc1B7tFnx+sAh3rdhz+BH1xsAqYoS9/qQJm6KtDVcAMfX2oCpihbw7XADP07eEaYIa++7UGmKHvj9QAM/TDkRpghn48WgPM0E9H64AZ2vJbHTBDfcfqgBnqP1YHzNDA73XADA0erwNmaOh4AzBDW080ADM0fKIBmKFtfzQAMzRysgGYodGTDcAMbV9uAmZobLkJmKHxP5uAGdpxqgmYoYlTTcAMTZ5uAmZo5+kWYIamzrQAM7TrbAswQ9NnW4AZmvmrBZih3edaCMemgesTF9UBNXuuDV96ke/VMHxSzZ1vwxlfBV+BsQtrz/k2eirAiC/HwLU1/3cbiUtRxJeT0str4UIbSTHQ8SWl6Am090IbG2E14ksK/zm0eHEVXYiq47WCfRftu7iKqxd5x2uF9kBa+mcV6yLcdQXyUgrwM9ExZScTNGXTcdrjViq+R4iYspMJ2nzZpGasbKX35z8dE3cyQae0bAKKoWzZ++OGiGOOW8b+uyGIyPtWqn8w8d4k7i1owAGCBkEDBJ1G126+JlmclKDTXTCJO34vcZGg0OgG30scJVjk28V7iaMQt6X3EkchbkvvJWOXshqx1bgTP4gMXCq2iNP+ZD09glJ6LPLlvTYUtPdj0Wi6+va1VGHeiwRTl3ggu8TTwhKCBkEDBA0QNEDQIGiAoAGCBggaIGgQNEDQAEEDBA0QNAgaIGiAoAGCBggaBA0QNEDQAEEDBA3j/gPNKxsnamDgnwAAAABJRU5ErkJggg==",
+  "/websites/sites/s1/assets/file?path=public/images/hero.png&draft=1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAAEQ0lEQVR42u3abWubZRjG8eOz+Fp85eN8njq1zLk555xL0iZN0qRJmqZp0qpzbs4559yDQ0QRERFFREQRERFFREQUERFFREQUERGHiB/AF3kz6LreS3Pfua6jf/h9gOs8z39IXkQTly4DNrT1smXAhrZdvgTY0PYrlgAb2nHlEmBDO6/qAza0a1MfsKHdV/cBG9pzTR+wob3X9gAbyl3XA2yocH0PsKGpGxYBGyrduAjYUHnzImBD1Zu6gA3Vbu4CNlS/pQvYUGNLF7Ch1q0LgA21b1sAbKhz+wJgQ92JDmBDva0dwIb6d3QAG1reNg/Y0AN3zgM2tG/7PGBD+3e0ARs6cFcbsKGDO9uADR26uw3Y0OFdc4ANHblnDrCho7vnABs6dm8LsKHje1qADZ24rwXY0Km9TcCGTueagA09nW8CNvRMoQnY0LOTDcCGnptqADb0fLEB2NALpVnAhl6cngVs6KXyLGBDL1fqgA29Uq0DNvTqTB2woddqNcCGXq/XABt6Y7YG2NCbjRpgQ281ZwAbers1A9jQO3MzgA29264CNvTefBWwofc7VcCGPlioADb0YbcC2NBHixXAhj7uVQAb+qRfBmzo06UyYEOfLZcBG/r8/mnAhr54cDp2Z3Kbz89gRiSkL/dNR2rNjleKd1gkpK8eKsVoiJoHIp0XCenr/aW4DJ3y2aKbGgnpm4dLERlJzQNxDY6E9O2BYixGWPNARLMjIX13sBiFkdc8EMv4SEjfP1KMQkpBxzI+EtIPh4rhS6nmgSg2gIT046NTgUu15oHwl4CE9NPhqcBlEHT4S0BC+vmxqcBlEHT4S0BC+uXIZMgyqHkg8D0gIf36+GTIMgs68D0gIf12dDJkmQUdyLybJraMXOAnHi39/kQhZJkFPZbp0sg3icCPvh7641ghZJkFnc044yr4PAIP4ELpzycLIcss6PRGCDDi1QQeQxL663ghZJkFPdpnRxTxagIPYzX6+0Q+ZJkFPZLXGnR8ToFHcjadOZkPWlZBD/1C14jPKfRaTub1z6l8yDIL+kIftqE6XinYYPTvU7mQZRZ0wvds8I5XCi0Y/Xc6F7gMal7zDYS7pkBqUYBvCidoMo2ubIX8aRtX0EQZb9yK4nskg5qJz6NsxfILKaWaSc2sbMXyI4mgiTutoMdVNjVTdrpBZ983NRN3dkFnEzc10/cYgk47cVIm8TEHPfo/ylAzVpDBDHQMq6ABgk7koksuHi1WStBxF0ziGd9LbCQoNLrOe4mlBIt8h7iXWApxO91LLIW4ne4ls025Ruwa98gXIoNNbbSIYz9ZqktQpMsiX+61rqDHviwajavvcU2qMPdFgtElHshc4rRwQtAgaICgAYIGCBoEDRA0QNAAQQMEDYIGCBogaICgAYIGQQMEDRA0QNAAQYOgAYIGCBogaICgQdAAQQMEDRA0QNAgaICgAYIGhvY/UY4sh5jyj8gAAAAASUVORK5CYII=",
+  "/websites/sites/s1/assets/file?path=public/images/garden.png": "data:image/png;base64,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",
+  "/websites/sites/s1/assets/file?path=public/images/kitchen.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAAB6UlEQVR42u3bsRHCMBBEURdGLVREJa6DkIiAChwqogKGmIRAd5JPb+ZXsPPS3d7HQyrTZgIBLQEtAS0BLaAloCWgJaAloAW0BLQEtAS0BLSAloCWgJaAloAW0CrR/mznCmgBDTTQQAtooAU00AIaaAENNNBAC2igBTTQAhpoAS2ggRbQQAtooAU00AJaQAMtoIEW0EALaKAFtIAGWkADLaCBFtBAAw20gAZa31o7/glooCs4TpYNtPIoJ7AGWgM0x5kGWmM0B5kGWmMoB7EGWoM19zUNtIAGmuZZTQOtKTT3Mg20ZtHcxTTQAhpommc1DbSABhpooIGmOcE00AIaaKCBBhpooIEGGmiggQZaNUAvFdBAAw000EADDTTQQAMNNNBAC2igmaYZaKCBBhpo4wPtUwi0gAaaaZqBZppmoBczbWSggQbaClOaNi/QRVibFOg6po0JdB3TZgS6CGvTAV1BtqGAloAW0BLQ0mjQr/se1+16kX6LIwe0gAZaQEtAC2igBTTQAhpoAS0BLaCBFtBAC2igBbSAPiFoKTmgBbQEtAS0BLSAloCWgJaAloAW0BLQEtAS0BLQAloCWgJaAloCWkBLQEtAS0BLQAtoCWgJaAloCWgBLQEtAS0BLQEtoCWgJaAloLV4HzHR1U+6dCpTAAAAAElFTkSuQmCC",
+  "/websites/sites/s1/assets/file?path=public/images/old-banner.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAACa0lEQVR42u3coQ3DAAADwd9/moCgDhFQkHmyQlgl9yTjAx7gu773yx3n5+WYzF+ZeYq5ZOYp5pKZp5hLZp5iLpl5irlk5inmkpmnmEtmnmIumXmKuWTmKeaSmaeYS2aeYi6ZeYq5ZOYp5pKZp5hLZp5iLpl5irlk5inmkpmnmEtmnmIumXmKuWTmKeaSmaeYS2aeYi6ZeYq5ZOYp5pKZp5hLZp5iatt5n6ltx2Rq2zGZ2nZMbTtPMbXtvM/UtmMyte2YTG07pradp5jadt5natsxmdp2TKa2HVPbzlNMbTvvM7XtmExtOyZT246pbecpprad95nadkymth2TqW3H1LbzFFPbjsnUtmMyte2YTG07prad95nadkymth2TqW3HZGrbMbXtvM/UtmMyte2YTG07pradp5jadt5natsxmdp2TKa2HVPbzlNMbTvvM7XtmExtOyZT246pbecpprad95nadkymth2TqW3H1LbzFFPbzvtMbTsmU9uOydS2Y2rbeYqpbcdkatsxmdp2TKa2HVPbzlNMbTsmU9uOydS2YzK17Zjadt5natsxmdp2TKa2HZOpbcfUtvM+U9uOydS2YzK17Zjadp5iatt5n6ltx2Rq2zGZ2nZMbTtPMbXtvM/UtmMyte2YTG07pradp5jadt5natsxmdp2TKa2HVPbzlNMbTvvM7XtmExtOyZT246pbecpprYdk6ltx2Rq2zGZ2nZMbTvvM7XtmExtOyZT247J1LZjatt5n6ltx2Rq2zGZ2nZMbTtPMbXtvM/UtmMyte2YTG07pradp5jadt5natsxmdp2TKa2HfPvzAfouf44AG46NwAAAABJRU5ErkJggg==",
+  "/websites/sites/s1/assets/file?path=public/images/beach.png&draft=1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAAEBklEQVR42u3Y125jVRiG4e+yuDSGoqGDhtAFDDCDBghV9CLqpPeQHlJIQgpJSDtw224ncOATpO3Yzs5ay3v/fqXnAj7/65VsWQ8O5AAzdGMwB5ihhwZzgBl6eCgHmKFHhnKAGXp0OA+YoZvDecAMPTaSB8zQ4yN5wAw9MZoHzNCTY3nADD01lgfM0NPjecAMPTNeAJL596KvtfCT9OxEAbiSth3HBdum5yYKQOcS1NwQZp5uTRaATiRO+f98j9TzUwWgLSc1N3jdqb6pAtCaw5ob/E3VC9MFoAXnNTd4WqsXpwtAC56C9rRWL80Ugct4qrnBx2C9PFMEmvJac4PzzXpltgg0FSBo55v16mwRaCpA0M4367Xfi0BcgJob3M7W63NFIC5Y0G5n6425IhAXLGi3s/XmfBGICxa029m6PV8C4oIF7Xa23looAXHBgnY7W28vlIC4YEG7na13FktAXLCg3c7WnaUSEBcsaLezdXepBMQFC9rtbL27XALiggXtdrbuLZeApgLU7Hyz3luJgKYCBO18s95fiYCmAgTtfLM+WI2Ay3it2cdg9a9GQAueava0Vh/+EQEteAra01p9tBYBrTmv2d9UfbwWAW05rNnrTn2yHgGdcFKz75H6dD0COpc45TDz9NlGGbiSBDUH26bPN8pAMm07Dj9JX2yWATP05WYZMENf/VkGzNDXW2XADH2zVQbM0LfbZcAMfbddAczQ9zsVwAz9sFMBzNCPf1UAM/TTbgUwQz/vVgAz9MteBTBDv+5VADP0234VMEP396uAGRo4qAJmaPCgCpihob+rgBkaOawCZmj0sAqYobGjKmCGxo9qgBmaOK4BZmjyuAaYoal/akiPB/oGnOupA2r6pIZu8ZFvJwyfVDMnNQTTrYJbMHZhzZ7W4FUKI76MgWtr7rQG5zIU8WUyennNn9XhioGOm8rQE2jhrI7rsBpxU+l/Di2e15FAT3Ucl9p30dJ5HZ3r8Y7j0vZAWr6ooy3CbSslL6UUbqJjynYTNGXTcdbjVia+R4iYst0Ebb5sUjNWtrL785+OidtN0Bktm4B6oWzZ++OGiHs5bhn774YgerxvZfoHE+9N4l0LGgiAoEHQAEFn0cVav1uclKCzXTCJB34vcZFUodFrvpc4SmqRb4L3EkchbkvvJY5C3JbeS8YuZTViq3E7P4gMXKrXIs76k3k9gjJ6LPLlva4VdNePRaPZ6rtbn1TpvBcJZi7xlHwu8bSwhKBB0ABBAwQNEDQIGiBogKABggYIGgQNEDRA0ABBAwQNggYIGiBogKABggZBAwQNEDRA0ABBg6ABggYIGiBogKBB0ABBAwQNEDRA0CBogKABggYIGgTNFUDQAEEDBA1cwX+ASvFck5bNhQAAAABJRU5ErkJggg==",
+  "/websites/sites/s1/assets/file?path=public/logo.svg": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNjAgMTAwIj48cmVjdCB3aWR0aD0iMTYwIiBoZWlnaHQ9IjEwMCIgZmlsbD0iI2Y0ZWZlNiIvPjxwYXRoIGQ9Ik01MCA3MCBMODAgMzQgTDExMCA3MCBaIiBmaWxsPSIjYzI1NjJmIi8+PHJlY3QgeD0iNjIiIHk9IjU2IiB3aWR0aD0iMzYiIGhlaWdodD0iMjgiIGZpbGw9IiNlOWIwNGEiLz48cmVjdCB4PSI3NCIgeT0iNjYiIHdpZHRoPSIxMiIgaGVpZ2h0PSIxOCIgZmlsbD0iIzdhM2ExZCIvPjwvc3ZnPg==",
+  "/websites/sites/s2/assets/file?path=static/logo.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAACo0lEQVR42u3du1EEQQxF0Y2HUAiJQIkBC2uttUiB/syO+ulU3QCa0SmVDCger+ePFNPDJxDQEtAS0BLQAloCWgJaAloCWkBLQEtAS0BLQAtoCWgJaAloCWgBLQEtAS0BXayvz4+VfECgj0cMN9DJjskGOpYy1kCnOSYb6FjKWAMdSBlroDM1Mw10FGWsgc7UzDTQaZqZBjqKMtZAX6j59fs9GtNA19I8gfhS3EDTfLPj7bKBprkK5V2sgaa5EOUtrIGmuRblddZA01xRM9NAbwNdRPO0aaBprkh5hTXQNNfVzDTQaZqZBjpN84RpoGlmGmiamQa6AuhDNY+aBtp6tqSBtp4taaBpZhroVdAxmodMAw000EDTzDTQQAMNNM1MAw000DGggzX/3zTQ1rMlDTTQQAPt3nB1AA000O4NVwfQQAMNtHvD1QE00EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNND+YgVooIEG2tXh3gAaaKCBdnW4N4AGGmhXh3sDaEvaegYaaKCBZppmoIEGmmmagQYaaKDfCtr/+gaaaZqBrg36dNNjPynQlrT1DLQlbT0DzTTNQLc1TTPQOaaHfyigmaYZaKZpBrqq6WqsZ97fab5An2R68vFAM13QNM1AbzZ9F+v51/abbFPQK6bfyXrpkS3H2hf0oumrWa++retMW4NeN71d9p73NB5od9C7TK/g3vyA3tMEer/pGzNKoENYGx/QOaYNDugc00YGdAhrYwI6x7QBAR3C2lCADmFtEEAnyPbZgQ5h7VMDnSDbhwX6/N/d8w2BloAW0BLQEtAS0BLQAloCWgJaAloCWkBLQEtAS0ALaAloCWgJaAloAS0BLRXqD2HiMwaKvXw5AAAAAElFTkSuQmCC",
+  "/websites/sites/s2/assets/file?path=public/img/croissant.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAACnklEQVR42u3dyW0CQRBAUSJyCI7NUTgiYiAARAA+cfbVskbNLM10VfWT/pmSmHeB6eXy/HlIZbr4CgS0BLQEtAS0gJaAloCWgJaAFtAS0BLQEtAS0AJaAloCWgJaAlpAS0BLQEtAS0ALaAloCWgJaAloAS0BLQEtAS0BLaAloCWgJaAFtAS0BLQEtAS0gJaAloCWgJaA7t7t+7Pd9etjR+3P9LUDfbSXyM4EDTrQewR3QXYm6H8f4iFODfocZGeC5ns60MORjZoFdKmfcTGRjZoFdPq/I4BenAV01r/VgG7PAjrZ38NAr5wFdII3HUBvnQV0XMpA754FdETKQB+cBXQsykB3mQX0u96JQDZwFtD9X+9BNnwW0D1fVkMWYRbQ3dZdQBZnFtAdVhFBFmoW0EfXxEEWbRbQh1Z4QhZwFtDzLrq3mWAi0JClngX0nr0kkEWeBfTmnVGQBZ8F9AMy+xeBhgzokKAhKzkLaMiAzg/agy88C2jIgAYaMqCBNgtooM0CGmiggYYMaKAhAxpos4AG2iyggQbaWg7IrOUAGjKgrYc2y3pooM0C2p5Cewrt+obMrm/nckDmXA4nJ5nl5CRn25nlbDunjzp91PnQkDkf2gn+QDvB3x0rZrljxS1YbsEC2j2F7il0k6ybZN0k665voN31XY010DtmJVWRGPR61kBvmpXaQ3rQa1gDvXJWAQlFQLdlA92eVQlANdCLsoFenFXyuZcF/Vc20Fne83UAfb9d52la0PM84rlAb8KdHfScj3Ve0C99pwPtIQLd8h0ftMcE9NGGgPa1Ay2gJaAloCWgJaAFtAS0BLQEtAS0gJaAloCWgJaAFtAS0BLQEtAS0AJaAloCWgJaAlpAS0BLQEtAS0ALaAloCWhpW7/go2e7oAgP1wAAAABJRU5ErkJggg==",
+  "/websites/sites/s2/assets/file?path=public/img/sourdough.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAABzUlEQVR42u3dQU0EQBBFwa8OTYhACgdEIGIVcEQDGvZAMvumkqegu66d3u/PQ8o0IxDQEtAS0BLQAloCWgJaAloCWkBLQEtAS0BLQAtoCWgJaAloCWgBLQEtAS0BLQEtoCWgJaAloCWgBbQEtAS0BLQEtICWgJaAloAW0BLQEtAS0BLQAlpP9vX+9n8ZL9CvapdyoG8RzDfQccRwA112TDbQTcdkXwo67/hy2eOYbKBRxhpolLEGGmWsrwbN6OWsh7JKrIeySqyHskqsR7NKpoeySqxHs0qmh7JKrEezSqZHs0qmR7NKpkezSqZHs0qmR7NKpkezSqZHs0qmR7NKpkezSqZHs0qmR7NKpoEW0DTrVNOjWSXTQAtomnWq6dGskmmgBTTNOtU00AIaaAFNM9NAC+jjQVsz00ALaKAFNNACmmadYhpoAQ20gAYaaKAFNNACGmgBDbSAtmCggRbQQAtooAU00AJaQAMtoIEW0EALaKblBEtAAy2gX/Z5vfQc6O/PDykT0AJaAloCWgJaQEtAS0BLQEtAC2gJaAloCWgJaAEtAS0BLQEtAS2gJaAloCWgJaAFtAS0BLQEtAS0gJaAloCWgJaAFtDSyf0BmabkPbwq6BEAAAAASUVORK5CYII=",
+  "/websites/sites/s2/assets/file?path=public/img/sourdough.png&draft=1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAACaUlEQVR42u3cvU0DQRCG4SmHwCEVUAExlRBSlGuhCFdBgEQC4k+39uw3j/TGG9w8su72fFv3pzsppnIJBLQEtAS0BLSAloCWgJaAloAW0BLQEtAS0BLQAloCWgJaAloCWkBLQEtAS0BLQAtoCWgJaAloCWgBLQEtAS0BLQEtoCWgJaAloAW0BLQEtAS0BLSA1h+7vJ7fe3k8Hdvl9ezyAr2wb+StM/15ZYMA+mDBNzfNN9DHI+5jGm6gD3PczTTZo0HfXN7qlYGe4ribvNUrA53/ezzN9BzZNfbWYqbpeNY1+S55rOlg1jX8gW+y6UjWZe9iuOkw1mUbjukk1jWcMtNhrAtlppNYbwyaPKZDQH+MkLzVKwN91XfX5DG9Megv50fedVYGevnzH9NM7wr6x/mRx/Q2oH85P/KY3gD0n+ZHHtOV8d6Eaaa7g/73/MibbLoyNDPNdF/Qh8yPvJmmK0kz00xXmGamh5uuPM1MTzbdBfTS+ZE3x3Qj0Ez7X14I6OvMj7wJpqvPrTPTTEeBZtq3W9uDvsn8yAs2XQ336ZhmOgo008732A90h/mRl2e6Or8XZNrZYlGgmXYG5B6gu82P6RjTG4Bm2vnTrUG3nR/TAaa3Ac30pisDraiAFtD7gDZgpoEW0EALaKAFNNACWkADLaCBFtBAC2igBbSABlpAAy2ggRbQQAtoAQ20gPbFinyxArSABlpjQEsLQT8/PUgxAS2gJaAloCWgBbQEtAS0BLQEtICWgJaAloCWgBbQEtAS0BLQEtACWgJaAloCWgJaQEtAS0BLQEtAC2gJaAloCWgJaAEtde4NoFh/RK6gvZ8AAAAASUVORK5CYII=",
+  "/websites/sites/s2/assets/file?path=public/img/shop-front.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAACWCAIAAABvmpKCAAAB8klEQVR42u3SMQ2AMBRF0YpBAkIQgAZEIKJymJDRiYGpIlhJ2CBA25yXq+D/E8Z5kpopOIGAloCWgJaAFtAS0BLQEtAS0AJaAloCWgJaAlpAS0BLQEtAS0ALaAloCWgJaAloAS0BLQEtAS2dQOc9Sc0EtICWgJaAloAW0BLQEtAS0BLQAloCWgJaAloCWkBLQEtAS0BLQAvo521rlK4BLaCBFtBAC2igBbSABlpAAy2ggRbQQAtoAQ20gAZaQAMtoG+BXlIup4pkVHo3oIEGGmiggQYaaKCBBhpooIEGGmiggQYaaKCBBhpooIEGGmiggQYaaKCBBhpooIEGGmiggQb6h8cMffd9QAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQJcCupZKA11pQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBSuYVo1tCANqDNgDYD2gxoA9oMaDOgzd7cAYt/UfZsvL0bAAAAAElFTkSuQmCC",
+  "/users": [
+    {
+      "id": "u1",
+      "username": "kyle",
+      "role": "admin"
+    },
+    {
+      "id": "u2",
+      "username": "kim",
+      "role": "operator"
+    },
+    {
+      "id": "u3",
+      "username": "ola",
+      "role": "operator"
+    },
+    {
+      "id": "u4",
+      "username": "priya",
+      "role": "viewer"
+    },
+    {
+      "id": "u5",
+      "username": "sam",
+      "role": "viewer",
+      "status": "disabled"
+    }
+  ],
+  "/websites/sites/s1/members": [
+    {
+      "userId": "u2",
+      "username": "kim",
+      "role": "publisher"
+    },
+    {
+      "userId": "u3",
+      "username": "ola",
+      "role": "editor"
+    }
+  ],
+  "/websites/sites/s2/members": [
+    {
+      "userId": "u4",
+      "username": "priya",
+      "role": "editor"
+    }
+  ],
+  "/websites/sites/s3/members": [],
+  "/websites/preview-settings": {
+    "domain": "preview.example.com",
+    "minutes": 60
+  },
+  "/websites/settings": {
+    "enabled": true,
+    "model": "claude-sonnet-4-5",
+    "baseUrl": "https://api.anthropic.com",
+    "hasKey": true
+  },
+  "/websites/sites/s1/releases": [
+    {
+      "id": "r4",
+      "state": "live",
+      "commit": "9c1e4b27f0a3d5e68a52c0de41f2b7a9c3d10e55",
+      "message": "New Post: Spring in the Garden",
+      "author": "ola",
+      "approvedBy": "kim",
+      "changes": [
+        {
+          "path": "src/content/posts.json",
+          "pointer": "/posts/0/title",
+          "op": "set",
+          "before": "Spring garden",
+          "after": "Spring in the garden",
+          "changed": true
+        },
+        {
+          "path": "src/content/posts.json",
+          "pointer": "/posts/0/summary",
+          "op": "set",
+          "before": "",
+          "after": "The tulips came up at last.",
+          "changed": true
+        },
+        {
+          "path": "public/images/garden.png",
+          "pointer": "",
+          "op": "image",
+          "before": null,
+          "after": null,
+          "changed": true
+        }
+      ],
+      "error": "",
+      "log": "Committed 9c1e4b2 to main.\nWaiting for registry.lan/blog:9c1e4b2…\nImage found after 3m 12s.\nReplaced blog with registry.lan/blog:9c1e4b2.\nhttps://blog.example.com answered 200.",
+      "image": "registry.lan/blog:9c1e4b2",
+      "digest": "sha256:4e1f0c9a7b2d3e8f",
+      "deployedAt": "ago:6900",
+      "createdAt": "ago:7200",
+      "updatedAt": "ago:6900"
+    },
+    {
+      "id": "r3",
+      "state": "failed",
+      "commit": "5b0d93c1e7aa42f08c6e1d2b9f3a4c5d6e7f8091",
+      "message": "New Home Page Subtitle",
+      "author": "kim",
+      "approvedBy": "kim",
+      "changes": [
+        {
+          "path": "src/content/home.json",
+          "pointer": "/hero/subtitle",
+          "op": "set",
+          "before": "Recipes and holidays",
+          "after": "Recipes, holidays and the garden",
+          "changed": true
+        }
+      ],
+      "error": "https://blog.example.com answered 502 after the release; the image running before came back.",
+      "log": "Committed 5b0d93c to main.\nImage found after 2m 40s.\nReplaced blog with registry.lan/blog:5b0d93c.\nhttps://blog.example.com answered 502.\nPut registry.lan/blog:41aa0e2 back.",
+      "image": "registry.lan/blog:5b0d93c",
+      "digest": "sha256:91ab3c7d5e0f2a64",
+      "deployedAt": null,
+      "createdAt": "ago:86400",
+      "updatedAt": "ago:86100"
+    },
+    {
+      "id": "r2",
+      "state": "replaced",
+      "commit": "41aa0e2b9d7c4f15a3e8b6d0c2f9e1a7b5c3d482",
+      "message": "Summer Harvest and a New Footer",
+      "author": "ola",
+      "approvedBy": "kim",
+      "changes": [
+        {
+          "path": "src/content/site.json",
+          "pointer": "/footer",
+          "op": "set",
+          "before": "Made at home.",
+          "after": "Written at the kitchen table.",
+          "changed": true
+        },
+        {
+          "path": "src/content/posts.json",
+          "pointer": "/posts/2",
+          "op": "insert",
+          "before": null,
+          "after": {
+            "title": "Summer harvest",
+            "date": "2026-08-21"
+          },
+          "changed": true
+        }
+      ],
+      "error": "",
+      "log": "Committed 41aa0e2 to main.\nImage found after 3m 02s.\nReplaced blog with registry.lan/blog:41aa0e2.\nhttps://blog.example.com answered 200.",
+      "image": "registry.lan/blog:41aa0e2",
+      "digest": "sha256:0c7e5a1b9d3f4e26",
+      "deployedAt": "ago:432000",
+      "createdAt": "ago:432300",
+      "updatedAt": "ago:432000"
+    },
+    {
+      "id": "r1",
+      "state": "committed",
+      "commit": "e03f7a19c5b24d6e8f1a0b3c7d9e2f4a6b8c0d13",
+      "message": "Spelling on the Home Page",
+      "author": "kyle",
+      "approvedBy": "",
+      "changes": [
+        {
+          "path": "src/content/home.json",
+          "pointer": "/intro",
+          "op": "set",
+          "before": "Welcom to our blog.",
+          "after": "Welcome to our blog.",
+          "changed": true
+        }
+      ],
+      "error": "",
+      "log": "",
+      "image": "",
+      "digest": "",
+      "deployedAt": null,
+      "createdAt": "ago:1209600",
+      "updatedAt": "ago:1209600"
+    }
+  ],
+  "/websites/sites/s2/releases": [
+    {
+      "id": "r6",
+      "state": "live",
+      "commit": "4be7a90c12d5e7f9a2b4c6d8e0f1a3b5c7d9e1f3",
+      "message": "Spring Prices",
+      "author": "priya",
+      "approvedBy": "kim",
+      "changes": [
+        {
+          "path": "content/menu.json",
+          "pointer": "/items/1/price",
+          "op": "set",
+          "before": 4.5,
+          "after": 4.8,
+          "changed": true
+        }
+      ],
+      "error": "",
+      "log": "Committed 4be7a90 to main.\nImage found after 1m 58s.\nReplaced shop-web with registry.lan/shop:4be7a90.\nhttps://shop.example.com answered 200.",
+      "image": "registry.lan/shop:4be7a90",
+      "digest": "sha256:5f3e2d1c0b9a8e7d",
+      "deployedAt": "ago:259000",
+      "createdAt": "ago:259200",
+      "updatedAt": "ago:259000"
+    }
+  ],
+  "/websites/sites/s3/releases": [],
+  "/websites/sites/s1/report": {
+    "commit": "9c1e4b27f0a3d5e68a52c0de41f2b7a9c3d10e55",
+    "generatedAt": "ago:3600",
+    "framework": "Astro 4",
+    "build": "npm run build",
+    "packageManager": "npm",
+    "dockerfile": true,
+    "baseImages": [
+      "node:20-alpine",
+      "nginx:1.27-alpine"
+    ],
+    "ci": "GitHub Actions",
+    "commitTags": true,
+    "contentFiles": 3,
+    "schema": true,
+    "images": 14,
+    "deployment": "nas-01 · blog",
+    "findings": [
+      {
+        "severity": "warn",
+        "title": "Images Without Alt Text",
+        "detail": "Screen readers say nothing for this image.",
+        "file": "src/content/posts.json",
+        "pointer": "/posts/1/image"
+      },
+      {
+        "severity": "warn",
+        "title": "Images Without Alt Text",
+        "detail": "Screen readers say nothing for this image.",
+        "file": "src/content/posts.json",
+        "pointer": "/posts/2/image"
+      },
+      {
+        "severity": "warn",
+        "title": "Text Kept in a Component",
+        "detail": "src/components/Footer.astro has its address and links as text, so editors cannot change them. Content Extraction can move them into a content file."
+      },
+      {
+        "severity": "info",
+        "title": "No Health Check in the Dockerfile",
+        "detail": "Releases are checked at https://blog.example.com instead."
+      }
+    ]
+  },
+  "/websites/sites/s2/report": {
+    "commit": "4be7a90c12d5e7f9a2b4c6d8e0f1a3b5c7d9e1f3",
+    "generatedAt": "ago:86400",
+    "framework": "Hugo 0.125",
+    "build": "hugo --minify",
+    "packageManager": "none",
+    "dockerfile": true,
+    "baseImages": [
+      "klakegg/hugo:ext-alpine",
+      "nginx:1.27-alpine"
+    ],
+    "ci": "Gitea Actions",
+    "commitTags": true,
+    "contentFiles": 2,
+    "schema": true,
+    "images": 31,
+    "deployment": "media-02 · shop-web",
+    "findings": []
+  },
+  "/websites/sites/s1/extractions": [
+    {
+      "id": "x1",
+      "commit": "9c1e4b27f0a3d5e68a52c0de41f2b7a9c3d10e55",
+      "state": "ready",
+      "summary": "The footer's address and links, and the home page's introduction, are now in content files.\n\nFooter.astro and Hero.astro read them, so the site looks the same.",
+      "files": [
+        {
+          "path": "src/content/footer.json",
+          "content": "{\n  \"address\": \"12 Garden Lane\",\n  \"links\": []\n}\n",
+          "reason": "The footer's address and links.",
+          "new": true
+        },
+        {
+          "path": "src/components/Footer.astro",
+          "content": "---\nimport footer from \"../content/footer.json\";\n---\n<footer>{footer.address}</footer>\n",
+          "reason": "Reads footer.json instead of its own text.",
+          "new": false
+        }
+      ],
+      "sent": [
+        "src/components/Footer.astro",
+        "src/components/Hero.astro",
+        "src/pages/index.astro"
+      ],
+      "omitted": [
+        "src/pages/archive.astro"
+      ],
+      "rejected": [
+        {
+          "path": "package.json",
+          "reason": "Outside the content and component folders."
+        }
+      ],
+      "model": "claude-sonnet-4-5",
+      "error": "",
+      "createdBy": "kyle",
+      "createdAt": "ago:5400",
+      "appliedBy": "",
+      "appliedAt": null
+    }
+  ],
+  "/websites/sites/s2/extractions": [],
+  "/websites/sites/s1/draft/review": {
+    "baseCommit": "9c1e4b27f0a3",
+    "headCommit": "9c1e4b27f0a3",
+    "version": 8,
+    "operations": [],
+    "updatedBy": "kim",
+    "updatedAt": "ago:1800",
+    "files": [
+      {
+        "path": "src/content/home.json",
+        "source": "",
+        "value": {
+          "hero": {
+            "title": "Welcome to our family blog: now with recipes",
+            "subtitle": "Recipes, holidays and the garden",
+            "image": "/images/hero.png"
+          },
+          "intro": "We write about what we cook, where we go and what grows."
+        }
+      },
+      {
+        "path": "src/content/posts.json",
+        "source": "",
+        "value": {
+          "posts": [
+            {
+              "title": "Spring in the garden",
+              "date": "2026-04-12",
+              "image": "/images/garden.png",
+              "summary": "The tulips came up at last."
+            },
+            {
+              "title": "Sunday roast",
+              "date": "2026-05-03",
+              "image": "/images/kitchen.png",
+              "summary": "Our slow roast lamb, step by step, with the gravy at last."
+            },
+            {
+              "title": "Summer harvest",
+              "date": "2026-08-21",
+              "image": "/images/garden.png",
+              "summary": "Beans, courgettes and far too many tomatoes."
+            },
+            {
+              "title": "A week by the sea",
+              "date": "2026-11-20",
+              "image": "/images/beach.png",
+              "summary": "Rock pools, chips and one very windy picnic."
+            }
+          ]
+        }
+      }
+    ],
+    "changes": [
+      {
+        "path": "src/content/home.json",
+        "pointer": "/hero/title",
+        "op": "set",
+        "before": "Welcome to our family blog",
+        "after": "Welcome to our family blog: now with recipes",
+        "changed": true
+      },
+      {
+        "path": "src/content/posts.json",
+        "pointer": "/posts/1/summary",
+        "op": "set",
+        "before": "Our slow roast lamb, step by step.",
+        "after": "Our slow roast lamb, step by step, with the gravy at last.",
+        "changed": true
+      },
+      {
+        "path": "src/content/posts.json",
+        "pointer": "/posts/3",
+        "op": "insert",
+        "before": null,
+        "after": {
+          "title": "A week by the sea",
+          "date": "2026-11-20",
+          "image": "/images/beach.png",
+          "summary": "Rock pools, chips and one very windy picnic."
+        },
+        "changed": true
+      }
+    ],
+    "assets": [
+      {
+        "path": "public/images/beach.png",
+        "size": 284311,
+        "sha256": "ab36e84344729d2bc762ee67e55bb3ceb69fdcfd7585a792b220c2a7cd1e6c0d",
+        "new": true
+      },
+      {
+        "path": "public/images/hero.png",
+        "size": 538204,
+        "sha256": "efec7d56bb0c591bedfbe69b6c417fb2a37fd13729876bca5b0b7a94271ace97",
+        "new": false
+      }
+    ],
+    "code": [
+      {
+        "path": "src/styles/site.css",
+        "size": 6214,
+        "sha256": "36e64f19f57a05c8cd5b6bf7eff72703b4bbab19def7832eb4e686e7fa482eef",
+        "new": false
+      }
+    ],
+    "reviewState": "approved",
+    "requestedBy": "kim",
+    "approvedBy": "kim",
+    "reviewNote": ""
+  },
+  "/websites/sites/s2/publish": {
+    "release": "r6"
   }
 }

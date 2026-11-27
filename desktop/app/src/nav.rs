@@ -674,12 +674,17 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
     });
     let a = app.clone();
     s.on_choose_workspace(move |i| {
-        if !crate::operations::catalog::choose_workspace(i.max(0) as usize) {
+        let Some(ui) = a.ui.upgrade() else { return };
+        let st = ui.global::<AppState>();
+        // In Websites the picker chooses the site the pages work on.
+        let sites = st.get_nav_area() == "Websites";
+        let changed =
+            if sites { crate::operations::sitecommon::choose(i.max(0) as usize) } else { crate::operations::catalog::choose_workspace(i.max(0) as usize) };
+        if !changed {
             return;
         }
-        if let Some(ui) = a.ui.upgrade() {
-            let st = ui.global::<AppState>();
-            crate::operations::catalog::picker(&st, true);
+        {
+            crate::operations::catalog::picker(&st, !sites);
             // The page shown reads the chosen workspace again.
             if st.get_section() == Section::Catalog {
                 a.catalog_action("cat-pick", None);

@@ -89,6 +89,7 @@ mod activity;
 // Websites.
 mod websites;
 mod webviews;
+pub(crate) mod sitecommon;
 // File Sharing.
 // Observe (mockups 48–57).
 pub mod chart;

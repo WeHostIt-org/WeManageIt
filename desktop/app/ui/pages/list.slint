@@ -475,12 +475,16 @@ export component ListPage inherits VerticalLayout {
             if AppState.list-meta.length > 0: HorizontalLayout {
                 spacing: 0px;
                 alignment: start;
+                // Tone -2: words in code, as the web's <code> (no space
+                // after it: the next part brings its own).
                 for m in AppState.list-meta: HorizontalLayout {
-                    padding-right: 6px;
+                    padding-right: m.tone == -2 ? 0px : 6px;
                     if m.tone < 0: Text {
                         text: m.text;
-                        color: Tokens.description;
-                        font-size: 15px;
+                        color: m.tone == -2 ? Graphite.foreground : Tokens.description;
+                        font-family: m.tone == -2 ? Tokens.mono : "";
+                        font-size: m.tone == -2 ? 14px : 15px;
+                        font-weight: m.tone == -2 ? 600 : 400;
                         vertical-alignment: center;
                     }
                     if m.tone >= 0: Status {

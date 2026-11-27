@@ -769,20 +769,31 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 2 && !(f.mono && f.tag != ""): TextEdit {
+    // A several-line box in the web's input border: the stock box draws
+    // only a faint edge, as inputs.slint says of the one-line box.
+    if f.kind == 2 && !(f.mono && f.tag != ""): Rectangle {
         height: f.rows > 0 ? f.rows * 22px + 20px : AppState.form-wide ? 236px : 96px;
-        font-family: f.mono ? Tokens.mono : "";
-        font-size: 14px;
-        text: f.value;
-        placeholder-text: f.placeholder;
-        // A disabled code box is read-only but readable (the web's
-        // command to copy).
-        enabled: !f.disabled || f.mono;
-        read-only: f.disabled && f.mono;
-        wrap: word-wrap;
-        accessible-label: f.label;
-        edited(text) => {
-            AppState.form-edited(step, text);
+        TextEdit {
+            width: parent.width;
+            height: parent.height;
+            font-family: f.mono ? Tokens.mono : "";
+            font-size: 14px;
+            text: f.value;
+            placeholder-text: f.placeholder;
+            // A disabled code box is read-only but readable (the web's
+            // command to copy).
+            enabled: !f.disabled || f.mono;
+            read-only: f.disabled && f.mono;
+            wrap: word-wrap;
+            accessible-label: f.label;
+            edited(text) => {
+                AppState.form-edited(step, text);
+            }
+        }
+        Rectangle {
+            border-width: 1px;
+            border-color: Tokens.control-edge;
+            border-radius: 6px;
         }
     }
     // A line of boxes without labels, its trash icon at the end (the

@@ -380,6 +380,12 @@ pub(crate) fn workspace_id() -> String {
 /// The sidebar's Automation workspace picker: the workspaces' names and
 /// the chosen one, or nothing outside Automation.
 pub fn picker(st: &AppState, on: bool) {
+    // The Websites area has the Website picker in the same place.
+    if !on && st.get_nav_area() == "Websites" {
+        super::sitecommon::picker(st);
+        return;
+    }
+    st.set_nav_picker_label("Automation workspace".into());
     let (names, at) = WORKSPACES
         .lock()
         .map(|w| {
@@ -407,6 +413,7 @@ pub fn forget_workspaces() {
     if let Ok(mut w) = WORKSPACES.lock() {
         w.0.clear();
     }
+    super::sitecommon::forget();
 }
 
 pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result<Page> {

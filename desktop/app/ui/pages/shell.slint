@@ -382,7 +382,7 @@ component WorkspacePicker inherits VerticalLayout {
     padding-right: 12px;
     padding-bottom: 10px;
     Text {
-        text: "Automation workspace";
+        text: AppState.nav-picker-label;
         color: Tokens.sidebar-label;
         font-size: Tokens.nav-label-font;
     }
@@ -393,7 +393,7 @@ component WorkspacePicker inherits VerticalLayout {
         border-color: Tokens.sidebar-edge;
         background: ta.has-hover ? Tokens.sidebar-hover-bg : Tokens.sidebar-bg;
         accessible-role: AccessibleRole.combobox;
-        accessible-label: "Automation workspace";
+        accessible-label: AppState.nav-picker-label;
         accessible-value: AppState.nav-workspace >= 0 ? AppState.nav-workspaces[AppState.nav-workspace] : "";
         Text {
             x: 12px;

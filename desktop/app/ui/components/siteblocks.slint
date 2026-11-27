@@ -1,0 +1,774 @@
+// The Websites pages' own panels (siteassets.rs, sitechanges.rs), as the
+// web's Assets and Changes: a grid of image cards (panel kind 60) and a
+// column of blocks (kind 61) for an asset's details, the draft's changes,
+// Review and Publish and a release's result. Images come in a cell's img.
+import { TextEdit } from "std-widgets.slint";
+import { LineEdit } from "inputs.slint";
+import { Button } from "basics.slint";
+import { Icon } from "infra.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { AppState, KSec, KRow, KCell } from "../state.slint";
+
+// The web's tag-changed: cyan words on the selected tint.
+component Tag inherits Rectangle {
+    in property <string> text;
+    width: tt.preferred-width + 14px;
+    height: 22px;
+    border-radius: 5px;
+    background: Graphite.selected;
+    tt := Text {
+        text: root.text;
+        horizontal-alignment: center;
+        color: Graphite.cyan;
+        font-size: 13px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+// An image as the web's img with object-fit: a tinted box behind it, and
+// words where there is no picture to show.
+component Picture inherits Rectangle {
+    in property <image> source;
+    in property <string> missing;
+    in property <ImageFit> fit: cover;
+    background: Graphite.panel-raised;
+    clip: true;
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        image-fit: root.fit;
+    }
+    if root.source.width == 0 && root.missing != "": Text {
+        text: root.missing;
+        color: Graphite.secondary;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Kind 60: the search box, then a card per image (cells[0]: the name,
+// sub the use, img the picture, sub2 words without one; cells[1] the tag;
+// on: chosen). A card sends kube-act(id, "card", row); typing sends
+// kube-edit(id, -1, text). columns[0] is the search's words, columns[1]
+// the words when nothing matches.
+export component AssetGrid inherits VerticalLayout {
+    in property <KSec> s;
+    padding: 20px;
+    spacing: 16px;
+    // The search, with the web's clear button once something is typed.
+    Rectangle {
+        height: Tokens.control-height;
+        find := LineEdit {
+            width: parent.width;
+            height: parent.height;
+            search: true;
+            placeholder-text: "Find images by name or folder";
+            text: root.s.columns.length > 0 ? root.s.columns[0] : "";
+            edited(t) => {
+                AppState.kube-edit(root.s.id, -1, t);
+            }
+        }
+        if find.text != "": Rectangle {
+            x: parent.width - 34px;
+            y: (parent.height - 26px) / 2;
+            width: 26px;
+            height: 26px;
+            accessible-role: AccessibleRole.button;
+            accessible-label: "Clear the search";
+            Icon {
+                size: 16px;
+                d: "M18 6L6 18 M6 6l12 12";
+                ink: Graphite.foreground;
+                stroke-width: 2.6px;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    find.text = "";
+                    AppState.kube-edit(root.s.id, -1, "");
+                }
+            }
+        }
+    }
+    if root.s.rows.length == 0 && root.s.columns.length > 1 && root.s.columns[1] != "": Text {
+        text: root.s.columns.length > 1 ? root.s.columns[1] : "";
+        color: Graphite.secondary;
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    if root.s.rows.length > 0: grid := Rectangle {
+        property <int> n: max(1, floor((self.width + 12px) / 180px));
+        property <length> cw: (self.width - (self.n - 1) * 12px) / self.n;
+        property <length> ih: self.cw * 10 / 16;
+        property <length> ch: self.ih + 58px;
+        height: ceil(root.s.rows.length / self.n) * (self.ch + 12px) - 12px;
+        for r[ri] in root.s.rows: Rectangle {
+            x: mod(ri, grid.n) * (grid.cw + 12px);
+            y: floor(ri / grid.n) * (grid.ch + 12px);
+            width: grid.cw;
+            height: grid.ch;
+            border-radius: 9px;
+            background: Graphite.canvas;
+            clip: true;
+            accessible-role: AccessibleRole.button;
+            accessible-label: r.cells[0].text;
+            accessible-action-default => {
+                AppState.kube-act(root.s.id, "card", ri, -1);
+            }
+            Picture {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: grid.ih;
+                source: r.cells[0].img;
+                missing: r.cells[0].sub2;
+            }
+            VerticalLayout {
+                y: grid.ih;
+                height: parent.height - grid.ih;
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 8px;
+                spacing: 2px;
+                alignment: start;
+                Text {
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                    font-weight: 600;
+                    overflow: elide;
+                }
+                Text {
+                    text: r.cells[0].sub;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+            }
+            if r.cells.length > 1 && r.cells[1].text != "": Tag {
+                x: 6px;
+                y: 6px;
+                text: r.cells[1].text;
+            }
+            // The edge on top: cyan and doubled when chosen, the web's
+            // aria-pressed card.
+            Rectangle {
+                border-radius: 9px;
+                border-width: r.on ? 2px : 1px;
+                border-color: r.on ? Graphite.cyan : ta.has-hover ? Graphite.secondary : Graphite.edge;
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.kube-act(root.s.id, "card", ri, -1);
+                }
+            }
+        }
+    }
+}
+
+// The web's Button in a row of them: cells[i] a button (tone 1 primary,
+// on: disabled, lead an icon).
+component ButtonRow inherits HorizontalLayout {
+    in property <KSec> s;
+    in property <KRow> r;
+    in property <int> ri;
+    spacing: 10px;
+    // pick 1: at the right, as the web's form actions.
+    alignment: root.r.pick == 1 ? LayoutAlignment.end : LayoutAlignment.start;
+    for c[ci] in root.r.cells: Button {
+        text: c.text;
+        primary: c.tone == 1;
+        lead: c.lead;
+        enabled: !c.on;
+        clicked => {
+            AppState.kube-act(root.s.id, "button", root.ri, ci);
+        }
+    }
+}
+
+// The web's pair of buttons sharing a narrow column: each half of it,
+// the words wrapped and centred after the icon (cells as ButtonRow's).
+component WideButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    in property <string> lead;
+    in property <bool> enabled: true;
+    callback clicked();
+    property <length> text-x: root.lead != "" ? 38px : 14px;
+    height: max(Tokens.control-height, wl.preferred-height + 20px);
+    border-radius: Tokens.radius;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Graphite.edge;
+    background: root.primary ? (wt.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (wt.has-hover && root.enabled ? Graphite.panel-raised : Graphite.panel);
+    opacity: root.enabled ? 1 : 0.5;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    if root.lead != "": Icon {
+        x: 14px;
+        y: (parent.height - 16px) / 2;
+        size: 16px;
+        d: root.lead;
+        ink: root.primary ? Tokens.action-ink : Graphite.foreground;
+    }
+    wl := Text {
+        x: root.text-x;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - root.text-x - 14px;
+        height: self.preferred-height;
+        text: root.text;
+        color: root.primary ? Tokens.action-ink : Graphite.foreground;
+        font-size: Tokens.control-font;
+        font-weight: root.primary ? Tokens.primary-weight : 500;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    wt := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if root.enabled {
+                root.clicked();
+            }
+        }
+    }
+}
+
+// One block of kind 61, by the row's kind:
+//  0 a heading (pick: its size in pixels, 17 when 0)
+//  1 a file's heading: cells[0] bold, cells[1] its path in monospace
+//  2 a change in a ruled list (the web's li): cells[0] what (mono when
+//    set), cells[1] its tag (tone 1: right after it), cells[2].button a
+//    button at the right (sends "link"); then its parts: 17 the images (each cell's
+//    img with its caption), 18 the values (tone 51 before, 52 after), 19 a
+//    muted line (button: a link after it, sending "link"). On every part:
+//    on, the list's top; off, its bottom; pick 1 a rule above (an item
+//    after the first), 2 the item's last part, 3 both.
+//  3 the review note, on the raised tint
+//  4 the web's notice (cells[0] tone 3: an error, red in a border)
+//  5 a badge (cells[0], tone 1 good, 2 warn) and muted words after it
+//  6 a field: cells[0] label, sub its placeholder, sub2 its value;
+//    cells[1] the hint; pick 1 a text area. Typing sends kube-edit(row).
+//  7 buttons (ButtonRow; pick 1 at the right, 2 sharing the width)
+//  8 small muted words
+//  9 a large picture (cells[0].img, contained)
+// 10 a fact: cells[0] the label (pick: its column in pixels), cells[1] the
+//    value (mono when set)
+// 11 a bulleted line: cells[0] words, sub small muted under them
+// 12 muted words
+// 13 a release's result: cells[0] title, sub the words; tone 1 good, 3
+//    bad; button at the right (sends "button", column 0)
+// 14 a disclosure: cells[0] words; on: open (sends "toggle")
+// 15 a log in monospace on the canvas
+// 16 a notice with a button at its right (sends "button", column 0)
+// 20 a panel heading: cells[0] the words, its button at the right (sends
+//    "button", column 0), a rule under them
+// 99 space (pick: pixels)
+export component SiteBlocks inherits VerticalLayout {
+    in property <KSec> s;
+    padding: 20px;
+    padding-top: root.s.title != "" ? 16px : 20px;
+    spacing: 0px;
+    for r[ri] in root.s.rows: VerticalLayout {
+        if r.kind == 99: Rectangle {
+            height: r.pick * 1px;
+        }
+        if r.kind == 0: Text {
+            text: r.cells[0].text;
+            color: Graphite.foreground;
+            font-size: r.pick > 0 ? r.pick * 1px : 17px;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+        if r.kind == 1: HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            Text {
+                text: r.cells[0].text;
+                color: Graphite.foreground;
+                font-size: 16px;
+                font-weight: 700;
+                vertical-alignment: bottom;
+            }
+            if r.cells.length > 1: Text {
+                text: r.cells[1].text;
+                color: Graphite.secondary;
+                font-family: Tokens.mono;
+                font-size: 14px;
+                vertical-alignment: bottom;
+            }
+        }
+        if r.kind == 2 || r.kind == 17 || r.kind == 18 || r.kind == 19: Rectangle {
+            // A part of the ruled list: its edges run on past an open end,
+            // clipped, so the parts read as one box.
+            clip: true;
+            Rectangle {
+                y: r.on ? 0px : -12px;
+                height: parent.height - self.y + (r.off ? 0px : 12px);
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: Graphite.edge;
+            }
+            if r.pick == 1 || r.pick == 3: Rectangle {
+                y: 0px;
+                height: 1px;
+                background: Graphite.edge;
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: r.kind == 2 ? 13px : 8px;
+                padding-bottom: r.pick >= 2 ? 13px : 0px;
+                // The change: what, and its tag at the right.
+                if r.kind == 2: HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        // A tag of tone 1 follows the words (the web's
+                        // proposed file); otherwise it sits at the right.
+                        horizontal-stretch: r.cells.length > 1 && r.cells[1].tone == 1 ? 0 : 1;
+                        text: r.cells[0].text;
+                        color: Graphite.foreground;
+                        font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
+                        font-size: r.cells[0].mono ? 14px : 16px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                    if r.cells.length > 1 && r.cells[1].text != "": VerticalLayout {
+                        alignment: center;
+                        Tag {
+                            text: r.cells[1].text;
+                        }
+                    }
+                    if r.cells.length > 1 && r.cells[1].tone == 1: Rectangle {
+                        horizontal-stretch: 1;
+                    }
+                    // A button at the right (cells[2].button, sends "link").
+                    if r.cells.length > 2 && r.cells[2].button != "": VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: r.cells[2].button;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "link", ri, -1);
+                            }
+                        }
+                    }
+                }
+                // The images, live and draft, each with its caption.
+                if r.kind == 17: HorizontalLayout {
+                    spacing: 12px;
+                    alignment: start;
+                    for c in r.cells: VerticalLayout {
+                        width: 176px;
+                        spacing: 5px;
+                        Rectangle {
+                            height: 110px;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: Graphite.edge;
+                            background: Graphite.panel-raised;
+                            clip: true;
+                            Picture {
+                                width: parent.width - 2px;
+                                height: parent.height - 2px;
+                                source: c.img;
+                                missing: c.sub2;
+                            }
+                        }
+                        Text {
+                            text: c.text;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                        }
+                    }
+                }
+                // The value before (struck through, tone 51) and after (52).
+                if r.kind == 18: HorizontalLayout {
+                    spacing: 8px;
+                    for c in r.cells: Rectangle {
+                        horizontal-stretch: 1;
+                        min-height: dt.preferred-height + 18px;
+                        border-radius: 7px;
+                        background: Graphite.panel-raised;
+                        border-width: c.tone == 52 ? 1px : 0px;
+                        border-color: Graphite.cyan;
+                        dt := Text {
+                            x: 12px;
+                            y: 9px;
+                            width: parent.width - 24px;
+                            text: c.text;
+                            color: c.tone == 51 ? Graphite.secondary : Graphite.foreground;
+                            font-size: 15px;
+                            wrap: word-wrap;
+                        }
+                        if c.tone == 51: Rectangle {
+                            x: 12px;
+                            y: 9px + 11px;
+                            width: min(dt.preferred-width, parent.width - 24px);
+                            height: 1px;
+                            background: Graphite.secondary;
+                        }
+                    }
+                }
+                // A muted line, with a link after it.
+                if r.kind == 19: HorizontalLayout {
+                    alignment: start;
+                    Text {
+                        text: r.cells[0].text;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                    }
+                    if r.cells[0].button != "": Text {
+                        text: r.cells[0].button;
+                        color: Graphite.cyan;
+                        font-size: 14px;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AppState.kube-act(root.s.id, "link", ri, -1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // The web's panel-heading: a small heading, a button at its right
+        // (sends "button", column 0) and a rule under them.
+        if r.kind == 20: VerticalLayout {
+            spacing: 0px;
+            HorizontalLayout {
+                padding-bottom: 20px;
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                if r.cells[0].button != "": Button {
+                    text: r.cells[0].button;
+                    clicked => {
+                        AppState.kube-act(root.s.id, "button", ri, 0);
+                    }
+                }
+            }
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+        }
+        if r.kind == 3: Rectangle {
+            border-radius: 8px;
+            background: Graphite.panel-raised;
+            min-height: nt.preferred-height + 20px;
+            nt := Text {
+                x: 14px;
+                y: 10px;
+                width: parent.width - 28px;
+                text: r.cells[0].text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+        if r.kind == 4: Rectangle {
+            border-radius: 8px;
+            background: Graphite.canvas;
+            border-width: r.cells[0].tone == 3 ? 1px : 0px;
+            border-color: Graphite.edge;
+            min-height: ntc.preferred-height + 28px;
+            ntc := Text {
+                x: 14px;
+                y: 14px;
+                width: parent.width - 28px;
+                text: r.cells[0].text;
+                color: r.cells[0].tone == 3 ? Tokens.bad : Graphite.secondary;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+        if r.kind == 5: HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Rectangle {
+                height: 28px;
+                width: bl.preferred-width + 24px;
+                border-radius: 5px;
+                background: r.cells[0].tone == 1 ? Tokens.good-tint : Tokens.neutral-tint;
+                Rectangle {
+                    x: 8px;
+                    width: 5px;
+                    height: 5px;
+                    border-radius: 2.5px;
+                    background: bl.color;
+                }
+                bl := Text {
+                    x: 18px;
+                    text: r.cells[0].text;
+                    color: r.cells[0].tone == 1 ? Tokens.good : r.cells[0].tone == 2 ? Tokens.warn : Graphite.secondary;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+            if r.cells.length > 1: Text {
+                text: r.cells[1].text;
+                color: Graphite.secondary;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+        }
+        if r.kind == 6: VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: r.cells[0].text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 600;
+            }
+            // In the web's input border: the stock box draws only a faint
+            // edge, as form.slint's several-line box.
+            if r.pick == 1: Rectangle {
+                height: 68px;
+                TextEdit {
+                    width: parent.width;
+                    height: parent.height;
+                    text: r.cells[0].sub2;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                    accessible-label: r.cells[0].text;
+                    edited(t) => {
+                        AppState.kube-edit(root.s.id, ri, t);
+                    }
+                }
+                Rectangle {
+                    border-width: 1px;
+                    border-color: Tokens.control-edge;
+                    border-radius: 6px;
+                }
+            }
+            if r.pick != 1: LineEdit {
+                height: Tokens.control-height;
+                text: r.cells[0].sub2;
+                placeholder-text: r.cells[0].sub;
+                edited(t) => {
+                    AppState.kube-edit(root.s.id, ri, t);
+                }
+            }
+            if r.cells.length > 1: Text {
+                text: r.cells[1].text;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+        if r.kind == 7 && r.pick == 2: HorizontalLayout {
+            spacing: 8px;
+            for c[ci] in r.cells: WideButton {
+                horizontal-stretch: 1;
+                text: c.text;
+                primary: c.tone == 1;
+                lead: c.lead;
+                enabled: !c.on;
+                clicked => {
+                    AppState.kube-act(root.s.id, "button", ri, ci);
+                }
+            }
+        }
+        if r.kind == 7 && r.pick != 2: ButtonRow {
+            s: root.s;
+            r: r;
+            ri: ri;
+        }
+        // Sized to its words at the column's width, so wrapped lines are
+        // all counted.
+        if r.kind == 8: Rectangle {
+            height: w8.preferred-height;
+            w8 := Text {
+                width: parent.width;
+                text: r.cells[0].text;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+        if r.kind == 9: Rectangle {
+            height: min(256px, self.width * max(0.2, r.cells[0].img.height / max(1, r.cells[0].img.width)));
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            background: Graphite.canvas;
+            clip: true;
+            Picture {
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                source: r.cells[0].img;
+                missing: r.cells[0].sub2;
+                fit: contain;
+                background: Graphite.canvas;
+            }
+        }
+        if r.kind == 10: HorizontalLayout {
+            spacing: 24px;
+            Text {
+                width: r.pick * 1px;
+                text: r.cells[0].text;
+                color: Graphite.secondary;
+                font-size: 14px;
+            }
+            Text {
+                horizontal-stretch: 1;
+                text: r.cells[1].text;
+                color: Graphite.foreground;
+                font-family: r.cells[1].mono ? Tokens.mono : Tokens.font;
+                font-size: r.cells[1].mono ? 15px : 14px;
+                wrap: word-wrap;
+            }
+        }
+        if r.kind == 11: HorizontalLayout {
+            spacing: 0px;
+            Text {
+                width: 18px;
+                text: "•";
+                color: Graphite.foreground;
+                font-size: 15px;
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 1px;
+                Text {
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
+                    font-size: r.cells[0].mono ? 14px : 15px;
+                    wrap: word-wrap;
+                }
+                if r.cells[0].sub != "": Text {
+                    text: r.cells[0].sub;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if r.kind == 12: Text {
+            text: r.cells[0].text;
+            color: Graphite.secondary;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        if r.kind == 13: HorizontalLayout {
+            spacing: 14px;
+            VerticalLayout {
+                alignment: start;
+                Icon {
+                    size: 22px;
+                    d: r.cells[0].tone == 1 ? "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M9 12l2 2 4-4" : "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M15 9l-6 6 M9 9l6 6";
+                    ink: r.cells[0].tone == 1 ? Graphite.cyan : Tokens.bad;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                Text {
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-size: 17px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: r.cells[0].sub;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+            if r.cells[0].button != "": VerticalLayout {
+                alignment: start;
+                Button {
+                    text: r.cells[0].button;
+                    clicked => {
+                        AppState.kube-act(root.s.id, "button", ri, 0);
+                    }
+                }
+            }
+        }
+        if r.kind == 14: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            // The web's details marker: a filled triangle.
+            VerticalLayout {
+                alignment: center;
+                Path {
+                    width: 10px;
+                    height: 10px;
+                    viewbox-width: 10;
+                    viewbox-height: 10;
+                    commands: r.on ? "M0 1.5 L10 1.5 L5 9.5 Z" : "M1.5 0 L9.5 5 L1.5 10 Z";
+                    fill: Graphite.foreground;
+                    stroke-width: 0px;
+                }
+            }
+            Text {
+                text: r.cells[0].text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.kube-act(root.s.id, "toggle", ri, -1);
+                    }
+                }
+            }
+        }
+        // A cell a line, at the web's line height.
+        if r.kind == 15: Rectangle {
+            border-radius: 8px;
+            background: Graphite.canvas;
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 0px;
+                for c in r.cells: Text {
+                    min-height: 21px;
+                    text: c.text;
+                    color: Graphite.foreground;
+                    font-family: Tokens.mono;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if r.kind == 16: Rectangle {
+            border-radius: 8px;
+            background: Graphite.canvas;
+            HorizontalLayout {
+                padding: 14px;
+                spacing: 14px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                Button {
+                    text: r.cells[0].button;
+                    clicked => {
+                        AppState.kube-act(root.s.id, "button", ri, 0);
+                    }
+                }
+            }
+        }
+    }
+}

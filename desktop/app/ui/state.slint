@@ -741,6 +741,8 @@ export struct KCell {
     // A check box's tick (tone 19; tone 20 a dimmed box, for a format
     // without a contact method).
     on: bool,
+    // A picture (the Websites pages' images, siteblocks.slint).
+    img: image,
 }
 
 // An entry of a row's menu.
@@ -1659,6 +1661,8 @@ export global AppState {
     // web's: the workspaces' names and the chosen one (none: hidden).
     in property <[string]> nav-workspaces;
     in property <int> nav-workspace: -1;
+    // The picker's label: "Automation workspace", or "Website" in Websites.
+    in property <string> nav-picker-label: "Automation workspace";
     callback choose-workspace(int);
     callback choose-area(int);
     callback nav-sync();
