@@ -107,6 +107,13 @@ export global Tokens {
     out property <length> table-head-font: 14px;
     out property <int> table-head-weight: 600;
     out property <length> table-head-spacing: 1px;
+    // The web's .badge behind a state that is not good: a pale grey in
+    // light, all but the row's own colour in dark.
+    out property <color> badge-bg: Graphite.dark-mode ? #17191a : #edeff2;
+    // The web's .table-scroll tables (a scanned list in a flush panel): a
+    // raised heading band and lighter rules between rows.
+    out property <color> scroll-head-bg: Graphite.panel-raised;
+    out property <color> scroll-rule: Graphite.dark-mode ? #262d34 : #dde3e8;
     out property <length> cell-font: 15px;
     out property <length> cell-sub-font: 14px;
     out property <length> cell-padding: 20px;

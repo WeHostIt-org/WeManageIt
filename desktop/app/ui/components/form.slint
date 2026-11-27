@@ -341,7 +341,7 @@ component FieldRow inherits VerticalLayout {
         border-radius: 7px;
         border-width: 1px;
         border-color: Graphite.edge;
-        height: cl.preferred-height + 22px;
+        height: cl.preferred-height + 26px;
         Rectangle {
             x: 0px;
             width: 3px;
@@ -350,8 +350,9 @@ component FieldRow inherits VerticalLayout {
         }
         cl := HorizontalLayout {
             x: 15px;
-            y: 11px;
+            y: 13px;
             width: parent.width - 30px;
+            height: self.preferred-height;
             spacing: 6px;
             // Chips keep their own width; the words take the rest.
             for c[ci] in f.chips: HorizontalLayout {
@@ -369,13 +370,19 @@ component FieldRow inherits VerticalLayout {
                     vertical-alignment: center;
                 }
             }
-            Text {
+            // Measured at its own width, so every wrapped line counts.
+            Rectangle {
                 horizontal-stretch: 1;
-                vertical-alignment: center;
-                text: (f.label != "" ? f.label + " " : "") + f.hint;
-                color: Graphite.foreground;
-                font-size: 15px;
-                wrap: word-wrap;
+                height: max(clt.preferred-height, 24px);
+                clt := Text {
+                    width: parent.width;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: (f.label != "" ? f.label + " " : "") + f.hint;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
             }
         }
     }
@@ -687,6 +694,7 @@ component FieldRow inherits VerticalLayout {
         text: f.value;
         placeholder-text: f.placeholder;
         enabled: !f.disabled;
+        mono: f.mono && f.kind == 0;
         input-type: f.kind == 6 ? InputType.decimal : InputType.text;
         accessible-label: f.label;
         edited(text) => {
@@ -695,6 +703,15 @@ component FieldRow inherits VerticalLayout {
         accepted(text) => {
             AppState.form-submit();
         }
+        }
+        // A day's box (the web's date input, yyyy-mm-dd) carries its
+        // calendar mark at the right.
+        if f.placeholder == "yyyy-mm-dd": Icon {
+            x: parent.width - 32px;
+            y: (parent.height - 16px) / 2;
+            size: 16px;
+            d: "M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z";
+            ink: Graphite.foreground;
         }
     }
     if f.kind == 1: Rectangle {
@@ -777,7 +794,7 @@ component FieldRow inherits VerticalLayout {
             width: parent.width;
             height: parent.height;
             font-family: f.mono ? Tokens.mono : "";
-            font-size: 14px;
+            font-size: 15px;
             text: f.value;
             placeholder-text: f.placeholder;
             // A disabled code box is read-only but readable (the web's
@@ -1540,24 +1557,31 @@ component FieldRow inherits VerticalLayout {
                 accessible-checked: self.on;
                 // Always there (not under an if), so the card takes its
                 // words' height and the row does not fold to nothing.
-                VerticalLayout {
+                // The web's choice is a button: its words are a block in
+                // the middle of the card, left-aligned within it, so words
+                // that wrap fill the card and short ones sit centred.
+                HorizontalLayout {
                     padding-left: 13px;
                     padding-right: 13px;
                     padding-top: 11px;
                     padding-bottom: 11px;
-                    spacing: 3px;
-                    if card.real: Text {
-                        text: f.options[card.oi];
-                        color: Graphite.foreground;
-                        font-size: 15px;
-                        font-weight: 700;
-                        wrap: word-wrap;
-                    }
-                    if card.oi < f.notes.length && f.notes[card.oi] != "": Text {
-                        text: f.notes[card.oi];
-                        color: Graphite.secondary;
-                        font-size: 14px;
-                        wrap: word-wrap;
+                    alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 3px;
+                        if card.real: Text {
+                            text: f.options[card.oi];
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                        if card.oi < f.notes.length && f.notes[card.oi] != "": Text {
+                            text: f.notes[card.oi];
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                        }
                     }
                 }
                 TouchArea {

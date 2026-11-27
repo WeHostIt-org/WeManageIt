@@ -43,12 +43,14 @@ pub struct Field {
     pub half: bool,
     /// Shown but not editable (fixed once saved).
     pub off: bool,
+    /// Its box in monospace (the web's input.mono: a domain, a path).
+    pub mono: bool,
 }
 
 pub fn field(ptr: impl Into<String>, label: impl Into<String>, kind: Kind) -> Field {
     // Everything takes a cell of the grid but words.
     let half = !matches!(kind, Kind::Note);
-    Field { ptr: ptr.into(), label: label.into(), hint: String::new(), placeholder: String::new(), kind, half, off: false }
+    Field { ptr: ptr.into(), label: label.into(), hint: String::new(), placeholder: String::new(), kind, half, off: false, mono: false }
 }
 
 pub fn note(words: impl Into<String>) -> Field {
@@ -66,6 +68,10 @@ impl Field {
     }
     pub fn off(mut self, off: bool) -> Field {
         self.off = off;
+        self
+    }
+    pub fn mono(mut self) -> Field {
+        self.mono = true;
         self
     }
 }
@@ -135,7 +141,16 @@ pub fn rows_per(fields: &[Field], v: &Value, per: usize) -> (Vec<KRow>, Vec<f32>
             Kind::Text | Kind::Number | Kind::Date => {
                 // A date's box shows the calendar mark by its placeholder.
                 let ph = if matches!(f.kind, Kind::Date) { "yyyy-mm-dd" } else { f.placeholder.as_str() };
-                add(input(&f.label, &text_of(x), ph, &f.hint), 0, f.half);
+                let mut r = input(&f.label, &text_of(x), ph, &f.hint);
+                if f.mono {
+                    r.cells = crate::operations::model({
+                        use slint::Model;
+                        let mut c: Vec<crate::KCell> = r.cells.iter().collect();
+                        c[0].mono = true;
+                        c
+                    });
+                }
+                add(r, 0, f.half);
             }
             Kind::Secret => {
                 let mut r = input(&f.label, &text_of(x), &f.placeholder, &f.hint);

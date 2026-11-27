@@ -462,6 +462,159 @@ export component SiteBlocks inherits VerticalLayout {
                 background: Graphite.edge;
             }
         }
+        // The web's extraction-head (21): the heading and its words in the
+        // left three fifths, the button at the right, a rule under them.
+        if r.kind == 21: VerticalLayout {
+            HorizontalLayout {
+                padding-bottom: 16px;
+                spacing: 16px;
+                // The web's intro keeps to about half the card: it and the
+                // space beside it share what the button leaves, neither
+                // asking for the long line's width.
+                VerticalLayout {
+                    horizontal-stretch: 3;
+                    preferred-width: 0px;
+                    min-width: 0px;
+                    spacing: 4px;
+                    Text {
+                        text: r.cells[0].text;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        font-weight: 700;
+                    }
+                    Rectangle {
+                        height: hd.preferred-height;
+                        hd := Text {
+                            width: parent.width;
+                            text: r.cells[0].sub;
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 2;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    Button {
+                        text: r.cells[0].button;
+                        lead: r.cells[0].lead;
+                        enabled: !r.cells[0].on;
+                        clicked => {
+                            AppState.kube-act(root.s.id, "button", ri, 0);
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+        }
+        // A proposed file (22), as the web's extraction-files li: the file
+        // mark, its path in monospace with the web's grey New badge, its
+        // reason small under it, Show Changes at the right (sends "link");
+        // a rule above every one (pick 1 a rule under it too).
+        if r.kind == 22: VerticalLayout {
+            Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+            HorizontalLayout {
+                padding-top: 10px;
+                padding-bottom: 10px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 2px;
+                    Icon {
+                        d: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z M14 2v4a2 2 0 0 0 2 2h4 M10 9H8 M16 13H8 M16 17H8";
+                        size: 16px;
+                        ink: Graphite.secondary;
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: r.cells[0].text;
+                            color: Graphite.foreground;
+                            font-family: Tokens.mono;
+                            font-size: 14px;
+                            vertical-alignment: center;
+                        }
+                        if r.cells[0].sub2 != "": Rectangle {
+                            height: 26px;
+                            width: nb.preferred-width + 23px;
+                            border-radius: 5px;
+                            background: Tokens.neutral-tint;
+                            Rectangle {
+                                x: 7px;
+                                width: 5px;
+                                height: 5px;
+                                border-radius: 2.5px;
+                                background: Graphite.secondary;
+                            }
+                            nb := Text {
+                                x: 17px;
+                                text: r.cells[0].sub2;
+                                color: Graphite.secondary;
+                                font-size: 13px;
+                                font-weight: 550;
+                            }
+                        }
+                    }
+                    Text {
+                        text: r.cells[0].sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: r.cells[0].button;
+                        clicked => {
+                            AppState.kube-act(root.s.id, "link", ri, -1);
+                        }
+                    }
+                }
+            }
+            if r.pick == 1: Rectangle {
+                height: 1px;
+                background: Graphite.edge;
+            }
+        }
+        // Words at the web's measure (23): foreground, three fifths wide.
+        if r.kind == 23: HorizontalLayout {
+            Rectangle {
+                horizontal-stretch: 3;
+                height: w23.preferred-height;
+                w23 := Text {
+                    width: parent.width;
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-size: 16px;
+                    wrap: word-wrap;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 2;
+            }
+        }
+        // A rule across (24), as over the web's form actions.
+        if r.kind == 24: Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
         if r.kind == 3: Rectangle {
             border-radius: 8px;
             background: Graphite.panel-raised;
@@ -638,7 +791,27 @@ export component SiteBlocks inherits VerticalLayout {
                 color: Graphite.foreground;
                 font-size: 15px;
             }
-            VerticalLayout {
+            // Tone 9: the words bold with the muted ones after them on the
+            // line, as the web's rejected list.
+            if r.cells[0].tone == 9: HorizontalLayout {
+                horizontal-stretch: 1;
+                alignment: start;
+                spacing: 6px;
+                Text {
+                    text: r.cells[0].text;
+                    color: Graphite.foreground;
+                    font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
+                    font-size: r.cells[0].mono ? 14px : 15px;
+                    font-weight: 700;
+                }
+                Text {
+                    text: r.cells[0].sub;
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+            if r.cells[0].tone != 9: VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 1px;
                 Text {

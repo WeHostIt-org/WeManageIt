@@ -17,8 +17,13 @@ export component LineEdit inherits Rectangle {
     in property <length> font-size <=> edit.font-size;
     in property <TextHorizontalAlignment> horizontal-alignment <=> edit.horizontal-alignment;
     out property <bool> has-focus: edit.has-focus;
+    property <bool> mono-focus;
     // A magnifier before the words, as the web's search fields.
     in property <bool> search;
+    // The words in monospace, as the web's input.mono (a path, an image).
+    // The stock box has no font family, so a text input of its own shows
+    // and takes the words; the stock one stays under it for the keyboard.
+    in property <bool> mono;
     callback edited(string);
     callback accepted(string);
     forward-focus: edit;
@@ -39,6 +44,7 @@ export component LineEdit inherits Rectangle {
         x: root.search ? 30px : 0px;
         width: parent.width - self.x;
         height: parent.height;
+        opacity: root.mono ? 0 : 1;
         accessible-label: root.accessible-label;
         edited(t) => {
             root.edited(t);
@@ -69,10 +75,47 @@ export component LineEdit inherits Rectangle {
         stroke: Graphite.secondary;
         stroke-width: 1.5px;
     }
+    if root.mono: Rectangle {
+        border-radius: 6px;
+        background: Graphite.panel;
+        clip: true;
+        mt := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            text <=> root.text;
+            single-line: true;
+            enabled: root.enabled;
+            read-only: root.read-only;
+            font-family: Tokens.mono;
+            font-size: 15px;
+            color: Graphite.foreground;
+            selection-background-color: Graphite.cyan.with-alpha(0.35);
+            vertical-alignment: center;
+            changed has-focus => {
+                root.mono-focus = self.has-focus;
+            }
+            edited => {
+                root.edited(self.text);
+            }
+            accepted => {
+                root.accepted(self.text);
+            }
+        }
+        if mt.text == "": Text {
+            x: 12px;
+            height: parent.height;
+            text: root.placeholder-text;
+            color: Graphite.secondary;
+            font-family: Tokens.mono;
+            font-size: 15px;
+            vertical-alignment: center;
+        }
+    }
     // The web's border; teal while it has the keyboard, as the web's focus.
     Rectangle {
         border-width: 1px;
-        border-color: edit.has-focus ? Graphite.cyan : Tokens.control-edge;
+        border-color: edit.has-focus || root.mono-focus ? Graphite.cyan : Tokens.control-edge;
         border-radius: 6px;
         opacity: root.enabled ? 1 : 0.6;
     }

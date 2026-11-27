@@ -602,16 +602,25 @@ component Cell inherits VerticalLayout {
     // 13 bad, 14 neutral).
     if root.c.tone >= 11 && root.c.tone <= 14: HorizontalLayout {
         alignment: start;
+        // The web's .badge: 14px at 550, 5px 8px of padding, a 5px dot.
         Rectangle {
-            height: 26px;
-            width: bt.preferred-width + 16px;
-            border-radius: 6px;
-            background: KTone.badge(root.c.tone - 10);
+            height: 30px;
+            width: bt.preferred-width + 27px;
+            border-radius: 5px;
+            background: root.c.tone == 11 ? KTone.badge(1) : Tokens.badge-bg;
+            Rectangle {
+                x: 8px;
+                width: 5px;
+                height: 5px;
+                border-radius: 2.5px;
+                background: KTone.ink(root.c.tone - 10);
+            }
             bt := Text {
-                text: "• " + root.c.text;
+                x: 19px;
+                text: root.c.text;
                 color: KTone.ink(root.c.tone - 10);
-                font-size: 13px;
-                font-weight: 600;
+                font-size: 14px;
+                font-weight: 550;
             }
         }
     }
@@ -637,7 +646,46 @@ component Cell inherits VerticalLayout {
     }
     // Words after a small icon (the web's Radio before a trigger's name);
     // a link when set, in the ink's colour with plain2 (a tree's item).
-    if root.c.tone == 0 && root.c.text != "" && root.c.button == "" && root.c.lead != "": HorizontalLayout {
+    // A link with a line under it is the web's row-link: an 18px cyan
+    // chevron at the top, the words and their line beside it.
+    if root.c.tone == 0 && root.c.text != "" && root.c.button == "" && root.c.lead != "" && root.c.link && root.c.sub != "": HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Icon {
+                d: root.c.lead;
+                size: 18px;
+                ink: Graphite.cyan;
+            }
+        }
+        VerticalLayout {
+            // The web's strong and small at their line heights.
+            spacing: 10px;
+            padding-bottom: 2px;
+            Text {
+                text: root.c.text;
+                color: Tokens.link;
+                font-size: Tokens.cell-font;
+                font-weight: 600;
+                wrap: word-wrap;
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.clicked();
+                    }
+                }
+            }
+            Text {
+                text: root.c.sub;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.c.tone == 0 && root.c.text != "" && root.c.button == "" && root.c.lead != "" && !(root.c.link && root.c.sub != ""): HorizontalLayout {
         spacing: 6px;
         alignment: start;
         VerticalLayout {
@@ -699,7 +747,7 @@ component Cell inherits VerticalLayout {
         }
     }
     // Red when it is an error under its status (the web's error-text).
-    if root.c.sub != "" && root.c.tone != 18: Text {
+    if root.c.sub != "" && root.c.tone != 18 && !(root.c.tone == 0 && root.c.button == "" && root.c.lead != "" && root.c.link && root.c.text != ""): Text {
         text: root.c.sub;
         color: root.c.red && root.c.button == "" ? Tokens.bad : Graphite.secondary;
         font-size: root.c.submono && root.c.sub2 == "" ? 13px : Tokens.cell-sub-font;
@@ -1021,7 +1069,7 @@ component Table inherits VerticalLayout {
     property <bool> px: root.s.widths.length > 0 && root.s.widths[0] > 1.5;
     if root.s.columns.length > 0: Rectangle {
         height: Tokens.table-head-height;
-        background: Tokens.table-head-bg;
+        background: root.s.top ? Tokens.scroll-head-bg : Tokens.table-head-bg;
         HorizontalLayout {
             padding-left: 20px;
             padding-right: 20px;
@@ -1047,7 +1095,9 @@ component Table inherits VerticalLayout {
                 if h != "[ ]" && h != "[x]": Text {
                     text: h;
                     horizontal-alignment: parent.mid ? TextHorizontalAlignment.center : parent.right ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
-                    color: Graphite.foreground;
+                    // The web's th: muted and spaced a pixel apart.
+                    color: Graphite.secondary;
+                    letter-spacing: root.s.top ? 0px : Tokens.table-head-spacing;
                     font-size: Tokens.table-head-font;
                     font-weight: Tokens.table-head-weight;
                     vertical-alignment: center;
@@ -1066,7 +1116,7 @@ component Table inherits VerticalLayout {
     for r[ri] in root.s.rows: VerticalLayout {
         if ri > 0: Rectangle {
             height: 1px;
-            background: Graphite.edge;
+            background: root.s.top ? Tokens.scroll-rule : Graphite.edge;
         }
         if r.kind == 1: Rectangle {
             background: Tokens.table-head-bg;
@@ -1100,7 +1150,7 @@ component Table inherits VerticalLayout {
                 padding-right: 20px;
                 for c[ci] in r.cells: Cell {
                     width: root.px ? root.s.widths[ci] * 1px : root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
-                    alignment: center;
+                    alignment: root.s.top ? start : center;
                     padding-right: 12px;
                     c: c;
                     choices: r.options;
@@ -1168,6 +1218,9 @@ component SetRow inherits VerticalLayout {
     property <bool> inline: root.s.kind == 6;
     // In a filter bar the labels are plain, as the web's filter labels.
     in property <bool> filter;
+    // The two-thirds form (Embed Policy) reads at the web's field sizes:
+    // 15px labels and boxes, 14px hints, the hosts box in the input border.
+    property <bool> web-form: root.s.cols >= 3 && root.s.widths.length >= 2 && root.s.widths[1] == -3;
     spacing: 6px;
     alignment: start;
     if root.r.kind == 0 || root.r.kind == 5: HorizontalLayout {
@@ -1206,7 +1259,7 @@ component SetRow inherits VerticalLayout {
     if (root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3) && root.r.cells[0].text != "": Text {
         text: root.r.cells[0].text;
         color: Graphite.foreground;
-        font-size: root.filter ? 15px : 14px;
+        font-size: root.filter || root.web-form ? 15px : 14px;
         font-weight: root.filter ? 400 : 600;
     }
     if root.r.kind == 1: HorizontalLayout {
@@ -1221,6 +1274,7 @@ component SetRow inherits VerticalLayout {
                 height: parent.height;
                 text: root.r.cells[0].sub2;
                 placeholder-text: root.r.cells[0].sub;
+                mono: root.r.cells[0].mono;
                 // A secret's box masks what is typed.
                 input-type: root.r.cells[0].tone == 7 ? InputType.password : InputType.text;
                 enabled: !root.r.off;
@@ -1421,19 +1475,28 @@ component SetRow inherits VerticalLayout {
         }
     }
     // pick sets a taller box in pixels (the web's rows=5).
-    if root.r.kind == 3: TextEdit {
+    if root.r.kind == 3: Rectangle {
         height: root.r.pick > 0 ? root.r.pick * 1px : 96px;
-        text: root.r.cells[0].sub2;
-        font-size: 14px;
-        enabled: !root.r.off;
-        edited(t) => {
-            AppState.kube-edit(root.sid, root.ri, t);
+        TextEdit {
+            width: parent.width;
+            height: parent.height;
+            text: root.r.cells[0].sub2;
+            font-size: root.web-form ? 15px : 14px;
+            enabled: !root.r.off;
+            edited(t) => {
+                AppState.kube-edit(root.sid, root.ri, t);
+            }
+        }
+        if root.web-form: Rectangle {
+            border-width: 1px;
+            border-color: Tokens.control-edge;
+            border-radius: 6px;
         }
     }
     if (root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3) && root.r.cells.length > 1: Text {
         text: root.r.cells[1].text;
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: root.web-form ? 14px : 13px;
         wrap: word-wrap;
     }
     // A legend with its trailing rule, as the web's fieldset legends.
@@ -3620,6 +3683,154 @@ component Panel inherits Rectangle {
                 }
                 // A check (33): its Status line, or muted words (tone 9),
                 // with small muted lines under it (the web's Instance Health).
+                // A finding (44), as the web's report-finding: its mark in a
+                // tinted square, the title and its words beside it, the
+                // button at the right; a list's Show All (cells[1].on open)
+                // lists each item's place in bold and its words beside it,
+                // indented, a rule between them. Rules between findings are
+                // inset, as the web's.
+                if r.kind == 44: VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    if ri > 0 && root.s.rows[ri - 1].kind == 44: Rectangle {
+                        height: 1px;
+                        background: Graphite.edge;
+                    }
+                    HorizontalLayout {
+                        padding-top: 14px;
+                        padding-bottom: 14px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: start;
+                            Rectangle {
+                                width: 30px;
+                                height: 30px;
+                                border-radius: 7px;
+                                background: KTone.badge(r.cells[0].tone == 2 ? 2 : 4);
+                                Icon {
+                                    d: r.cells[0].lead;
+                                    size: 18px;
+                                    ink: r.cells[0].tone == 2 ? Tokens.warn : Graphite.secondary;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 6px;
+                            alignment: start;
+                            HorizontalLayout {
+                                alignment: start;
+                                Text {
+                                    text: r.cells[0].text;
+                                    color: Graphite.foreground;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    wrap: word-wrap;
+                                }
+                                if r.cells[0].sub != "": Text {
+                                    text: r.cells[0].sub;
+                                    color: Graphite.secondary;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                }
+                            }
+                            if !r.cells[1].link && r.cells[1].sub != "": Text {
+                                text: r.cells[1].sub;
+                                color: Graphite.secondary;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                            }
+                            // Sized to its words at the column's width, so
+                            // every wrapped line is counted.
+                            if !r.cells[1].link && r.cells[1].text != "": Rectangle {
+                                height: fd.preferred-height;
+                                fd := Text {
+                                    width: parent.width;
+                                    text: r.cells[1].text;
+                                    color: Graphite.foreground;
+                                    font-size: 15px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            if r.cells[1].link: HorizontalLayout {
+                                alignment: start;
+                                spacing: 6px;
+                                // The web's details marker, drawn (the ▶
+                                // character can turn into an emoji).
+                                VerticalLayout {
+                                    alignment: center;
+                                    Path {
+                                        width: 10px;
+                                        height: 10px;
+                                        viewbox-width: 10;
+                                        viewbox-height: 10;
+                                        commands: r.cells[1].on ? "M0 1.5 L10 1.5 L5 9.5 Z" : "M1.5 0 L9.5 5 L1.5 10 Z";
+                                        fill: Graphite.foreground;
+                                        stroke-width: 0px;
+                                    }
+                                }
+                                Text {
+                                    text: r.cells[1].text;
+                                    color: Graphite.foreground;
+                                    font-size: 15px;
+                                    TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => {
+                                            AppState.kube-act(root.s.id, "link", ri, 1);
+                                        }
+                                    }
+                                }
+                            }
+                            if r.cells[1].on: VerticalLayout {
+                                padding-left: 16px;
+                                padding-top: 12px;
+                                for l[li] in r.cells[1].lines: VerticalLayout {
+                                    if li > 0: Rectangle {
+                                        height: 1px;
+                                        background: Graphite.edge;
+                                    }
+                                    HorizontalLayout {
+                                        padding-top: 10px;
+                                        padding-bottom: 10px;
+                                        spacing: 12px;
+                                        if l.text != "": Rectangle {
+                                            width: 210px;
+                                            height: fp.preferred-height;
+                                            fp := Text {
+                                                width: parent.width;
+                                                text: l.text;
+                                                color: Graphite.foreground;
+                                                font-size: 15px;
+                                                font-weight: 700;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            height: fwhy.preferred-height;
+                                            fwhy := Text {
+                                                width: parent.width;
+                                                text: l.sub;
+                                                color: Graphite.secondary;
+                                                font-size: 15px;
+                                                wrap: word-wrap;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if r.options.length > 0: VerticalLayout {
+                            alignment: start;
+                            Button {
+                                text: r.options[0];
+                                clicked => {
+                                    AppState.kube-act(root.s.id, "button", ri, 0);
+                                }
+                            }
+                        }
+                    }
+                }
                 if r.kind == 33: VerticalLayout {
                     padding-left: 20px;
                     padding-right: 20px;
@@ -4385,18 +4596,25 @@ component Panel inherits Rectangle {
             }
         }
         // The web's form-actions: plain buttons at the right under a rule.
-        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 24 && root.s.kind != 25 && root.actions: VerticalLayout {
+        if root.s.buttons.length > 0 && root.s.kind != 6 && root.s.kind != 11 && root.s.kind != 20 && root.s.kind != 22 && root.s.kind != 4 && root.s.kind != 24 && root.s.kind != 25 && root.actions: HorizontalLayout {
+            // Under a two-thirds settings form (cols 3, b -3) the rule and
+            // buttons keep the form's width, as the web's form-actions.
+            property <bool> narrow: root.s.kind == 7 && root.s.cols >= 3 && root.s.widths.length >= 2 && root.s.widths[1] == -3;
             padding: root.s.kind == 16 || root.s.kind == 34 ? 0px : 20px;
             padding-top: root.s.kind == 16 ? 16px : 0px;
-            spacing: 16px;
-            Rectangle {
-                height: 1px;
-                background: Graphite.edge;
-            }
-            HorizontalLayout {
-                alignment: end;
-                Buttons {
-                    s: root.s;
+            alignment: start;
+            VerticalLayout {
+                width: parent.narrow ? (root.width - 80px) * 2 / 3 + 20px : root.s.kind == 16 || root.s.kind == 34 ? root.width : root.width - 40px;
+                spacing: 16px;
+                Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    Buttons {
+                        s: root.s;
+                    }
                 }
             }
         }
