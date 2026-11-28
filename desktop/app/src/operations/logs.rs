@@ -28,6 +28,64 @@ fn set_view(f: impl FnOnce(&mut (String, String, String))) {
     }
 }
 
+/// The log view's options, as the web's logs panel in the Logs Browser:
+/// Time on, Labels off, Wrap lines on, Prettify JSON off, no dedupe,
+/// newest first; and the lines whose details are open.
+struct Opts {
+    time: bool,
+    labels: bool,
+    wrap: bool,
+    pretty: bool,
+    dedupe: usize,
+    oldest: bool,
+    open: Vec<usize>,
+}
+
+static OPTS: Mutex<Opts> = Mutex::new(Opts { time: true, labels: false, wrap: true, pretty: false, dedupe: 0, oldest: false, open: Vec::new() });
+
+fn opts<R>(f: impl FnOnce(&mut Opts) -> R) -> Option<R> {
+    OPTS.lock().ok().map(|mut o| f(&mut o))
+}
+
+const DEDUPE: [&str; 4] = ["None", "Exact", "Numbers", "Signature"];
+const ORDER: [&str; 2] = ["Newest first", "Oldest first"];
+const CHEVRON_RIGHT: &str = "M9 18l6-6-6-6";
+const CHEVRON_DOWN: &str = "M6 9l6 6 6-6";
+
+/// A line's key for dedupe, as the web's: the words, the words with
+/// numbers as 0, or only what is not a letter or digit.
+fn signature(body: &str, how: usize) -> String {
+    match how {
+        1 => body.to_string(),
+        2 => {
+            let mut out = String::new();
+            let mut num = false;
+            for c in body.chars() {
+                if c.is_ascii_digit() || (num && c == '.') {
+                    if !num {
+                        out.push('0');
+                    }
+                    num = true;
+                } else {
+                    num = false;
+                    out.push(c);
+                }
+            }
+            out
+        }
+        _ => body.chars().filter(|c| !c.is_alphanumeric()).collect(),
+    }
+}
+
+/// A JSON body indented, as the web's Prettify JSON; None when it is not.
+fn prettify(body: &str) -> Option<String> {
+    let t = body.trim();
+    if !t.starts_with('{') && !t.starts_with('[') {
+        return None;
+    }
+    serde_json::from_str::<Value>(t).ok().and_then(|v| serde_json::to_string_pretty(&v).ok())
+}
+
 const PREFERRED: [&str; 7] = ["service", "service_name", "app", "container", "job", "unit", "host"];
 
 fn quote(v: &str) -> String {
@@ -166,6 +224,145 @@ fn lines(v: &Value) -> Vec<Value> {
         .collect()
 }
 
+/// A line's level: its tone and word, as the web's log view.
+fn level_of(l: &Value) -> (i32, &'static str) {
+    match first(l, &["level", "detected_level", "label:level", "label:detected_level"]).to_ascii_lowercase().as_str() {
+        "error" | "err" | "fatal" | "critical" | "crit" => (28, "Error"),
+        "warn" | "warning" => (27, "Warning"),
+        "info" => (26, "Info"),
+        "debug" | "trace" => (29, "Debug"),
+        _ => (29, "Unknown"),
+    }
+}
+
+/// The time to sort lines by.
+fn time_key(l: &Value) -> f64 {
+    let t = &l[["time", "timestamp", "ts"].iter().find(|k| l.get(**k).is_some()).copied().unwrap_or("time")];
+    match t {
+        Value::Number(x) => x.as_f64().unwrap_or(0.0),
+        Value::String(s) => s.parse::<jiff::Timestamp>().map(|ts| ts.as_millisecond() as f64).or_else(|_| s.parse::<f64>()).unwrap_or(0.0),
+        _ => 0.0,
+    }
+}
+
+/// The lines as the web's log view: its bar (Time, Labels, Wrap lines,
+/// Prettify JSON, Dedupe, Order), then a line each: the chevron that opens
+/// its details, the level, the time, its labels and the words.
+fn log_view(mut k: crate::KSec, found: &[Value]) -> crate::KSec {
+    use crate::kube::tabs::{check, choose};
+    let o = opts(|o| (o.time, o.labels, o.wrap, o.pretty, o.dedupe, o.oldest, o.open.clone())).unwrap_or((true, false, true, false, 0, false, vec![]));
+    let (time, labels, wrap, pretty, dedupe, oldest, open) = o;
+    let pick = |label: &str, options: &[&str], at: usize| {
+        let mut r = choose(label, &options.iter().map(|x| x.to_string()).collect::<Vec<_>>(), at, "");
+        r.kind = 41;
+        r
+    };
+    k.bar = super::model(vec![
+        check("Time", "", time),
+        check("Labels", "", labels),
+        check("Wrap lines", "", wrap),
+        check("Prettify JSON", "", pretty),
+        pick("Dedupe", &DEDUPE, dedupe),
+        pick("Order", &ORDER, usize::from(oldest)),
+    ]);
+    k.logs = true;
+    let mut lines: Vec<&Value> = found.iter().collect();
+    lines.sort_by(|a, b| {
+        let (x, y) = (time_key(a), time_key(b));
+        if oldest {
+            x.total_cmp(&y)
+        } else {
+            y.total_cmp(&x)
+        }
+    });
+    // Dedupe: a line the same as the one before (by the strategy) counts
+    // there instead.
+    let mut kept: Vec<(&Value, usize)> = vec![];
+    for l in lines {
+        let body = first(l, &["line", "body", "message", "msg"]);
+        if dedupe > 0 {
+            if let Some(last) = kept.last_mut() {
+                let lb = first(last.0, &["line", "body", "message", "msg"]);
+                if level_of(last.0) == level_of(l) && signature(&lb, dedupe) == signature(&body, dedupe) {
+                    last.1 += 1;
+                    continue;
+                }
+            }
+        }
+        kept.push((l, 0));
+    }
+    let mut rows = vec![];
+    for (i, (l, dup)) in kept.iter().enumerate() {
+        let (tone, word) = level_of(l);
+        let is_open = open.contains(&i);
+        let mut chevron = t("");
+        // Small, a line high (kube.slint).
+        chevron.light = true;
+        chevron.icons = super::model(vec![crate::KIcon {
+            d: if is_open { CHEVRON_DOWN } else { CHEVRON_RIGHT }.into(),
+            label: if is_open { "Hide details" } else { "Show details" }.into(),
+            off: false,
+        }]);
+        let raw = first(l, &["line", "body", "message", "msg"]).into_owned();
+        let body = if pretty { prettify(&raw).unwrap_or(raw) } else { raw };
+        let body = if *dup > 0 { format!("{body}  ×{}", dup + 1) } else { body };
+        let mut words = t(body).mono();
+        words.clip = !wrap;
+        let mut cells = vec![chevron, t(word).tone(tone)];
+        if time {
+            let mut w = t(when(l)).mono();
+            w.light = true;
+            w.clip = true;
+            cells.push(w);
+        }
+        if labels {
+            let pairs: Vec<String> = l
+                .as_object()
+                .map(|m| m.iter().filter_map(|(k, v)| k.strip_prefix("label:").map(|k| format!("{k}={}", v.as_str().unwrap_or_default()))).collect())
+                .unwrap_or_default();
+            let mut w = t(pairs.join(" ")).mono();
+            w.light = true;
+            cells.push(w);
+        }
+        cells.push(words);
+        rows.push(row(cells));
+        // The line's details under it: its level and labels, as the web's.
+        if is_open {
+            let mut facts = vec![format!("Level  {}", first(l, &["level", "detected_level", "label:level"]))];
+            if let Some(m) = l.as_object() {
+                facts.extend(m.iter().filter_map(|(k, v)| k.strip_prefix("label:").map(|k| format!("{k}  {}", v.as_str().unwrap_or_default()))));
+            }
+            let mut d = vec![t(""), t("")];
+            if time {
+                d.push(t(""));
+            }
+            if labels {
+                d.push(t(""));
+            }
+            d.push(t(facts.join("\n")));
+            let mut r = row(d);
+            r.kind = 42;
+            rows.push(r);
+        }
+    }
+    // In pixels, as the web's line: the chevron, the level (5.5rem), the
+    // time and labels at their own width; the text takes the rest (0), and
+    // the total of the others ends the list (kube.slint).
+    let mut widths = vec![32.0, 92.0];
+    if time {
+        widths.push(172.0);
+    }
+    if labels {
+        widths.push(220.0);
+    }
+    let fixed: f32 = widths.iter().sum();
+    widths.extend([0.0, fixed]);
+    let mut k = crate::kube::table(k, &[], &widths, rows);
+    // As pixels (table() makes shares of them).
+    k.widths = super::model(widths);
+    k
+}
+
 /// A line's time as the clock shows it, in the viewer's time zone.
 fn when(v: &Value) -> String {
     let t = &v[["time", "timestamp", "ts"].iter().find(|k| v.get(**k).is_some()).copied().unwrap_or("time")];
@@ -268,22 +465,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             latest.kind = 11;
             latest.note = "No lines in this range.".into();
         } else {
-            let rows = found
-                .iter()
-                .map(|l| {
-                    let lv = first(l, &["level", "detected_level", "label:level", "label:detected_level"]).to_ascii_lowercase();
-                    // The web's log view: the level as a Status, the time, the line.
-                    let (tone, word) = match lv.as_str() {
-                        "error" | "err" | "fatal" | "critical" | "crit" => (28, "Error"),
-                        "warn" | "warning" => (27, "Warning"),
-                        "info" => (26, "Info"),
-                        "debug" | "trace" => (29, "Debug"),
-                        _ => (29, "Unknown"),
-                    };
-                    row(vec![t(word).tone(tone), t(when(l)).mono(), t(first(l, &["line", "body", "message", "msg"]).into_owned()).mono()])
-                })
-                .collect();
-            latest = crate::kube::table(latest, &[], &[0.1, 0.26, 0.64], rows);
+            latest = log_view(latest, &found);
         }
         parts.push(latest);
     }
@@ -350,6 +532,7 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, _item: i32
                     w.1 = group.clone();
                     w.2 = if w.2 == v { String::new() } else { v };
                 });
+                opts(|o| o.open.clear());
                 again(app);
             }
         }
@@ -367,6 +550,40 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, _item: i32
             }
         }
         (_, "lg-explore-lines") => explore(&x, false),
+        // The log view's ticks: Time, Labels, Wrap lines, Prettify JSON.
+        ("lg-lines", "toggle") => {
+            opts(|o| match row {
+                0 => o.time = !o.time,
+                1 => o.labels = !o.labels,
+                2 => o.wrap = !o.wrap,
+                3 => o.pretty = !o.pretty,
+                _ => {}
+            });
+            app.render();
+        }
+        // A chevron: the row's line (details rows come after open lines).
+        ("lg-lines", "cell-icon") => {
+            opts(|o| {
+                let mut at = 0usize;
+                let mut r = 0i32;
+                loop {
+                    if r == row {
+                        break;
+                    }
+                    r += if o.open.contains(&at) { 2 } else { 1 };
+                    if r > row {
+                        return;
+                    }
+                    at += 1;
+                }
+                if let Some(p) = o.open.iter().position(|x| *x == at) {
+                    o.open.remove(p);
+                } else {
+                    o.open.push(at);
+                }
+            });
+            app.render();
+        }
         _ => {}
     }
 }
@@ -374,6 +591,21 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, _item: i32
 pub fn pick(app: &crate::App, sid: &str, id: &str, i: i32) {
     let Some((_, x)) = page_data(app) else { return };
     match (sid, id) {
+        // Dedupe and Order: the lines' order changes, so details close.
+        ("lg-lines", "row-4") => {
+            opts(|o| {
+                o.dedupe = i.clamp(0, 3) as usize;
+                o.open.clear();
+            });
+            app.render();
+        }
+        ("lg-lines", "row-5") => {
+            opts(|o| {
+                o.oldest = i == 1;
+                o.open.clear();
+            });
+            app.render();
+        }
         ("lg-services", "lg-group") => {
             if let Some(l) = strings(&x["labels"]).get(i.max(0) as usize) {
                 let l = l.clone();
@@ -462,5 +694,13 @@ mod tests {
         ] }] } } }));
         assert_eq!(rows[0]["label:level"], json!("error"));
         assert_eq!(rows[0]["line"], json!("boom"));
+    }
+
+    #[test]
+    fn dedupes_and_prettifies_as_the_web() {
+        assert_eq!(signature("took 12.5 ms in 3 tries", 2), "took 0 ms in 0 tries");
+        assert_eq!(signature("GET /a 200", 3), " / ");
+        assert_eq!(prettify("{\"a\":1}").as_deref(), Some("{\n  \"a\": 1\n}"));
+        assert_eq!(prettify("plain words"), None);
     }
 }
