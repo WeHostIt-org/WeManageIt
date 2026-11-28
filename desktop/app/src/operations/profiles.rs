@@ -600,12 +600,12 @@ fn selection(x: &Value, st: &State, types: &[Value], kind: Option<&Value>) -> Ve
         (types.iter().map(|t| s(t, "label").into_owned()).collect(), types.iter().position(|t| s(t, "id") == id).unwrap_or(0))
     };
     // The web's Selection card: its heading, the two selects, then the
-    // Label Filters legend (pairs, Add, and the links under it).
+    // Label Filters fieldset (pairs and Add), and the links under it.
     let mut sel = sec("pf-sel", 5, "Selection");
     sel.meta = scope(x, st).into();
     sel.bar = super::model(vec![choose("Service", &svc, at, ""), choose("Profile Type", &names, chosen, "")]);
-    sel.rows = super::model(vec![row(vec![t("Label Filters").bold()])]);
     let mut parts = vec![sel];
+    let first = parts.len();
     for (i, (k, v)) in st.draft.iter().enumerate() {
         let mut bar = crate::panels::filters(&format!("pf-pair-{i}"), vec![input("", k, "label", ""), input("", v, "value", "")], &[240.0, 240.0]);
         let mut remove = act("pf-remove", "Remove", false);
@@ -636,11 +636,22 @@ fn selection(x: &Value, st: &State, types: &[Value], kind: Option<&Value>) -> Ve
     let mut foot = sec("pf-add", 7, "");
     foot.menu = true;
     foot.buttons = super::model(acts);
+    foot.fieldset = 3;
     parts.push(foot);
+    // The box runs from the first pair (or Add alone) to Add.
+    let last = parts.len() - 1;
+    let open = (first..last).find(|&i| parts[i].id.starts_with("pf-pair-")).unwrap_or(last);
+    for p in parts.iter_mut().take(last).skip(open) {
+        p.fieldset = 2;
+    }
+    parts[open].fieldset = if open == last { 4 } else { 1 };
+    parts[open].legend = "Label Filters".into();
     // The links on their own line, as the web's.
     if !links.is_empty() {
         let mut more = sec("pf-links", 7, "");
         more.menu = true;
+        // Close under the box, as the web's (kube.slint FieldsetPart).
+        more.fieldset = 5;
         more.buttons = super::model(links);
         parts.push(more);
     }
@@ -805,13 +816,15 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let item = |id: &str, label: &str, primary: bool| crate::ActionItem { id: id.into(), label: label.into(), primary, needs_row: false, danger: false };
     // The web's toolbar: Single, Diff, the range button, Refresh, Copy Link.
     let head = vec![
-        item("pf-single", "Single", !diff),
-        item("pf-diff", "Diff", diff),
+        item("pf-single", "Single", false),
+        item("pf-diff", "Diff", false),
         item("pf-time", &describe(&from, &to), false),
-        item("pf-refresh", "Refresh", false),
+        item("pf-refresh", "@refresh", false),
         item("pf-copy", "Copy Link", false),
     ];
     crate::panels::show(st, "profiles", PROFILES.description, head, bands);
+    // Single and Diff are toggles, the chosen one pressed, as the web's.
+    st.set_list_header_pressed(if diff { "pf-diff" } else { "pf-single" }.into());
 }
 
 /// The demo's dialogs: the Time Range.
