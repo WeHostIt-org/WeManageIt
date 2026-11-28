@@ -106,7 +106,7 @@ fn exceptions_tab(e: &Value, o: &Value, admin: bool, operator: bool) -> Vec<crat
     let me = s(&e["me"], "username").into_owned();
     let second = o["policy"]["secondApprover"].as_bool() == Some(true);
     let rows = all.iter().map(|x| exception_row(x, admin, &me, second)).collect();
-    vec![one(bar), one(table(sec("vu-ex", 0, ""), &["Exception", "Scope", "Justification", "Status", "Actions"], &[0.24, 0.14, 0.28, 0.2, 0.14], rows))]
+    vec![one(bar), one(table(sec("vu-ex", 0, ""), &["EXCEPTION", "SCOPE", "JUSTIFICATION", "STATUS", "ACTIONS"], &[0.24, 0.14, 0.28, 0.2, 0.14], rows))]
 }
 
 fn exception_row(x: &Value, admin: bool, me: &str, second: bool) -> crate::KRow {
@@ -387,7 +387,7 @@ fn coverage_tab(o: &Value) -> Vec<crate::KBand> {
             row(vec![server, last, t(images), lines(hostl), gaps])
         })
         .collect();
-    vec![one(intro), one(table(sec("vu-cov", 0, ""), &["Server", "Last scan", "Images", "Server packages", "Gaps"], &[0.22, 0.22, 0.18, 0.2, 0.18], rows))]
+    vec![one(intro), one(table(sec("vu-cov", 0, ""), &["SERVER", "LAST SCAN", "IMAGES", "SERVER PACKAGES", "GAPS"], &[0.22, 0.22, 0.18, 0.2, 0.18], rows))]
 }
 
 // ---- Reports ------------------------------------------------------------------------
@@ -412,7 +412,7 @@ fn reports_tab(e: &Value, o: &Value, admin: bool, operator: bool) -> Vec<crate::
         .collect();
     let weekly = if o["policy"]["reports"]["weekly"].as_bool() == Some(true) { " and is on" } else { "" };
     let mut bands = vec![
-        one(table(sec("vu-reports", 0, ""), &["Report", "Download", "Send"], &[0.55, 0.3, 0.15], rows)),
+        one(table(sec("vu-reports", 0, ""), &["REPORT", "DOWNLOAD", "SEND"], &[0.55, 0.3, 0.15], rows)),
         one(words("vu-rep-cli", &format!("Also with the CLI: wmi report summary --format md. Weekly delivery is set under Policy{weekly}."))),
     ];
     let sent = items(&e["reports"]);
@@ -540,7 +540,7 @@ fn sboms_tab(o: &Value, admin: bool) -> Vec<crate::KBand> {
     let rows = all.iter().map(sbom_row).collect();
     vec![
         one(bar),
-        one(table(sec("vu-sb", 0, ""), &["SBOM", "Coverage", "Open", "Last scan", "Used by", "Actions"], &[0.24, 0.16, 0.16, 0.16, 0.16, 0.12], rows)),
+        one(table(sec("vu-sb", 0, ""), &["SBOM", "COVERAGE", "OPEN", "LAST SCAN", "USED BY", "ACTIONS"], &[0.24, 0.16, 0.16, 0.16, 0.16, 0.12], rows)),
     ]
 }
 
@@ -711,7 +711,7 @@ fn gate_tab(e: &Value, o: &Value) -> Vec<crate::KBand> {
             row(vec![t(date(&s(d, "at"))), what, lines(ol), lines(rl)])
         })
         .collect();
-    vec![one(k), one(table(sec("vu-gate", 0, ""), &["When", "What", "Outcome", "Reasons"], &[0.2, 0.26, 0.16, 0.38], rows))]
+    vec![one(k), one(table(sec("vu-gate", 0, ""), &["WHEN", "WHAT", "OUTCOME", "REASONS"], &[0.2, 0.26, 0.16, 0.38], rows))]
 }
 
 // ---- Advisory Data ------------------------------------------------------------------

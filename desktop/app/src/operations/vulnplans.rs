@@ -278,7 +278,7 @@ pub fn bands(e: &Value, _o: &Value, admin: bool, operator: bool) -> Vec<crate::K
     let k = if admin {
         table(sec("vu-plans", 0, ""), &[head, "Plan", "Steps", "Status", "Last run"], &[0.05, 0.35, 0.2, 0.22, 0.18], rows)
     } else {
-        table(sec("vu-plans", 0, ""), &["Plan", "Steps", "Status", "Last run"], &[0.38, 0.2, 0.24, 0.18], rows)
+        table(sec("vu-plans", 0, ""), &["PLAN", "STEPS", "STATUS", "LAST RUN"], &[0.38, 0.2, 0.24, 0.18], rows)
     };
     out.push(one(k));
     out

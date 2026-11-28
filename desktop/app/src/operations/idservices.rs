@@ -59,7 +59,7 @@ pub fn bands(extra: &Value) -> Vec<crate::KBand> {
         })
         .collect();
     let mut k =
-        table(sec("ids-accounts", 0, "Service Accounts"), &["Account", "Role", "Owner", "State", "Last Used", ""], &[0.28, 0.1, 0.12, 0.14, 0.16, 0.2], rows);
+        table(sec("ids-accounts", 0, "Service Accounts"), &["ACCOUNT", "ROLE", "OWNER", "STATE", "LAST USED", ""], &[0.28, 0.1, 0.12, 0.14, 0.16, 0.2], rows);
     k.meta = "Automation identities: they never sign in, and act only through keys and trusted tokens.".into();
     k.actions = super::model(vec![crate::kube::plus(act("ids-account-new", "New Service Account", false))]);
     let issuers = list(extra, "issuers");
@@ -94,7 +94,7 @@ pub fn bands(extra: &Value) -> Vec<crate::KBand> {
             row(vec![name, t(rules.join("\n")), state, b, remove])
         })
         .collect();
-    let mut i = table(sec("ids-issuers", 0, "Trusted Token Issuers"), &["Issuer", "Rules", "State", "", ""], &[0.3, 0.22, 0.2, 0.22, 0.06], rows);
+    let mut i = table(sec("ids-issuers", 0, "Trusted Token Issuers"), &["ISSUER", "RULES", "STATE", "", ""], &[0.3, 0.22, 0.2, 0.22, 0.06], rows);
     i.meta = "Signed JWTs from these issuers act as service accounts; CI pipelines exchange their tokens for short-lived keys.".into();
     let mut trust = crate::kube::plus(act("ids-issuer-new", "Trust an Issuer", false));
     trust.off = accounts.is_empty();

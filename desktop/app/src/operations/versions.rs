@@ -106,7 +106,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             .collect();
         bands.push(crate::kube::one(crate::kube::table(
             sec("vr-list", 0, ""),
-            &["Item", "Version", "Message", "By", "Deployed", ""],
+            &["ITEM", "VERSION", "MESSAGE", "BY", "DEPLOYED", ""],
             &[0.2, 0.105, 0.21, 0.08, 0.195, 0.21],
             rows,
         )));

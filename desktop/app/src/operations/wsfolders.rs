@@ -80,7 +80,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 row(vec![name, t(if owners.is_empty() { "—".to_string() } else { owners }), items, acts])
             })
             .collect();
-        bands.push(crate::kube::one(crate::kube::table(sec("fo-list", 0, ""), &["Folder", "Owners", "Items", ""], &[0.45, 0.25, 0.15, 0.15], rows)));
+        bands.push(crate::kube::one(crate::kube::table(sec("fo-list", 0, ""), &["FOLDER", "OWNERS", "ITEMS", ""], &[0.45, 0.25, 0.15, 0.15], rows)));
     }
     let head = if manage {
         vec![crate::ActionItem { id: "fo-new".into(), label: "New Folder".into(), primary: true, needs_row: false, danger: false }]

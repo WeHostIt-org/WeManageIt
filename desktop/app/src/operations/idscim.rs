@@ -45,7 +45,7 @@ pub fn bands(extra: &Value) -> Vec<crate::KBand> {
             row(vec![name, t(format!("{} accounts, {} groups", n(c, "users"), n(c, "groups"))), state, b, e])
         })
         .collect();
-    let mut k = table(sec("idscim", 0, "SCIM Provisioning"), &["Connector", "Manages", "State", "", ""], &[0.25, 0.13, 0.22, 0.24, 0.16], rows);
+    let mut k = table(sec("idscim", 0, "SCIM Provisioning"), &["CONNECTOR", "MANAGES", "STATE", "", ""], &[0.25, 0.13, 0.22, 0.24, 0.16], rows);
     k.meta = "Identity providers create, update, deactivate and group accounts through SCIM 2.0.".into();
     k.note = format!("Tenant URL: {}/scim/v2. Each connector sees only the accounts and groups it created.", s(extra, "origin")).into();
     k.actions = super::model(vec![crate::kube::plus(act("idscim-new", "New Connector", false))]);

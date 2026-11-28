@@ -130,7 +130,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             .collect();
         bands.push(crate::kube::one(crate::kube::table(
             sec("pm-list", 0, ""),
-            &["Promotion", "Items", "Status", "Requested", ""],
+            &["PROMOTION", "ITEMS", "STATUS", "REQUESTED", ""],
             &[0.26, 0.2, 0.095, 0.17, 0.1],
             rows,
         )));

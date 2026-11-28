@@ -283,7 +283,12 @@ fn forks_band(x: &Value) -> crate::KBand {
                 row(vec![item, conflict, t(or("fork")), t(or("parent"))])
             })
             .collect();
-        parts.push(crate::kube::table(sec("ds-fork-changes", 0, ""), &["Item", "", "Here", &format!("In {parent}")], &[0.35, 0.12, 0.26, 0.27], rows));
+        parts.push(crate::kube::table(
+            sec("ds-fork-changes", 0, ""),
+            &["ITEM", "", "HERE", &format!("IN {}", parent.to_uppercase())],
+            &[0.35, 0.12, 0.26, 0.27],
+            rows,
+        ));
     }
     let mut b = sec("ds-fork-update", 34, "");
     b.buttons = super::model(vec![act("ds-fork-update", &format!("Update From {parent}"), false)]);
@@ -322,7 +327,7 @@ fn tests_band(tests: &[Value], x: &Value) -> crate::KBand {
             row(vec![item, t(s(te, "action").into_owned()), result, remove])
         })
         .collect();
-    let mut table = crate::kube::table(sec("ds-tests", 0, ""), &["Tested Item", "Test Action", "Latest Result", ""], &[0.28, 0.27, 0.27, 0.18], rows);
+    let mut table = crate::kube::table(sec("ds-tests", 0, ""), &["TESTED ITEM", "TEST ACTION", "LATEST RESULT", ""], &[0.28, 0.27, 0.27, 0.18], rows);
     table.boxed = true;
     let mut add = panel("ds-test-add", "", vec![], &test_fields(x), &test_draft(), vec![]);
     add.buttons = super::model(vec![act("ds-test-new", "Add Test", false)]);

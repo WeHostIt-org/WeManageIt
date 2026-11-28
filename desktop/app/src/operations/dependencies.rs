@@ -160,7 +160,7 @@ fn registry_table(x: &Value) -> crate::KSec {
         .collect();
     let mut k = crate::kube::table(
         sec("dp-regs", 0, ""),
-        &["Ecosystem", "Registry URL", "Credential", "Scope", "Replaces Public", ""],
+        &["ECOSYSTEM", "REGISTRY URL", "CREDENTIAL", "SCOPE", "REPLACES PUBLIC", ""],
         &[0.24, 0.26, 0.16, 0.14, 0.12, 0.08],
         rows,
     );
@@ -245,7 +245,7 @@ fn caches_panel(x: &Value) -> crate::KSec {
             row(vec![t(server.into_owned()), inst, t(c["packages"].to_string()), used, remove])
         })
         .collect();
-    crate::kube::table(sec("dp-caches", 0, "Caches on Servers"), &["Server", "Installer", "Packages", "Last Used", ""], &[0.24, 0.36, 0.12, 0.16, 0.12], rows)
+    crate::kube::table(sec("dp-caches", 0, "Caches on Servers"), &["SERVER", "INSTALLER", "PACKAGES", "LAST USED", ""], &[0.24, 0.36, 0.12, 0.16, 0.12], rows)
 }
 
 pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {

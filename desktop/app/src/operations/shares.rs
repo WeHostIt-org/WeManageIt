@@ -597,7 +597,7 @@ fn draw_list(st: &crate::AppState, x: &Value) {
     let rows: Vec<crate::KRow> = list.iter().map(|v| share_row(v, x)).collect();
     let mut k = crate::kube::table(
         sec("sh-list", 0, "Shares"),
-        &["Share", "Source", "Access", "Protocols", "Usage", "State"],
+        &["SHARE", "SOURCE", "ACCESS", "PROTOCOLS", "USAGE", "STATE"],
         &[0.17, 0.2, 0.16, 0.14, 0.15, 0.18],
         rows,
     );
@@ -671,7 +671,7 @@ fn grants_sec(x: &Value, v: &Value) -> crate::KSec {
         .collect();
     let mut k = crate::kube::table(
         sec("sh-grants", 0, "Who Has Access"),
-        &["Principal", "Level", "Expires", "Addresses", "Protocols", ""],
+        &["PRINCIPAL", "LEVEL", "EXPIRES", "ADDRESSES", "PROTOCOLS", ""],
         &[0.25, 0.14, 0.13, 0.14, 0.12, 0.22],
         rows,
     );
@@ -923,7 +923,7 @@ fn activity_sec(x: &Value) -> crate::KSec {
         .collect();
     let mut k = crate::kube::table(
         sec("sh-activity", 0, "Activity"),
-        &["Time", "Who", "Action", "Path", "Size", "Protocol", "Address", "Outcome"],
+        &["TIME", "WHO", "ACTION", "PATH", "SIZE", "PROTOCOL", "ADDRESS", "OUTCOME"],
         &[0.12, 0.11, 0.1, 0.17, 0.08, 0.09, 0.13, 0.2],
         rows,
     );

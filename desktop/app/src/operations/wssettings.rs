@@ -197,7 +197,7 @@ fn members_band(x: &Value, manage: bool) -> crate::KBand {
                 line
             })
             .collect();
-        let mut table = crate::kube::table(sec("ws-members", 0, ""), &["User", "Role", "Added", ""], &[0.3, 0.25, 0.3, 0.15], rows);
+        let mut table = crate::kube::table(sec("ws-members", 0, ""), &["USER", "ROLE", "ADDED", ""], &[0.3, 0.25, 0.3, 0.15], rows);
         table.boxed = true;
         parts.push(table);
     }

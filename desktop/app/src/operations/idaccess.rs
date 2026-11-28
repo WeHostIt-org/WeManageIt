@@ -161,7 +161,7 @@ fn groups_tab(extra: &Value) -> Vec<crate::KBand> {
             ])
         })
         .collect();
-    let mut k = table(sec("ida-groups", 0, "Groups"), &["Group", "Role", "Members", "Source", ""], &[0.36, 0.14, 0.12, 0.16, 0.22], rows);
+    let mut k = table(sec("ida-groups", 0, "Groups"), &["GROUP", "ROLE", "MEMBERS", "SOURCE", ""], &[0.36, 0.14, 0.12, 0.16, 0.22], rows);
     k.meta = "Teams of people. A group's role raises its members; its permissions and role templates apply to them.".into();
     k.actions = super::model(vec![crate::kube::plus(act("ida-group-new", "New Group", false))]);
     vec![one(k)]
@@ -327,7 +327,7 @@ fn permissions_tab(extra: &Value, users: &[Value]) -> Vec<crate::KBand> {
             ])
         })
         .collect();
-    let k = table(sec("ida-permissions", 0, ""), &["Who", "Permission", "Expires", "By", ""], &[0.24, 0.42, 0.16, 0.12, 0.06], rows);
+    let k = table(sec("ida-permissions", 0, ""), &["WHO", "PERMISSION", "EXPIRES", "BY", ""], &[0.24, 0.42, 0.16, 0.12, 0.06], rows);
     out.push(one(k));
     out
 }

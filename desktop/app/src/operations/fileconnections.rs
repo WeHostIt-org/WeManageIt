@@ -808,7 +808,7 @@ fn jobs_sec(x: &Value) -> Vec<KSec> {
     let jobs = arr(&x["jobs"]);
     let mut k = crate::kube::table(
         sec("tj-list", 0, "Transfer Jobs"),
-        &["Job", "Mode", "From → To", "Schedule", "Last Run", "Next Run"],
+        &["JOB", "MODE", "FROM → TO", "SCHEDULE", "LAST RUN", "NEXT RUN"],
         // Last Run wide enough for "Done · 142 files · 1.9 GB" beside Next Run.
         &[0.18, 0.07, 0.25, 0.14, 0.23, 0.13],
         jobs.iter().map(job_row).collect(),
@@ -839,7 +839,7 @@ fn draw_list(st: &crate::AppState, x: &Value) {
     let list = shown(x);
     let mut k = crate::kube::table(
         sec("fc-list", 0, "File Connections"),
-        &["Connection", "Protocol", "Address", "Credential", "Used By", "Last Check", ""],
+        &["CONNECTION", "PROTOCOL", "ADDRESS", "CREDENTIAL", "USED BY", "LAST CHECK", ""],
         &[0.17, 0.09, 0.21, 0.15, 0.12, 0.13, 0.13],
         list.iter().map(|c| connection_row(c, now)).collect(),
     );
