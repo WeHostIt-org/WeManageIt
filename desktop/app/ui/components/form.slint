@@ -21,9 +21,10 @@ global FormIcons {
 }
 
 component Label inherits Text {
-    color: Graphite.foreground;
+    // The web's popovers (the time range) label at normal weight.
+    color: AppState.form-place == 6 ? Graphite.secondary : Graphite.foreground;
     font-size: Tokens.small-font;
-    font-weight: 600;
+    font-weight: AppState.form-place == 6 ? 400 : 600;
     wrap: word-wrap;
 }
 
@@ -157,9 +158,10 @@ component FieldRow inherits VerticalLayout {
             lg := Text {
                 x: 5px;
                 text: f.label;
-                color: Graphite.foreground;
-                font-size: 15px;
-                font-weight: 700;
+                // The web's Observe fieldsets (ox-pairs): a quiet legend.
+                color: AppState.form-left ? Graphite.secondary : Graphite.foreground;
+                font-size: AppState.form-left ? 14px : 15px;
+                font-weight: AppState.form-left ? 400 : 700;
                 vertical-alignment: center;
             }
         }
@@ -738,7 +740,7 @@ component FieldRow inherits VerticalLayout {
         }
         // A day's box (the web's date input, yyyy-mm-dd) carries its
         // calendar mark at the right.
-        if f.placeholder == "yyyy-mm-dd": Icon {
+        if f.placeholder == "yyyy-mm-dd" || f.placeholder == "yyyy-mm-dd hh:mm": Icon {
             x: parent.width - 32px;
             y: (parent.height - 16px) / 2;
             size: 16px;
@@ -1626,7 +1628,7 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.item != 24 && f.item != 25 && !f.across: VerticalLayout {
+    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.item != 24 && f.item != 25 && f.item != 28 && !f.across: VerticalLayout {
         spacing: 10px;
         for o[oi] in f.options: opt := Rectangle {
             property <bool> noted: oi < f.notes.length && f.notes[oi] != "";
@@ -1680,7 +1682,7 @@ component FieldRow inherits VerticalLayout {
         }
     }
     // Side by side, as the web's choice of source.
-    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.item != 24 && f.item != 25 && f.across: HorizontalLayout {
+    if f.kind == 9 && f.item != 14 && f.item != 17 && f.item != 19 && f.item != 24 && f.item != 25 && f.item != 28 && f.across: HorizontalLayout {
         spacing: 22px;
         alignment: start;
         for o[oi] in f.options: Rectangle {
@@ -1752,6 +1754,8 @@ export component FormBody inherits VerticalLayout {
     // In a dialog: the width each of a pair takes, so their wrapped hints
     // are measured at the width they get (0 lets the layout decide).
     in property <length> pair-width;
+    // A third of the row (16px apart), for the web's three-column grids.
+    property <length> third: (2 * root.pair-width + 16px - 32px) / 3;
     spacing: 14px;
     if AppState.form-intro != "": Text {
         text: AppState.form-intro;
@@ -1822,8 +1826,8 @@ export component FormBody inherits VerticalLayout {
                 y: f.frame == 1 && f.item == 6 && f.label != "" ? 10px : f.frame == 1 || f.frame == 4 ? 0px : -20px;
                 height: parent.height + (f.frame == 2 ? 40px : f.frame == 4 ? 0px : 20px) - (f.frame == 1 && f.item == 6 && f.label != "" ? 10px : 0px);
                 border-width: 1px;
-                border-color: Graphite.edge;
-                border-radius: AppState.form-settings ? Tokens.panel-radius : Tokens.radius;
+                border-color: AppState.form-left ? Tokens.scroll-rule : Graphite.edge;
+                border-radius: AppState.form-settings ? Tokens.panel-radius : AppState.form-left ? 8px : Tokens.radius;
                 background: f.shade > 0 ? Graphite.panel : transparent;
             }
         }
@@ -1889,25 +1893,38 @@ export component FormBody inherits VerticalLayout {
                     horizontal-stretch: 1;
                     // A row alone takes the whole width, pinned so its wrapped
                     // words count every line they take.
-                    min-width: root.pair-width > 0 && f.frame == 0 && f.shade == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && f.beside == -1 ? 2 * root.pair-width + 16px : 0px;
-                    max-width: root.pair-width > 0 && f.frame == 0 && f.shade == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && f.beside == -1 ? 2 * root.pair-width + 16px : 100000px;
+                    min-width: f.thirds ? (root.pair-width > 0 ? root.third : 0px) : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && f.beside == -1 ? 2 * root.pair-width + 16px : 0px;
+                    max-width: f.thirds ? (root.pair-width > 0 ? root.third : 100000px) : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && (f.beside == -2 || (f.beside >= 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across))) ? root.pair-width : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && f.beside == -1 ? 2 * root.pair-width + 16px : 100000px;
                     f: f;
                     step: f.step;
                 }
                 // The second of a pair whose button sits beside it takes
                 // twice the room (the web's link title and address).
                 // A half field alone keeps its half, the rest left empty.
-                if f.beside == -2: Rectangle {
+                if f.beside == -2 && !f.thirds: Rectangle {
                     horizontal-stretch: 1;
                     min-width: 0px;
                     preferred-width: one.preferred-width;
                 }
                 if f.beside >= 0: FieldRow {
                     horizontal-stretch: AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across ? 2.6 : 1;
-                    min-width: root.pair-width > 0 && f.frame == 0 && f.shade == 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across) ? root.pair-width : 0px;
-                    max-width: root.pair-width > 0 && f.frame == 0 && f.shade == 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across) ? root.pair-width : 100000px;
+                    min-width: f.thirds ? (root.pair-width > 0 ? root.third : 0px) : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across) ? root.pair-width : 0px;
+                    max-width: f.thirds ? (root.pair-width > 0 ? root.third : 100000px) : root.pair-width > 0 && f.frame == 0 && f.shade == 0 && !(AppState.form-side[f.beside].kind == 0 && AppState.form-side[f.beside].across) ? root.pair-width : 100000px;
                     f: AppState.form-side[f.beside];
                     step: AppState.form-side[f.beside].step;
+                }
+                // The third of a row of thirds; a short row keeps its
+                // boxes a third wide, the rest left empty.
+                if f.thirds && f.beside2 >= 0: FieldRow {
+                    horizontal-stretch: 1;
+                    min-width: root.pair-width > 0 ? root.third : 0px;
+                    max-width: root.pair-width > 0 ? root.third : 100000px;
+                    f: AppState.form-side[f.beside2];
+                    step: AppState.form-side[f.beside2].step;
+                }
+                if f.thirds && f.beside2 < 0: Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
                 }
             }
         }
@@ -1947,26 +1964,40 @@ export component FormBody inherits VerticalLayout {
     }
     // A dialog's buttons sit under a rule, as the web's form actions.
     // (An inspector's card, form-place 5, as the web's too.)
-    if (!AppState.form-inline || AppState.form-place == 5) && (AppState.form-cancel-label != "" || AppState.form-submit-label != "" || AppState.form-buttons.length > 0): Rectangle {
+    // Not where the buttons sit at the left (form-left), as the web's Observe.
+    if (!AppState.form-inline || AppState.form-place == 5) && !AppState.form-left && (AppState.form-cancel-label != "" || AppState.form-submit-label != "" || AppState.form-buttons.length > 0): Rectangle {
         height: 1px;
         background: Graphite.edge;
     }
     HorizontalLayout {
-        spacing: 10px;
-        // A form in a page's own panel (form-place 4) saves from the left, as the web's.
-        if AppState.form-place == 4 && AppState.form-submit-label != "": Button {
-            primary: !AppState.form-submit-plain;
+        // The popover's lone Apply button runs across, no gaps after it.
+        spacing: AppState.form-place == 6 ? 0px : 10px;
+        // A form in a page's own panel (form-place 4) saves from the left, as
+        // the web's; so do the web's Observe dialogs (form-left), Cancel after.
+        if (AppState.form-place == 4 || AppState.form-left) && AppState.form-submit-label != "": Button {
+            primary: !AppState.form-submit-plain && !AppState.form-submit-danger;
+            danger: AppState.form-submit-danger;
+            // Across the popover's column (the web's Apply Time Range).
+            horizontal-stretch: AppState.form-place == 6 ? 1 : 0;
             // Busy keeps its words, with the web's spinner.
             text: AppState.form-submit-label;
             lead: AppState.form-submit-lead;
             busy: AppState.form-busy;
-            enabled: !AppState.form-busy && !AppState.form-loading;
+            enabled: !AppState.form-busy && !AppState.form-loading && !AppState.form-submit-off;
             clicked => {
                 AppState.form-submit();
             }
         }
+        if AppState.form-left && AppState.form-cancel-label != "": Button {
+            text: AppState.form-cancel-label;
+            clicked => {
+                AppState.form-cancel();
+            }
+        }
         if !AppState.form-buttons-right: HorizontalLayout {
             spacing: 10px;
+            // Empty in the popover: it takes none of the Apply button's room.
+            horizontal-stretch: 0;
             for b in AppState.form-buttons: Button {
                 text: b.label;
                 primary: b.primary;
@@ -1979,7 +2010,7 @@ export component FormBody inherits VerticalLayout {
             }
         }
         Rectangle {
-            horizontal-stretch: 1;
+            horizontal-stretch: AppState.form-place == 6 ? 0 : 1;
         }
         if AppState.form-aside != "": HorizontalLayout {
             spacing: 5px;
@@ -2016,7 +2047,7 @@ export component FormBody inherits VerticalLayout {
                 }
             }
         }
-        if AppState.form-cancel-label != "": Button {
+        if !AppState.form-left && AppState.form-cancel-label != "": Button {
             text: AppState.form-cancel-label;
             clicked => {
                 AppState.form-cancel();
@@ -2035,7 +2066,7 @@ export component FormBody inherits VerticalLayout {
                 }
             }
         }
-        if AppState.form-place != 4 && AppState.form-submit-label != "": Button {
+        if AppState.form-place != 4 && !AppState.form-left && AppState.form-submit-label != "": Button {
             primary: !AppState.form-submit-danger;
             danger: AppState.form-submit-danger;
             text: AppState.form-submit-label;
@@ -2105,10 +2136,19 @@ export component FormPanel inherits Rectangle {
     }
 }
 
-// The form as a dialog over the page.
+// The form as a dialog over the page; a popover form (place 6, the web's
+// Time Range) opens under the header button instead, the page undimmed,
+// and a click beside it closes it.
 export component FormDialog inherits Rectangle {
-    background: #000000a8;
-    TouchArea { }
+    property <bool> pop: AppState.form-place == 6;
+    background: root.pop ? transparent : #000000a8;
+    TouchArea {
+        clicked => {
+            if root.pop {
+                AppState.form-cancel();
+            }
+        }
+    }
     FocusScope {
         key-pressed(event) => {
             if event.text == Key.Escape {
@@ -2117,7 +2157,73 @@ export component FormDialog inherits Rectangle {
             }
             reject
         }
-        card := Rectangle {
+        // The web's time popover: the presets in a column at the left, a
+        // rule, then the rest of the form.
+        if root.pop: Rectangle {
+            width: min(460px, root.width - 32px);
+            height: pb.preferred-height;
+            // Opened without a press (the demo): under the header's right.
+            property <bool> anchored: AppState.head-anchor-y > 0;
+            x: max(16px, min(self.anchored ? AppState.head-anchor-x : root.width - 300px, root.width - 16px) - self.width);
+            y: (self.anchored ? AppState.head-anchor-y : 176px) + 8px;
+            background: Graphite.panel;
+            border-radius: Tokens.panel-radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 6px;
+            drop-shadow-color: #00000030;
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: AppState.form-title;
+            TouchArea { }
+            pb := HorizontalLayout {
+                width: parent.width;
+                VerticalLayout {
+                    width: 170px;
+                    padding: 10px;
+                    spacing: 2px;
+                    if AppState.form-fields.length > 0: VerticalLayout {
+                        spacing: 2px;
+                        for o[oi] in AppState.form-fields[0].options: Rectangle {
+                            property <bool> on: oi == AppState.form-fields[0].chosen;
+                            height: 40px;
+                            border-radius: Tokens.radius;
+                            border-width: self.on ? 1px : 0px;
+                            border-color: Graphite.cyan;
+                            background: self.on ? Graphite.selected : pt.has-hover ? Graphite.panel-raised : transparent;
+                            accessible-role: AccessibleRole.radio-button;
+                            accessible-label: o;
+                            accessible-checked: self.on;
+                            Text {
+                                text: o;
+                                color: parent.on ? Graphite.cyan : Graphite.foreground;
+                                font-size: 15px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            pt := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    AppState.form-chosen(0, oi);
+                                }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 1px;
+                    background: Graphite.edge;
+                }
+                VerticalLayout {
+                    padding: 16px;
+                    padding-top: 2px;
+                    FormBody {
+                        pair-width: 0px;
+                    }
+                }
+            }
+        }
+        if !root.pop: card := Rectangle {
             width: min(AppState.form-wide ? 950px : AppState.form-medium ? 760px : Tokens.dialog-width + 60px, root.width - 48px);
             height: min(inner.preferred-height, root.height - 48px);
             x: (root.width - self.width) / 2;

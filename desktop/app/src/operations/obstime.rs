@@ -118,37 +118,86 @@ pub fn form(page: &str) -> Form {
 /// The dialog on any range: `id` names it and `apply` takes its body
 /// (read with chosen).
 pub fn dialog(id: &str, from: &str, to: &str, apply: fn(&crate::App, Value)) -> Form {
-    let mut preset = F::new("_preset", "Time range", FK::Radio(PRESETS.iter().map(|p| (p.1.to_string(), p.0.to_string())).collect()));
+    let mut preset = F::new("_preset", "", FK::Radio(PRESETS.iter().map(|p| (p.1.to_string(), p.0.to_string())).collect()));
     preset.choose(if to == "now" { from } else { "" });
+    // The presets as the popover's list at the left (form.slint).
+    preset.item = 28;
     let mut note = F::new("", "", FK::Note);
     note.item = 6;
     note.hint = "Relative times such as now-6h, milliseconds or RFC 3339.".into();
-    let fields =
-        vec![preset, F::text("_from", "From").placeholder("now-6h").value(from).half(), F::text("_to", "To").placeholder("now").value(to).half(), note];
+    let now = super::now();
+    let fields = vec![
+        preset,
+        F::text("_from", "From").placeholder("now-6h").value(from),
+        F::text("_to", "To").placeholder("now").value(to),
+        F::text("_start", "Or pick the start").placeholder(PICK).value(&local(now - ago_secs(from, now))),
+        F::text("_end", "And the end").placeholder(PICK).value(&local(now - ago_secs(to, now))),
+        note,
+    ];
     let mut f = Form::new(id, "Time Range", "POST", String::new(), fields);
     f.submit = "Apply Time Range".into();
-    f.cancel = "Cancel".into();
+    // A popover under the range button, as the web's: no Cancel, a click
+    // beside it closes it.
+    f.place = 6;
+    f.left = true;
+    f.cancel = String::new();
     f.base = json!({ "from": from, "to": to });
-    // A preset sets From and To; typing in them is kept.
+    // A preset sets From and To; a day and time picked sets its end; typing
+    // in From and To is kept.
     f.adjust = |f| {
+        let value = |f: &Form, k: &str| f.fields.iter().find(|x| x.key == k).map(|x| x.value.clone()).unwrap_or_default();
+        let put = |f: &mut Form, k: &str, v: String| {
+            if let Some(x) = f.fields.iter_mut().find(|x| x.key == k) {
+                x.value = v;
+            }
+        };
+        let now = super::now();
         let chosen = f.get("_preset").map(|x| x.choice().to_string()).unwrap_or_default();
         let last = f.base["preset"].as_str().unwrap_or_default().to_string();
         if !chosen.is_empty() && chosen != last {
             f.base["preset"] = json!(chosen);
-            if let Some(x) = f.fields.iter_mut().find(|x| x.key == "_from") {
-                x.value = chosen;
-            }
-            if let Some(x) = f.fields.iter_mut().find(|x| x.key == "_to") {
-                x.value = "now".into();
+            put(f, "_from", chosen.clone());
+            put(f, "_to", "now".into());
+            put(f, "_start", local(now - ago_secs(&chosen, now)));
+            put(f, "_end", local(now));
+        }
+        for (pick, end) in [("_start", "_from"), ("_end", "_to")] {
+            let v = value(f, pick);
+            if f.base[pick].as_str() != Some(v.as_str()) {
+                f.base[pick] = json!(v);
+                if let Some(at) = picked(&v) {
+                    put(f, end, at);
+                    if let Some(p) = f.fields.iter_mut().find(|x| x.key == "_preset") {
+                        p.choose("");
+                    }
+                    f.base["preset"] = json!("");
+                }
             }
         }
     };
     f.local = Some(apply);
     let initial = f.get("_preset").map(|x| x.choice().to_string()).unwrap_or_default();
     f.base["preset"] = json!(initial);
+    for k in ["_start", "_end"] {
+        let v = f.fields.iter().find(|x| x.key == k).map(|x| x.value.clone()).unwrap_or_default();
+        f.base[k] = json!(v);
+    }
     f
 }
 
+/// The picked day and time's form, as the web's datetime-local box.
+const PICK: &str = "yyyy-mm-dd hh:mm";
+
+/// Epoch seconds as a local day and time: 2026-11-25 02:24.
+fn local(secs: i64) -> String {
+    jiff::Timestamp::from_second(secs).map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
+}
+
+/// A local day and time typed or picked, as RFC 3339 for Core.
+fn picked(v: &str) -> Option<String> {
+    let dt = jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", v.trim()).ok()?;
+    dt.to_zoned(jiff::tz::TimeZone::system()).ok().map(|z| z.timestamp().to_string())
+}
 /// The dialog's From and To (blank: the last hour, to now).
 pub fn chosen(body: &Value) -> (String, String) {
     let from = body["_from"].as_str().map(str::trim).filter(|x| !x.is_empty()).unwrap_or("now-1h").to_string();

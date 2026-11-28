@@ -578,11 +578,14 @@ export component ListPage inherits VerticalLayout {
                 label-for-icon: Icons.name(action.label);
                 primary: action.primary;
                 danger: action.danger;
+                pressed: action.id == AppState.list-header-pressed;
                 enabled: action.id != AppState.list-header-off && action.id != AppState.list-header-off2;
                 clicked => {
                     if (action.id == AppState.list-header-menu-id) {
                         hmenu.show();
                     } else {
+                        AppState.head-anchor-x = self.absolute-position.x + self.width;
+                        AppState.head-anchor-y = self.absolute-position.y + self.height;
                         AppState.list-action(action.id, -1);
                     }
                 }

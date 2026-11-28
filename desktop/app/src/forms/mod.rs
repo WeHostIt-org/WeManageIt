@@ -237,6 +237,9 @@ pub struct Field {
     /// A half field that ends its row: nothing goes beside it (the web's
     /// odd field at the end of a form-grid).
     pub ends_row: bool,
+    /// A third of a row: up to three such fields go side by side (the
+    /// web's three-column form-grid).
+    pub third: bool,
     /// A settings form's row starts here: its title and what it is for,
     /// drawn on the left (the web's Stack settings).
     pub setting: String,
@@ -326,6 +329,7 @@ impl Field {
             frame: 0,
             shade: 0,
             ends_row: false,
+            third: false,
             setting: String::new(),
             about: String::new(),
             card: String::new(),
@@ -373,6 +377,10 @@ impl Field {
     }
     pub fn half(mut self) -> Field {
         self.half = true;
+        self
+    }
+    pub fn third(mut self) -> Field {
+        self.third = true;
         self
     }
     pub fn text(key: &'static str, label: &str) -> Field {
@@ -520,6 +528,8 @@ impl Field {
             shade: self.shade as i32,
             step: 0,
             beside: -1,
+            beside2: -1,
+            thirds: false,
             setting: self.setting.as_str().into(),
             about: self.about.as_str().into(),
             card: self.card.as_str().into(),
@@ -587,9 +597,14 @@ pub struct Form {
     /// is hidden in the body).
     pub head: Option<usize>,
     /// Where an inline form goes, when it says (5: a card beside the page's
-    /// section that stands for it, as the web's inspectors); -1 leaves the
-    /// page's own place.
+    /// section that stands for it, as the web's inspectors; 6: a dialog
+    /// drawn as a popover under the header button pressed, its first field
+    /// a radio shown as a list at the left, as the web's Time Range); -1
+    /// leaves the page's own place.
     pub place: i32,
+    /// The buttons at the left, Save first and no rule over them (the
+    /// web's Observe dialogs).
+    pub left: bool,
     pub intro: String,
     pub submit: String,
     /// An icon before the submit button's words (a Lucide path), or empty.
@@ -694,6 +709,7 @@ impl Form {
             tag: String::new(),
             head: None,
             place: -1,
+            left: false,
             intro: String::new(),
             cancel: "Cancel".into(),
             wide: false,
@@ -931,8 +947,9 @@ impl App {
         }
         s.set_form_open(false);
         s.set_form_fields(ModelRc::default());
-        // An inspector's card place (5) is the form's own, not the page's.
-        if s.get_form_place() == 5 {
+        // An inspector's card place (5) and a popover's (6) are the form's
+        // own, not the page's.
+        if matches!(s.get_form_place(), 5 | 6) {
             s.set_form_place(0);
         }
     }
@@ -1262,6 +1279,7 @@ impl App {
 pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_title(f.title.as_str().into());
     s.set_form_tag(f.tag.as_str().into());
+    s.set_form_left(f.left);
     let head = f.head.and_then(|i| f.fields.get(i).map(|x| (i, x)));
     s.set_form_head(head.map(|(_, x)| x.button.as_str()).unwrap_or("").into());
     s.set_form_head_lead(head.map(|(_, x)| x.lead).unwrap_or("").into());
@@ -1359,6 +1377,25 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
                 row.kind = 20;
                 row.label = SharedString::new();
                 row.cells = ModelRc::new(VecModel::from(cells));
+                rows.push(row);
+                r = k;
+                continue;
+            }
+            // Thirds: this field and up to two more beside it.
+            if f.fields[shown[r]].third {
+                let mut k = r + 1;
+                row.thirds = true;
+                while k < shown.len() && k < r + 3 && f.fields[shown[k]].third {
+                    let mut next = f.fields[shown[k]].row();
+                    next.step = k as i32;
+                    if k == r + 1 {
+                        row.beside = side.len() as i32;
+                    } else {
+                        row.beside2 = side.len() as i32;
+                    }
+                    side.push(next);
+                    k += 1;
+                }
                 rows.push(row);
                 r = k;
                 continue;
