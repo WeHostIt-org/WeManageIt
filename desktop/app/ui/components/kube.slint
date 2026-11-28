@@ -12,6 +12,8 @@ import { Plot } from "monitoring.slint";
 import { LineChart } from "linechart.slint";
 import { Chart } from "chart.slint";
 import { AssetGrid, SiteBlocks } from "siteblocks.slint";
+import { FormBody } from "form.slint";
+import { SkeletonDialog } from "loading.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, KSec, KCell, KRow, KAct, KLine, KIcon } from "../state.slint";
@@ -569,12 +571,14 @@ component Cell inherits VerticalLayout {
             width: tg.preferred-width + 16px;
             border-radius: 6px;
             border-width: 1px;
-            border-color: Graphite.edge;
-            background: Graphite.panel-raised;
+            // The web's edge and raised fill, which show in dark too.
+            border-color: Tokens.tag-edge;
+            background: Tokens.tag-fill;
             tg := Text {
                 text: root.c.text;
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: 14px;
+                font-weight: 600;
             }
         }
     }
@@ -1170,7 +1174,9 @@ component Table inherits VerticalLayout {
         // Rows stand on the web's table surface (lighter than the panel in
         // dark); .table-scroll rows on the panel itself.
         if r.kind != 1: Rectangle {
-            background: r.kind == 40 ? Graphite.selected : root.s.top ? transparent : Tokens.table-bg;
+            // Also the record open in an inspector card beside the table
+            // (form-place 5), as the web's selected row.
+            background: r.kind == 40 || (AppState.form-open && AppState.form-inline && AppState.form-place == 5 && r.cells.length > 0 && r.cells[0].link && r.cells[0].text == AppState.form-title) ? Graphite.selected : root.s.top ? transparent : Tokens.table-bg;
             HorizontalLayout {
                 property <bool> lines: (r.cells.length > 0 && r.cells[0].sub != "") || (r.cells.length > 1 && r.cells[1].sub != "") || (r.cells.length > 2 && r.cells[2].sub != "") || (r.cells.length > 3 && r.cells[3].sub != "");
                 padding-top: self.lines ? 14px : 9px;
@@ -1295,6 +1301,16 @@ component SetRow inherits VerticalLayout {
     }
     if root.r.kind == 1: HorizontalLayout {
         spacing: 10px;
+        // An icon before the box (lead), as the web's magnifier beside
+        // Connections' search.
+        if root.r.cells[0].lead != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 16px;
+                d: root.r.cells[0].lead;
+                ink: Graphite.secondary;
+            }
+        }
         Rectangle {
             horizontal-stretch: 1;
             // A time box as wide as the web's, its calendar mark clear of the text.
@@ -2710,7 +2726,9 @@ component Panel inherits Rectangle {
                 spacing: 20px;
                 alignment: start;
                 for c[ci] in root.s.rows[0].cells: Rectangle {
-                    width: tl.preferred-width;
+                    // sub: a count in a pill after the words (the web's
+                    // History 3).
+                    width: tl.preferred-width + (c.sub != "" ? cm.preferred-width + 20px : 0px);
                     accessible-role: AccessibleRole.tab;
                     accessible-label: c.text;
                     accessible-action-default => {
@@ -2720,10 +2738,33 @@ component Panel inherits Rectangle {
                         x: 0px;
                         height: parent.height - 2px;
                         text: c.text;
-                        color: ci == root.s.rows[0].pick || tt.has-hover ? Graphite.foreground : Graphite.secondary;
-                        font-weight: ci == root.s.rows[0].pick ? 600 : 500;
+                        color: ci == root.s.rows[0].pick ? Graphite.cyan : tt.has-hover ? Graphite.foreground : Graphite.secondary;
+                        font-weight: 550;
                         vertical-alignment: center;
                         accessible-role: AccessibleRole.none;
+                    }
+                    // Measures the count, for the tab's width.
+                    cm := Text {
+                        visible: false;
+                        text: c.sub;
+                        font-size: 14px;
+                        font-weight: 550;
+                    }
+                    if c.sub != "": Rectangle {
+                        x: tl.preferred-width + 6px;
+                        y: (parent.height - 2px - 22px) / 2;
+                        width: cm.preferred-width + 12px;
+                        height: 22px;
+                        border-radius: 11px;
+                        background: Graphite.panel-raised;
+                        Text {
+                            text: c.sub;
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                            font-weight: 550;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
                     }
                     Rectangle {
                         y: parent.height - 2px;
@@ -2743,7 +2784,24 @@ component Panel inherits Rectangle {
         // column, each cell a node (its text bold, its sub under it, its
         // sub2 a status in its tone; mono: dimmed, a source). A node sends
         // "link" with its column and its place in it.
-        if root.s.kind == 35: HorizontalLayout {
+        // Nodes have fixed heights (a source 56px, a model 78px) so the
+        // lines between them (columns[0]) and the sources' dashed outlines (columns[1]),
+        // drawn in pixels, meet them.
+        if root.s.kind == 35: Rectangle {
+            Path {
+                x: 0px;
+                y: 0px;
+                width: gl.preferred-width;
+                height: gl.preferred-height;
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                commands: root.s.columns.length > 0 ? root.s.columns[0] : "";
+                // The web's --divider.
+                stroke: Tokens.scroll-rule;
+                stroke-width: 1.5px;
+                fill: transparent;
+            }
+            gl := HorizontalLayout {
             padding: 16px;
             spacing: 36px;
             alignment: start;
@@ -2752,26 +2810,32 @@ component Panel inherits Rectangle {
                 spacing: 12px;
                 alignment: start;
                 for n[ni] in col.cells: Rectangle {
-                    background: Graphite.canvas;
+                    // Every node the web's height, its lines close together.
+                    // The model open in the inspector, as the web's selected node.
+                    property <bool> chosen: n.link && AppState.form-open && AppState.form-place == 5 && AppState.form-title == n.text;
+                    height: 64px;
+                    background: self.chosen ? Graphite.selected : n.mono ? Graphite.canvas : Graphite.panel-raised;
                     border-radius: 6px;
-                    border-width: 1px;
-                    border-color: Graphite.edge;
-                    opacity: n.mono ? 0.85 : 1;
+                    border-width: n.mono ? 0px : 1px;
+                    border-color: self.chosen ? Graphite.cyan : Tokens.scroll-rule;
                     VerticalLayout {
                         padding: 10px;
-                        padding-top: 8px;
-                        padding-bottom: 8px;
-                        spacing: 2px;
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        spacing: 0px;
+                        alignment: center;
                         Text {
                             text: n.text;
                             color: Graphite.foreground;
-                            font-size: 13px;
-                            font-weight: 700;
+                            font-size: 14px;
+                            font-weight: 600;
+                            overflow: elide;
                         }
                         if n.sub != "": Text {
                             text: n.sub;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: 14px;
+                            overflow: elide;
                         }
                         if n.sub2 != "": Status {
                             // The unframed tones: 26 good, 27 warn, 28 bad, 29 neutral.
@@ -2789,6 +2853,21 @@ component Panel inherits Rectangle {
                         }
                     }
                 }
+            }
+            }
+            Path {
+                x: 0px;
+                y: 0px;
+                width: gl.preferred-width;
+                height: gl.preferred-height;
+                viewbox-width: self.width / 1px;
+                viewbox-height: self.height / 1px;
+                commands: root.s.columns.length > 1 ? root.s.columns[1] : "";
+                // Over the source nodes, so every side shows: the web's
+                // dashed --divider border.
+                stroke: Tokens.scroll-rule;
+                stroke-width: 1px;
+                fill: transparent;
             }
         }
         // In a joined frame (the web's folder path under Files), titled and
@@ -4132,8 +4211,62 @@ component Panel inherits Rectangle {
                         }
                     }
                 }
+                // A tree's item (on, pick 2; 3 chosen), as the web's
+                // cn-tree-item: its icon and name (wrapping), its kind tag
+                // at the end, the chosen one filled and teal. Pick 4: a
+                // schema's name over its items (cn-schema-name), muted.
+                if r.kind == 24 && r.on && r.pick >= 2: Rectangle {
+                    property <bool> head: r.pick == 4;
+                    background: r.pick == 3 ? Graphite.selected : ti.has-hover && !self.head ? Graphite.panel-raised : transparent;
+                    // Measured at its own width, so a wrapped name keeps its lines.
+                    height: tl-row.preferred-height;
+                    tl-row := HorizontalLayout {
+                        width: parent.width;
+                        padding-left: parent.head ? 20px : 36px;
+                        padding-right: 20px;
+                        padding-top: parent.head ? 12px : 10px;
+                        padding-bottom: parent.head ? 4px : 10px;
+                        spacing: 6px;
+                        if r.cells[0].lead != "": VerticalLayout {
+                            alignment: center;
+                            Path {
+                                width: r.pick == 4 ? 14px : 15px;
+                                height: r.pick == 4 ? 14px : 15px;
+                                commands: r.cells[0].lead;
+                                viewbox-width: 24;
+                                viewbox-height: 24;
+                                stroke: r.pick == 3 ? Graphite.cyan : r.pick == 4 ? Graphite.secondary : Graphite.foreground;
+                                stroke-width: 1.6px;
+                                fill: transparent;
+                            }
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: r.cells[0].text;
+                            color: r.pick == 3 ? Graphite.cyan : r.pick == 4 ? Graphite.secondary : Graphite.foreground;
+                            font-size: r.pick == 4 ? 14px : 15px;
+                            font-weight: r.pick == 4 ? 600 : 400;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                        if r.cells.length > 1: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 0;
+                            Cell {
+                                c: r.cells[1];
+                            }
+                        }
+                    }
+                    ti := TouchArea {
+                        enabled: r.pick < 4;
+                        mouse-cursor: r.pick < 4 ? MouseCursor.pointer : MouseCursor.default;
+                        clicked => {
+                            AppState.kube-act(root.s.id, "link", ri, 0);
+                        }
+                    }
+                }
                 // on: a tree's line, without rules (pick 1 indented).
-                if r.kind == 24: HorizontalLayout {
+                if r.kind == 24 && !(r.on && r.pick >= 2): HorizontalLayout {
                     padding-left: r.on ? (r.pick == 1 ? 36px : 20px) : 16px;
                     padding-right: 20px;
                     padding-top: r.on ? 8px : 10px;
@@ -4740,8 +4873,92 @@ component Panel inherits Rectangle {
     }
 }
 
-export component KubeBody inherits VerticalLayout {
-    spacing: 20px;
+// The open form as a card beside a page's section (form-place 5, a kind 99
+// section stands for it): the web's inspector beside the pipeline graph,
+// its name, type badge and one button in the header over a rule.
+component InspectorCard inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: AppState.form-title;
+    // Measured at the card's own width, so wrapped words count every line
+    // they take (as FormDialog).
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        // Placed, not stretched to the card: its height is its own.
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: self.preferred-height;
+        alignment: start;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: AppState.form-title;
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            if AppState.form-tag != "": VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Rectangle {
+                    height: 26px;
+                    width: ht.preferred-width + 16px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Tokens.tag-edge;
+                    background: Tokens.tag-fill;
+                    ht := Text {
+                        text: AppState.form-tag;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if AppState.form-head != "": VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                Button {
+                    text: AppState.form-head;
+                    lead: AppState.form-head-lead;
+                    clicked => {
+                        // A hidden field: its own index, as -2 - index.
+                        AppState.form-field-button(-2 - AppState.form-head-at, 0);
+                    }
+                }
+            }
+        }
+        Rule { }
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            // Each line at its own height, as FormPanel beside a panel page.
+            alignment: start;
+            if AppState.form-loading: SkeletonDialog { }
+            // Rows pinned to the card's width (as FormDialog), so wrapped
+            // words count every line they take.
+            if !AppState.form-loading: FormBody {
+                pair-width: (root.width - 40px - 16px) / 2;
+            }
+        }
+    }
+}
+
+export component KubeBody inherits VerticalLayout {    spacing: 20px;
     if AppState.kube-error != "": Text {
         text: AppState.kube-error;
         color: Tokens.bad;
@@ -4788,8 +5005,11 @@ export component KubeBody inherits VerticalLayout {
         if !b.pair && b.parts.length == 0: Panel {
             s: b.a;
         }
-        if b.pair: HorizontalLayout {
-            property <length> gap: b.left.length > 0 ? 24px : 20px;
+        if b.pair: pair := HorizontalLayout {
+            // An inspector's place (99) with no form open: the first card
+            // takes the whole width.
+            property <bool> lone: b.b.kind == 99 && !(AppState.form-open && AppState.form-inline && AppState.form-place == 5);
+            property <length> gap: self.lone ? 0px : b.left.length > 0 ? 24px : 20px;
             spacing: self.gap;
             alignment: stretch;
             if !b.own: Panel {
@@ -4798,7 +5018,7 @@ export component KubeBody inherits VerticalLayout {
             }
             // Cards that keep their own heights, at the top.
             if b.own: VerticalLayout {
-                width: (parent.width - parent.gap) * b.wa;
+                width: pair.lone ? pair.width : (pair.width - pair.gap) * b.wa;
                 alignment: start;
                 spacing: parent.gap;
                 for p in b.left: Panel {
@@ -4814,16 +5034,17 @@ export component KubeBody inherits VerticalLayout {
                 width: (parent.width - parent.gap) * (1 - b.wa);
                 s: b.b;
             }
-            if b.b.id != "" && b.own: VerticalLayout {
+            if b.b.id != "" && b.own && !pair.lone: VerticalLayout {
                 width: (parent.width - parent.gap) * (1 - b.wa);
                 alignment: start;
                 spacing: b.left.length > 0 ? 24px : 20px;
                 for p in b.parts: Panel {
                     s: p;
                 }
-                Panel {
+                if b.b.kind != 99: Panel {
                     s: b.b;
                 }
+                if b.b.kind == 99 && AppState.form-open && AppState.form-place == 5: InspectorCard { }
             }
             if b.b.id == "": Rectangle {
                 width: (parent.width - parent.gap) * (1 - b.wa);

@@ -201,7 +201,7 @@ component FieldRow inherits VerticalLayout {
                     font-size: 13px;
                 }
                 property <int> ft: f.table-tones.length > hi ? f.table-tones[hi] : 0;
-                if ft < 10 || ft > 13: Text {
+                if ft < 10 || ft > 18: Text {
                     text: f.table.length > 0 ? f.table[0][hi] : "";
                     color: Graphite.foreground;
                     font-size: 14px;
@@ -222,6 +222,37 @@ component FieldRow inherits VerticalLayout {
                             font-size: 12px;
                             font-weight: 600;
                         }
+                    }
+                }
+                // A status (tones 14-17: neutral, good, warning, bad), its
+                // icon before the words, as the web's Freshness.
+                if ft >= 14 && ft <= 17: Status {
+                    level: ft == 15 ? 3 : ft == 16 ? 1 : ft == 17 ? 2 : 4;
+                    text: f.table.length > 0 ? f.table[0][hi] : "";
+                    size: 14px;
+                    weight: 500;
+                }
+                // A stored secret (18): the web's key before Stored.
+                if ft == 18: HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Path {
+                            width: 14px;
+                            height: 14px;
+                            viewbox-width: 24;
+                            viewbox-height: 24;
+                            commands: "M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z M16.5 7.5h.01";
+                            stroke: Graphite.secondary;
+                            stroke-width: 2px;
+                            fill: transparent;
+                        }
+                    }
+                    Text {
+                        text: f.table.length > 0 ? f.table[0][hi] : "";
+                        color: Graphite.secondary;
+                        font-size: 14px;
                     }
                 }
             }
@@ -1915,7 +1946,8 @@ export component FormBody inherits VerticalLayout {
         wrap: word-wrap;
     }
     // A dialog's buttons sit under a rule, as the web's form actions.
-    if !AppState.form-inline && (AppState.form-cancel-label != "" || AppState.form-submit-label != "" || AppState.form-buttons.length > 0): Rectangle {
+    // (An inspector's card, form-place 5, as the web's too.)
+    if (!AppState.form-inline || AppState.form-place == 5) && (AppState.form-cancel-label != "" || AppState.form-submit-label != "" || AppState.form-buttons.length > 0): Rectangle {
         height: 1px;
         background: Graphite.edge;
     }
@@ -2032,12 +2064,40 @@ export component FormPanel inherits Rectangle {
             alignment: AppState.kube-on ? LayoutAlignment.start : LayoutAlignment.stretch;
             padding: Tokens.panel-padding;
             spacing: 14px;
-            Text {
-                text: AppState.form-title;
-                color: Graphite.foreground;
-                font-size: 19px;
-                font-weight: 700;
-                wrap: word-wrap;
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    horizontal-stretch: AppState.form-tag == "" ? 1 : 0;
+                    text: AppState.form-title;
+                    color: Graphite.foreground;
+                    font-size: 19px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                // The web's type badge beside an inspector's title.
+                if AppState.form-tag != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 24px;
+                        width: tg.preferred-width + 16px;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: Tokens.tag-edge;
+                        background: Tokens.tag-fill;
+                        tg := Text {
+                            text: AppState.form-tag;
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if AppState.form-tag != "": Rectangle {
+                    horizontal-stretch: 1;
+                }
             }
             if AppState.form-loading: SkeletonDialog { }
             if !AppState.form-loading: FormBody { }

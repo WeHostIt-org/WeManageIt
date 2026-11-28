@@ -581,6 +581,15 @@ pub struct Reveal {
 
 pub struct Form {
     pub title: String,
+    /// A kind tag beside the title (an inspector's type, as the web's badge).
+    pub tag: String,
+    /// A field's button drawn in the inspector card's header (by index; it
+    /// is hidden in the body).
+    pub head: Option<usize>,
+    /// Where an inline form goes, when it says (5: a card beside the page's
+    /// section that stands for it, as the web's inspectors); -1 leaves the
+    /// page's own place.
+    pub place: i32,
     pub intro: String,
     pub submit: String,
     /// An icon before the submit button's words (a Lucide path), or empty.
@@ -682,6 +691,9 @@ impl Form {
     pub fn new(_id: &str, title: &str, method: &'static str, path: impl Into<String>, fields: Vec<Field>) -> Form {
         Form {
             title: title.into(),
+            tag: String::new(),
+            head: None,
+            place: -1,
             intro: String::new(),
             cancel: "Cancel".into(),
             wide: false,
@@ -837,7 +849,14 @@ pub fn wire(app: &Rc<App>, ui: &crate::AppWindow) {
         let act = {
             let mut slot = a.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
-            let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
+            // -2 - i: the hidden field i whose button is in the inspector's
+            // header (form-head-at); else the row among the shown fields.
+            let i = if row <= -2 {
+                (-2 - row) as usize
+            } else {
+                let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
+                i
+            };
             f.notice.clear();
             match f.act {
                 Some(run) => Some((run, i)),
@@ -912,6 +931,10 @@ impl App {
         }
         s.set_form_open(false);
         s.set_form_fields(ModelRc::default());
+        // An inspector's card place (5) is the form's own, not the page's.
+        if s.get_form_place() == 5 {
+            s.set_form_place(0);
+        }
     }
 
     /// Closes a page's own form and any dialog over it.
@@ -935,7 +958,14 @@ impl App {
         let (all, watch) = {
             let mut slot = self.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
-            let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
+            // -2 - i: the hidden field i whose button is in the inspector's
+            // header (form-head-at); else the row among the shown fields.
+            let i = if row <= -2 {
+                (-2 - row) as usize
+            } else {
+                let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
+                i
+            };
             let before: Vec<(bool, bool, String, String)> = f.fields.iter().map(|x| (x.hidden, x.disabled, x.label.clone(), x.hint.clone())).collect();
             let values: Vec<String> = f.fields.iter().map(|x| x.value.clone()).collect();
             change(&mut f.fields[i]);
@@ -1231,6 +1261,11 @@ impl App {
 /// not interrupted.
 pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_title(f.title.as_str().into());
+    s.set_form_tag(f.tag.as_str().into());
+    let head = f.head.and_then(|i| f.fields.get(i).map(|x| (i, x)));
+    s.set_form_head(head.map(|(_, x)| x.button.as_str()).unwrap_or("").into());
+    s.set_form_head_lead(head.map(|(_, x)| x.lead).unwrap_or("").into());
+    s.set_form_head_at(head.map_or(-1, |(i, _)| i as i32));
     s.set_form_intro(f.intro.as_str().into());
     s.set_form_submit_label(f.submit.as_str().into());
     s.set_form_submit_lead(f.lead.into());
@@ -1238,6 +1273,9 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_submit_danger(f.danger);
     s.set_form_submit_off(!(f.ready)(f));
     s.set_form_inline(f.inline);
+    if f.place >= 0 {
+        s.set_form_place(f.place);
+    }
     s.set_form_wide(f.wide);
     s.set_form_medium(f.medium);
     s.set_form_settings(f.settings);

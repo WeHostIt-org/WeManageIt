@@ -1428,6 +1428,13 @@ export global AppState {
     in property <bool> form-loading;
     in property <bool> form-busy;
     in property <string> form-title;
+    // A kind tag beside an inspector's title (the web's type badge).
+    in property <string> form-tag;
+    // A field's button drawn in the inspector card's header (form-place 5):
+    // its label, icon and field index (form-field-button sends -2 - it).
+    in property <string> form-head;
+    in property <string> form-head-lead;
+    in property <int> form-head-at;
     in property <string> form-intro;
     in property <[FormField]> form-fields;
     in property <[FormField]> form-side;

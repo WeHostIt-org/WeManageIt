@@ -566,6 +566,13 @@ pub(crate) fn two(a: KSec, b: KSec, wa: f32) -> KBand {
 
 /// Two cards side by side, each at its own height (the web's top-aligned
 /// grid of cards).
+/// The place of an inline form drawn as a card beside a section (the
+/// web's inspector): kube.slint draws the open form there (form-place 5),
+/// and nothing while none is open.
+pub(crate) fn inspector_slot(id: &str) -> KSec {
+    KSec { id: id.into(), kind: 99, ..Default::default() }
+}
+
 pub(crate) fn two_own(a: KSec, b: KSec, wa: f32) -> KBand {
     KBand { a, b, pair: true, wa, own: true, ..Default::default() }
 }
