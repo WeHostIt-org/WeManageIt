@@ -124,7 +124,11 @@ fn authenticator(i: &Value) -> crate::KSec {
 
 fn passkeys(i: &Value) -> crate::KSec {
     let mut rows = vec![crate::kube::tabs::muted("Verify sign-ins using a device PIN, biometric check, or security key.")];
-    for pk in list(i, "passkeys") {
+    for (n, pk) in list(i, "passkeys").iter().enumerate() {
+        // A rule between passkeys, as the web's.
+        if n > 0 {
+            rows.push(crate::KRow { kind: 55, cells: super::model(vec![t("")]), ..Default::default() });
+        }
         let mut r = row(vec![t(s(pk, "name").into_owned()), lone("Remove Passkey")]);
         r.kind = 27;
         rows.push(r);
@@ -183,6 +187,25 @@ fn profile_draft(a: &Value) -> Value {
 /// Name and Email, each its own card as the web's (AccountEmail).
 fn name_card(a: &Value) -> crate::KSec {
     let mut k = form_panel("acc-profile", "Name", &name_fields(a), &profile_draft(a));
+    // The username in bold, as the web's <strong>.
+    use slint::Model as _;
+    let user = s(a, "username").into_owned();
+    let lead = format!("You sign in as {user}");
+    let rows: Vec<crate::KRow> = k
+        .rows
+        .iter()
+        .map(|mut r| {
+            let text = r.cells.row_data(0).map(|c| c.text.to_string()).unwrap_or_default();
+            if r.kind == 6 && !user.is_empty() && text.starts_with(&lead) {
+                let mut c = t("You sign in as ");
+                c.sub = user.as_str().into();
+                c.sub2 = text[lead.len()..].into();
+                r.cells = super::model(vec![c]);
+            }
+            r
+        })
+        .collect();
+    k.rows = super::model(rows);
     draft::push_across(&mut k, buttons(&["Save Name"]));
     k
 }
@@ -731,6 +754,9 @@ mod tests {
         // boxes, then Save Email, each its own card.
         use slint::Model;
         assert_eq!(name_card(a).rows.row_count(), 3);
+        // The username bold in the note, as the web's <strong>.
+        let note = name_card(a).rows.iter().find(|r| r.kind == 6).and_then(|r| r.cells.row_data(0)).expect("note");
+        assert_eq!((note.text.as_str(), note.sub.as_str()), ("You sign in as ", "kim"));
         assert_eq!(email_card(a).rows.row_count(), 4);
         assert_eq!(key_head(&e), 2);
         let i = (ACCOUNT.tabs[0].demo)();
