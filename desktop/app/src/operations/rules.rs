@@ -1250,18 +1250,18 @@ fn build(d: &Draft, data: &Value) -> Vec<(String, F)> {
     let mut out: Vec<(String, F)> = vec![];
 
     add(&mut out, "", heading("1. Name and Kind"));
-    add(&mut out, "title", text_field("Title", &s(r, "title")).required().half().valid(|t| t.chars().count() <= 190, "Enter up to 190 characters."));
+    add(&mut out, "title", text_field("Title", &s(r, "title")).required().third().valid(|t| t.chars().count() <= 190, "Enter up to 190 characters."));
     add(
         &mut out,
         "kind",
-        select("Kind", opts(&[("alert", "Alerting rule: raises alerts"), ("record", "Recording rule: writes a new metric")]), &s(r, "kind")).half(),
+        select("Kind", opts(&[("alert", "Alerting rule: raises alerts"), ("record", "Recording rule: writes a new metric")]), &s(r, "kind")).third(),
     );
     let mut folders = vec![(String::new(), "General".to_string())];
     folders.extend(arr(&data["folders"]).iter().map(|f| (s(f, "id").into_owned(), s(f, "title").into_owned())));
-    add(&mut out, "folder", select("Folder", folders, &s(&r["group"], "folderId")).half());
-    add(&mut out, "group", text_field("Group", &s(&r["group"], "name")).required().half().hint("Rules in a group are evaluated together, in order."));
+    add(&mut out, "folder", select("Folder", folders, &s(&r["group"], "folderId")).third());
+    add(&mut out, "group", text_field("Group", &s(&r["group"], "name")).required().third().hint("Rules in a group are evaluated together, in order."));
     let mut every = number_field("Evaluate every (seconds)", number(&r["group"]["intervalSeconds"]))
-        .half()
+        .third()
         .valid(|t| t.parse::<f64>().is_ok_and(|n| (10.0..=86400.0).contains(&n)), "Enter 10 to 86400 seconds.");
     every.ends_row = true;
     add(&mut out, "interval", every);
@@ -1622,6 +1622,8 @@ fn rule_form(r: Option<&Value>, x: &Value) -> Form {
     };
     let title = r.map(|r| format!("Edit {}", s(r, "title"))).unwrap_or_else(|| "New Rule".into());
     let mut f = Form::new("ar-rule", &title, method, path, vec![]);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.data = json!({ "editor": "rule", "sources": sources, "folders": x["folders"], "windows": x["windows"], "preview": null });
     rebuild(&mut f, d);
@@ -1787,6 +1789,8 @@ fn import_form(x: &Value) -> Form {
     let check = button("Check (Dry Run)", "");
     let note = words("Run a dry run first; Import is offered once it has been checked.");
     let mut f = Form::new("ar-import", "Import Rules", "POST", "/api/observe/rules/import", vec![format, folder, content, check, note]);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.submit = "Import".into();
     f.data = json!({ "editor": "import", "plan": null, "planned": "" });

@@ -258,6 +258,8 @@ fn slo_form(o: Option<&Value>, x: &Value) -> Form {
         None => ("POST", "/api/observe/slos".to_string(), "New SLO".to_string()),
     };
     let mut f = Form::new("slo-edit", &title, method, path, fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.cancel = "Cancel".into();
     f.base = v;

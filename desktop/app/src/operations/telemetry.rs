@@ -415,6 +415,8 @@ fn backend_form(signal: &str, st: &Value) -> Form {
     ];
     let mut f =
         Form::new("ts-backend", &format!("Store for {signal}"), "POST", format!("/api/observe/storage/backends/{}", crate::search::encode(signal)), fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.submit = "Switch the Store".into();
     f.cancel = "Cancel".into();
     f.done = String::new();

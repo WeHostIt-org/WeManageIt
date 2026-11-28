@@ -433,6 +433,8 @@ fn silence_form(v: Option<&Value>, x: &Value) -> Form {
         None => ("POST", "/api/observe/silences".to_string()),
     };
     let mut f = Form::new("si-silence", if v.is_some() { "Edit Silence" } else { "New Silence" }, method, path, fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.submit = if v.is_some() { "Save the Silence" } else { "Create the Silence" }.into();
     f.data = json!({ "instances": x["instances"] });

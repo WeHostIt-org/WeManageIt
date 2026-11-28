@@ -136,7 +136,7 @@ fn filled(query: &str, field: &str, sample: &str) -> Option<Value> {
 fn correlation_form(c: Option<&Value>, x: &Value) -> Form {
     let sources: Vec<(String, String)> = arr(&x["sources"]).iter().map(|d| (s(d, "uid").into_owned(), s(d, "name").into_owned())).collect();
     let pick = |key: &'static str, label: &str, uid: &str| {
-        let mut f = F::new(key, label, FK::Select(sources.clone())).half();
+        let mut f = F::new(key, label, FK::Select(sources.clone())).third();
         f.choose(uid);
         f
     };
@@ -152,9 +152,10 @@ fn correlation_form(c: Option<&Value>, x: &Value) -> Form {
     q.mono = true;
     q.valid = Some((|t: &str| serde_json::from_str::<Value>(t).is_ok(), "Not valid JSON."));
     let mut fields = vec![
-        F::text("label", "Label").placeholder("Open the trace").value(&get("label", "")).half(),
+        // Three to a row, as the web's ox-grid.
+        F::text("label", "Label").placeholder("Open the trace").value(&get("label", "")).third(),
         pick("sourceUid", "From data source", &c.map(|c| s(c, "sourceUid").into_owned()).unwrap_or(first)),
-        F::text("field", "On the field").value(&field).half(),
+        F::text("field", "On the field").value(&field).third(),
         pick("_target", "To data source", &c.map(|c| s(&c["target"], "datasourceUid").into_owned()).unwrap_or_else(|| "wmi-traces".into())),
         F::text("description", "Description").value(&get("description", "")),
         q,
@@ -168,7 +169,8 @@ fn correlation_form(c: Option<&Value>, x: &Value) -> Form {
     add.lead = PLUS;
     fields.push(add);
     fields.push(legend("Test"));
-    fields.push(F::text("_sample", &format!("A sample value of {field}")));
+    // A third wide, as the web's box.
+    fields.push(F::text("_sample", &format!("A sample value of {field}")).third());
     let mut out = F::new("_filled", "", FK::Note);
     out.item = 9;
     out.hidden = true;
@@ -179,6 +181,8 @@ fn correlation_form(c: Option<&Value>, x: &Value) -> Form {
         None => ("POST", "/api/observe/correlations".to_string(), "New Correlation".to_string()),
     };
     let mut f = Form::new("co-edit", &title, method, path, fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.submit = if c.is_some() { "Save" } else { "Create the Correlation" }.into();
     f.cancel = "Cancel".into();

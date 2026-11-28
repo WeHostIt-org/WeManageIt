@@ -479,6 +479,8 @@ fn source_form(src: Option<&Value>, kind: &Value, x: &Value) -> Form {
         None => ("POST", "/api/observe/datasources".to_string(), format!("Add {}", s(kind, "name"))),
     };
     let mut f = Form::new("ds-edit", &title, method, path, fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.submit = if src.is_some() { "Save" } else { "Add the Data Source" }.into();
     f.cancel = "Cancel".into();
