@@ -428,7 +428,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
 const SUB_TABS: [&str; 3] = ["Contact Methods", "Preferences", "Deliveries"];
 
 fn draw_subscriber(st: &crate::AppState, p: &super::catalog::Page, extra: &Value) {
-    use crate::kube::{one, row, sec, t, table, two, Cx};
+    use crate::kube::{one, row, sec, t, table, Cx};
     let now = super::now();
     let admin = yes(extra, "admin");
     let sub = &extra["subscriber"];
@@ -549,15 +549,15 @@ fn draw_subscriber(st: &crate::AppState, p: &super::catalog::Page, extra: &Value
                 let mut k = super::mynotify::grid("sb-prefs", &draft, &reachable, false);
                 let mut save = crate::kube::act("sb-prefs-save", "Save", true);
                 save.off = !dirty;
-                let mut quiet = crate::kube::act("sb-quiet", "Edit Quiet Hours", false);
-                quiet.off = false;
-                let mut acts = vec![quiet];
-                acts.extend(slint::Model::iter(&k.actions));
+                let mut acts: Vec<crate::KAct> = slint::Model::iter(&k.actions).collect();
                 acts.push(save);
                 k.actions = super::model(acts);
+                // Quiet Hours as its own block under the grid, with Edit at
+                // the right, as the web's.
                 let q = super::mynotify::quiet_text(&draft["quietHours"]);
-                let tail = format!("Quiet Hours: {q}. Critical notifications still arrive unless a route says otherwise.");
-                k.footer = if dirty { format!("Unsaved changes. Nothing applies until Save. {tail}") } else { tail }.into();
+                k.aside = super::model(vec![slint::SharedString::from("Quiet Hours"), q.into(), "Edit".into()]);
+                let tail = "Critical notifications still arrive unless a route says otherwise.";
+                k.footer = if dirty { format!("Unsaved changes. Nothing applies until Save. {tail}") } else { tail.to_string() }.into();
                 k
             } else {
                 let def = &saved["default"];
@@ -651,10 +651,11 @@ fn draw_subscriber(st: &crate::AppState, p: &super::catalog::Page, extra: &Value
     rows.push(row(vec![t("Added").sub(short_date(&s(sub, "createdAt"), true))]));
     facts.rows = super::model(rows);
     facts.widths = super::model(vec![300.0]);
-    crate::panels::show(st, "subscribers", "", actions, vec![two(main, facts, 0.68)]);
+    crate::panels::show(st, "subscribers", "", actions, vec![crate::kube::two_own(main, facts, 0.68)]);
     // The header's line: the kind, the reference, the state.
     let (words, tone) = subscriber_state(sub, sum, now);
-    let mut meta = vec![crate::MetaPart { text: subscriber_kind(sub).into(), tone: -1 }];
+    // The kind as the web's framed chip.
+    let mut meta = vec![crate::MetaPart { text: subscriber_kind(sub).into(), tone: -3 }];
     if !s(sub, "reference").is_empty() {
         meta.push(crate::MetaPart { text: format!("· {}", s(sub, "reference")).into(), tone: -1 });
     }
@@ -917,7 +918,7 @@ pub fn panel_act(app: &crate::App, sid: &str, id: &str, row: i32, item: i32) {
             super::mynotify::forget(&s(&sub, "id"));
             app.request("PUT", format!("{}/preferences", sub_path(&s(&sub, "id"))), Some(v), "Changes saved.");
         }
-        ("sb-prefs", "sb-quiet") => {
+        ("sb-prefs", "aside") => {
             super::mynotify::set_who(&s(&sub, "id"));
             app.open_form(super::mynotify::quiet_form());
         }

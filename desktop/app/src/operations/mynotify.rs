@@ -319,9 +319,11 @@ pub(crate) fn grid(id: &str, draft: &Value, reachable: &[String], inbox: bool) -
     let mut head_cols = vec!["Event Types", "Minimum Level"];
     head_cols.extend(FORMATS.iter().skip(if inbox { 0 } else { 1 }).map(|f| f.1));
     head_cols.extend(["Digest", ""]);
-    let mut widths = vec![190.0, 150.0];
-    widths.extend(std::iter::repeat_n(72.0, if inbox { 5 } else { 4 }));
-    widths.extend([150.0, 56.0]);
+    // Without the inbox (a subscriber's page, beside Details) the grid is
+    // narrower, so the Digest choice fits inside the panel.
+    let mut widths = if inbox { vec![190.0, 150.0] } else { vec![170.0, 130.0] };
+    widths.extend(std::iter::repeat_n(if inbox { 72.0 } else { 62.0 }, if inbox { 5 } else { 4 }));
+    widths.extend(if inbox { [150.0, 56.0] } else { [124.0, 40.0] });
     let mut k = crate::kube::wide_table(sec(id, 0, "Preferences"), &head_cols, &widths, rows);
     let mut add_row = plus(act("my-add-row", "Add Row", false));
     add_row.off = list(draft, "types").len() >= 100;
