@@ -85,8 +85,10 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let mut options = vec!["All kinds".to_string()];
     options.extend(KINDS.iter().map(|(_, l)| if *l == "Variable" { "Variables (all workspaces)".to_string() } else { format!("{l}s") }));
     let at = KINDS.iter().position(|(k, _)| *k == kind).map_or(0, |i| i + 1);
-    let mut bands =
-        vec![crate::kube::one(crate::panels::filters("vr-filter", vec![choose("", &options, at, ""), input("", &name, "Item name", "")], &[203.0, 840.0]))];
+    let mut bar = crate::panels::filters("vr-filter", vec![choose("", &options, at, ""), input("", &name, "Item name", "")], &[203.0, 812.0]);
+    // The web's history icon before the filters.
+    bar.lead = "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2".into();
+    let mut bands = vec![crate::kube::one(bar)];
     if list.is_empty() {
         let mut k = sec("vr-empty", 14, "No Versions Yet");
         k.note = "Deploying an item keeps a version of it here.".into();

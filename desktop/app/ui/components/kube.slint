@@ -988,13 +988,32 @@ component Head inherits Rectangle {
         padding-top: root.s.card ? 21px : 0px;
         padding-bottom: root.s.card ? 4px : 0px;
         spacing: 12px;
-        Text {
-            text: root.s.title;
-            color: Graphite.foreground;
-            font-size: root.s.card ? 16px : 17px;
-            font-weight: 700;
-            vertical-alignment: center;
+        // An icon before the title (lead), as the web's shield before
+        // Promotion and Protection.
+        HorizontalLayout {
+            spacing: 7px;
             horizontal-stretch: 0;
+            if root.s.lead != "": VerticalLayout {
+                alignment: center;
+                Path {
+                    width: 17px;
+                    height: 17px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: root.s.lead;
+                    stroke: Graphite.foreground;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+            }
+            Text {
+                text: root.s.title;
+                color: Graphite.foreground;
+                font-size: root.s.card ? 16px : 17px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 0;
+            }
         }
         Rectangle {
             horizontal-stretch: 1;
@@ -1127,7 +1146,7 @@ component Head inherits Rectangle {
             }
         }
     }
-    if !root.s.card: Rectangle {
+    if !root.s.card && !root.s.unruled: Rectangle {
         y: root.height - 1px;
         height: 1px;
         background: Graphite.edge;
@@ -1662,7 +1681,13 @@ component SetRow inherits VerticalLayout {
     }
     // With a bold part (cells[0].sub between text and sub2), as the web's
     // <strong> in a note.
-    if root.r.kind == 6 && root.r.cells[0].sub != "": StyledText {
+    // With mono set, the part is code instead (the web's <code>).
+    if root.r.kind == 6 && root.r.cells[0].sub != "" && root.r.cells[0].mono: StyledText {
+        text: @markdown("\{root.r.cells[0].text}`\{root.r.cells[0].sub}`\{root.r.cells[0].sub2}");
+        default-color: root.s.card ? Graphite.foreground : Graphite.secondary;
+        default-font-size: root.s.card ? 16px : 14px;
+    }
+    if root.r.kind == 6 && root.r.cells[0].sub != "" && !root.r.cells[0].mono: StyledText {
         text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[0].sub}**\{root.r.cells[0].sub2}");
         default-color: root.s.card ? Graphite.foreground : Graphite.secondary;
         default-font-size: root.s.card ? 16px : 14px;
@@ -2776,6 +2801,23 @@ component Panel inherits Rectangle {
             property <bool> ends: root.s.widths.length > 0 && root.s.widths[root.s.widths.length - 1] < 0;
             spacing: 12px;
             alignment: self.ends ? stretch : start;
+            // An icon before the controls (lead), level with the boxes, as
+            // the web's history icon before Versions' filters.
+            if root.s.lead != "": Rectangle {
+                width: 16px;
+                horizontal-stretch: 0;
+                Path {
+                    y: parent.height - (Tokens.control-height + 16px) / 2;
+                    width: 16px;
+                    height: 16px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: root.s.lead;
+                    stroke: Graphite.foreground;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+            }
             // Each control in its own slot with a gap after it, at the foot
             // of the bar (a check box level with the boxes).
             // A negative width puts that control at the bar's right end,

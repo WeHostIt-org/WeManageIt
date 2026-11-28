@@ -897,6 +897,11 @@ export struct KSec {
     // the card without a rule, its state as a badge, words at 16px in the
     // text colour and form fields at the web's sizes.
     card: bool,
+    // The heading without the rule under it (the web's Dependencies cards).
+    unruled: bool,
+    // An icon (path commands in a 24-unit box) before the heading's title,
+    // or before a filter bar's controls (kind 13).
+    lead: string,
     // A band part inside a fieldset box drawn across parts (the web's
     // Label Filters): 1 opens it under legend, 2 continues it, 3 closes
     // it, 4 is all of it.

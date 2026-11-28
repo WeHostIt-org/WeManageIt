@@ -83,7 +83,7 @@ fn set_fields(x: &Value, d: &Value) -> Vec<Field> {
 
 /// Rows before the set form: the words and the sets.
 fn sets_rows(sets: &[Value], x: &Value) -> Vec<KRow> {
-    let mut rows = vec![muted("A default set applies to every Action of its language in this workspace without a requirements block: its packages are installed and its versions pin the packages scripts import. Other sets are named from a requirements block with @name.")];
+    let mut rows = vec![coded("A default set applies to every Action of its language in this workspace without a requirements block: its packages are installed and its versions pin the packages scripts import. Other sets are named from a requirements block with ", "@name", ".")];
     if sets.is_empty() {
         rows.push(muted("No dependency sets in this workspace."));
     }
@@ -110,6 +110,7 @@ fn sets_panel(sets: &[Value], x: &Value) -> crate::KSec {
     let mut widths: Vec<f32> = (0..at).flat_map(|i| [i as f32, -2.0]).collect();
     let editing = EDITING.with(|e| e.borrow().clone());
     let mut k = sec("dp-sets", 7, "Dependency Sets");
+    k.unruled = true;
     if editing.is_object() {
         let (rs, ws, _) = draft::rows_per(&set_fields(x, &editing), &editing, 2);
         widths.extend(ws.iter().map(|w| if *w >= 0.0 { w + at as f32 } else { *w }));
@@ -161,7 +162,7 @@ fn registry_table(x: &Value) -> crate::KSec {
     let mut k = crate::kube::table(
         sec("dp-regs", 0, ""),
         &["ECOSYSTEM", "REGISTRY URL", "CREDENTIAL", "SCOPE", "REPLACES PUBLIC", ""],
-        &[0.24, 0.26, 0.16, 0.14, 0.12, 0.08],
+        &[0.22, 0.25, 0.15, 0.13, 0.17, 0.08],
         rows,
     );
     k.boxed = true;
@@ -223,6 +224,7 @@ fn caches_panel(x: &Value) -> crate::KSec {
     let all = arr(&x["caches"]);
     if all.is_empty() {
         let mut k = sec("dp-caches", 7, "Caches on Servers");
+        k.unruled = true;
         k.rows = super::model(vec![muted("No Server has installed packages yet.")]);
         k.widths = super::model(vec![0.0, -2.0]);
         k.cols = 2;
@@ -245,7 +247,20 @@ fn caches_panel(x: &Value) -> crate::KSec {
             row(vec![t(server.into_owned()), inst, t(c["packages"].to_string()), used, remove])
         })
         .collect();
-    crate::kube::table(sec("dp-caches", 0, "Caches on Servers"), &["SERVER", "INSTALLER", "PACKAGES", "LAST USED", ""], &[0.24, 0.36, 0.12, 0.16, 0.12], rows)
+    let mut k = crate::kube::table(sec("dp-caches", 0, "Caches on Servers"), &["SERVER", "INSTALLER", "PACKAGES", "LAST USED", ""], &[0.24, 0.36, 0.12, 0.16, 0.12], rows);
+    k.unruled = true;
+    k
+}
+
+/// Muted words with one code name in monospace, as the web's <code>.
+fn coded(before: &str, code: &str, after: &str) -> KRow {
+    let mut r = muted(before);
+    let mut c = t(before);
+    c.sub = code.into();
+    c.sub2 = after.into();
+    c.mono = true;
+    r.cells = super::model(vec![c]);
+    r
 }
 
 pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
@@ -253,7 +268,8 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_crumbs(slint::ModelRc::default());
     st.set_list_title(DEPENDENCIES.title.into());
     let mut regs_head = sec("dp-regs-head", 7, "Private Registries");
-    regs_head.rows = super::model(vec![muted("For every workspace. Credentials come from a shared secret holding user:password or a token; they reach only the containers that resolve and install packages, never the Action.")]);
+    regs_head.unruled = true;
+    regs_head.rows = super::model(vec![coded("For every workspace. Credentials come from a shared secret holding ", "user:password", " or a token; they reach only the containers that resolve and install packages, never the Action.")]);
     regs_head.widths = super::model(vec![0.0, -2.0]);
     regs_head.cols = 2;
     let bands = vec![

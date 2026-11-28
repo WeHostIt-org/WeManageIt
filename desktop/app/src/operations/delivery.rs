@@ -195,7 +195,11 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let mut bands = vec![];
     // Promotion and Protection.
     let head = if s(&r, "promotesFrom").is_empty() { vec![] } else { vec![muted(&format!("Promoted to from {}.", s(&r, "promotesFrom")))] };
-    bands.push(crate::kube::one(panel("ds-protect", "Promotion and Protection", head, &protection_fields(&x), &r, vec![])));
+    let mut protect = panel("ds-protect", "Promotion and Protection", head, &protection_fields(&x), &r, vec![]);
+    // The web's shield-check before the title, and no rule under it.
+    protect.lead = "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M9 12l2 2 4-4".into();
+    protect.unruled = true;
+    bands.push(crate::kube::one(protect));
     // Git Sync, its state when a repository is chosen.
     let git = &r["git"];
     let chosen = !s(&x["rules"]["git"], "repositoryId").is_empty();
