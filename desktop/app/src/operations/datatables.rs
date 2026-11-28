@@ -464,7 +464,10 @@ fn tree_sec(x: &Value) -> crate::KSec {
 
 fn data_sec(x: &Value) -> crate::KSec {
     let Some((schema, table, offset)) = selected(x) else {
-        return super::vulnerabilities::empty("dt-rows", "Choose a Table", "Pick a table on the left to browse its rows.");
+        // In a card headed Rows, as the web's.
+        let mut k = super::vulnerabilities::empty("dt-rows", "Choose a Table", "Pick a table on the left to browse its rows.");
+        k.legend = "Rows".into();
+        return k;
     };
     let title = format!("{schema}.{table}");
     let Some(ti) = chosen_table(x) else { return words("dt-rows", &title, vec![]) };
