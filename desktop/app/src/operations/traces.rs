@@ -221,6 +221,125 @@ fn started(v: Option<&Value>) -> String {
     }
 }
 
+/// One call between services on the graph.
+struct Call {
+    from: String,
+    to: String,
+    requests: f64,
+    errors: f64,
+}
+
+/// A count as the web's graph shows it: whole numbers without a point.
+fn count_text(v: f64) -> String {
+    // No minus on a zero (a sum of nothing is -0).
+    let v = if v == 0.0 { 0.0 } else { v };
+    if v.fract() == 0.0 {
+        format!("{v:.0}")
+    } else {
+        format!("{v:.1}")
+    }
+}
+
+/// The web's service graph laid out: a column per call depth (273px
+/// apart), each column's services 177px apart and centred, circles of
+/// radius 48 holding the requests they receive, a red arc for their error
+/// share, and arrows labelled "requests · errors". Each column keeps the
+/// order of order (the nodes frame's ids), then of the calls, as the web's.
+fn service_graph(mut k: crate::KSec, calls: &[Call], order: &[String]) -> crate::KSec {
+    const R: f64 = 48.0;
+    const DX: f64 = 273.0;
+    const DY: f64 = 177.0;
+    const SIDE: f64 = 70.0;
+    const TOP: f64 = 60.0;
+    let mut names: Vec<String> = order.to_vec();
+    for c in calls {
+        for n in [&c.from, &c.to] {
+            if !names.contains(n) {
+                names.push(n.clone());
+            }
+        }
+    }
+    // Depth: the longest chain of calls into a service (cycles stop growing).
+    let mut depth = vec![0usize; names.len()];
+    for _ in 0..names.len() {
+        let mut moved = false;
+        for c in calls {
+            let (a, b) = (names.iter().position(|n| *n == c.from), names.iter().position(|n| *n == c.to));
+            if let (Some(a), Some(b)) = (a, b) {
+                if a != b && depth[b] < depth[a] + 1 && depth[a] + 1 < names.len() {
+                    depth[b] = depth[a] + 1;
+                    moved = true;
+                }
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    let deepest = depth.iter().copied().max().unwrap_or(0);
+    let columns: Vec<Vec<usize>> = (0..=deepest).map(|d| (0..names.len()).filter(|&i| depth[i] == d).collect()).collect();
+    let most = columns.iter().map(Vec::len).max().unwrap_or(1).max(1) as f64;
+    let gh = TOP + 2.0 * R + (most - 1.0) * DY + 50.0;
+    let gw = 2.0 * (SIDE + R) + deepest as f64 * DX;
+    let mut at = vec![(0.0, 0.0); names.len()];
+    for (d, col) in columns.iter().enumerate() {
+        let n = col.len() as f64;
+        for (j, &i) in col.iter().enumerate() {
+            at[i] = (SIDE + R + d as f64 * DX, TOP + R + (j as f64 + (most - n) / 2.0) * DY);
+        }
+    }
+    let nodes = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let reqs: f64 = calls.iter().filter(|c| c.to == *name).map(|c| c.requests).sum();
+            let errs: f64 = calls.iter().filter(|c| c.to == *name).map(|c| c.errors).sum();
+            let (cx, cy) = at[i];
+            let arc = if reqs > 0.0 && errs > 0.0 {
+                // Clockwise from the top, at least a visible tick.
+                let a = (errs / reqs * 360.0).clamp(3.0, 359.0).to_radians();
+                let (ex, ey) = (cx + R * a.sin(), cy - R * a.cos());
+                format!("M{cx:.1} {:.1} A{R} {R} 0 {} 1 {ex:.1} {ey:.1}", cy - R, u8::from(a > std::f64::consts::PI))
+            } else {
+                String::new()
+            };
+            crate::GNode { x: cx as f32, y: cy as f32, count: count_text(reqs).into(), name: name.as_str().into(), arc: arc.into() }
+        })
+        .collect::<Vec<_>>();
+    let edges = calls
+        .iter()
+        .filter_map(|c| {
+            let a = at[names.iter().position(|n| *n == c.from)?];
+            let b = at[names.iter().position(|n| *n == c.to)?];
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let len = (dx * dx + dy * dy).sqrt();
+            if len < 1.0 {
+                return None;
+            }
+            let (ux, uy) = (dx / len, dy / len);
+            let (sx, sy) = (a.0 + ux * (R + 6.0), a.1 + uy * (R + 6.0));
+            let (tx, ty) = (b.0 - ux * (R + 8.0), b.1 - uy * (R + 8.0));
+            let (bx, by) = (tx - ux * 14.0, ty - uy * 14.0);
+            let (px, py) = (-uy, ux);
+            // The words above the line's middle.
+            let side = if py > 0.0 { -1.0 } else { 1.0 };
+            let (mx, my) = ((sx + tx) / 2.0 + px * 14.0 * side, (sy + ty) / 2.0 + py * 14.0 * side);
+            Some(crate::GEdge {
+                line: format!("M{sx:.1} {sy:.1} L{bx:.1} {by:.1}").into(),
+                head: format!("M{tx:.1} {ty:.1} L{:.1} {:.1} L{:.1} {:.1} Z", bx + px * 7.0, by + py * 7.0, bx - px * 7.0, by - py * 7.0).into(),
+                label: format!("{} · {}", count_text(c.requests), count_text(c.errors)).into(),
+                lx: mx as f32,
+                ly: my as f32,
+            })
+        })
+        .collect::<Vec<_>>();
+    k.gnodes = super::model(nodes);
+    k.gedges = super::model(edges);
+    k.gw = gw as f32;
+    k.gh = gh as f32;
+    k
+}
+
 /// A panel of one muted line.
 fn muted(id: &str, title: &str, text: &str) -> crate::KSec {
     let mut k = sec(id, 2, title);
@@ -258,7 +377,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             .map(|r| {
                 let rate = if r.requests > 0.0 { r.errors / r.requests } else { 0.0 };
                 let errors = if r.requests == 0.0 {
-                    t("Unknown").tone(29)
+                    t("Unknown").tone(31)
                 } else if r.errors > 0.0 {
                     t(format!("{} ({:.1}%)", r.errors, rate * 100.0)).tone(if rate > 0.05 { 28 } else { 27 })
                 } else {
@@ -269,46 +388,45 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                     t(if r.requests > 0.0 { format!("{:.2}", r.requests / seconds) } else { "None called".into() }).tone(21),
                     errors,
                     t(duration_text(r.p95)).tone(21),
-                    t("Find Traces").link(),
+                    crate::KCell { light: true, ..t("Find Traces").link() },
                 ])
             })
             .collect();
-        crate::kube::table(
+        // The web's roomier rows and its columns' shares.
+        let mut k = crate::kube::table(
             sec("tr-services", 0, "Services"),
             &["Service", "Requests per second", "Errors", "p95 duration", ""],
-            &[0.26, 0.18, 0.2, 0.16, 0.2],
+            &[0.24, 0.2, 0.3, 0.12, 0.14],
             body,
-        )
+        );
+        k.roomy = true;
+        k
     };
     table.meta = format!("{} seen", rows.len()).into();
     bands.push(crate::kube::one(table));
-    // Service Graph: the calls between services, as the graph's data table.
+    // Service Graph: the calls between services, drawn as the web's graph.
     let edges = graph.iter().find(|f| f["name"] == "edges" || f["meta"]["type"] == "node-graph-edges");
     let mut map = match edges.filter(|e| !column(e, "source").is_empty()) {
         Some(e) => {
-            let (src, dst, reqs, errs, p95) =
-                (column(e, "source"), column(e, "target"), column(e, "mainstat"), column(e, "secondarystat"), column(e, "detail__p95_ms"));
-            let body = src
+            let (src, dst, reqs, errs) = (column(e, "source"), column(e, "target"), column(e, "mainstat"), column(e, "secondarystat"));
+            let calls: Vec<Call> = src
                 .iter()
                 .enumerate()
-                .map(|(i, from)| {
-                    row(vec![
-                        t(cell_text(from)),
-                        t(dst.get(i).map(cell_text).unwrap_or_default()),
-                        t(reqs.get(i).map(cell_text).unwrap_or_default()).tone(21),
-                        t(errs.get(i).map(cell_text).unwrap_or_default()).tone(21),
-                        t(duration_text(p95.get(i).and_then(|x| number(Some(x))))).tone(21),
-                    ])
+                .map(|(i, from)| Call {
+                    from: cell_text(from),
+                    to: dst.get(i).map(cell_text).unwrap_or_default(),
+                    requests: reqs.get(i).and_then(|x| number(Some(x))).unwrap_or(0.0),
+                    errors: errs.get(i).and_then(|x| number(Some(x))).unwrap_or(0.0),
                 })
                 .collect();
-            crate::kube::table(sec("tr-graph", 0, "Service Graph"), &["Source", "Target", "Requests", "Errors", "p95"], &[0.26, 0.26, 0.16, 0.16, 0.16], body)
+            let nodes = graph.iter().find(|f| f["name"] == "nodes" || f["meta"]["type"] == "node-graph-nodes");
+            let order: Vec<String> = nodes.map(|n| column(n, "id").iter().map(cell_text).collect()).unwrap_or_default();
+            service_graph(sec("tr-graph", 45, "Service Graph"), &calls, &order)
         }
         None => muted("tr-graph", "Service Graph", "No data in this range."),
     };
     map.meta = "Calls between services; the data table lists every edge".into();
-    map.actions = super::model(vec![act("tr-graph-web", "Open Graph", false)]);
-    bands.push(crate::kube::one(map));
-    // Trace Search.
+    bands.push(crate::kube::one(map)); // Trace Search.
     let mut opts = vec!["Any service".to_string()];
     opts.extend(services.iter().cloned());
     let at = services.iter().position(|x| *x == q.service).map_or(0, |i| i + 1);
@@ -501,5 +619,23 @@ mod tests {
         assert_eq!(duration_text(Some(84.0)), "84 ms");
         assert_eq!(duration_text(Some(1520.0)), "1.52 s");
         assert_eq!(duration_text(None), "Unknown");
+    }
+    #[test]
+    fn lays_out_the_graph_as_the_web() {
+        let call = |a: &str, b: &str, r: f64, e: f64| Call { from: a.into(), to: b.into(), requests: r, errors: e };
+        let k = service_graph(
+            sec("g", 45, "Service Graph"),
+            &[call("web", "api", 14400.0, 86.0), call("web", "search", 5100.0, 0.0), call("api", "postgres", 39600.0, 0.0)],
+            &[],
+        );
+        use slint::Model;
+        let n: Vec<crate::GNode> = k.gnodes.iter().collect();
+        // web alone in the first column, centred between api and search.
+        assert_eq!(n[0].x, 118.0);
+        assert_eq!(n[0].y, (n[1].y + n[2].y) / 2.0);
+        assert_eq!(n[1].count.as_str(), "14400");
+        assert!(!n[1].arc.is_empty() && n[2].arc.is_empty());
+        assert_eq!(k.gedges.row_count(), 3);
+        assert_eq!(k.gedges.row_data(0).unwrap().label.as_str(), "14400 · 86");
     }
 }
