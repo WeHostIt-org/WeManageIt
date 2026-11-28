@@ -298,22 +298,24 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         }
         // The overall chart in the same card, as the web's.
         detail.plot = super::chart::data(&plot(&x["overall"], None), 0.24);
-        right.push(detail);
-        // By Label: a chart per label, two to a row, as the web's grid.
+        // By Label: a chart per label, two to a row, in the same card as the
+        // web's.
         if !labels.is_empty() {
-            let mut by = sec("mt-by", 37, "By Label");
             let plots = labels
                 .iter()
                 .map(|l| {
                     let n = counts.iter().find(|c| c.0 == *l).map_or(0, |c| c.1);
-                    let mut p = super::chart::data(&plot(&x["breakdowns"], Some(l.as_str())), 0.45);
-                    p.title = format!("By {l} ({n} values)").into();
+                    // Half the card wide: its ticks spaced for that.
+                    let mut p = super::chart::data_at(&plot(&x["breakdowns"], Some(l.as_str())), 0.45, 280.0);
+                    p.title = format!("By {l}").into();
+                    p.title_sub = format!("({n} values)").into();
                     p
                 })
                 .collect();
-            by.plots = super::model(plots);
-            right.push(by);
+            detail.plots = super::model(plots);
+            detail.legend = "By Label".into();
         }
+        right.push(detail);
     }
     // Cardinality, for administrators: the metrics with most series beside
     // the labels with most values.

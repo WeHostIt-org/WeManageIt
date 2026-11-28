@@ -10,7 +10,7 @@ import { Icon, Status, Rule } from "infra.slint";
 import { EmptyState } from "layout.slint";
 import { Plot } from "monitoring.slint";
 import { LineChart } from "linechart.slint";
-import { Chart } from "chart.slint";
+import { Chart, ChartData } from "chart.slint";
 import { AssetGrid, SiteBlocks } from "siteblocks.slint";
 import { FormBody } from "form.slint";
 import { SkeletonDialog } from "loading.slint";
@@ -2707,6 +2707,21 @@ component GitCard inherits VerticalLayout {
     }
 }
 
+// Observe charts two to a row, each in its own box (the web's grid).
+component PlotGrid inherits Rectangle {
+    in property <[ChartData]> plots;
+    property <length> gap: 16px;
+    property <length> cw: (self.width - self.gap) / 2;
+    property <length> ch: self.cw * (root.plots.length > 0 ? root.plots[0].ratio : 0.3) + 110px;
+    height: Math.ceil(root.plots.length / 2) * (self.ch + self.gap) - self.gap;
+    for p[i] in root.plots: Chart {
+        x: Math.mod(i, 2) * (root.cw + root.gap);
+        y: Math.floor(i / 2) * (root.ch + root.gap);
+        width: root.cw;
+        height: root.ch;
+        data: p;
+    }
+}
 // One panel of any kind.
 component Panel inherits Rectangle {
     in property <KSec> s;
@@ -4857,18 +4872,24 @@ component Panel inherits Rectangle {
         if root.s.kind == 37: VerticalLayout {
             padding: 20px;
             padding-top: root.s.title != "" ? 0px : 20px;
-            Rectangle {
-                property <length> gap: 16px;
-                property <length> cw: (self.width - self.gap) / 2;
-                property <length> ch: self.cw * (root.s.plots.length > 0 ? root.s.plots[0].ratio : 0.3) + 92px;
-                height: Math.ceil(root.s.plots.length / 2) * (self.ch + self.gap) - self.gap;
-                for p[i] in root.s.plots: Chart {
-                    x: Math.mod(i, 2) * (parent.cw + parent.gap);
-                    y: Math.floor(i / 2) * (parent.ch + parent.gap);
-                    width: parent.cw;
-                    height: parent.ch;
-                    data: p;
-                }
+            PlotGrid {
+                plots: root.s.plots;
+            }
+        }
+        // Charts in the same card under its own (the Metrics Browser's By
+        // Label, as the web's): the legend as their heading.
+        if root.s.kind == 1 && root.s.plots.length > 0: VerticalLayout {
+            padding: 20px;
+            padding-top: 8px;
+            spacing: 12px;
+            if root.s.legend != "": Text {
+                text: root.s.legend;
+                color: Graphite.foreground;
+                font-size: 16px;
+                font-weight: 600;
+            }
+            PlotGrid {
+                plots: root.s.plots;
             }
         }
         // The Traces page's service graph (kind 45), as the web's: services
