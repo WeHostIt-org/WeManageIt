@@ -218,6 +218,10 @@ export component ComboBox inherits Rectangle {
     in-out property <string> current-value <=> box.current-value;
     in property <bool> enabled <=> box.enabled;
     out property <bool> has-focus: box.has-focus;
+    // Above zero, the value is drawn at this size over the stock box (the
+    // web's 14px filter selects; the stock box has no font size). The
+    // stock box still opens the list and takes the keys.
+    in property <length> text-size;
     callback selected(string);
     forward-focus: box;
     vertical-stretch: 0;
@@ -232,6 +236,36 @@ export component ComboBox inherits Rectangle {
         accessible-label: root.accessible-label;
         selected(v) => {
             root.selected(v);
+        }
+    }
+    if root.text-size > 0: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: 5px;
+        background: Graphite.dark-mode ? Graphite.canvas.mix(#ffffff, 0.94) : Graphite.canvas.mix(#ffffff, 0.3);
+        Text {
+            x: 11px;
+            width: parent.width - 34px;
+            height: parent.height;
+            text: root.current-value;
+            color: Graphite.foreground;
+            font-size: root.text-size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Path {
+            x: parent.width - 24px;
+            y: (parent.height - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            commands: "M6 9l6 6l6-6";
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: Graphite.foreground;
+            stroke-width: 1.6px;
+            fill: transparent;
         }
     }
     Rectangle {

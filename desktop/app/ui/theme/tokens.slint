@@ -110,6 +110,13 @@ export global Tokens {
     // The web's .badge behind a state that is not good: a pale grey in
     // light, all but the row's own colour in dark.
     out property <color> badge-bg: Graphite.dark-mode ? #17191a : #edeff2;
+    // The words of a neutral .badge (a tag in a table cell).
+    out property <color> badge-ink: Graphite.dark-mode ? (Graphite.more-contrast ? #f8fafd : #bec0c2) : (Graphite.more-contrast ? #36383a : #7b7d7f);
+    // The web's .tags chips (a card's tags): a fill, a thin frame and
+    // muted words.
+    out property <color> tag-fill: Graphite.dark-mode ? (Graphite.more-contrast ? #060708 : #161819) : #eff1f3;
+    out property <color> tag-edge: Graphite.dark-mode ? (Graphite.more-contrast ? #a3a5a7 : #3b3d3e) : (Graphite.more-contrast ? #5c5e60 : #e5e7ea);
+    out property <color> tag-ink: Graphite.dark-mode ? (Graphite.more-contrast ? #f8fafd : #b7b9bb) : (Graphite.more-contrast ? #36383a : #8b8d8f);
     // The web's .table-scroll tables (a scanned list in a flush panel): a
     // raised heading band and lighter rules between rows.
     out property <color> scroll-head-bg: Graphite.panel-raised;

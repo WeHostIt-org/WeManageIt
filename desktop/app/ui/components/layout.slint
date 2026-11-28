@@ -302,16 +302,18 @@ component Chips inherits HorizontalLayout {
     alignment: start;
     for c in root.cells: HorizontalLayout {
         padding-right: c.tone == 50 ? 6px : 0px;
-        // The web's tag: filled grey, no frame.
+        // The web's .tags chip: filled, a thin frame, 14px words.
         if c.tone == 50: Rectangle {
-            height: 26px;
+            height: 28px;
             width: chip.preferred-width + 14px;
             border-radius: 4px;
-            background: Tokens.neutral-tint;
+            border-width: 1px;
+            border-color: Tokens.tag-edge;
+            background: Tokens.tag-fill;
             chip := Text {
                 text: c.text;
-                color: Graphite.secondary;
-                font-size: 12.5px;
+                color: Tokens.tag-ink;
+                font-size: 14px;
             }
         }
     }

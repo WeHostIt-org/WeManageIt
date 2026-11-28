@@ -2,7 +2,7 @@
 
 WeManageIt Desktop is a native app for Windows and Linux, with macOS to follow. It runs your day-to-day operations without a browser: servers, containers, Compose stacks, executions, alerts, notifications and terminals. It talks to WeManageIt Core through the same API as the web app, so everything you do in it follows the same permissions and appears in the same audit log. Pages the app does not draw itself yet show the web app inside its window (see [Web pages in the app](#web-pages-in-the-app)).
 
-The app is not a web page in a window. It draws its own Graphite interface, keeps your sign-ins in the operating system's keychain and works with several Core servers. Its text boxes, selects and check boxes are drawn as the web's: the same border, a teal edge while typing, and teal ticks.
+The app is not a web page in a window. It draws its own Graphite interface, keeps your sign-ins in the operating system's keychain and works with several Core servers. Its text boxes, selects and check boxes are drawn as the web's: the same border, a teal edge while typing, and teal ticks. Selects in a filter bar show their value at the web's smaller size, tag chips have the web's thin border in both themes, and a filter bar's count (such as "2 routes" on Routes) sits at its right end.
 
 ## Installing
 

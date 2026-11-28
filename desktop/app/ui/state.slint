@@ -809,6 +809,10 @@ export struct KSec {
     widths: [float],
     rows: [KRow],
     footer: string,
+    // A block under a rule at the panel's foot (the web's Quiet Hours under
+    // preferences): aside[0] its heading, aside[1] its value, the footer
+    // its hint, aside[2] a button at the right ("aside" when pressed).
+    aside: [string],
     stats: [Stat],
     menu: bool,
     buttons: [KAct],

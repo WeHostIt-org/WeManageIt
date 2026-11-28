@@ -572,10 +572,17 @@ pub(crate) fn two_own(a: KSec, b: KSec, wa: f32) -> KBand {
 
 /// A table as the web's .table-scroll (Fail2ban, Web Apps): the raised
 /// heading band in capitals, lighter rules, cells at the top of their rows.
-pub(crate) fn scroll(mut k: KSec) -> KSec {
+pub(crate) fn scroll(k: KSec) -> KSec {
+    let mut k = caps(k);
+    k.top = true;
+    k
+}
+
+/// A table whose web page writes its headings in capitals (the web's
+/// tables are mixed: each page writes its own).
+pub(crate) fn caps(mut k: KSec) -> KSec {
     let heads: Vec<slint::SharedString> = k.columns.iter().map(|h| h.to_uppercase().into()).collect();
     k.columns = crate::operations::model(heads);
-    k.top = true;
     k
 }
 
