@@ -9,6 +9,11 @@ export struct ChartSeries {
     name: string,
     commands: string,
     tone: int,
+    // The legend's line, dashed as the series, in a 20 by 4 box.
+    swatch: string,
+    // A dashed layer of bars: its dashed edges; its bars then take the
+    // panel's colour.
+    outline: string,
 }
 
 export struct ChartData {
@@ -63,34 +68,12 @@ export component Chart inherits Rectangle {
     VerticalLayout {
         padding: Tokens.panel-padding;
         spacing: 6px;
-        HorizontalLayout {
-            spacing: 14px;
-            Text {
-                text: root.data.title;
-                color: Graphite.foreground;
-                font-size: 13px;
-                font-weight: 600;
-                overflow: elide;
-                horizontal-stretch: 1;
-            }
-            for s in root.data.series: HorizontalLayout {
-                spacing: 6px;
-                horizontal-stretch: 0;
-                Rectangle {
-                    y: (parent.height - 10px) / 2;
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 2px;
-                    background: root.tone(s.tone);
-                }
-                Text {
-                    text: s.name;
-                    color: Graphite.muted;
-                    font-size: 12px;
-                    overflow: elide;
-                    max-width: 160px;
-                }
-            }
+        if root.data.title != "": Text {
+            text: root.data.title;
+            color: Graphite.foreground;
+            font-size: 13px;
+            font-weight: 600;
+            overflow: elide;
         }
         if root.data.note != "": Text {
             min-height: 80px;
@@ -137,7 +120,18 @@ export component Chart inherits Rectangle {
                     commands: s.commands;
                     stroke: root.data.bars ? transparent : root.tone(s.tone);
                     stroke-width: root.data.bars ? 0px : 1.6px;
-                    fill: root.data.bars ? root.tone(s.tone) : transparent;
+                    fill: !root.data.bars ? transparent : s.outline != "" ? Graphite.panel : root.tone(s.tone);
+                }
+                for s in root.data.series: Path {
+                    width: plot.width;
+                    height: plot.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 1000 * root.data.ratio;
+                    commands: s.outline;
+                    stroke: root.tone(s.tone);
+                    stroke-width: 1.2px;
+                    fill: transparent;
+                    visible: s.outline != "";
                 }
             }
         }
@@ -155,6 +149,36 @@ export component Chart inherits Rectangle {
                 text: root.data.end;
                 color: Graphite.muted;
                 font-size: 12px;
+            }
+        }
+        // The legend under the chart, each series' line (dashed as drawn)
+        // before its name, as the web's.
+        if root.data.note == "" && root.data.series.length > 0: HorizontalLayout {
+            padding-left: 60px;
+            padding-top: 8px;
+            spacing: 16px;
+            alignment: start;
+            for s in root.data.series: HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 0;
+                Path {
+                    y: (parent.height - 4px) / 2;
+                    width: 20px;
+                    height: 4px;
+                    viewbox-width: 20;
+                    viewbox-height: 4;
+                    commands: s.swatch;
+                    stroke: root.tone(s.tone);
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+                Text {
+                    text: s.name;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    overflow: elide;
+                    max-width: 220px;
+                }
             }
         }
     }
