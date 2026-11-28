@@ -309,8 +309,10 @@ fn users_tab(p: &super::catalog::Page) -> Vec<crate::KBand> {
         let rows = pending
             .iter()
             .map(|u| {
-                let mut who = t(s(u, "username").into_owned()).bold();
-                who.sub = if s(u, "email").is_empty() { s(u, "role").into_owned() } else { format!("{} · {}", s(u, "role"), s(u, "email")) }.into();
+                // The name in bold, its role and address after it on the line.
+                let mut who = t(s(u, "username").into_owned());
+                who.tone = 18;
+                who.sub2 = if s(u, "email").is_empty() { s(u, "role").into_owned() } else { format!("{} · {}", s(u, "role"), s(u, "email")) }.into();
                 let mut b = t("");
                 b.button = "Approve".into();
                 b.button2 = "Decline".into();

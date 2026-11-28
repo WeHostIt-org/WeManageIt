@@ -667,12 +667,16 @@ component Cell inherits VerticalLayout {
             }
         }
     }
-    // A number at the right (21; 22 muted), as the web's num columns.
-    if root.c.tone == 21 || root.c.tone == 22: Text {
-        text: root.c.text;
-        color: root.c.tone == 22 ? Graphite.secondary : Graphite.foreground;
-        font-size: Tokens.cell-font;
-        horizontal-alignment: right;
+    // A number at the right (21; 22 muted), as the web's num columns: its
+    // cell's padding and the next one's (36px with the row's gap) after it.
+    if root.c.tone == 21 || root.c.tone == 22: HorizontalLayout {
+        padding-right: 24px;
+        Text {
+            text: root.c.text;
+            color: root.c.tone == 22 ? Graphite.secondary : Graphite.foreground;
+            font-size: Tokens.cell-font;
+            horizontal-alignment: right;
+        }
     }
     // Muted words (23), as the web's muted cells (a time).
     if root.c.tone == 23: Text {
@@ -805,7 +809,7 @@ component Cell inherits VerticalLayout {
         font-family: root.c.submono && root.c.sub2 == "" ? Tokens.mono : Tokens.font;
         wrap: word-wrap;
     }
-    if root.c.sub2 != "" && root.c.tone != 24: Text {
+    if root.c.sub2 != "" && root.c.tone != 24 && root.c.tone != 18: Text {
         text: root.c.sub2;
         color: Graphite.secondary;
         font-size: root.c.submono ? 13px : Tokens.cell-sub-font;
@@ -837,6 +841,14 @@ component Cell inherits VerticalLayout {
                 font-size: 13px;
                 font-family: root.c.mono ? Tokens.mono : Tokens.font;
             }
+        }
+        // Muted words after them on the line (sub2), as the web's pending
+        // account: "sam viewer · sam@example.com".
+        if root.c.sub2 != "": Text {
+            text: root.c.sub2;
+            color: Graphite.secondary;
+            font-size: Tokens.cell-sub-font;
+            vertical-alignment: center;
         }
     }
     // A chip cell's muted line under its chips (a route's match).
@@ -1176,7 +1188,7 @@ component Table inherits VerticalLayout {
                 property <bool> mid: root.s.rows.length > 0 && i < root.s.rows[0].cells.length && (root.s.rows[0].cells[i].tone == 19 || root.s.rows[0].cells[i].tone == 20);
                 property <bool> right: root.s.rows.length > 0 && i < root.s.rows[0].cells.length && (root.s.rows[0].cells[i].tone == 21 || root.s.rows[0].cells[i].tone == 22);
                 width: root.px ? root.s.widths[i] * 1px : root.avail * (i < root.s.widths.length ? root.s.widths[i] : 0.2);
-                padding-right: self.mid || self.right ? 12px : 0px;
+                padding-right: self.right ? 36px : self.mid ? 12px : 0px;
                 // A heading of [ ] or [x]: the web's select-all check box,
                 // sending "head-check" with the column.
                 if h == "[ ]" || h == "[x]": HorizontalLayout {

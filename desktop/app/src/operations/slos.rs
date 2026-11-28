@@ -139,12 +139,14 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         let (head, widths): (Vec<&str>, Vec<f32>) = if write {
             (
                 vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting", ""],
-                vec![0.17, 0.07, 0.08, 0.15, 0.23, 0.14, 0.16],
+                vec![470.0, 80.0, 90.0, 185.0, 255.0, 165.0, 175.0],
             )
         } else {
-            (vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting"], vec![0.26, 0.09, 0.1, 0.19, 0.23, 0.13])
+            (vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting"], vec![470.0, 80.0, 90.0, 185.0, 255.0, 165.0])
         };
-        let mut k = crate::kube::table(sec("slo-list", 0, "Objectives"), &head, &widths, rows);
+        // In pixels, as the web's: the SLO keeps its room and the table
+        // scrolls sideways rather than squeezing it.
+        let mut k = crate::kube::wide_table(sec("slo-list", 0, "Objectives"), &head, &widths, rows);
         k.meta = items.len().to_string().into();
         bands.push(crate::kube::one(k));
     }

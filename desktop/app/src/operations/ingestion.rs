@@ -248,7 +248,7 @@ fn agents_bands(agents: &[Value]) -> Vec<crate::KBand> {
     let mut table = crate::kube::table(
         sec("ig-agents", 0, ""),
         &["Server", "Logs", "Sources", "Metrics every", "Redaction", ""],
-        &[0.22, 0.18, 0.25, 0.12, 0.12, 0.11],
+        &[0.19, 0.2, 0.25, 0.15, 0.12, 0.09],
         rows,
     );
     // On the page, as the web's.
