@@ -494,7 +494,7 @@ fn findings_tab(e: &Value, o: &Value) -> Vec<crate::KBand> {
         return vec![one(first), one(second), one(empty("vu-findings", "No Findings", note))];
     }
     let rows = items.iter().map(finding_row).collect();
-    let k = table(sec("vu-findings", 0, ""), &["Priority", "Advisory", "Package", "Affected", "Workflow"], &[0.15, 0.3, 0.22, 0.15, 0.18], rows);
+    let k = table(sec("vu-findings", 0, ""), &["Priority", "Advisory", "Package", "Affected", "Workflow"], &[0.13, 0.25, 0.19, 0.14, 0.29], rows);
     let mut more = words("vu-more", &format!("Showing {} of {total}", items.len()));
     if (items.len() as i64) < total {
         more.buttons = super::model(vec![crate::kube::act("vu-more", "Show More", false)]);
