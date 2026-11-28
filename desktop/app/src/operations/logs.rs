@@ -381,7 +381,7 @@ fn when(v: &Value) -> String {
     }
 }
 
-/// Lines by level as stacked bars, errors red and warnings amber.
+/// Lines by level as stacked bars, coloured by place as the web's.
 fn levels(resp: &Value) -> Plot {
     let (frames, mut error) = frames(resp, None);
     if let Some(e) = resp["chartError"].as_str() {
@@ -390,13 +390,7 @@ fn levels(resp: &Value) -> Plot {
     let mut series: Vec<Series> = super::chart::series_of(frames);
     for x in &mut series {
         let name = x.name.trim_start_matches("level=").trim_matches(|c| c == '{' || c == '}').to_ascii_lowercase();
-        x.tone = match name.as_str() {
-            "error" | "err" | "fatal" | "critical" | "crit" => 4,
-            "warn" | "warning" => 2,
-            "info" => 0,
-            "debug" | "trace" => 5,
-            _ => 1,
-        };
+        // Coloured by place, as the web's (chart.rs PALETTE).
         x.name = name;
     }
     if series.is_empty() && error.is_empty() {
@@ -454,7 +448,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     // Levels Over Time.
     let mut chart = sec("lg-levels", 36, &if pick.is_empty() { "Levels Over Time".to_string() } else { format!("Levels Over Time: {group} {pick}") });
     chart.meta = "Lines per interval, by level".into();
-    chart.plot = super::chart::data(&levels(&x["volume"]), 0.22);
+    chart.plot = super::chart::data(&levels(&x["volume"]), 0.13);
     let mut parts = vec![chart];
     // Latest Lines of the chosen value.
     if !pick.is_empty() {

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::Value;
 use slint::{ModelRc, VecModel};
 
-use crate::{ChartData, ChartSeries};
+use crate::{AxisTick, ChartData, ChartSeries};
 
 /// One line, or one layer of stacked bars.
 pub struct Series {
@@ -32,6 +32,9 @@ pub struct Plot {
 }
 
 const W: f64 = 1000.0;
+/// The web's classic palette by series place (palette.ts: blue, green,
+/// yellow, orange, red, purple, teal, gray) as the chart's tones.
+const PALETTE: [i32; 8] = [0, 3, 2, 5, 4, 1, 6, 7];
 /// At most this many series are drawn; the rest are left out of the legend too.
 const MOST: usize = 6;
 
@@ -97,7 +100,7 @@ pub fn series_of(frames: &[Value]) -> Vec<Series> {
         for field in fields.iter().filter(|x| x["type"] == "number") {
             let ys = numbers(field);
             let points = xs.iter().zip(ys).filter_map(|(x, y)| x.map(|x| (x, y))).collect();
-            out.push(Series { name: name_of(f, field), points, tone: (out.len() % MOST) as i32 });
+            out.push(Series { name: name_of(f, field), points, tone: PALETTE[out.len() % PALETTE.len()] });
         }
     }
     out
@@ -126,6 +129,11 @@ pub fn short(v: f64) -> String {
 /// A plot as paths for the chart component, drawn in a box as high as
 /// `ratio` times its width (Slint keeps a path's proportions).
 pub fn data(p: &Plot, ratio: f32) -> ChartData {
+    data_at(p, ratio, PX)
+}
+
+/// As data, for a plot about `px` wide (its ticks spaced for that).
+pub fn data_at(p: &Plot, ratio: f32, px: f64) -> ChartData {
     let h = W * ratio as f64;
     let series: Vec<&Series> = p.series.iter().filter(|s| s.points.iter().any(|x| x.1.is_some())).take(MOST).collect();
     let mut out = ChartData {
@@ -143,13 +151,22 @@ pub fn data(p: &Plot, ratio: f32) -> ChartData {
         }
         return out;
     }
-    let (paths, outlines, top) = if p.bars {
+    let (paths, outlines, (lo, top)) = if p.bars {
         bars(&series, h)
     } else {
-        let (l, top) = lines(&series, h);
-        (l, vec![], top)
+        let (l, range) = lines(&series, h);
+        (l, vec![], range)
     };
     out.top = format!("{}{}", short(top), p.unit).into();
+    // The web's axes (uPlot): values about 30px apart, times about 70px
+    // apart, for a plot about PX wide.
+    let ys = y_ticks(lo, top, px * ratio as f64);
+    let step = if ys.len() > 1 { ys[1].1 - ys[0].1 } else { 1.0 };
+    out.yticks = tick_model(ys.into_iter().map(|(at, v)| (at, format!("{}{}", tick_text(v, step), p.unit), String::new())).collect());
+    if let Some((t0, t1)) = time_domain(&series, p.bars) {
+        let off = wmi_desktop_platform::utc_offset_minutes() as f64 * 60_000.0;
+        out.xticks = tick_model(x_ticks(t0, t1, px, off).into_iter().map(|(t, l, s)| ((t - t0) / (t1 - t0), l, s)).collect());
+    }
     // Each series after the first in the web's dash pattern for its place,
     // so colour is never the only difference; its legend swatch to match.
     let list: Vec<ChartSeries> = series
@@ -174,6 +191,158 @@ pub fn data(p: &Plot, ratio: f32) -> ChartData {
         })
         .collect();
     out.series = ModelRc::new(VecModel::from(list));
+    out
+}
+
+/// A chart's plot is about this many pixels wide (for the axes' ticks).
+const PX: f64 = 600.0;
+
+/// A value on the y axis, with the decimals its step needs (5, 2.5, 0.25),
+/// thousands and more shortened (1.5k).
+fn tick_text(v: f64, step: f64) -> String {
+    if v.abs() >= 1000.0 {
+        return short(v);
+    }
+    let places = (0..6)
+        .find(|d| {
+            let s = step * 10f64.powi(*d);
+            (s - s.round()).abs() < 1e-6
+        })
+        .unwrap_or(6) as usize;
+    format!("{v:.places$}")
+}
+
+fn tick_model(ticks: Vec<(f64, String, String)>) -> ModelRc<AxisTick> {
+    ModelRc::new(VecModel::from(ticks.into_iter().map(|(at, label, sub)| AxisTick { at: at as f32, label: label.into(), sub: sub.into() }).collect::<Vec<_>>()))
+}
+
+/// A step of 1, 2, 2.5 or 5 times a power of ten, at least `span / most`.
+fn nice(span: f64, most: f64) -> f64 {
+    let raw = span / most.max(1.0);
+    let mag = 10f64.powf(raw.log10().floor());
+    [1.0, 2.0, 2.5, 5.0, 10.0].iter().map(|m| m * mag).find(|v| *v >= raw * (1.0 - 1e-9)).unwrap_or(10.0 * mag)
+}
+
+/// The y axis's range as uPlot's: the values padded by a tenth of their
+/// spread, rounded out to a tenth of their magnitude, from 0 for bars (and
+/// never below 0 for values that are not).
+fn y_range(lo: f64, hi: f64, from_zero: bool) -> (f64, f64) {
+    let (lo, hi) = if from_zero { (0.0, hi.max(0.0)) } else { (lo, hi) };
+    let delta = hi - lo;
+    let nz = if delta > 0.0 {
+        delta
+    } else if hi != 0.0 {
+        hi.abs()
+    } else {
+        1.0
+    };
+    let step = 10f64.powf(nz.log10().floor()) / 10.0;
+    let pad = if delta > 0.0 { delta * 0.1 } else { nz * 0.1 };
+    let mut min = ((lo - pad) / step).floor() * step;
+    let max = ((hi + pad) / step).ceil() * step;
+    if from_zero || (lo >= 0.0 && min < 0.0) {
+        min = 0.0;
+    }
+    (min, if max > min { max } else { min + 1.0 })
+}
+
+/// The y axis's values: where each sits up the plot (0 to 1) and the value.
+fn y_ticks(min: f64, max: f64, px_high: f64) -> Vec<(f64, f64)> {
+    let span = max - min;
+    if span <= 0.0 {
+        return vec![];
+    }
+    let incr = nice(span, (px_high / 30.0).floor());
+    let mut v = (min / incr).ceil() * incr;
+    let mut out = vec![];
+    while v <= max + incr * 1e-9 {
+        out.push(((v - min) / span, if v.abs() < incr * 1e-9 { 0.0 } else { v }));
+        v += incr;
+    }
+    out
+}
+
+/// The time the plot spans, for series over epoch milliseconds: the points'
+/// first and last (bars: half a bar beyond each).
+fn time_domain(series: &[&Series], bars: bool) -> Option<(f64, f64)> {
+    let longest = series.iter().max_by_key(|s| s.points.len())?;
+    let (t0, t1) = if bars {
+        let n = longest.points.len();
+        let (a, b) = (longest.points.first()?.0, longest.points.last()?.0);
+        let step = if n > 1 { (b - a) / (n - 1) as f64 } else { 60_000.0 };
+        (a - step / 2.0, b + step / 2.0)
+    } else {
+        let xs = series.iter().flat_map(|s| s.points.iter().map(|p| p.0));
+        xs.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)))
+    };
+    (t0 > 1e11 && t1 > t0).then_some((t0, t1))
+}
+
+/// The time axis's ticks as uPlot's: a step that keeps them about 70px
+/// apart, on the clock in the viewer's time zone (`off` ms from UTC),
+/// labelled 7pm, 2:10am or 11/28, with the date under the first and under
+/// the first of each new day.
+fn x_ticks(t0: f64, t1: f64, px_wide: f64, off: f64) -> Vec<(f64, String, String)> {
+    const S: f64 = 1000.0;
+    const M: f64 = 60.0 * S;
+    const H: f64 = 60.0 * M;
+    const D: f64 = 24.0 * H;
+    let steps = [
+        S,
+        2.0 * S,
+        5.0 * S,
+        10.0 * S,
+        15.0 * S,
+        30.0 * S,
+        M,
+        2.0 * M,
+        5.0 * M,
+        10.0 * M,
+        15.0 * M,
+        30.0 * M,
+        H,
+        2.0 * H,
+        3.0 * H,
+        4.0 * H,
+        6.0 * H,
+        8.0 * H,
+        12.0 * H,
+        D,
+        2.0 * D,
+        3.0 * D,
+        7.0 * D,
+        14.0 * D,
+        30.0 * D,
+    ];
+    let raw = (t1 - t0) / (px_wide / 70.0).floor().max(1.0);
+    let incr = steps.iter().copied().find(|s| *s >= raw).unwrap_or(30.0 * D);
+    let mut t = ((t0 + off) / incr).ceil() * incr - off;
+    let mut out = vec![];
+    let mut last_day = None;
+    while t <= t1 {
+        let Ok(z) = jiff::Timestamp::from_millisecond((t + off) as i64).map(|ts| ts.to_zoned(jiff::tz::TimeZone::UTC)) else { break };
+        let (h, mi, se) = (z.hour(), z.minute(), z.second());
+        let (h12, aa) = (if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "am" } else { "pm" });
+        let day = (z.month(), z.day());
+        let label = if incr < M {
+            format!("{h12}:{mi:02}:{se:02}{aa}")
+        } else if incr < H {
+            format!("{h12}:{mi:02}{aa}")
+        } else if incr < D {
+            format!("{h12}{aa}")
+        } else {
+            format!("{}/{}", day.0, day.1)
+        };
+        let sub = match last_day {
+            None if incr < D => format!("{}/{}/{:02}", day.0, day.1, z.year() % 100),
+            None => z.year().to_string(),
+            Some(d) if d != day && incr < D => format!("{}/{}", day.0, day.1),
+            _ => String::new(),
+        };
+        last_day = Some(day);
+        out.push((t, label, sub));
+        t += incr;
+    }
     out
 }
 
@@ -229,20 +398,13 @@ fn dashed(commands: &str, pat: &[f64], scale: f64) -> String {
     out
 }
 
-/// The top of the y axis: a little over the highest value.
-fn ceiling(max: f64) -> f64 {
-    if max <= 0.0 {
-        1.0
-    } else {
-        max * 1.1
-    }
-}
-
-fn lines(series: &[&Series], h: f64) -> (Vec<String>, f64) {
+fn lines(series: &[&Series], h: f64) -> (Vec<String>, (f64, f64)) {
     let xs = series.iter().flat_map(|s| s.points.iter().map(|p| p.0));
     let (lo, hi) = xs.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
     let span = if hi > lo { hi - lo } else { 1.0 };
-    let top = ceiling(series.iter().flat_map(|s| s.points.iter().filter_map(|p| p.1)).fold(0.0, f64::max));
+    let ys = series.iter().flat_map(|s| s.points.iter().filter_map(|p| p.1));
+    let (ylo, yhi) = ys.fold((f64::MAX, f64::MIN), |(a, b), y| (a.min(y), b.max(y)));
+    let (bottom, top) = y_range(ylo, yhi, false);
     let paths = series
         .iter()
         .map(|s| {
@@ -252,7 +414,7 @@ fn lines(series: &[&Series], h: f64) -> (Vec<String>, f64) {
                 match y {
                     Some(y) => {
                         let px = (x - lo) / span * W;
-                        let py = h - (y.max(0.0) / top * h);
+                        let py = h - ((y - bottom) / (top - bottom) * h);
                         c.push_str(&format!("{}{px:.1} {py:.1} ", if pen { "L" } else { "M" }));
                         pen = true;
                     }
@@ -262,11 +424,11 @@ fn lines(series: &[&Series], h: f64) -> (Vec<String>, f64) {
             c
         })
         .collect();
-    (paths, top)
+    (paths, (bottom, top))
 }
 
 /// Stacked bars, one per point index, and each layer's edges as lines.
-fn bars(series: &[&Series], ht: f64) -> (Vec<String>, Vec<String>, f64) {
+fn bars(series: &[&Series], ht: f64) -> (Vec<String>, Vec<String>, (f64, f64)) {
     let n = series.iter().map(|s| s.points.len()).max().unwrap_or(0).max(1);
     let mut sums = vec![0.0; n];
     for s in series {
@@ -274,7 +436,7 @@ fn bars(series: &[&Series], ht: f64) -> (Vec<String>, Vec<String>, f64) {
             sums[i] += p.1.unwrap_or(0.0).max(0.0);
         }
     }
-    let top = ceiling(sums.iter().cloned().fold(0.0, f64::max));
+    let top = y_range(0.0, sums.iter().cloned().fold(0.0, f64::max), true).1;
     let bw = W / n as f64;
     let mut base = vec![0.0; n];
     let mut edges = vec![];
@@ -299,7 +461,7 @@ fn bars(series: &[&Series], ht: f64) -> (Vec<String>, Vec<String>, f64) {
             c
         })
         .collect();
-    (paths, edges, top)
+    (paths, edges, (0.0, top))
 }
 
 /// A plot from a query answer: its series over the chosen range.
@@ -321,8 +483,9 @@ mod tests {
         let p = timeseries(&resp, None, "Up", "");
         assert_eq!(p.series.len(), 1);
         assert_eq!(p.series[0].name, "job=api");
-        let (paths, top) = lines(&p.series.iter().collect::<Vec<_>>(), 200.0);
-        assert!((top - 3.3).abs() < 1e-9);
+        let (paths, (lo, top)) = lines(&p.series.iter().collect::<Vec<_>>(), 200.0);
+        // As uPlot: 1 to 3 padded by a tenth of the spread.
+        assert!((lo - 0.8).abs() < 1e-9 && (top - 3.2).abs() < 1e-9);
         // The gap starts a new stroke.
         assert_eq!(paths[0].matches('M').count(), 2);
     }
@@ -333,11 +496,36 @@ mod tests {
         let b = Series { name: "b".into(), points: vec![(0.0, Some(1.0)), (1.0, None)], tone: 1 };
         let (paths, edges, top) = bars(&[&a, &b], 200.0);
         assert_eq!(edges[1].matches('M').count(), 1);
-        assert!((top - 2.2).abs() < 1e-9);
+        assert!((top.1 - 2.2).abs() < 1e-9);
         assert_eq!(paths[1].matches('Z').count(), 1);
         let (_, err) = frames(&json!({"results": {"A": {"error": "bad query"}}}), None);
         assert_eq!(err, "bad query");
         assert_eq!(short(1520.0), "1.5k");
+    }
+
+    #[test]
+    fn ticks_as_uplot() {
+        // Six hours from 18:10 UTC, 700px: an hour apart, the date under
+        // the first and under midnight.
+        let t0 = 1_764_267_000_000.0; // 2025-11-27 18:10 UTC
+        let ticks = x_ticks(t0, t0 + 6.0 * 3_600_000.0, 700.0, 0.0);
+        let labels: Vec<&str> = ticks.iter().map(|t| t.1.as_str()).collect();
+        assert_eq!(labels, ["7pm", "8pm", "9pm", "10pm", "11pm", "12am"]);
+        assert_eq!(ticks[0].2, "11/27/25");
+        assert_eq!(ticks[5].2, "11/28");
+        assert_eq!(ticks[1].2, "");
+        // An hour: ten minutes apart, from the start (on a tick).
+        let ticks = x_ticks(t0, t0 + 3_600_000.0, 700.0, 0.0);
+        assert_eq!(ticks[0].1, "6:10pm");
+        assert_eq!(ticks[1].1, "6:20pm");
+        // Values: 0 to 550 over 126px: 0, 200, 400.
+        let ys: Vec<f64> = y_ticks(0.0, 550.0, 126.0).into_iter().map(|t| t.1).collect();
+        assert_eq!(ys, [0.0, 200.0, 400.0]);
+        assert_eq!(y_range(47.0, 63.0, false), (45.0, 65.0));
+        assert_eq!(tick_text(5.0, 5.0), "5");
+        assert_eq!(tick_text(2.5, 2.5), "2.5");
+        assert_eq!(tick_text(0.75, 0.25), "0.75");
+        assert_eq!(tick_text(2000.0, 1000.0), "2.0k");
     }
 
     #[test]
