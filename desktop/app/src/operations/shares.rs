@@ -572,7 +572,8 @@ fn manager(st: &crate::AppState, x: &Value) -> bool {
 fn draw_list(st: &crate::AppState, x: &Value) {
     use crate::kube::{notice, one};
     let manage = manager(st, x);
-    st.set_list_crumbs(crate::kube::strings(&["File Sharing".into(), "Shares".into()]));
+    // The web's list has no breadcrumbs.
+    st.set_list_crumbs(slint::ModelRc::default());
     st.set_list_title(SHARES.title.into());
     let sm = &x["summary"];
     let n = |k: &str| sm[k].as_i64().unwrap_or(0);

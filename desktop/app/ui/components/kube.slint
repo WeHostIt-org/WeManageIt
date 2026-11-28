@@ -465,17 +465,32 @@ component Cell inherits VerticalLayout {
     if root.c.icons.length > 0 && root.c.button == "": HorizontalLayout {
         spacing: 4px;
         alignment: start;
-        for k[ki] in root.c.icons: Button {
-            // A light cell's icon is the web's small icon button (the log
-            // line's chevron): a line high.
-            height: root.c.light ? 20px : self.preferred-height;
-            width: root.c.light ? 20px : self.preferred-width;
-            icon: k.d;
-            label-for-icon: k.label;
-            flat: true;
-            enabled: !k.off;
-            clicked => {
-                root.icon(ki);
+        // A light cell's icon is the web's small icon button (the log
+        // line's chevron): a line high.
+        if root.c.light: HorizontalLayout {
+            spacing: 4px;
+            for k[ki] in root.c.icons: Button {
+                width: 20px;
+                height: 20px;
+                icon: k.d;
+                label-for-icon: k.label;
+                flat: true;
+                enabled: !k.off;
+                clicked => {
+                    root.icon(ki);
+                }
+            }
+        }
+        if !root.c.light: HorizontalLayout {
+            spacing: 4px;
+            for k[ki] in root.c.icons: Button {
+                icon: k.d;
+                label-for-icon: k.label;
+                flat: true;
+                enabled: !k.off;
+                clicked => {
+                    root.icon(ki);
+                }
             }
         }
     }
@@ -1164,6 +1179,9 @@ component Table inherits VerticalLayout {
                     font-size: Tokens.table-head-font;
                     font-weight: Tokens.table-head-weight;
                     vertical-alignment: center;
+                    // A heading longer than its column wraps rather than
+                    // running into the next one.
+                    wrap: word-wrap;
                 }
             }
             Rectangle {

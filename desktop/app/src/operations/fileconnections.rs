@@ -827,7 +827,8 @@ fn jobs_sec(x: &Value) -> Vec<KSec> {
 }
 
 fn draw_list(st: &crate::AppState, x: &Value) {
-    st.set_list_crumbs(crate::kube::strings(&["File Sharing".into(), "File Connections".into()]));
+    // The web's list has no breadcrumbs.
+    st.set_list_crumbs(slint::ModelRc::default());
     st.set_list_title(FILE_CONNECTIONS.title.into());
     let now = super::now();
     let mut bands = vec![];

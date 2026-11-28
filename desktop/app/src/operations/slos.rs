@@ -139,7 +139,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         let (head, widths): (Vec<&str>, Vec<f32>) = if write {
             (
                 vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting", ""],
-                vec![0.2, 0.07, 0.08, 0.15, 0.19, 0.15, 0.16],
+                vec![0.17, 0.07, 0.08, 0.15, 0.23, 0.14, 0.16],
             )
         } else {
             (vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting"], vec![0.26, 0.09, 0.1, 0.19, 0.23, 0.13])
