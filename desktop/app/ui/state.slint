@@ -61,6 +61,10 @@ export struct FormField {
     // Its place among the shown fields, and the field beside it (an index
     // into form-side), or -1.
     step: int,
+    // A row of thirds (the web's three-column form-grid): the third
+    // field's place in form-side, or -1; thirds sizes every box a third.
+    beside2: int,
+    thirds: bool,
     beside: int,
     // A settings form (the web's Stack settings): a row's title and words
     // on the left, a card's heading, a code box and the tag over it.
@@ -743,6 +747,16 @@ export struct KCell {
     on: bool,
     // A picture (the Websites pages' images, siteblocks.slint).
     img: image,
+    // A link at normal weight (the web's Find Traces); other words in the
+    // secondary colour (a log line's time).
+    light: bool,
+    // One line, cut with an ellipsis (a log line without Wrap lines).
+    clip: bool,
+    // The words underlined, as the web's anchor links (Routes' names).
+    under: bool,
+    // The icon buttons framed and before the button (the web's Approve and
+    // Reject before Revoke).
+    first: bool,
 }
 
 // An entry of a row's menu.
@@ -778,6 +792,27 @@ export struct KAct {
     options: [string],
     chosen: int,
     off: bool,
+}
+
+// A service on the Traces page's graph (kind 45), at its centre in the
+// canvas's pixels: its requests in the circle, its name under it, and the
+// red arc of its error share (path commands, empty for none).
+export struct GNode {
+    x: float,
+    y: float,
+    count: string,
+    name: string,
+    arc: string,
+}
+
+// A call between two services: its line and arrowhead (path commands in
+// the canvas's pixels) and its words ("requests · errors") centred at lx, ly.
+export struct GEdge {
+    line: string,
+    head: string,
+    label: string,
+    lx: float,
+    ly: float,
 }
 
 // A panel. kind: 0 table, 1 facts, 2 list rows, 3 chips, 4 notice line,
@@ -846,6 +881,25 @@ export struct KSec {
     // the card without a rule, its state as a badge, words at 16px in the
     // text colour and form fields at the web's sizes.
     card: bool,
+    // A band part inside a fieldset box drawn across parts (the web's
+    // Label Filters): 1 opens it under legend, 2 continues it, 3 closes
+    // it, 4 is all of it.
+    fieldset: int,
+    legend: string,
+    // A table standing on the page without a frame (the web's Ingestion
+    // Agents).
+    bare: bool,
+    // Log lines, as the web's log view: dense rows on the panel under
+    // light rules, cells at the top, in a box that scrolls past 290px;
+    // the bar's controls hug their words.
+    logs: bool,
+    // Rows with the web's roomier padding (Traces' Services, about 58px).
+    roomy: bool,
+    // The service graph (kind 45): its services, calls and size in pixels.
+    gnodes: [GNode],
+    gedges: [GEdge],
+    gw: float,
+    gh: float,
 }
 
 // Panels side by side when pair is set (the web's two columns).
@@ -1430,6 +1484,16 @@ export global AppState {
     in property <string> form-title;
     // A kind tag beside an inspector's title (the web's type badge).
     in property <string> form-tag;
+    // The web's Observe forms: buttons at the left, primary first, no rule;
+    // quiet fieldset legends on a light frame.
+    in property <bool> form-left;
+    // The bottom right corner of the header button last pressed: a popover
+    // form (place 6, the web's Time Range) opens under it.
+    in-out property <length> head-anchor-x;
+    // The header button shown pressed, as the web's toggles (Profiles'
+    // Single and Diff): a cyan edge on the selected tint.
+    in property <string> list-header-pressed;
+    in-out property <length> head-anchor-y;
     // A field's button drawn in the inspector card's header (form-place 5):
     // its label, icon and field index (form-field-button sends -2 - it).
     in property <string> form-head;

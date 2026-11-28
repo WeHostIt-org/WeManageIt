@@ -45,7 +45,9 @@ export component Status inherits HorizontalLayout {
     spacing: 6px;
     alignment: start;
     // Level 6: trust (Official), a teal icon beside plain words.
-    property <brush> ink: root.level == 6 ? Graphite.foreground : root.level == 2 ? Tokens.bad : root.level == 1 ? Tokens.warn : root.level == 3 ? Tokens.good : Graphite.foreground;
+    // Neutral (4) and unknown (5) in the secondary colour, as the web's
+    // .status-text.neutral and .unknown.
+    property <brush> ink: root.level == 6 ? Graphite.foreground : root.level == 2 ? Tokens.bad : root.level == 1 ? Tokens.warn : root.level == 3 ? Tokens.good : root.level == 4 || root.level == 5 ? Graphite.secondary : Graphite.foreground;
     VerticalLayout {
         alignment: center;
         Icon {

@@ -466,6 +466,10 @@ component Cell inherits VerticalLayout {
         spacing: 4px;
         alignment: start;
         for k[ki] in root.c.icons: Button {
+            // A light cell's icon is the web's small icon button (the log
+            // line's chevron): a line high.
+            height: root.c.light ? 20px : self.preferred-height;
+            width: root.c.light ? 20px : self.preferred-width;
             icon: k.d;
             label-for-icon: k.label;
             flat: true;
@@ -530,6 +534,17 @@ component Cell inherits VerticalLayout {
     if root.c.text == "" && root.c.button != "": HorizontalLayout {
         spacing: 8px;
         alignment: start;
+        if root.c.first: HorizontalLayout {
+            spacing: 8px;
+            for k[ki] in root.c.icons: Button {
+                icon: k.d;
+                label-for-icon: k.label;
+                enabled: !k.off;
+                clicked => {
+                    root.icon(ki);
+                }
+            }
+        }
         Button {
             text: root.c.button;
             lead: root.c.lead;
@@ -551,13 +566,16 @@ component Cell inherits VerticalLayout {
         }
         // Icon buttons after the button, on its line (the web's Restore
         // and its trash icon).
-        for k[ki] in root.c.icons: Button {
-            icon: k.d;
-            label-for-icon: k.label;
-            flat: true;
-            enabled: !k.off;
-            clicked => {
-                root.icon(ki);
+        if !root.c.first: HorizontalLayout {
+            spacing: 8px;
+            for k[ki] in root.c.icons: Button {
+                icon: k.d;
+                label-for-icon: k.label;
+                flat: true;
+                enabled: !k.off;
+                clicked => {
+                    root.icon(ki);
+                }
             }
         }
     }
@@ -601,9 +619,10 @@ component Cell inherits VerticalLayout {
             }
         }
     }
-    // The web's Status, unframed: tones 26 good, 27 warn, 28 bad, 29 neutral.
-    if root.c.tone >= 26 && root.c.tone <= 29: Status {
-        level: root.c.tone == 26 ? 3 : root.c.tone == 27 ? 1 : root.c.tone == 28 ? 2 : 4;
+    // The web's Status, unframed: tones 26 good, 27 warn, 28 bad, 29 neutral,
+    // 31 unknown.
+    if (root.c.tone >= 26 && root.c.tone <= 29) || root.c.tone == 31: Status {
+        level: root.c.tone == 26 ? 3 : root.c.tone == 27 ? 1 : root.c.tone == 28 ? 2 : root.c.tone == 31 ? 5 : 4;
         text: root.c.text;
         size: 14px;
     }
@@ -708,7 +727,7 @@ component Cell inherits VerticalLayout {
             text: root.c.text;
             color: root.c.link && !root.c.plain2 ? Tokens.link : Graphite.foreground;
             font-size: Tokens.cell-font;
-            font-weight: root.c.bold || (root.c.link && !root.c.plain2) ? 600 : 400;
+            font-weight: root.c.bold || (root.c.link && !root.c.plain2 && !root.c.light) ? 600 : 400;
             vertical-alignment: center;
             TouchArea {
                 enabled: root.c.link;
@@ -723,12 +742,20 @@ component Cell inherits VerticalLayout {
         text: root.c.text;
         // A plain link (plain2) keeps the ink, cyan and bold when chosen
         // (the web's name lists).
-        color: root.c.link && !root.c.plain2 ? Tokens.link : root.c.plain2 && root.c.bold ? Graphite.cyan : Graphite.foreground;
+        color: root.c.link && !root.c.plain2 ? Tokens.link : root.c.plain2 && root.c.bold ? Graphite.cyan : root.c.light ? Graphite.secondary : Graphite.foreground;
         font-size: root.c.mono ? 14px : Tokens.cell-font;
         font-family: root.c.mono ? Tokens.mono : Tokens.font;
         // A bold link is the web's strong row link (Web Apps' names).
-        font-weight: root.c.link && root.c.bold && !root.c.plain2 ? 700 : (root.c.link && !root.c.plain2) || root.c.bold ? 600 : 400;
-        wrap: word-wrap;
+        font-weight: root.c.link && root.c.bold && !root.c.plain2 ? 700 : (root.c.link && !root.c.plain2 && !root.c.light) || root.c.bold ? 600 : 400;
+        wrap: root.c.clip ? no-wrap : word-wrap;
+        overflow: elide;
+        if root.c.under: Rectangle {
+            x: 0px;
+            y: parent.font-size * 1.25;
+            width: min(parent.preferred-width, parent.width);
+            height: 1px;
+            background: parent.color;
+        }
         TouchArea {
             enabled: root.c.link;
             mouse-cursor: root.c.link ? MouseCursor.pointer : MouseCursor.default;
@@ -1073,6 +1100,8 @@ component Head inherits Rectangle {
             if a.options.length == 0 && a.trail != "badge" && a.trail != "check": Button {
                 height: 36px;
                 text: a.label;
+                icon: Icons.of(a.label);
+                label-for-icon: Icons.name(a.label);
                 primary: a.primary;
                 danger: a.danger;
                 lead: a.lead != "" ? a.lead : Icons.lead(a.label);
@@ -1098,9 +1127,12 @@ component Table inherits VerticalLayout {
     property <length> avail: root.width - 40px - root.menu-w;
     // Widths in pixels rather than shares (the panel scrolls it sideways).
     property <bool> px: root.s.widths.length > 0 && root.s.widths[0] > 1.5;
+    // In pixels, a width of 0 takes the rest: the widths then end with the
+    // sum of the others, past the last column (the Logs Browser's line text).
+    property <length> rest: root.avail - root.s.widths[root.s.widths.length - 1] * 1px;
     if root.s.columns.length > 0: Rectangle {
         height: Tokens.table-head-height;
-        background: root.s.top ? Tokens.scroll-head-bg : Tokens.table-head-bg;
+        background: root.s.top || root.s.bare ? Tokens.scroll-head-bg : Tokens.table-head-bg;
         HorizontalLayout {
             padding-left: 20px;
             padding-right: 20px;
@@ -1147,7 +1179,7 @@ component Table inherits VerticalLayout {
     for r[ri] in root.s.rows: VerticalLayout {
         if ri > 0: Rectangle {
             height: 1px;
-            background: root.s.top ? Tokens.scroll-rule : Graphite.edge;
+            background: root.s.top || root.s.logs ? Tokens.scroll-rule : Graphite.edge;
         }
         if r.kind == 1: Rectangle {
             background: Tokens.table-head-bg;
@@ -1176,17 +1208,17 @@ component Table inherits VerticalLayout {
         if r.kind != 1: Rectangle {
             // Also the record open in an inspector card beside the table
             // (form-place 5), as the web's selected row.
-            background: r.kind == 40 || (AppState.form-open && AppState.form-inline && AppState.form-place == 5 && r.cells.length > 0 && r.cells[0].link && r.cells[0].text == AppState.form-title) ? Graphite.selected : root.s.top ? transparent : Tokens.table-bg;
+            background: r.kind == 40 || (AppState.form-open && AppState.form-inline && AppState.form-place == 5 && r.cells.length > 0 && r.cells[0].link && r.cells[0].text == AppState.form-title) ? Graphite.selected : root.s.top || root.s.logs || root.s.bare ? transparent : Tokens.table-bg;
             HorizontalLayout {
                 property <bool> lines: (r.cells.length > 0 && r.cells[0].sub != "") || (r.cells.length > 1 && r.cells[1].sub != "") || (r.cells.length > 2 && r.cells[2].sub != "") || (r.cells.length > 3 && r.cells[3].sub != "");
-                padding-top: self.lines ? 14px : 9px;
-                padding-bottom: self.lines ? 14px : 9px;
+                padding-top: root.s.logs ? 3px : root.s.roomy ? 18px : self.lines ? 14px : 9px;
+                padding-bottom: root.s.logs ? 3px : root.s.roomy ? 18px : self.lines ? 14px : 9px;
                 padding-left: 20px;
                 padding-right: 20px;
                 for c[ci] in r.cells: Cell {
-                    width: root.px ? root.s.widths[ci] * 1px : root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
-                    alignment: root.s.top ? start : center;
-                    padding-right: 12px;
+                    width: root.px ? (root.s.widths[ci] == 0 ? root.rest : root.s.widths[ci] * 1px) : root.avail * (ci < root.s.widths.length ? root.s.widths[ci] : 0.2);
+                    alignment: root.s.top || root.s.logs ? start : center;
+                    padding-right: root.s.logs ? 8px : 12px;
                     c: c;
                     choices: r.options;
                     clicked => {
@@ -1233,6 +1265,8 @@ component Buttons inherits HorizontalLayout {
     alignment: start;
     for b in root.s.buttons: Button {
         text: b.label;
+        icon: Icons.of(b.label);
+        label-for-icon: Icons.name(b.label);
         primary: b.primary;
         danger: b.danger;
         lead: b.lead != "" ? b.lead : Icons.lead(b.label);
@@ -1502,6 +1536,27 @@ component SetRow inherits VerticalLayout {
                         c: c;
                     }
                 }
+            }
+        }
+    }
+    // A select with its words before it (the web's Dedupe and Order).
+    if root.r.kind == 41: HorizontalLayout {
+        spacing: 6px;
+        Text {
+            text: root.r.cells[0].text;
+            color: Graphite.foreground;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+        ComboBox {
+            width: 150px;
+            text-size: 14px;
+            height: Tokens.control-height;
+            model: root.r.options;
+            accessible-label: root.r.cells[0].text;
+            current-index: root.r.pick;
+            selected(v) => {
+                AppState.kube-pick(root.sid, "row-" + root.ri, self.current-index);
             }
         }
     }
@@ -2182,26 +2237,33 @@ component Shell inherits VerticalLayout {
 // Banned Addresses, Role under Why This Access).
 component PanelBarRow inherits HorizontalLayout {
     in property <KSec> s;
+    // 0 every control; 1 the first four, 2 the rest (the Logs Browser's bar
+    // over two lines), the others there at no width.
+    in property <int> part;
     padding-left: 20px;
     padding-right: 20px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-    spacing: 12px;
+    padding-top: root.part == 2 ? 0px : 12px;
+    padding-bottom: root.part == 1 ? 4px : root.s.logs ? 6px : 12px;
+    spacing: root.part > 0 ? 0px : root.s.logs ? 16px : 12px;
     // A lone text box fills the row (a search), as does a search with
     // one select after it (the select then at the right); other controls
     // keep the web's width each, from the left.
     property <bool> wide: root.s.bar.length == 2 && root.s.bar[0].kind == 1 && root.s.bar[1].kind != 1;
     for r[ri] in root.s.bar: Rectangle {
         property <bool> fill: (root.s.bar.length == 1 && r.kind == 1) || (root.wide && ri == 0);
+        property <bool> here: root.part == 0 || (root.part == 1) == (ri < 4);
+        // Over two lines the gap is the item's own (no layout spacing).
+        property <length> gap: root.part > 0 && self.here ? 16px : 0px;
+        visible: self.here;
         horizontal-stretch: self.fill ? 1 : 0;
-        min-width: self.fill ? 0px : 160px;
-        max-width: self.fill ? 100000px : 232px;
-        preferred-width: self.fill ? 0px : 232px;
-        min-height: br.preferred-height;
+        min-width: !self.here ? 0px : self.fill ? 0px : root.s.logs ? br.preferred-width + self.gap : 160px;
+        max-width: !self.here ? 0px : self.fill ? 100000px : root.s.logs ? br.preferred-width + self.gap : 232px;
+        preferred-width: !self.here ? 0px : self.fill ? 0px : root.s.logs ? br.preferred-width + self.gap : 232px;
+        min-height: self.here ? br.preferred-height : 0px;
         br := SetRow {
             x: 0px;
             y: parent.height - self.height;
-            width: parent.width;
+            width: parent.width - parent.gap;
             height: self.preferred-height;
             filter: true;
             s: root.s;
@@ -2246,8 +2308,19 @@ component PanelBar inherits VerticalLayout {
             ri: ri;
         }
     }
-    if root.s.cols != 1: PanelBarRow {
+    // The Logs Browser's options wrap as the web's bar: the four checks,
+    // then Dedupe and Order on a line of their own when they do not fit.
+    property <bool> logs-split: root.s.logs && root.width < 900px;
+    if root.s.cols != 1 && !root.logs-split: PanelBarRow {
         s: root.s;
+    }
+    if root.logs-split: PanelBarRow {
+        s: root.s;
+        part: 1;
+    }
+    if root.logs-split: PanelBarRow {
+        s: root.s;
+        part: 2;
     }
     // cols 2: the buttons under the controls, as the web's Add a Person.
     if root.s.cols == 2 && root.s.bar-acts.length > 0: HorizontalLayout {
@@ -2641,7 +2714,7 @@ component Panel inherits Rectangle {
     in property <bool> inner;
     // A strip of tiles with no title stands on the page, as Metrics' figures.
     property <bool> strip: root.s.kind == 6 && root.s.title == "";
-    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && (root.s.kind != 32 || root.inner) && root.s.kind != 23 && root.s.kind != 25 && root.s.kind != 27 && root.s.kind != 28 && root.s.kind != 29 && root.s.kind != 34 && root.s.kind != 38 && !root.strip;
+    property <bool> framed: root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 8 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 16 && root.s.kind != 18 && root.s.kind != 19 && root.s.kind != 20 && root.s.kind != 21 && root.s.kind != 22 && (root.s.kind != 32 || root.inner) && root.s.kind != 23 && root.s.kind != 25 && root.s.kind != 27 && root.s.kind != 28 && root.s.kind != 29 && root.s.kind != 34 && root.s.kind != 38 && !root.strip && !root.s.bare;
     // A bare form (16) keeps its buttons at the right under a rule too;
     // settings rows (7) with menu set keep them at the left, without one
     // (the web's Save Gate).
@@ -2684,7 +2757,8 @@ component Panel inherits Rectangle {
                 min-height: fr.preferred-height + (r.kind == 5 ? 10px : 0px);
                 fr := SetRow {
                     x: parent.end ? parent.width - parent.w : 0px;
-                    y: parent.height - self.height - (r.kind == 5 ? 10px : 0px);
+                    // Words (a count) sit level with the boxes' middle, as the web's.
+                    y: r.kind == 6 ? parent.height - (Tokens.control-height + self.height) / 2 : parent.height - self.height - (r.kind == 5 ? 10px : 0px);
                     width: parent.w;
                     height: self.preferred-height;
                     filter: true;
@@ -3030,7 +3104,42 @@ component Panel inherits Rectangle {
         }
         // The web's empty panel; with foot set, unframed near the top as
         // the web's empty page.
-        if root.s.kind == 14: EmptyState {
+        // With a legend: in a card headed by it (the web's Rows card on
+        // Data Tables with no table chosen).
+        if root.s.kind == 14 && root.s.legend != "": Rectangle {
+            background: Graphite.panel;
+            border-radius: Tokens.panel-radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            VerticalLayout {
+                HorizontalLayout {
+                    padding-left: 20px;
+                    height: 54px;
+                    Text {
+                        text: root.s.legend;
+                        color: Graphite.foreground;
+                        font-size: 17px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
+                VerticalLayout {
+                    padding-top: 24px;
+                    padding-bottom: 24px;
+                    EmptyState {
+                        bare: true;
+                        title: root.s.title;
+                        text: root.s.note;
+                        action: { id: "", label: "", primary: false };
+                    }
+                }
+            }
+        }
+        if root.s.kind == 14 && root.s.legend == "": EmptyState {
             bare: root.s.foot;
             title: root.s.title;
             text: root.s.note;
@@ -3303,7 +3412,17 @@ component Panel inherits Rectangle {
                 font-size: 15px;
             }
         }
-        if root.s.kind == 0 && root.s.rows.length > 0 && !root.s.boxed && !(root.s.widths.length > 0 && root.s.widths[0] > 1.5): Table {
+        // Log lines in a box that scrolls past 290px, as the web's log list.
+        if root.s.kind == 0 && root.s.rows.length > 0 && root.s.logs: ScrollView {
+            height: min(290px, lt.preferred-height);
+            content-width: self.visible-width;
+            content-height: lt.preferred-height;
+            lt := Table {
+                width: parent.visible-width;
+                s: root.s;
+            }
+        }
+        if root.s.kind == 0 && root.s.rows.length > 0 && !root.s.boxed && !root.s.logs && !(root.s.widths.length > 0 && root.s.widths[0] > 1.5): Table {
             s: root.s;
         }
         if root.s.kind == 0 && root.s.rows.length > 0 && root.s.boxed: Rectangle {
@@ -3325,7 +3444,7 @@ component Panel inherits Rectangle {
             }
         }
         // A table wider than the panel scrolls sideways, as the web's.
-        if root.s.kind == 0 && root.s.rows.length > 0 && root.s.widths.length > 0 && root.s.widths[0] > 1.5: ScrollView {
+        if root.s.kind == 0 && root.s.rows.length > 0 && !root.s.logs && root.s.widths.length > 0 && root.s.widths[0] > 1.5: ScrollView {
             // The last width is the columns' total.
             property <length> total: root.s.widths[root.s.widths.length - 1] * 1px + 40px + (root.s.menu ? 52px : 0px);
             height: wide.preferred-height + 14px;
@@ -3538,7 +3657,8 @@ component Panel inherits Rectangle {
                     Rectangle {
                         height: 40px;
                         border-radius: 4px;
-                        background: r.on ? Graphite.selected : nla.has-hover ? Graphite.panel-raised : transparent;
+                        // The chosen name on the raised grey, its words cyan, as the web's.
+                        background: r.on || nla.has-hover ? Graphite.panel-raised : transparent;
                         Text {
                             text: r.cells[0].text;
                             color: r.on ? Tokens.link : Graphite.foreground;
@@ -4740,7 +4860,7 @@ component Panel inherits Rectangle {
             Rectangle {
                 property <length> gap: 16px;
                 property <length> cw: (self.width - self.gap) / 2;
-                property <length> ch: self.cw * (root.s.plots.length > 0 ? root.s.plots[0].ratio : 0.3) + 64px;
+                property <length> ch: self.cw * (root.s.plots.length > 0 ? root.s.plots[0].ratio : 0.3) + 92px;
                 height: Math.ceil(root.s.plots.length / 2) * (self.ch + self.gap) - self.gap;
                 for p[i] in root.s.plots: Chart {
                     x: Math.mod(i, 2) * (parent.cw + parent.gap);
@@ -4748,6 +4868,94 @@ component Panel inherits Rectangle {
                     width: parent.cw;
                     height: parent.ch;
                     data: p;
+                }
+            }
+        }
+        // The Traces page's service graph (kind 45), as the web's: services
+        // as circles with their requests, calls as arrows with their counts,
+        // the graph centred in the panel.
+        if root.s.kind == 45: VerticalLayout {
+            padding: 20px;
+            Rectangle {
+                height: root.s.gh * 1px;
+                Rectangle {
+                    x: max(0px, (parent.width - root.s.gw * 1px) / 2);
+                    width: root.s.gw * 1px;
+                    height: root.s.gh * 1px;
+                    for e in root.s.gedges: Path {
+                        x: 0px;
+                        y: 0px;
+                        width: root.s.gw * 1px;
+                        height: root.s.gh * 1px;
+                        viewbox-width: root.s.gw;
+                        viewbox-height: root.s.gh;
+                        commands: e.line;
+                        stroke: Graphite.muted;
+                        stroke-width: 2px;
+                        fill: transparent;
+                    }
+                    for e in root.s.gedges: Path {
+                        x: 0px;
+                        y: 0px;
+                        width: root.s.gw * 1px;
+                        height: root.s.gh * 1px;
+                        viewbox-width: root.s.gw;
+                        viewbox-height: root.s.gh;
+                        commands: e.head;
+                        stroke: transparent;
+                        fill: Graphite.muted;
+                    }
+                    for e in root.s.gedges: Text {
+                        x: e.lx * 1px - 80px;
+                        y: e.ly * 1px - 10px;
+                        width: 160px;
+                        height: 20px;
+                        text: e.label;
+                        color: Graphite.secondary;
+                        font-size: 15px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    for n in root.s.gnodes: Rectangle {
+                        x: n.x * 1px - 48px;
+                        y: n.y * 1px - 48px;
+                        width: 96px;
+                        height: 96px;
+                        border-radius: 48px;
+                        border-width: 2px;
+                        border-color: Graphite.muted;
+                        background: Graphite.panel;
+                        Text {
+                            text: n.count;
+                            color: Graphite.foreground;
+                            font-size: 18px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    for n in root.s.gnodes: Path {
+                        x: 0px;
+                        y: 0px;
+                        width: root.s.gw * 1px;
+                        height: root.s.gh * 1px;
+                        viewbox-width: root.s.gw;
+                        viewbox-height: root.s.gh;
+                        commands: n.arc;
+                        stroke: Tokens.bad;
+                        stroke-width: 4px;
+                        fill: transparent;
+                        visible: n.arc != "";
+                    }
+                    for n in root.s.gnodes: Text {
+                        x: n.x * 1px - 100px;
+                        y: n.y * 1px + 56px;
+                        width: 200px;
+                        text: n.name;
+                        color: Graphite.foreground;
+                        font-size: 17px;
+                        horizontal-alignment: center;
+                    }
                 }
             }
         }
@@ -4869,6 +5077,63 @@ component Panel inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+}
+
+// A band part inside a fieldset box drawn across parts (the web's Label
+// Filters on Profiles): the box 18px in from the card's edge, its contents
+// 12px inside it, the legend on its top edge.
+component FieldsetPart inherits Rectangle {
+    in property <KSec> s;
+    property <bool> opens: root.s.fieldset == 1 || root.s.fieldset == 4;
+    property <bool> closes: root.s.fieldset == 3 || root.s.fieldset == 4;
+    // 5: the part just after the box (the links under it), no box, its top
+    // trimmed as close to the box as the web's.
+    property <bool> after: root.s.fieldset == 5;
+    clip: true;
+    VerticalLayout {
+        padding-left: root.after ? 0px : 10px;
+        padding-right: root.after ? 0px : 10px;
+        padding-top: root.opens ? 14px : 0px;
+        padding-bottom: root.closes ? 6px : 0px;
+        // The part's own padding trimmed at the box's top and bottom, so Add
+        // sits as close to the edges as the web's.
+        Rectangle {
+            property <length> trim-top: root.opens ? 18px : root.after ? 22px : 0px;
+            property <length> trim-bottom: root.closes ? 8px : 0px;
+            height: pn.preferred-height - self.trim-top - self.trim-bottom;
+            clip: true;
+            pn := Panel {
+                y: -parent.trim-top;
+                width: parent.width;
+                height: self.preferred-height;
+                s: root.s;
+                inner: true;
+            }
+        }
+    }
+    if !root.after: Rectangle {
+        x: 18px;
+        width: parent.width - 36px;
+        y: root.opens ? 8px : -20px;
+        height: (root.closes ? parent.height - 1px : parent.height + 20px) - self.y;
+        border-width: 1px;
+        border-color: Tokens.scroll-rule;
+        border-radius: 8px;
+    }
+    if root.opens: Rectangle {
+        x: 26px;
+        y: 0px;
+        width: lg.preferred-width + 8px;
+        height: 16px;
+        background: Graphite.panel;
+        lg := Text {
+            x: 4px;
+            text: root.s.legend;
+            color: Graphite.secondary;
+            font-size: 14px;
+            vertical-alignment: center;
         }
     }
 }
@@ -4996,9 +5261,14 @@ export component KubeBody inherits VerticalLayout {    spacing: 20px;
             border-color: Graphite.edge;
             clip: true;
             VerticalLayout {
-                for p in b.parts: Panel {
-                    s: p;
-                    inner: true;
+                for p in b.parts: VerticalLayout {
+                    if p.fieldset == 0: Panel {
+                        s: p;
+                        inner: true;
+                    }
+                    if p.fieldset > 0: FieldsetPart {
+                        s: p;
+                    }
                 }
             }
         }
