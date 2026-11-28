@@ -113,7 +113,7 @@ pub(crate) mod procedures;
 pub(crate) mod promotions;
 pub(crate) mod runbooks;
 pub(crate) mod schedules;
-mod scripts;
+pub(crate) mod scripts;
 pub(crate) mod storage;
 pub(crate) mod triggers;
 pub(crate) mod workers;

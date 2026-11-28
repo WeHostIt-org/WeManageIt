@@ -4912,6 +4912,13 @@ component Panel inherits Rectangle {
                                 font-size: 13px;
                                 vertical-alignment: center;
                             }
+                            // A host script's per-Server summary, as the web's.
+                            if r.cells[2].sub != "": Text {
+                                text: r.cells[2].sub;
+                                color: Graphite.secondary;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
                             Rectangle {
                                 height: 28px;
                                 width: tlb.preferred-width + 16px;

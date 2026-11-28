@@ -33,7 +33,7 @@ const fn opt(id: &'static str, name: &'static str, about: &'static str, risk: &'
 }
 
 /// The agent's opt-in options, in the web's order.
-pub const OPTIONS: [Opt; 15] = [
+pub const OPTIONS: [Opt; 16] = [
     opt("host-root", "Host Management", "Browse the Server's files, disks and installed packages, read-only.", "Reads Every File", false, false),
     opt("backups", "Backups", "Back up folders and Docker volumes with restic, to repositories set in WeManageIt.", "", true, false),
     Opt {
@@ -79,6 +79,14 @@ pub const OPTIONS: [Opt; 15] = [
             true,
         )
     },
+    opt(
+        "host-scripts",
+        "Host Scripts",
+        "Administrators run scripts on this Server, outside the agent's sandbox, as root or the users set on the Server.",
+        "Root Access",
+        true,
+        true,
+    ),
     Opt {
         implies: &["host-root"],
         ..opt(
@@ -185,6 +193,7 @@ pub fn install_key(id: &str) -> &'static str {
         "projects" => "projects",
         "terminal" => "terminal",
         "os-updates" => "osUpdates",
+        "host-scripts" => "hostScripts",
         "compliance-tools" => "complianceTools",
         "uptime" => "uptime",
         "tunnel" => "sshCertificates",

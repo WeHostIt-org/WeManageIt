@@ -3314,13 +3314,14 @@ impl App {
         let mut stop = self.open_pane(&label, &format!("{} · {}", job.kind, rows::job_state(&job.state).0), job_actions(job.is_active()));
         *self.pane.borrow_mut() = Some(Pane::Job { id: job.id.clone(), active: job.is_active(), output: String::new() });
         let id = job.id.clone();
+        let host = job.kind == "action.host";
         self.rt.background(async move {
             let mut changed = router.subscribe(&format!("job:{id}"));
             loop {
                 let result: wemanageit::Result<Job> = client.call_as("GET", &path("/api/jobs/{id}", &[("id", &id)]), &[], None).await;
                 let active = result.as_ref().map(|j| j.is_active()).unwrap_or(false);
                 let shown = id.clone();
-                on_ui(move |app, ui| app.job_loaded(ui, &shown, result));
+                on_ui(move |app, ui| app.job_loaded(ui, &shown, result, host));
                 if !active {
                     return;
                 }
@@ -3333,7 +3334,7 @@ impl App {
         });
     }
 
-    fn job_loaded(&self, ui: &AppWindow, id: &str, result: wemanageit::Result<Job>) {
+    fn job_loaded(&self, ui: &AppWindow, id: &str, result: wemanageit::Result<Job>, host: bool) {
         let mut pane = self.pane.borrow_mut();
         let Some(Pane::Job { id: shown, active, output }) = pane.as_mut() else { return };
         if shown.as_str() != id {
@@ -3354,6 +3355,9 @@ impl App {
                     s.set_output_text(if job.output.is_empty() { "No output yet.".into() } else { job.output.into() });
                 }
             }
+            // A Script on Server hosts shows its run only to an instance
+            // administrator.
+            Err(e) if host && e.status() == Some(404) => s.set_output_text("Only an instance administrator can see a host script's run.".into()),
             Err(e) => s.set_output_text(explain(&e).into()),
         }
     }

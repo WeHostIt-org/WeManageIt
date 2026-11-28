@@ -432,7 +432,11 @@ fn timeline(list: &Value) -> crate::KSec {
             let state = [s(e, "runState"), s(e, "jobState"), s(e, "outcome")].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
             t(state.into_owned()).tone(outcome_tone(e))
         };
-        let mut r = row(vec![t(local(&s(e, "at"), "%I:%M %p")), t(s(e, "name").into_owned()), t(s(e, "target").into_owned()), badge]);
+        let mut target = t(s(e, "target").into_owned());
+        if !upcoming {
+            target.sub = host_summary(&s(e, "detail")).into();
+        }
+        let mut r = row(vec![t(local(&s(e, "at"), "%I:%M %p")), t(s(e, "name").into_owned()), target, badge]);
         r.kind = if !upcoming {
             0
         } else if !now_shown {
@@ -445,6 +449,23 @@ fn timeline(list: &Value) -> crate::KSec {
     }
     k.rows = super::model(rows);
     k
+}
+
+/// The per-Server summary a Script on Server hosts leaves on its
+/// occurrence ("5 Succeeded, 1 Failed, 1 Offline", or "Waiting for
+/// Approval"), as the web's hostSummaryOf; other details are not shown.
+fn host_summary(detail: &str) -> String {
+    const STATUSES: [&str; 9] = ["Succeeded", "Failed", "Offline", "Skipped", "Interrupted", "Cancelled", "Running", "Waiting", "Pending"];
+    let first = detail.split("; ").next().unwrap_or_default();
+    let counted = || {
+        let (num, rest) = first.split_at(first.find(|c: char| !c.is_ascii_digit()).unwrap_or(first.len()));
+        !num.is_empty() && rest.strip_prefix(' ').is_some_and(|w| STATUSES.iter().any(|x| w.starts_with(x)))
+    };
+    if first.starts_with("Waiting for Approval") || first.starts_with("No Servers") || counted() {
+        first.to_string()
+    } else {
+        String::new()
+    }
 }
 
 // ---- The editor ---------------------------------------------------------------------
