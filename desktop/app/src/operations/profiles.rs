@@ -589,7 +589,8 @@ fn timeline(series: &Value, label: &str, unit: &str, (a, b): (i64, i64), px: f64
         .iter()
         .map(|x| Series { name: label.to_string(), points: arr(&x["points"]).iter().filter_map(|p| Some((p[0].as_f64()?, p[1].as_f64()))).collect(), tone: 0 })
         .collect();
-    let plot = Plot { series: list, unit: chart_unit(unit).into(), window: Some((a as f64, b as f64)), fill: true, quiet: true, pickable: pick, ..Default::default() };
+    let plot =
+        Plot { series: list, unit: chart_unit(unit).into(), window: Some((a as f64, b as f64)), fill: true, quiet: true, pickable: pick, ..Default::default() };
     super::chart::data_at(&plot, (110.0 / px) as f32, px)
 }
 

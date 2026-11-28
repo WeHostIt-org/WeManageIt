@@ -142,7 +142,10 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 vec![470.0, 80.0, 90.0, 185.0, 255.0, 165.0, 175.0],
             )
         } else {
-            (vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting"], vec![470.0, 80.0, 90.0, 185.0, 255.0, 165.0])
+            (
+                vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting"],
+                vec![470.0, 80.0, 90.0, 185.0, 255.0, 165.0],
+            )
         };
         // In pixels, as the web's: the SLO keeps its room and the table
         // scrolls sideways rather than squeezing it.

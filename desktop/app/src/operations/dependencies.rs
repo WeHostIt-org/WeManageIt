@@ -247,7 +247,12 @@ fn caches_panel(x: &Value) -> crate::KSec {
             row(vec![t(server.into_owned()), inst, t(c["packages"].to_string()), used, remove])
         })
         .collect();
-    let mut k = crate::kube::table(sec("dp-caches", 0, "Caches on Servers"), &["SERVER", "INSTALLER", "PACKAGES", "LAST USED", ""], &[0.24, 0.36, 0.12, 0.16, 0.12], rows);
+    let mut k = crate::kube::table(
+        sec("dp-caches", 0, "Caches on Servers"),
+        &["SERVER", "INSTALLER", "PACKAGES", "LAST USED", ""],
+        &[0.24, 0.36, 0.12, 0.16, 0.12],
+        rows,
+    );
     k.unruled = true;
     k
 }
@@ -269,7 +274,11 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_title(DEPENDENCIES.title.into());
     let mut regs_head = sec("dp-regs-head", 7, "Private Registries");
     regs_head.unruled = true;
-    regs_head.rows = super::model(vec![coded("For every workspace. Credentials come from a shared secret holding ", "user:password", " or a token; they reach only the containers that resolve and install packages, never the Action.")]);
+    regs_head.rows = super::model(vec![coded(
+        "For every workspace. Credentials come from a shared secret holding ",
+        "user:password",
+        " or a token; they reach only the containers that resolve and install packages, never the Action.",
+    )]);
     regs_head.widths = super::model(vec![0.0, -2.0]);
     regs_head.cols = 2;
     let bands = vec![
