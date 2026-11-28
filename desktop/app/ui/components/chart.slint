@@ -38,6 +38,9 @@ export struct ChartData {
     // The plot's height over its width; the paths are drawn for it.
     ratio: float,
     series: [ChartSeries],
+    // The series named in the legend: those whose names fit on its one line,
+    // in full, as the web's (it drops the rest).
+    legend: [ChartSeries],
     // The axes as the web's (uPlot); without them, the top and 0, and
     // start and end.
     xticks: [AxisTick],
@@ -225,7 +228,7 @@ export component Chart inherits Rectangle {
             padding-top: 4px;
             spacing: 16px;
             alignment: start;
-            for s in root.data.series: HorizontalLayout {
+            for s in root.data.legend: HorizontalLayout {
                 spacing: 6px;
                 horizontal-stretch: 0;
                 Path {

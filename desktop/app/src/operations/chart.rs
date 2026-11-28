@@ -190,7 +190,27 @@ pub fn data_at(p: &Plot, ratio: f32, px: f64) -> ChartData {
             }
         })
         .collect();
+    // A small chart (the Metrics Browser's By Label) names only what fits;
+    // a full-width one is wider than its nominal PX, so names them all.
+    out.legend = ModelRc::new(VecModel::from(legend_fit(&list, if px < PX { px } else { f64::INFINITY })));
     out.series = ModelRc::new(VecModel::from(list));
+    out
+}
+
+/// The legend's entries whose names fit on its one line, whole, as the
+/// web's: a swatch (20px), 6px, the name (about 7px a letter at 13px) and
+/// 16px to the next. The first is always kept.
+fn legend_fit(list: &[ChartSeries], px: f64) -> Vec<ChartSeries> {
+    let mut used = 0.0;
+    let mut out = vec![];
+    for s in list {
+        let w = 26.0 + 7.0 * s.name.chars().count() as f64;
+        if !out.is_empty() && used + w > px {
+            break;
+        }
+        used += w + 16.0;
+        out.push(s.clone());
+    }
     out
 }
 
@@ -501,6 +521,15 @@ mod tests {
         let (_, err) = frames(&json!({"results": {"A": {"error": "bad query"}}}), None);
         assert_eq!(err, "bad query");
         assert_eq!(short(1520.0), "1.5k");
+    }
+
+    #[test]
+    fn a_small_legend_keeps_whole_names() {
+        let s = |n: &str| ChartSeries { name: n.into(), ..Default::default() };
+        let list = [s("/api/orders"), s("/api/search"), s("/api/users"), s("/api/checkout")];
+        let names: Vec<String> = legend_fit(&list, 280.0).iter().map(|x| x.name.to_string()).collect();
+        assert_eq!(names, ["/api/orders", "/api/search"]);
+        assert_eq!(legend_fit(&list, f64::INFINITY).len(), 4);
     }
 
     #[test]
