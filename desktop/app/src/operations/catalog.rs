@@ -691,7 +691,10 @@ pub fn setup(s: &AppState, tab: i32) {
     s.set_list_flat(look.is_some_and(|l| l.flat));
     s.set_list_side_off(look.is_some_and(|l| l.side_off));
     s.set_list_tabs_side(look.is_some_and(|l| l.tabs_side));
-    s.set_form_place(look.map_or(0, |l| l.place));
+    // An open form that is the page (7, the Alert Rule editor) keeps its place.
+    if !(s.get_form_open() && s.get_form_place() == 7) {
+        s.set_form_place(look.map_or(0, |l| l.place));
+    }
     // Pages that follow the web show a filter only where the web has one.
     s.set_list_filter_off(look.is_some_and(|l| l.filter.is_none()));
     if let Some(p) = look.and_then(|l| l.filter) {

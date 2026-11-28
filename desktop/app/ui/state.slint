@@ -66,6 +66,13 @@ export struct FormField {
     beside2: int,
     thirds: bool,
     beside: int,
+    // A row of quarters (the web's four-column ox-grid): the fourth
+    // field's place in form-side, or -1; its boxes keep to the bottom.
+    beside3: int,
+    quarters: bool,
+    // A page made of section cards (form-place 7, the web's ox-page
+    // panels): 1 opens a card with its heading, 2 inside, 3 closes.
+    sect: int,
     // A settings form (the web's Stack settings): a row's title and words
     // on the left, a card's heading, a code box and the tag over it.
     setting: string,

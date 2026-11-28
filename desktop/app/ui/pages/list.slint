@@ -9,7 +9,7 @@ import { Button, Heading, Body, Small, Tag, Icons } from "../components/basics.s
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
-import { FormPanel } from "../components/form.slint";
+import { FormPanel, FormPage } from "../components/form.slint";
 import { EmptyState, CardGrid, RichCards, SideTabs } from "../components/layout.slint";
 import { MarketRail, MarketBody, MarketDetail } from "../components/market.slint";
 import { InfraBody, Status } from "../components/infra.slint";
@@ -1106,6 +1106,8 @@ export component ListPage inherits VerticalLayout {
             if AppState.form-open && AppState.form-inline && AppState.form-place == 2: FormPanel { }
             // The page is the form (the web's settings pages).
             if AppState.form-open && AppState.form-inline && AppState.form-place == 3: FormPanel { vertical-stretch: 1; }
+            // The form is the page, its sections as cards (the web's Alert Rule editor).
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 7: FormPage { vertical-stretch: 1; }
             if AppState.list-main-title != "": Text {
                 text: AppState.list-main-title;
                 color: Graphite.foreground;
@@ -1220,7 +1222,7 @@ export component ListPage inherits VerticalLayout {
                 }
             }
             // A Kubernetes cluster, as the web's (kube.slint).
-            if AppState.kube-on: Flickable {
+            if AppState.kube-on && !(AppState.form-open && AppState.form-place == 7): Flickable {
                 vertical-stretch: 1;
                 content-height: kube-body.preferred-height + 24px;
                 kube-body := KubeBody {

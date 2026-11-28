@@ -240,6 +240,9 @@ pub struct Field {
     /// A third of a row: up to three such fields go side by side (the
     /// web's three-column form-grid).
     pub third: bool,
+    /// A quarter of a row: up to four such fields side by side, their
+    /// boxes at the bottom (the web's four-column ox-grid).
+    pub quarter: bool,
     /// A settings form's row starts here: its title and what it is for,
     /// drawn on the left (the web's Stack settings).
     pub setting: String,
@@ -330,6 +333,7 @@ impl Field {
             shade: 0,
             ends_row: false,
             third: false,
+            quarter: false,
             setting: String::new(),
             about: String::new(),
             card: String::new(),
@@ -381,6 +385,11 @@ impl Field {
     }
     pub fn third(mut self) -> Field {
         self.third = true;
+        self
+    }
+    pub fn quarter(mut self) -> Field {
+        self.third = true;
+        self.quarter = true;
         self
     }
     pub fn text(key: &'static str, label: &str) -> Field {
@@ -530,6 +539,9 @@ impl Field {
             beside: -1,
             beside2: -1,
             thirds: false,
+            beside3: -1,
+            quarters: false,
+            sect: 0,
             setting: self.setting.as_str().into(),
             about: self.about.as_str().into(),
             card: self.card.as_str().into(),
@@ -952,11 +964,23 @@ impl App {
         if matches!(s.get_form_place(), 5 | 6) {
             s.set_form_place(0);
         }
+        // A form that was the page (7): the page comes back.
+        if s.get_form_place() == 7 {
+            s.set_form_place(0);
+            self.render();
+        }
     }
 
     /// Closes a page's own form and any dialog over it.
     pub fn drop_forms(&self) {
         *self.form_under.borrow_mut() = None;
+        // Leaving the page: nothing to draw again.
+        if let Some(ui) = self.ui.upgrade() {
+            let s = ui.global::<AppState>();
+            if s.get_form_place() == 7 {
+                s.set_form_place(0);
+            }
+        }
         self.close_form();
     }
 
@@ -1385,13 +1409,18 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
             if f.fields[shown[r]].third {
                 let mut k = r + 1;
                 row.thirds = true;
-                while k < shown.len() && k < r + 3 && f.fields[shown[k]].third {
+                row.quarters = f.fields[shown[r]].quarter;
+                let n = if row.quarters { 4 } else { 3 };
+                while k < shown.len() && k < r + n && f.fields[shown[k]].third {
                     let mut next = f.fields[shown[k]].row();
                     next.step = k as i32;
+                    next.quarters = row.quarters;
                     if k == r + 1 {
                         row.beside = side.len() as i32;
-                    } else {
+                    } else if k == r + 2 {
                         row.beside2 = side.len() as i32;
+                    } else {
+                        row.beside3 = side.len() as i32;
                     }
                     side.push(next);
                     k += 1;
@@ -1434,6 +1463,22 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
                 if !rows[k].setting.is_empty() {
                     rows[k].follow = rows[k + 1..].iter().take_while(|r| r.setting.is_empty() && r.card.is_empty()).count() as i32;
                 }
+            }
+        }
+        // A page of section cards (place 7, the web's ox-page panels): each
+        // heading opens a card that runs to the next heading.
+        if f.place == 7 {
+            let head = |r: &FormField| r.item == 2;
+            let n = rows.len();
+            for k in 0..n {
+                let closes = k + 1 == n || head(&rows[k + 1]);
+                rows[k].sect = if head(&rows[k]) {
+                    1
+                } else if closes {
+                    3
+                } else {
+                    2
+                };
             }
         }
         s.set_form_fields(ModelRc::new(VecModel::from(rows)));

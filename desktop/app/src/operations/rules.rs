@@ -659,6 +659,16 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let write = super::is_operator(st);
     st.set_list_crumbs(crate::kube::strings(&["Observe".into(), "Alert Rules".into()]));
     st.set_list_tabs(slint::ModelRc::default());
+    // The editor is the page, as the web's: Observe / Alert Rules / the rule.
+    if st.get_form_open() && st.get_form_place() == 7 {
+        let title = st.get_form_title().to_string();
+        let crumb = title.strip_prefix("Edit ").unwrap_or(&title).to_string();
+        st.set_list_crumbs(crate::kube::strings(&["Observe".into(), "Alert Rules".into(), crumb]));
+        st.set_list_title(title.into());
+        st.set_list_tag("".into());
+        st.set_list_meta(slint::ModelRc::default());
+        return crate::panels::show(st, "rules", "", vec![], vec![]);
+    }
     let open = open_uid();
     let rules = arr(&x["rules"]);
     if !open.is_empty() {
@@ -691,18 +701,24 @@ fn toggle(app: &crate::App, r: &Value) {
     super::vulnerabilities::call(app, "POST", format!("/api/observe/rules/{}/{what}", enc(&s(r, "uid"))), None, |app, _| again(app));
 }
 
+/// The editor opens as the page, in place of the list or the rule.
+fn edit_page(app: &crate::App, f: Form) {
+    app.open_form(f);
+    app.render();
+}
+
 pub fn header(app: &crate::App, id: &str) -> bool {
     if !id.starts_with("ar-") {
         return false;
     }
     let Some(x) = page(app) else { return true };
     match id {
-        "ar-new" => app.open_form(rule_form(None, &x)),
+        "ar-new" => edit_page(app, rule_form(None, &x)),
         "ar-import" => app.open_form(import_form(&x)),
         "ar-back" => open(app, ""),
         "ar-edit" => {
             if let Some(r) = current(&x) {
-                app.open_form(rule_form(Some(&r), &x));
+                edit_page(app, rule_form(Some(&r), &x));
             }
         }
         "ar-toggle" => {
@@ -734,7 +750,7 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, _item: i32
                 let _ = wmi_desktop_platform::open_url(&url);
             }
         }
-        (_, "ar-new") => app.open_form(rule_form(None, &x)),
+        (_, "ar-new") => edit_page(app, rule_form(None, &x)),
         _ => {
             // Each group's own table: ar-folder-<folder>-<group>.
             let Some((fi, gi)) = sid.strip_prefix("ar-folder-").and_then(|i| i.split_once('-')) else { return };
@@ -745,7 +761,7 @@ pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, _item: i32
             let Some(r) = list.get(row.max(0) as usize) else { return };
             match id {
                 "link" => open(app, &s(r, "uid")),
-                "cell-button" if can_write(app) => app.open_form(rule_form(Some(r), &x)),
+                "cell-button" if can_write(app) => edit_page(app, rule_form(Some(r), &x)),
                 "cell-button2" if can_write(app) => toggle(app, r),
                 _ => {}
             }
@@ -1250,24 +1266,23 @@ fn build(d: &Draft, data: &Value) -> Vec<(String, F)> {
     let mut out: Vec<(String, F)> = vec![];
 
     add(&mut out, "", heading("1. Name and Kind"));
-    add(&mut out, "title", text_field("Title", &s(r, "title")).required().third().valid(|t| t.chars().count() <= 190, "Enter up to 190 characters."));
+    add(&mut out, "title", text_field("Title", &s(r, "title")).required().quarter().valid(|t| t.chars().count() <= 190, "Enter up to 190 characters."));
     add(
         &mut out,
         "kind",
-        select("Kind", opts(&[("alert", "Alerting rule: raises alerts"), ("record", "Recording rule: writes a new metric")]), &s(r, "kind")).third(),
+        select("Kind", opts(&[("alert", "Alerting rule: raises alerts"), ("record", "Recording rule: writes a new metric")]), &s(r, "kind")).quarter(),
     );
     let mut folders = vec![(String::new(), "General".to_string())];
     folders.extend(arr(&data["folders"]).iter().map(|f| (s(f, "id").into_owned(), s(f, "title").into_owned())));
-    add(&mut out, "folder", select("Folder", folders, &s(&r["group"], "folderId")).third());
-    add(&mut out, "group", text_field("Group", &s(&r["group"], "name")).required().third().hint("Rules in a group are evaluated together, in order."));
+    add(&mut out, "folder", select("Folder", folders, &s(&r["group"], "folderId")).quarter());
+    add(&mut out, "group", text_field("Group", &s(&r["group"], "name")).required().quarter().hint("Rules in a group are evaluated together, in order."));
     let mut every = number_field("Evaluate every (seconds)", number(&r["group"]["intervalSeconds"]))
-        .third()
+        .quarter()
         .valid(|t| t.parse::<f64>().is_ok_and(|n| (10.0..=86400.0).contains(&n)), "Enter 10 to 86400 seconds.");
     every.ends_row = true;
     add(&mut out, "interval", every);
 
-    add(&mut out, "", heading("2. Queries and Expressions"));
-    add(&mut out, "", words("The condition decides when the rule fires"));
+    add(&mut out, "", heading("2. Queries and Expressions").hint("The condition decides when the rule fires"));
     for (n, q) in queries.iter().enumerate() {
         let others: Vec<String> = refs.iter().enumerate().filter(|(i, _)| *i != n).map(|(_, x)| x.clone()).collect();
         let start = out.len();
@@ -1610,7 +1625,7 @@ fn adjust(f: &mut Form) {
     rebuild(f, d);
 }
 
-/// New Rule, or Edit: the web's RuleEditor as a dialog.
+/// New Rule, or Edit: the web's RuleEditor, a page of section cards.
 fn rule_form(r: Option<&Value>, x: &Value) -> Form {
     let sources = alerting(x);
     let mut rule = r.cloned().unwrap_or_else(blank_rule);
@@ -1622,9 +1637,10 @@ fn rule_form(r: Option<&Value>, x: &Value) -> Form {
     };
     let title = r.map(|r| format!("Edit {}", s(r, "title"))).unwrap_or_else(|| "New Rule".into());
     let mut f = Form::new("ar-rule", &title, method, path, vec![]);
-    // The web's Observe dialog: its buttons at the left.
+    // The web's editor page: the list gives way to it, its buttons at the left.
+    f.inline = true;
+    f.place = 7;
     f.left = true;
-    f.wide = true;
     f.data = json!({ "editor": "rule", "sources": sources, "folders": x["folders"], "windows": x["windows"], "preview": null });
     rebuild(&mut f, d);
     f.submit = if r.is_some() { "Save the Rule" } else { "Create the Rule" }.into();
@@ -1789,9 +1805,10 @@ fn import_form(x: &Value) -> Form {
     let check = button("Check (Dry Run)", "");
     let note = words("Run a dry run first; Import is offered once it has been checked.");
     let mut f = Form::new("ar-import", "Import Rules", "POST", "/api/observe/rules/import", vec![format, folder, content, check, note]);
-    // The web's Observe dialog: its buttons at the left.
+    // The web's editor page: the list gives way to it, its buttons at the left.
+    f.inline = true;
+    f.place = 7;
     f.left = true;
-    f.wide = true;
     f.submit = "Import".into();
     f.data = json!({ "editor": "import", "plan": null, "planned": "" });
     f.ready = |f| f.data["plan"]["dryRun"].as_bool() == Some(true) && arr(&f.data["plan"]["rules"]).iter().any(|x| s(x, "error").is_empty());

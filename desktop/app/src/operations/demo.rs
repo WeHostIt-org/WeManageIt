@@ -171,6 +171,10 @@ pub fn catalog(s: &AppState, which: &str) {
             (f.adjust)(&mut f);
             crate::forms::paint(s, &f, true);
             s.set_form_open(true);
+            // A form that is the page draws the page again round it.
+            if f.place == 7 {
+                show(s, Section::Catalog, tab, &ops);
+            }
             return;
         }
         let Some(look) = look else { return };
