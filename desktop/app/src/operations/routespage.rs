@@ -251,7 +251,8 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             .iter()
             .map(|r| {
                 let (words, tone) = route_state(r);
-                let mut name = t(s(r, "name").into_owned()).link();
+                // Bold and underlined, as the web's anchor (.notify-name).
+                let mut name = crate::KCell { under: true, ..t(s(r, "name").into_owned()).link() };
                 if yes(r, "stop") {
                     name = name.sub("Stop Here");
                 }
