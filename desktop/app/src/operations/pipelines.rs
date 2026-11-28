@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use super::catalog::{s, Items, Side, Spec, Tab};
 use super::checkouts::{again, arr, data, demo_data, page_data};
 use crate::forms::{Field as F, Form, Kind as FK};
-use crate::kube::tabs::{check, choose, legend, muted};
+use crate::kube::tabs::{check, choose, muted};
 use crate::kube::{act, row, sec, t, Cx};
 use crate::TableCell;
 
@@ -390,8 +390,67 @@ fn graph_band(d: &Value) -> crate::KBand {
         cols[*depth].push(cell);
     }
     let mut k = sec("pl-graph", 35, "Graph");
+    let (lines, dashes) = graph_lines(d, &all);
+    k.columns = super::model(vec![lines.into(), dashes.into()]);
     k.rows = super::model(cols.into_iter().filter(|c| !c.is_empty()).map(row).collect());
-    crate::kube::one(k)
+    // A model's inspector opens as a card beside the graph (kind 99 stands
+    // for it; the graph takes the whole width while none is open).
+    crate::kube::two_own(k, crate::kube::inspector_slot("pl-inspector"), 0.48)
+}
+
+/// The graph's lines (each model from what it reads) and its sources'
+/// dashed outlines, in the pixels kube.slint lays the nodes out in: 16px
+/// padding, 200px columns 36px apart, nodes 12px apart, each 64px high.
+fn graph_lines(d: &Value, all: &[(String, usize)]) -> (String, String) {
+    const PAD: f32 = 16.0;
+    const COL: f32 = 200.0;
+    let mut depths: Vec<usize> = all.iter().map(|n| n.1).collect();
+    depths.dedup();
+    let mut at: Vec<(String, f32, f32, f32)> = vec![];
+    for (ci, depth) in depths.iter().enumerate() {
+        let mut y = PAD;
+        for (name, _) in all.iter().filter(|n| n.1 == *depth) {
+            let h = 64.0;
+            at.push((name.clone(), PAD + ci as f32 * (COL + 36.0), y, h));
+            y += h + 12.0;
+        }
+    }
+    let find = |n: &str| at.iter().find(|x| x.0 == n);
+    let mut lines = String::new();
+    for m in models(d) {
+        let Some(&(_, x2, y2, h2)) = find(&s(&m, "name")) else { continue };
+        let mut from = strings(&m["reads"]);
+        from.extend(strings(&m["upstream"]));
+        from.sort();
+        from.dedup();
+        for r in from {
+            let Some(&(_, x1, y1, h1)) = find(&r) else { continue };
+            let (ax, ay, bx, by) = (x1 + COL, y1 + h1 / 2.0, x2, y2 + h2 / 2.0);
+            let mid = (bx - ax) / 2.0;
+            lines.push_str(&format!("M{ax} {ay} C{} {ay} {} {by} {bx} {by} ", ax + mid, bx - mid));
+        }
+    }
+    // Dashes 5px long, 4px apart, round each source's box.
+    let mut dashes = String::new();
+    for (name, x, y, h) in &at {
+        if model_of(d, name).is_some() {
+            continue;
+        }
+        let side = |dashes: &mut String, (x0, y0): (f32, f32), (dx, dy): (f32, f32), len: f32| {
+            let mut t = 0.0;
+            while t < len {
+                let e = (t + 5.0).min(len);
+                dashes.push_str(&format!("M{} {} L{} {} ", x0 + dx * t, y0 + dy * t, x0 + dx * e, y0 + dy * e));
+                t += 9.0;
+            }
+        };
+        let (x, y, w, h) = (x + 0.5, y + 0.5, COL - 1.0, h - 1.0);
+        side(&mut dashes, (x, y), (1.0, 0.0), w);
+        side(&mut dashes, (x + w, y), (0.0, 1.0), h);
+        side(&mut dashes, (x + w, y + h), (-1.0, 0.0), w);
+        side(&mut dashes, (x, y + h), (0.0, -1.0), h);
+    }
+    (lines.trim_end().to_string(), dashes.trim_end().to_string())
 }
 
 /// The node at a column of the graph and its place in it.
@@ -403,16 +462,23 @@ fn graph_node(d: &Value, col: usize, at: usize) -> Option<String> {
     all.into_iter().filter(|n| n.1 == depth).nth(at).map(|n| n.0)
 }
 
+/// A fieldset's legend without the rule after it, as the web's pl-choices.
+fn heading_row(text: &str) -> crate::KRow {
+    let mut r = row(vec![t(text).tone(1)]);
+    r.kind = 4;
+    r
+}
+
 fn semantic_band(d: &Value) -> crate::KBand {
     let sem = semantic(d);
     let measures = arr(&d["semantic"]["measures"]);
     let dims = arr(&d["semantic"]["dimensions"]);
-    let mut rows = vec![legend("Measures", "")];
+    let mut rows = vec![heading_row("Measures")];
     rows.extend(measures.iter().map(|m| {
         let about = if s(m, "description").is_empty() { s(m, "sql") } else { s(m, "description") };
         check(&s(m, "name"), &about, sem.measures.contains(&s(m, "name").into_owned()))
     }));
-    rows.push(legend("By", ""));
+    rows.push(heading_row("By"));
     rows.extend(dims.iter().map(|x| check(&s(x, "name"), "", sem.dimensions.contains(&s(x, "name").into_owned()))));
     let mut k = words("pl-semantic", "Semantic Layer", rows);
     let mut b = act("pl-metrics", "Show Measures", false);
@@ -722,9 +788,14 @@ fn button(label: &str, lead: &'static str, group: &'static str) -> F {
 /// Run with Downstream, Backfill Partitions and Versions.
 fn inspector(d: &Value, m: &Value) -> Form {
     let run = can_run(d);
-    let mut fields = vec![F::line("", &[(&*s(m, "materialize"), 10)])];
+    let mut fields = vec![];
+    let mut head = None;
     if run {
-        fields.push(button("Run with Downstream", PLAY, "downstream"));
+        // In the card's header, as the web's.
+        head = Some(fields.len());
+        let mut b = button("Run with Downstream", PLAY, "downstream");
+        b.hidden = true;
+        fields.push(b);
     }
     let fresh = s(m, "fresh").into_owned();
     let freshness = format!("{}{}", fresh_label(&fresh), if s(m, "freshness").is_empty() { String::new() } else { format!(" ({})", s(m, "freshness")) });
@@ -733,7 +804,7 @@ fn inspector(d: &Value, m: &Value) -> Form {
     fields.extend(super::connections::fact_grid(
         vec![
             ("Builds".into(), s(m, "name").into_owned(), 0),
-            ("Freshness".into(), freshness, badge(&fresh)),
+            ("Freshness".into(), freshness, 14 + tone(&fresh)),
             ("Last built".into(), if s(m, "lastSuccess").is_empty() { "Never".to_string() } else { ago(&s(m, "lastSuccess")) }, 0),
             ("Rows".into(), m["lastRows"].as_i64().map_or("Unknown".to_string(), |n| n.to_string()), 0),
             ("Key".into(), strings(&m["key"]).join(", "), 0),
@@ -763,7 +834,12 @@ fn inspector(d: &Value, m: &Value) -> Form {
         Some(o) => {
             let mut tbl = F::new("", "", FK::Note);
             tbl.table_head = vec!["Column".into(), "From".into()];
-            tbl.table = o.iter().map(|(c, from)| vec![c.clone(), if arr(from).is_empty() { "—".to_string() } else { strings(from).join("  ") }]).collect();
+            // A break after each dot, so a long schema.table.column wraps
+            // inside the inspector.
+            tbl.table = o
+                .iter()
+                .map(|(c, from)| vec![c.clone(), if arr(from).is_empty() { "—".to_string() } else { strings(from).join("  ").replace('.', ".\u{200B}") }])
+                .collect();
             // Both columns in mono, as the web's code.
             tbl.rows = 3;
             fields.push(tbl);
@@ -787,6 +863,10 @@ fn inspector(d: &Value, m: &Value) -> Form {
         fields.push(button("Versions", HISTORY, "versions"));
     }
     let mut f = Form::new("pl-model", &short(&s(m, "name")), "GET", String::new(), fields);
+    // The materialization beside the title, as the web's badge.
+    f.tag = s(m, "materialize").into_owned();
+    f.head = head;
+    f.place = 5;
     // Beside the graph, as the web's inspector.
     f.inline = true;
     f.submit = String::new();
