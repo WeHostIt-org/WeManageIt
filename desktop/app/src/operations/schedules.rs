@@ -370,6 +370,8 @@ fn card(i: usize, v: &Value, x: &Value) -> crate::KSec {
     };
     let mut summary = row(vec![when, next, third]);
     summary.kind = 7;
+    // Three equal columns across the card, as the web's schedule-summary.
+    summary.pick = 9;
     let mut k = sec(&format!("sc-card-{i}"), 24, "");
     k.foot = true;
     k.rows = super::model(vec![row(heading), summary]);

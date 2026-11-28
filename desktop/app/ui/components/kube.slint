@@ -2694,9 +2694,10 @@ component GitCard inherits VerticalLayout {
             }
         }
         // The web's Facts grid: as many 152px-or-wider tracks as fit,
-        // each fact in the next one.
+        // each fact in the next one; with pick 9, one equal track per fact
+        // (the web's schedule summary, three across).
         if r.kind == 7: HorizontalLayout {
-            property <int> tracks: max(r.cells.length, floor((self.width + 20px) / 172px));
+            property <int> tracks: r.pick == 9 ? r.cells.length : max(r.cells.length, floor((self.width + 20px) / 172px));
             spacing: 20px;
             alignment: start;
             for c in r.cells: VerticalLayout {
