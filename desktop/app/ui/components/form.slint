@@ -320,7 +320,8 @@ component FieldRow inherits VerticalLayout {
         font-size: 15px;
         wrap: word-wrap;
     }
-    if (f.item == 0 || f.item == 8) && f.kind != 4 && f.label != "" && f.tag == "" && !(f.kind == 0 && f.across) && !(f.kind == 8 && f.button != "" && f.placeholder == ""): Label {
+    // A line of boxes (20) draws its name in the line.
+    if (f.item == 0 || f.item == 8) && f.kind != 4 && f.kind != 20 && f.label != "" && f.tag == "" && !(f.kind == 0 && f.across) && !(f.kind == 8 && f.button != "" && f.placeholder == ""): Label {
         // A settings form marks nothing required, as the web's.
         text: f.label + (f.required && !AppState.form-settings && AppState.form-place != 7 ? " *" : "");
     }
@@ -850,15 +851,48 @@ component FieldRow inherits VerticalLayout {
         }
     }
     // A line of boxes without labels, its trash icon at the end (the
-    // web's port and route rows).
+    // web's port and route rows). Boxes at their own width (px) keep to
+    // the left with the icon at the far end, a bold name (label) first,
+    // as the web's ox-query head; words before a box or a label above it.
     if f.kind == 20: HorizontalLayout {
-        spacing: 8px;
-        // Each box takes its share of the line, whatever its own size.
-        for c in f.cells: Rectangle {
-            horizontal-stretch: c.weight;
-            min-width: 0px;
-            preferred-width: 0px;
-            height: Tokens.control-height;
+        property <bool> natural: f.cells.length > 0 && f.cells[0].px > 0;
+        spacing: self.natural ? 16px : 8px;
+        if f.label != "": Text {
+            horizontal-stretch: 0;
+            text: f.label;
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        // Each box takes its share of the line, whatever its own size, or
+        // its own width.
+        for c in f.cells: HorizontalLayout {
+            property <length> own: c.px * 1px + (c.lead != "" ? lw.width + 6px : 0px);
+            horizontal-stretch: c.px > 0 ? 0 : c.weight;
+            min-width: c.px > 0 ? self.own : 0px;
+            preferred-width: c.px > 0 ? self.own : 0px;
+            max-width: c.px > 0 ? self.own : 100000px;
+            spacing: 6px;
+            lw := Text {
+                visible: c.lead != "";
+                width: c.lead == "" ? 0px : c.lead-w > 0 ? c.lead-w * 1px : self.preferred-width;
+                text: c.lead;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: end;
+                spacing: 4px;
+                if c.above: Text {
+                    text: c.label;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                }
+                Rectangle {
+                    height: Tokens.control-height;
             if c.kind == 0 || c.kind == 2: LineEdit {
                 width: parent.width;
                 input-type: c.kind == 2 ? InputType.password : InputType.text;
@@ -882,6 +916,11 @@ component FieldRow inherits VerticalLayout {
                     AppState.form-chosen(c.step, self.current-index);
                 }
             }
+                }
+            }
+        }
+        if self.natural: Rectangle {
+            horizontal-stretch: 1;
         }
         if f.button != "": Button {
             horizontal-stretch: 0;
@@ -1848,7 +1887,7 @@ export component FormBody inherits VerticalLayout {
                 border-width: 1px;
                 border-color: AppState.form-left ? Tokens.scroll-rule : Graphite.edge;
                 border-radius: AppState.form-settings ? Tokens.panel-radius : AppState.form-left ? 8px : Tokens.radius;
-                background: f.shade > 0 ? Graphite.panel : transparent;
+                background: f.shade > 0 ? Graphite.panel : f.tint ? Graphite.panel-raised : transparent;
             }
         }
         // A settings row after the first in its card: the line above it.

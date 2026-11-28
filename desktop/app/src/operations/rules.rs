@@ -1090,13 +1090,39 @@ fn frame(block: &mut [(String, F)]) {
     }
 }
 
-fn query_fields(out: &mut Vec<(String, F)>, n: usize, q: &Value, sources: &[Value], removable: bool) {
+/// A box on a query's line at its own width, as the web's selects: about
+/// its longest choice, or a short box for words and numbers.
+fn own_width(mut f: F) -> F {
+    f.inline = true;
+    f.px = match &f.kind {
+        FK::Select(o) => o.iter().map(|x| x.1.chars().count()).max().unwrap_or(4) as f32 * 7.5 + 58.0,
+        _ => 120.0,
+    };
+    f
+}
+
+/// A box of an expression's options line, its label above (the web's
+/// ox-options).
+fn option(f: F) -> F {
+    let mut f = own_width(f);
+    f.above = true;
+    f
+}
+
+/// A query's or expression's head line: its letter in bold, the bin icon
+/// at the far end when it can go.
+fn head_line(q: &Value, removable: bool) -> F {
     let mut head = F::new("", &s(q, "refId"), FK::Note);
+    head.inline = true;
     if removable {
         head.button = "Remove".into();
         head.lead = TRASH;
     }
-    add(out, &format!("q{n}:remove"), head);
+    head
+}
+
+fn query_fields(out: &mut Vec<(String, F)>, n: usize, q: &Value, sources: &[Value], removable: bool) {
+    add(out, &format!("q{n}:remove"), head_line(q, removable));
     let uid = s(&q["datasource"], "uid").into_owned();
     let ds = sources.iter().find(|x| s(x, "uid") == uid);
     let mut list = vec![];
@@ -1104,10 +1130,15 @@ fn query_fields(out: &mut Vec<(String, F)>, n: usize, q: &Value, sources: &[Valu
         list.push((uid.clone(), format!("{uid} (not available)")));
     }
     list.extend(sources.iter().map(|x| (s(x, "uid").into_owned(), s(x, "name").into_owned())));
-    add(out, &format!("q{n}:ds"), select("Data source", list, &uid).half());
+    add(out, &format!("q{n}:ds"), own_width(select("Data source", list, &uid)));
     let from = q["relativeTimeRange"]["from"].as_i64().unwrap_or(600);
     let ranges = RANGES.iter().map(|x| (x.to_string(), if *x < 3600 { format!("{} minutes", x / 60) } else { format!("{} hours", x / 3600) })).collect();
-    add(out, &format!("q{n}:range"), select("Reads the last", ranges, &from.to_string()).half());
+    let mut range = own_width(select("Reads the last", ranges, &from.to_string()));
+    // The web's label wraps to its narrowest, "Reads / the last".
+    range.before = "Reads the last".into();
+    range.before_w = 52.0;
+    range.ends_row = true;
+    add(out, &format!("q{n}:range"), range);
     let key = ds.and_then(text_key);
     let (label, value) = match key {
         Some(k) => (format!("Query ({})", ds.map_or("JSON", lang_word)), text_of(&q[k])),
@@ -1130,60 +1161,61 @@ fn query_fields(out: &mut Vec<(String, F)>, n: usize, q: &Value, sources: &[Valu
 fn expression_fields(out: &mut Vec<(String, F)>, n: usize, q: &Value, others: &[String]) {
     let id = |w: &str| format!("q{n}:{w}");
     let ty = type_of(q);
-    let mut head = F::new("", &s(q, "refId"), FK::Note);
-    head.button = "Remove".into();
-    head.lead = TRASH;
-    add(out, &id("remove"), head);
-    let mut kind = select("Expression", opts(&TYPES), &ty).half();
+    add(out, &id("remove"), head_line(q, true));
+    let mut kind = own_width(select("Expression", opts(&TYPES), &ty));
+    kind.before = "Expression".into();
     kind.ends_row = true;
     add(out, &id("type"), kind);
     let expression = text_of(&q["expression"]);
+    // The formula takes the line, as the web's ox-wide.
     let mut formula = text_field("Formula", &expression).placeholder("$A / $B * 100");
+    formula.inline = true;
+    formula.above = true;
     formula.hidden = ty != "math";
     add(out, &id("formula"), formula);
-    let mut input = select("Input", plain(others), &expression).half();
+    let mut input = option(select("Input", plain(others), &expression));
     input.hidden = ty == "math" || ty == "classic_conditions";
     add(out, &id("input"), input);
-    let mut reducer = select("Function", plain(&REDUCERS), q["reducer"].as_str().unwrap_or("last")).half();
+    let mut reducer = option(select("Function", plain(&REDUCERS), q["reducer"].as_str().unwrap_or("last")));
     reducer.hidden = ty != "reduce";
     add(out, &id("reducer"), reducer);
     let mode = q["settings"]["mode"].as_str().unwrap_or("").to_string();
-    let mut m = select("Non-numbers", opts(&MODES), &mode).half();
+    let mut m = option(select("Non-numbers", opts(&MODES), &mode));
     m.hidden = ty != "reduce";
     add(out, &id("mode"), m);
     let with = &q["settings"]["replaceWithValue"];
-    let mut replace = number_field("Replace with", if with.is_null() { "0".into() } else { number(with) }).half();
+    let mut replace = option(number_field("Replace with", if with.is_null() { "0".into() } else { number(with) }));
     replace.hidden = ty != "reduce" || mode != "replaceNN";
     add(out, &id("replace"), replace);
     let c0 = &q["conditions"][0];
-    let mut when = select("When", plain(&REDUCERS), c0["reducer"]["type"].as_str().unwrap_or("last")).half();
+    let mut when = option(select("When", plain(&REDUCERS), c0["reducer"]["type"].as_str().unwrap_or("last")));
     when.hidden = ty != "classic_conditions";
     add(out, &id("when"), when);
     let of_value = c0["query"]["params"][0].as_str().map(str::to_string).unwrap_or_else(|| others.first().cloned().unwrap_or_default());
-    let mut of = select("Of", plain(others), &of_value).half();
+    let mut of = option(select("Of", plain(others), &of_value));
     of.hidden = ty != "classic_conditions";
     add(out, &id("of"), of);
     let ev = ev_of(q);
     let ev_type = s(&ev, "type").into_owned();
     let range = ev_type.contains("range");
     let thr = ty == "threshold" || ty == "classic_conditions";
-    let mut e = select("Fires when the input", opts(&EVALUATORS), &ev_type).half();
+    let mut e = option(select("Fires when the input", opts(&EVALUATORS), &ev_type));
     e.hidden = !thr;
     add(out, &id("ev"), e);
     let param = |i: usize| ev["params"].get(i).map_or_else(|| "0".to_string(), number);
-    let mut p0 = number_field(if range { "From" } else { "Value" }, param(0)).half();
+    let mut p0 = option(number_field(if range { "From" } else { "Value" }, param(0)));
     p0.hidden = !thr;
     add(out, &id("p0"), p0);
-    let mut p1 = number_field("To", param(1)).half();
+    let mut p1 = option(number_field("To", param(1)));
     p1.hidden = !thr || !range;
     add(out, &id("p1"), p1);
-    let mut window = text_field("Window", q["window"].as_str().unwrap_or("1m")).half();
+    let mut window = option(text_field("Window", q["window"].as_str().unwrap_or("1m")));
     window.hidden = ty != "resample";
     add(out, &id("window"), window);
-    let mut down = select("Downsample with", plain(&DOWN), q["downsampler"].as_str().unwrap_or("mean")).half();
+    let mut down = option(select("Downsample with", plain(&DOWN), q["downsampler"].as_str().unwrap_or("mean")));
     down.hidden = ty != "resample";
     add(out, &id("down"), down);
-    let mut up = select("Upsample with", opts(&UP), q["upsampler"].as_str().unwrap_or("fillna")).half();
+    let mut up = option(select("Upsample with", opts(&UP), q["upsampler"].as_str().unwrap_or("fillna")));
     up.hidden = ty != "resample";
     add(out, &id("up"), up);
 }
@@ -1288,6 +1320,10 @@ fn build(d: &Draft, data: &Value) -> Vec<(String, F)> {
         let start = out.len();
         if is_expr(q) {
             expression_fields(&mut out, n, q, &others);
+            // An expression's box on the raised colour, as the web's ox-expr.
+            for (_, f) in &mut out[start..] {
+                f.tint = true;
+            }
         } else {
             query_fields(&mut out, n, q, &sources, queries.len() > 1);
         }

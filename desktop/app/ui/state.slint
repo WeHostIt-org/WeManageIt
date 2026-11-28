@@ -26,6 +26,13 @@ export struct FormCell {
     chosen: int,
     step: int,
     weight: float,
+    // A box at its own width (px, from its longest choice) rather than a
+    // share of the line; words before it (lead, wrapped at lead-w px when
+    // set) or its label above it, as the web's ox-query head and options.
+    px: float,
+    lead: string,
+    lead-w: float,
+    above: bool,
 }
 
 export struct FormField {
@@ -70,6 +77,8 @@ export struct FormField {
     // field's place in form-side, or -1; its boxes keep to the bottom.
     beside3: int,
     quarters: bool,
+    // A framed box on the raised panel colour (the web's ox-expr).
+    tint: bool,
     // A page made of section cards (form-place 7, the web's ox-page
     // panels): 1 opens a card with its heading, 2 inside, 3 closes.
     sect: int,

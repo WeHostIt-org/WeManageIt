@@ -293,6 +293,15 @@ pub struct Field {
     /// its share of the line.
     pub inline: bool,
     pub weight: f32,
+    /// In a line of boxes: the box at this width rather than a share of
+    /// the line, words before it (wrapped at efore_w px when set) or its
+    /// label above it (the web's ox-query head and ox-options).
+    pub px: f32,
+    pub before: String,
+    pub before_w: f32,
+    pub above: bool,
+    /// A framed row on the raised panel colour (the web's ox-expr).
+    pub tint: bool,
     /// An icon path before the field's first button.
     pub lead: &'static str,
     /// An icon path before its second button.
@@ -355,6 +364,11 @@ impl Field {
             offs: vec![],
             inline: false,
             weight: 1.0,
+            px: 0.0,
+            before: String::new(),
+            before_w: 0.0,
+            above: false,
+            tint: false,
             lead: "",
             lead2: "",
         }
@@ -541,6 +555,7 @@ impl Field {
             thirds: false,
             beside3: -1,
             quarters: false,
+            tint: self.tint,
             sect: 0,
             setting: self.setting.as_str().into(),
             about: self.about.as_str().into(),
@@ -1379,8 +1394,19 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
             if f.fields[shown[r]].inline {
                 let mut cells = vec![];
                 let mut k = r;
-                while k < shown.len() && f.fields[shown[k]].inline && (k == r || f.fields[shown[k]].button.is_empty()) {
+                // A line ends at a field with its own button or a note (the
+                // next line's name), or after one that ends its row.
+                while k < shown.len()
+                    && f.fields[shown[k]].inline
+                    && (k == r || (f.fields[shown[k]].button.is_empty() && !f.fields[shown[k - 1]].ends_row && f.fields[shown[k]].kind != Kind::Note))
+                {
                     let x = &f.fields[shown[k]];
+                    // A note opening the line is its bold name (the web's
+                    // query letter), not a box.
+                    if x.kind == Kind::Note {
+                        k += 1;
+                        continue;
+                    }
                     let (kind, options) = match &x.kind {
                         Kind::Select(o) => (1, o.iter().map(|y| SharedString::from(y.1.as_str())).collect::<Vec<_>>()),
                         Kind::Secret => (2, vec![]),
@@ -1395,11 +1421,30 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
                         chosen: x.chosen as i32,
                         step: k as i32,
                         weight: x.weight,
+                        px: x.px,
+                        lead: x.before.as_str().into(),
+                        lead_w: x.before_w,
+                        above: x.above,
                     });
                     k += 1;
                 }
+                // A framed block's line opens or closes the frame when any
+                // of its fields does.
+                let frames: Vec<u8> = (r..k).map(|i| f.fields[shown[i]].frame).collect();
+                let opens = frames.iter().any(|x| *x == 1 || *x == 4);
+                let closes = frames.iter().any(|x| *x == 3 || *x == 4);
+                if frames.iter().any(|x| *x > 0) {
+                    row.frame = match (opens, closes) {
+                        (true, true) => 4,
+                        (true, false) => 1,
+                        (false, true) => 3,
+                        _ => 2,
+                    };
+                }
                 row.kind = 20;
-                row.label = SharedString::new();
+                if f.fields[shown[r]].kind != Kind::Note {
+                    row.label = SharedString::new();
+                }
                 row.cells = ModelRc::new(VecModel::from(cells));
                 rows.push(row);
                 r = k;
