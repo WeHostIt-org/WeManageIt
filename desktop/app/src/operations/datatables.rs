@@ -295,10 +295,11 @@ pub(crate) fn cell_text(v: &Value) -> String {
 }
 
 fn value_cell(v: &Value) -> crate::KCell {
+    // Monospace, as the web's cn-grid cells.
     if v.is_null() {
-        t("NULL").tone(23)
+        t("NULL").tone(23).mono()
     } else {
-        t(cell_text(v))
+        t(cell_text(v)).mono()
     }
 }
 
@@ -321,13 +322,6 @@ fn words(id: &str, title: &str, rows: Vec<crate::KRow>) -> crate::KSec {
     k.widths = super::model((0..n).flat_map(|i| [i as f32, -2.0]).collect::<Vec<_>>());
     k.cols = 2;
     k
-}
-
-/// A heading without a rule, as the web's Empty title.
-fn heading(text: &str) -> crate::KRow {
-    let mut r = row(vec![t(text).tone(1)]);
-    r.kind = 4;
-    r
 }
 
 /// The web's ResultTable: a query's rows under its columns, then how many
@@ -425,10 +419,11 @@ fn tree_rows(x: &Value) -> (Vec<crate::KRow>, Vec<Option<(String, String)>>) {
         let schema = s(&sc, "name").into_owned();
         let mut name = t(schema.clone());
         name.lead = DATABASE.into();
-        name.bold = true;
         let mut h = row(vec![name]);
         h.kind = 24;
         h.on = true;
+        // The web's cn-schema-name: muted, over its tables.
+        h.pick = 4;
         rows.push(h);
         at.push(None);
         let tables = arr(&sc["tables"]);
@@ -442,18 +437,18 @@ fn tree_rows(x: &Value) -> (Vec<crate::KRow>, Vec<Option<(String, String)>>) {
         }
         for tb in tables {
             let name = s(&tb, "name").into_owned();
-            let mut link = t(name.clone()).link();
+            // A break after each underscore, as the web's wraps daily_ totals.
+            let mut link = t(name.replace('_', "_\u{200B}")).link();
             link.lead = TABLE.into();
-            link.plain2 = true;
-            link.bold = chosen.as_ref().is_some_and(|(a, b)| *a == schema && *b == name);
+            let here = chosen.as_ref().is_some_and(|(a, b)| *a == schema && *b == name);
             let mut cells = vec![link];
             if s(&tb, "kind") != "table" {
-                cells.push(t(s(&tb, "kind").into_owned()).tone(14));
+                cells.push(t(s(&tb, "kind").into_owned()).tone(5));
             }
             let mut r = row(cells);
             r.kind = 24;
             r.on = true;
-            r.pick = 1;
+            r.pick = if here { 3 } else { 2 };
             rows.push(r);
             at.push(Some((schema.clone(), name)));
         }
@@ -469,7 +464,7 @@ fn tree_sec(x: &Value) -> crate::KSec {
 
 fn data_sec(x: &Value) -> crate::KSec {
     let Some((schema, table, offset)) = selected(x) else {
-        return words("dt-rows", "Rows", vec![heading("Choose a Table"), muted("Pick a table on the left to browse its rows.")]);
+        return super::vulnerabilities::empty("dt-rows", "Choose a Table", "Pick a table on the left to browse its rows.");
     };
     let title = format!("{schema}.{table}");
     let Some(ti) = chosen_table(x) else { return words("dt-rows", &title, vec![]) };
@@ -526,7 +521,7 @@ fn data_sec(x: &Value) -> crate::KSec {
 fn structure_sec(x: &Value) -> crate::KSec {
     let title = selected(x).map(|(a, b, _)| format!("{a}.{b}")).unwrap_or_else(|| "Structure".into());
     let Some(ti) = chosen_table(x) else {
-        return words("dt-columns", &title, vec![heading("Choose a Table"), muted("Pick a table on the left to see its columns.")]);
+        return super::vulnerabilities::empty("dt-columns", "Choose a Table", "Pick a table on the left to see its columns.");
     };
     let is_table = s(&ti, "kind") == "table";
     let key: Vec<String> = arr(&ti["key"]).iter().filter_map(Value::as_str).map(String::from).collect();
@@ -572,7 +567,7 @@ fn console_sec(x: &Value) -> crate::KSec {
 fn history_sec(x: &Value, id: &str, title: &str, empty: &str, note: &str) -> crate::KSec {
     let assets = arr(&x["assets"]);
     if assets.is_empty() {
-        return words(id, title, vec![heading(empty), muted(note)]);
+        return super::vulnerabilities::empty(id, empty, note);
     }
     let last = |a: &Value, at: &str, by: &str, job: &str| {
         if s(a, at).is_empty() {
@@ -586,14 +581,14 @@ fn history_sec(x: &Value, id: &str, title: &str, empty: &str, note: &str) -> cra
         .map(|a| {
             row(vec![
                 t(s(a, "name").into_owned()).mono(),
-                t(a["reads"].as_i64().unwrap_or(0).to_string()).tone(21),
+                t(a["reads"].as_i64().unwrap_or(0).to_string()),
                 t(last(a, "lastReadAt", "lastReadBy", "lastReadJob")),
-                t(a["writes"].as_i64().unwrap_or(0).to_string()).tone(21),
+                t(a["writes"].as_i64().unwrap_or(0).to_string()),
                 t(last(a, "lastWriteAt", "lastWriteBy", "lastWriteJob")),
             ])
         })
         .collect();
-    crate::kube::table(sec(id, 0, title), &["Table", "Reads", "Last read", "Writes", "Last written"], &[0.3, 0.1, 0.25, 0.1, 0.25], rows)
+    crate::kube::table(sec(id, 0, title), &["Table", "Reads", "Last read", "Writes", "Last written"], &[0.2, 0.1, 0.32, 0.1, 0.28], rows)
 }
 
 /// How often the chosen table was read and written through WeManageIt.
@@ -649,7 +644,17 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         };
         let n = arr(&x["assets"]).len();
         let mut tabs = sec("dt-tabs", 23, "");
-        let mut r = row(TABS.iter().enumerate().map(|(i, l)| if i == 3 && n > 0 { t(format!("{l} {n}")) } else { t(*l) }).collect());
+        let mut r = row(TABS
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                let mut c = t(*l);
+                if i == 3 && n > 0 {
+                    c.sub = n.to_string().into();
+                }
+                c
+            })
+            .collect());
         r.pick = tab;
         tabs.rows = super::model(vec![r]);
         let mut band = crate::kube::two_own(tree_sec(&x), main, 0.24);
