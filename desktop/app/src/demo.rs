@@ -641,8 +641,12 @@ pub fn show(ui: &AppWindow, which: &str) {
         Some(b) => (b, true),
         None => (if which == "loading" { "shell" } else { which }, false),
     };
-    show_page(ui, base);
     let s = ui.global::<AppState>();
+    // The web harness has one invitation waiting on every page, so the
+    // sidebar's Workspace Home count shows everywhere (the live app polls
+    // it every minute).
+    s.set_invitations_count(1);
+    show_page(ui, base);
     if which == "loading" {
         s.set_list_rows(ModelRc::default());
         s.set_list_empty("Loading…".into());

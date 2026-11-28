@@ -266,7 +266,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             })
             .collect();
         // Headed in capitals, as the web's table.
-        bands.push(crate::kube::one(crate::kube::scroll(crate::kube::table(
+        bands.push(crate::kube::one(crate::kube::caps(crate::kube::table(
             sec("wh-items", 0, ""),
             &["Type", "Name", "Folder", "Tags", "Modified", "Last Run"],
             &[0.1, 0.27, 0.12, 0.18, 0.2, 0.13],
