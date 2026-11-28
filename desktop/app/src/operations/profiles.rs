@@ -572,8 +572,9 @@ fn unit_scale(unit: &str) -> (f64, &'static str) {
     }
 }
 
-/// A timeline over the range, `w` wide.
-fn timeline(title: &str, series: &Value, label: &str, unit: &str, (from, to): (&str, &str), w: f64) -> crate::LineFig {
+/// A timeline over the range, `w` wide, untitled as the web's (its panel
+/// names it).
+fn timeline(series: &Value, label: &str, unit: &str, (from, to): (&str, &str), w: f64) -> crate::LineFig {
     let (div, suffix) = unit_scale(unit);
     let list: Vec<Series> = arr(&series["series"])
         .iter()
@@ -584,7 +585,7 @@ fn timeline(title: &str, series: &Value, label: &str, unit: &str, (from, to): (&
         .collect();
     let now = super::now();
     let offset = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
-    crate::linechart::build(title, &list, suffix, 0.0, Some(to_ms(from, now * 1000) / 1000), Some(to_ms(to, now * 1000) / 1000), w, offset)
+    crate::linechart::build("", &list, suffix, 0.0, Some(to_ms(from, now * 1000) / 1000), Some(to_ms(to, now * 1000) / 1000), w, offset)
 }
 
 /// The Selection panel: service, profile type, label filters and links.
@@ -785,11 +786,11 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 let (b, c) = (pair("baseline"), pair("comparison"));
                 let mut base = sec("pf-baseline", 26, "Baseline");
                 base.meta = format!("{}.", describe_ms(&b)).into();
-                base.figs = super::model(vec![timeline("Baseline Timeline", &x["series"], &label, &unit, (&from, &to), 480.0)]);
+                base.figs = super::model(vec![timeline(&x["series"], &label, &unit, (&from, &to), 480.0)]);
                 base.error = s(&x, "seriesError").into_owned().into();
                 let mut comp = sec("pf-comparison", 26, "Comparison");
                 comp.meta = format!("{}.", describe_ms(&c)).into();
-                comp.figs = super::model(vec![timeline("Comparison Timeline", &x["series"], &label, &unit, (&from, &to), 480.0)]);
+                comp.figs = super::model(vec![timeline(&x["series"], &label, &unit, (&from, &to), 480.0)]);
                 comp.error = s(&x, "seriesError").into_owned().into();
                 bands.push(crate::kube::two_own(base, comp, 0.5));
                 let stack = state.filters.iter().any(|(k, v)| k.trim() == "compose_project" && !v.is_empty()) && scoped(&state);
@@ -803,7 +804,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
             } else {
                 let mut tl = sec("pf-timeline", 26, "Timeline");
                 tl.meta = format!("{label} over {}.", describe(&from, &to).to_lowercase()).into();
-                tl.figs = super::model(vec![timeline(&format!("{label} Timeline"), &x["series"], &label, &unit, (&from, &to), 1000.0)]);
+                tl.figs = super::model(vec![timeline(&x["series"], &label, &unit, (&from, &to), 1000.0)]);
                 tl.error = s(&x, "seriesError").into_owned().into();
                 bands.push(crate::kube::one(tl));
                 let meta = format!("{label}, {}", if selector.is_empty() { "all services" } else { &selector });
