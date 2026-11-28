@@ -884,9 +884,12 @@ fn protocols_secs(x: &Value, v: &Value, manage: bool, is_admin: bool, server: &s
         r.off = !is_admin || !active || (!checked && !may);
         rows.push(r);
     }
-    let mut words = row(vec![t(
-        "Username anonymous with any password, over the protocols chosen. Anonymous access only lists and downloads; uploads from people without an account go through a drop-box link.",
-    )]);
+    // "anonymous" as code, as the web's.
+    let mut said = t("Username ");
+    said.sub = "anonymous".into();
+    said.sub2 = " with any password, over the protocols chosen. Anonymous access only lists and downloads; uploads from people without an account go through a drop-box link.".into();
+    said.mono = true;
+    let mut words = row(vec![said]);
     words.kind = 6;
     rows.push(words);
     // The web's notice comes under the words.
@@ -1017,8 +1020,11 @@ fn draw_share(st: &crate::AppState, x: &Value, v: &Value) {
     let path = if s(v, "source") == "volume" { s(v, "volume") } else { s(v, "path") };
     let mut meta = vec![
         crate::MetaPart { text: format!("{} {}", if s(v, "source") == "remote" { "Connection" } else { "Server" }, source_where(v, x)).into(), tone: -1 },
-        crate::MetaPart { text: path.as_ref().into(), tone: -1 },
-        crate::MetaPart { text: format!("Slug {}", s(v, "slug")).into(), tone: -1 },
+        // The path and slug as code, as the web's.
+        crate::MetaPart { text: path.as_ref().into(), tone: -2 },
+        crate::MetaPart { text: "  Slug".into(), tone: -1 },
+        crate::MetaPart { text: s(v, "slug").into_owned().into(), tone: -2 },
+        crate::MetaPart { text: " ".into(), tone: -1 },
     ];
     meta.push(crate::MetaPart { text: word.into(), tone: meta_level(tone) });
     st.set_list_meta(super::model(meta));

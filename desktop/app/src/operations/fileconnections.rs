@@ -1007,7 +1007,8 @@ fn job_panels(x: &Value, f: &Value, cx: &JobCx) -> Vec<FormPanel> {
         [
             pick_of(kind_key, &kinds, &s(f, kind_key), "Kind", ""),
             (choose("Location", &labels, at, ""), Slot::Pick(id_key, values)),
-            (input("Folder", &s(f, path_key), ph, ""), Slot::Text(path_key)),
+            // A path, in monospace as the web's.
+            (mono_input(input("Folder", &s(f, path_key), ph, "")), Slot::Text(path_key)),
         ]
     };
     for (a, b) in end("source").into_iter().zip(end("target")) {
@@ -2097,6 +2098,14 @@ pub static FILE_CONNECTIONS: Spec = Spec {
     live: "api:/file-connections",
     hint: "",
 };
+
+/// An input row whose box is in monospace (a path).
+fn mono_input(mut r: KRow) -> KRow {
+    let mut cells: Vec<crate::KCell> = slint::Model::iter(&r.cells).collect();
+    cells[0].mono = true;
+    r.cells = super::model(cells);
+    r
+}
 
 #[cfg(test)]
 mod tests {
