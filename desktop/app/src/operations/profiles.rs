@@ -18,7 +18,7 @@ use super::catalog::{s, Items, Side, Spec, Tab};
 use super::checkouts::{arr, data, demo_data, page_data};
 use crate::kube::tabs::{choose, input};
 use crate::kube::{act, row, sec, t, Cx};
-use crate::linechart::{Point, Series};
+
 use crate::TableCell;
 
 /// Lucide's plus, trash-2 and flame.
@@ -79,6 +79,8 @@ thread_local! {
     static TAB: Cell<i32> = const { Cell::new(0) };
     /// The Top Table's functions in the order shown.
     static SHOWN: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The Timeline's window (epoch ms), for a range dragged across it.
+    static WINDOW: Cell<(i64, i64)> = const { Cell::new((0, 0)) };
 }
 
 fn state() -> State {
@@ -563,29 +565,32 @@ fn scope(x: &Value, st: &State) -> String {
     parts.join(" · ")
 }
 
-/// The panel's unit: a nanoseconds profile in seconds, bytes in MiB.
-fn unit_scale(unit: &str) -> (f64, &'static str) {
+/// The web's panelUnit: nanoseconds and bytes as Grafana's units.
+fn chart_unit(unit: &str) -> &'static str {
     match unit {
-        "nanoseconds" | "ns" => (1e9, " s"),
-        "bytes" => (1_048_576.0, " MiB"),
-        _ => (1.0, ""),
+        "nanoseconds" | "ns" => "@ns",
+        "bytes" => "@bytes",
+        _ => "",
     }
 }
 
-/// A timeline over the range, `w` wide, untitled as the web's (its panel
-/// names it).
-fn timeline(series: &Value, label: &str, unit: &str, (from, to): (&str, &str), w: f64) -> crate::LineFig {
-    let (div, suffix) = unit_scale(unit);
-    let list: Vec<Series> = arr(&series["series"])
+/// The range's window in epoch ms.
+fn window(from: &str, to: &str) -> (i64, i64) {
+    let now = super::now() * 1000;
+    (to_ms(from, now), to_ms(to, now))
+}
+
+/// A timeline over the range, as the web's Viz: about `px` wide and 110
+/// high, the area under its line tinted, no title (its panel names it) and
+/// no legend; a drag across it picks a range when `pick`.
+fn timeline(series: &Value, label: &str, unit: &str, (a, b): (i64, i64), px: f64, pick: bool) -> crate::ChartData {
+    use super::chart::{Plot, Series};
+    let list = arr(&series["series"])
         .iter()
-        .map(|x| Series {
-            label: label.to_string(),
-            points: arr(&x["points"]).iter().filter_map(|p| Some(Point { at: p[0].as_i64()? / 1000, value: p[1].as_f64().map(|v| v / div) })).collect(),
-        })
+        .map(|x| Series { name: label.to_string(), points: arr(&x["points"]).iter().filter_map(|p| Some((p[0].as_f64()?, p[1].as_f64()))).collect(), tone: 0 })
         .collect();
-    let now = super::now();
-    let offset = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
-    crate::linechart::build("", &list, suffix, 0.0, Some(to_ms(from, now * 1000) / 1000), Some(to_ms(to, now * 1000) / 1000), w, offset)
+    let plot = Plot { series: list, unit: chart_unit(unit).into(), window: Some((a as f64, b as f64)), fill: true, quiet: true, pickable: pick, ..Default::default() };
+    super::chart::data_at(&plot, (110.0 / px) as f32, px)
 }
 
 /// The Selection panel: service, profile type, label filters and links.
@@ -784,13 +789,14 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                     (a[0].as_str().unwrap_or_default().to_string(), a[1].as_str().unwrap_or_default().to_string())
                 };
                 let (b, c) = (pair("baseline"), pair("comparison"));
-                let mut base = sec("pf-baseline", 26, "Baseline");
+                let range = window(&from, &to);
+                let mut base = sec("pf-baseline", 36, "Baseline");
                 base.meta = format!("{}.", describe_ms(&b)).into();
-                base.figs = super::model(vec![timeline(&x["series"], &label, &unit, (&from, &to), 480.0)]);
+                base.plot = timeline(&x["series"], &label, &unit, range, 380.0, false);
                 base.error = s(&x, "seriesError").into_owned().into();
-                let mut comp = sec("pf-comparison", 26, "Comparison");
+                let mut comp = sec("pf-comparison", 36, "Comparison");
                 comp.meta = format!("{}.", describe_ms(&c)).into();
-                comp.figs = super::model(vec![timeline(&x["series"], &label, &unit, (&from, &to), 480.0)]);
+                comp.plot = timeline(&x["series"], &label, &unit, range, 380.0, false);
                 comp.error = s(&x, "seriesError").into_owned().into();
                 bands.push(crate::kube::two_own(base, comp, 0.5));
                 let stack = state.filters.iter().any(|(k, v)| k.trim() == "compose_project" && !v.is_empty()) && scoped(&state);
@@ -802,9 +808,11 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                 parts.extend(viewer(&x["diff"], &state));
                 bands.push(crate::kube::joined(parts));
             } else {
-                let mut tl = sec("pf-timeline", 26, "Timeline");
-                tl.meta = format!("{label} over {}.", describe(&from, &to).to_lowercase()).into();
-                tl.figs = super::model(vec![timeline(&x["series"], &label, &unit, (&from, &to), 1000.0)]);
+                let range = window(&from, &to);
+                WINDOW.with(|w| w.set(range));
+                let mut tl = sec("pf-timeline", 36, "Timeline");
+                tl.meta = format!("{label} over {}. Drag across it to narrow the range.", describe(&from, &to).to_lowercase()).into();
+                tl.plot = timeline(&x["series"], &label, &unit, range, 880.0, true);
                 tl.error = s(&x, "seriesError").into_owned().into();
                 bands.push(crate::kube::one(tl));
                 let meta = format!("{label}, {}", if selector.is_empty() { "all services" } else { &selector });
@@ -918,10 +926,24 @@ pub fn header(app: &crate::App, id: &str) -> bool {
     true
 }
 
-pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, _item: i32) {
+pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, item: i32) {
     let st = state();
     let diff = TAB.with(Cell::get) == 1;
     match (sid, id) {
+        // A range dragged across the Timeline (ten-thousandths of it), as
+        // the web's onRange: the range becomes that window.
+        ("pf-timeline", "range") => {
+            let (a, b) = WINDOW.with(Cell::get);
+            if b > a {
+                let at = |n: i32| (a + ((b - a) as f64 * n.clamp(0, 10_000) as f64 / 10_000.0).round() as i64).to_string();
+                change(|s| {
+                    s.from = at(row);
+                    s.to = at(item);
+                    s.all = false;
+                });
+                reload(app);
+            }
+        }
         (_, "pf-remove") => {
             if let Some(i) = sid.strip_prefix("pf-pair-").and_then(|i| i.parse::<usize>().ok()) {
                 change(|s| {

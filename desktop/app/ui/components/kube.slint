@@ -4938,6 +4938,10 @@ component Panel inherits Rectangle {
                 data: root.s.plot;
                 border-width: 0px;
                 background: transparent;
+                // A dragged range, in ten-thousandths of the plot's width.
+                picked(a, b) => {
+                    AppState.kube-act(root.s.id, "range", round(a * 10000), round(b * 10000));
+                }
             }
         }
         // Observe charts two to a row (kind 37), each in its own box.

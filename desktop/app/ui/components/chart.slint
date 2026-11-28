@@ -14,6 +14,8 @@ export struct ChartSeries {
     // A dashed layer of bars: its dashed edges; its bars then take the
     // panel's colour.
     outline: string,
+    // The line's runs closed to the foot, tinted under it (the web's fill).
+    area: string,
 }
 
 // A tick on an axis: where it sits (0 to 1, left to right or bottom to
@@ -45,10 +47,14 @@ export struct ChartData {
     // start and end.
     xticks: [AxisTick],
     yticks: [AxisTick],
+    // A drag across the plot picks a range (the web's onRange).
+    pickable: bool,
 }
 
 export component Chart inherits Rectangle {
     in property <ChartData> data;
+    // The range dragged across, as shares of the plot's width (0 to 1).
+    callback picked(float, float);
     vertical-stretch: 0;
     background: Graphite.panel;
     border-radius: Tokens.panel-radius;
@@ -173,6 +179,17 @@ export component Chart inherits Rectangle {
                     height: plot.height;
                     viewbox-width: 1000;
                     viewbox-height: 1000 * root.data.ratio;
+                    commands: s.area;
+                    stroke: transparent;
+                    stroke-width: 0px;
+                    fill: root.tone(s.tone).with-alpha(0.18);
+                    visible: s.area != "";
+                }
+                for s in root.data.series: Path {
+                    width: plot.width;
+                    height: plot.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 1000 * root.data.ratio;
                     commands: s.commands;
                     stroke: root.data.bars ? transparent : root.tone(s.tone);
                     stroke-width: root.data.bars ? 0px : 1.6px;
@@ -188,6 +205,32 @@ export component Chart inherits Rectangle {
                     stroke-width: 1.2px;
                     fill: transparent;
                     visible: s.outline != "";
+                }
+                // A drag across the plot: the range under it shaded while
+                // dragging, then picked.
+                if root.data.pickable: drag := TouchArea {
+                    property <length> from;
+                    property <bool> dragging;
+                    mouse-cursor: crosshair;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                            self.from = self.mouse-x;
+                            self.dragging = true;
+                        }
+                        if e.kind == PointerEventKind.up && self.dragging {
+                            self.dragging = false;
+                            if abs(self.mouse-x - self.from) > 4px {
+                                root.picked(max(0, min(self.from, self.mouse-x) / self.width), min(1, max(self.from, self.mouse-x) / self.width));
+                            }
+                        }
+                    }
+                    Rectangle {
+                        visible: drag.dragging;
+                        x: max(0px, min(drag.from, drag.mouse-x));
+                        width: min(drag.width, max(drag.from, drag.mouse-x)) - self.x;
+                        height: drag.height;
+                        background: Tokens.chart-blue.with-alpha(0.15);
+                    }
                 }
             }
             for k in root.data.xticks: VerticalLayout {
@@ -224,7 +267,7 @@ export component Chart inherits Rectangle {
             }
         }        // The legend under the chart, each series' line (dashed as drawn)
         // before its name, as the web's.
-        if root.data.note == "" && root.data.series.length > 0: HorizontalLayout {
+        if root.data.note == "" && root.data.legend.length > 0: HorizontalLayout {
             padding-top: 4px;
             spacing: 16px;
             alignment: start;

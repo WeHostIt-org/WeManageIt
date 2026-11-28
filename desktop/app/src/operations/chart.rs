@@ -29,6 +29,15 @@ pub struct Plot {
     pub note: String,
     pub start: String,
     pub end: String,
+    /// The time shown (epoch ms), rather than the points' first and last
+    /// (the web's range prop).
+    pub window: Option<(f64, f64)>,
+    /// The area under each line tinted (the web's fillOpacity 18).
+    pub fill: bool,
+    /// No legend (the web's showLegend false).
+    pub quiet: bool,
+    /// A drag across the plot picks a range (the web's onRange).
+    pub pickable: bool,
 }
 
 const W: f64 = 1000.0;
@@ -154,16 +163,17 @@ pub fn data_at(p: &Plot, ratio: f32, px: f64) -> ChartData {
     let (paths, outlines, (lo, top)) = if p.bars {
         bars(&series, h)
     } else {
-        let (l, range) = lines(&series, h);
+        let (l, range) = lines(&series, h, p.window);
         (l, vec![], range)
     };
-    out.top = format!("{}{}", short(top), p.unit).into();
+    out.pickable = p.pickable;
+    out.top = axis_text(top, top, &p.unit).into();
     // The web's axes (uPlot): values about 30px apart, times about 70px
     // apart, for a plot about PX wide.
     let ys = y_ticks(lo, top, px * ratio as f64);
     let step = if ys.len() > 1 { ys[1].1 - ys[0].1 } else { 1.0 };
-    out.yticks = tick_model(ys.into_iter().map(|(at, v)| (at, format!("{}{}", tick_text(v, step), p.unit), String::new())).collect());
-    if let Some((t0, t1)) = time_domain(&series, p.bars) {
+    out.yticks = tick_model(ys.into_iter().map(|(at, v)| (at, axis_text(v, step, &p.unit), String::new())).collect());
+    if let Some((t0, t1)) = p.window.filter(|(a, b)| *a > 1e11 && b > a).or_else(|| time_domain(&series, p.bars)) {
         let off = wmi_desktop_platform::utc_offset_minutes() as f64 * 60_000.0;
         out.xticks = tick_model(x_ticks(t0, t1, px, off).into_iter().map(|(t, l, s)| ((t - t0) / (t1 - t0), l, s)).collect());
     }
@@ -182,6 +192,7 @@ pub fn data_at(p: &Plot, ratio: f32, px: f64) -> ChartData {
                 _ => String::new(),
             };
             ChartSeries {
+                area: if p.fill && !p.bars { area(&c, h) } else { String::new() }.into(),
                 name: s.name.as_str().into(),
                 commands: if pat.is_empty() || p.bars { c } else { dashed(&c, pat, UNIT) }.into(),
                 tone: s.tone,
@@ -192,7 +203,7 @@ pub fn data_at(p: &Plot, ratio: f32, px: f64) -> ChartData {
         .collect();
     // A small chart (the Metrics Browser's By Label) names only what fits;
     // a full-width one is wider than its nominal PX, so names them all.
-    out.legend = ModelRc::new(VecModel::from(legend_fit(&list, if px < PX { px } else { f64::INFINITY })));
+    out.legend = ModelRc::new(VecModel::from(if p.quiet { vec![] } else { legend_fit(&list, if px < PX { px } else { f64::INFINITY }) }));
     out.series = ModelRc::new(VecModel::from(list));
     out
 }
@@ -230,6 +241,49 @@ fn tick_text(v: f64, step: f64) -> String {
         })
         .unwrap_or(6) as usize;
     format!("{v:.places$}")
+}
+
+/// A value on the y axis in the plot's unit: after the number, or for the
+/// web's units (@ns, @bytes) scaled to the largest that keeps it at least
+/// 1, as Grafana's: 0 ns, 500 ms, 1 s, 2 MiB.
+fn axis_text(v: f64, step: f64, unit: &str) -> String {
+    const NS: [(f64, &str); 7] = [(1.0, "ns"), (1e3, "µs"), (1e6, "ms"), (1e9, "s"), (60e9, "min"), (3600e9, "hour"), (86_400e9, "day")];
+    const BYTES: [(f64, &str); 5] = [(1.0, "B"), (1024.0, "KiB"), (1_048_576.0, "MiB"), (1_073_741_824.0, "GiB"), (1_099_511_627_776.0, "TiB")];
+    let scale: &[(f64, &str)] = match unit {
+        "@ns" => &NS,
+        "@bytes" => &BYTES,
+        _ => return format!("{}{unit}", tick_text(v, step)),
+    };
+    let (f, name) = scale.iter().rev().find(|(f, _)| v.abs() >= *f).copied().unwrap_or(scale[0]);
+    let n = v / f;
+    let places = (0..3).find(|d| ((n * 10f64.powi(*d)).round() - n * 10f64.powi(*d)).abs() < 1e-6).unwrap_or(2) as usize;
+    format!("{n:.places$} {name}")
+}
+
+/// A line's runs closed down to the plot's foot, for the tint under it.
+fn area(commands: &str, h: f64) -> String {
+    let mut out = String::new();
+    let mut run: Vec<(f64, f64)> = vec![];
+    let close = |run: &mut Vec<(f64, f64)>, out: &mut String| {
+        if run.len() > 1 {
+            for (i, (x, y)) in run.iter().enumerate() {
+                out.push_str(&format!("{}{x:.1} {y:.1} ", if i == 0 { "M" } else { "L" }));
+            }
+            out.push_str(&format!("L{:.1} {h:.1} L{:.1} {h:.1} Z ", run[run.len() - 1].0, run[0].0));
+        }
+        run.clear();
+    };
+    let mut it = commands.split_whitespace();
+    while let Some(tok) = it.next() {
+        let (cmd, xs) = tok.split_at(1);
+        let (Ok(x), Some(Ok(y))) = (xs.parse::<f64>(), it.next().map(str::parse::<f64>)) else { continue };
+        if cmd == "M" {
+            close(&mut run, &mut out);
+        }
+        run.push((x, y));
+    }
+    close(&mut run, &mut out);
+    out
 }
 
 fn tick_model(ticks: Vec<(f64, String, String)>) -> ModelRc<AxisTick> {
@@ -418,9 +472,9 @@ fn dashed(commands: &str, pat: &[f64], scale: f64) -> String {
     out
 }
 
-fn lines(series: &[&Series], h: f64) -> (Vec<String>, (f64, f64)) {
+fn lines(series: &[&Series], h: f64, window: Option<(f64, f64)>) -> (Vec<String>, (f64, f64)) {
     let xs = series.iter().flat_map(|s| s.points.iter().map(|p| p.0));
-    let (lo, hi) = xs.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x)));
+    let (lo, hi) = window.filter(|(a, b)| b > a).unwrap_or_else(|| xs.fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(x), b.max(x))));
     let span = if hi > lo { hi - lo } else { 1.0 };
     let ys = series.iter().flat_map(|s| s.points.iter().filter_map(|p| p.1));
     let (ylo, yhi) = ys.fold((f64::MAX, f64::MIN), |(a, b), y| (a.min(y), b.max(y)));
@@ -487,13 +541,27 @@ fn bars(series: &[&Series], ht: f64) -> (Vec<String>, Vec<String>, (f64, f64)) {
 /// A plot from a query answer: its series over the chosen range.
 pub fn timeseries(resp: &Value, panel: Option<&str>, title: &str, unit: &str) -> Plot {
     let (frames, error) = frames(resp, panel);
-    Plot { title: title.into(), series: series_of(frames), unit: unit.into(), note: error, start: range().2.into(), end: "Now".into(), bars: false }
+    Plot { title: title.into(), series: series_of(frames), unit: unit.into(), note: error, start: range().2.into(), end: "Now".into(), ..Default::default() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn web_units_scale_as_grafanas() {
+        assert_eq!(axis_text(0.0, 5e8, "@ns"), "0 ns");
+        assert_eq!(axis_text(1e9, 5e8, "@ns"), "1 s");
+        assert_eq!(axis_text(5e8, 5e8, "@ns"), "500 ms");
+        assert_eq!(axis_text(1.5 * 1_048_576.0, 1.0, "@bytes"), "1.5 MiB");
+        assert_eq!(axis_text(2.5, 0.5, " %"), "2.5 %");
+    }
+
+    #[test]
+    fn an_area_closes_each_run_at_the_foot() {
+        assert_eq!(area("M0.0 5.0 L10.0 2.0 M20.0 1.0", 8.0), "M0.0 5.0 L10.0 2.0 L10.0 8.0 L0.0 8.0 Z ");
+    }
 
     #[test]
     fn reads_columns_into_lines() {
@@ -503,7 +571,7 @@ mod tests {
         let p = timeseries(&resp, None, "Up", "");
         assert_eq!(p.series.len(), 1);
         assert_eq!(p.series[0].name, "job=api");
-        let (paths, (lo, top)) = lines(&p.series.iter().collect::<Vec<_>>(), 200.0);
+        let (paths, (lo, top)) = lines(&p.series.iter().collect::<Vec<_>>(), 200.0, None);
         // As uPlot: 1 to 3 padded by a tenth of the spread.
         assert!((lo - 0.8).abs() < 1e-9 && (top - 3.2).abs() < 1e-9);
         // The gap starts a new stroke.
