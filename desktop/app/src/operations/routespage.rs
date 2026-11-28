@@ -230,7 +230,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let rows = shown(&all, &extra);
     let mut count = row(vec![t(format!("{} {}", rows.len(), if rows.len() == 1 { "route" } else { "routes" }))]);
     count.kind = 6;
-    let bar = crate::panels::filters("rt-filter", vec![choose("State", &STATES.map(String::from), f.state, ""), count], &[140.0, 120.0]);
+    let bar = crate::panels::filters("rt-filter", vec![choose("State", &STATES.map(String::from), f.state, ""), count], &[140.0, -120.0]);
     let title = if trash { "Trash" } else { "Routes" };
     let body = if rows.is_empty() {
         let mut k = sec("rt-list", 2, title);
