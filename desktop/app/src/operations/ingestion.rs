@@ -245,12 +245,15 @@ fn agents_bands(agents: &[Value]) -> Vec<crate::KBand> {
             ])
         })
         .collect();
-    parts.push(crate::kube::table(
+    let mut table = crate::kube::table(
         sec("ig-agents", 0, ""),
         &["Server", "Logs", "Sources", "Metrics every", "Redaction", ""],
         &[0.22, 0.18, 0.25, 0.12, 0.12, 0.11],
         rows,
-    ));
+    );
+    // On the page, as the web's.
+    table.bare = true;
+    parts.push(table);
     parts.into_iter().map(crate::kube::one).collect()
 }
 
@@ -329,6 +332,8 @@ fn agent_form(a: &Value) -> Form {
     fields.push(paths);
     let path = format!("/api/observe/agent-logs/{}", crate::search::encode(&s(a, "environmentId")));
     let mut f = Form::new("ig-agent", &format!("Collection on {}", s(a, "name")), "PUT", path, fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.base = init;
     f.data = json!({ "orig": sources, "kinds": sources.iter().map(|x| s(x, "kind").into_owned()).collect::<Vec<_>>() });
@@ -833,6 +838,8 @@ fn token_form(x: &Value) -> Form {
     sign.item = 6;
     let mut f =
         Form::new("ig-token", "New Ingest Token", "POST", "/api/observe/ingest-tokens", vec![name, signals, server, legend, add, series, bytes, days, sign]);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.submit = "Create the Token".into();
     f.base = json!({ "workspaceId": "" });
     f.ready = |f| f.get("signals").is_some_and(|x| x.picked.iter().any(|p| *p));
@@ -1028,6 +1035,8 @@ fn scrape_form(job: Option<&Value>, x: &Value) -> Form {
         None => ("POST", "/api/observe/scrape-jobs".to_string(), "New Scrape Job".to_string()),
     };
     let mut f = Form::new("ig-job", &title, method, path, fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.wide = true;
     f.submit = if job.is_some() { "Save" } else { "Create the Job" }.into();
     f.base = j;
@@ -1258,6 +1267,8 @@ fn target_form(p: Option<&Value>, x: &Value) -> Form {
         None => ("POST", "/api/observe/profiles/targets".to_string(), "New Profile Target".to_string()),
     };
     let mut f = Form::new("ig-pf-target", &title, method, path, vec![service, url, env, enabled]);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
     f.submit = if p.is_some() { "Save" } else { "Add the Target" }.into();
     if let Some(p) = p {
         f.base = json!({ "version": p["version"] });
@@ -1276,7 +1287,7 @@ fn target_form(p: Option<&Value>, x: &Value) -> Form {
 // ---- Stats -----------------------------------------------------------------------------
 
 fn stats_bands(x: &Value) -> Vec<crate::KBand> {
-    let mut bands = vec![crate::kube::one(button_row("ig-stats-bar", vec![act("ig-refresh", "Refresh", false)]))];
+    let mut bands = vec![crate::kube::one(button_row("ig-stats-bar", vec![act("ig-refresh", "@refresh", false)]))];
     let st = &x["stats"];
     if !st.is_object() {
         return bands;
