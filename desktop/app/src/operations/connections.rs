@@ -251,7 +251,7 @@ fn resources_band(x: &Value, develop: bool) -> crate::KBand {
     let none = rows.is_empty();
     let mut k =
         crate::kube::table(sec("cn-resources", 0, "Resources"), &["Name", "Type", "Folder", "Secrets", "Changed"], &[0.32, 0.18, 0.16, 0.14, 0.2], rows);
-    k.bar = super::model(vec![input("", &f.0, "Search names and descriptions", ""), choose("", &opts, at, "")]);
+    k.bar = super::model(vec![search(&f.0, "Search names and descriptions"), choose("", &opts, at, "")]);
     let loaded = x["resources"].is_array();
     if loaded && all.is_empty() {
         let mut e = sec("cn-empty", 14, "No Resources Yet");
@@ -267,8 +267,20 @@ fn resources_band(x: &Value, develop: bool) -> crate::KBand {
         m.rows = super::model(vec![row(vec![t("No resources match.").tone(23)])]);
         crate::kube::joined(vec![k, m])
     } else {
-        crate::kube::one(k)
+        // A record opens as a card beside the table, as the web's inspector.
+        crate::kube::two_own(k, crate::kube::inspector_slot("cn-inspector"), 0.6)
     }
+}
+
+/// A search box with the web's magnifier before it.
+fn search(q: &str, hint: &str) -> crate::KRow {
+    use slint::Model as _;
+    let r = input("", q, hint, "");
+    if let Some(mut c) = r.cells.row_data(0) {
+        c.lead = "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M21 21l-4.3-4.3".into();
+        r.cells.set_row_data(0, c);
+    }
+    r
 }
 
 fn credentials_band(x: &Value, develop: bool) -> crate::KBand {
@@ -277,8 +289,8 @@ fn credentials_band(x: &Value, develop: bool) -> crate::KBand {
     let rows: Vec<crate::KRow> = shown_credentials(x)
         .iter()
         .map(|c| {
-            let mut h = t("").tone(18).mono();
-            h.lines = super::model(hosts(c).into_iter().map(|x| crate::KLine { text: x.into(), ..Default::default() }).collect());
+            // Plain monospace, as the web's host list.
+            let h = t(hosts(c).join(" ")).mono();
             let (words, tone) = status(&s(c, "status"));
             let last = if s(c, "lastUsedAt").is_empty() { "Never".to_string() } else { ago(&s(c, "lastUsedAt")) };
             row(vec![
@@ -298,7 +310,7 @@ fn credentials_band(x: &Value, develop: bool) -> crate::KBand {
         &[0.24, 0.13, 0.22, 0.16, 0.15, 0.1],
         rows,
     );
-    k.bar = super::model(vec![input("", &q, "Search names, descriptions and hosts", "")]);
+    k.bar = super::model(vec![search(&q, "Search names, descriptions and hosts")]);
     let loaded = x["credentials"]["credentials"].is_array();
     if loaded && all.is_empty() {
         let mut e = sec("cn-cr-empty", 14, "No Credentials Yet");
@@ -314,7 +326,8 @@ fn credentials_band(x: &Value, develop: bool) -> crate::KBand {
         m.rows = super::model(vec![row(vec![t("No credentials match.").tone(23)])]);
         crate::kube::joined(vec![k, m])
     } else {
-        crate::kube::one(k)
+        // A record opens as a card beside the table, as the web's inspector.
+        crate::kube::two_own(k, crate::kube::inspector_slot("cn-inspector"), 0.6)
     }
 }
 
@@ -593,9 +606,9 @@ fn resource_form(r: Option<&Value>, x: &Value, credential: bool) -> Form {
     let ty = list.iter().find(|t| s(t, "name") == kind).cloned();
     let stored: Vec<String> = r.map(|r| arr(&r["secrets"]).iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
     let mut fields = vec![];
+    // The type beside the title, as the web's badge.
+    let tag = if r.is_some() { ty.as_ref().map(|t| s(t, "title").into_owned()).unwrap_or_else(|| kind.clone()) } else { String::new() };
     if let Some(r) = r {
-        let title = ty.as_ref().map(|t| s(t, "title").into_owned()).unwrap_or_else(|| kind.clone());
-        fields.push(F::line("", &[(title.as_str(), 10)]));
         let access = match s(r, "access").as_ref() {
             "read" => "Read",
             "use" => "Use",
@@ -639,7 +652,8 @@ fn resource_form(r: Option<&Value>, x: &Value, credential: bool) -> Form {
                 let label = if s(p, "title").is_empty() { n.clone() } else { s(p, "title").into_owned() };
                 let v = &r["value"][n.as_str()];
                 if stored.contains(&n) {
-                    values.push((label, "Stored".to_string(), 0));
+                    // The web's key before the word.
+                    values.push((label, "Stored".to_string(), 18));
                 } else if v.is_null() {
                     values.push((label, "—".to_string(), 0));
                 } else {
@@ -649,6 +663,8 @@ fn resource_form(r: Option<&Value>, x: &Value, credential: bool) -> Form {
             fields.extend(fact_grid(values, 2));
         }
         let mut f = Form::new("cn-resource", &title, "GET", String::new(), fields);
+        f.tag = tag;
+        f.place = 5;
         f.submit = String::new();
         f.cancel = "Close".into();
         f.data = json!({ "id": r.map(|r| s(r, "id").into_owned()).unwrap_or_default() });
@@ -745,6 +761,7 @@ fn resource_form(r: Option<&Value>, x: &Value, credential: bool) -> Form {
         None => ("POST", "/api/connection-resources".to_string()),
     };
     let mut f = Form::new("cn-resource", &title, method, path, fields);
+    f.tag = tag;
     f.submit = if r.is_some() { format!("Save {noun}") } else { format!("Create {noun}") };
     f.cancel = if r.is_some() { "Close" } else { "Cancel" }.into();
     f.base = json!({ "workspaceId": s(&x["workspace"], "id"), "version": r.map(|r| r["version"].clone()).unwrap_or(json!(0)) });
