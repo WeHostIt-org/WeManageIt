@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::catalog::{list, n, s};
 use super::draft::{self, field, note, Field, Kind};
-use crate::kube::{act, one, row, sec, t, table, two, Cx};
+use crate::kube::{act, one, row, sec, t, table, Cx};
 
 thread_local! {
     /// The policy as edited (Null: as saved).
@@ -166,7 +166,8 @@ pub fn bands(extra: &Value) -> Vec<crate::KBand> {
     let mut bands = vec![];
     let m = &extra["summary"];
     if m.is_object() {
-        bands.push(two(findings(m), emergency(m), 0.5));
+        // Each at its own height, as the web's.
+        bands.push(crate::kube::two_own(findings(m), emergency(m), 0.5));
     }
     let p = draft_now(extra);
     if p.is_object() {
