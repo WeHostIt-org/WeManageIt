@@ -106,7 +106,7 @@ fn exceptions_tab(e: &Value, o: &Value, admin: bool, operator: bool) -> Vec<crat
     let me = s(&e["me"], "username").into_owned();
     let second = o["policy"]["secondApprover"].as_bool() == Some(true);
     let rows = all.iter().map(|x| exception_row(x, admin, &me, second)).collect();
-    vec![one(bar), one(table(sec("vu-ex", 0, ""), &["EXCEPTION", "SCOPE", "JUSTIFICATION", "STATUS", "ACTIONS"], &[0.24, 0.14, 0.28, 0.2, 0.14], rows))]
+    vec![one(bar), one(table(sec("vu-ex", 0, ""), &["EXCEPTION", "SCOPE", "JUSTIFICATION", "STATUS", "ACTIONS"], &[0.22, 0.12, 0.26, 0.18, 0.22], rows))]
 }
 
 fn exception_row(x: &Value, admin: bool, me: &str, second: bool) -> crate::KRow {
@@ -167,6 +167,8 @@ fn exception_row(x: &Value, admin: bool, me: &str, second: bool) -> crate::KRow 
     if (status == "approved" && admin) || (pending && (admin || mine)) {
         acts.button = (if pending && !admin { "Withdraw" } else { "Revoke" }).into();
     }
+    // Approve and Reject framed, before Revoke, as the web's button row.
+    acts.first = true;
     row(vec![ex, t(scope), just, lines(sl), acts])
 }
 
