@@ -1252,6 +1252,11 @@ export global AppState {
     // The header action a link in the meta line (tone -4) presses, as the
     // web's Flow link on a Transfer Job.
     in property <string> list-meta-link;
+    // The gap between meta parts when a page sets it (the web's fs-meta,
+    // 16px); 0 keeps the default 6px with code joined to what follows.
+    // With a gap set, tone -5 is words joined to the next part by a space
+    // (the web's one span, such as "Slug" and its code).
+    in property <length> list-meta-gap;
     // The header action drawn as the web's link button (underlined).
     in property <string> list-header-link;
     in property <[ActionItem]> list-header-actions;

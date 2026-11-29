@@ -481,7 +481,7 @@ export component ListPage inherits VerticalLayout {
                 // Tone -2: words in code, as the web's <code> (no space
                 // after it: the next part brings its own).
                 for m in AppState.list-meta: HorizontalLayout {
-                    padding-right: m.tone == -2 ? 0px : 6px;
+                    padding-right: m.tone == -5 ? 4px : AppState.list-meta-gap > 0px ? AppState.list-meta-gap : m.tone == -2 ? 0px : 6px;
                     // Tone -3: a framed chip (the web's kind chip, such as
                     // a subscriber's "External").
                     if m.tone == -3: Rectangle {

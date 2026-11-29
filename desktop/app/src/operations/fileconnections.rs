@@ -1354,7 +1354,7 @@ fn draw_job(st: &crate::AppState, x: &Value) {
     if let Some(j) = &job {
         if !flow_missing {
             // "Flow" then the Flow's name as a link, as the web's.
-            meta.push(crate::MetaPart { text: "Flow".into(), tone: -1 });
+            meta.push(crate::MetaPart { text: "Flow".into(), tone: -5 });
             meta.push(crate::MetaPart { text: format!("Transfer: {}", s(j, "name")).into(), tone: -4 });
             st.set_list_meta_link("tj-flow".into());
         }
@@ -1368,6 +1368,8 @@ fn draw_job(st: &crate::AppState, x: &Value) {
         }
     }
     st.set_list_meta(super::model(meta));
+    // The web's fs-meta: 16px between its parts.
+    st.set_list_meta_gap(16.0);
     // Open In Flow Builder is the web's link button.
     st.set_list_header_link("tj-flow".into());
 }

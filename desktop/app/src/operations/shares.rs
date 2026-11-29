@@ -1036,12 +1036,13 @@ fn draw_share(st: &crate::AppState, x: &Value, v: &Value) {
         crate::MetaPart { text: format!("{} {}", if s(v, "source") == "remote" { "Connection" } else { "Server" }, source_where(v, x)).into(), tone: -1 },
         // The path and slug as code, as the web's.
         crate::MetaPart { text: path.as_ref().into(), tone: -2 },
-        crate::MetaPart { text: "  Slug".into(), tone: -1 },
+        crate::MetaPart { text: "Slug".into(), tone: -5 },
         crate::MetaPart { text: s(v, "slug").into_owned().into(), tone: -2 },
-        crate::MetaPart { text: " ".into(), tone: -1 },
     ];
     meta.push(crate::MetaPart { text: word.into(), tone: meta_level(tone) });
     st.set_list_meta(super::model(meta));
+    // The web's fs-meta: 16px between its parts.
+    st.set_list_meta_gap(16.0);
     // Browse Files is the web's link button.
     st.set_list_header_link("sh-browse".into());
 }
