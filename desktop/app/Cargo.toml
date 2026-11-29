@@ -15,6 +15,7 @@ path = "src/main.rs"
 wmi-desktop-core.workspace = true
 wmi-desktop-terminal.workspace = true
 wmi-desktop-platform.workspace = true
+wmi-desktop-ui.workspace = true
 wemanageit.workspace = true
 slint.workspace = true
 tokio.workspace = true
@@ -35,8 +36,6 @@ wry = { version = "0.56.1", default-features = false, features = ["os-webview", 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 
-[build-dependencies]
-slint-build.workspace = true
 
 # Asset paths are relative to this folder (desktop/app); only cargo-deb's
 # target/release/ is mapped to the build. ci/icon.py writes ../target/icon.png.

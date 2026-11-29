@@ -68,7 +68,8 @@ use wmi_desktop_core::signin::{self, BrowserSignIn, Callback};
 use wmi_desktop_platform::keychain::{Keychain, Secret};
 use wmi_desktop_platform::loopback::Loopback;
 
-slint::include_modules!();
+// The Slint UI, compiled in its own crate (crates/ui).
+pub use wmi_desktop_ui::*;
 
 /// How long the browser has to come back.
 const BROWSER_WAIT: Duration = Duration::from_secs(300);

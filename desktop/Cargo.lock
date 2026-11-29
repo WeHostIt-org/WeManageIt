@@ -7228,12 +7228,12 @@ dependencies = [
  "serde",
  "serde_json",
  "slint",
- "slint-build",
  "tokio",
  "wemanageit",
  "wmi-desktop-core",
  "wmi-desktop-platform",
  "wmi-desktop-terminal",
+ "wmi-desktop-ui",
  "wry",
 ]
 
@@ -8051,6 +8051,14 @@ dependencies = [
  "serde_json",
  "tokio",
  "wemanageit",
+]
+
+[[package]]
+name = "wmi-desktop-ui"
+version = "0.1.0"
+dependencies = [
+ "slint",
+ "slint-build",
 ]
 
 [[package]]

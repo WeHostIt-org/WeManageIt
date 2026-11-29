@@ -9,10 +9,11 @@ Core through the same public API as the web app and the Rust client
 
 | Path | What it is |
 | --- | --- |
-| `app/` | The `wemanageit-desktop` binary: the Slint UI (`app/ui`) and the glue in `app/src`. |
+| `app/` | The `wemanageit-desktop` binary: the Slint UI sources (`app/ui`, compiled by `crates/ui`) and the glue in `app/src`. |
 | `crates/core` | Server checks, browser sign-in (PKCE), live updates and settings. No UI. |
 | `crates/platform` | The OS: the keychain, the loopback sign-in listener, opening the browser, and checking signed updates. |
 | `crates/terminal` | The terminal emulator (alacritty_terminal) and the `wmi.terminal.v1` transport. |
+| `crates/ui` | Compiles the Slint UI in `app/ui` (its build script); the app re-exports it. On its own so an edit to the app's Rust does not recompile the generated UI code. |
 | `packaging/` | The `.desktop` entry, the Windows installer (wixl) and the macOS `Info.plist`. |
 | `ci/` | AppImage, icon and smoke-test scripts the pipeline runs. |
 | `app/src/webview.rs`, `webpage.rs` | Web pages in the window: the web view, the `wmi` scheme that passes the page's requests to Core with the session, and the event-stream bridge. |
