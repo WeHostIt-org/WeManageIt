@@ -45,18 +45,39 @@ file. Slint's `--screenshot` cannot see the web view; capture the screen.
 
 Two opt-in settings make local dev builds much faster on Windows (GNU); they
 are not in a committed config, so CI and the release build are unchanged:
-dependencies without debug info, and rust-lld, shipped with the toolchain,
-instead of ld.bfd (linking the app drops from minutes to seconds).
+dependencies and the generated UI (`crates/ui`) without debug info, and
+rust-lld, shipped with the toolchain, instead of ld.bfd (linking the app drops
+from minutes to seconds).
 
 ```bash
 GCCLD="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-gnu/bin/gcc-ld"
 cargo --config 'profile.dev.package."*".debug=false' \
+  --config 'profile.dev.package.wmi-desktop-ui.debug=false' \
   --config "target.x86_64-pc-windows-gnu.rustflags=[\"-Clink-arg=-fuse-ld=lld\", \"-Clink-arg=-B$GCCLD\"]" \
   build -p wemanageit-desktop
 ```
 
 Use the same flags for `clippy` and `test`; changing them rebuilds everything
 once.
+
+### Editing .slint files without compiling
+
+A `.slint` edit recompiles the whole generated UI (several minutes). For layout
+work, build once with Slint's live preview; the running app then reloads the
+`.slint` files whenever one is saved, keeping its state and demo data:
+
+```bash
+SLINT_LIVE_PREVIEW=1 cargo build -p wemanageit-desktop --features slint/live-preview
+SLINT_LIVE_PREVIEW=1 target/debug/wemanageit-desktop --demo shares+open
+```
+
+The feature adds `slint-interpreter` to `Cargo.lock`; restore the lock file
+afterwards (`git checkout Cargo.lock`) and use a separate `CARGO_TARGET_DIR`,
+so the normal build is not rebuilt. Start-up is slower, since the UI is
+interpreted. Take final screenshots from a normal build. For a quick syntax
+and type check of the UI alone, `slint-viewer --check app/ui/app.slint`
+(`cargo install slint-viewer`) takes seconds.
+
 ## Sign-in and secrets
 
 The app signs in through the browser: it opens `/desktop/authorize` on the
