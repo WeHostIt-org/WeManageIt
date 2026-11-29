@@ -40,6 +40,22 @@ signs in to a local test server with the test session `desktop-test-session`
 and opens a web page in the window, without a real sign-in or the settings
 file. Slint's `--screenshot` cannot see the web view; capture the screen.
 
+### Faster local builds
+
+Two opt-in settings make local dev builds much faster on Windows (GNU); they
+are not in a committed config, so CI and the release build are unchanged:
+dependencies without debug info, and rust-lld, shipped with the toolchain,
+instead of ld.bfd (linking the app drops from minutes to seconds).
+
+```bash
+GCCLD="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-gnu/bin/gcc-ld"
+cargo --config 'profile.dev.package."*".debug=false' \
+  --config "target.x86_64-pc-windows-gnu.rustflags=[\"-Clink-arg=-fuse-ld=lld\", \"-Clink-arg=-B$GCCLD\"]" \
+  build -p wemanageit-desktop
+```
+
+Use the same flags for `clippy` and `test`; changing them rebuilds everything
+once.
 ## Sign-in and secrets
 
 The app signs in through the browser: it opens `/desktop/authorize` on the
