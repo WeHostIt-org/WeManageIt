@@ -79,8 +79,9 @@ type ContainerState struct {
 // images run, as when the registry has no newer image for the tag, or the
 // same package versions are installed) or manual (all or part of it is
 // done by hand: Compose projects WeManageIt does not manage, excluded
-// places, or kernel packages whose fix ships under a new name; Manual
-// lists them). Failed,
+// places, kernel packages whose fix ships under a new name, or a kernel
+// upgrade's restart and removal of the old kernel; Manual lists them).
+// Failed,
 // rolled-back, rollback-failed and stale count towards the failure limit;
 // skipped, excluded, unchanged and manual do not.
 type StepResult struct {
@@ -438,7 +439,7 @@ func (m *Module) startScheduled(ctx context.Context) error {
 	return nil
 }
 
-var executable = []string{"upgrade-packages", "install-packages", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
+var executable = []string{"upgrade-packages", "install-packages", "kernel-upgrade", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
 
 // executeRemediation runs a plan's steps: a canary first, then batches,
 // stopping after the policy's failure limit.
@@ -967,6 +968,8 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	// A restart that has to wait for a window keeps the findings that need
 	// it fix pending.
 	rebootPending := false
+	// What kernel upgrades did on the servers where they changed something.
+	kernels := []kernelHost{}
 	res.Procedure = procedure
 	envIDs := []string{}
 	for _, p := range places {
@@ -1063,8 +1066,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		if already := alreadyUnhealthy(before); len(already) > 0 {
 			fmt.Fprintf(out, "  Already unhealthy or stopped before the step, so its health check does not count them: %s.\n", strings.Join(already, ", "))
 		}
-		// The packages a host step changes, as they are now.
+		// The packages a host step changes, as they are now, and what a
+		// kernel upgrade did here.
 		var versions packageVersions
+		var placeHost *HostSteps
 		// Containers given another image, to go back from.
 		replaced := []replacement{}
 		var st *changeState
@@ -1149,8 +1154,11 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 					}
 				}
 			}
-		case item.Action == "install-packages":
+		case item.Action == "install-packages" || item.Action == "kernel-upgrade":
 			res.Rollback.Condition = "Package installs are not rolled back automatically; restore the server from its backup if it misbehaves"
+			if item.Action == "kernel-upgrade" {
+				res.Rollback.Condition = "Kernel upgrades are not rolled back automatically; the previous kernel stays installed, so it can be started from the boot menu, or restore the server from its backup"
+			}
 			hs, v, err := m.installPackages(actx, item, p.env, e, g, out)
 			versions = v
 			err = timed(err)
@@ -1161,6 +1169,13 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			}
 			if hs.Pending {
 				rebootPending = true
+			}
+			if item.Action == "kernel-upgrade" {
+				if old := oldKernel(item, hs); old != "" {
+					fail("%s restarted but still runs the kernel %s, not the one just installed: check the boot loader's default entry. The old kernel packages are kept", p.env.Name, old)
+					return
+				}
+				placeHost = &hs
 			}
 		case item.Action == "upgrade-packages":
 			res.Rollback.Condition = "Package upgrades are not rolled back automatically; restore the server from its backup if it misbehaves"
@@ -1234,7 +1249,7 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		// A package step that changed no package: nothing to check the health
 		// of, roll back or rescan.
-		if item.Kind == "host" && procedure == "" && packagesUnchanged(versions.before, versions.after) {
+		if item.Kind == "host" && procedure == "" && unchangedStep(item, versions) {
 			res.After = append(res.After, containerStates(ctx, e, names)...)
 			samePackages.before = append(samePackages.before, versions.before...)
 			samePackages.after = append(samePackages.after, versions.after...)
@@ -1280,6 +1295,9 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			fmt.Fprintf(out, "  %s: recreated from the same images, so nothing changed.\n", p.env.Name)
 			continue
 		}
+		if placeHost != nil {
+			kernels = append(kernels, kernelHost{p.env.Name, *placeHost})
+		}
 		// Rescan exactly what runs now.
 		if err = m.scanEnvironment(ctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, out); err != nil {
 			fmt.Fprintf(out, "  Rescan: %v\n", err)
@@ -1304,7 +1322,9 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	// wait on a fixed image.
 	if unchanged == acted && len(proposals) == 0 {
 		res.ran = false
-		if item.Kind == "host" {
+		if item.Action == "kernel-upgrade" && procedure == "" {
+			res.Status, res.Detail = kernelUnchanged(item, samePackages.after)
+		} else if item.Kind == "host" {
 			res.Status, res.Detail = unchangedPackages(samePackages.before, samePackages.after)
 			if stuck := stuckKernel(samePackages.before, samePackages.after); len(stuck) > 0 {
 				res.Manual = append(res.Manual, kernelNote(stuck))
@@ -1328,6 +1348,14 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		res.Status, res.Detail = "proposed", "Proposed "+strings.Join(links, ", ")+": the findings are verified once it is merged and the new image runs"
 		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
+	// A kernel upgrade's findings are on the old kernel's packages, which
+	// stay installed until removed by hand.
+	if item.Action == "kernel-upgrade" && procedure == "" {
+		if err = m.kernelOutcome(ctx, run, item, res, envIDs, kernels, out); err != nil {
+			fail("%v", err)
+		}
 		return
 	}
 	// Evidence: which findings are gone.
