@@ -173,7 +173,7 @@ test("settings stay within the ranges the server checks", () => {
     digestSeconds: 3600,
     dailyDigestAt: "08:00",
     sourceRatePerMin: 60,
-    senderName: "WeHostIt Notifications",
+    senderName: "Example Shop Notifications",
     version: 1,
   };
   assert.equal(settingsProblem(ok), "");

@@ -192,12 +192,14 @@ try {
   await settingsSave.click();
   await expect(page.getByText("Keep events for 7 to 90 days.")).toBeVisible();
   await page.getByLabel("Keep Events And Their Traces (Days)").fill("45");
-  await page.getByLabel("Public Sender Name").fill("WeHostIt Notifications");
+  await page
+    .getByLabel("Public Sender Name")
+    .fill("Example Shop Notifications");
   await settingsSave.click();
   await expect(page.getByRole("status")).toContainText("Changes saved");
   const settings = (await request("/notify/settings")).body;
   assert.equal(settings.eventDays, 45);
-  assert.equal(settings.senderName, "WeHostIt Notifications");
+  assert.equal(settings.senderName, "Example Shop Notifications");
   await page.getByLabel("Daily Digests Go Out At").fill("07:15");
   await open("Subscribers");
   dialog = page.getByRole("dialog", { name: "Discard Changes?" });
