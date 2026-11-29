@@ -52,10 +52,14 @@ pub fn title_of(page: &str) -> String {
     } else {
         hash
     };
-    let decoded = decode(name);
+    let decoded = decode(name.split('?').next().unwrap_or(""));
     let first = decoded.split('/').next().unwrap_or("").to_string();
     if first.is_empty() {
         return "WeManageIt".into();
+    }
+    // A sidebar page has the sidebar's name (Actions is Scripts).
+    if let Some(it) = crate::nav::ITEMS.iter().find(|it| it.page == first) {
+        return it.label.to_string();
     }
     crate::rows::title_case(&first)
 }
@@ -277,6 +281,8 @@ mod tests {
         assert_eq!(title_of("/#Image%20updates"), "Image Updates");
         assert_eq!(title_of("/#inventory/asset/a1"), "Inventory");
         assert_eq!(title_of("/search?q=x"), "Search");
+        assert_eq!(title_of("/#Actions?workspace=w1&script=a1"), "Scripts");
+        assert_eq!(crate::nav::scripts_link("w 1", "a1"), "/#Actions?workspace=w%201&script=a1");
         assert_eq!(title_of(""), "WeManageIt");
     }
 }

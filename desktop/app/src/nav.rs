@@ -211,7 +211,7 @@ pub static ITEMS: &[Item] = &[
     item("GitOps automation", "GitOps Automation", "repeat", AUTOMATION, A, C("gitops", -1)),
     item("Procedures", "Procedures", "workflow", AUTOMATION, A, C("procedures", -1)),
     item("Runbooks", "Runbooks", "book-open-check", AUTOMATION, A, C("runbooks", -1)),
-    item("Actions", "Scripts", "zap", AUTOMATION, A, C("scripts", -1)),
+    item("Actions", "Scripts", "zap", AUTOMATION, A, W),
     item("Flows", "Flows", "waypoints", AUTOMATION, E, C("flows", -1)),
     item("Apps", "Apps", "app-window", AUTOMATION, A, C("apps", -1)),
     item("Dependencies", "Dependencies", "package-open", AUTOMATION, A, C("dependencies", -1)),
@@ -301,6 +301,25 @@ pub static ITEMS: &[Item] = &[
 /// The web app's link to a page, as the sidebar opens it.
 pub fn web_link(page: &str) -> String {
     format!("/#{}", catalog::urlencode(page))
+}
+
+/// The web's Scripts studio in an Automation workspace (the sidebar's
+/// chosen one when empty), at one script when `script` is given. The web
+/// keeps its workspace in the page, not the link, so the link names it.
+pub fn scripts_link(workspace: &str, script: &str) -> String {
+    let workspace = if workspace.is_empty() { catalog::workspace_id() } else { workspace.to_string() };
+    let mut q = vec![];
+    if !workspace.is_empty() {
+        q.push(format!("workspace={}", catalog::urlencode(&workspace)));
+    }
+    if !script.is_empty() {
+        q.push(format!("script={}", catalog::urlencode(script)));
+    }
+    if q.is_empty() {
+        web_link("Actions")
+    } else {
+        format!("{}?{}", web_link("Actions"), q.join("&"))
+    }
 }
 
 macro_rules! icons {
@@ -638,7 +657,8 @@ pub fn current(s: &AppState) -> Option<usize> {
         }
         Section::Web => {
             let page = s.get_web_page();
-            ITEMS.iter().position(|it| it.go == Go::Web && web_link(it.page) == page.as_str())
+            let page = page.split('?').next().unwrap_or("");
+            ITEMS.iter().position(|it| it.go == Go::Web && web_link(it.page) == page)
         }
         section => pick(&|g| match g {
             Go::Section(x, t) if *x == section => Some(*t),
@@ -688,6 +708,10 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
             // The page shown reads the chosen workspace again.
             if st.get_section() == Section::Catalog {
                 a.catalog_action("cat-pick", None);
+            }
+            // Scripts, in the web view, opens in the chosen one.
+            if !sites && st.get_section() == Section::Web && st.get_web_page().starts_with(&web_link("Actions")) {
+                a.open_web(&scripts_link("", ""));
             }
         }
     });
@@ -771,6 +795,18 @@ impl App {
 
     /// Opens a sidebar item and remembers it as its area's last page.
     pub fn open_item(self: &Rc<Self>, i: usize) {
+        self.open_item_at(i, "", "");
+    }
+
+    /// Opens Scripts in `workspace` at `script`, as Workspace Home's Open In
+    /// Scripts does.
+    pub fn open_script(self: &Rc<Self>, workspace: &str, script: &str) {
+        if let Some(i) = ITEMS.iter().position(|it| it.page == "Actions") {
+            self.open_item_at(i, workspace, script);
+        }
+    }
+
+    fn open_item_at(self: &Rc<Self>, i: usize, workspace: &str, script: &str) {
         let it = &ITEMS[i];
         self.nav.borrow_mut().last.insert(it.area, i);
         self.remember_visit(wmi_desktop_core::settings::Visit {
@@ -791,6 +827,7 @@ impl App {
                     self.nav_tab(tab);
                 }
             }
+            Go::Web if it.page == "Actions" => self.open_web(&scripts_link(workspace, script)),
             Go::Web => self.open_web(&web_link(it.page)),
         }
         self.nav_sync();

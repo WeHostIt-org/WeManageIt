@@ -97,7 +97,7 @@ pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
 /// Runs a row's button that shows a secret once (after any confirm); false
 /// when the id is an ordinary request.
 pub fn act(app: &App, id: &str, path: &str) -> bool {
-    integrations::act(app, id, path) || crate::operations::scripts::act(app, id, path)
+    integrations::act(app, id, path)
 }
 
 /// `--demo`: a form drawn with sample choices, without a server.

@@ -572,6 +572,11 @@ pub fn form_button(app: &crate::App, id: &str) -> bool {
             app.close_form();
             let page = editor(&s(&item, "kind"));
             let rc = crate::APP.with(|a| a.borrow().clone());
+            // An Action opens in the Scripts studio, at the Action.
+            if let (Some(rc), "action") = (&rc, s(&item, "kind").as_ref()) {
+                rc.open_script(&s(&x["workspace"], "id"), &s(&item, "id"));
+                return true;
+            }
             if let (Some(i), Some(rc)) = (crate::nav::ITEMS.iter().position(|it| it.page == page), rc) {
                 rc.open_item(i);
             }

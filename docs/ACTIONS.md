@@ -593,4 +593,4 @@ Running every runtime's default image on real Docker engines and agents, and SQL
 
 ## Desktop app
 
-The desktop app shows Dependencies as the web does: dependency sets, private registries and the dependency cache settings are edited natively, with the caches on Servers listed below. Deleting a set and removing a cache open the browser. Actions themselves (their script editor) open in the embedded web view.
+The desktop app shows Dependencies as the web does: dependency sets, private registries and the dependency cache settings are edited natively, with the caches on Servers listed below. Deleting a set and removing a cache open the browser. Scripts, the Actions studio with its script editor, opens in the embedded web view, in the Automation workspace chosen in the sidebar.

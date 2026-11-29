@@ -164,7 +164,6 @@ pub static PAGES: &[&Spec] = &[
     &super::storage::STORAGE,
     &super::datatables::DATATABLES,
     &super::flows::FLOWS,
-    &super::scripts::SCRIPTS,
     &super::dashboards::DASHBOARDS,
     &super::metrics::METRICS,
     &super::logs::LOGS,
@@ -629,14 +628,6 @@ pub fn run_cell(r: &Value, now: i64, by: &str) -> TableCell {
 /// Whether an execution is still under way.
 pub fn running(r: &Value) -> bool {
     matches!(s(r, "state").as_ref(), "pending" | "running" | "queued" | "waiting")
-}
-
-/// The cancel path for an execution still under way.
-pub fn cancel_job(r: &Value) -> Option<String> {
-    if !running(r) {
-        return None;
-    }
-    with_id("/api/jobs/{}/cancel", r, if s(r, "jobId").is_empty() { "id" } else { "jobId" })
 }
 
 /// Rows of one list field, each drawn by `f`.

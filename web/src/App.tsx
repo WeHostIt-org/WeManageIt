@@ -544,6 +544,22 @@ export default function App() {
       window.removeEventListener("hashchange", navigate);
     };
   }, []);
+  // #Actions?workspace=<id>&script=<id> (the desktop app's Scripts link)
+  // opens Scripts in that Automation workspace, at that script when given.
+  useEffect(() => {
+    function fromHash() {
+      const [hashPage, query] = location.hash.slice(1).split("?");
+      if (decodeURIComponent(hashPage) !== "Actions" || !query) return;
+      const q = new URLSearchParams(query);
+      history.replaceState(null, "", "#Actions");
+      const ws = q.get("workspace");
+      if (ws) setWorkspaceId(ws);
+      setOpenAction(q.get("script") ?? "");
+    }
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
   useEffect(() => {
     if (user && user.role !== "admin" && adminPages.includes(page))
       go("Overview");
