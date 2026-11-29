@@ -998,8 +998,9 @@ fn draw_share(st: &crate::AppState, x: &Value, v: &Value) {
     let tab = TAB.with(Cell::get).min(3);
     let mut tabs = sec("sh-tabs", 23, "");
     let mut tr = row(vec![
-        t(format!("{} {}", TABS[0], v["grants"].as_i64().unwrap_or(0))),
-        t(format!("{} {}", TABS[1], v["links"].as_i64().unwrap_or(0))),
+        // The counts in the tabs' pills, as the web's tab badges.
+        t(TABS[0]).sub(v["grants"].as_i64().unwrap_or(0).to_string()),
+        t(TABS[1]).sub(v["links"].as_i64().unwrap_or(0).to_string()),
         t(TABS[2]),
         t(TABS[3]),
     ]);
