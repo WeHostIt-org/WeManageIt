@@ -77,6 +77,9 @@ export component Button inherits Rectangle {
     // even when disabled, and no further clicks.
     in property <bool> busy;
     in property <string> busy-text;
+    // The web's link button (<a class="button">): the words at 600 and
+    // underlined, as its default Underline Links reading choice.
+    in property <bool> underline;
     callback clicked;
     property <bool> lit: root.enabled || root.busy;
     property <bool> leading: root.lead != "" || root.busy;
@@ -168,10 +171,17 @@ export component Button inherits Rectangle {
         text: root.icon != "" ? "" : root.busy && root.busy-text != "" ? root.busy-text : root.text;
         color: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
         font-size: Tokens.control-font;
-        font-weight: root.primary ? Tokens.primary-weight : 500;
+        font-weight: root.primary ? Tokens.primary-weight : root.underline ? 600 : 500;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: AccessibleRole.none;
+    }
+    if root.underline && root.icon == "": Rectangle {
+        x: label.x + (label.width - label.preferred-width) / 2;
+        y: (root.height + Tokens.control-font) / 2 + 2px;
+        width: label.preferred-width;
+        height: 1px;
+        background: label.color;
     }
     pill := Rectangle {
         visible: root.count != "";

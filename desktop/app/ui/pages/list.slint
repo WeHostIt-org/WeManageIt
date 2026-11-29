@@ -597,6 +597,7 @@ export component ListPage inherits VerticalLayout {
                 primary: action.primary;
                 danger: action.danger;
                 pressed: action.id == AppState.list-header-pressed;
+                underline: action.id != "" && action.id == AppState.list-header-link;
                 enabled: action.id != AppState.list-header-off && action.id != AppState.list-header-off2;
                 clicked => {
                     if (action.id == AppState.list-header-menu-id) {

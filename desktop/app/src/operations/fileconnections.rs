@@ -1368,6 +1368,8 @@ fn draw_job(st: &crate::AppState, x: &Value) {
         }
     }
     st.set_list_meta(super::model(meta));
+    // Open In Flow Builder is the web's link button.
+    st.set_list_header_link("tj-flow".into());
 }
 
 pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {

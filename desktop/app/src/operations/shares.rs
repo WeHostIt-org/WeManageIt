@@ -1040,6 +1040,8 @@ fn draw_share(st: &crate::AppState, x: &Value, v: &Value) {
     ];
     meta.push(crate::MetaPart { text: word.into(), tone: meta_level(tone) });
     st.set_list_meta(super::model(meta));
+    // Browse Files is the web's link button.
+    st.set_list_header_link("sh-browse".into());
 }
 
 /// A cell tone as a Status level (3 good, 1 warning, 2 bad, 4 neutral).
