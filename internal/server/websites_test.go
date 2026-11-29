@@ -90,7 +90,7 @@ func newSiteFixture(t *testing.T) *siteFixture {
 		"package.json":                       `{"name":"site","scripts":{"build":"vite build"},"devDependencies":{"vite":"6.3.5"}}` + "\n",
 		"Dockerfile":                         "FROM node:22-alpine AS build\nRUN npm run build\n",
 		"src/content/games.json":             fixtureGames,
-		"src/content/pages/about.json":       `{"title": "About WeHostIt", "story": ""}` + "\n",
+		"src/content/pages/about.json":       `{"title": "About Example Shop", "story": ""}` + "\n",
 		"public/images/games/arkevolved.png": "png",
 	}
 	for name, body := range files {
@@ -167,7 +167,7 @@ func TestWebsites(t *testing.T) {
 	// A registry and Docker engine stand-in: CI has pushed images tagged
 	// with 8-character commits when ciPushed is set.
 	var deployMu sync.Mutex
-	ciPushed, healthy, running := true, true, "registry.example.com/wehostit/public_website:before"
+	ciPushed, healthy, running := true, true, "registry.example.com/acme/public_website:before"
 	var deployed, removed []string
 	// The site answers its check address with siteStatus; composed makes
 	// the container a Compose service, deployed through its stack.
@@ -215,7 +215,7 @@ func TestWebsites(t *testing.T) {
 			deployMu.Lock()
 			defer deployMu.Unlock()
 			if composed {
-				return "wehostit", "web", nil
+				return "acme", "web", nil
 			}
 			return "", "", nil
 		},
@@ -273,8 +273,8 @@ func TestWebsites(t *testing.T) {
 	env := id(call(admin, "POST", "/api/environments", map[string]any{"name": "web-01", "endpoint": "unix:///var/run/docker.sock", "tags": []string{}}, 200))
 
 	// Connecting a site validates its fields and references.
-	input := map[string]any{"name": "WeHostIt", "domains": []string{"wehostit.localhost", "WWW.wehostit.localhost", "wehostit.localhost"}, "repositoryId": repo, "contentDir": "/src/content/", "assetDirs": []string{"public"},
-		"environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website", "checkUrl": siteCheck.URL + "/"}
+	input := map[string]any{"name": "Example Shop", "domains": []string{"exampleshop.localhost", "WWW.exampleshop.localhost", "exampleshop.localhost"}, "repositoryId": repo, "contentDir": "/src/content/", "assetDirs": []string{"public"},
+		"environmentId": env, "container": "public_website", "image": "registry.example.com/acme/public_website", "checkUrl": siteCheck.URL + "/"}
 	for _, bad := range []map[string]any{
 		{"name": "", "repositoryId": repo, "contentDir": "src/content"},
 		{"name": "Site", "repositoryId": platform.ID(), "contentDir": "src/content"},
@@ -284,8 +284,8 @@ func TestWebsites(t *testing.T) {
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "image": "registry.example.com/site:latest"},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "environmentId": platform.ID()},
 		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "branch": "bad..branch"},
-		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "ftp://wehostit.localhost/"},
-		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "https://user:pass@wehostit.localhost/"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "ftp://exampleshop.localhost/"},
+		{"name": "Site", "repositoryId": repo, "contentDir": "src/content", "checkUrl": "https://user:pass@exampleshop.localhost/"},
 	} {
 		call(admin, "POST", "/api/websites/sites", bad, 400)
 	}
@@ -299,7 +299,7 @@ func TestWebsites(t *testing.T) {
 	}
 	var got siteView
 	json.Unmarshal(call(admin, "GET", "/api/websites/sites/"+site, nil, 200), &got)
-	if got.Repository != "public-website" || got.ContentDir != "src/content" || got.Environment != "web-01" || got.Role != "admin" || strings.Join(got.Domains, ",") != "wehostit.localhost,www.wehostit.localhost" || got.Version != 1 {
+	if got.Repository != "public-website" || got.ContentDir != "src/content" || got.Environment != "web-01" || got.Role != "admin" || strings.Join(got.Domains, ",") != "exampleshop.localhost,www.exampleshop.localhost" || got.Version != 1 {
 		t.Fatalf("site %+v", got)
 	}
 
@@ -427,7 +427,7 @@ func TestWebsites(t *testing.T) {
 
 	// An unrelated upstream commit lets the draft move to the new head; a
 	// change to an edited value does not.
-	os.WriteFile(filepath.Join(fixture.source, "src/content/pages/about.json"), []byte(`{"title": "About WeHostIt", "story": "Started by gamers."}`+"\n"), 0600)
+	os.WriteFile(filepath.Join(fixture.source, "src/content/pages/about.json"), []byte(`{"title": "About Example Shop", "story": "Started by gamers."}`+"\n"), 0600)
 	fixture.git("commit", "-am", "Write the story")
 	fixture.git("push", "origin", "main")
 	upstream := fixture.git("rev-parse", "HEAD")
@@ -544,7 +544,7 @@ func TestWebsites(t *testing.T) {
 
 	// The release waited for CI's image of its commit, replaced the
 	// container with it and removed the previous container once it ran.
-	image := "registry.example.com/wehostit/public_website:" + rel.Commit[:8]
+	image := "registry.example.com/acme/public_website:" + rel.Commit[:8]
 	if rel.Image != image || !strings.HasPrefix(rel.Digest, "sha256:") || !strings.Contains(rel.Log, "public_website runs "+image) {
 		t.Fatalf("deployed release %+v", rel)
 	}
@@ -608,17 +608,17 @@ func TestWebsites(t *testing.T) {
 	}
 	deployMu.Lock()
 	previousID := "sha256:" + strings.Repeat("cd", 32)
-	if len(deployed) != 0 || strings.Join(services, ",") != "wehostit/web="+image+",wehostit/web="+previousID {
+	if len(deployed) != 0 || strings.Join(services, ",") != "acme/web="+image+",acme/web="+previousID {
 		t.Fatalf("compose deployed %v %v", deployed, services)
 	}
 	siteStatus, services = 200, nil
 	deployMu.Unlock()
 	call(publisher, "POST", "/api/websites/sites/"+site+"/releases/"+first.ID+"/deploy", nil, 202)
-	if rel = waitRelease(first.ID); rel.State != "live" || !strings.Contains(rel.Log, "public_website is service web of Compose project wehostit") {
+	if rel = waitRelease(first.ID); rel.State != "live" || !strings.Contains(rel.Log, "public_website is service web of Compose project acme") {
 		t.Fatalf("compose release %+v", rel)
 	}
 	deployMu.Lock()
-	if strings.Join(services, ",") != "wehostit/web="+image {
+	if strings.Join(services, ",") != "acme/web="+image {
 		t.Fatalf("compose services %v", services)
 	}
 	composed = false
@@ -751,7 +751,7 @@ func TestWebsites(t *testing.T) {
 		}
 	}
 	json.Unmarshal(call(admin, "PUT", codeFile+"Dockerfile", map[string]string{"content": dockerfile}, 200), &codeDraft)
-	json.Unmarshal(call(admin, "PUT", codeFile+"README.md", map[string]string{"content": "# WeHostIt\n"}, 200), &codeDraft)
+	json.Unmarshal(call(admin, "PUT", codeFile+"README.md", map[string]string{"content": "# Example Shop\n"}, 200), &codeDraft)
 	if len(codeDraft.Code) != 2 || codeDraft.Code[0].Path != "Dockerfile" || codeDraft.Code[0].New || !codeDraft.Code[1].New {
 		t.Fatalf("code draft %+v", codeDraft)
 	}
@@ -820,10 +820,10 @@ func TestWebsites(t *testing.T) {
 		}
 		return hits
 	}
-	if hits := websiteHits(editor, "wehostit.LOCALHOST"); len(hits) != 1 || hits[0].ID != site {
+	if hits := websiteHits(editor, "exampleshop.LOCALHOST"); len(hits) != 1 || hits[0].ID != site {
 		t.Fatalf("search %+v", hits)
 	}
-	if hits := websiteHits(outsider, "wehostit"); len(hits) != 0 {
+	if hits := websiteHits(outsider, "exampleshop"); len(hits) != 0 {
 		t.Fatalf("outsider found %+v", hits)
 	}
 	// An underscore is a character, not LIKE's wildcard (which would match
@@ -848,7 +848,7 @@ func TestWebsites(t *testing.T) {
 	}
 	if report.Commit != fixture.git("rev-parse", "HEAD") || report.Framework != "Vite" || report.Build != "vite build" || report.PackageManager != "npm" || !report.Dockerfile ||
 		strings.Join(report.BaseImages, ",") != "node:24-alpine" || report.CI != "" || report.ContentFiles != 2 || report.Images != 1 ||
-		report.Deployment != "public_website on web-01 from registry.example.com/wehostit/public_website:<commit>" ||
+		report.Deployment != "public_website on web-01 from registry.example.com/acme/public_website:<commit>" ||
 		strings.Join(titles, "|") != "No CI pipeline found |Image not found games.json/games/0/image" {
 		t.Fatalf("report %+v %v", report, titles)
 	}
@@ -1212,13 +1212,13 @@ func TestWebsites(t *testing.T) {
 	}
 
 	// Only administrators change connections, with version checks.
-	update := map[string]any{"name": "WeHostIt public site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "container": "public_website", "image": "registry.example.com/wehostit/public_website", "version": 1}
+	update := map[string]any{"name": "Example Shop public site", "repositoryId": repo, "contentDir": "src/content", "environmentId": env, "container": "public_website", "image": "registry.example.com/acme/public_website", "version": 1}
 	call(publisher, "PUT", "/api/websites/sites/"+site, update, 403)
 	call(admin, "PUT", "/api/websites/sites/"+site, update, 200)
 	call(admin, "PUT", "/api/websites/sites/"+site, update, 409)
 	call(admin, "PUT", "/api/websites/sites/"+platform.ID(), update, 404)
 	json.Unmarshal(call(editor, "GET", "/api/websites/sites/"+site, nil, 200), &got)
-	if got.Name != "WeHostIt public site" || got.Version != 2 || got.Role != "editor" || len(got.Domains) != 0 {
+	if got.Name != "Example Shop public site" || got.Version != 2 || got.Role != "editor" || len(got.Domains) != 0 {
 		t.Fatalf("updated %+v", got)
 	}
 

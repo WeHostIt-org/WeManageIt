@@ -240,7 +240,7 @@ main.view-editor { display: grid; grid-template-rows: auto minmax(0, 1fr); paddi
 .drift-flag { white-space: nowrap; display: inline-flex; align-items: center; gap: calc(var(--u) * 4); margin: 8px 0 0; padding: calc(var(--u) * 1) calc(var(--u) * 6); border-radius: calc(var(--u) * 4); background: #f2cb88; color: #2a1d05; font: 600 calc(var(--u) * 12)/1.4 "Segoe UI", system-ui, sans-serif; letter-spacing: 0; text-shadow: none; }
 .drift-flag .ic { width: calc(var(--u) * 13); height: calc(var(--u) * 13); }
 
-/* WeHostIt site rendition (its own theme: #101014, cyan, magenta, yellow, Press Start 2P + Inter) */
+/* Sample site rendition (its own theme: #101014, cyan, magenta, yellow, Press Start 2P + Inter) */
 .ws-site { background: #101014; color: #eeeeee; font: 16px/1.55 Inter, "Segoe UI", sans-serif; min-height: 100%; }
 .ws-site h2, .ws-site h3, .s-logo, .s-price, .s-btn, .s-kick, .s-label, .s-hero-price, .s-nav nav, .s-login { font-family: "Press Start 2P", monospace; font-weight: 400; }
 .ws-site s { color: #ff8a7a; text-decoration-thickness: 3px; }

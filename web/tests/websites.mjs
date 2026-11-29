@@ -75,7 +75,7 @@ const call = async (page, method, path, data) => {
 
 // The repository's content and the site's shared draft, kept here.
 const commit = "9a8b7c6d5e4f" + "0".repeat(28);
-const about = { title: "About WeHostIt", story: "" };
+const about = { title: "About Example Shop", story: "" };
 const aboutSchema = {
   key: "",
   label: "About",
@@ -104,9 +104,9 @@ const state = {
       approvedBy: "site-admin",
       changes: [],
       error:
-        "The new version failed its checks (https://wehostit.org/ answered 503); sha256:prev runs again.",
-      log: "Checking https://wehostit.org/.\n",
-      image: "registry.example.com/wehostit/public_website:11223344",
+        "The new version failed its checks (https://example.com/ answered 503); sha256:prev runs again.",
+      log: "Checking https://example.com/.\n",
+      image: "registry.example.com/acme/public_website:11223344",
       digest: "sha256:" + "ab".repeat(32),
       deployedAt: null,
       createdAt: new Date(Date.now() - 86400000).toISOString(),
@@ -223,8 +223,8 @@ async function fixtures(page, siteId, who) {
       approvedBy: state.approvedBy || who,
       changes: draftJSON().changes,
       error: "",
-      log: "Committed 4f1c9e2a7b3d to main.\npublic_website runs registry.example.com/wehostit/public_website:4f1c9e2a.\n",
-      image: "registry.example.com/wehostit/public_website:4f1c9e2a",
+      log: "Committed 4f1c9e2a7b3d to main.\npublic_website runs registry.example.com/acme/public_website:4f1c9e2a.\n",
+      image: "registry.example.com/acme/public_website:4f1c9e2a",
       digest: "sha256:" + "cd".repeat(32),
       deployedAt: now,
       createdAt: now,
@@ -266,7 +266,7 @@ try {
   });
   await call(admin, "POST", "/api/git/repositories", {
     name: "public-website",
-    url: "https://git.example.com/wehostit/public_website.git",
+    url: "https://git.example.com/acme/public_website.git",
     provider: "generic",
     accountId: account.id,
     branch: "main",
@@ -287,16 +287,16 @@ try {
   await admin.reload();
   await admin.getByRole("button", { name: "Connect a website" }).click();
   const form = admin.getByRole("dialog");
-  await form.getByLabel("Name").fill("WeHostIt");
-  await form.getByLabel("Domains").fill("wehostit.org\nwww.wehostit.org");
+  await form.getByLabel("Name").fill("Example Shop");
+  await form.getByLabel("Domains").fill("example.com\nwww.example.com");
   await form
     .getByLabel("Server", { exact: true })
     .selectOption({ label: "web-01" });
   await form.getByLabel("Container or Compose service").fill("public_website");
   await form
     .getByLabel("Image repository")
-    .fill("registry.example.com/wehostit/public_website:latest");
-  await form.getByLabel("Check address").fill("https://wehostit.org/health");
+    .fill("registry.example.com/acme/public_website:latest");
+  await form.getByLabel("Check address").fill("https://example.com/health");
   await form.getByLabel("Dockerfile").fill("docker/Dockerfile");
   await form.getByLabel("Port").fill("8080");
   await form.getByRole("button", { name: "Connect website" }).click();
@@ -305,12 +305,12 @@ try {
   ).toBeVisible();
   await form
     .getByLabel("Image repository")
-    .fill("registry.example.com/wehostit/public_website");
+    .fill("registry.example.com/acme/public_website");
   await form.getByRole("button", { name: "Connect website" }).click();
   await expect(form).toBeHidden();
   const connection = admin.locator(".site-connection");
   await expect(
-    connection.getByText("https://wehostit.org/health"),
+    connection.getByText("https://example.com/health"),
   ).toBeVisible();
   await expect(
     connection.getByText("public_website", { exact: true }),
@@ -318,7 +318,7 @@ try {
   const [site] = await call(admin, "GET", "/api/websites/sites");
   assert.equal(site.previewDockerfile, "docker/Dockerfile");
   assert.equal(site.previewPort, 8080);
-  assert.deepEqual(site.domains, ["wehostit.org", "www.wehostit.org"]);
+  assert.deepEqual(site.domains, ["example.com", "www.example.com"]);
 
   // Preview settings refuse WeManageIt's own address.
   const previews = admin.locator("section", {
@@ -329,7 +329,7 @@ try {
   await expect(
     previews.getByText("Use a domain apart from WeManageIt's own address"),
   ).toBeVisible();
-  await previews.getByLabel("Preview domain").fill("preview.wehostit.test");
+  await previews.getByLabel("Preview domain").fill("preview.example.test");
   await previews.getByRole("button", { name: "Save" }).click();
   await expect(previews.getByText("Saved")).toBeVisible();
 

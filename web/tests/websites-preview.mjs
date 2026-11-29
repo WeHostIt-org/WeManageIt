@@ -65,8 +65,8 @@ const page_ = (host, path) => {
     path === "/games"
       ? `<h1>All games</h1><img alt="ARK" src="/assets/ark-1a2b3c4d.png"><p>Pick a game.</p><p data-wmi-ignore>Online now: ${host === draft ? 7 : 3}</p>`
       : `<h1>Game servers</h1><nav><a href="/games">All games</a></nav>${games(ark)}`;
-  return `<!doctype html><html><head><title>WeHostIt</title><script src="/.well-known/wemanageit-preview/bridge.js" data-wmi-bridge></script>
-<style>body{font:16px system-ui;margin:0;padding:24px;background:#fff;color:#111}li{margin:0 0 1200px}h2{margin:0}</style></head><body>${body}<footer style="height:800px">© WeHostIt</footer></body></html>`;
+  return `<!doctype html><html><head><title>Example Shop</title><script src="/.well-known/wemanageit-preview/bridge.js" data-wmi-bridge></script>
+<style>body{font:16px system-ui;margin:0;padding:24px;background:#fff;color:#111}li{margin:0 0 1200px}h2{margin:0}</style></head><body>${body}<footer style="height:800px">© Example Shop</footer></body></html>`;
 };
 
 const now = Date.now();
@@ -139,7 +139,7 @@ try {
   });
   const repo = await call("POST", "/api/git/repositories", {
     name: "public-website",
-    url: "https://git.example.com/wehostit/public_website.git",
+    url: "https://git.example.com/acme/public_website.git",
     provider: "generic",
     accountId: account.id,
     branch: "main",
@@ -150,14 +150,14 @@ try {
     tags: [],
   });
   const site = await call("POST", "/api/websites/sites", {
-    name: "WeHostIt",
-    domains: ["wehostit.org"],
+    name: "Example Shop",
+    domains: ["example.com"],
     repositoryId: repo.id,
     contentDir: "src/content",
     assetDirs: ["public"],
     environmentId: env.id,
     container: "public_website",
-    image: "registry.example.com/wehostit/public_website",
+    image: "registry.example.com/acme/public_website",
   });
   await call("PUT", "/api/websites/preview-settings", {
     domain: "preview.wmi.test",
