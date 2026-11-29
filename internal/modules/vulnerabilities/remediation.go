@@ -567,7 +567,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET status=$2,finished_at=now() WHERE id=$1`, run.ID, status); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or rolled back, %d changed nothing, are left to do by hand, excluded or not in use.\n", status, succeeded, failures, manual)
+	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or were rolled back, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n", status, succeeded, failures, manual)
 	if status != "succeeded" {
 		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", status, failures, len(order))
 	}
