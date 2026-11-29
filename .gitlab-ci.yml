@@ -401,7 +401,7 @@ desktop-check:
     # On a formatting failure the job keeps the fix as desktop/fmt.diff.
     # The workspace's own crates only: --all would also format the Rust
     # client (a path dependency) with this folder's rustfmt.toml.
-    - FMT="-p wemanageit-desktop -p wmi-desktop-core -p wmi-desktop-platform -p wmi-desktop-terminal"
+    - FMT="-p wemanageit-desktop -p wmi-desktop-core -p wmi-desktop-platform -p wmi-desktop-terminal -p wmi-desktop-ui"
     - cargo fmt --check $FMT || { cargo fmt $FMT && git diff -- . > fmt.diff; exit 1; }
     - cargo clippy --workspace --all-targets -- -D warnings
     - cargo test --workspace
