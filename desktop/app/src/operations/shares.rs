@@ -968,8 +968,10 @@ fn draw_share(st: &crate::AppState, x: &Value, v: &Value) {
     let mut bands = vec![];
     let archived = s(v, "state") == "archived";
     if v["mountChanged"].as_bool() == Some(true) {
-        let mut n =
-            notice(&format!("Mount Changed. A different disk, or none, is mounted at {} than when the share was made, so access is refused.", s(v, "path")), 3);
+        // The web's bad fs-callout, its lead bold and a link button.
+        let mut n = notice(&format!("A different disk, or none, is mounted at {} than when the share was made, so access is refused.", s(v, "path")), 3);
+        n.boxed = true;
+        n.legend = "Mount Changed.".into();
         if manage {
             n.buttons = super::model(vec![crate::kube::act("sh-mount", "Confirm The Disk Now Mounted", false)]);
         }

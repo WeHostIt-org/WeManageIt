@@ -3581,7 +3581,52 @@ component Panel inherits Rectangle {
                 }
             }
         }
-        if root.s.kind == 4: Rectangle {
+        // Boxed: the web's fs-callout, on the panel with a 3px edge in the
+        // tone's colour at the left, its lead (legend) bold, its buttons as
+        // the web's link buttons after the words.
+        if root.s.kind == 4 && root.s.boxed: Rectangle {
+            background: Graphite.panel;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            clip: true;
+            Rectangle {
+                x: 0px;
+                width: 3px;
+                background: root.s.note-tone == 3 ? Tokens.bad : root.s.note-tone == 2 ? Tokens.warn : root.s.note-tone == 1 ? Tokens.good : Graphite.cyan;
+            }
+            HorizontalLayout {
+                padding-top: 11px;
+                padding-bottom: 11px;
+                padding-left: 17px;
+                padding-right: 14px;
+                spacing: 4px;
+                alignment: start;
+                StyledText {
+                    horizontal-stretch: 0;
+                    text: root.s.legend != "" ? @markdown("**\{root.s.legend}** \{root.s.note}") : @markdown("\{root.s.note}");
+                    default-color: Graphite.foreground;
+                    default-font-size: 15px;
+                }
+                for b in root.s.buttons: Text {
+                    horizontal-stretch: 0;
+                    text: b.label;
+                    color: Graphite.green;
+                    font-size: 15px;
+                    font-weight: 600;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.kube-act(root.s.id, b.id, -1, -1);
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        if root.s.kind == 4 && !root.s.boxed: Rectangle {
             background: KTone.tint(root.s.note-tone);
             border-radius: Tokens.radius;
             border-width: 1px;
