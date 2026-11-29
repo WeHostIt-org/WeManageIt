@@ -1,6 +1,7 @@
 package vulnerabilities
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,103 @@ func TestKernelPackages(t *testing.T) {
 	newer.Newer, newer.Candidate = true, "6.8.0-45.46"
 	if stuck := stuckKernel(packages[:1], []agentprotocol.PackageCandidate{{Name: packages[0].Name, Current: "6.12.73-1", Fixed: "6.12.73-1", Compare: "ge"}, newer}); len(stuck) != 0 {
 		t.Fatalf("stuck %+v", stuck)
+	}
+}
+
+// TestKernelUpgrade checks the kernel-upgrade step's pieces: the kernel
+// version and flavour of versioned packages, the metapackages the fix
+// check asks about (apt only, none guessed for other package managers or
+// older agents), the release the server runs until it boots the new
+// kernel, and what an upgrade that installed nothing or booted the old
+// kernel says.
+func TestKernelUpgrade(t *testing.T) {
+	for name, want := range map[string][2]string{
+		"linux-headers-6.12.69+deb13-cloud-amd64": {"6.12.69+deb13", "cloud-amd64"}, "linux-kbuild-6.12.69+deb13": {"6.12.69+deb13", ""},
+		"linux-headers-6.12.69+deb13-common": {"6.12.69+deb13", ""}, "linux-image-6.8.0-45-generic": {"6.8.0-45", "generic"},
+		"linux-image-6.12.69+deb13-amd64-unsigned": {"6.12.69+deb13", "amd64"}, "linux-headers-6.8.0-45": {"6.8.0-45", ""}, "linux-image-amd64": {"", ""},
+	} {
+		if v, f := kernelVersion(name); v != want[0] || f != want[1] {
+			t.Fatalf("%s: %q %q", name, v, f)
+		}
+	}
+	findings := []PlanFinding{
+		{ID: "1", Package: "linux-kbuild-6.12.69+deb13", Fixed: "6.12.73-1"}, {ID: "2", Package: "linux-headers-6.12.69+deb13-cloud-amd64", Fixed: "6.12.73-1"},
+		{ID: "3", Package: "linux-image-6.12.69+deb13-cloud-amd64", Fixed: "6.12.74-1"}, {ID: "4", Package: "libexpat1", Fixed: "2.7.3-1"},
+	}
+	q := kernelQueries("debian 13", findings)
+	want := []agentprotocol.CandidateQuery{{Name: "linux-headers-cloud-amd64", Fixed: "6.12.73-1"}, {Name: "linux-headers-cloud-amd64", Fixed: "6.12.74-1"}, {Name: "linux-image-cloud-amd64", Fixed: "6.12.73-1"}, {Name: "linux-image-cloud-amd64", Fixed: "6.12.74-1"}}
+	if !slices.Equal(q, want) {
+		t.Fatalf("queries %+v", q)
+	}
+	// Other package managers keep the manual instruction.
+	for _, os := range []string{"alpine 3.20", "rocky 9.4", "opensuse-leap 15.6", ""} {
+		if q := kernelQueries(os, findings); len(q) != 0 {
+			t.Fatalf("%s: %+v", os, q)
+		}
+	}
+	// Only kernel findings with a flavour name metapackages.
+	if q := kernelQueries("ubuntu 24.04", findings[:1]); len(q) != 0 {
+		t.Fatalf("flavourless %+v", q)
+	}
+	// What counts as offered: installed (an older agent does not say), newer
+	// and not below the fix, from apt.
+	meta := agentprotocol.PackageCandidate{Name: "linux-image-cloud-amd64", Current: "6.12.69-1", Candidate: "6.12.73-1", Newer: true, Fixed: "6.12.73-1", Compare: "ge"}
+	older, below, same := meta, meta, meta
+	older.Current, below.Compare, same.Newer = "", "lt", false
+	if !kernelOffered("apt", meta) || kernelOffered("dnf", meta) || kernelOffered("apt", older) || kernelOffered("apt", below) || kernelOffered("apt", same) {
+		t.Fatal("offered")
+	}
+	headers := meta
+	headers.Name = "linux-headers-cloud-amd64"
+	offered := map[string]agentprotocol.PackageCandidate{meta.Name + "\x00" + meta.Fixed: meta, headers.Name + "\x00" + headers.Fixed: headers}
+	flavours := kernelFlavours(findings)
+	if c, ok := kernelOffer(findings[0], flavours, offered); !ok || c.Name != "linux-image-cloud-amd64" {
+		t.Fatalf("kbuild %+v", c)
+	}
+	if _, ok := kernelOffer(findings[2], flavours, offered); ok {
+		t.Fatal("offered for another fix")
+	}
+	if changes := kernelChanges(meta, flavours, offered); len(changes) != 2 || changes[0].Name != "linux-image-cloud-amd64" || changes[1].Name != "linux-headers-cloud-amd64" || changes[1].From != "6.12.69-1" || changes[1].To != "6.12.73-1" {
+		t.Fatalf("changes %+v", changes)
+	}
+	item := PlanItem{Action: "kernel-upgrade", Findings: findings[:3], Packages: []PackageChange{{Name: "linux-image-cloud-amd64", From: "6.12.69-1", To: "6.12.73-1"}}}
+	if r := kernelReleases(item); !slices.Equal(r, []string{"6.12.69+deb13-cloud-amd64"}) {
+		t.Fatalf("releases %v", r)
+	}
+	// Ubuntu's metapackage versions do not compare with the fix: only
+	// whether they changed counts.
+	ubuntu := agentprotocol.PackageCandidate{Name: "linux-image-generic", Current: "6.8.0.45.45", Candidate: "6.8.0.45.45", Fixed: "6.8.0-47.47", Compare: "ge"}
+	if !unchangedStep(item, packageVersions{[]agentprotocol.PackageCandidate{ubuntu}, []agentprotocol.PackageCandidate{ubuntu}}) || packagesUnchanged([]agentprotocol.PackageCandidate{ubuntu}, []agentprotocol.PackageCandidate{ubuntu}) {
+		t.Fatal("ubuntu unchanged")
+	}
+	upgraded := ubuntu
+	upgraded.Current = "6.8.0.47.47"
+	if unchangedStep(item, packageVersions{[]agentprotocol.PackageCandidate{ubuntu}, []agentprotocol.PackageCandidate{upgraded}}) || unchangedStep(item, packageVersions{nil, nil}) {
+		t.Fatal("ubuntu changed")
+	}
+	// Nothing newer now, offered but not installed, installed outside.
+	nothing := meta
+	nothing.Candidate, nothing.Newer = "6.12.69-1", false
+	if status, detail := kernelUnchanged(item, []agentprotocol.PackageCandidate{nothing}); status != "unchanged" || !strings.Contains(detail, "apt offers no newer version of linux-image-cloud-amd64 6.12.69-1 (the plan expected 6.12.73-1) now; the findings stay open") {
+		t.Fatalf("%s: %s", status, detail)
+	}
+	if status, detail := kernelUnchanged(item, []agentprotocol.PackageCandidate{meta}); status != "manual" || !strings.Contains(detail, "Offered but not installed: linux-image-cloud-amd64 6.12.73-1") {
+		t.Fatalf("%s: %s", status, detail)
+	}
+	outside := meta
+	outside.Current = "6.12.73-1"
+	if status, detail := kernelUnchanged(item, []agentprotocol.PackageCandidate{outside}); status != "manual" || !strings.Contains(detail, "restart the server if uname -r still shows 6.12.69+deb13-cloud-amd64, then remove the old kernel packages (apt-get autoremove --purge)") {
+		t.Fatalf("%s: %s", status, detail)
+	}
+	// Booted the old kernel again, the one it ran before, or a new one.
+	now := time.Now()
+	for after, want := range map[string]string{"6.12.69+deb13-cloud-amd64": "6.12.69+deb13-cloud-amd64", "6.12.60+deb13-cloud-amd64": "6.12.60+deb13-cloud-amd64", "6.12.73+deb13-cloud-amd64": "", "": ""} {
+		if got := oldKernel(item, HostSteps{BootAfter: &now, Kernel: "6.12.60+deb13-cloud-amd64", KernelAfter: after}); got != want {
+			t.Fatalf("%q: %q", after, got)
+		}
+	}
+	if got := oldKernel(item, HostSteps{KernelAfter: "6.12.69+deb13-cloud-amd64"}); got != "" {
+		t.Fatalf("not restarted: %q", got)
 	}
 }
 
