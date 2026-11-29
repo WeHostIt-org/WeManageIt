@@ -76,9 +76,11 @@ type ContainerState struct {
 // skipped, rolled-back (unhealthy, previous images restored),
 // rollback-failed, stopped (not run after too many failures), stale,
 // excluded (the plan excludes it), unchanged (it changed nothing: the same
-// images run, as when the registry has no newer image for the tag) or
-// manual (all or part of it is done by hand: Compose projects WeManageIt
-// does not manage, or excluded places; Manual lists them). Failed,
+// images run, as when the registry has no newer image for the tag, or the
+// same package versions are installed) or manual (all or part of it is
+// done by hand: Compose projects WeManageIt does not manage, excluded
+// places, or kernel packages whose fix ships under a new name; Manual
+// lists them). Failed,
 // rolled-back, rollback-failed and stale count towards the failure limit;
 // skipped, excluded, unchanged and manual do not.
 type StepResult struct {
@@ -945,11 +947,14 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		return
 	}
 	// Places where the action ran; the others were left to a person.
-	// Unchanged are those where it changed nothing: the same images run.
-	// Recreated is set when an unchanged place was recreated all the same.
+	// Unchanged are those where it changed nothing: the same images run, or
+	// the same package versions are installed. Recreated is set when an
+	// unchanged place was recreated all the same.
 	acted, unchanged := 0, 0
 	var still []ContainerState
 	recreated := false
+	// Packages of host steps that changed nothing, before and after.
+	var samePackages packageVersions
 	// Gone are planned containers that no longer exist, with nothing that
 	// replaced them running the step's images.
 	gone := []string{}
@@ -1058,6 +1063,8 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		if already := alreadyUnhealthy(before); len(already) > 0 {
 			fmt.Fprintf(out, "  Already unhealthy or stopped before the step, so its health check does not count them: %s.\n", strings.Join(already, ", "))
 		}
+		// The packages a host step changes, as they are now.
+		var versions packageVersions
 		// Containers given another image, to go back from.
 		replaced := []replacement{}
 		var st *changeState
@@ -1144,7 +1151,8 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			}
 		case item.Action == "install-packages":
 			res.Rollback.Condition = "Package installs are not rolled back automatically; restore the server from its backup if it misbehaves"
-			hs, err := m.installPackages(actx, item, p.env, e, g, out)
+			hs, v, err := m.installPackages(actx, item, p.env, e, g, out)
+			versions = v
 			err = timed(err)
 			res.Host = &hs
 			if err != nil {
@@ -1170,9 +1178,14 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			var os string
 			_ = m.DB.QueryRow(ctx, `SELECT os FROM vuln_artifacts WHERE id::text=$1`, item.ArtifactID).Scan(&os)
 			family := strings.ToLower(strings.Fields(os + " unknown")[0])
+			queries := packageQueries(item)
+			versions.before = m.installedPackages(actx, agent, queries)
 			if err = timed(m.OSUpdate(actx, agent, family, packages, out)); err != nil {
 				fail("Package upgrade failed: %v", err)
 				return
+			}
+			if versions.before != nil {
+				versions.after = m.installedPackages(actx, agent, queries)
 			}
 		default:
 			res.Rollback.Condition = "If a workload is unhealthy afterwards, its previous image is tagged again and it is redeployed from it"
@@ -1218,6 +1231,21 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				fmt.Fprintf(out, "  %s: nothing changed; the same images run and no container was recreated.\n", p.env.Name)
 				continue
 			}
+		}
+		// A package step that changed no package: nothing to check the health
+		// of, roll back or rescan.
+		if item.Kind == "host" && procedure == "" && packagesUnchanged(versions.before, versions.after) {
+			res.After = append(res.After, containerStates(ctx, e, names)...)
+			samePackages.before = append(samePackages.before, versions.before...)
+			samePackages.after = append(samePackages.after, versions.after...)
+			unchanged++
+			fmt.Fprintf(out, "  %s: nothing changed; every package is at the version it was before.\n", p.env.Name)
+			continue
+		}
+		// Versioned kernel packages the upgrade left as they were: the fix
+		// is installed by hand.
+		if stuck := stuckKernel(versions.before, versions.after); len(stuck) > 0 {
+			res.Manual = append(res.Manual, p.env.Name+": "+kernelNote(stuck))
 		}
 		// Health.
 		after, problem := healthy(ctx, e, before, time.Duration(g.Remediation.HealthSeconds)*time.Second)
@@ -1276,7 +1304,14 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	// wait on a fixed image.
 	if unchanged == acted && len(proposals) == 0 {
 		res.ran = false
-		res.Status, res.Detail = "unchanged", m.nothingChanged(ctx, item, still, recreated, g)
+		if item.Kind == "host" {
+			res.Status, res.Detail = unchangedPackages(samePackages.before, samePackages.after)
+			if stuck := stuckKernel(samePackages.before, samePackages.after); len(stuck) > 0 {
+				res.Manual = append(res.Manual, kernelNote(stuck))
+			}
+		} else {
+			res.Status, res.Detail = "unchanged", m.nothingChanged(ctx, item, still, recreated, g)
+		}
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}
@@ -1314,8 +1349,13 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		return
 	}
 	if len(res.Remaining) > 0 && len(res.Manual) > 0 {
-		// What was left to a person still runs the image.
-		res.Status, res.Detail = "manual", fmt.Sprintf("Healthy where it ran; %d of %d findings are still reported while these run the image: %s", len(res.Remaining), len(ids), strings.Join(res.Manual, "; "))
+		// What was left to a person still runs the image, or for a server,
+		// still has the package.
+		what := "while these run the image"
+		if item.Kind == "host" {
+			what = "and are left to do by hand"
+		}
+		res.Status, res.Detail = "manual", fmt.Sprintf("Healthy where it ran; %d of %d findings are still reported %s: %s", len(res.Remaining), len(ids), what, strings.Join(res.Manual, "; "))
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}

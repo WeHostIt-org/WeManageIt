@@ -266,7 +266,7 @@ func (m *Module) hostPlan(ctx context.Context, a *planArtifact) (*PlanItem, []Pl
 	for _, p := range detail.Packages {
 		if wanted[p.Name] && !slices.ContainsFunc(item.Packages, func(x PackageChange) bool { return x.Name == p.Name }) {
 			item.Packages = append(item.Packages, p)
-			installs = append(installs, p.Name+" "+p.From+" → "+p.To)
+			installs = append(installs, p.Name+" "+p.From+" â†’ "+p.To)
 		}
 	}
 	reboot := ""
@@ -304,15 +304,23 @@ type HostSteps struct {
 	Pending    bool       `json:"pending"`
 }
 
+// packageVersions are a host step's packages before and after it, nil
+// where the server's package manager could not say.
+type packageVersions struct {
+	before, after []agentprotocol.PackageCandidate
+}
+
 // installPackages installs a host step's packages at their checked
 // versions, restarts the services and containers still running replaced
 // files, and restarts the server when it needs it: at once inside a
-// maintenance window, or flagged for the next one.
-func (m *Module) installPackages(ctx context.Context, item PlanItem, env environments.Environment, e *containers.Engine, g Governance, out io.Writer) (HostSteps, error) {
+// maintenance window, or flagged for the next one. When the install
+// changed no package, nothing is restarted.
+func (m *Module) installPackages(ctx context.Context, item PlanItem, env environments.Environment, e *containers.Engine, g Governance, out io.Writer) (HostSteps, packageVersions, error) {
 	steps := HostSteps{Restarted: []string{}, Failed: []string{}, Containers: []string{}, Other: []string{}}
+	var v packageVersions
 	agent, ok := strings.CutPrefix(env.Endpoint, "agent://")
 	if !ok || m.OSInstall == nil {
-		return steps, errors.New("Package installs need the WeManageIt agent with -host-root and -os-updates")
+		return steps, v, errors.New("Package installs need the WeManageIt agent with -host-root and -os-updates")
 	}
 	var os string
 	_ = m.DB.QueryRow(ctx, `SELECT os FROM vuln_artifacts WHERE id::text=$1`, item.ArtifactID).Scan(&os)
@@ -321,9 +329,18 @@ func (m *Module) installPackages(ctx context.Context, item PlanItem, env environ
 	for _, p := range item.Packages {
 		names, versions[p.Name] = append(names, p.Name), p.To
 	}
+	queries := packageQueries(item)
+	v.before = m.installedPackages(ctx, agent, queries)
 	fmt.Fprintf(out, "  Installing %d packages at their checked versions.\n", len(names))
 	if err := m.OSInstall(ctx, agent, agentprotocol.OSUpdate{Family: family, Packages: names, Versions: versions}, out); err != nil {
-		return steps, fmt.Errorf("The install failed: %w", err)
+		return steps, v, fmt.Errorf("The install failed: %w", err)
+	}
+	if v.before != nil {
+		v.after = m.installedPackages(ctx, agent, queries)
+	}
+	if packagesUnchanged(v.before, v.after) {
+		steps.Reboot = "not needed"
+		return steps, v, nil
 	}
 	reboot := false
 	reasons := []string{}
@@ -349,7 +366,7 @@ func (m *Module) installPackages(ctx context.Context, item PlanItem, env environ
 			if len(units) > 0 && m.OSRestart != nil {
 				res, err := m.OSRestart(ctx, agent, units)
 				if err != nil {
-					return steps, fmt.Errorf("Restarting %s failed: %w", strings.Join(units, ", "), err)
+					return steps, v, fmt.Errorf("Restarting %s failed: %w", strings.Join(units, ", "), err)
 				}
 				for _, u := range res.Units {
 					fmt.Fprintf(out, "  Restarted %s: %s\n", u.Unit, firstNonEmpty(u.Error, u.Active))
@@ -380,11 +397,11 @@ func (m *Module) installPackages(ctx context.Context, item PlanItem, env environ
 		}
 	}
 	if len(steps.Failed) > 0 {
-		return steps, errors.New("Not running after the restart: " + strings.Join(steps.Failed, ", "))
+		return steps, v, errors.New("Not running after the restart: " + strings.Join(steps.Failed, ", "))
 	}
 	if !reboot {
 		steps.Reboot = "not needed"
-		return steps, nil
+		return steps, v, nil
 	}
 	inside, next := window(g.Windows, m.now())
 	switch {
@@ -402,13 +419,13 @@ func (m *Module) installPackages(ctx context.Context, item PlanItem, env environ
 		fmt.Fprintf(out, "  The server needs a restart: %s.\n", strings.Join(reasons, "; "))
 		before, after, err := m.Restart(ctx, agent, out)
 		if err != nil {
-			return steps, fmt.Errorf("The restart failed: %w", err)
+			return steps, v, fmt.Errorf("The restart failed: %w", err)
 		}
 		steps.BootBefore, steps.BootAfter = &before, &after
 		steps.Reboot = "restarted: " + strings.Join(reasons, "; ")
 	}
 	fmt.Fprintf(out, "  Restart: %s\n", steps.Reboot)
-	return steps, nil
+	return steps, v, nil
 }
 
 // verifyRestarts closes findings whose fix waited for a restart once the
@@ -501,6 +518,174 @@ func (m *Module) noPackage(ctx context.Context, a *planArtifact) *PlanItem {
 		item.Detail += ". " + strings.Join(detail.Notes, "; ")
 	}
 	return &item
+}
+
+// packageQueries are the packages a host step changes, with the version a
+// finding says fixes each: install-packages' checked packages, or the
+// packages of upgrade-packages' findings.
+func packageQueries(item PlanItem) []agentprotocol.CandidateQuery {
+	out := []agentprotocol.CandidateQuery{}
+	add := func(name, installed, fixed string) {
+		if !agentprotocol.PackageName.MatchString(name) || (installed != "" && !agentprotocol.PackageVersion.MatchString(installed)) || (fixed != "" && !agentprotocol.PackageVersion.MatchString(fixed)) {
+			return
+		}
+		q := agentprotocol.CandidateQuery{Name: name, Installed: installed, Fixed: fixed}
+		if !slices.Contains(out, q) {
+			out = append(out, q)
+		}
+	}
+	if item.Action == "install-packages" {
+		for _, p := range item.Packages {
+			add(p.Name, p.From, p.Fixed)
+		}
+		return out
+	}
+	for _, f := range item.Findings {
+		add(f.Package, f.Installed, f.Fixed)
+	}
+	return out
+}
+
+// installedPackages asks a server's package manager, through its agent and
+// without changing anything, which version of each package is installed
+// now, which it offers, and how that compares with the fix. It is nil when
+// the agent cannot say for every package (agents without the check, and
+// package managers other than apt, which do not report the installed
+// version), so a step that cannot tell goes on as before.
+func (m *Module) installedPackages(ctx context.Context, agent string, queries []agentprotocol.CandidateQuery) []agentprotocol.PackageCandidate {
+	if m.OSCandidates == nil || len(queries) == 0 || len(queries) > 500 {
+		return nil
+	}
+	res, err := m.OSCandidates(ctx, agent, agentprotocol.OSCandidatesRequest{Packages: queries})
+	if err != nil || len(res.Candidates) != len(queries) {
+		return nil
+	}
+	for _, c := range res.Candidates {
+		if c.Current == "" {
+			return nil
+		}
+	}
+	return res.Candidates
+}
+
+// packagesUnchanged says whether a package step changed nothing: every
+// package is installed at the version it was before, and none was at its
+// fix already (installed outside the plan, which a rescan verifies). It is
+// false when either side is unknown.
+func packagesUnchanged(before, after []agentprotocol.PackageCandidate) bool {
+	if before == nil || after == nil {
+		return false
+	}
+	was := map[string]string{}
+	for _, c := range before {
+		was[c.Name] = c.Current
+	}
+	for _, c := range after {
+		if v, ok := was[c.Name]; !ok || v != c.Current || fixedNow(c) {
+			return false
+		}
+	}
+	return true
+}
+
+// fixedNow says whether the installed version of a package is at or above
+// its fix: nothing newer is offered, and the offered one reaches it.
+func fixedNow(c agentprotocol.PackageCandidate) bool {
+	return !c.Newer && c.Candidate != "" && c.Compare == "ge"
+}
+
+// versionedKernel matches kernel packages whose name carries the kernel's
+// ABI version, as Debian's linux-headers-6.12.69+deb13-cloud-amd64 and
+// linux-kbuild-6.12.69+deb13, or Ubuntu's linux-image-6.8.0-45-generic. A
+// fixed kernel ships under a new name (the next ABI), which the kernel
+// metapackages pull in, so upgrading the old names never installs it. The
+// last group is the flavour, which names the metapackages.
+var versionedKernel = regexp.MustCompile(`^linux-(?:image|headers|modules|modules-extra|kbuild|tools|cloud-tools|support)(?:-unsigned)?-\d+\.\d+[^-]*(?:-\d+)?(?:-(.+))?$`)
+
+// stuckKernel lists the versioned kernel packages that a step left below
+// their fix with nothing newer offered under the same name.
+func stuckKernel(before, after []agentprotocol.PackageCandidate) []agentprotocol.PackageCandidate {
+	was := map[string]string{}
+	for _, c := range before {
+		was[c.Name] = c.Current
+	}
+	out := []agentprotocol.PackageCandidate{}
+	for _, c := range after {
+		if versionedKernel.MatchString(c.Name) && c.Current != "" && was[c.Name] == c.Current && c.Fixed != "" && !c.Newer && c.Compare == "lt" {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// kernelNote is what to do by hand for kernel packages a step cannot
+// upgrade: install the newer kernel through its metapackages, restart, and
+// remove the old kernel.
+func kernelNote(stuck []agentprotocol.PackageCandidate) string {
+	names, metas := []string{}, []string{}
+	headers := false
+	for _, c := range stuck {
+		names = append(names, c.Name+" "+c.Current+" (fixed in "+c.Fixed+")")
+		headers = headers || strings.HasPrefix(c.Name, "linux-headers-")
+	}
+	for _, c := range stuck {
+		flavour := versionedKernel.FindStringSubmatch(c.Name)[1]
+		flavour = strings.TrimSuffix(strings.TrimSuffix(flavour, "-unsigned"), "-dbg")
+		if flavour == "" || strings.HasPrefix(flavour, "common") {
+			continue
+		}
+		for _, meta := range []string{"linux-image-" + flavour, "linux-headers-" + flavour} {
+			if (headers || strings.HasPrefix(meta, "linux-image-")) && !slices.Contains(metas, meta) {
+				metas = append(metas, meta)
+			}
+		}
+	}
+	how := "apt-get dist-upgrade, or apt-get install with the kernel metapackage of this server, such as linux-image-amd64"
+	if len(metas) > 0 {
+		how = "apt-get dist-upgrade, or apt-get install " + strings.Join(metas, " ")
+	}
+	return fmt.Sprintf("The fix ships as a newer kernel package under a new name, so upgrading %s cannot install it: upgrade the kernel metapackage (%s), restart the server, then remove the old kernel packages", strings.Join(names, ", "), how)
+}
+
+// unchangedPackages says what a package step that changed nothing leaves:
+// manual for kernel packages whose fix ships under a new name and for
+// newer versions the package manager offered but did not install, and
+// unchanged otherwise.
+func unchangedPackages(before, after []agentprotocol.PackageCandidate) (status, detail string) {
+	still, held := []string{}, []string{}
+	stuck := stuckKernel(before, after)
+	for _, c := range after {
+		switch {
+		case slices.ContainsFunc(stuck, func(s agentprotocol.PackageCandidate) bool { return s.Name == c.Name }):
+		case c.Newer:
+			if h := c.Name + " " + c.Candidate; !slices.Contains(held, h) {
+				held = append(held, h)
+			}
+		default:
+			p := c.Name + " " + c.Current
+			if c.Fixed != "" {
+				p += " (fixed in " + c.Fixed + ")"
+			}
+			if !slices.Contains(still, p) {
+				still = append(still, p)
+			}
+		}
+	}
+	parts := []string{"The package manager upgraded and installed nothing, so there was nothing to check the health of or roll back"}
+	if len(stuck) > 0 {
+		parts = append(parts, kernelNote(stuck))
+	}
+	if len(held) > 0 {
+		parts = append(parts, "Offered but not installed (held back, as when an upgrade needs new packages): "+strings.Join(held, ", ")+"; upgrade them by hand")
+	}
+	if len(still) > 0 {
+		parts = append(parts, "The server's repositories have no newer version of "+strings.Join(still, "; ")+"; the findings stay open until they offer the fix")
+	}
+	status = "unchanged"
+	if len(stuck) > 0 || len(held) > 0 {
+		status = "manual"
+	}
+	return status, strings.Join(parts, ". ")
 }
 
 // awaitRestart notes findings whose fix is installed but takes effect only
