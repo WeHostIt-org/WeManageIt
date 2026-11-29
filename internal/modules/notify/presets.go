@@ -46,7 +46,10 @@ type PresetType struct {
 	DefaultSeverity string `json:"defaultSeverity"`
 }
 
-// Presets are the built-in presets.
+// Presets are the built-in presets. A source records the key it was made
+// from as its kind, but keeps its own verification and mapping, so a
+// source whose built-in preset is later removed goes on working as a
+// Generic Webhook source.
 var Presets = []Preset{
 	{
 		Key:         "generic",
@@ -66,35 +69,6 @@ var Presets = []Preset{
 			Severity: `{{.body.severity}}`,
 			Link:     `{{.body.url}}`,
 		},
-	},
-	{
-		Key:  "wehostit-website",
-		Name: "WeHostIt Website",
-		Description: "Orders, contact forms and payment problems from the WeHostIt website, signed with a timestamped HMAC. " +
-			"The event type is whatever the site sends, such as website.order.created.",
-		Guide: []string{
-			"Give the website the endpoint above and the source's secret.",
-			"The website signs each request as the payload below shows: an HMAC of the timestamp, a dot and the body, with a delivery ID.",
-			"Send an event from the website, or use Send Test here, then watch the Events tab.",
-		},
-		Verification: Verification{Method: "hmac", Header: "X-WHI-Signature", Prefix: "sha256=", Encoding: "hex",
-			TimestampHeader: "X-WHI-Timestamp", ToleranceSeconds: 300, DeliveryHeader: "X-WHI-Delivery"},
-		Mapping: Mapping{
-			Type:       `{{.body.type}}`,
-			Title:      `{{.body.title}}`,
-			Body:       `{{.body.message}}`,
-			Severity:   `{{.body.severity}}`,
-			Link:       `{{.body.url}}`,
-			DedupKey:   `{{.body.key}}`,
-			FieldsFrom: "body.fields",
-		},
-		Payload: `POST with Content-Type: application/json
-X-WHI-Timestamp: <unix seconds>
-X-WHI-Delivery: <an ID unique to the delivery>
-X-WHI-Signature: sha256=<hex HMAC-SHA256 of timestamp "." body, with the source's secret>
-
-{"type": "website.order.created", "title": "New order #1042", "message": "...", "severity": "info",
- "url": "https://...", "key": "optional deduplication key", "fields": {"order": "1042", "total": "49.00"}}`,
 	},
 	{
 		Key:  "gitlab",

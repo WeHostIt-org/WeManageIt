@@ -96,16 +96,17 @@ Pick a **preset**, which fills in how the sender proves itself and how its paylo
 | Preset | For | Verification | Event types |
 |---|---|---|---|
 | **Generic Webhook** | Any sender | HMAC-SHA256 of the body in `X-Signature: sha256=<hex>`; change it to suit the sender | The payload's `type`, or `webhook.received` |
-| **WeHostIt Website** | Orders, contact forms and payment problems from the website | HMAC-SHA256 of `timestamp.body` in `X-WHI-Signature: sha256=<hex>`, with `X-WHI-Timestamp` within 5 minutes and `X-WHI-Delivery` against replays | Whatever `type` the site sends, such as `website.order.created` |
 | **GitLab** | A project or group webhook | The secret as GitLab's Secret Token, in `X-Gitlab-Token`, with `X-Gitlab-Event-UUID` against replays | `gitlab.push`, `gitlab.merge_request.{opened,merged,closed,approved}`, `gitlab.pipeline.{failed,succeeded,canceled}`, `gitlab.deployment.{success,failed}`, `gitlab.issue.{opened,closed}`, `gitlab.note`, `gitlab.release`, `gitlab.member` |
 | **Authentik** | A notification rule's generic webhook transport | The secret in `X-Authentik-Token`, with `X-Authentik-Delivery` (the Authentik event's ID) against replays, both set by the header mapping | `authentik.login.{failed,succeeded}`, `authentik.password.changed`, `authentik.policy.exception`, `authentik.configuration.error`, `authentik.update.available`, `authentik.model.{created,updated,deleted}`, other actions as `authentik.<action>`, and `authentik.notification` without an action |
 
-The WeHostIt website posts:
+**A sender that signs a timestamp.** For your own application, such as a shop that reports orders, contact forms and payment problems, use **Generic Webhook** and set its verification to a signature with a timestamp and a delivery header: for example the signature in `X-Signature: sha256=<hex>`, the timestamp in `X-Timestamp` within 5 minutes, and `X-Delivery-Id` against replays. The sender signs `<timestamp>.<body>` with the source's secret. With a mapping that also reads `{{.body.key}}` as the deduplication key and `body.fields` as the fields, the application posts:
 
 ```json
-{"type": "website.order.created", "title": "New order #1042", "message": "Two items", "severity": "info",
- "url": "https://wehostit.example/orders/1042", "key": "optional deduplication key", "fields": {"order": "1042", "total": "49.00"}}
+{"type": "shop.order.created", "title": "New order #1042", "message": "Two items", "severity": "info",
+ "url": "https://example.com/orders/1042", "key": "optional deduplication key", "fields": {"order": "1042", "total": "49.00"}}
 ```
+
+A source keeps its own verification and mapping. If a later release removes the built-in preset a source was made from, the source goes on receiving events as before and is shown and edited as a Generic Webhook source.
 
 The GitLab and Authentik presets add their event types to the [catalogue](#event-types) when their first source is created, with labels, descriptions and default severities; a second source of the same preset leaves them with the first.
 
@@ -469,7 +470,8 @@ Events about a server, stack, Swarm or uptime monitor are shown only to people w
 
 Sources are covered on PostgreSQL by:
 
-- `TestWebsiteSource`: the WeHostIt Website preset end to end, including slugs, secrets never listed, signed deliveries, learned types, replays, stale timestamps, wrong secrets, recorded refusals, masked samples, rotation with its 24-hour overlap, deduplication (open, update, dropped, resolve), a failing mapping, Map Preview with the template guard, Trash and restore, and the built-in source refusing changes.
+- `TestSignedWebhookSource`: a Generic Webhook source signed with a timestamped HMAC end to end, including slugs, secrets never listed, signed deliveries, learned types, replays, stale timestamps, wrong secrets, recorded refusals, masked samples, rotation with its 24-hour overlap, deduplication (open, update, dropped, resolve), a failing mapping, Map Preview with the template guard, Trash and restore, the built-in source refusing changes, and a preset that does not exist being refused.
+- `TestRemovedPresetSource`: a source whose built-in preset a later release removed is still listed, verifies, maps and deduplicates deliveries with its own settings, and can still be edited.
 - `TestGitLabPreset` and `TestAuthentikPreset`: the presets' mappings on recorded payloads in each sender's documented shapes (`internal/modules/notify/testdata`), checking types, titles, bodies, links, subjects, severity, deduplication, resolution, fields, secret-looking context left out, and what is dropped.
 - `TestPresetSource`: a GitLab source adds its event types once, refuses a wrong token, answers a repeated `X-Gitlab-Event-UUID` as a duplicate, drops a running pipeline, and resolves a failed pipeline with the next success.
 - `TestSourceVerificationMethods`: token, bearer, basic, base64 HMAC and path verification, each with a right and a wrong secret.

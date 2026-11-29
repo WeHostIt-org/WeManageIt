@@ -143,6 +143,19 @@ export function sourceState(s: Source, now = Date.now()): SourceState {
   return "Idle";
 }
 
+// presetOf is the preset a source was made from. A webhook source whose
+// built-in preset no longer exists keeps its own verification and mapping,
+// so it is shown and edited as a Generic Webhook source. A plugin source
+// without its plugin has none.
+export function presetOf<P extends { key: string }>(
+  s: Pick<Source, "kind" | "mode">,
+  presets: P[],
+): P | undefined {
+  const p = presets.find((p) => p.key === s.kind);
+  if (p || s.mode !== "webhook" || s.kind.startsWith("plugin:")) return p;
+  return presets.find((p) => p.key === "generic");
+}
+
 // slugFrom makes an address from a name: lowercase letters, digits and
 // hyphens.
 export function slugFrom(name: string) {

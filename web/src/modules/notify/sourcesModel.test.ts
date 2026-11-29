@@ -1,6 +1,7 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   describeVerification,
+  presetOf,
   replayGuard,
   slugFrom,
   sourceState,
@@ -71,25 +72,25 @@ test("a source's state follows Trash, pause, refusals and recent events", () => 
 
 test("an address is made from a name", () => {
   assert.equal(slugFrom("Status Checker (old)"), "status-checker-old");
-  assert.equal(slugFrom("  GitLab · wehostit_staff "), "gitlab-wehostit-staff");
+  assert.equal(slugFrom("  GitLab · acme_ops "), "gitlab-acme-ops");
   assert.equal(slugFrom("x".repeat(70) + " y").length, 63);
 });
 
 test("verification and replay guard read as sentences", () => {
   const v = {
     method: "hmac" as const,
-    header: "X-WHI-Signature",
-    timestampHeader: "X-WHI-Timestamp",
+    header: "X-Signature",
+    timestampHeader: "X-Timestamp",
     toleranceSeconds: 300,
-    deliveryHeader: "X-WHI-Delivery",
+    deliveryHeader: "X-Delivery-Id",
   };
   assert.equal(
     describeVerification(v),
-    "Signature (HMAC SHA-256) in X-WHI-Signature, timestamp in X-WHI-Timestamp",
+    "Signature (HMAC SHA-256) in X-Signature, timestamp in X-Timestamp",
   );
   assert.equal(
     replayGuard(v),
-    "Refuse timestamps more than 300 seconds off, and refuse a repeated X-WHI-Delivery for 24 h",
+    "Refuse timestamps more than 300 seconds off, and refuse a repeated X-Delivery-Id for 24 h",
   );
   assert.equal(
     describeVerification({ method: "token" }),
@@ -100,4 +101,28 @@ test("verification and replay guard read as sentences", () => {
     "Secret in the address",
   );
   assert.equal(replayGuard({ method: "bearer" }), "None");
+});
+
+test("a source whose built-in preset is gone is a Generic Webhook source", () => {
+  const presets = [
+    { key: "generic", name: "Generic Webhook" },
+    { key: "gitlab", name: "GitLab" },
+  ];
+  assert.equal(presetOf(source({ kind: "gitlab" }), presets)?.name, "GitLab");
+  assert.equal(
+    presetOf(source({ kind: "wehostit-website" }), presets)?.key,
+    "generic",
+  );
+  assert.equal(
+    presetOf(source({ kind: "plugin:acme:orders", mode: "poll" }), presets),
+    undefined,
+  );
+  assert.equal(
+    presetOf(source({ kind: "plugin:acme:hooks" }), presets),
+    undefined,
+  );
+  assert.equal(
+    presetOf(source({ kind: "core", mode: "internal" }), presets),
+    undefined,
+  );
 });
