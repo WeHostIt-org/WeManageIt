@@ -1158,6 +1158,8 @@ fn form_sec(p: FormPanel) -> KSec {
         k.frame_from = 3;
         k.frame_to = n_rows;
         k.frame_arrow = 7;
+        // Fields, with the web's .field room inside the fieldsets.
+        k.frame_fields = true;
     }
     k
 }
@@ -1312,6 +1314,8 @@ fn draw_job(st: &crate::AppState, x: &Value) {
     );
     let mut callout = callout;
     callout.id = "tj-callout".into();
+    // The web's fs-callout info: the panel with a cyan left edge.
+    callout.boxed = true;
     let mut first = two_own(ends, callout, 0.66);
     first.parts = super::model(vec![runs_sec(job.as_ref(), &f)]);
     bands.push(first);

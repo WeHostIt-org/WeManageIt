@@ -906,6 +906,9 @@ export struct KSec {
     frame-from: int,
     frame-to: int,
     frame-arrow: int,
+    // The framed rows are form fields, with the web's .field room (18px
+    // under each), as Transfer Job's Source and Target.
+    frame-fields: bool,
     // An icon (path commands in a 24-unit box) before the heading's title,
     // or before a filter bar's controls (kind 13).
     lead: string,

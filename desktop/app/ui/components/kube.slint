@@ -1902,12 +1902,17 @@ component FrameCell inherits Rectangle {
     in property <int> ri;
     in property <bool> top;
     in property <bool> bottom;
+    // A field after the frame's first line of fields.
+    in property <bool> later;
     // The gap above (the rows' spacing), which the sides cover.
     in property <length> gap: 16px;
     VerticalLayout {
         padding-left: root.top ? 0px : 15px;
         padding-right: root.top ? 0px : 15px;
-        padding-bottom: root.bottom ? 16px : 0px;
+        // Form fields keep the web's .field margin: 18px more under the
+        // last, and between fields 0.8rem + 18px rather than the rows' 16px.
+        padding-bottom: root.bottom ? (root.s.frame-fields ? 34px : 16px) : 0px;
+        padding-top: root.s.frame-fields && root.later ? 15px : 0px;
         if root.top: HorizontalLayout {
             spacing: 6px;
             VerticalLayout {
@@ -1973,6 +1978,8 @@ component SetPair inherits HorizontalLayout {
     property <bool> framed: root.s.frame-from > 0 && root.a >= root.s.frame-from - 1 && root.a <= root.s.frame-to - 1;
     property <bool> top: root.framed && root.a == root.s.frame-from - 1;
     property <bool> bottom: root.framed && (root.a >= root.s.frame-to - 2);
+    // Lines after the first line of fields (the legends' line is first).
+    property <bool> later: root.framed && root.a > root.s.frame-from + 1;
     spacing: 0px;
     alignment: start;
     if !root.framed: SetRow {
@@ -1987,6 +1994,7 @@ component SetPair inherits HorizontalLayout {
         ri: root.a;
         top: root.top;
         bottom: root.bottom;
+        later: root.later;
     }
     if root.b != -2: Rectangle {
         width: root.gap;
@@ -2009,6 +2017,7 @@ component SetPair inherits HorizontalLayout {
         ri: root.b;
         top: root.top;
         bottom: root.bottom;
+        later: root.later;
     }
 }
 
@@ -2079,6 +2088,7 @@ component Settings inherits VerticalLayout {
                 ri: ri;
                 top: ri == root.s.frame-from - 1;
                 bottom: ri == root.s.frame-to - 1;
+                later: ri > root.s.frame-from;
             }
         }
     }
@@ -3602,7 +3612,15 @@ component Panel inherits Rectangle {
                 padding-right: 14px;
                 spacing: 4px;
                 alignment: start;
-                StyledText {
+                // Words alone (Transfer Job's Flow note) wrap to the box.
+                if root.s.legend == "" && root.s.buttons.length == 0: Text {
+                    horizontal-stretch: 1;
+                    text: root.s.note;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+                if root.s.legend != "" || root.s.buttons.length > 0: StyledText {
                     horizontal-stretch: 0;
                     text: root.s.legend != "" ? @markdown("**\{root.s.legend}** \{root.s.note}") : @markdown("\{root.s.note}");
                     default-color: Graphite.foreground;
@@ -3621,7 +3639,7 @@ component Panel inherits Rectangle {
                         }
                     }
                 }
-                Rectangle {
+                if root.s.legend != "" || root.s.buttons.length > 0: Rectangle {
                     horizontal-stretch: 1;
                 }
             }
