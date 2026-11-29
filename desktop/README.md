@@ -41,6 +41,11 @@ signs in to a local test server with the test session `desktop-test-session`
 and opens a web page in the window, without a real sign-in or the settings
 file. Slint's `--screenshot` cannot see the web view; capture the screen.
 
+`tools/exit-check.ps1` (Windows) uses the same sign-in to check that the app
+exits with a web-view page open: it quits after `-After` seconds and fails
+if the process is still there `-Grace` seconds later. Run it for Scripts,
+Boards, Content, Code and Preview after changing how the app shuts down.
+
 ### Faster local builds
 
 Two opt-in settings make local dev builds much faster on Windows (GNU); they

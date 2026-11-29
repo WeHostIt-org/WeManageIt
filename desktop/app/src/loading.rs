@@ -73,11 +73,15 @@ impl Drop for Job {
 
 /// The app's runtime: spawning counts the task for the bar unless it was
 /// started in the background.
-pub struct Rt(tokio::runtime::Runtime);
+pub struct Rt(Option<tokio::runtime::Runtime>);
 
 impl Rt {
     pub fn new(rt: tokio::runtime::Runtime) -> Self {
-        Rt(rt)
+        Rt(Some(rt))
+    }
+
+    fn rt(&self) -> &tokio::runtime::Runtime {
+        self.0.as_ref().expect("the runtime runs until the app is dropped")
     }
 
     pub fn spawn<F>(&self, f: F) -> tokio::task::JoinHandle<F::Output>
@@ -86,14 +90,14 @@ impl Rt {
         F::Output: Send + 'static,
     {
         if background() {
-            return self.0.spawn(f);
+            return self.rt().spawn(f);
         }
         let (job, cap) = Job::begin();
-        self.0.spawn(async move {
+        self.rt().spawn(async move {
             tokio::time::sleep(MAX_HOLD).await;
             drop(cap);
         });
-        self.0.spawn(async move {
+        self.rt().spawn(async move {
             let _job = job;
             f.await
         })
@@ -106,11 +110,24 @@ impl Rt {
         F: Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        self.0.spawn(f)
+        self.rt().spawn(f)
     }
 
     pub fn handle(&self) -> &tokio::runtime::Handle {
-        self.0.handle()
+        self.rt().handle()
+    }
+}
+
+// Dropping a Runtime waits for its blocking threads (DNS lookups run there)
+// to stop. When the drop happens as the process exits (a thread-local's
+// destructor), Windows has already ended those threads, so the wait never
+// returns and the process can no longer be ended (it is mid-exit). Shutting
+// down in the background never waits.
+impl Drop for Rt {
+    fn drop(&mut self) {
+        if let Some(rt) = self.0.take() {
+            rt.shutdown_background();
+        }
     }
 }
 
@@ -228,10 +245,26 @@ mod tests {
         let before = pending();
         let h = in_background(|| rt.spawn(async {}));
         assert_eq!(pending(), before);
-        rt.0.block_on(h).unwrap();
+        rt.rt().block_on(h).unwrap();
         let h = rt.spawn(async { 2 });
         assert_eq!(pending(), before + 1);
-        assert_eq!(rt.0.block_on(h).unwrap(), 2);
+        assert_eq!(rt.rt().block_on(h).unwrap(), 2);
         assert_eq!(pending(), before, "the task's end lets go of the bar");
+    }
+
+    #[test]
+    fn dropping_the_runtime_never_waits_for_blocking_threads() {
+        // A DNS lookup runs on a blocking thread; at exit Windows has ended
+        // it, so a drop that waited for it would never return.
+        let rt = Rt::new(tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap());
+        let (started, ready) = std::sync::mpsc::channel();
+        rt.rt().spawn_blocking(move || {
+            let _ = started.send(());
+            std::thread::sleep(Duration::from_secs(30));
+        });
+        ready.recv().unwrap();
+        let t = std::time::Instant::now();
+        drop(rt);
+        assert!(t.elapsed() < Duration::from_secs(2), "the drop waited {:?}", t.elapsed());
     }
 }

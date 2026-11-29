@@ -308,6 +308,10 @@ fn main() {
         let _ = conn.stop.send(true);
     }
     app.install_on_quit();
+    // The app (and its runtime) ends here, while the runtime's threads still
+    // run, not as the thread-local's destructor once the process is exiting:
+    // see loading::Rt's Drop.
+    APP.with(|a| a.borrow_mut().take());
 }
 
 /// `--test-core <address> [--web-page /#Page]`, debug builds only: signs in
