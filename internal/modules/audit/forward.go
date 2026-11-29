@@ -657,8 +657,8 @@ func cef(rec record) string {
 	}
 	sev := map[int]int{3: 8, 4: 6, 5: 3, 6: 1}[severity(rec)]
 	if rec.Source == "service" {
-		return fmt.Sprintf("CEF:0|WeHostIt|WeManageIt|%s|log.%s|%s|%d|rt=%d deviceProcessName=%s msg=%s", head(version.Version), head(rec.Level), head(keepShort(rec.Message, 128)), sev, rec.At.UnixMilli(), ext(rec.Origin), ext(rec.Message))
+		return fmt.Sprintf("CEF:0|WeManageIt|WeManageIt|%s|log.%s|%s|%d|rt=%d deviceProcessName=%s msg=%s", head(version.Version), head(rec.Level), head(keepShort(rec.Message, 128)), sev, rec.At.UnixMilli(), ext(rec.Origin), ext(rec.Message))
 	}
-	return fmt.Sprintf("CEF:0|WeHostIt|WeManageIt|%s|%s|%s|%d|rt=%d suser=%s suid=%s src=%s outcome=%s cat=%s cs1Label=resource cs1=%s cn1Label=seq cn1=%d cs2Label=digest cs2=%s cs3Label=details cs3=%s",
+	return fmt.Sprintf("CEF:0|WeManageIt|WeManageIt|%s|%s|%s|%d|rt=%d suser=%s suid=%s src=%s outcome=%s cat=%s cs1Label=resource cs1=%s cn1Label=seq cn1=%d cs2Label=digest cs2=%s cs3Label=details cs3=%s",
 		head(version.Version), head(rec.Action), head(rec.Action), sev, rec.At.UnixMilli(), ext(rec.Actor), ext(rec.ActorID), ext(rec.Address), ext(rec.Outcome), ext(rec.Category), ext(rec.Resource), rec.Seq, rec.Digest, ext(string(rec.Details)))
 }
