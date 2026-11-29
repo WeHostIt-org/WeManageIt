@@ -39,6 +39,11 @@ pub fn demo_load() -> Value {
     site()
 }
 
+/// Whether the sites have been read since signing in (and you are in one).
+pub fn loaded() -> bool {
+    SITES.lock().map(|w| !w.0.is_empty()).unwrap_or(false)
+}
+
 /// The sites read last.
 pub fn sites() -> Vec<Value> {
     SITES.lock().map(|w| w.0.clone()).unwrap_or_default()

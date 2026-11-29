@@ -376,6 +376,16 @@ async fn workspace(client: &Client) -> wemanageit::Result<Option<(String, String
     Ok(WORKSPACES.lock().ok().and_then(|w| w.0.iter().find(|(id, _)| *id == w.1).cloned()))
 }
 
+/// Whether the workspaces have been read since signing in.
+pub(crate) fn workspaces_loaded() -> bool {
+    WORKSPACES.lock().map(|w| !w.0.is_empty()).unwrap_or(false)
+}
+
+/// Reads the workspaces for the sidebar's picker, keeping the choice.
+pub(crate) async fn load_workspaces(client: &Client) -> wemanageit::Result<()> {
+    workspace(client).await.map(|_| ())
+}
+
 /// The chosen workspace's id, or "" before the list has loaded.
 pub(crate) fn workspace_id() -> String {
     WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default()

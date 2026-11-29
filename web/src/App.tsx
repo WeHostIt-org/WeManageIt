@@ -544,17 +544,28 @@ export default function App() {
       window.removeEventListener("hashchange", navigate);
     };
   }, []);
-  // #Actions?workspace=<id>&script=<id> (the desktop app's Scripts link)
-  // opens Scripts in that Automation workspace, at that script when given.
+  // The desktop app's links name what its sidebar chose:
+  // #Actions?workspace=<id>&script=<id> opens Scripts in that Automation
+  // workspace (at that script when given), and #Content, #Code or #Preview
+  // with ?site=<id> opens that page for that Website.
   useEffect(() => {
     function fromHash() {
       const [hashPage, query] = location.hash.slice(1).split("?");
-      if (decodeURIComponent(hashPage) !== "Actions" || !query) return;
+      if (!query) return;
+      const name = decodeURIComponent(hashPage);
       const q = new URLSearchParams(query);
-      history.replaceState(null, "", "#Actions");
-      const ws = q.get("workspace");
-      if (ws) setWorkspaceId(ws);
-      setOpenAction(q.get("script") ?? "");
+      if (name === "Actions") {
+        history.replaceState(null, "", "#Actions");
+        const ws = q.get("workspace");
+        if (ws) setWorkspaceId(ws);
+        setOpenAction(q.get("script") ?? "");
+        return;
+      }
+      const site = q.get("site");
+      if (["Content", "Code", "Preview"].includes(name) && site) {
+        history.replaceState(null, "", "#" + hashPage);
+        setSiteId(site);
+      }
     }
     fromHash();
     window.addEventListener("hashchange", fromHash);

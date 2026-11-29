@@ -858,6 +858,9 @@ impl App {
         self.show_saved(ui);
         let area = saved.area.clone();
         on_ui(move |app, _| app.nav_start(&area));
+        // The sidebar's Automation workspace and Website pickers, whichever
+        // page opens first.
+        self.load_pickers(|_| {});
         self.refresh_counts();
 
         // Who is signed in, the server's version and its compatibility.

@@ -322,6 +322,36 @@ pub fn scripts_link(workspace: &str, script: &str) -> String {
     }
 }
 
+/// The Websites pages in the web view, which work on the site chosen in
+/// the sidebar's Website picker.
+const SITE_PAGES: [&str; 3] = ["Content", "Code", "Preview"];
+
+/// A Websites page in the web view for the sidebar's chosen site. The web
+/// keeps its site in the page, not the link, so the link names it.
+pub fn site_link(page: &str) -> String {
+    let site = crate::operations::sitecommon::site_id();
+    if site.is_empty() {
+        web_link(page)
+    } else {
+        format!("{}?site={}", web_link(page), catalog::urlencode(&site))
+    }
+}
+
+/// A sidebar page's web link, with what the sidebar's pickers chose.
+fn item_link(page: &str, workspace: &str, script: &str) -> String {
+    match page {
+        "Actions" => scripts_link(workspace, script),
+        p if SITE_PAGES.contains(&p) => site_link(p),
+        p => web_link(p),
+    }
+}
+
+/// Whether a sidebar web page names a picker's choice that is not read yet
+/// (the first visit after signing in).
+fn waits_for_pickers(page: &str) -> bool {
+    (page == "Actions" && !catalog::workspaces_loaded()) || (SITE_PAGES.contains(&page) && !crate::operations::sitecommon::loaded())
+}
+
 macro_rules! icons {
     ($($name:literal),* $(,)?) => {
         /// The icons the app has, by name.
@@ -709,9 +739,16 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
             if st.get_section() == Section::Catalog {
                 a.catalog_action("cat-pick", None);
             }
-            // Scripts, in the web view, opens in the chosen one.
-            if !sites && st.get_section() == Section::Web && st.get_web_page().starts_with(&web_link("Actions")) {
-                a.open_web(&scripts_link("", ""));
+            // Scripts, Content, Code and Preview, in the web view, open in
+            // the chosen one.
+            if st.get_section() == Section::Web {
+                let page = st.get_web_page();
+                if !sites && page.starts_with(&web_link("Actions")) {
+                    a.open_web(&scripts_link("", ""));
+                }
+                if let Some(p) = SITE_PAGES.iter().find(|p| sites && page.split('?').next() == Some(web_link(p).as_str())) {
+                    a.open_web(&site_link(p));
+                }
             }
         }
     });
@@ -827,10 +864,38 @@ impl App {
                     self.nav_tab(tab);
                 }
             }
-            Go::Web if it.page == "Actions" => self.open_web(&scripts_link(workspace, script)),
-            Go::Web => self.open_web(&web_link(it.page)),
+            // The first visit after signing in reads the picker's list first,
+            // so the link names the chosen workspace or site.
+            Go::Web if waits_for_pickers(it.page) => {
+                let (page, workspace, script) = (it.page, workspace.to_string(), script.to_string());
+                self.load_pickers(move |app| {
+                    app.open_web(&item_link(page, &workspace, &script));
+                    app.nav_sync();
+                });
+            }
+            Go::Web => self.open_web(&item_link(it.page, workspace, script)),
         }
         self.nav_sync();
+    }
+
+    /// Reads the Automation workspaces and the Websites for the sidebar's
+    /// pickers, those not read yet since signing in, shows the picker, then
+    /// runs `then`.
+    pub fn load_pickers(&self, then: impl FnOnce(&Rc<App>) + Send + 'static) {
+        let Some(client) = self.client() else { return };
+        self.rt.background(async move {
+            if !catalog::workspaces_loaded() {
+                let _ = catalog::load_workspaces(&client).await;
+            }
+            if !crate::operations::sitecommon::loaded() {
+                let _ = crate::operations::sitecommon::load(&client).await;
+            }
+            on_ui(move |app, ui| {
+                let st = ui.global::<AppState>();
+                catalog::picker(&st, st.get_nav_area() == AREAS[AUTOMATION].name);
+                then(app);
+            });
+        });
     }
 
     /// Moves the page just opened to the item's tab.
@@ -933,6 +998,15 @@ fn count_of(page: &str) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn web_pages_name_the_pickers_choice() {
+        assert_eq!(item_link("Boards", "", ""), "/#Boards");
+        assert_eq!(item_link("Actions", "w1", "a1"), "/#Actions?workspace=w1&script=a1");
+        // The Websites pages wait for the sites; the others never wait.
+        assert!(!waits_for_pickers("Boards"));
+        assert_eq!(waits_for_pickers("Content"), !crate::operations::sitecommon::loaded());
+    }
 
     #[test]
     fn every_item_has_its_page_and_icon() {
