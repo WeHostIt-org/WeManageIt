@@ -387,8 +387,8 @@ type HostSteps struct {
 	BootBefore  *time.Time `json:"bootBefore,omitempty"`
 	BootAfter   *time.Time `json:"bootAfter,omitempty"`
 	Pending     bool       `json:"pending"`
-	Kernel      string     `json:"kernel,omitempty"`
-	KernelAfter string     `json:"kernelAfter,omitempty"`
+	Kernel      string     `json:"kernel"`
+	KernelAfter string     `json:"kernelAfter"`
 }
 
 // packageVersions are a host step's packages before and after it, nil
