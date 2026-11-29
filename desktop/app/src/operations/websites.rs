@@ -555,7 +555,7 @@ fn site_form(v: Option<&Value>, x: &Value) -> Form {
             "Connecting reads the site's repository. Nothing in the repository or the running site changes until someone publishes a reviewed change.".into();
         fields.push(n);
     }
-    fields.push(F::text("", "Name").value(&g("name")).half().placeholder("WeHostIt"));
+    fields.push(F::text("", "Name").value(&g("name")).half().placeholder("Example Site"));
     let mut domains = F::new("", "Domains", FK::Multi).value(&list("domains", "")).half().hint("One per line, such as example.com.");
     domains.rows = 2;
     fields.push(domains);
