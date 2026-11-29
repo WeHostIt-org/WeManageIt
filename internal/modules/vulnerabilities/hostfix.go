@@ -266,7 +266,7 @@ func (m *Module) hostPlan(ctx context.Context, a *planArtifact) (*PlanItem, []Pl
 	for _, p := range detail.Packages {
 		if wanted[p.Name] && !slices.ContainsFunc(item.Packages, func(x PackageChange) bool { return x.Name == p.Name }) {
 			item.Packages = append(item.Packages, p)
-			installs = append(installs, p.Name+" "+p.From+" â†’ "+p.To)
+			installs = append(installs, p.Name+" "+p.From+" → "+p.To)
 		}
 	}
 	reboot := ""
