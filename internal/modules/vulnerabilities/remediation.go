@@ -813,8 +813,48 @@ func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, 
 	return out, unmanaged, nil
 }
 
+// worse says what got worse for containers since before: one that ran and
+// no longer runs, or one that was not unhealthy and is unhealthy (or still
+// starting) now. A container that was already unhealthy, or did not run,
+// before the step is not the step's doing, so it is not a problem here.
+func worse(before, after []ContainerState) string {
+	problem := ""
+	for i, s := range after {
+		b := before[i]
+		if !b.Running || b.Health == "unhealthy" {
+			continue
+		}
+		switch {
+		case !s.Running:
+			problem = s.Name + " is not running"
+		case s.Health == "unhealthy":
+			problem = s.Name + " is unhealthy"
+		case s.Health == "starting" && problem == "":
+			problem = s.Name + " is still starting"
+		}
+	}
+	return problem
+}
+
+// alreadyUnhealthy names the containers that were unhealthy or not running
+// before a step, which its health check leaves out.
+func alreadyUnhealthy(before []ContainerState) []string {
+	out := []string{}
+	for _, s := range before {
+		switch {
+		case s.Health == "missing":
+		case !s.Running:
+			out = append(out, s.Name+" (not running)")
+		case s.Health == "unhealthy":
+			out = append(out, s.Name+" (unhealthy)")
+		}
+	}
+	return out
+}
+
 // healthy waits until every container that ran before runs again and none
-// is unhealthy (or still starting) within the policy's time.
+// that was healthy before is unhealthy (or still starting) within the
+// policy's time.
 func healthy(ctx context.Context, e *containers.Engine, before []ContainerState, wait time.Duration) ([]ContainerState, string) {
 	deadline := time.Now().Add(wait)
 	names := []string{}
@@ -823,17 +863,7 @@ func healthy(ctx context.Context, e *containers.Engine, before []ContainerState,
 	}
 	for {
 		after := containerStates(ctx, e, names)
-		problem := ""
-		for i, s := range after {
-			switch {
-			case before[i].Running && !s.Running:
-				problem = s.Name + " is not running"
-			case s.Health == "unhealthy":
-				problem = s.Name + " is unhealthy"
-			case s.Health == "starting" && problem == "":
-				problem = s.Name + " is still starting"
-			}
-		}
+		problem := worse(before, after)
 		if problem == "" || time.Now().After(deadline) || ctx.Err() != nil {
 			return after, problem
 		}
@@ -1025,6 +1055,9 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		before := containerStates(ctx, e, names)
 		res.Before = append(res.Before, before...)
+		if already := alreadyUnhealthy(before); len(already) > 0 {
+			fmt.Fprintf(out, "  Already unhealthy or stopped before the step, so its health check does not count them: %s.\n", strings.Join(already, ", "))
+		}
 		// Containers given another image, to go back from.
 		replaced := []replacement{}
 		var st *changeState

@@ -1,9 +1,46 @@
 package vulnerabilities
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
+
+// TestWorse fails a step only on what got worse since before it: a
+// container that was already unhealthy or stopped is not the step's doing.
+func TestWorse(t *testing.T) {
+	state := func(name string, running bool, health string) ContainerState {
+		return ContainerState{Name: name, Running: running, Health: health}
+	}
+	before := []ContainerState{state("proxy", true, "unhealthy"), state("web", true, "healthy"), state("db", true, ""), state("job", false, ""), state("cache", true, "starting")}
+	same := []ContainerState{state("proxy", true, "unhealthy"), state("web", true, "healthy"), state("db", true, ""), state("job", false, ""), state("cache", true, "healthy")}
+	if p := worse(before, same); p != "" {
+		t.Fatalf("already unhealthy failed the step: %q", p)
+	}
+	if got := strings.Join(alreadyUnhealthy(before), ", "); got != "proxy (unhealthy), job (not running)" {
+		t.Fatalf("already unhealthy %q", got)
+	}
+	for _, c := range []struct {
+		after ContainerState
+		at    int
+		want  string
+	}{
+		{state("web", true, "unhealthy"), 1, "web is unhealthy"},
+		{state("db", true, "unhealthy"), 2, "db is unhealthy"},
+		{state("db", false, ""), 2, "db is not running"},
+		{state("cache", true, "starting"), 4, "cache is still starting"},
+		{state("cache", true, "unhealthy"), 4, "cache is unhealthy"},
+		// Recreated and starting again, but it was unhealthy before.
+		{state("proxy", true, "starting"), 0, ""},
+		{state("proxy", false, ""), 0, ""},
+	} {
+		after := append([]ContainerState{}, same...)
+		after[c.at] = c.after
+		if p := worse(before, after); p != c.want {
+			t.Fatalf("%+v: %q, want %q", c.after, p, c.want)
+		}
+	}
+}
 
 func TestWindow(t *testing.T) {
 	// Wednesday 2026-10-07 01:00 UTC.
