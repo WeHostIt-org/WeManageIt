@@ -165,21 +165,6 @@ pub fn open_url(url: &str) -> std::io::Result<()> {
     open::that_detached(url)
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn refuses_non_web_addresses() {
-        assert!(super::open_url("file:///etc/passwd").is_err());
-        assert!(super::open_url("javascript:alert(1)").is_err());
-    }
-
-    #[test]
-    fn names_the_device() {
-        let name = super::device_name();
-        assert!(!name.is_empty() && name.chars().count() <= 80);
-    }
-}
-
 /// How many minutes local time is ahead of UTC now (0 where unknown), for
 /// times of day the web shows in the viewer's time zone.
 pub fn utc_offset_minutes() -> i32 {
@@ -233,5 +218,20 @@ pub fn utc_offset_minutes() -> i32 {
             (Some(h), Some(m)) => sign * (h * 60 + m),
             _ => 0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn refuses_non_web_addresses() {
+        assert!(super::open_url("file:///etc/passwd").is_err());
+        assert!(super::open_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn names_the_device() {
+        let name = super::device_name();
+        assert!(!name.is_empty() && name.chars().count() <= 80);
     }
 }
