@@ -130,6 +130,11 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 			if (f[3] == "gt" && a <= b) || (f[3] == "eq" && a != b) {
 				exit = 1
 			}
+		case strings.HasPrefix(line, "apt-get install ") && slices.Contains(f, "-s"):
+			for _, spec := range f[5:] {
+				p, v, _ := strings.Cut(spec, "=")
+				out += "Inst " + p + " [" + installed[p] + "] (" + v + " Debian-Security:13/stable-security [amd64])\n"
+			}
 		case strings.HasPrefix(line, "apt-get install "):
 			for _, spec := range f[4:] {
 				p, v, _ := strings.Cut(spec, "=")
@@ -400,6 +405,44 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 			t.Fatalf("the check ran %s", r)
 		}
 	}
+	// A dry run checks the metapackages, not the old kernel's packages, which
+	// nothing newer replaces under their own names.
+	wait(call("POST", "/api/vulnerabilities/plans/"+planID+"/dry-run", nil, 202))
+	var dry struct {
+		DryRun struct {
+			Steps []struct {
+				Action string
+				Reboot bool
+				Checks []struct {
+					Name, Detail string
+					OK           bool
+				}
+			}
+		}
+	}
+	json.Unmarshal(call("GET", "/api/vulnerabilities/plans/"+planID, nil, 200), &dry)
+	checks := map[string]string{}
+	for _, s := range dry.DryRun.Steps {
+		if s.Action != "kernel-upgrade" {
+			continue
+		}
+		for _, c := range s.Checks {
+			checks[c.Name] = fmt.Sprint(c.OK, " ", c.Detail)
+		}
+		if !s.Reboot {
+			t.Fatalf("dry run without the restart %+v", s)
+		}
+	}
+	if checks["Versions"] != "true The planned versions are still what the package manager would install" || !strings.HasPrefix(checks["Simulation"], "true") {
+		t.Fatalf("dry run %v", checks)
+	}
+	mu.Lock()
+	for _, r := range ran {
+		if strings.HasPrefix(r, "apt-get install") && !strings.Contains(r, " -s ") {
+			t.Fatalf("the dry run ran %s", r)
+		}
+	}
+	mu.Unlock()
 
 	// apt offers nothing newer by the time it runs: unchanged, nothing is
 	// installed and the findings stay open.
