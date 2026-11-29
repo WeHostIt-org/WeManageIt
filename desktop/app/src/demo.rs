@@ -695,7 +695,7 @@ pub fn show(ui: &AppWindow, which: &str) {
                         {"type": "container", "id": "c2", "name": "gitlab-runner", "context": [{"type": "server", "id": "e3", "name": "ci-runner-1"}], "detail": "gitlab/gitlab-runner:v18.5.0", "nav": {"environmentId": "e3"}}
                     ]},
                     {"type": "stack", "label": "Compose Stacks", "hits": [{"type": "stack", "id": "s1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}]}]},
-                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.wehostit.org", "detail": "HTTPS · up 99.98%"}]}
+                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.example.com", "detail": "HTTPS · up 99.98%"}]}
                 ]});
                 let (rows, hits) = crate::search::rows(&answer);
                 s.set_search_text("gitlab".into());

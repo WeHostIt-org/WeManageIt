@@ -311,10 +311,10 @@ test("names break after separators only", () => {
     "crowdsec.",
     "manager",
   ]);
-  assert.deepEqual(breakable("ghcr.io/wehostit/roundcube:latest"), [
+  assert.deepEqual(breakable("ghcr.io/acme/roundcube:latest"), [
     "ghcr.",
     "io/",
-    "wehostit/",
+    "acme/",
     "roundcube:",
     "latest",
   ]);

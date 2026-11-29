@@ -269,7 +269,7 @@ fn demo_findings() -> Value {
          "title": "SSH allows password sign-in", "firstSeen": at(0, "06:12"), "controls": ["CIS 5.2.8", "ISO A.8.5"],
          "fix": {"text": "Set PasswordAuthentication no in sshd_config, then reload sshd."}},
         {"id": "c2", "checkId": "no-root", "asset": "gitlab", "assetName": "gitlab", "source": "policy", "severity": "medium", "state": "open", "title": "Container runs as root", "firstSeen": at(1, "22:40")},
-        {"id": "c3", "checkId": "tls-expiry", "asset": "status.wehostit.org", "source": "endpoint", "severity": "medium", "state": "open", "title": "TLS certificate expires in 9 days", "firstSeen": at(2, "08:00")},
+        {"id": "c3", "checkId": "tls-expiry", "asset": "status.example.com", "source": "endpoint", "severity": "medium", "state": "open", "title": "TLS certificate expires in 9 days", "firstSeen": at(2, "08:00")},
         {"id": "c4", "checkId": "cis-ubuntu-24 · 4.1.1", "asset": "docker-03", "source": "benchmark", "severity": "low", "state": "waived", "title": "Auditd not running", "firstSeen": at(19, "10:00")}
     ])
 }

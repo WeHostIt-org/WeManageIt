@@ -18,7 +18,7 @@ func TestReleaseDeletedIdentity(t *testing.T) {
 	seen := &alertsSeen{}
 	f.m.Notify = seen.record
 	idp := newIdP(t, f)
-	p := idp.provider(t, "WeHostIt", ProviderPolicy{Provisioning: "jit"}, "")
+	p := idp.provider(t, "Acme", ProviderPolicy{Provisioning: "jit"}, "")
 	where := func(code string) string { return "/?auth=" + code + "&provider=" + p.ID + "#Security" }
 	stale := func(sub string) map[string]any {
 		return map[string]any{"sub": sub, "auth_time": float64(time.Now().Add(-time.Hour).Unix())}
@@ -36,7 +36,7 @@ func TestReleaseDeletedIdentity(t *testing.T) {
 		t.Helper()
 		return f.call(t, "POST", "/api/authentication/users/"+user+"/identities/"+p.ID+"/release", in, c, status).Body.String()
 	}
-	confirmed := ReleaseInput{Reason: "Duplicate created at first sign-in", ConfirmProvider: "wehostit", ConfirmSubject: "kyle-sub"}
+	confirmed := ReleaseInput{Reason: "Duplicate created at first sign-in", ConfirmProvider: "acme", ConfirmSubject: "kyle-sub"}
 
 	// The first sign-in created oidc-…; Kyle uses a local account.
 	_, auto := idp.signIn(t, p.ID, map[string]any{"sub": "kyle-sub"})
@@ -75,15 +75,15 @@ func TestReleaseDeletedIdentity(t *testing.T) {
 		t.Fatal("released without a recent sign-in")
 	}
 	f.m.DB.Exec(ctx, `UPDATE sessions SET authenticated_at=now() WHERE token_hash=$1`, digest(f.admin.Value))
-	release(autoID, ReleaseInput{ConfirmProvider: "WeHostIt", ConfirmSubject: "kyle-sub"}, f.admin, 400)
-	release(autoID, ReleaseInput{Reason: "x", ConfirmProvider: "WeHostIt", ConfirmSubject: "kyle"}, f.admin, 409)
+	release(autoID, ReleaseInput{ConfirmProvider: "Acme", ConfirmSubject: "kyle-sub"}, f.admin, 400)
+	release(autoID, ReleaseInput{Reason: "x", ConfirmProvider: "Acme", ConfirmSubject: "kyle"}, f.admin, 409)
 	release(autoID, ReleaseInput{Reason: "x", ConfirmProvider: "Other", ConfirmSubject: "kyle-sub"}, f.admin, 409)
 	if userOf("kyle-sub") != autoID {
 		t.Fatal("released without confirmation")
 	}
 
 	// The release: audited, alerted, and the sign-in is free.
-	if r := decode[ReleaseResult](t, f.call(t, "POST", "/api/authentication/users/"+autoID+"/identities/"+p.ID+"/release", confirmed, f.admin, 200)); !r.Released || r.Provider != "WeHostIt" {
+	if r := decode[ReleaseResult](t, f.call(t, "POST", "/api/authentication/users/"+autoID+"/identities/"+p.ID+"/release", confirmed, f.admin, 200)); !r.Released || r.Provider != "Acme" {
 		t.Fatalf("release %+v", r)
 	}
 	if userOf("kyle-sub") != "" {
@@ -132,7 +132,7 @@ func TestMoveFromDeletedAccount(t *testing.T) {
 	f := fixture(t)
 	ctx := context.Background()
 	idp := newIdP(t, f)
-	p := idp.provider(t, "WeHostIt", ProviderPolicy{Provisioning: "jit"}, "")
+	p := idp.provider(t, "Acme", ProviderPolicy{Provisioning: "jit"}, "")
 	where := func(code string) string { return "/?auth=" + code + "&provider=" + p.ID + "#Security" }
 	link := func(c *http.Cookie, sub string, fresh bool) string {
 		t.Helper()
