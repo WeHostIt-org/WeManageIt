@@ -662,7 +662,9 @@ fn grants_sec(x: &Value, v: &Value) -> crate::KSec {
             }
             first.push(ln(12, detail));
             let cidrs = strs(&g["allowCidrs"]);
-            let addr = if cidrs.is_empty() { t("Any") } else { t(cidrs.join(", ")).mono() };
+            // One address a line: the cell breaks only after a comma, never
+            // inside an address.
+            let addr = if cidrs.is_empty() { t("Any") } else { t(cidrs.join(",\n")).mono() };
             let mut b = t("");
             b.button = "Edit".into();
             b.button2 = "Revoke".into();
@@ -673,7 +675,7 @@ fn grants_sec(x: &Value, v: &Value) -> crate::KSec {
     let mut k = crate::kube::table(
         sec("sh-grants", 0, "Who Has Access"),
         &["PRINCIPAL", "LEVEL", "EXPIRES", "ADDRESSES", "PROTOCOLS", ""],
-        &[0.25, 0.14, 0.13, 0.14, 0.12, 0.22],
+        &[0.19, 0.14, 0.13, 0.2, 0.12, 0.22],
         rows,
     );
     // The filter in the heading, at the right, as the web's.
@@ -899,15 +901,19 @@ fn protocols_secs(x: &Value, v: &Value, manage: bool, is_admin: bool, server: &s
     let mut words = row(vec![said]);
     words.kind = 6;
     rows.push(words);
-    // The web's notice comes under the words.
-    let mut note = String::new();
+    // The web's callouts come under the words: a warn one for a
+    // non-administrator, then the info one.
+    let callout = |words: &str, tone: i32| {
+        let mut c = t(words);
+        c.tone = tone;
+        let mut r = row(vec![c]);
+        r.kind = 56;
+        r
+    };
     if !is_admin {
-        note.push_str("Only an instance administrator can change anonymous access. ");
+        rows.push(callout("Only an instance administrator can change anonymous access.", 2));
     }
-    note.push_str("Grants can narrow protocols further. A grant that lists none uses the protocols allowed here.");
-    let mut n = row(vec![t(note)]);
-    n.kind = 6;
-    rows.push(n);
+    rows.push(callout("Grants can narrow protocols further. A grant that lists none uses the protocols allowed here.", 0));
     let mut a = sec("sh-anonymous", 7, "Anonymous Access");
     // The legend and its checks in the web's fieldset frame.
     a.frame_from = 1;

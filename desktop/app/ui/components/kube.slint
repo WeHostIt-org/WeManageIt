@@ -1730,6 +1730,30 @@ component SetRow inherits VerticalLayout {
             wrap: word-wrap;
         }
     }
+    // A callout among the rows (56), as the web's fs-callout: the panel
+    // with a 3px left edge, cyan (tone 0) or warn (tone 2).
+    if root.r.kind == 56: Rectangle {
+        min-height: cw.preferred-height + 22px;
+        background: Graphite.panel;
+        border-radius: Tokens.radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        clip: true;
+        Rectangle {
+            x: 0px;
+            width: 3px;
+            background: root.r.cells[0].tone == 2 ? Tokens.warn : Graphite.cyan;
+        }
+        cw := Text {
+            x: 17px;
+            y: 11px;
+            width: parent.width - 31px;
+            text: root.r.cells[0].text;
+            color: Graphite.foreground;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+    }
     // Output in a tinted box, monospaced (the web's restore log).
     if root.r.kind == 29 && root.r.cells.length < 2: Rectangle {
         background: Tokens.neutral-tint;
