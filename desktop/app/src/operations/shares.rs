@@ -675,7 +675,7 @@ fn grants_sec(x: &Value, v: &Value) -> crate::KSec {
     let mut k = crate::kube::table(
         sec("sh-grants", 0, "Who Has Access"),
         &["PRINCIPAL", "LEVEL", "EXPIRES", "ADDRESSES", "PROTOCOLS", ""],
-        &[0.19, 0.14, 0.13, 0.2, 0.12, 0.22],
+        &[0.24, 0.12, 0.12, 0.2, 0.11, 0.21],
         rows,
     );
     // The filter in the heading, at the right, as the web's.
