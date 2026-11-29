@@ -214,17 +214,19 @@ export component Tag inherits Rectangle {
     in property <string> text;
     in property <int> tone;
     // Tone 5 is the web's kind chip beside a resource's title: a border,
-    // no dot.
-    height: Tokens.badge-height;
-    width: t.preferred-width + 2 * Tokens.badge-padding + (root.tone == 5 ? 0px : 11px);
-    border-radius: Tokens.badge-radius;
+    // no dot. Tone 6 is File Sharing's kind chip (.fs-kind): the raised
+    // colour, the text colour, no border and no dot.
+    property <bool> plain: root.tone == 5 || root.tone == 6;
+    height: root.tone == 6 ? 23px : Tokens.badge-height;
+    width: t.preferred-width + (root.tone == 6 ? 14px : 2 * Tokens.badge-padding) + (root.plain ? 0px : 11px);
+    border-radius: root.tone == 6 ? 5px : Tokens.badge-radius;
     border-width: root.tone == 5 ? 1px : 0px;
     border-color: Graphite.edge;
-    background: root.tone == 1 ? Tokens.good-tint : root.tone == 2 ? Tokens.warn-tint : root.tone == 3 ? Tokens.bad-tint : root.tone == 4 ? Graphite.selected : Tokens.neutral-tint;
+    background: root.tone == 6 ? Graphite.panel-raised : root.tone == 1 ? Tokens.good-tint : root.tone == 2 ? Tokens.warn-tint : root.tone == 3 ? Tokens.bad-tint : root.tone == 4 ? Graphite.selected : Tokens.neutral-tint;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
     // The dot the web badge has, in the text color.
-    if root.tone != 5: Rectangle {
+    if !root.plain: Rectangle {
         x: Tokens.badge-padding;
         y: (parent.height - 5px) / 2;
         width: 5px;
@@ -233,13 +235,13 @@ export component Tag inherits Rectangle {
         background: t.color;
     }
     t := Text {
-        x: Tokens.badge-padding + (root.tone == 5 ? 0px : 11px);
+        x: (root.tone == 6 ? 7px : Tokens.badge-padding) + (root.plain ? 0px : 11px);
         height: parent.height;
         vertical-alignment: center;
         text: root.text;
-        color: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : root.tone == 4 ? Graphite.cyan : Graphite.secondary;
-        font-size: root.tone == 5 ? 13px : Tokens.badge-font;
-        font-weight: root.tone == 5 ? 500 : Tokens.badge-weight;
+        color: root.tone == 6 ? Graphite.foreground : root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : root.tone == 4 ? Graphite.cyan : Graphite.secondary;
+        font-size: root.tone == 5 ? 13px : root.tone == 6 ? 14px : Tokens.badge-font;
+        font-weight: root.plain ? 500 : Tokens.badge-weight;
         accessible-role: AccessibleRole.none;
     }
 }

@@ -1143,7 +1143,19 @@ component Head inherits Rectangle {
                     vertical-alignment: center;
                 }
             }
-            if a.options.length == 0 && a.trail != "badge" && a.trail != "check": Button {
+            // A filter box (trail "search", its text in lead), as the web's
+            // Filter in Who Has Access's heading; it edits as the bar's
+            // first box.
+            if a.options.length == 0 && a.trail == "search": LineEdit {
+                width: 190px;
+                height: Tokens.control-height;
+                text: a.lead;
+                placeholder-text: a.label;
+                edited(t) => {
+                    AppState.kube-edit(root.s.id, 0, t);
+                }
+            }
+            if a.options.length == 0 && a.trail != "badge" && a.trail != "check" && a.trail != "search": Button {
                 height: 36px;
                 text: a.label;
                 icon: Icons.of(a.label);
@@ -1882,24 +1894,121 @@ component SetRow inherits VerticalLayout {
 
 // One line of a two-column fieldset: row a, then row b beside it (b is
 // -1 for an empty half, -2 when a takes the whole width).
+// A settings row inside the web's fieldset frame: the legend row draws the
+// top edge with its words on it; the others the sides (reaching up over the
+// gap above), the last the bottom edge too.
+component FrameCell inherits Rectangle {
+    in property <KSec> s;
+    in property <int> ri;
+    in property <bool> top;
+    in property <bool> bottom;
+    // The gap above (the rows' spacing), which the sides cover.
+    in property <length> gap: 16px;
+    VerticalLayout {
+        padding-left: root.top ? 0px : 15px;
+        padding-right: root.top ? 0px : 15px;
+        padding-bottom: root.bottom ? 16px : 0px;
+        if root.top: HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                width: 10px;
+                Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
+            }
+            Text {
+                text: root.s.rows[root.ri].cells[0].text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
+            }
+        }
+        if !root.top: SetRow {
+            s: root.s;
+            r: root.s.rows[root.ri];
+            ri: root.ri;
+        }
+    }
+    Rectangle {
+        x: 0px;
+        y: root.top ? root.height / 2 : -root.gap;
+        width: 1px;
+        height: root.top ? root.height / 2 : root.height + root.gap;
+        background: Graphite.edge;
+    }
+    Rectangle {
+        x: root.width - 1px;
+        y: root.top ? root.height / 2 : -root.gap;
+        width: 1px;
+        height: root.top ? root.height / 2 : root.height + root.gap;
+        background: Graphite.edge;
+    }
+    if root.bottom: Rectangle {
+        x: 0px;
+        y: root.height - 1px;
+        width: root.width;
+        height: 1px;
+        background: Graphite.edge;
+    }
+}
+
 component SetPair inherits HorizontalLayout {
     in property <KSec> s;
     in property <int> a;
     in property <int> b;
     in property <length> half;
-    spacing: 18px;
+    // The gap between the columns (wider round the web's arrow).
+    in property <length> gap: 18px;
+    property <bool> framed: root.s.frame-from > 0 && root.a >= root.s.frame-from - 1 && root.a <= root.s.frame-to - 1;
+    property <bool> top: root.framed && root.a == root.s.frame-from - 1;
+    property <bool> bottom: root.framed && (root.a >= root.s.frame-to - 2);
+    spacing: 0px;
     alignment: start;
-    SetRow {
-        width: root.b == -2 ? root.half * 2 + 18px : root.half;
+    if !root.framed: SetRow {
+        width: root.b == -2 ? root.half * 2 + root.gap : root.half;
         s: root.s;
         r: root.s.rows[root.a];
         ri: root.a;
     }
-    if root.b >= 0: SetRow {
+    if root.framed: FrameCell {
+        width: root.half;
+        s: root.s;
+        ri: root.a;
+        top: root.top;
+        bottom: root.bottom;
+    }
+    if root.b != -2: Rectangle {
+        width: root.gap;
+        // The web's arrow from Source to Target.
+        if root.s.frame-arrow > 0 && root.a == root.s.frame-arrow - 1: Text {
+            text: "→";
+            color: Graphite.foreground;
+            font-size: 18px;
+        }
+    }
+    if root.b >= 0 && !root.framed: SetRow {
         width: root.half;
         s: root.s;
         r: root.s.rows[root.b];
         ri: root.b;
+    }
+    if root.b >= 0 && root.framed: FrameCell {
+        width: root.half;
+        s: root.s;
+        ri: root.b;
+        top: root.top;
+        bottom: root.bottom;
     }
 }
 
@@ -1958,19 +2067,31 @@ component Settings inherits VerticalLayout {
     }
     if !root.two && !root.three: VerticalLayout {
         spacing: 16px;
-        for r[ri] in root.s.rows: SetRow {
-            s: root.s;
-            r: r;
-            ri: ri;
+        for r[ri] in root.s.rows: VerticalLayout {
+            property <bool> framed: root.s.frame-from > 0 && ri >= root.s.frame-from - 1 && ri <= root.s.frame-to - 1;
+            if !framed: SetRow {
+                s: root.s;
+                r: r;
+                ri: ri;
+            }
+            if framed: FrameCell {
+                s: root.s;
+                ri: ri;
+                top: ri == root.s.frame-from - 1;
+                bottom: ri == root.s.frame-to - 1;
+            }
         }
     }
     if root.two: VerticalLayout {
         spacing: 16px;
+        // Wider between the columns round the web's arrow.
+        property <length> gap: root.s.frame-arrow > 0 ? 48px : 18px;
         for i in root.s.widths.length / 2: SetPair {
             s: root.s;
             a: root.s.widths[i * 2];
             b: root.s.widths[i * 2 + 1];
-            half: (root.width - root.pad * 2 - 18px) / 2;
+            gap: parent.gap;
+            half: (root.width - root.pad * 2 - parent.gap) / 2;
         }
     }
 }
@@ -3604,14 +3725,36 @@ component Panel inherits Rectangle {
             // Packed at the top when the panel beside it is taller.
             alignment: start;
             for r[ri] in root.s.rows: HorizontalLayout {
-                spacing: 18px;
+                // Tone 30 cells are the web's run dots, 4px apart.
+                spacing: r.cells.length > 0 && r.cells[0].tone == 30 ? 4px : 18px;
                 alignment: start;
                 // A code cell (submono) takes the panel's width under a
                 // bold label, as the web's Fields block.
                 // A value without a label (a finding, a note) takes the
                 // panel's width.
                 for c[ci] in r.cells: VerticalLayout {
-                    width: c.submono || c.text == "" ? root.width - 40px : root.s.widths.length > 0 ? root.s.widths[0] * 1px : 160px;
+                    // A lone status with words after it (sub2) runs across the panel.
+                    width: c.tone == 30 ? 12px : c.submono || c.text == "" || (c.sub2 != "" && c.tone > 0 && r.cells.length == 1) ? root.width - 40px : root.s.widths.length > 0 ? root.s.widths[0] * 1px : 160px;
+                    // A run's dot: filled when it succeeded, a ring
+                    // otherwise (with a cross when it failed).
+                    if c.tone == 30: Rectangle {
+                        // The web's aria label, read once, on the first.
+                        accessible-role: AccessibleRole.image;
+                        accessible-label: ci == 0 ? c.sub2 : "";
+                        width: 12px;
+                        height: 12px;
+                        border-radius: 6px;
+                        border-width: 1.5px;
+                        border-color: c.sub == "succeeded" ? Tokens.good : c.sub == "failed" ? Tokens.bad : c.sub == "cancelled" ? Tokens.warn : Graphite.secondary;
+                        background: c.sub == "succeeded" ? Tokens.good : transparent;
+                        if c.sub == "failed": Text {
+                            text: "×";
+                            color: Tokens.bad;
+                            font-size: 12px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
                     spacing: c.submono ? 10px : 6px;
                     alignment: start;
                     if c.text != "": Text {
@@ -3637,22 +3780,28 @@ component Panel inherits Rectangle {
                             }
                         }
                     }
-                    if c.tone > 0 && c.sub2 == "": Status {
+                    if c.tone > 0 && c.tone != 30 && c.sub2 == "": Status {
                         level: KTone.level(c.tone);
                         text: c.sub;
                         size: 15px;
                         weight: 500;
                     }
-                    // A status with plain words after it (sub2), as the
-                    // web's "Allowed needed for write grants".
-                    if c.tone > 0 && c.sub2 != "": VerticalLayout {
-                        spacing: 4px;
+                    // A status with plain words after it on its line (sub2),
+                    // as the web's "Allowed needed for write grants".
+                    if c.tone > 0 && c.tone != 30 && c.sub2 != "": HorizontalLayout {
+                        spacing: 5px;
                         alignment: start;
-                        Status {
-                            level: KTone.level(c.tone);
-                            text: c.sub;
-                            size: 15px;
-                            weight: 500;
+                        // On the first line of the wrapping words.
+                        VerticalLayout {
+                            horizontal-stretch: 0;
+                            alignment: start;
+                            Status {
+                                min-width: self.preferred-width;
+                                level: KTone.level(c.tone);
+                                text: c.sub;
+                                size: 15px;
+                                weight: 500;
+                            }
                         }
                         Text {
                             text: c.sub2;

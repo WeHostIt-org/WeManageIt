@@ -899,6 +899,13 @@ export struct KSec {
     card: bool,
     // The heading without the rule under it (the web's Dependencies cards).
     unruled: bool,
+    // Settings rows framed as the web's fieldset, its legend on the top
+    // edge: rows frame-from - 1 to frame-to - 1 (0: none); in two columns,
+    // each column framed, an arrow between them on the line whose first row
+    // is frame-arrow - 1 (the web's Transfer Job Source → Target).
+    frame-from: int,
+    frame-to: int,
+    frame-arrow: int,
     // An icon (path commands in a 24-unit box) before the heading's title,
     // or before a filter bar's controls (kind 13).
     lead: string,
@@ -1242,6 +1249,9 @@ export global AppState {
     // heading. Header buttons call list-action with row -1.
     in property <string> list-tag;
     in property <int> list-tag-tone;
+    // The header action a link in the meta line (tone -4) presses, as the
+    // web's Flow link on a Transfer Job.
+    in property <string> list-meta-link;
     in property <[ActionItem]> list-header-actions;
     // A role beside the header buttons with its workspace color dot (the
     // web's Automation workspace role): 0 none, 1 cyan, 2 magenta, 3 green,

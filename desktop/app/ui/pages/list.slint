@@ -496,7 +496,25 @@ export component ListPage inherits VerticalLayout {
                             font-size: 14px;
                         }
                     }
-                    if m.tone < 0 && m.tone != -3: Text {
+                    // Tone -4: a link, pressing the page's list-meta-link action.
+                    if m.tone == -4: Text {
+                        text: m.text;
+                        color: Tokens.link;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                        Rectangle {
+                            y: parent.height - 2px;
+                            height: 1px;
+                            background: Tokens.link;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AppState.list-action(AppState.list-meta-link, -1);
+                            }
+                        }
+                    }
+                    if m.tone < 0 && m.tone != -3 && m.tone != -4: Text {
                         text: m.text;
                         color: m.tone == -2 ? Graphite.foreground : Tokens.description;
                         font-family: m.tone == -2 ? Tokens.mono : "";

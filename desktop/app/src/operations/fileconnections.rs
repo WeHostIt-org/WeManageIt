@@ -1149,8 +1149,16 @@ fn flow(cells: &[bool], per: usize) -> Vec<f32> {
 fn form_sec(p: FormPanel) -> KSec {
     let mut k = sec(p.sid, 7, p.title);
     k.widths = super::model(flow(&p.cells, p.per));
+    let n_rows = p.rows.len() as i32;
     k.rows = super::model(p.rows.into_iter().map(|r| r.0).collect());
     k.cols = if p.per >= 3 { 3 } else { 0 };
+    if p.sid == "tj-ends" {
+        // Source and Target each in the web's fieldset frame, from the
+        // legends (rows 2 and 3) to the folders, an arrow by the locations.
+        k.frame_from = 3;
+        k.frame_to = n_rows;
+        k.frame_arrow = 7;
+    }
     k
 }
 
@@ -1174,7 +1182,20 @@ fn runs_sec(job: Option<&Value>, f: &Value) -> KSec {
     let fact = |label: &str, value: String| row(vec![t(label).sub(value)]);
     let mut rows = vec![];
     if !runs.is_empty() {
-        rows.push(row(vec![t("").sub(runs_label(&runs))]));
+        // The web's run dots, oldest first (tone 30, the state in sub; the
+        // web's aria label in sub2, read out for the first).
+        let label = runs_label(&runs);
+        rows.push(row(runs
+            .iter()
+            .rev()
+            .map(|r| {
+                let mut c = t("");
+                c.tone = 30;
+                c.sub = s(r, "state").into_owned().into();
+                c.sub2 = label.clone().into();
+                c
+            })
+            .collect()));
     }
     match last {
         Some(r) => {
@@ -1323,6 +1344,8 @@ fn draw_job(st: &crate::AppState, x: &Value) {
         st.set_list_header_off("tj-save".into());
     }
     st.set_list_tag(mode_label(&s(&f, "mode")).into());
+    // The web's .fs-kind chip (no dot).
+    st.set_list_tag_tone(6);
     let mut meta = vec![];
     let ws = arr(&x["workspaces"]).into_iter().find(|w| s(w, "id") == s(&f, "workspaceId")).map(|w| s(&w, "name").into_owned()).unwrap_or_default();
     if !ws.is_empty() {
@@ -1330,7 +1353,10 @@ fn draw_job(st: &crate::AppState, x: &Value) {
     }
     if let Some(j) = &job {
         if !flow_missing {
-            meta.push(crate::MetaPart { text: format!("Flow Transfer: {}", s(j, "name")).into(), tone: -1 });
+            // "Flow" then the Flow's name as a link, as the web's.
+            meta.push(crate::MetaPart { text: "Flow".into(), tone: -1 });
+            meta.push(crate::MetaPart { text: format!("Transfer: {}", s(j, "name")).into(), tone: -4 });
+            st.set_list_meta_link("tj-flow".into());
         }
         if !s(j, "owner").is_empty() {
             meta.push(crate::MetaPart { text: format!("Owner {}", s(j, "owner")).into(), tone: -1 });

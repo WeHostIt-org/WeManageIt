@@ -31,6 +31,8 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, ba
     st.set_list_header_off(SharedString::new());
     st.set_list_header_off2(SharedString::new());
     st.set_list_tag(SharedString::new());
+    st.set_list_tag_tone(0);
+    st.set_list_meta_link(SharedString::new());
     st.set_list_role(SharedString::new());
     if same {
         let old = st.get_kube_bands();

@@ -676,7 +676,14 @@ fn grants_sec(x: &Value, v: &Value) -> crate::KSec {
         &[0.25, 0.14, 0.13, 0.14, 0.12, 0.22],
         rows,
     );
-    k.bar = super::model(vec![input("", &FILTER.with(|f| f.borrow().grants.clone()), "Filter", "")]);
+    // The filter in the heading, at the right, as the web's.
+    k.actions = super::model(vec![crate::KAct {
+        id: "filter".into(),
+        label: "Filter".into(),
+        trail: "search".into(),
+        lead: FILTER.with(|f| f.borrow().grants.clone()).into(),
+        ..Default::default()
+    }]);
     if x["grants"]["error"].is_string() {
         k.error = s(&x["grants"], "error").into_owned().into();
     } else if !x["grants"].is_array() {
@@ -902,6 +909,9 @@ fn protocols_secs(x: &Value, v: &Value, manage: bool, is_admin: bool, server: &s
     n.kind = 6;
     rows.push(n);
     let mut a = sec("sh-anonymous", 7, "Anonymous Access");
+    // The legend and its checks in the web's fieldset frame.
+    a.frame_from = 1;
+    a.frame_to = 1 + ANONYMOUS.len() as i32;
     a.rows = super::model(rows);
     (k, a)
 }
@@ -1016,6 +1026,7 @@ fn draw_share(st: &crate::AppState, x: &Value, v: &Value) {
     }
     crate::panels::show(st, "shares", "", head, bands);
     st.set_list_tag(source_label(&s(v, "source")).into());
+    st.set_list_tag_tone(6);
     let (word, tone) = share_state(v);
     let path = if s(v, "source") == "volume" { s(v, "volume") } else { s(v, "path") };
     let mut meta = vec![
@@ -1400,10 +1411,15 @@ fn share_form(v: Option<&Value>, x: &Value, is_admin: bool) -> Form {
         fields.push(volume);
         for (about, words, edge) in [
             ("host", "", 1),
-            ("mount-note", "If a different disk is later mounted here, the share shows Mount Changed and refuses access until you confirm it.", 0),
+            ("mount-note", "If a different disk is later mounted here, the share shows ", 0),
             ("volume-note", "Docker volumes are shared read-only: the agent never changes files under /var/lib/docker.", 0),
         ] {
             let mut c = callout(about, words, edge);
+            if about == "mount-note" {
+                // "Mount Changed" in bold, as the web's.
+                c.placeholder = "Mount Changed".into();
+                c.value = " and refuses access until you confirm it.".into();
+            }
             c.frame = 2;
             if about == "volume-note" {
                 c.label = "Read Only On This Server.".into();

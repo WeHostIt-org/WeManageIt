@@ -411,11 +411,21 @@ component FieldRow inherits VerticalLayout {
             Rectangle {
                 horizontal-stretch: 1;
                 height: max(clt.preferred-height, 24px);
+                // With a bold part (placeholder, then value after it), as the
+                // web's <strong>Mount Changed</strong>.
+                if f.placeholder != "": StyledText {
+                    width: parent.width;
+                    text: @markdown("\{f.hint}**\{f.placeholder}**\{f.value}");
+                    default-color: Graphite.foreground;
+                    default-font-size: 15px;
+                }
                 clt := Text {
+                    visible: f.placeholder == "";
                     width: parent.width;
                     height: parent.height;
                     vertical-alignment: center;
-                    text: (f.label != "" ? f.label + " " : "") + f.hint;
+                    // Measured with the bold part too, so the box fits it.
+                    text: (f.label != "" ? f.label + " " : "") + f.hint + f.placeholder + f.value;
                     color: Graphite.foreground;
                     font-size: 15px;
                     wrap: word-wrap;

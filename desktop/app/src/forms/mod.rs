@@ -532,7 +532,8 @@ impl Field {
             label: self.label.as_str().into(),
             hint: self.hint.as_str().into(),
             placeholder: self.placeholder.as_str().into(),
-            value: if self.kind == Kind::Note { SharedString::new() } else { self.value.as_str().into() },
+            // A note keeps its value only as the words after a bold part (placeholder).
+            value: if self.kind == Kind::Note && self.placeholder.is_empty() { SharedString::new() } else { self.value.as_str().into() },
             options: ModelRc::new(VecModel::from(options)),
             chosen: self.chosen as i32,
             on: self.on,
