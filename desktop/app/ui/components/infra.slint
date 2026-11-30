@@ -1,0 +1,513 @@
+// The Infrastructure Overview as the web's: Needs Attention in a panel
+// (each item's kind icon, title, line, severity, age and incident, and its
+// Review button), then the Servers with All / Needs Attention / Offline
+// and a card per Server with its CPU, memory and disk meters.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Tag } from "basics.slint";
+import { AppState, MeterRow, ServerCardRow } from "../state.slint";
+
+// Lucide's circle-x, triangle-alert, info, arrow-right, gauge and
+// sliders-horizontal.
+export global InfraIcons {
+    out property <string> critical: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M15 9l-6 6 M9 9l6 6";
+    out property <string> warning: "M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3 M12 9v4 M12 17h.01";
+    out property <string> info: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M12 16v-4 M12 8h.01";
+    out property <string> arrow: "M5 12h14 M12 5l7 7-7 7";
+    out property <string> gauge: "M12 14l4-4 M3.34 19a10 10 0 1 1 17.32 0";
+    out property <string> good: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M9 12l2 2 4-4";
+    out property <string> neutral: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M8 12h8";
+    out property <string> unknown: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01";
+    out property <string> external: "M7 17L17 7 M7 7h10v10";
+    out property <string> refresh: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5";
+}
+
+export component Icon inherits Path {
+    in property <string> d;
+    in property <length> size: 16px;
+    in property <brush> ink: Graphite.foreground;
+    width: root.size;
+    height: root.size;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    commands: root.d;
+    stroke: root.ink;
+    stroke-width: 2px;
+    fill: transparent;
+}
+
+// The web's Status: an icon and the label in its tone.
+export component Status inherits HorizontalLayout {
+    in property <int> level;
+    in property <string> text;
+    in property <length> size: 13px;
+    in property <int> weight: 600;
+    spacing: 6px;
+    alignment: start;
+    // Level 6: trust (Official), a teal icon beside plain words.
+    // Neutral (4) and unknown (5) in the secondary colour, as the web's
+    // .status-text.neutral and .unknown.
+    property <brush> ink: root.level == 6 ? Graphite.foreground : root.level == 2 ? Tokens.bad : root.level == 1 ? Tokens.warn : root.level == 3 ? Tokens.good : root.level == 4 || root.level == 5 ? Graphite.secondary : Graphite.foreground;
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            size: 14px;
+            d: root.level == 6 ? InfraIcons.good : root.level == 2 ? InfraIcons.critical : root.level == 1 ? InfraIcons.warning : root.level == 3 ? InfraIcons.good : root.level == 4 ? InfraIcons.neutral : root.level == 5 ? InfraIcons.unknown : InfraIcons.info;
+            ink: root.level == 6 ? Graphite.cyan : root.ink;
+        }
+    }
+    Text {
+        text: root.text;
+        color: root.ink;
+        font-size: root.size;
+        font-weight: root.level == 6 ? 400 : root.weight;
+        vertical-alignment: center;
+    }
+}
+
+export component Rule inherits Rectangle {
+    height: 1px;
+    background: Graphite.edge;
+}
+
+// A text button with an icon after or before its label (the web's
+// "Review →" and "Edit Thresholds").
+export component LinkButton inherits Rectangle {
+    in property <string> text;
+    in property <string> before;
+    in property <string> after;
+    callback clicked;
+    height: 36px;
+    width: label-width.preferred-width + (root.before != "" || root.after != "" ? 22px : 0px) + 28px;
+    border-radius: Tokens.radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    background: touch.has-hover ? Graphite.panel-raised : Graphite.panel;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    row := HorizontalLayout {
+        x: 14px;
+        width: parent.width - 28px;
+        spacing: 8px;
+        if root.before != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 14px;
+                d: root.before;
+            }
+        }
+        Text {
+            text: root.text;
+            color: Graphite.foreground;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if root.after != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 14px;
+                d: root.after;
+            }
+        }
+    }
+    Rectangle {
+        x: 14px + (root.before != "" ? 22px : 0px);
+        y: parent.height / 2 + 9px;
+        width: label-width.preferred-width;
+        height: 1px;
+        background: Graphite.foreground;
+    }
+    label-width := Text {
+        visible: false;
+        text: root.text;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Meter inherits VerticalLayout {
+    in property <MeterRow> m;
+    in property <bool> dim;
+    spacing: 6px;
+    opacity: root.dim ? 0.5 : 1;
+    HorizontalLayout {
+        Text {
+            text: root.m.label;
+            color: Graphite.foreground;
+            font-size: 14px;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: root.m.shown;
+            color: Graphite.foreground;
+            font-size: 14px;
+            font-weight: 700;
+        }
+    }
+    Rectangle {
+        height: 8px;
+        border-radius: 4px;
+        background: Graphite.dark-mode ? #16181a : #eff1f3;
+        Rectangle {
+            x: 0;
+            width: parent.width * min(100, max(0, root.m.value)) / 100;
+            height: parent.height;
+            border-radius: 4px;
+            background: root.m.value >= root.m.critical ? #c03b3b : root.m.value >= root.m.warning ? (Graphite.dark-mode ? #6b553a : #c98500) : (Graphite.dark-mode ? #202223 : #616365);
+        }
+        for mark in [root.m.warning, root.m.critical]: Rectangle {
+            x: parent.width * mark / 100;
+            y: -3px;
+            width: 2px;
+            height: parent.height + 6px;
+            background: Graphite.dark-mode ? #202223 : #58595b;
+            opacity: 0.45;
+        }
+    }
+    Text {
+        text: root.m.detail;
+        color: Graphite.muted;
+        font-size: 14px;
+    }
+}
+
+export component ServerCard inherits Rectangle {
+    in property <ServerCardRow> card;
+    // The name opens the Server; Monitoring's cards show it plain.
+    in property <bool> link: true;
+    callback open;
+    callback thresholds;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 3px;
+                name := Text {
+                    text: root.card.name;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    font-weight: 700;
+                    if root.link: TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.open();
+                        }
+                    }
+                    if root.link: Rectangle {
+                        x: 0;
+                        y: parent.height - 1px;
+                        width: name.preferred-width;
+                        height: 1px;
+                        background: Graphite.foreground;
+                    }
+                }
+                Text {
+                    text: root.card.sub;
+                    color: Graphite.muted;
+                    font-size: 14px;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: start;
+                Tag {
+                    text: root.card.badge;
+                    tone: root.card.tone;
+                }
+            }
+        }
+        if root.card.note != "": Text {
+            text: root.card.note;
+            color: Graphite.muted;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if root.card.error != "": Text {
+            text: root.card.error;
+            color: Tokens.bad;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        for m in root.card.meters: Meter {
+            m: m;
+            dim: root.card.offline;
+        }
+        if root.card.sampled != "": Text {
+            text: root.card.sampled;
+            color: Graphite.muted;
+            font-size: 14px;
+        }
+        // Monitoring's cards end with a full-width button, as the web's.
+        if root.card.edit && !root.link: Button {
+            text: "Edit Thresholds";
+            lead: "M21 4h-7 M10 4H3 M21 12h-9 M8 12H3 M21 20h-5 M12 20H3 M14 2v4 M8 10v4 M16 18v4";
+            clicked => {
+                root.thresholds();
+            }
+        }
+        if root.card.edit && root.link: HorizontalLayout {
+            alignment: start;
+            LinkButton {
+                text: "Edit Thresholds";
+                before: "M21 4h-7 M10 4H3 M21 12h-9 M8 12H3 M21 20h-5 M12 20H3 M14 2v4 M8 10v4 M16 18v4";
+                clicked => {
+                    root.thresholds();
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+}
+
+export component InfraBody inherits VerticalLayout {
+    spacing: 20px;
+    // Needs Attention.
+    Rectangle {
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 16px;
+                Text {
+                    text: "Needs Attention";
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    font-weight: 700;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: AppState.infra-meta;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+            }
+            if AppState.infra-quiet != "": VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Rule { }
+                Status {
+                    level: 3;
+                    text: AppState.infra-items.length == 0 ? "No infrastructure warnings" : "No warnings or alerts";
+                }
+                if AppState.infra-items.length == 0: Text {
+                    text: AppState.infra-quiet;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+            }
+            for item[i] in AppState.infra-items: VerticalLayout {
+                Rule { }
+                HorizontalLayout {
+                    padding: 16px;
+                    spacing: 14px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 2px;
+                        Icon {
+                            size: 19px;
+                            d: item.icon;
+                            ink: Graphite.cyan;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: item.title;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: item.line;
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            alignment: start;
+                            Status {
+                                level: item.level;
+                                text: item.level == 2 ? "Critical" : item.level == 1 ? "Warning" : "Info";
+                            }
+                            Text {
+                                text: item.age;
+                                color: Graphite.secondary;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
+                            if item.incident != "": Text {
+                                text: item.incident;
+                                color: (Graphite.dark-mode ? #8b8cf6 : #2b2bb8);
+                                font-size: 13px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        AppState.infra-incident(i);
+                                    }
+                                }
+                                Rectangle {
+                                    y: parent.height - 2px;
+                                    height: 1px;
+                                    background: (Graphite.dark-mode ? #8b8cf6 : #2b2bb8);
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        LinkButton {
+                            text: "Review";
+                            after: InfraIcons.arrow;
+                            clicked => {
+                                AppState.list-selected = i;
+                                AppState.list-action("infra-review", i);
+                            }
+                        }
+                    }
+                }
+            }
+            if AppState.infra-more != "": VerticalLayout {
+                padding: 16px;
+                Rule { }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: AppState.infra-more;
+                        clicked => {
+                            AppState.infra-more-clicked();
+                        }
+                    }
+                }
+            }
+            if AppState.infra-unchecked != "": VerticalLayout {
+                padding: 16px;
+                Rule { }
+                Text {
+                    text: AppState.infra-unchecked;
+                    color: Graphite.muted;
+                    font-size: 14px;
+                }
+            }
+        }
+    }
+    // The Servers.
+    HorizontalLayout {
+        spacing: 16px;
+        padding-top: 8px;
+        Text {
+            text: "Servers";
+            color: Graphite.foreground;
+            font-size: 17px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            height: 36px;
+            width: seg.preferred-width;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            background: Graphite.panel;
+            clip: true;
+            seg := HorizontalLayout {
+                for label[i] in ["All", "Needs Attention", "Offline"]: Rectangle {
+                    width: t.preferred-width + 24px;
+                    background: AppState.infra-filter == i ? Graphite.selected : transparent;
+                    border-width: AppState.infra-filter == i ? 1px : 0px;
+                    border-color: Graphite.cyan;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: label;
+                    t := Text {
+                        text: label;
+                        color: AppState.infra-filter == i ? Graphite.cyan : Graphite.foreground;
+                        font-size: 14px;
+                        font-weight: 500;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.infra-filter-chosen(i);
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+        if AppState.infra-usage != "": HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    size: 14px;
+                    d: InfraIcons.gauge;
+                    ink: Graphite.secondary;
+                }
+            }
+            Text {
+                text: AppState.infra-usage;
+                color: Graphite.secondary;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if AppState.infra-servers-empty != "": Text {
+        text: AppState.infra-servers-empty;
+        color: Graphite.secondary;
+        font-size: 14px;
+    }
+    // Three cards to a row, as the web's grid at this width.
+    for r in Math.ceil(AppState.infra-servers.length / 3): HorizontalLayout {
+        spacing: 20px;
+        for j in 3: VerticalLayout {
+            horizontal-stretch: 1;
+            preferred-width: 0px;
+            min-width: 0px;
+            if r * 3 + j < AppState.infra-servers.length: ServerCard {
+                vertical-stretch: 1;
+                card: AppState.infra-servers[r * 3 + j];
+                open => {
+                    AppState.infra-server-open(r * 3 + j);
+                }
+                thresholds => {
+                    AppState.infra-thresholds(r * 3 + j);
+                }
+            }
+        }
+    }
+}

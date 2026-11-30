@@ -1,0 +1,34 @@
+{
+ "summary": {
+  "alerts": { "open": 3, "critical": 1 },
+  "servers": { "total": 3, "online": 2, "offline": 1, "asleep": 0 },
+  "environments": { "total": 2 },
+  "executions": { "running": 1, "queued": 0, "failed": 1 },
+  "imageUpdates": { "containers": 4, "images": 2 },
+  "backups": { "policies": 3, "attention": 1, "failing": 1 }
+ },
+ "attention": {
+  "generatedAt": "ago:30",
+  "unavailable": [],
+  "items": [
+   { "source": "alert", "id": "a1", "level": "critical", "title": "Container exited", "detail": "Exited (1) after a failed health check", "reason": "Critical alert", "page": "Containers", "environmentId": "e1", "resourceKind": "container", "resourceId": "backup-job", "resourceName": "backup-job", "at": "ago:720" },
+   { "source": "vulnerabilities", "id": "v1", "level": "critical", "title": "CVE-2026-31337 in openssl", "detail": "Known exploited · fixed in 3.0.15", "reason": "Known exploited", "page": "Vulnerabilities", "resourceKind": "image", "resourceName": "jellyfin/jellyfin:10.9", "at": "ago:7200" },
+   { "source": "approval", "id": "p1", "level": "warning", "title": "Deploy media to nas-01", "detail": "Requested by alex", "reason": "Awaiting your answer", "page": "Approvals", "at": "ago:1800" },
+   { "source": "certificates", "id": "c1", "level": "warning", "title": "Certificate expires in 9 days", "detail": "Let's Encrypt · renewal failed", "reason": "Expiring soon", "page": "Certificates", "resourceName": "media.example.com", "at": "ago:3600" },
+   { "source": "alert", "id": "a2", "level": "warning", "title": "Backup failed", "detail": "Last run failed: repository is locked", "reason": "Warning alert", "page": "Backups", "resourceName": "App databases", "at": "ago:32400" }
+  ]
+ },
+ "health": {
+  "e2": { "name": "media-02", "version": "5.2.5", "engine": "Podman", "apiVersion": "1.41", "os": "Fedora Linux 40", "cpus": 4, "memory": 17179869184, "containers": 6, "running": 6 }
+ },
+ "environments": [
+  { "id": "e1", "name": "nas-01", "endpoint": "unix:///var/run/docker.sock", "tags": ["home"], "hasTLS": false, "kind": "docker", "security": {}, "connection": { "mode": "standard", "checkinSeconds": 0, "snapshotAt": null, "lastSeen": "ago:0", "asleep": false } },
+  { "id": "e2", "name": "media-02", "endpoint": "tcp://10.0.0.6:2376", "tags": ["media"], "hasTLS": true, "kind": "docker", "security": {}, "connection": { "mode": "standard", "checkinSeconds": 0, "snapshotAt": null, "lastSeen": "ago:0", "asleep": false } }
+ ],
+ "recent": [
+  { "web": "stack/s1/overview", "hash": "stack/s1", "title": "media", "kind": "Stack", "context": "nas-01", "ago": 600 },
+  { "web": "server/e1/overview", "hash": "server/e1", "title": "nas-01", "kind": "Server", "context": "", "ago": 1500 },
+  { "web": "Backups", "hash": "Backups", "title": "Backups", "kind": "", "context": "", "ago": 5400 },
+  { "web": "Monitoring", "hash": "Monitoring", "title": "Monitoring", "kind": "", "context": "", "ago": 86400 }
+ ]
+}

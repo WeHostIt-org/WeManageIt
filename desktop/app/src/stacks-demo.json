@@ -1,0 +1,120 @@
+{
+  "environments": [
+    {"id": "e1", "name": "nas-01", "kind": "docker"},
+    {"id": "e2", "name": "media-02", "kind": "docker"}
+  ],
+  "repositories": [
+    {"id": "g1", "name": "media-stack", "branch": "main"},
+    {"id": "g2", "name": "lab-tools", "branch": ""}
+  ],
+  "stacks": [
+    {
+      "id": "s1",
+      "environmentId": "e1",
+      "name": "media",
+      "definition": "",
+      "updated": "ago:7200",
+      "version": 18,
+      "configuration": {
+        "source": "git",
+        "files": [],
+        "hostFiles": [],
+        "envFile": "",
+        "bindings": {},
+        "arguments": {"deploy": ["--wait"]},
+        "ignoredServices": [],
+        "git": {"repositoryId": "g1", "branch": "main", "commit": "", "runDirectory": "deploy", "filePaths": ["compose.yaml"], "reclone": false},
+        "envFilePath": ".env",
+        "additionalEnvFiles": [],
+        "webhook": {"enabled": true, "auth": "", "forceDeploy": false},
+        "links": []
+      },
+      "services": [
+        {"name": "jellyfin", "image": "jellyfin/jellyfin:10.9"},
+        {"name": "sonarr", "image": "linuxserver/sonarr:4"}
+      ],
+      "gitCommit": "4f2a9c81d0e3b7a6c5d4e3f2a1b0c9d8e7f6a5b4",
+      "gitLatest": "9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c",
+      "webhookSecret": true
+    },
+    {
+      "id": "s2",
+      "environmentId": "e1",
+      "name": "downloads",
+      "definition": "services:\n  qbittorrent:\n    image: linuxserver/qbittorrent:4.6\n",
+      "updated": "ago:259200",
+      "version": 3,
+      "configuration": {"source": "editor", "files": [], "hostFiles": [], "envFile": "", "bindings": {}, "arguments": {}, "ignoredServices": [], "links": []},
+      "services": [{"name": "qbittorrent", "image": "linuxserver/qbittorrent:4.6"}],
+      "webhookSecret": false
+    },
+    {
+      "id": "s3",
+      "environmentId": "e2",
+      "name": "authentik",
+      "definition": "services:\n  server:\n    image: ghcr.io/goauthentik/server:2024.10\n    ports:\n      - \"9000:9000\"\n  redis:\n    image: redis:7-alpine\n",
+      "updated": "ago:777600",
+      "version": 3,
+      "configuration": {
+        "source": "editor",
+        "files": [],
+        "hostFiles": [],
+        "envFile": "AUTHENTIK_TAG=2024.10\n",
+        "bindings": {"PG_PASS": "AUTHENTIK_DB_PASSWORD"},
+        "arguments": {},
+        "ignoredServices": [],
+        "links": [{"label": "Login", "url": "https://auth.example.org"}]
+      },
+      "services": [
+        {"name": "server", "image": "ghcr.io/goauthentik/server:2024.10"},
+        {"name": "redis", "image": "redis:7-alpine"}
+      ],
+      "webhookSecret": false
+    }
+  ],
+  "status": [
+    {"id": "s1", "state": "partial", "health": "unhealthy", "running": 1, "containers": 2, "lastDeploy": {"state": "failed", "finished": "ago:7000"}},
+    {"id": "s2", "state": "stopped", "health": "unknown", "running": 0, "containers": 1},
+    {"id": "s3", "state": "running", "health": "healthy", "running": 2, "containers": 2, "lastDeploy": {"state": "succeeded", "finished": "ago:777000"}}
+  ],
+  "imageUpdates": {
+    "settings": {"enabled": true, "intervalMinutes": 360},
+    "images": [{"state": "available", "targets": [{"kind": "stack", "id": "s3"}]}],
+    "policies": [{"id": "p1", "kind": "stack", "target": "s3", "excluded": [], "fullStack": false}]
+  },
+  "drift": [
+    {"asset": "stack:s1", "detector": "git-stack", "key": "deploy/compose.yaml", "state": "open"}
+  ],
+  "resources": {
+    "items": [
+      {"kind": "stack", "id": "s3", "name": "authentik", "context": "media-02", "description": "Single sign-on for the homelab.", "tags": ["prod", "auth"], "links": [{"title": "Runbook", "url": "https://wiki.example.org/authentik"}]},
+      {"kind": "stack", "id": "s1", "name": "media", "context": "nas-01", "description": "", "tags": ["prod"], "links": []}
+    ],
+    "total": 2, "offset": 0, "limit": 500, "kinds": {"stack": 2}, "tags": ["auth", "prod"]
+  },
+  "automations": [
+    {"targetKind": "stack", "targetId": "s1", "enabled": true, "pollMinutes": 5, "autoApply": false, "version": 2, "status": "ok", "message": "Up to date at 9b8c7d6e."}
+  ],
+  "services": {
+    "s1": {"health": "unhealthy", "services": [
+      {"name": "jellyfin", "state": "healthy", "ignored": false, "containers": [{"Id": "c1a2b3c4d5e6f708192a3b4c", "Names": ["/media-jellyfin-1"], "Image": "jellyfin/jellyfin:10.9", "State": "running", "Status": "Up 2 hours (healthy)", "Labels": {"com.docker.compose.project": "media", "com.docker.compose.service": "jellyfin"}}]},
+      {"name": "sonarr", "state": "exited", "ignored": false, "containers": [{"Id": "d4e5f6a7b8c9d0e1f2a3b4c5", "Names": ["/media-sonarr-1"], "Image": "linuxserver/sonarr:4", "State": "exited", "Status": "Exited (1) 2 hours ago", "Labels": {"com.docker.compose.project": "media", "com.docker.compose.service": "sonarr"}}]}
+    ]},
+    "s2": {"health": "unknown", "services": [
+      {"name": "qbittorrent", "state": "exited", "ignored": false, "containers": [{"Id": "e5f6a7b8c9d0e1f2a3b4c5d6", "Names": ["/downloads-qbittorrent-1"], "Image": "linuxserver/qbittorrent:4.6", "State": "exited", "Status": "Exited (0) 3 days ago", "Labels": {"com.docker.compose.project": "downloads", "com.docker.compose.service": "qbittorrent"}}]}
+    ]},
+    "s3": {"health": "healthy", "services": [
+      {"name": "server", "state": "healthy", "ignored": false, "containers": [{"Id": "a1b2c3d4e5f60718293a4b5c", "Names": ["/authentik-server-1"], "Image": "ghcr.io/goauthentik/server:2024.10", "State": "running", "Status": "Up 9 days (healthy)", "Labels": {"com.docker.compose.project": "authentik", "com.docker.compose.service": "server"}}]},
+      {"name": "redis", "state": "healthy", "ignored": false, "containers": [{"Id": "f0e1d2c3b4a5968778695a4b", "Names": ["/authentik-redis-1"], "Image": "redis:7-alpine", "State": "running", "Status": "Up 9 days", "Labels": {"com.docker.compose.project": "authentik", "com.docker.compose.service": "redis"}}]}
+    ]}
+  },
+  "sharedValues": [
+    {"name": "AUTHENTIK_DB_PASSWORD", "secret": true, "version": 1},
+    {"name": "BASE_DOMAIN", "value": "example.org", "secret": false, "version": 2},
+    {"name": "SMTP_PASS", "value": "bao://secret/mail#password", "secret": true, "reference": true, "version": 1}
+  ],
+  "projects": [
+    {"name": "authentik", "services": 2, "containers": 2},
+    {"name": "monitoring", "services": 3, "containers": 3}
+  ]
+}

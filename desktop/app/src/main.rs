@@ -13,19 +13,43 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod agentopts;
 mod demo;
+mod detail;
+mod docker;
+mod engine;
+mod environments;
+mod forms;
+mod hosts;
+mod imageupdates;
+mod impact;
+mod infra;
+mod inventory;
+mod kube;
+mod linechart;
+mod loading;
 mod menus;
+mod monitoring;
+mod nav;
 mod operations;
+mod overview;
 mod pages;
+mod panels;
 mod password;
 mod platforms;
+mod record;
 mod rows;
 mod search;
+mod servers;
 mod servicemap;
+mod stacks;
 mod stepup;
 mod templates;
 mod term;
+mod terminals;
 mod update;
+mod webpage;
+mod webview;
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -44,7 +68,8 @@ use wmi_desktop_core::signin::{self, BrowserSignIn, Callback};
 use wmi_desktop_platform::keychain::{Keychain, Secret};
 use wmi_desktop_platform::loopback::Loopback;
 
-slint::include_modules!();
+// The Slint UI, compiled in its own crate (crates/ui).
+pub use wmi_desktop_ui::*;
 
 /// How long the browser has to come back.
 const BROWSER_WAIT: Duration = Duration::from_secs(300);
@@ -66,7 +91,8 @@ struct Pending {
 
 struct App {
     ui: slint::Weak<AppWindow>,
-    rt: tokio::runtime::Runtime,
+    // Foreground tasks spawned here show the top bar (src/loading.rs).
+    rt: loading::Rt,
     settings: RefCell<Settings>,
     settings_file: Option<PathBuf>,
     keychain: Keychain,
@@ -106,15 +132,12 @@ struct App {
     // whose values the person chose to show.
     stack: RefCell<Option<pages::StackPage>>,
     stack_tab: Cell<i32>,
-    revealed: RefCell<std::collections::HashSet<String>>,
     // The image updates ticked on the Images page, by server and reference.
     checked: RefCell<std::collections::HashSet<String>>,
     // The notifications popover's items, by row.
     preview_ids: RefCell<Vec<i64>>,
     // The service chosen on the Service Map (mockup 16), or -1.
-    map_selected: Cell<i32>,
     // The open Deploy dialog (mockup 15); dropped when it closes.
-    deploy: RefCell<Option<templates::DeployForm>>,
     // A platform cluster's page (mockup 14) and its tab.
     platform: RefCell<Option<platforms::Cluster>>,
     platform_tab: Cell<i32>,
@@ -123,6 +146,23 @@ struct App {
     log_raw: RefCell<String>,
     // The Operations pages (mockups 17–23).
     ops: RefCell<operations::OpsState>,
+    // Web pages in the window (webpage.rs): the web view once made, whether
+    // this computer cannot make one, where the page area is, and the check
+    // that hides it under menus.
+    web: RefCell<Option<webview::Pane>>,
+    web_failed: std::cell::Cell<bool>,
+    // The sidebar by workspace area (nav.rs).
+    nav: RefCell<nav::Nav>,
+    // The open form (forms/mod.rs) and a secret shown once.
+    form: RefCell<Option<forms::Form>>,
+    /// A page's own form (the Stack settings) kept while a dialog shows
+    /// over it, with the page it belongs to.
+    form_under: RefCell<Option<(Section, forms::Form)>>,
+    secret: RefCell<Option<String>>,
+    web_bounds: std::cell::Cell<(f32, f32, f32, f32)>,
+    web_timer: slint::Timer,
+    #[cfg(target_os = "linux")]
+    gtk_timer: slint::Timer,
 }
 
 thread_local! {
@@ -159,19 +199,30 @@ fn main() {
 
     let _quit = exit_after(&ui, &args);
     if let Some(which) = arg(&args, "--demo") {
+        nav::wire_demo(&ui);
         demo::show(&ui, &which);
+        // --light shows any demo page in the light theme.
+        if args.iter().any(|a| a == "--light") {
+            state.set_theme_choice(1);
+        }
+        // --area-open shows the Workspace Area menu open.
+        if args.iter().any(|a| a == "--area-open") {
+            state.set_area_open(true);
+        }
         ui.run().expect("run the window");
         return;
     }
 
-    let settings_file = wmi_desktop_platform::config_dir().map(|d| settings_path(&d));
+    // --test-core <address> (debug builds only) uses no settings file.
+    let test_core = if cfg!(debug_assertions) { arg(&args, "--test-core") } else { None };
+    let settings_file = if test_core.is_some() { None } else { wmi_desktop_platform::config_dir().map(|d| settings_path(&d)) };
     let settings = settings_file.as_deref().map(Settings::load).unwrap_or_default();
     state.set_settings_location(
         settings_file.as_deref().map(|p| p.display().to_string()).unwrap_or_else(|| "Not saved: no config folder was found.".into()).into(),
     );
     let app = Rc::new(App {
         ui: ui.as_weak(),
-        rt: tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("start the runtime"),
+        rt: loading::Rt::new(tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("start the runtime")),
         settings: RefCell::new(settings),
         settings_file,
         keychain: Keychain,
@@ -199,38 +250,85 @@ fn main() {
         server_tab: Cell::new(0),
         stack: RefCell::new(None),
         stack_tab: Cell::new(0),
-        revealed: RefCell::default(),
         checked: RefCell::default(),
         preview_ids: RefCell::default(),
-        deploy: RefCell::new(None),
-        map_selected: Cell::new(-1),
         platform: RefCell::new(None),
         platform_tab: Cell::new(0),
         paused: Cell::new(false),
         log_raw: RefCell::default(),
         ops: RefCell::default(),
+        web: RefCell::new(None),
+        web_failed: Cell::new(false),
+        nav: RefCell::new(nav::Nav::default()),
+        form: RefCell::new(None),
+        form_under: RefCell::new(None),
+        secret: RefCell::new(None),
+        web_bounds: Cell::new((0.0, 0.0, 0.0, 0.0)),
+        web_timer: slint::Timer::default(),
+        #[cfg(target_os = "linux")]
+        gtk_timer: slint::Timer::default(),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     wire(&app, &ui);
+    {
+        let weak = ui.as_weak();
+        loading::wire(move |on| {
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<AppState>().set_top_progress(on);
+            }
+        });
+    }
     pages::wire(&app, &ui);
     stepup::wire(&app, &ui);
     password::wire(&app, &ui);
     menus::wire(&app, &ui);
     update::wire(&app, &ui);
     search::wire(&app, &ui);
+    webpage::wire(&app, &ui);
+    nav::wire(&app, &ui);
+    forms::wire(&app, &ui);
     app.show_saved(&ui);
 
+    if let Some(address) = test_core {
+        if args.iter().any(|a| a == "--light") {
+            ui.global::<AppState>().set_theme_choice(1);
+        }
+        test_connect(&app, &ui, &address, &arg(&args, "--web-page").unwrap_or_default());
+    }
     // Reconnect to the server used last, when its sign-in is in the keychain.
     let last = app.settings.borrow().last_server.clone();
     if let Some(i) = app.settings.borrow().servers.iter().position(|s| s.address == last) {
         app.open_saved(&ui, i);
     }
     ui.run().expect("run the window");
+    // Closing the web view lets its browser processes end with the app.
+    app.web_close();
     let conn = app.conn.borrow_mut().take();
     if let Some(conn) = conn {
         let _ = conn.stop.send(true);
     }
     app.install_on_quit();
+    // The app (and its runtime) ends here, while the runtime's threads still
+    // run, not as the thread-local's destructor once the process is exiting:
+    // see loading::Rt's Drop.
+    APP.with(|a| a.borrow_mut().take());
+}
+
+/// `--test-core <address> [--web-page /#Page]`, debug builds only: signs in
+/// to a local test server (a Core, or a stand-in that serves the web app) with the test
+/// session `desktop-test-session` and opens a web page in the window, to try
+/// the web view without a real sign-in.
+fn test_connect(app: &Rc<App>, ui: &AppWindow, address: &str, page: &str) {
+    let Ok(http) = wmi_desktop_core::http_client() else { return };
+    let auth = Auth::Session { cookie: "wmi_session".into(), token: "desktop-test-session".into() };
+    let Ok(client) = Client::with_auth(address, auth, http) else { return };
+    ui.global::<AppState>().set_page(Page::Shell);
+    app.connect(ui, address, client);
+    if !page.is_empty() {
+        // After the first page the connection opens has loaded.
+        let page = page.to_string();
+        slint::Timer::single_shot(Duration::from_secs(6), move || on_ui(move |app, _| app.open_web(&page)));
+    }
 }
 
 /// `--exit-after N [--screenshot file]`, for smoke runs in CI.
@@ -239,6 +337,10 @@ fn exit_after(ui: &AppWindow, args: &[String]) -> slint::Timer {
     if let Some(secs) = arg(args, "--exit-after") {
         let secs: u64 = secs.parse().unwrap_or(5);
         let shot = arg(args, "--screenshot");
+        // `--height N`: a taller window, to see a whole page in a shot.
+        if let Some(h) = arg(args, "--height").and_then(|h| h.parse::<f32>().ok()) {
+            ui.window().set_size(slint::LogicalSize::new(1400.0, h));
+        }
         let weak = ui.as_weak();
         timer.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), move || {
             if let (Some(path), Some(ui)) = (shot.as_ref(), weak.upgrade()) {
@@ -312,6 +414,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             settings.compact = s.get_compact_choice();
         }
         a.save_settings();
+        a.web_theme();
     });
     let a = app.clone();
     state.on_check(move |address| a.check(&address));
@@ -356,12 +459,40 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
     let a = app.clone();
     state.on_cancel_waiting(move || a.cancel_waiting());
     let a = app.clone();
-    state.on_open_in_browser(move || a.open_browser(&a.web_page()));
+    state.on_open_in_browser(move || a.open_external(&a.web_page()));
+    let a = app.clone();
+    state.on_open_docs(move || a.open_web("/#wiki"));
     let a = app.clone();
     state.on_sign_out(move || a.sign_out());
 }
 
 impl App {
+    /// Remembers a page or resource opened on this server, for the
+    /// Overview's Continue Working.
+    pub fn remember_visit(&self, mut visit: wmi_desktop_core::settings::Visit) {
+        let Some(address) = self.conn.borrow().as_ref().map(|c| c.address.clone()) else { return };
+        visit.at = crate::operations::now();
+        let changed = {
+            let mut settings = self.settings.borrow_mut();
+            match settings.servers.iter_mut().find(|s| s.address == address) {
+                Some(saved) => {
+                    saved.visit(visit);
+                    true
+                }
+                None => false,
+            }
+        };
+        if changed {
+            self.save_settings();
+        }
+    }
+
+    /// This server's visits, newest first.
+    pub fn recent(&self) -> Vec<wmi_desktop_core::settings::Visit> {
+        let Some(address) = self.conn.borrow().as_ref().map(|c| c.address.clone()) else { return vec![] };
+        self.settings.borrow().servers.iter().find(|s| s.address == address).map(|s| s.recent.clone()).unwrap_or_default()
+    }
+
     fn save_settings(&self) {
         if let Some(path) = &self.settings_file {
             if let Err(e) = self.settings.borrow().save(path) {
@@ -630,6 +761,7 @@ impl App {
                     _ => "session".into(),
                 },
                 username: username.to_string(),
+                ..Default::default()
             });
         }
         self.save_settings();
@@ -641,64 +773,69 @@ impl App {
         if let Some(old) = self.conn.borrow_mut().take() {
             let _ = old.stop.send(true);
         }
+        self.web_forget();
         let (stop, stop_rx) = watch::channel(false);
         let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
         let router = Router::new();
-        {
-            let router = router.clone();
-            let client = client.clone();
-            self.rt.spawn(async move { router.run(client, state_tx, stop_rx).await });
-        }
-        {
-            let mut stop_rx = stop.subscribe();
-            self.rt.spawn(async move {
-                loop {
-                    tokio::select! {
-                        _ = stop_rx.changed() => return,
-                        changed = state_rx.changed() => {
-                            if changed.is_err() { return; }
-                            let live = match *state_rx.borrow() {
-                                LiveState::Connecting => 0,
-                                LiveState::Live => 1,
-                                LiveState::Reconnecting => 2,
-                            };
-                            on_ui(move |_, ui| ui.global::<AppState>().set_live_state(live));
+        // The live connection and its watchers last as long as the sign-in:
+        // never the top bar's work.
+        loading::in_background(|| {
+            {
+                let router = router.clone();
+                let client = client.clone();
+                self.rt.spawn(async move { router.run(client, state_tx, stop_rx).await });
+            }
+            {
+                let mut stop_rx = stop.subscribe();
+                self.rt.spawn(async move {
+                    loop {
+                        tokio::select! {
+                            _ = stop_rx.changed() => return,
+                            changed = state_rx.changed() => {
+                                if changed.is_err() { return; }
+                                let live = match *state_rx.borrow() {
+                                    LiveState::Connecting => 0,
+                                    LiveState::Live => 1,
+                                    LiveState::Reconnecting => 2,
+                                };
+                                on_ui(move |_, ui| ui.global::<AppState>().set_live_state(live));
+                            }
                         }
                     }
-                }
-            });
-        }
-        // Approvals waiting: checked every minute until Core sends an
-        // "approval requested" event (docs/DESKTOP.md, known limits).
-        {
-            let mut stop_rx = stop.subscribe();
-            self.rt.spawn(async move {
-                let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
-                loop {
-                    tokio::select! {
-                        _ = stop_rx.changed() => return,
-                        _ = every.tick() => on_ui(|app, _| app.poll_approvals()),
-                    }
-                }
-            });
-        }
-        operations::catalog::forget_workspaces();
-        // Each list refreshes when what it shows changes.
-        for key in pages::LIVE_KEYS.into_iter().chain(operations::catalog::live_keys()) {
-            let mut changed = router.subscribe(key);
-            let mut stop_rx = stop.subscribe();
-            self.rt.spawn(async move {
-                loop {
-                    tokio::select! {
-                        _ = stop_rx.changed() => return,
-                        c = changed.changed() => {
-                            if c.is_err() { return; }
-                            on_ui(move |app, _| app.on_live(key));
+                });
+            }
+            // Approvals waiting: checked every minute until Core sends an
+            // "approval requested" event (docs/DESKTOP.md, known limits).
+            {
+                let mut stop_rx = stop.subscribe();
+                self.rt.spawn(async move {
+                    let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+                    loop {
+                        tokio::select! {
+                            _ = stop_rx.changed() => return,
+                            _ = every.tick() => on_ui(|app, _| loading::in_background(|| app.poll_approvals())),
                         }
                     }
-                }
-            });
-        }
+                });
+            }
+            operations::catalog::forget_workspaces();
+            // Each list refreshes when what it shows changes.
+            for key in pages::LIVE_KEYS.into_iter().chain(operations::catalog::live_keys()) {
+                let mut changed = router.subscribe(key);
+                let mut stop_rx = stop.subscribe();
+                self.rt.spawn(async move {
+                    loop {
+                        tokio::select! {
+                            _ = stop_rx.changed() => return,
+                            c = changed.changed() => {
+                                if c.is_err() { return; }
+                                on_ui(move |app, _| loading::in_background(|| app.on_live(key)));
+                            }
+                        }
+                    }
+                });
+            }
+        });
         let settings = self.settings.borrow();
         let saved = settings.servers.iter().find(|s| s.address == address).cloned().unwrap_or_default();
         drop(settings);
@@ -719,17 +856,22 @@ impl App {
         s.set_page(Page::Shell);
         *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });
         self.show_saved(ui);
-        self.choose_section(Section::Servers);
+        let area = saved.area.clone();
+        on_ui(move |app, _| app.nav_start(&area));
+        // The sidebar's Automation workspace and Website pickers, whichever
+        // page opens first.
+        self.load_pickers(|_| {});
         self.refresh_counts();
 
         // Who is signed in, the server's version and its compatibility.
         self.rt.spawn(async move {
             let me = client.call("GET", "/api/me", &[], None).await.ok();
-            on_ui(move |_, ui| {
+            on_ui(move |app, ui| {
                 let s = ui.global::<AppState>();
                 if let Some(me) = me {
                     let role = me.get("role").and_then(|v| v.as_str()).unwrap_or("");
                     s.set_role_label(role_label(role).into());
+                    app.nav_role(role);
                     let version = me.get("serverVersion").and_then(|v| v.as_str()).unwrap_or("");
                     s.set_server_version_text(if version.is_empty() { "API compatible".into() } else { format!("Server {version} · API compatible").into() });
                 }
@@ -739,6 +881,8 @@ impl App {
 
     fn sign_out(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
+        self.web_forget();
+        self.nav_forget();
         self.close_pane();
         self.drop_step_up();
         self.close_step_up();
@@ -749,10 +893,9 @@ impl App {
         // Nothing of the last server stays in memory, shown values included.
         *self.data.borrow_mut() = pages::Data::None;
         *self.stack.borrow_mut() = None;
-        self.revealed.borrow_mut().clear();
         self.checked.borrow_mut().clear();
-        self.close_deploy();
-        self.close_restore();
+        templates::keep(templates::View::default());
+        templates::reset();
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

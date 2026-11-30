@@ -96,3 +96,7 @@ This is the WeManageIt signed-webhook format. Native Git provider push payload/s
 `web/tests/procedures.mjs` exercises the real API through the browser: creation, stage ordering, tag selection, editing, queued execution/cancellation, signed webhook deduplication, reload persistence, deletion and desktop/mobile layout. Its queue is deliberately paused, so it does not operate a live Docker engine. Run against a fresh disposable workspace using `WMI_BASE_URL`, `WMI_SETUP_TOKEN`, optional `WMI_BROWSER_EXECUTABLE` and `WMI_SCREENSHOT_DIR`. Optional `WMI_SERVER_EXECUTABLE` starts a server with the supplied `DATABASE_URL`, `DATA_DIR` and `LISTEN_ADDR` and reads its test setup token.
 
 Before production acceptance, run a two-host workflow with real Docker/Compose/Git workloads, exercise cancellation and failure between stages, verify persistent volumes and resource locks, test signed deliveries from the deployed CI caller, and restart during an active stage. Confirm no unwanted operations replay. Track this as `PR-LIVE` in the feature checklist.
+
+## Desktop app
+
+The desktop app shows Procedures as the web does, with the stage editor: Create Procedure, Edit, Run Procedure, Delete (to the trash) and generating or rotating the webhook secret, which is shown once, are native.

@@ -9,10 +9,27 @@ export struct ChartSeries {
     name: string,
     commands: string,
     tone: int,
+    // The legend's line, dashed as the series, in a 20 by 4 box.
+    swatch: string,
+    // A dashed layer of bars: its dashed edges; its bars then take the
+    // panel's colour.
+    outline: string,
+    // The line's runs closed to the foot, tinted under it (the web's fill).
+    area: string,
+}
+
+// A tick on an axis: where it sits (0 to 1, left to right or bottom to
+// top), its words, and a line under them (the date under a time).
+export struct AxisTick {
+    at: float,
+    label: string,
+    sub: string,
 }
 
 export struct ChartData {
     title: string,
+    // After the title in the secondary colour, such as "(3 values)".
+    title-sub: string,
     // Shown in place of the chart, such as "No data in this range."
     note: string,
     // The top of the y axis, such as "1.2k %".
@@ -23,10 +40,21 @@ export struct ChartData {
     // The plot's height over its width; the paths are drawn for it.
     ratio: float,
     series: [ChartSeries],
+    // The series named in the legend: those whose names fit on its one line,
+    // in full, as the web's (it drops the rest).
+    legend: [ChartSeries],
+    // The axes as the web's (uPlot); without them, the top and 0, and
+    // start and end.
+    xticks: [AxisTick],
+    yticks: [AxisTick],
+    // A drag across the plot picks a range (the web's onRange).
+    pickable: bool,
 }
 
 export component Chart inherits Rectangle {
     in property <ChartData> data;
+    // The range dragged across, as shares of the plot's width (0 to 1).
+    callback picked(float, float);
     vertical-stretch: 0;
     background: Graphite.panel;
     border-radius: Tokens.panel-radius;
@@ -37,53 +65,46 @@ export component Chart inherits Rectangle {
 
     pure function tone(t: int) -> color {
         if t == 0 {
-            return Graphite.cyan;
+            return Tokens.chart-blue;
         }
         if t == 1 {
-            return Graphite.pink;
+            return Tokens.chart-purple;
         }
         if t == 2 {
-            return Tokens.warn;
+            return Tokens.chart-yellow;
         }
         if t == 3 {
-            return Tokens.good;
+            return Tokens.chart-green;
         }
         if t == 4 {
-            return Tokens.bad;
+            return Tokens.chart-red;
         }
-        return Graphite.muted;
+        if t == 5 {
+            return Tokens.chart-orange;
+        }
+        if t == 6 {
+            return Tokens.chart-teal;
+        }
+        return Tokens.chart-gray;
     }
 
     VerticalLayout {
-        padding: 14px;
+        padding: Tokens.panel-padding;
         spacing: 6px;
-        HorizontalLayout {
-            spacing: 14px;
+        // The web's panel title: plain words, a count after them in grey.
+        if root.data.title != "": HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
             Text {
                 text: root.data.title;
                 color: Graphite.foreground;
-                font-size: 13px;
-                font-weight: 600;
+                font-size: 14px;
                 overflow: elide;
-                horizontal-stretch: 1;
             }
-            for s in root.data.series: HorizontalLayout {
-                spacing: 6px;
-                horizontal-stretch: 0;
-                Rectangle {
-                    y: (parent.height - 10px) / 2;
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 2px;
-                    background: root.tone(s.tone);
-                }
-                Text {
-                    text: s.name;
-                    color: Graphite.muted;
-                    font-size: 12px;
-                    overflow: elide;
-                    max-width: 160px;
-                }
+            if root.data.title-sub != "": Text {
+                text: root.data.title-sub;
+                color: Graphite.secondary;
+                font-size: 14px;
             }
         }
         if root.data.note != "": Text {
@@ -95,33 +116,74 @@ export component Chart inherits Rectangle {
             vertical-alignment: center;
             horizontal-alignment: center;
         }
-        if root.data.note == "": HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout {
-                width: 52px;
-                Text {
-                    text: root.data.top;
-                    color: Graphite.muted;
-                    font-size: 12px;
-                    horizontal-alignment: right;
-                }
-                Rectangle {
-                    vertical-stretch: 1;
-                }
-                Text {
-                    text: "0";
-                    color: Graphite.muted;
-                    font-size: 12px;
-                    horizontal-alignment: right;
-                }
+        // The plot with its axes, as the web's (uPlot): values at the left
+        // with a rule across at each, times under it with a rule up at
+        // each; or the top and 0, and start and end, when it has none.
+        if root.data.note == "": area := Rectangle {
+            property <bool> ticks: root.data.yticks.length > 0;
+            property <length> yw: 44px;
+            property <length> px: self.yw + 8px;
+            property <length> ph: (self.width - self.px) * root.data.ratio;
+            property <bool> subs: root.data.xticks.length > 0 && root.data.xticks[0].sub != "";
+            height: self.ph + 8px + (root.data.xticks.length == 0 ? 16px : self.subs ? 30px : 16px);
+            if !area.ticks: Text {
+                x: 0px;
+                y: 0px;
+                width: area.yw;
+                text: root.data.top;
+                color: Graphite.muted;
+                font-size: 11px;
+                horizontal-alignment: right;
+            }
+            if !area.ticks: Text {
+                x: 0px;
+                y: area.ph - self.height;
+                width: area.yw;
+                text: "0";
+                color: Graphite.muted;
+                font-size: 11px;
+                horizontal-alignment: right;
+            }
+            for k in root.data.yticks: Text {
+                x: 0px;
+                y: area.ph * (1 - k.at) - self.height / 2;
+                width: area.yw;
+                text: k.label;
+                color: Graphite.muted;
+                font-size: 11px;
+                horizontal-alignment: right;
             }
             plot := Rectangle {
-                horizontal-stretch: 1;
-                height: self.width * root.data.ratio;
-                for f in [0.25, 0.5, 0.75]: Rectangle {
+                x: area.px;
+                y: 0px;
+                width: parent.width - area.px;
+                height: area.ph;
+                for f in (area.ticks ? [] : [0.25, 0.5, 0.75]): Rectangle {
                     y: plot.height * f;
                     height: 1px;
                     background: Tokens.divider;
+                }
+                for k in root.data.yticks: Rectangle {
+                    y: min(plot.height - 1px, plot.height * (1 - k.at));
+                    height: 1px;
+                    background: Tokens.divider;
+                }
+                for k in root.data.xticks: Rectangle {
+                    x: plot.width * k.at;
+                    width: 1px;
+                    height: plot.height + 4px;
+                    background: Tokens.divider;
+                }
+                for s in root.data.series: Path {
+                    width: plot.width;
+                    height: plot.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 1000 * root.data.ratio;
+                    commands: s.area;
+                    stroke: transparent;
+                    stroke-width: 0px;
+                    fill: root.tone(s.tone).with-alpha(0.18);
+                    visible: s.area != "";
                 }
                 for s in root.data.series: Path {
                     width: plot.width;
@@ -131,24 +193,105 @@ export component Chart inherits Rectangle {
                     commands: s.commands;
                     stroke: root.data.bars ? transparent : root.tone(s.tone);
                     stroke-width: root.data.bars ? 0px : 1.6px;
-                    fill: root.data.bars ? root.tone(s.tone) : transparent;
+                    fill: !root.data.bars ? transparent : s.outline != "" ? Graphite.panel : root.tone(s.tone);
+                }
+                for s in root.data.series: Path {
+                    width: plot.width;
+                    height: plot.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 1000 * root.data.ratio;
+                    commands: s.outline;
+                    stroke: root.tone(s.tone);
+                    stroke-width: 1.2px;
+                    fill: transparent;
+                    visible: s.outline != "";
+                }
+                // A drag across the plot: the range under it shaded while
+                // dragging, then picked.
+                if root.data.pickable: drag := TouchArea {
+                    property <length> from;
+                    property <bool> dragging;
+                    mouse-cursor: crosshair;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                            self.from = self.mouse-x;
+                            self.dragging = true;
+                        }
+                        if e.kind == PointerEventKind.up && self.dragging {
+                            self.dragging = false;
+                            if abs(self.mouse-x - self.from) > 4px {
+                                root.picked(max(0, min(self.from, self.mouse-x) / self.width), min(1, max(self.from, self.mouse-x) / self.width));
+                            }
+                        }
+                    }
+                    Rectangle {
+                        visible: drag.dragging;
+                        x: max(0px, min(drag.from, drag.mouse-x));
+                        width: min(drag.width, max(drag.from, drag.mouse-x)) - self.x;
+                        height: drag.height;
+                        background: Tokens.chart-blue.with-alpha(0.15);
+                    }
                 }
             }
-        }
-        if root.data.note == "": HorizontalLayout {
-            padding-left: 60px;
-            Text {
+            for k in root.data.xticks: VerticalLayout {
+                x: max(0px, plot.x + plot.width * k.at - self.preferred-width / 2);
+                y: plot.height + 8px;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                Text {
+                    text: k.label;
+                    color: Graphite.muted;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+                if k.sub != "": Text {
+                    text: k.sub;
+                    color: Graphite.muted;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+            }
+            if root.data.xticks.length == 0: Text {
+                x: plot.x;
+                y: plot.height + 8px;
                 text: root.data.start;
                 color: Graphite.muted;
                 font-size: 12px;
             }
-            Rectangle {
-                horizontal-stretch: 1;
-            }
-            Text {
+            if root.data.xticks.length == 0: Text {
+                x: area.width - self.width;
+                y: plot.height + 8px;
                 text: root.data.end;
                 color: Graphite.muted;
                 font-size: 12px;
+            }
+        }        // The legend under the chart, each series' line (dashed as drawn)
+        // before its name, as the web's.
+        if root.data.note == "" && root.data.legend.length > 0: HorizontalLayout {
+            padding-top: 4px;
+            spacing: 16px;
+            alignment: start;
+            for s in root.data.legend: HorizontalLayout {
+                spacing: 6px;
+                horizontal-stretch: 0;
+                Path {
+                    y: (parent.height - 4px) / 2;
+                    width: 20px;
+                    height: 4px;
+                    viewbox-width: 20;
+                    viewbox-height: 4;
+                    commands: s.swatch;
+                    stroke: root.tone(s.tone);
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+                Text {
+                    text: s.name;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    overflow: elide;
+                    max-width: 220px;
+                }
             }
         }
     }

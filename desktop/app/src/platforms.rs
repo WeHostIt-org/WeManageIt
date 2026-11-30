@@ -278,16 +278,38 @@ pub fn title(kind: Kind) -> &'static str {
         Kind::Swarm => "Docker Swarm",
         Kind::Kubernetes => "Kubernetes",
         Kind::Proxmox => "Proxmox",
-        Kind::Azure => "Azure Containers",
+        Kind::Azure => "Azure Container Instances",
     }
 }
 
 pub fn description(kind: Kind) -> &'static str {
     match kind {
-        Kind::Swarm => "Swarms WeManageIt reaches through their managers: services, nodes, stacks and tasks.",
+        Kind::Swarm => "Swarms reached through their manager Servers",
         Kind::Kubernetes => "Clusters WeManageIt reaches through an agent or a kubeconfig.",
-        Kind::Proxmox => "Proxmox clusters, with their nodes, virtual machines, containers and storage. Administrators only.",
-        Kind::Azure => "Azure Container Instances connections and their container groups.",
+        Kind::Proxmox => "Proxmox VE clusters' nodes, Guests and storage, polled every 30 seconds and operated with a scoped API token.",
+        Kind::Azure => "Run containers in Azure without servers to manage, next to the rest of your fleet.",
+    }
+}
+
+/// The web's empty panel and its button, when nothing is connected.
+pub fn empty(kind: Kind) -> (&'static str, &'static str, &'static str) {
+    match kind {
+        Kind::Swarm => (
+            "No Swarms Connected",
+            "Choose one or more Docker Servers that are managers of the Swarm. WeManageIt uses the first one that answers, so the Swarm stays manageable while a manager is down.",
+            "Connect a Swarm",
+        ),
+        Kind::Kubernetes => (
+            "No Clusters Connected",
+            "Connect a cluster from Environments with its API address and a token, by importing a kubeconfig, or by running the WeManageIt agent inside the cluster.",
+            "",
+        ),
+        Kind::Proxmox => (
+            "No Proxmox Clusters Yet",
+            "Add a cluster with an API token. The PVEAuditor role reads everything; the operator privileges in the documentation let WeManageIt start, stop, migrate and snapshot Guests.",
+            "",
+        ),
+        Kind::Azure => ("No Azure Subscription Connected", "Connect a subscription with a service principal to list, create, start, stop and delete container groups and read their logs.", ""),
     }
 }
 

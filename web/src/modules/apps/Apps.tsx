@@ -921,6 +921,20 @@ export default function Apps({
       setError(message(e));
     }
   };
+  // #Apps?app=<id> (the desktop app's list) opens that app's editor.
+  useEffect(() => {
+    function fromHash() {
+      const [page, query] = location.hash.slice(1).split("?");
+      if (decodeURIComponent(page) !== "Apps" || !query) return;
+      const id = new URLSearchParams(query).get("app");
+      if (!id) return;
+      history.replaceState(null, "", "#Apps");
+      void show(id);
+    }
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
   return (
     <>
       <SectionTitle

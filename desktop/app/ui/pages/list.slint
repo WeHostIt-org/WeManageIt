@@ -1,51 +1,83 @@
 // The list page every section uses (mockups 03, 04, 06 and 07): heading,
 // filter, state tabs, toolbar, the table, and a split pane underneath for
 // container logs or an execution's live output.
-import { LineEdit, TextEdit, ComboBox } from "std-widgets.slint";
+import { TextEdit } from "std-widgets.slint";
+import { LineEdit, ComboBox } from "../components/inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Heading, Body, Small, Tag } from "../components/basics.slint";
+import { Button, Heading, Body, Small, Tag, Icons } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
-import { AppState, Section } from "../state.slint";
+import { AppState, Section, ActionItem, ListSection } from "../state.slint";
+import { FormPanel, FormPage } from "../components/form.slint";
+import { EmptyState, CardGrid, RichCards, SideTabs } from "../components/layout.slint";
+import { MarketRail, MarketBody, MarketDetail } from "../components/market.slint";
+import { InfraBody, Status } from "../components/infra.slint";
+import { UpdatesBody } from "../components/updates.slint";
+import { HostsBody } from "../components/hosts.slint";
+import { EnvironmentsBody } from "../components/environments.slint";
+import { InventoryBody, HardwareBody } from "../components/inventory.slint";
+import { MonitoringBody } from "../components/monitoring.slint";
+import { TemplatesBody } from "../components/templates.slint";
+import { ServiceMapBody } from "../components/servicemap.slint";
+import { KubeBody } from "../components/kube.slint";
+import { StacksBody } from "../components/stacks.slint";
+import { TerminalsBody } from "../components/terminals.slint";
+import { DetailBody, DetailPanelView } from "../components/detail.slint";
 
+// The web's tabs: text with a cyan underline on the chosen one and a
+// small count chip after the label.
 component TabBar inherits HorizontalLayout {
     in property <[string]> tabs;
     in property <[string]> counts;
     in property <int> current;
     callback chosen(int);
-    spacing: 4px;
+    spacing: 20px;
     alignment: start;
     for tab[i] in root.tabs: Rectangle {
-        height: 32px;
-        width: label.preferred-width + 24px + (i < root.counts.length && root.counts[i] != "" ? count.preferred-width + 8px : 0px);
-        border-radius: Tokens.radius;
-        background: i == root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+        property <bool> has-count: i < root.counts.length && root.counts[i] != "";
+        height: 38px;
+        width: label.preferred-width + (self.has-count ? chip.width + 6px : 0px);
         accessible-role: AccessibleRole.tab;
         accessible-label: tab;
         accessible-action-default => {
             root.chosen(i);
         }
-        count := Text {
-            x: parent.width - self.preferred-width - 12px;
-            visible: i < root.counts.length && root.counts[i] != "";
-            text: i < root.counts.length ? root.counts[i] : "";
-            color: Graphite.muted;
-            font-size: 12px;
-            height: parent.height;
+        label := Text {
+            x: 0px;
+            width: self.preferred-width;
+            height: parent.height - 2px;
+            text: tab;
+            // The web's tab-list: cyan when chosen, all at 550.
+            color: i == root.current ? Graphite.cyan : (touch.has-hover ? Graphite.foreground : Graphite.secondary);
+            font-weight: 550;
             vertical-alignment: center;
             accessible-role: AccessibleRole.none;
         }
-        label := Text {
-            x: 12px;
-            width: self.preferred-width;
-            height: parent.height;
-            text: tab;
-            color: i == root.current ? Graphite.cyan : Graphite.foreground;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            accessible-role: AccessibleRole.none;
+        chip := Rectangle {
+            visible: parent.has-count;
+            // The web's tab-badge: a raised pill, secondary words at the
+            // detail size, the same on the chosen tab.
+            x: label.width + 6px;
+            y: (parent.height - 2px - self.height) / 2;
+            height: 22px;
+            width: max(22px, count.preferred-width + 12px);
+            border-radius: 11px;
+            background: Graphite.panel-raised;
+            count := Text {
+                text: i < root.counts.length ? root.counts[i] : "";
+                color: Graphite.secondary;
+                font-size: 14px;
+                font-weight: 550;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+        }
+        Rectangle {
+            y: parent.height - 2px;
+            height: 2px;
+            background: i == root.current ? Graphite.cyan : transparent;
         }
         touch := TouchArea {
             mouse-cursor: pointer;
@@ -86,6 +118,7 @@ component OutputPane inherits Rectangle {
                 Button {
                     text: action.label;
                     primary: action.primary;
+                    danger: action.danger;
                     clicked => {
                         AppState.output-action(action.id);
                     }
@@ -122,21 +155,30 @@ component OutputPane inherits Rectangle {
     }
 }
 
+// One metric in the web's strip: label, big number, sub-line, with a thin
+// divider before every metric but the first.
 component StatCard inherits Rectangle {
     in property <string> label;
     in property <string> value;
     in property <string> detail;
     in property <int> tone;
-    height: 96px;
+    in property <bool> first;
+    height: 92px;
     horizontal-stretch: 1;
-    background: Graphite.panel;
-    border-radius: Tokens.panel-radius;
-    border-width: 1px;
-    border-color: Graphite.edge;
     accessible-role: AccessibleRole.text;
     accessible-label: root.label + ": " + root.value + ". " + root.detail;
+    if !root.first: Rectangle {
+        x: 0px;
+        y: 10px;
+        width: 1px;
+        height: parent.height - 20px;
+        background: Graphite.edge;
+    }
     VerticalLayout {
-        padding: 14px;
+        padding-top: 8px;
+        padding-bottom: 12px;
+        padding-left: root.first ? 0px : 20px;
+        padding-right: 20px;
         spacing: 4px;
         Small {
             text: root.label;
@@ -151,6 +193,77 @@ component StatCard inherits Rectangle {
         Small {
             text: root.detail;
         }
+    }
+}
+
+// The web's section card (.rpanel): a header row with the title and its
+// buttons, a rule, then the content.
+component SectionCard inherits Rectangle {
+    in property <string> title;
+    in property <[ActionItem]> buttons;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.title;
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 8px;
+            Text {
+                text: root.title;
+                color: Graphite.foreground;
+                font-size: 16px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            for action in root.buttons: VerticalLayout {
+                alignment: center;
+                Button {
+                    text: action.label;
+                    primary: action.primary;
+                    danger: action.danger;
+                    lead: Icons.lead(action.label);
+                    clicked => {
+                        AppState.list-action(action.id, AppState.list-selected);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Graphite.edge;
+        }
+        @children
+    }
+}
+
+// The quiet state inside a card, as the web: a bold line and a sentence.
+component QuietState inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    padding: 20px;
+    spacing: 6px;
+    Text {
+        text: root.title;
+        color: Graphite.foreground;
+        font-weight: 600;
+        font-size: 14px;
+    }
+    Text {
+        text: root.text;
+        color: Graphite.secondary;
+        font-size: 13.5px;
+        wrap: word-wrap;
     }
 }
 
@@ -313,14 +426,37 @@ component Calendar inherits Rectangle {
 
 export component ListPage inherits VerticalLayout {
     spacing: 12px;
-    Small {
-        text: AppState.list-area;
-    }
     HorizontalLayout {
         spacing: 10px;
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
+            // The web's breadcrumbs: the area, then links, then this page.
+            if AppState.list-crumbs.length > 0: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for c[i] in AppState.list-crumbs: HorizontalLayout {
+                    spacing: 8px;
+                    if i > 0: Text {
+                        text: "/";
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                    }
+                    Text {
+                        text: c;
+                        color: i > 0 && i < AppState.list-crumbs.length - 1 ? Tokens.link : Graphite.secondary;
+                        font-size: 13px;
+                        font-weight: i > 0 && i < AppState.list-crumbs.length - 1 ? 600 : 400;
+                        TouchArea {
+                            enabled: i > 0 && i < AppState.list-crumbs.length - 1;
+                            mouse-cursor: self.enabled ? pointer : default;
+                            clicked => {
+                                AppState.list-crumb(i);
+                            }
+                        }
+                    }
+                }
+            }
             HorizontalLayout {
                 spacing: 10px;
                 alignment: start;
@@ -335,58 +471,370 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            Body {
+            if AppState.list-meta.length == 0: Body {
                 text: AppState.list-description;
+            }
+            // A line with Status parts, as the web's resource headers.
+            if AppState.list-meta.length > 0: HorizontalLayout {
+                spacing: 0px;
+                alignment: start;
+                // Tone -2: words in code, as the web's <code> (no space
+                // after it: the next part brings its own).
+                for m in AppState.list-meta: HorizontalLayout {
+                    padding-right: m.tone == -5 ? 4px : AppState.list-meta-gap > 0px ? AppState.list-meta-gap : m.tone == -2 ? 0px : 6px;
+                    // Tone -3: a framed chip (the web's kind chip, such as
+                    // a subscriber's "External").
+                    if m.tone == -3: Rectangle {
+                        height: 28px;
+                        width: mc.preferred-width + 14px;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: Tokens.tag-edge;
+                        mc := Text {
+                            text: m.text;
+                            color: Tokens.description;
+                            font-size: 14px;
+                        }
+                    }
+                    // Tone -4: a link, pressing the page's list-meta-link action.
+                    if m.tone == -4: Text {
+                        text: m.text;
+                        color: Tokens.link;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                        Rectangle {
+                            y: parent.height - 2px;
+                            height: 1px;
+                            background: Tokens.link;
+                        }
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AppState.list-action(AppState.list-meta-link, -1);
+                            }
+                        }
+                    }
+                    if m.tone < 0 && m.tone != -3 && m.tone != -4: Text {
+                        text: m.text;
+                        color: m.tone == -2 ? Graphite.foreground : Tokens.description;
+                        font-family: m.tone == -2 ? Tokens.mono : "";
+                        font-size: m.tone == -2 ? 14px : 15px;
+                        font-weight: m.tone == -2 ? 600 : 400;
+                        vertical-alignment: center;
+                    }
+                    if m.tone >= 0: Status {
+                        level: m.tone;
+                        text: m.text;
+                        size: 15px;
+                    }
+                }
+            }
+        }
+        // The cluster choice when several are connected (Kubernetes).
+        if AppState.kube-on && AppState.kube-clusters.length > 1: VerticalLayout {
+            alignment: center;
+            ComboBox {
+                width: 200px;
+                height: Tokens.control-height;
+                accessible-label: "Cluster";
+                model: AppState.kube-clusters;
+                current-index: AppState.kube-cluster-at;
+                selected(v) => {
+                    AppState.kube-pick("", "cluster", self.current-index);
+                }
+            }
+        }
+        if AppState.kube-on && AppState.kube-head-options.length > 0: VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: AppState.kube-head-label;
+                color: Graphite.foreground;
+                font-size: 15px;
+            }
+            ComboBox {
+                width: 172px;
+                height: Tokens.control-height;
+                accessible-label: AppState.kube-head-label;
+                model: AppState.kube-head-options;
+                current-index: AppState.kube-head-at;
+                selected(v) => {
+                    AppState.kube-pick("", "head", self.current-index);
+                }
+            }
+        }
+        if AppState.list-role != "": HorizontalLayout {
+            alignment: center;
+            spacing: 8px;
+            horizontal-stretch: 0;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 9px;
+                    height: 9px;
+                    border-radius: 4.5px;
+                    border-width: AppState.list-role-color == 0 ? 1px : 0px;
+                    border-color: Graphite.edge;
+                    background: AppState.list-role-color == 1 ? Graphite.cyan : AppState.list-role-color == 2 ? Graphite.pink : AppState.list-role-color == 3 ? Tokens.good : AppState.list-role-color == 4 ? Tokens.warn : AppState.list-role-color == 5 ? Tokens.link : AppState.list-role-color == 6 ? Graphite.pink.mix(Tokens.link, 0.5) : AppState.list-role-color == 7 ? Tokens.bad : AppState.list-role-color == 8 ? Graphite.secondary : transparent;
+                }
+            }
+            Text {
+                text: AppState.list-role;
+                color: Graphite.secondary;
+                font-size: 14px;
+                vertical-alignment: center;
             }
         }
         for action in AppState.list-header-actions: VerticalLayout {
             alignment: center;
-            Button {
-                text: action.label;
+            horizontal-stretch: 0;
+            hb := Button {
+                text: Icons.name(action.label);
+                icon: Icons.of(action.label);
+                // A plugin's Open <Page> gets the web's external-link icon.
+                lead: Icons.lead(action.id == "mkd-open" ? "Open Page" : action.label);
+                label-for-icon: Icons.name(action.label);
                 primary: action.primary;
+                danger: action.danger;
+                pressed: action.id == AppState.list-header-pressed;
+                underline: action.id != "" && action.id == AppState.list-header-link;
+                enabled: action.id != AppState.list-header-off && action.id != AppState.list-header-off2;
                 clicked => {
-                    AppState.list-action(action.id, -1);
+                    if (action.id == AppState.list-header-menu-id) {
+                        hmenu.show();
+                    } else {
+                        AppState.head-anchor-x = self.absolute-position.x + self.width;
+                        AppState.head-anchor-y = self.absolute-position.y + self.height;
+                        AppState.list-action(action.id, -1);
+                    }
+                }
+            }
+            // The web's menu under a header button (Mute…).
+            hmenu := PopupWindow {
+                x: hb.width - 220px;
+                y: hb.height + 4px;
+                width: 220px;
+                Rectangle {
+                    background: Graphite.panel;
+                    border-radius: Tokens.radius;
+                    border-width: 1px;
+                    border-color: Graphite.edge;
+                    drop-shadow-blur: 12px;
+                    drop-shadow-color: #00000030;
+                    VerticalLayout {
+                        padding: 6px;
+                        for m[mi] in AppState.list-header-menu: Rectangle {
+                            height: 36px;
+                            border-radius: 5px;
+                            background: hta.has-hover ? Graphite.panel-raised : transparent;
+                            Text {
+                                x: 10px;
+                                text: m;
+                                color: Graphite.foreground;
+                                font-size: 15px;
+                            }
+                            hta := TouchArea {
+                                clicked => {
+                                    AppState.list-action(action.id + ":" + mi, -1);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
+        // Refresh and Open Web Page sit in a small menu; the web page has
+        // neither button.
         VerticalLayout {
             alignment: center;
-            Button {
-                text: "Refresh";
+            horizontal-stretch: 0;
+            more := Button {
+                text: "···";
+                accessible-label: "More: Refresh, Open Web Page";
                 clicked => {
-                    AppState.refresh();
+                    menu.show();
                 }
             }
-        }
-        VerticalLayout {
-            alignment: center;
-            Button {
-                text: "Open in Browser";
-                clicked => {
-                    AppState.open-in-browser();
+            menu := PopupWindow {
+                x: more.width - 180px;
+                y: more.height + 4px;
+                width: 180px;
+                Rectangle {
+                    background: Graphite.panel;
+                    border-radius: Tokens.radius;
+                    border-width: 1px;
+                    border-color: Graphite.edge;
+                    VerticalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+                        Button {
+                            text: "Refresh";
+                            clicked => {
+                                AppState.refresh();
+                            }
+                        }
+                        Button {
+                            text: "Open Web Page";
+                            clicked => {
+                                AppState.web-here();
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-    if AppState.stats.length > 0: HorizontalLayout {
-        spacing: 12px;
-        for stat in AppState.stats: StatCard {
-            label: stat.label;
-            value: stat.value;
-            detail: stat.detail;
-            tone: stat.tone;
+    // The web's compact stat panel: counts side by side, a note at the end.
+    if AppState.stats.length > 0 && AppState.stats-compact: Rectangle {
+        height: 104px;
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        HorizontalLayout {
+            padding: 24px;
+            spacing: 32px;
+            for stat in AppState.stats: VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                accessible-role: AccessibleRole.text;
+                accessible-label: stat.label + ": " + stat.value;
+                Text {
+                    text: stat.value;
+                    font-size: 26px;
+                    font-weight: 700;
+                    color: stat.tone == 1 ? Tokens.good : stat.tone == 2 ? Tokens.warn : stat.tone == 3 ? Tokens.bad : stat.tone == 4 ? Graphite.cyan : Graphite.foreground;
+                }
+                Text {
+                    text: stat.label;
+                    font-size: Tokens.small-font;
+                    color: Tokens.description;
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            if AppState.stats-note != "": Text {
+                width: min(400px, self.preferred-width);
+                text: AppState.stats-note;
+                color: Tokens.description;
+                font-size: Tokens.small-font;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+        }
+    }
+    // A labelled filter, as the web's filter form ("Find a Server").
+    if AppState.list-filter-label != "": VerticalLayout {
+        spacing: 6px;
+        Text {
+            text: AppState.list-filter-label;
+            color: Graphite.foreground;
+            font-size: Tokens.small-font;
+            font-weight: 600;
+        }
+        LineEdit {
+            height: Tokens.control-height;
+            placeholder-text: AppState.list-filter-placeholder;
+            text <=> AppState.list-filter;
+            accessible-label: AppState.list-filter-label;
+            edited(text) => {
+                AppState.list-filter-edited(text);
+            }
+        }
+        if AppState.list-filter-hint != "": Text {
+            text: AppState.list-filter-hint;
+            color: Graphite.secondary;
+            font-size: 13px;
+        }
+    }
+    if AppState.stats.length > 0 && !AppState.stats-compact: VerticalLayout {
+        padding-bottom: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            for stat[i] in AppState.stats: StatCard {
+                first: i == 0;
+                label: stat.label;
+                value: stat.value;
+                detail: stat.detail;
+                tone: stat.tone;
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Graphite.edge;
         }
     }
     // Tabs sit on their own row under the heading (mockups 04 and 07).
-    if AppState.list-tabs.length > 0: HorizontalLayout {
-        alignment: start;
-        TabBar {
-            tabs: AppState.list-tabs;
-            counts: AppState.list-tab-counts;
-            current: AppState.list-tab;
-            chosen(i) => {
-                AppState.list-tab = i;
-                AppState.list-tab-chosen(i);
+    if AppState.list-tabs.length > 0 && !AppState.list-tabs-side: Rectangle {
+        height: 38px;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Graphite.edge;
+        }
+        // Tabs wider than the page scroll, with the web's chevrons.
+        property <bool> over: tb.preferred-width > self.width;
+        tf := Flickable {
+            x: tf.content-x < 0 ? 32px : 0px;
+            width: parent.width - (parent.over ? 32px : 0px) - (tf.content-x < 0 ? 32px : 0px);
+            height: parent.height;
+            content-width: tb.preferred-width;
+            tb := TabBar {
+                x: 0px;
+                width: self.preferred-width;
+                height: parent.height;
+                tabs: AppState.list-tabs;
+                counts: AppState.list-tab-counts;
+                current: AppState.list-tab;
+                chosen(i) => {
+                    AppState.list-tab = i;
+                    AppState.list-tab-chosen(i);
+                }
+            }
+        }
+        if tf.content-x < 0: Rectangle {
+            x: 0px;
+            width: 32px;
+            height: parent.height - 1px;
+            background: Graphite.canvas;
+            Path {
+                width: 16px;
+                height: 16px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M15 18l-6-6 6-6";
+                stroke: Graphite.foreground;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    tf.content-x = min(0px, tf.content-x + 240px);
+                }
+            }
+        }
+        if self.over && tf.content-x > tf.width - tf.content-width: Rectangle {
+            x: parent.width - 32px;
+            width: 32px;
+            height: parent.height - 1px;
+            background: Graphite.canvas;
+            Path {
+                width: 16px;
+                height: 16px;
+                viewbox-width: 24;
+                viewbox-height: 24;
+                commands: "M9 18l6-6-6-6";
+                stroke: Graphite.foreground;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    tf.content-x = max(tf.width - tf.content-width, tf.content-x - 240px);
+                }
             }
         }
     }
@@ -429,6 +877,7 @@ export component ListPage inherits VerticalLayout {
                 Button {
                     text: action.label;
                     primary: action.primary;
+                    danger: action.danger;
                     clicked => {
                         AppState.list-action(action.id, -1);
                     }
@@ -436,8 +885,9 @@ export component ListPage inherits VerticalLayout {
             }
         }
     }
-    if !AppState.list-text-only && AppState.section != Section.infra: HorizontalLayout {
+    if !AppState.list-text-only && AppState.list-card-title == "" && AppState.section != Section.infra && (AppState.cal-days.length > 0 || AppState.list-actions.length > 0 || (AppState.list-filter-label == "" && !AppState.list-filter-off)): HorizontalLayout {
         spacing: 10px;
+        vertical-stretch: 0;
         if AppState.cal-days.length > 0: HorizontalLayout {
             spacing: 8px;
             Button {
@@ -468,8 +918,18 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
-        if AppState.cal-days.length == 0: LineEdit {
-            width: 300px;
+        for p in AppState.list-pickers: ComboBox {
+            height: 34px;
+            width: 120px;
+            model: p.options;
+            current-index: p.chosen;
+            selected(value) => {
+                AppState.list-picker-chosen(p.id, self.current-index);
+            }
+        }
+        // The web's search across the page.
+        if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off && AppState.list-filter-wide: LineEdit {
+            horizontal-stretch: 1;
             height: 34px;
             placeholder-text: AppState.list-filter-placeholder;
             text <=> AppState.list-filter;
@@ -478,22 +938,73 @@ export component ListPage inherits VerticalLayout {
                 AppState.list-filter-edited(text);
             }
         }
-        Rectangle {
+        if AppState.cal-days.length == 0 && AppState.list-filter-label == "" && !AppState.list-filter-off && !AppState.list-filter-wide: LineEdit {
+            width: AppState.list-tabs-side ? 576px : 300px;
+            // The Marketplace's search is taller, with its magnifier, as the web's.
+            height: AppState.mk-on ? 42px : 34px;
+            search: AppState.mk-on;
+            placeholder-text: AppState.list-filter-placeholder;
+            text <=> AppState.list-filter;
+            accessible-label: AppState.list-filter-placeholder;
+            edited(text) => {
+                AppState.list-filter-edited(text);
+            }
+        }
+        for p in AppState.list-pickers-after: ComboBox {
+            height: 34px;
+            width: 160px;
+            model: p.options;
+            current-index: p.chosen;
+            selected(value) => {
+                AppState.list-picker-chosen(p.id, self.current-index);
+            }
+        }
+        if !AppState.list-filter-wide: Rectangle {
             horizontal-stretch: 1;
         }
         for action in AppState.list-actions: VerticalLayout {
             alignment: center;
             Button {
-                text: action.label;
+                text: Icons.name(action.label);
+                icon: Icons.of(action.label);
+                label-for-icon: Icons.name(action.label);
                 primary: action.primary;
+                danger: action.danger;
                 enabled: !action.needs-row || (AppState.list-selected >= 0 && AppState.list-selected < AppState.list-rows.length);
                 clicked => {
                     AppState.list-action(action.id, AppState.list-selected);
                 }
             }
         }
+        // Rows ticked for a bulk action: how many, then the action (the
+        // web's bulk-actions span; Remove Selected).
+        if AppState.list-bulk != "": Text {
+            text: AppState.list-bulk;
+            color: Graphite.foreground;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+        if AppState.list-bulk != "": VerticalLayout {
+            alignment: center;
+            Button {
+                text: AppState.list-bulk-action;
+                lead: Icons.lead(AppState.list-bulk-action);
+                danger: true;
+                clicked => {
+                    AppState.list-action("bulk", -1);
+                }
+            }
+        }
+        if AppState.list-filter-wide && AppState.list-filter-off: Rectangle {
+            horizontal-stretch: 1;
+        }
     }
-    if !AppState.list-text-only: HorizontalLayout {
+    if !AppState.list-text-only && AppState.list-note != "": Text {
+        text: AppState.list-note;
+        color: Graphite.foreground;
+        font-size: 14px;
+    }
+    if !AppState.list-text-only && AppState.list-summary != "": HorizontalLayout {
         Rectangle {
             horizontal-stretch: 1;
         }
@@ -501,218 +1012,429 @@ export component ListPage inherits VerticalLayout {
             text: AppState.list-summary;
         }
     }
-    if !AppState.list-text-only: HorizontalLayout {
+    // The web's section cards, one under the other.
+    if !AppState.list-text-only && AppState.list-card-title != "": Flickable {
+        vertical-stretch: 2;
+        content-height: cards.preferred-height;
+        cards := VerticalLayout {
+            alignment: start;
+            spacing: 16px;
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 2: FormPanel { }
+            SectionCard {
+                title: AppState.list-card-title;
+                buttons: AppState.list-actions;
+                if AppState.empty-title != "" && AppState.list-rows.length == 0: QuietState {
+                    title: AppState.empty-title;
+                    text: AppState.empty-text;
+                }
+                if !(AppState.empty-title != "" && AppState.list-rows.length == 0): DataTable {
+                    flat: true;
+                    height: self.natural-height;
+                    columns: AppState.list-columns;
+                    rows: AppState.list-rows;
+                    empty-text: AppState.list-empty;
+                    selected <=> AppState.list-selected;
+                    button-width: AppState.list-button-width;
+                    menu: AppState.list-menu;
+                    button-clicked(i) => {
+                        AppState.list-action("row-button", i);
+                    }
+                    menu-chosen(i, id) => {
+                        AppState.list-selected = i;
+                        AppState.list-action(id, i);
+                    }
+                    selection-changed(i) => {
+                        AppState.list-selected-changed(i);
+                    }
+                    activated(i) => {
+                        AppState.list-activated(i);
+                    }
+                    toggled(i) => {
+                        AppState.list-toggled(i);
+                    }
+                }
+            }
+            if AppState.form-open && AppState.form-inline && AppState.form-place != 2 && AppState.form-place != 5: FormPanel { }
+            if AppState.list-side-title != "" && AppState.list-rows.length > 0: SectionCard {
+                title: AppState.list-side-title;
+                buttons: AppState.list-side-buttons;
+                if AppState.list-side-facts.length > 0 || AppState.list-side-text != "": VerticalLayout {
+                    padding: 20px;
+                    spacing: 14px;
+                    if AppState.list-side-facts.length > 0: HorizontalLayout {
+                        spacing: 40px;
+                        alignment: start;
+                        for f in AppState.list-side-facts: VerticalLayout {
+                            max-width: 360px;
+                            spacing: 4px;
+                            Text {
+                                text: f.label;
+                                color: Graphite.secondary;
+                                font-size: Tokens.small-font;
+                            }
+                            Text {
+                                text: f.value;
+                                color: Graphite.foreground;
+                                font-size: 14px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    if AppState.list-side-text != "": Text {
+                        text: AppState.list-side-text;
+                        color: Graphite.secondary;
+                        font-size: 13.5px;
+                        wrap: word-wrap;
+                    }
+                }
+                if AppState.list-side-columns.length > 0: DataTable {
+                    flat: true;
+                    height: self.natural-height;
+                    columns: AppState.list-side-columns;
+                    rows: AppState.list-side-rows;
+                    empty-text: AppState.list-side-empty;
+                    button-width: AppState.list-side-button-width;
+                    button-clicked(i) => {
+                        AppState.list-side-activated(i);
+                    }
+                    activated(i) => {
+                        AppState.list-side-activated(i);
+                    }
+                }
+            }
+        }
+    }
+    if !AppState.list-text-only && AppState.list-card-title == "": HorizontalLayout {
         vertical-stretch: AppState.output-visible ? 1 : 2;
         min-height: 240px;
         spacing: 16px;
+        // The Marketplace's own rail in place of its tabs (market.rs).
+        if AppState.mk-rail.length > 0: MarketRail { }
+        if AppState.list-tabs-side && AppState.list-tabs.length > 0 && AppState.mk-rail.length == 0 && !AppState.mk-detail-on: SideTabs {
+            tabs: AppState.list-tabs;
+            counts: AppState.list-tab-counts;
+            current: AppState.list-tab;
+            chosen(i) => {
+                AppState.list-tab = i;
+                AppState.list-tab-chosen(i);
+            }
+        }
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 8px;
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 2: FormPanel { }
+            // The page is the form (the web's settings pages).
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 3: FormPanel { vertical-stretch: 1; }
+            // The form is the page, its sections as cards (the web's Alert Rule editor).
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 7: FormPage { vertical-stretch: 1; }
             if AppState.list-main-title != "": Text {
                 text: AppState.list-main-title;
                 color: Graphite.foreground;
                 font-weight: 600;
                 font-size: 15px;
             }
-            // App Templates (mockup 15) shows cards, three to a row.
-            if AppState.section == Section.templates && AppState.list-rows.length == 0: Text {
+            // A resource page's Overview, scrolling under its tabs.
+            if AppState.detail-on: Flickable {
                 vertical-stretch: 1;
-                text: AppState.list-empty;
-                color: Graphite.muted;
-                font-size: 14px;
-            }
-            if AppState.section == Section.templates && AppState.list-rows.length > 0: grid := Flickable {
-                vertical-stretch: 1;
-                content-height: Math.ceil(AppState.list-rows.length / 3) * 86px;
-                for row[i] in AppState.list-rows: Rectangle {
-                    x: Math.mod(i, 3) * (grid.width + 12px) / 3;
-                    y: Math.floor(i / 3) * 86px;
-                    width: (grid.width - 24px) / 3;
-                    height: 74px;
-                    background: touch.has-hover || AppState.list-selected == i ? Graphite.panel-raised : Graphite.panel;
-                    border-radius: Tokens.panel-radius;
-                    border-width: 1px;
-                    border-color: AppState.list-selected == i ? Graphite.cyan : Graphite.edge;
-                    accessible-role: AccessibleRole.button;
-                    accessible-label: "Deploy " + row.cells[0].text;
-                    accessible-action-default => {
-                        AppState.list-selected = i;
-                        AppState.list-activated(i);
-                    }
-                    HorizontalLayout {
-                        padding: 14px;
-                        spacing: 12px;
-                        Rectangle {
-                            width: 40px;
-                            height: 40px;
-                            y: (parent.height - 40px) / 2;
-                            border-radius: 8px;
-                            background: Graphite.panel-raised;
-                            Text {
-                                text: row.cells[1].text;
-                                color: Graphite.secondary;
-                                font-weight: 700;
-                                font-size: 14px;
-                            }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 2px;
-                            Text {
-                                text: row.cells[0].text;
-                                color: Graphite.foreground;
-                                font-weight: 600;
-                                font-size: 15px;
-                                overflow: elide;
-                            }
-                            Text {
-                                text: row.cells[0].sub;
-                                color: Graphite.muted;
-                                font-size: 13px;
-                                overflow: elide;
-                            }
-                        }
-                    }
-                    touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            AppState.list-selected = i;
-                            AppState.list-activated(i);
-                        }
-                    }
+                content-height: detail-body.preferred-height + 24px;
+                detail-body := DetailBody {
+                    y: 16px;
+                    width: parent.width;
+                    height: self.preferred-height;
                 }
             }
-            // The Service Map's Map tab (mockup 16): frames, edges, services.
-            if AppState.section == Section.servicemap && AppState.list-tab == 0: Rectangle {
+            // The Marketplace's Discover and lists, scrolling as one page.
+            if AppState.mk-on: Flickable {
                 vertical-stretch: 1;
-                background: Graphite.panel;
-                border-radius: Tokens.panel-radius;
-                border-width: 1px;
-                border-color: Graphite.edge;
-                clip: true;
-                accessible-role: AccessibleRole.list;
-                accessible-label: "Service Map. Arrow keys move between services; the Table tab lists them.";
-                keys := FocusScope {
-                    key-pressed(event) => {
-                        if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
-                            AppState.map-step(1);
-                            return accept;
-                        }
-                        if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
-                            AppState.map-step(-1);
-                            return accept;
-                        }
-                        if (event.text == Key.Return) {
-                            AppState.map-opened();
-                            return accept;
-                        }
-                        reject
+                content-height: mk-body.preferred-height + 24px;
+                mk-body := MarketBody {
+                    width: parent.width;
+                }
+            }
+            // A Marketplace plugin's page.
+            if AppState.mk-detail-on: Flickable {
+                vertical-stretch: 1;
+                content-height: mkd-body.preferred-height + 24px;
+                mkd-body := MarketDetail {
+                    width: parent.width;
+                }
+            }
+            // The Infrastructure Overview's own body, scrolling as one page.
+            if AppState.infra-on: Flickable {
+                vertical-stretch: 1;
+                content-height: infra-body.preferred-height + 24px;
+                infra-body := InfraBody {
+                    width: parent.width;
+                }
+            }
+            // Terminals' own body: the sessions and the chosen terminal.
+            if AppState.terms-on: TerminalsBody {
+                vertical-stretch: 1;
+            }
+            // Image Updates' own body, scrolling as one page.
+            if AppState.updates-on: Flickable {
+                vertical-stretch: 1;
+                content-height: updates-body.preferred-height + 24px;
+                updates-body := UpdatesBody {
+                    width: parent.width;
+                }
+            }
+            // Hosts' own body (and a Server's Host tab), scrolling as one page.
+            if AppState.envs-on: Flickable {
+                vertical-stretch: 1;
+                content-height: envs-body.preferred-height + 24px;
+                envs-body := EnvironmentsBody {
+                    width: parent.width;
+                }
+            }
+            if AppState.inv-on: Flickable {
+                vertical-stretch: 1;
+                content-height: inv-body.preferred-height + 24px;
+                inv-body := InventoryBody {
+                    width: parent.width;
+                }
+            }
+            if AppState.tpl-on: Flickable {
+                vertical-stretch: 1;
+                content-height: tpl-body.preferred-height + 24px;
+                tpl-body := TemplatesBody {
+                    width: parent.width;
+                    height: self.preferred-height;
+                }
+            }
+            if AppState.mon-on: Flickable {
+                vertical-stretch: 1;
+                content-height: mon-body.preferred-height + 24px;
+                mon-body := MonitoringBody {
+                    width: parent.width;
+                }
+            }
+            if AppState.hw-on: Flickable {
+                vertical-stretch: 1;
+                content-height: hw-body.preferred-height + 24px;
+                hw-body := HardwareBody {
+                    width: parent.width;
+                }
+            }
+            if AppState.hosts-on: Flickable {
+                vertical-stretch: 1;
+                content-height: hosts-body.preferred-height + 24px;
+                hosts-body := HostsBody {
+                    width: parent.width;
+                }
+            }
+            // Compose Stacks, as the web's (stacks.slint); an index link of
+            // its settings scrolls to that row.
+            if AppState.stk-on: Flickable {
+                vertical-stretch: 1;
+                content-height: stk-body.preferred-height + 24px;
+                property <length> jy: AppState.form-jump-y;
+                changed jy => {
+                    if self.jy >= 0px {
+                        self.content-y = max(-(self.content-height - self.height), min(0px, -(self.jy - self.absolute-position.y - self.content-y - 12px)));
+                        AppState.form-jump-y = -1px;
                     }
-                    Flickable {
-                        content-width: AppState.map-width * 1px + 48px;
-                        content-height: AppState.map-height * 1px + 48px;
-                        for frame in AppState.map-frames: Rectangle {
-                            x: frame.x * 1px + 24px;
-                            y: frame.y * 1px + 24px;
-                            width: frame.w * 1px;
-                            height: frame.h * 1px;
-                            border-radius: 10px;
-                            border-width: 1px;
-                            border-color: Graphite.edge;
-                            Text {
-                                x: 16px;
-                                y: 9px;
-                                text: frame.label;
-                                color: Graphite.muted;
-                                font-size: 12px;
-                                font-weight: 600;
-                            }
-                        }
-                        if AppState.map-cold != "": Path {
-                            x: 24px;
-                            y: 24px;
-                            width: AppState.map-width * 1px;
-                            height: AppState.map-height * 1px;
-                            viewbox-width: AppState.map-width;
-                            viewbox-height: AppState.map-height;
-                            commands: AppState.map-cold;
-                            stroke: Graphite.muted;
-                            stroke-width: 1.2px;
-                            fill: transparent;
-                        }
-                        if AppState.map-hot != "": Path {
-                            x: 24px;
-                            y: 24px;
-                            width: AppState.map-width * 1px;
-                            height: AppState.map-height * 1px;
-                            viewbox-width: AppState.map-width;
-                            viewbox-height: AppState.map-height;
-                            commands: AppState.map-hot;
-                            stroke: Graphite.cyan;
-                            stroke-width: 2px;
-                            fill: transparent;
-                        }
-                        for node[i] in AppState.map-nodes: Rectangle {
-                            x: node.x * 1px + 24px;
-                            y: node.y * 1px + 24px;
-                            width: 200px;
-                            height: 54px;
-                            border-radius: 8px;
-                            background: node.selected ? Graphite.selected : Graphite.panel-raised;
-                            border-width: node.selected ? 2px : 1px;
-                            border-color: node.selected ? Graphite.cyan : node.tone == 3 ? Tokens.bad : node.tone == 2 ? Tokens.warn : Graphite.edge;
-                            accessible-role: AccessibleRole.list-item;
-                            accessible-label: node.title + ", " + node.sub;
-                            VerticalLayout {
-                                padding-left: 14px;
-                                padding-right: 10px;
-                                alignment: center;
-                                spacing: 2px;
-                                Text {
-                                    text: node.title;
-                                    color: Graphite.foreground;
-                                    font-size: 14px;
-                                    font-weight: 600;
-                                    overflow: elide;
-                                }
-                                Text {
-                                    text: node.sub;
-                                    color: Graphite.muted;
-                                    font-size: 12px;
-                                    overflow: elide;
-                                }
-                            }
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => {
-                                    keys.focus();
-                                    AppState.map-chosen(i);
-                                }
-                                double-clicked => {
-                                    AppState.map-chosen(i);
-                                    AppState.map-opened();
-                                }
-                            }
-                        }
-                    }
+                }
+                stk-body := StacksBody {
+                    width: parent.width;
+                    height: self.preferred-height;
+                }
+            }
+            // A Kubernetes cluster, as the web's (kube.slint).
+            if AppState.kube-on && !(AppState.form-open && AppState.form-place == 7): Flickable {
+                vertical-stretch: 1;
+                content-height: kube-body.preferred-height + 24px;
+                kube-body := KubeBody {
+                    width: parent.width;
+                    height: self.preferred-height;
+                }
+            }
+            // The Service Map, as the web's (servicemap.slint).
+            if AppState.sm-on: Flickable {
+                vertical-stretch: 1;
+                content-height: sm-body.preferred-height + 24px;
+                sm-body := ServiceMapBody {
+                    width: parent.width;
+                    height: self.preferred-height;
                 }
             }
             if AppState.lanes.length > 0: Lanes { }
             if AppState.cal-days.length > 0: Calendar {
                 vertical-stretch: 1;
             }
-            if AppState.section != Section.templates && !(AppState.section == Section.servicemap && AppState.list-tab == 0) && AppState.cal-days.length == 0: DataTable {
+            // An empty page with something to start: the web's empty panel.
+            if AppState.empty-title != "" && AppState.list-rows.length == 0: EmptyState {
                 vertical-stretch: 1;
+                bare: true;
+                title: AppState.empty-title;
+                text: AppState.empty-text;
+                action: AppState.empty-action;
+                clicked(id) => {
+                    AppState.list-action(id, -1);
+                }
+            }
+            // Pages the web draws as cards (forms/ Look.cards).
+            if AppState.list-cards && (AppState.list-sections.length > 0 || AppState.list-card-height > 0) && !(AppState.form-open && AppState.form-place == 3): Flickable {
+                vertical-stretch: 1;
+                content-height: page.preferred-height;
+                page := VerticalLayout {
+                    alignment: start;
+                    spacing: 28px;
+                    if AppState.empty-title != "" && AppState.list-rows.length == 0: EmptyState {
+                        title: AppState.empty-title;
+                        text: AppState.empty-text;
+                    }
+                    if !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.list-card-height > 0: RichCards {
+                        rows: AppState.list-rows;
+                        buttons: AppState.list-card-buttons;
+                        per-row: AppState.list-card-per-row > 0 ? AppState.list-card-per-row : 3;
+                        selected <=> AppState.list-selected;
+                        chosen(i) => {
+                            AppState.list-selected-changed(i);
+                        }
+                        pressed(id, i) => {
+                            AppState.list-selected-changed(i);
+                            AppState.list-action(id, i);
+                        }
+                    }
+                    if !(AppState.empty-title != "" && AppState.list-rows.length == 0) && AppState.list-card-height <= 0: CardGrid {
+                        height: self.content-height;
+                        interactive: false;
+                        columns: AppState.list-columns;
+                        rows: AppState.list-rows;
+                        buttons: AppState.list-card-buttons;
+                        per-row: AppState.list-card-per-row > 0 ? AppState.list-card-per-row : 3;
+                        selected <=> AppState.list-selected;
+                        chosen(i) => {
+                            AppState.list-selected-changed(i);
+                        }
+                        pressed(id, i) => {
+                            AppState.list-selected-changed(i);
+                            AppState.list-action(id, i);
+                        }
+                    }
+                    for sec in AppState.list-sections: VerticalLayout {
+                        spacing: 10px;
+                        // The web's panel heading when it has buttons (a
+                        // small title over a rule), else its h2.
+                        HorizontalLayout {
+                            spacing: 8px;
+                            padding-bottom: sec.actions.length > 0 ? 10px : 0px;
+                            Text {
+                                text: sec.title;
+                                color: Graphite.foreground;
+                                font-size: sec.actions.length > 0 ? 15px : 20px;
+                                font-weight: 650;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                            for a in sec.actions: Button {
+                                text: a.label;
+                                primary: a.primary;
+                                clicked => {
+                                    AppState.section-action(sec.title, a.id, -1);
+                                }
+                            }
+                        }
+                        if sec.actions.length > 0: Rectangle {
+                            height: 1px;
+                            background: Graphite.edge;
+                        }
+                        if sec.text != "": Text {
+                            text: sec.text;
+                            color: Graphite.secondary;
+                            font-size: 13.5px;
+                            wrap: word-wrap;
+                        }
+                        if sec.rows.length == 0: Text {
+                            text: sec.empty;
+                            color: Graphite.foreground;
+                            font-size: 14px;
+                        }
+                        if sec.rows.length > 0 && !sec.cards: DataTable {
+                            height: self.natural-height;
+                            columns: sec.columns;
+                            rows: sec.rows;
+                            button-width: sec.rows[0].button != "" ? 56px : 0px;
+                            activated(i) => {
+                                AppState.section-action(sec.title, "open", i);
+                            }
+                            button-clicked(i) => {
+                                AppState.section-action(sec.title, "edit", i);
+                            }
+                        }
+                        if sec.rows.length > 0 && sec.cards && sec.card-height > 0: RichCards {
+                            rows: sec.rows;
+                            buttons: sec.buttons;
+                            per-row: 3;
+                            pressed(id, i) => {
+                                AppState.section-action(sec.title, id, i);
+                            }
+                        }
+                        if sec.rows.length > 0 && sec.cards && sec.card-height <= 0: CardGrid {
+                            height: self.content-height;
+                            interactive: false;
+                            columns: sec.columns;
+                            rows: sec.rows;
+                            buttons: sec.buttons;
+                            per-row: 3;
+                            pressed(id, i) => {
+                                AppState.section-action(sec.title, id, i);
+                            }
+                        }
+                    }
+                }
+            }
+            if !AppState.mk-on && !AppState.mk-detail-on && !AppState.infra-on && !AppState.updates-on && !AppState.hosts-on && !AppState.envs-on && !AppState.inv-on && !AppState.hw-on && !AppState.mon-on && !AppState.tpl-on && !AppState.sm-on && !AppState.stk-on && !AppState.kube-on && !AppState.terms-on && !AppState.detail-on && AppState.list-cards && AppState.list-sections.length == 0 && AppState.list-card-height <= 0 && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0): CardGrid {
+                vertical-stretch: 1;
+                columns: AppState.list-columns;
+                rows: AppState.list-rows;
+                buttons: AppState.list-card-buttons;
+                flat: AppState.list-flat;
+                per-row: AppState.list-card-per-row > 0 ? AppState.list-card-per-row : AppState.list-side-width > 0 && !AppState.list-side-off ? 2 : 3;
+                max-card-width: AppState.list-card-width > 0 ? AppState.list-card-width : 10000px;
+                selected <=> AppState.list-selected;
+                chosen(i) => {
+                    AppState.list-selected-changed(i);
+                }
+                pressed(id, i) => {
+                    AppState.list-selected-changed(i);
+                    AppState.list-action(id, i);
+                }
+            }
+            if AppState.form-open && AppState.form-inline && AppState.form-place == 1: FormPanel { }
+            if !AppState.list-cards && !(AppState.form-open && AppState.form-place == 3) && !(AppState.empty-title != "" && AppState.list-rows.length == 0) && !AppState.sm-on && !AppState.stk-on && !AppState.kube-on && AppState.cal-days.length == 0: DataTable {
+                vertical-stretch: AppState.list-footer != "" || AppState.list-actions-width > 0 ? 0 : 1;
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
                 empty-text: AppState.list-empty;
                 selected <=> AppState.list-selected;
                 button-width: AppState.list-button-width;
                 menu: AppState.list-menu;
+                row-actions: AppState.list-row-actions;
+                row-menus: AppState.list-row-menus;
+                actions-title: AppState.list-actions-title;
+                actions-width: AppState.list-actions-width;
+                tall-rows: AppState.list-row-height;
+                sortable: AppState.list-sortable;
+                sort-column: AppState.list-sort-column;
+                sort-desc: AppState.list-sort-desc;
+                sort-clicked(c) => {
+                    AppState.list-sort-clicked(c);
+                }
+                // With a footer or an Actions column the table ends after its rows, as the web's.
+                max-height: AppState.list-footer != "" || AppState.list-actions-width > 0 ? self.natural-height : 100000px;
+                preferred-height: AppState.list-footer != "" || AppState.list-actions-width > 0 ? self.natural-height : 100px;
                 button-clicked(i) => {
                     AppState.list-action("row-button", i);
                 }
                 menu-chosen(i, id) => {
+                    AppState.list-selected = i;
+                    AppState.list-action(id, i);
+                }
+                row-action(i, id) => {
                     AppState.list-selected = i;
                     AppState.list-action(id, i);
                 }
@@ -725,6 +1447,35 @@ export component ListPage inherits VerticalLayout {
                 toggled(i) => {
                     AppState.list-toggled(i);
                 }
+                head-toggled => {
+                    AppState.list-toggled(-1);
+                }
+            }
+            if AppState.list-footer != "" || AppState.list-footer-right != "": HorizontalLayout {
+                padding-top: 4px;
+                Text {
+                    text: AppState.list-footer;
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: AppState.list-footer-right;
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                }
+            }
+            // Panels the web shows under a tab's list (a resource's Relationships).
+            for p[i] in AppState.detail-after: DetailPanelView {
+                p: p;
+                vertical-stretch: 0;
+                max-height: self.preferred-height;
+                index: 100 + i;
+            }
+            if AppState.list-footer != "" || AppState.list-actions-width > 0: Rectangle {
+                vertical-stretch: 1;
             }
             if AppState.compose-placeholder != "": HorizontalLayout {
                 spacing: 8px;
@@ -746,7 +1497,17 @@ export component ListPage inherits VerticalLayout {
                 }
             }
         }
-        if AppState.list-side-columns.length > 0: VerticalLayout {
+        // A form in the side panel, as the web's editors (forms.rs).
+        if AppState.form-open && AppState.form-inline && AppState.form-place == 0: FormPanel {
+            width: max(AppState.list-side-width, 440px);
+        }
+        // Nothing chosen on a list-and-editor page: the web's empty panel.
+        if !(AppState.form-open && AppState.form-inline && AppState.form-place == 0) && AppState.side-empty-title != "" && AppState.list-selected < 0: EmptyState {
+            width: max(AppState.list-side-width, 440px);
+            title: AppState.side-empty-title;
+            text: AppState.side-empty-text;
+        }
+        if !(AppState.form-open && AppState.form-inline && AppState.form-place == 0) && !AppState.list-side-off && !(AppState.side-empty-title != "" && AppState.list-selected < 0) && AppState.list-side-columns.length > 0: VerticalLayout {
             horizontal-stretch: AppState.list-side-width > 0 ? 0 : 1;
             width: AppState.list-side-width > 0 ? AppState.list-side-width : self.preferred-width;
             spacing: 8px;
@@ -805,6 +1566,7 @@ export component ListPage inherits VerticalLayout {
                 for action in AppState.list-side-buttons: Button {
                     text: action.label;
                     primary: action.primary;
+                    danger: action.danger;
                     enabled: !action.needs-row || AppState.list-selected >= 0;
                     clicked => {
                         AppState.list-action(action.id, AppState.list-selected);
@@ -820,8 +1582,5 @@ export component ListPage inherits VerticalLayout {
     if AppState.output-visible && AppState.section != Section.monitoring: OutputPane {
         vertical-stretch: 1;
         min-height: 200px;
-    }
-    Small {
-        text: AppState.list-hint;
     }
 }

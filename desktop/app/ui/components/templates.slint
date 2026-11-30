@@ -1,0 +1,703 @@
+// App Templates as the web's page: the approval banner, the tabs with
+// their counts, then Deploy (applications with a search and a category),
+// Deployed (the self-service deployments and their actions), Templates
+// and Catalogs. src/templates.rs fills it.
+import { LineEdit, ComboBox } from "inputs.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button } from "basics.slint";
+import { Icon } from "infra.slint";
+import { AppState, TplRow } from "../state.slint";
+
+// Lucide's icons for the page's buttons.
+global TplIcons {
+    out property <string> rocket: "M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0 M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5";
+    out property <string> check: "M20 6L9 17l-5-5";
+    out property <string> x: "M18 6L6 18 M6 6l12 12";
+    out property <string> trash: "M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2 M10 11v6 M14 11v6";
+    out property <string> download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
+    out property <string> plus: "M5 12h14 M12 5v14";
+    out property <string> search: "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M21 21l-4.3-4.3";
+    out property <string> done: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M9 12l2 2 4-4";
+    pure public function tone(t: int) -> color {
+        return t == 1 ? Tokens.good : t == 2 ? Tokens.warn : t == 3 ? Tokens.bad : Graphite.secondary;
+    }
+}
+
+component Muted inherits Text {
+    color: Graphite.secondary;
+    font-size: 15px;
+    wrap: word-wrap;
+}
+
+component Strong inherits Text {
+    color: Graphite.foreground;
+    font-size: 16px;
+    font-weight: 600;
+    wrap: word-wrap;
+}
+
+component Link inherits Text {
+    callback clicked;
+    color: Graphite.cyan;
+    font-size: 16px;
+    font-weight: 600;
+    accessible-role: AccessibleRole.button;
+    accessible-action-default => {
+        root.clicked();
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Line inherits Rectangle {
+    height: 1px;
+    background: Graphite.edge;
+}
+
+// The web's rpanel: a framed panel with a heading row.
+component RPanel inherits Rectangle {
+    in property <string> title;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+}
+
+component Head inherits Text {
+    min-width: 0px;
+    preferred-width: 0px;
+    color: Graphite.secondary;
+    font-size: 15px;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+component Cell inherits VerticalLayout {
+    in property <string> text;
+    in property <string> sub;
+    in property <color> ink: Graphite.foreground;
+    min-width: 0px;
+    preferred-width: 0px;
+    spacing: 8px;
+    alignment: start;
+    Text {
+        text: root.text;
+        color: root.ink;
+        font-size: 16px;
+        wrap: word-wrap;
+    }
+    if root.sub != "": Muted {
+        text: root.sub;
+    }
+}
+
+// The table heading row's band.
+component HeadRow inherits Rectangle {
+    height: 52px;
+    background: Graphite.panel-raised;
+}
+
+component Tabs inherits HorizontalLayout {
+    in property <[string]> tabs;
+    in property <[string]> counts;
+    in property <int> current;
+    callback chosen(int);
+    spacing: 8px;
+    alignment: start;
+    for tab[i] in root.tabs: Rectangle {
+        height: 46px;
+        width: label.preferred-width + chip.width + 32px;
+        accessible-role: AccessibleRole.tab;
+        accessible-label: tab;
+        accessible-action-default => {
+            root.chosen(i);
+        }
+        label := Text {
+            x: 6px;
+            height: parent.height - 2px;
+            text: tab;
+            color: i == root.current ? Graphite.cyan : Graphite.secondary;
+            font-size: 17px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        chip := Rectangle {
+            x: label.x + label.preferred-width + 14px;
+            y: (parent.height - 2px - self.height) / 2;
+            height: 20px;
+            width: max(20px, count.preferred-width + 10px);
+            border-radius: 10px;
+            background: Graphite.panel-raised;
+            count := Text {
+                text: i < root.counts.length ? root.counts[i] : "";
+                color: Graphite.secondary;
+                font-size: 13px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            y: parent.height - 2px;
+            height: 2px;
+            background: i == root.current ? Graphite.cyan : transparent;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.chosen(i);
+            }
+        }
+    }
+}
+
+component Deploy inherits RPanel {
+    VerticalLayout {
+        HorizontalLayout {
+            height: 74px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 12px;
+            alignment: stretch;
+            Strong {
+                text: "Applications";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 236px;
+                    height: 46px;
+                    LineEdit {
+                        x: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        placeholder-text: "     Search";
+                        text: AppState.tpl-search;
+                        accessible-label: "Search applications";
+                        edited(t) => {
+                            AppState.tpl-search-edited(t);
+                        }
+                    }
+                    Icon {
+                        x: 12px;
+                        y: (parent.height - 16px) / 2;
+                        d: TplIcons.search;
+                        ink: Graphite.foreground;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                ComboBox {
+                    width: 176px;
+                    height: 46px;
+                    model: AppState.tpl-categories;
+                    current-index: AppState.tpl-category;
+                    accessible-label: "Category";
+                    selected(v) => {
+                        AppState.tpl-category-picked(self.current-index);
+                    }
+                }
+            }
+        }
+        Line { }
+        if AppState.tpl-no-offers: VerticalLayout {
+            padding: 40px;
+            spacing: 10px;
+            Strong {
+                text: "No applications to deploy";
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: "Administrators publish catalogs of application templates. You can deploy from them to environments you operate through an environment group.";
+                horizontal-alignment: center;
+            }
+        }
+        if !AppState.tpl-no-offers && AppState.tpl-apps.length == 0: VerticalLayout {
+            padding: 20px;
+            Muted {
+                text: "Nothing matches.";
+            }
+        }
+        for app[i] in AppState.tpl-apps: VerticalLayout {
+            if i > 0: Line { }
+            HorizontalLayout {
+                padding: 20px;
+                padding-top: 18px;
+                padding-bottom: 18px;
+                spacing: 16px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 6px;
+                        background: Graphite.panel-raised;
+                        Text {
+                            text: app.initial;
+                            color: Graphite.secondary;
+                            font-size: 16px;
+                            font-weight: 700;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    Strong {
+                        text: app.title;
+                    }
+                    Text {
+                        text: app.text;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: app.meta;
+                        color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
+                        font-size: 14px;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Deploy";
+                        lead: TplIcons.rocket;
+                        height: 44px;
+                        clicked => {
+                            AppState.tpl-deploy(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Deployed inherits RPanel {
+    VerticalLayout {
+        HorizontalLayout {
+            height: 56px;
+            padding-left: 20px;
+            padding-right: 20px;
+            Strong {
+                text: AppState.tpl-deployed-title;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: AppState.tpl-deployed-meta;
+                color: Graphite.secondary;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+        if AppState.tpl-deployed.length == 0: VerticalLayout {
+            padding: 40px;
+            spacing: 10px;
+            Line { }
+            Strong {
+                text: "Nothing deployed yet";
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: "Applications you deploy from the catalog appear here, with their state and removal.";
+                horizontal-alignment: center;
+            }
+        }
+        if AppState.tpl-deployed.length > 0: HeadRow {
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 20px;
+                Head {
+                    text: "Application";
+                    horizontal-stretch: 18;
+                }
+                Head {
+                    text: "Where";
+                    horizontal-stretch: 9;
+                }
+                Head {
+                    text: "State";
+                    horizontal-stretch: 19;
+                }
+                Head {
+                    text: AppState.tpl-admin ? "Requested by" : "";
+                    horizontal-stretch: 15;
+                }
+                Rectangle {
+                    horizontal-stretch: 30;
+                }
+            }
+        }
+        for d[i] in AppState.tpl-deployed: VerticalLayout {
+            Line { }
+            HorizontalLayout {
+                padding: 20px;
+                padding-top: 16px;
+                padding-bottom: 16px;
+                spacing: 20px;
+                Cell {
+                    horizontal-stretch: 18;
+                    text: d.name;
+                    sub: d.sub;
+                }
+                Cell {
+                    horizontal-stretch: 9;
+                    text: d.place;
+                    sub: d.place-sub;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 19;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    spacing: 8px;
+                    alignment: start;
+                    Text {
+                        text: d.state;
+                        color: TplIcons.tone(d.tone);
+                        font-size: 16px;
+                        font-weight: 600;
+                    }
+                    if d.exec != "": Muted {
+                        text: "Execution:";
+                    }
+                    if d.exec != "": HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                d: TplIcons.done;
+                                ink: TplIcons.tone(d.exec-tone);
+                            }
+                        }
+                        Text {
+                            text: d.exec;
+                            color: TplIcons.tone(d.exec-tone);
+                            font-size: 16px;
+                            font-weight: 600;
+                        }
+                    }
+                    if d.note != "": Muted {
+                        text: d.note;
+                    }
+                }
+                Cell {
+                    horizontal-stretch: 15;
+                    text: AppState.tpl-admin ? d.who : "";
+                    sub: AppState.tpl-admin ? d.when : "";
+                }
+                VerticalLayout {
+                    horizontal-stretch: 30;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    spacing: 8px;
+                    alignment: start;
+                    if d.approve: HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        Button {
+                            text: "Approve";
+                            lead: TplIcons.check;
+                            height: 44px;
+                            clicked => {
+                                AppState.tpl-approve(i);
+                            }
+                        }
+                        Button {
+                            text: "Reject";
+                            lead: TplIcons.x;
+                            height: 44px;
+                            clicked => {
+                                AppState.tpl-reject(i);
+                            }
+                        }
+                    }
+                    if d.remove != "": HorizontalLayout {
+                        alignment: end;
+                        Button {
+                            text: d.remove;
+                            lead: d.confirming ? "" : TplIcons.trash;
+                            danger: d.confirming;
+                            height: 44px;
+                            clicked => {
+                                AppState.tpl-remove(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if AppState.tpl-confirming: VerticalLayout {
+            padding: 20px;
+            Line { }
+            Text {
+                text: "Removing a Compose application runs docker compose down and forgets the stack; its named volumes are kept. Removing a Kubernetes application deletes the objects it created; the namespace is kept.";
+                color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// The Templates and Catalogs tables: a linked title over its description,
+// then three columns.
+component Table inherits VerticalLayout {
+    in property <[TplRow]> rows;
+    in property <[string]> heads;
+    in property <[float]> widths;
+    in property <bool> catalogs;
+    callback open(int);
+    HeadRow {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 20px;
+            for h[i] in root.heads: Head {
+                text: h;
+                horizontal-stretch: root.widths[i];
+            }
+        }
+    }
+    for r[i] in root.rows: VerticalLayout {
+        Line { }
+        HorizontalLayout {
+            padding: 20px;
+            padding-top: 18px;
+            padding-bottom: 18px;
+            spacing: 20px;
+            VerticalLayout {
+                horizontal-stretch: root.widths[0];
+                min-width: 0px;
+                preferred-width: 0px;
+                spacing: 8px;
+                alignment: start;
+                HorizontalLayout {
+                    alignment: start;
+                    Link {
+                        text: r.title;
+                        clicked => {
+                            root.open(i);
+                        }
+                    }
+                }
+                if r.sub != "": Text {
+                    text: r.sub;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+            Cell {
+                horizontal-stretch: root.widths[1];
+                text: r.b;
+            }
+            Cell {
+                horizontal-stretch: root.widths[2];
+                text: r.c;
+                sub: r.c-sub;
+            }
+            Cell {
+                horizontal-stretch: root.widths[3];
+                text: r.d;
+                ink: root.catalogs ? TplIcons.tone(r.tone) : Graphite.foreground;
+            }
+        }
+    }
+}
+
+export component TemplatesBody inherits VerticalLayout {
+    alignment: start;
+    spacing: 20px;
+    if AppState.tpl-error != "": Rectangle {
+        height: err.preferred-height + 24px;
+        border-radius: Tokens.radius;
+        background: Tokens.bad-tint;
+        err := Text {
+            x: 14px;
+            width: parent.width - 28px;
+            text: AppState.tpl-error;
+            color: Tokens.bad;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+    }
+    if AppState.tpl-notice != "": Text {
+        text: AppState.tpl-notice;
+        color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
+        font-size: 15px;
+        wrap: word-wrap;
+    }
+    if AppState.tpl-pending != "": Rectangle {
+        height: 56px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Tokens.warn;
+        HorizontalLayout {
+            padding-left: 16px;
+            spacing: 6px;
+            alignment: start;
+            Text {
+                text: AppState.tpl-pending;
+                color: Graphite.foreground;
+                font-size: 16px;
+                vertical-alignment: center;
+            }
+            Link {
+                text: "Review";
+                font-size: 14px;
+                font-weight: 400;
+                vertical-alignment: center;
+                clicked => {
+                    AppState.tpl-review();
+                }
+            }
+        }
+    }
+    Rectangle {
+        height: 46px;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Graphite.edge;
+        }
+        Tabs {
+            x: 0px;
+            height: parent.height;
+            tabs: AppState.tpl-tabs;
+            counts: AppState.tpl-counts;
+            current: AppState.tpl-tab;
+            chosen(i) => {
+                AppState.list-tab = i;
+                AppState.list-tab-chosen(i);
+            }
+        }
+    }
+    if AppState.tpl-tab == 0: Deploy { }
+    if AppState.tpl-tab == 1: Deployed { }
+    if AppState.tpl-tab == 2: RPanel {
+        VerticalLayout {
+            HorizontalLayout {
+                padding: 14px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 12px;
+                Strong {
+                    text: "Templates";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    spacing: 12px;
+                    ComboBox {
+                        height: 44px;
+                        model: AppState.tpl-sources;
+                        current-index: AppState.tpl-source;
+                        accessible-label: "Source";
+                        selected(v) => {
+                            AppState.tpl-source-picked(self.current-index);
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        alignment: start;
+                        Button {
+                            text: "Import Community List";
+                            lead: TplIcons.download;
+                            height: 44px;
+                            clicked => {
+                                AppState.tpl-import();
+                            }
+                        }
+                        Button {
+                            text: "New Template";
+                            lead: TplIcons.plus;
+                            primary: true;
+                            height: 44px;
+                            clicked => {
+                                AppState.tpl-new-template();
+                            }
+                        }
+                    }
+                }
+            }
+            if AppState.tpl-templates.length > 0: Table {
+                rows: AppState.tpl-templates;
+                heads: ["Template", "Kind", "Source", "Parameters"];
+                widths: [52, 12, 25, 10];
+                open(i) => {
+                    AppState.tpl-open-template(i);
+                }
+            }
+            VerticalLayout {
+                padding: 20px;
+                Text {
+                    text: "Built-in templates are read-only: opening one starts a custom copy.";
+                    color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+    if AppState.tpl-tab == 3: RPanel {
+        VerticalLayout {
+            HorizontalLayout {
+                height: 72px;
+                padding-left: 20px;
+                padding-right: 20px;
+                Strong {
+                    text: "Catalogs";
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "New Catalog";
+                        lead: TplIcons.plus;
+                        primary: true;
+                        height: 44px;
+                        clicked => {
+                            AppState.tpl-new-catalog();
+                        }
+                    }
+                }
+            }
+            if AppState.tpl-catalogs.length == 0: VerticalLayout {
+                padding: 40px;
+                spacing: 10px;
+                Line { }
+                Strong {
+                    text: "No catalogs";
+                    horizontal-alignment: center;
+                }
+                Muted {
+                    text: "Publish a catalog of templates, with predefined values, so operators can deploy them to the environments of their groups themselves, within the groups' guardrails.";
+                    horizontal-alignment: center;
+                }
+            }
+            if AppState.tpl-catalogs.length > 0: Table {
+                rows: AppState.tpl-catalogs;
+                heads: ["Catalog", "Templates", "Deploys to", "Status"];
+                widths: [29, 28, 31, 12];
+                catalogs: true;
+                open(i) => {
+                    AppState.tpl-open-catalog(i);
+                }
+            }
+        }
+    }
+}

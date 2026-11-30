@@ -1,0 +1,1083 @@
+{
+ "@environment": {
+  "id": "env-k8s-demo",
+  "name": "demo-cluster",
+  "kind": "kubernetes",
+  "endpoint": "https://10.0.0.10:6443",
+  "tags": [
+   "production",
+   "eu-west"
+  ]
+ },
+ "": {
+  "version": "v1.31.4",
+  "platform": "k3s",
+  "nodes": [
+   {
+    "name": "node-a",
+    "ready": true,
+    "unschedulable": false,
+    "roles": [
+     "control-plane"
+    ],
+    "kubeletVersion": "v1.31.4+k3s1",
+    "osImage": "Ubuntu 24.04.1 LTS",
+    "architecture": "amd64",
+    "runtime": "containerd://1.7.23",
+    "cpus": 4,
+    "memory": 8233803776
+   },
+   {
+    "name": "node-b",
+    "ready": true,
+    "unschedulable": true,
+    "roles": [],
+    "kubeletVersion": "v1.31.4+k3s1",
+    "osImage": "Ubuntu 24.04.1 LTS",
+    "architecture": "arm64",
+    "runtime": "containerd://1.7.23",
+    "cpus": 8,
+    "memory": 16467607552
+   }
+  ],
+  "namespaces": [
+   "default",
+   "kube-system",
+   "shop"
+  ],
+  "pods": {
+   "Running": 14,
+   "Pending": 1
+  },
+  "podTotal": 15,
+  "truncated": false,
+  "snapshotAt": null
+ },
+ "/access": {
+  "me": {
+   "role": "admin",
+   "admin": true,
+   "grants": [],
+   "namespaces": {
+    "default": [
+     "read",
+     "logs",
+     "exec",
+     "operate",
+     "deploy",
+     "secrets",
+     "manage"
+    ],
+    "kube-system": [
+     "read",
+     "logs",
+     "exec",
+     "operate",
+     "deploy",
+     "secrets",
+     "manage"
+    ],
+    "shop": [
+     "read",
+     "logs",
+     "exec",
+     "operate",
+     "deploy",
+     "secrets",
+     "manage"
+    ]
+   },
+   "cluster": [
+    "read",
+    "logs",
+    "exec",
+    "operate",
+    "deploy",
+    "secrets",
+    "manage"
+   ]
+  },
+  "settings": {
+   "restricted": false,
+   "defaultNamespaceAdminOnly": false,
+   "showSecrets": false,
+   "bindings": true,
+   "version": 3,
+   "updatedAt": "2026-11-20T09:12:00Z",
+   "overcommitLimit": 1.5,
+   "ingressClasses": [],
+   "ingressNamespaces": {},
+   "storageClasses": {},
+   "podSecurity": "baseline",
+   "requireLimits": false,
+   "blockLatest": true,
+   "registries": [],
+   "codeOnly": {
+    "enabled": false,
+    "namespaces": [],
+    "admins": false,
+    "editor": false,
+    "templates": false,
+    "urls": false
+   }
+  },
+  "entries": [
+   {
+    "id": "acc-1",
+    "principal": "group:grp-dev",
+    "name": "developers",
+    "role": "user",
+    "namespaces": [
+     "shop"
+    ],
+    "createdBy": "admin",
+    "createdAt": "2026-10-01T08:00:00Z",
+    "expiresAt": null
+   }
+  ],
+  "roles": [
+   {
+    "name": "helpdesk",
+    "verbs": [
+     "read",
+     "logs"
+    ]
+   },
+   {
+    "name": "operator",
+    "verbs": [
+     "read",
+     "logs",
+     "exec",
+     "operate"
+    ]
+   },
+   {
+    "name": "user",
+    "verbs": [
+     "read",
+     "logs",
+     "exec",
+     "operate",
+     "deploy"
+    ]
+   },
+   {
+    "name": "admin",
+    "verbs": [
+     "read",
+     "logs",
+     "exec",
+     "operate",
+     "deploy",
+     "secrets",
+     "manage"
+    ]
+   }
+  ]
+ },
+ "/workloads": {
+  "workloads": [
+   {
+    "kind": "Deployment",
+    "name": "web",
+    "namespace": "shop",
+    "desired": 3,
+    "ready": 3,
+    "updated": 3,
+    "available": 3,
+    "revision": "7",
+    "images": [
+     "ghcr.io/acme/web:2.4.1"
+    ],
+    "selector": {
+     "app": "web"
+    },
+    "manager": "",
+    "created": "2026-09-14T10:00:00Z",
+    "problems": [],
+    "state": "healthy",
+    "app": "storefront"
+   },
+   {
+    "kind": "CronJob",
+    "name": "nightly-report",
+    "namespace": "shop",
+    "desired": 1,
+    "ready": 0,
+    "updated": 0,
+    "available": 0,
+    "images": [
+     "ghcr.io/acme/report:1.0"
+    ],
+    "selector": {},
+    "created": "2026-08-01T00:00:00Z",
+    "problems": [
+     "Job nightly-report-29012 failed: BackoffLimitExceeded"
+    ],
+    "state": "failing",
+    "schedule": "0 2 * * *",
+    "suspended": false,
+    "active": 0,
+    "lastRun": "2026-11-21T02:00:00Z",
+    "lastSuccess": "2026-11-19T02:00:04Z"
+   }
+  ],
+  "health": {
+   "healthy": 1,
+   "progressing": 0,
+   "failing": 1,
+   "idle": 0
+  },
+  "apps": [
+   {
+    "name": "storefront",
+    "namespace": "shop",
+    "workloads": [
+     "web"
+    ],
+    "state": "healthy"
+   }
+  ],
+  "missing": [],
+  "readAt": "2026-11-21T10:00:00Z"
+ },
+ "/lifecycle": {
+  "platform": "k3s",
+  "os": "Ubuntu 24.04.1 LTS",
+  "kubelet": "v1.31.4+k3s1",
+  "provider": "",
+  "managed": false,
+  "upgrades": [],
+  "nodePools": []
+ },
+ "/namespaces/shop": {
+  "pods": [
+   {
+    "name": "web-6d8f7c9b4-abcde",
+    "phase": "Running",
+    "ready": "1/1",
+    "restarts": 0,
+    "node": "node-a",
+    "owner": "ReplicaSet web-6d8f7c9b4",
+    "created": "2026-11-20T08:00:00Z"
+   },
+   {
+    "name": "nightly-report-29012-xyz",
+    "phase": "Failed",
+    "ready": "0/1",
+    "restarts": 3,
+    "node": "node-b",
+    "owner": "Job nightly-report-29012",
+    "reason": "Error",
+    "created": "2026-11-21T02:00:00Z"
+   }
+  ]
+ },
+ "/resources": {
+  "nodes": [
+   {
+    "name": "node-a",
+    "ready": true,
+    "unschedulable": false,
+    "roles": [
+     "control-plane"
+    ],
+    "conditions": [],
+    "taints": [],
+    "cpu": 4,
+    "memory": 8233803776,
+    "pods": 9,
+    "podLimit": 110,
+    "requestCpu": 1.85,
+    "requestMemory": 2147483648,
+    "limitCpu": 4,
+    "limitMemory": 4294967296,
+    "usageCpu": 0.62,
+    "usageMemory": 3221225472
+   },
+   {
+    "name": "node-b",
+    "ready": true,
+    "unschedulable": true,
+    "roles": [],
+    "conditions": [
+     "MemoryPressure"
+    ],
+    "taints": [
+     "node.kubernetes.io/unschedulable:NoSchedule"
+    ],
+    "cpu": 8,
+    "memory": 16467607552,
+    "pods": 6,
+    "podLimit": 110,
+    "requestCpu": 2.1,
+    "requestMemory": 4294967296,
+    "limitCpu": 6,
+    "limitMemory": 8589934592,
+    "usageCpu": null,
+    "usageMemory": null
+   }
+  ],
+  "metrics": "metrics.k8s.io",
+  "namespaces": [
+   {
+    "name": "shop",
+    "pods": 5,
+    "requestCpu": 1.5,
+    "requestMemory": 2147483648,
+    "usageCpu": 0.4,
+    "usageMemory": 1073741824
+   },
+   {
+    "name": "kube-system",
+    "pods": 9,
+    "requestCpu": 0.95,
+    "requestMemory": 536870912,
+    "usageCpu": 0.12,
+    "usageMemory": 402653184
+   }
+  ],
+  "prometheus": null,
+  "readAt": "2026-11-21T10:00:00Z"
+ },
+ "/metrics?scope=cluster&range=1h": {
+  "source": "metrics-api",
+  "cpu": [
+   {
+    "at": "2026-11-21T09:00:00Z",
+    "value": 0.7
+   },
+   {
+    "at": "2026-11-21T09:30:00Z",
+    "value": 0.9
+   },
+   {
+    "at": "2026-11-21T10:00:00Z",
+    "value": null
+   }
+  ],
+  "memory": [
+   {
+    "at": "2026-11-21T09:00:00Z",
+    "value": 3000000000
+   },
+   {
+    "at": "2026-11-21T09:30:00Z",
+    "value": 3221225472
+   },
+   {
+    "at": "2026-11-21T10:00:00Z",
+    "value": null
+   }
+  ],
+  "cpuMax": 12,
+  "memoryMax": 24701411328,
+  "problems": []
+ },
+ "/namespaces": {
+  "namespaces": [
+   {
+    "name": "shop",
+    "phase": "Active",
+    "labels": {
+     "team": "commerce",
+     "kubernetes.io/metadata.name": "shop"
+    },
+    "created": "2026-09-01T00:00:00Z",
+    "system": false,
+    "quota": {
+     "cpu": "4",
+     "memory": "8Gi",
+     "limitsCpu": "",
+     "limitsMemory": "",
+     "storage": "100Gi",
+     "pods": 50,
+     "services": 0,
+     "claims": 0
+    },
+    "defaults": {
+     "requestCpu": "100m",
+     "requestMemory": "128Mi",
+     "limitCpu": "500m",
+     "limitMemory": "512Mi",
+     "maxCpu": "",
+     "maxMemory": ""
+    },
+    "quotas": [
+     {
+      "name": "wemanageit-quota",
+      "hard": {
+       "requests.cpu": "4",
+       "requests.memory": "8Gi",
+       "pods": "50",
+       "requests.storage": "100Gi"
+      },
+      "used": {
+       "requests.cpu": "1500m",
+       "requests.memory": "2Gi",
+       "pods": "5",
+       "requests.storage": "20Gi"
+      }
+     }
+    ],
+    "access": [
+     {
+      "entry": "acc-1",
+      "name": "developers",
+      "role": "user",
+      "group": true
+     }
+    ],
+    "verbs": [
+     "read",
+     "logs",
+     "exec",
+     "operate",
+     "deploy",
+     "secrets",
+     "manage"
+    ]
+   },
+   {
+    "name": "kube-system",
+    "phase": "Active",
+    "labels": {},
+    "created": "2026-01-01T00:00:00Z",
+    "system": true,
+    "quota": null,
+    "defaults": null,
+    "quotas": [],
+    "access": [],
+    "verbs": [
+     "read"
+    ]
+   }
+  ],
+  "capacity": {
+   "cpu": 12,
+   "memory": 24701411328,
+   "quotaCpu": 4,
+   "quotaMemory": 8589934592,
+   "unbounded": 2,
+   "limit": 1.5
+  },
+  "readAt": "2026-11-21T10:00:00Z"
+ },
+ "/applications": [
+  {
+   "name": "web",
+   "namespace": "shop",
+   "stack": "storefront",
+   "kind": "Deployment",
+   "images": [
+    "ghcr.io/acme/web:2.4.1"
+   ],
+   "state": "healthy",
+   "status": "3/3 ready",
+   "ready": 3,
+   "desired": 3,
+   "services": [
+    "web"
+   ],
+   "urls": [
+    "https://shop.example.com/"
+   ],
+   "editable": true,
+   "created": "2026-09-14T10:00:00Z"
+  },
+  {
+   "name": "redis",
+   "namespace": "shop",
+   "kind": "StatefulSet",
+   "images": [
+    "redis:7.4"
+   ],
+   "state": "progressing",
+   "status": "Rolling out · 0/1 updated",
+   "ready": 0,
+   "desired": 1,
+   "services": [
+    "redis"
+   ],
+   "urls": [],
+   "manager": "Helm",
+   "editable": false,
+   "created": "2026-09-14T10:05:00Z"
+  }
+ ],
+ "/helm/releases": [
+  {
+   "name": "redis",
+   "namespace": "shop",
+   "revision": 4,
+   "status": "deployed",
+   "chart": "redis",
+   "chartVersion": "20.3.0",
+   "appVersion": "7.4.1",
+   "updated": "2026-11-18T12:00:00Z"
+  }
+ ],
+ "/namespaces/shop/applications/web": {
+  "spec": null,
+  "objects": [
+   {
+    "kind": "Deployment",
+    "name": "web"
+   },
+   {
+    "kind": "Service",
+    "name": "web"
+   }
+  ],
+  "detail": {
+   "pods": [],
+   "events": [
+    {
+     "reason": "ScalingReplicaSet",
+     "message": "Scaled up replica set web-6d8f7c9b4 to 3",
+     "type": "Normal",
+     "last": "2026-11-20T08:00:00Z"
+    }
+   ]
+  },
+  "hooks": []
+ },
+ "/namespaces/shop/helm/releases/redis": {
+  "history": [
+   {
+    "revision": 4,
+    "status": "deployed",
+    "chartVersion": "20.3.0",
+    "appVersion": "7.4.1",
+    "updated": "2026-11-18T12:00:00Z",
+    "description": "Upgrade complete"
+   }
+  ],
+  "notes": "Redis can be accessed on redis-master.shop.svc",
+  "values": "auth:\n  enabled: false\n",
+  "valuesHidden": false,
+  "manifest": "---\napiVersion: v1\nkind: Service\n...",
+  "objects": [
+   {
+    "kind": "StatefulSet",
+    "name": "redis-master"
+   }
+  ],
+  "source": {
+   "repository": "bitnami",
+   "chart": "redis",
+   "version": "",
+   "git": null,
+   "follow": true,
+   "enforce": false,
+   "lastResult": "Up to date"
+  }
+ },
+ "@/kubernetes/helm/repositories": [
+  {
+   "id": "repo-1",
+   "name": "bitnami",
+   "url": "https://charts.bitnami.com/bitnami",
+   "oci": false,
+   "username": "",
+   "hasPassword": false,
+   "version": 1
+  },
+  {
+   "id": "repo-2",
+   "name": "acme-oci",
+   "url": "oci://ghcr.io/acme/charts",
+   "oci": true,
+   "username": "ci-bot",
+   "hasPassword": true,
+   "version": 2
+  }
+ ],
+ "/gitops": {
+  "deployments": [
+   {
+    "id": "sync-1",
+    "name": "shop-prod",
+    "repository": "acme/deploy",
+    "path": "shop/production",
+    "commit": "",
+    "namespace": "shop",
+    "prune": true,
+    "auto": true,
+    "heal": false,
+    "owner": "alice",
+    "lastCommit": "9f2c4e1a7b3d5f60e1c2a3b4c5d6e7f8a9b0c1d2",
+    "lastCheck": "2026-11-21T09:55:00Z",
+    "lastResult": "Applied 9f2c4e1a7b3d: 2 changed",
+    "lastLog": "Deployment shop/web configured\nService shop/web unchanged",
+    "objects": [
+     {
+      "kind": "Deployment",
+      "namespace": "shop",
+      "name": "web"
+     },
+     {
+      "kind": "Service",
+      "namespace": "shop",
+      "name": "web"
+     }
+    ],
+    "hookPath": "/api/hooks/gitops/sync-1"
+   }
+  ],
+  "releases": [
+   {
+    "namespace": "shop",
+    "release": "redis",
+    "source": {
+     "repository": "bitnami",
+     "chart": "redis",
+     "version": "",
+     "git": null,
+     "follow": true,
+     "enforce": false,
+     "deployedVersion": "20.3.0",
+     "lastResult": "Up to date",
+     "owner": "alice"
+    }
+   }
+  ]
+ },
+ "/services": [
+  {
+   "name": "web",
+   "namespace": "shop",
+   "type": "ClusterIP",
+   "ports": [
+    "80/TCP"
+   ],
+   "selector": {
+    "app": "web"
+   },
+   "clusterIP": "10.43.12.7",
+   "external": [],
+   "endpoints": 3
+  },
+  {
+   "name": "kubernetes",
+   "namespace": "default",
+   "type": "ClusterIP",
+   "ports": [
+    "443/TCP"
+   ],
+   "selector": {},
+   "clusterIP": "10.43.0.1",
+   "external": [],
+   "endpoints": 1
+  }
+ ],
+ "/ingresses": [
+  {
+   "name": "web",
+   "namespace": "shop",
+   "class": "traefik",
+   "hosts": [
+    "shop.example.com"
+   ],
+   "paths": [
+    {
+     "host": "shop.example.com",
+     "path": "/",
+     "service": "web",
+     "port": "80"
+    }
+   ],
+   "tls": [
+    "shop.example.com"
+   ],
+   "addresses": [
+    "203.0.113.10"
+   ]
+  }
+ ],
+ "/ingressclasses": [
+  {
+   "name": "traefik",
+   "controller": "traefik.io/ingress-controller",
+   "default": true,
+   "allowed": true
+  }
+ ],
+ "/configmaps": [
+  {
+   "name": "web-config",
+   "namespace": "shop",
+   "keys": [
+    "LOG_LEVEL",
+    "FEATURE_FLAGS"
+   ],
+   "size": 48,
+   "immutable": false,
+   "created": "2026-09-14T10:00:00Z"
+  }
+ ],
+ "/secrets": [
+  {
+   "name": "web-tls",
+   "namespace": "shop",
+   "type": "kubernetes.io/tls",
+   "keys": [
+    "tls.crt",
+    "tls.key"
+   ],
+   "size": 3120,
+   "immutable": false,
+   "manager": "cert-manager",
+   "created": "2026-10-01T00:00:00Z"
+  },
+  {
+   "name": "db-credentials",
+   "namespace": "shop",
+   "type": "Opaque",
+   "keys": [
+    "PASSWORD",
+    "USERNAME"
+   ],
+   "size": 24,
+   "immutable": true,
+   "created": "2026-09-14T10:00:00Z"
+  }
+ ],
+ "/namespaces/shop/configmaps/web-config": {
+  "name": "web-config",
+  "namespace": "shop",
+  "data": {
+   "LOG_LEVEL": "info",
+   "FEATURE_FLAGS": "checkout-v2"
+  },
+  "binary": [],
+  "labels": {
+   "app": "web"
+  },
+  "immutable": false,
+  "resourceVersion": "48211",
+  "created": "2026-09-14T10:00:00Z",
+  "hidden": false,
+  "usedBy": [
+   {
+    "kind": "Deployment",
+    "name": "web",
+    "how": "env"
+   }
+  ],
+  "canReveal": true,
+  "canEdit": true,
+  "yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web-config\n  namespace: shop\ndata:\n  LOG_LEVEL: info\n"
+ },
+ "/storage": {
+  "claims": [
+   {
+    "name": "data-redis-0",
+    "namespace": "shop",
+    "phase": "Bound",
+    "capacity": "8Gi",
+    "requested": "8Gi",
+    "storageClass": "local-path",
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "volume": "pvc-3f1c",
+    "usedBy": [
+     "redis-0"
+    ]
+   },
+   {
+    "name": "uploads",
+    "namespace": "shop",
+    "phase": "Pending",
+    "requested": "20Gi",
+    "accessModes": [
+     "ReadWriteOnce"
+    ],
+    "usedBy": []
+   }
+  ],
+  "volumes": [
+   {
+    "name": "pvc-3f1c",
+    "capacity": "8Gi",
+    "phase": "Bound",
+    "claim": "shop/data-redis-0",
+    "storageClass": "local-path",
+    "reclaimPolicy": "Delete",
+    "accessModes": [
+     "ReadWriteOnce"
+    ]
+   }
+  ],
+  "volumesHidden": false,
+  "readAt": "2026-11-21T10:00:00Z"
+ },
+ "/storageclasses": [
+  {
+   "name": "local-path",
+   "provisioner": "rancher.io/local-path",
+   "default": true,
+   "expansion": false,
+   "reclaimPolicy": "Delete",
+   "bindingMode": "WaitForFirstConsumer",
+   "accessModes": [
+    "ReadWriteOnce"
+   ],
+   "modesKnown": true,
+   "enabled": true,
+   "claimed": 8589934592
+  },
+  {
+   "name": "nfs",
+   "provisioner": "nfs.csi.k8s.io",
+   "default": false,
+   "expansion": true,
+   "reclaimPolicy": "Retain",
+   "bindingMode": "Immediate",
+   "accessModes": [
+    "ReadWriteOnce",
+    "ReadWriteMany"
+   ],
+   "modesKnown": false,
+   "enabled": false,
+   "maxSize": "50Gi",
+   "capacity": "1Ti",
+   "claimed": 0
+  }
+ ],
+ "/podsecurity": {
+  "default": "baseline",
+  "namespaces": [
+   {
+    "name": "shop",
+    "enforce": "baseline",
+    "audit": "restricted",
+    "warn": "restricted",
+    "pods": 5,
+    "baseline": 0,
+    "restricted": 2,
+    "findings": [
+     {
+      "pod": "redis-0",
+      "level": "restricted",
+      "issues": [
+       "runAsNonRoot != true",
+       "allowPrivilegeEscalation != false"
+      ]
+     }
+    ],
+    "manage": true
+   },
+   {
+    "name": "kube-system",
+    "enforce": "",
+    "audit": "",
+    "warn": "",
+    "pods": 9,
+    "baseline": 3,
+    "restricted": 9,
+    "findings": [],
+    "manage": true
+   }
+  ]
+ },
+ "/policies": {
+  "policies": [
+   {
+    "id": "pol-1",
+    "name": "require-limits",
+    "template": "require-limits",
+    "engine": "vap",
+    "params": {},
+    "action": "deny",
+    "namespaces": [
+     "shop"
+    ],
+    "enabled": true,
+    "state": "applied",
+    "message": "",
+    "violations": null,
+    "appliedAt": "2026-11-20T10:00:00Z"
+   }
+  ],
+  "templates": [
+   {
+    "id": "require-limits",
+    "name": "Containers set CPU and memory limits",
+    "description": "Refuses pods whose containers lack CPU or memory limits.",
+    "params": []
+   },
+   {
+    "id": "allowed-registries",
+    "name": "Images come from allowed registries",
+    "description": "Refuses images from other registries.",
+    "params": [
+     {
+      "name": "registries",
+      "label": "Registries",
+      "help": "One per line."
+     }
+    ]
+   },
+   {
+    "id": "custom",
+    "name": "Custom",
+    "description": "Your own YAML.",
+    "params": []
+   }
+  ],
+  "engines": {
+   "vap": {
+    "available": true
+   },
+   "gatekeeper": {
+    "available": false,
+    "reason": "Gatekeeper is not installed."
+   }
+  },
+  "checkedAt": "2026-11-21T09:58:00Z",
+  "manage": true
+ },
+ "/gatekeeper": {
+  "installed": false,
+  "managed": false,
+  "version": "",
+  "available": "v3.18.2",
+  "controller": "",
+  "audit": "",
+  "ready": false,
+  "templates": 0
+ },
+ "/protection": [
+  {
+   "id": "plan-1",
+   "name": "redis-nightly",
+   "namespace": "shop",
+   "pvcs": [
+    "data-redis-0"
+   ],
+   "mode": "quiesce",
+   "workloads": [
+    "statefulset/redis"
+   ],
+   "snapshotClass": "",
+   "keep": 7,
+   "verify": {
+    "image": "redis:7.4",
+    "command": [
+     "sh",
+     "-c",
+     "redis-check-rdb /restore/data-redis-0/dump.rdb"
+    ],
+    "timeoutSeconds": 600
+   },
+   "version": 1,
+   "verified": true,
+   "runs": [
+    {
+     "id": "run-9",
+     "kind": "snapshot",
+     "status": "succeeded",
+     "jobId": "job-123",
+     "requestedBy": "alice",
+     "consistency": "quiesced",
+     "snapshots": [
+      {
+       "pvc": "data-redis-0",
+       "snapshot": "redis-nightly-20261121",
+       "restoreSize": "8Gi"
+      }
+     ],
+     "targetNamespace": "",
+     "createdAt": "2026-11-21T02:00:00Z"
+    }
+   ]
+  }
+ ],
+ "/namespaces/shop/workloads/Deployment/web": {
+  "workload": {
+   "kind": "Deployment",
+   "name": "web",
+   "namespace": "shop",
+   "desired": 3,
+   "ready": 3,
+   "updated": 3,
+   "available": 3,
+   "revision": "7",
+   "images": [
+    "ghcr.io/acme/web:2.4.1"
+   ],
+   "selector": {
+    "app": "web"
+   },
+   "created": "2026-09-14T10:00:00Z",
+   "problems": [],
+   "state": "healthy"
+  },
+  "pods": [
+   {
+    "name": "web-6d8f7c9b4-abcde",
+    "phase": "Running",
+    "ready": "1/1",
+    "restarts": 0,
+    "node": "node-a",
+    "owner": "ReplicaSet web-6d8f7c9b4",
+    "created": "2026-11-20T08:00:00Z"
+   }
+  ],
+  "events": [
+   {
+    "type": "Normal",
+    "reason": "ScalingReplicaSet",
+    "message": "Scaled up replica set web-6d8f7c9b4 to 3",
+    "count": 1,
+    "last": "2026-11-20T08:00:00Z"
+   }
+  ],
+  "jobs": []
+ },
+ "/namespaces/shop/pods/web-6d8f7c9b4-abcde": {
+  "name": "web-6d8f7c9b4-abcde",
+  "namespace": "shop",
+  "phase": "Running",
+  "ready": "1/1",
+  "restarts": 0,
+  "node": "node-a",
+  "owner": "ReplicaSet web-6d8f7c9b4",
+  "created": "2026-11-20T08:00:00Z",
+  "ip": "10.42.0.17",
+  "qos": "Burstable",
+  "conditions": [
+   {
+    "type": "Ready",
+    "status": "True"
+   },
+   {
+    "type": "PodScheduled",
+    "status": "True"
+   }
+  ],
+  "containers": [
+   {
+    "name": "web",
+    "image": "ghcr.io/acme/web:2.4.1",
+    "imageId": "ghcr.io/acme/web@sha256:4b1d9a0c7e2f3a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b",
+    "ready": true,
+    "restartCount": 0,
+    "state": "running",
+    "requests": {
+     "cpu": "100m",
+     "memory": "128Mi"
+    },
+    "limits": {
+     "memory": "512Mi"
+    },
+    "init": false
+   }
+  ],
+  "events": [],
+  "console": true
+ }
+}

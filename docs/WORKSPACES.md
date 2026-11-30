@@ -190,3 +190,7 @@ See [API.md](API.md#automation-workspaces).
   - an invitation accepted by a read-only viewer
   - two administrators co-editing an Action, with presence, remote cursors and save notices
   - the trash, and the phone layout
+
+## Desktop app
+
+The desktop app chooses the Automation workspace in the sidebar, as the web does, and shows Workspace Home, Folders, Trash and Workspace Settings natively: invitations, search, item details with their runs, moving, tagging and deleting items (to the trash), folders with their owners and sharing, restoring from the trash, the workspace's details, members' roles, invitations, groups, the error handler, rotating the encryption key and creating workspaces. Removing members, leaving, revoking invitations or shares, deleting folders, groups or workspaces and deleting from the trash for good open the browser.

@@ -4,6 +4,7 @@ import App from "./App";
 import "./theme.css";
 import "./styles.css";
 import "./graphite.css";
+import "./embed.css";
 import "./reading.css";
 import "./workspaces.css";
 import "./automation-workspaces.css";
@@ -28,13 +29,15 @@ import { ChatPage } from "./modules/routes/ChatPage";
 import AppHost from "./modules/apps/AppHost";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { rememberDesktopRequest } from "./modules/desktop/handoff";
+import { embedded } from "./lib/embed";
 applyAppearance();
 // The top bar and busy buttons follow clicks, submits and navigation.
 installLoadingSignals();
 // WeManageIt Desktop's sign-in request survives the sign-in page.
 rememberDesktopRequest();
 // The service worker makes the app installable; it never caches API data.
-if ("serviceWorker" in navigator && import.meta.env.PROD)
+// Not inside WeManageIt Desktop, which serves the app itself.
+if ("serviceWorker" in navigator && import.meta.env.PROD && !embedded())
   window.addEventListener("load", () => {
     void navigator.serviceWorker.register("/sw.js").catch(() => {});
   });

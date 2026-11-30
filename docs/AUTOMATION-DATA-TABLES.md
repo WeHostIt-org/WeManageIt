@@ -81,3 +81,7 @@ Core counts how often each table is read and written through WeManageIt (Databas
   - the tables' recorded reads and writes with the run;
   - dropping.
 - `web/tests/data-tables.mjs` drives Database Studio against a real PostgreSQL database. It chooses the database, creates a table from the form with its SQL previewed, adds and edits a row, checks the structure, runs a parameterized query in the console, reads the history and checks the phone layout.
+
+## Desktop app
+
+The desktop app shows the Database Studio as the web does: choosing the database, the schema tree, rows (added and edited by primary key), structure, New Table and Add Column with their SQL previewed, the SQL console and the history are native. Dropping a table or column and deleting a row open the browser.

@@ -24,6 +24,39 @@ pub struct SavedServer {
     pub sign_in: String,
     /// The account last signed in, to show while connecting.
     pub username: String,
+    /// The workspace area shown last, such as "Infrastructure".
+    pub area: String,
+    /// Pages and resources opened on this server, newest first, for the
+    /// Overview's Continue Working (the web keeps its own per browser).
+    pub recent: Vec<Visit>,
+}
+
+/// A page or resource opened, as the web's recent visits.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Visit {
+    /// Where to return to: a sidebar page ("Monitoring"), "server/<id>" or
+    /// "stack/<id>".
+    pub hash: String,
+    pub title: String,
+    /// The page's area, or Server or Stack.
+    pub kind: String,
+    /// A stack's server.
+    pub context: String,
+    /// Unix seconds.
+    pub at: i64,
+}
+
+impl SavedServer {
+    /// Puts a visit first, keeping eight.
+    pub fn visit(&mut self, visit: Visit) {
+        if visit.hash.is_empty() || visit.hash == "Overview" {
+            return;
+        }
+        self.recent.retain(|v| v.hash != visit.hash);
+        self.recent.insert(0, visit);
+        self.recent.truncate(8);
+    }
 }
 
 /// Light, dark or the system's choice. Dark by default, as in the web app.
@@ -88,7 +121,13 @@ impl Settings {
     pub fn remember(&mut self, server: SavedServer) {
         self.last_server = server.address.clone();
         match self.servers.iter_mut().find(|s| s.address == server.address) {
-            Some(existing) => *existing = server,
+            // A sign-in keeps the area the server showed last.
+            Some(existing) => {
+                let area = if server.area.is_empty() { std::mem::take(&mut existing.area) } else { server.area.clone() };
+                // Visits belong to the account that made them.
+                let recent = if existing.username == server.username { std::mem::take(&mut existing.recent) } else { vec![] };
+                *existing = SavedServer { area, recent, ..server };
+            }
             None => self.servers.push(server),
         }
     }
@@ -113,7 +152,13 @@ mod tests {
     fn saves_and_loads() {
         let path = settings_path(&temp_dir("roundtrip"));
         let mut s = Settings::default();
-        s.remember(SavedServer { address: "https://a.example".into(), name: "a".into(), sign_in: "session".into(), username: "kyle".into() });
+        s.remember(SavedServer {
+            address: "https://a.example".into(),
+            name: "a".into(),
+            sign_in: "session".into(),
+            username: "kyle".into(),
+            ..Default::default()
+        });
         s.remember(SavedServer { address: "https://a.example".into(), name: "A".into(), ..Default::default() });
         s.theme = Theme::Dark;
         s.save(&path).unwrap();
@@ -122,6 +167,15 @@ mod tests {
         assert_eq!(loaded.servers.len(), 1);
         assert_eq!(loaded.servers[0].name, "A");
         assert_eq!(loaded.last_server, "https://a.example");
+    }
+
+    #[test]
+    fn a_sign_in_keeps_the_last_area() {
+        let mut s = Settings::default();
+        s.remember(SavedServer { address: "https://a.example".into(), area: "Observe".into(), ..Default::default() });
+        s.remember(SavedServer { address: "https://a.example".into(), username: "kim".into(), ..Default::default() });
+        assert_eq!(s.servers[0].area, "Observe");
+        assert_eq!(s.servers[0].username, "kim");
     }
 
     #[test]

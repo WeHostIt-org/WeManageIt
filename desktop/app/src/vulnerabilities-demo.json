@@ -1,0 +1,1627 @@
+{
+ "/vulnerabilities": {
+  "settings": {
+   "autoScan": true,
+   "scope": "containers",
+   "maxAgeHours": 24,
+   "autoRefresh": true,
+   "dbRepository": "",
+   "version": 2
+  },
+  "database": {
+   "scanner": "trivy",
+   "adapter": "trivy",
+   "installed": true,
+   "version": "0.56.2",
+   "db": {
+    "version": "2",
+    "updatedAt": "ago:14400",
+    "nextUpdate": "ago:-28800",
+    "downloadedAt": "ago:14000",
+    "source": "ghcr.io/aquasecurity/trivy-db:2"
+   },
+   "stale": false,
+   "origin": "online",
+   "refreshedAt": "ago:14000"
+  },
+  "policy": {
+   "criticality": {
+    "e1": "high"
+   },
+   "sla": {
+    "P1": 7,
+    "P2": 30,
+    "P3": 90,
+    "P4": 180
+   },
+   "kevUrl": "",
+   "epssUrl": "",
+   "secondApprover": false,
+   "gate": {
+    "deployments": "warn",
+    "builds": "off",
+    "priority": "P1",
+    "kev": true,
+    "stale": "warn",
+    "unsupported": "allow",
+    "failed": "warn"
+   },
+   "windows": [
+    {
+     "name": "Nightly",
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "start": "02:00",
+     "end": "04:00",
+     "timezone": "Europe/London"
+    }
+   ],
+   "remediation": {
+    "backupMaxAgeHours": 24,
+    "backupFirst": true,
+    "batchSize": 2,
+    "failureLimit": 1,
+    "healthSeconds": 60,
+    "stepMinutes": 30,
+    "requireWindow": true
+   },
+   "reports": {
+    "weekly": true,
+    "day": 1,
+    "hour": 8,
+    "timezone": "Europe/London"
+   },
+   "ai": {
+    "enabled": false,
+    "model": "",
+    "baseUrl": "",
+    "weekly": false,
+    "hasKey": false
+   },
+   "access": {},
+   "patching": {
+    "autoCheck": true,
+    "tags": "minor",
+    "maxPerImage": 2,
+    "keepPulled": false,
+    "recheckDays": 7,
+    "refresh": true,
+    "reboot": "window",
+    "osv": true,
+    "approval": {
+     "mode": "review",
+     "workspace": "",
+     "groups": [],
+     "noSelfApproval": false,
+     "expiresHours": 72
+    },
+    "auto": [
+     {
+      "name": "Rebuilt tags",
+      "sources": [
+       "image-digest"
+      ],
+      "priorities": [],
+      "maxRisk": "low",
+      "reboot": false
+     }
+    ]
+   },
+   "retention": {
+    "resolvedDays": 90,
+    "scanDays": 30,
+    "decisionDays": 365,
+    "runDays": 90,
+    "draftDays": 30,
+    "backupRunDays": 30,
+    "reportDays": 365,
+    "planArchiveDays": 30,
+    "planDeleteDays": 90
+   },
+   "version": 4
+  },
+  "intel": {
+   "kevVersion": "2026.11.19",
+   "kevReleased": "ago:86400",
+   "kevFetched": "ago:20000",
+   "kevCount": 1287,
+   "epssModel": "v2025.03.14",
+   "epssDate": "ago:86400",
+   "epssFetched": "ago:20000",
+   "epssCount": 274512,
+   "origin": "online"
+  },
+  "open": {
+   "CRITICAL": 2,
+   "HIGH": 1,
+   "MEDIUM": 2,
+   "LOW": 1
+  },
+  "buckets": {
+   "P1": 2,
+   "P2": 1,
+   "P3": 2,
+   "P4": 1
+  },
+  "uncertain": 0,
+  "disputed": 0,
+  "exploited": 2,
+  "overdue": 1,
+  "accepted": 1,
+  "suppressed": 0,
+  "mitigated": 0,
+  "pendingExceptions": 1,
+  "coverage": [
+   {
+    "environmentId": "e1",
+    "environment": "nas-01",
+    "agent": true,
+    "scannedAt": "ago:5400",
+    "scope": "containers",
+    "images": 3,
+    "sboms": 3,
+    "failed": 0,
+    "host": "covered",
+    "hostError": "",
+    "unsupported": 0,
+    "stale": 0
+   },
+   {
+    "environmentId": "e2",
+    "environment": "media-02",
+    "agent": true,
+    "scannedAt": "ago:7200",
+    "scope": "images",
+    "images": 5,
+    "sboms": 4,
+    "failed": 1,
+    "host": "failed",
+    "hostError": "the agent runs without -host-root",
+    "unsupported": 0,
+    "stale": 0
+   }
+  ],
+  "people": [
+   {
+    "id": "u1",
+    "username": "kim"
+   },
+   {
+    "id": "u2",
+    "username": "kyle"
+   },
+   {
+    "id": "u3",
+    "username": "sam"
+   }
+  ],
+  "artifacts": [
+   {
+    "id": "art-jellyfin/jellyfin:10.9",
+    "kind": "image",
+    "identity": "sha256:9f2c41ab7e3d8a6f0c1b2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a",
+    "platform": "linux/amd64",
+    "name": "jellyfin/jellyfin:10.9",
+    "digests": [],
+    "format": "cyclonedx",
+    "generator": "syft",
+    "components": 412,
+    "os": "debian 12",
+    "coverage": "supported",
+    "notes": [],
+    "ecosystems": [
+     "deb",
+     "golang"
+    ],
+    "lastScan": {
+     "id": "sc-jellyfin/jellyfin:10.9",
+     "jobId": "",
+     "scannerVersion": "0.56.2",
+     "db": null,
+     "status": "supported",
+     "error": "",
+     "findings": 2,
+     "new": 1,
+     "resolved": 0,
+     "at": "ago:5400"
+    },
+    "open": {
+     "HIGH": 1,
+     "MEDIUM": 1
+    },
+    "resources": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "kind": "container",
+      "name": "jellyfin",
+      "reference": "jellyfin"
+     }
+    ]
+   },
+   {
+    "id": "art-linuxserver/sonarr:4",
+    "kind": "image",
+    "identity": "sha256:9f2c41ab7e3d8a6f0c1b2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a",
+    "platform": "linux/amd64",
+    "name": "linuxserver/sonarr:4",
+    "digests": [],
+    "format": "cyclonedx",
+    "generator": "syft",
+    "components": 412,
+    "os": "debian 12",
+    "coverage": "supported",
+    "notes": [],
+    "ecosystems": [
+     "deb",
+     "golang"
+    ],
+    "lastScan": {
+     "id": "sc-linuxserver/sonarr:4",
+     "jobId": "",
+     "scannerVersion": "0.56.2",
+     "db": null,
+     "status": "supported",
+     "error": "",
+     "findings": 2,
+     "new": 1,
+     "resolved": 0,
+     "at": "ago:5400"
+    },
+    "open": {
+     "CRITICAL": 1,
+     "MEDIUM": 1
+    },
+    "resources": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "kind": "container",
+      "name": "sonarr",
+      "reference": "sonarr"
+     }
+    ]
+   },
+   {
+    "id": "art-restic/restic:0.17",
+    "kind": "image",
+    "identity": "sha256:9f2c41ab7e3d8a6f0c1b2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a",
+    "platform": "linux/amd64",
+    "name": "restic/restic:0.17",
+    "digests": [],
+    "format": "cyclonedx",
+    "generator": "syft",
+    "components": 412,
+    "os": "debian 12",
+    "coverage": "supported",
+    "notes": [],
+    "ecosystems": [
+     "deb",
+     "golang"
+    ],
+    "lastScan": {
+     "id": "sc-restic/restic:0.17",
+     "jobId": "",
+     "scannerVersion": "0.56.2",
+     "db": null,
+     "status": "supported",
+     "error": "",
+     "findings": 2,
+     "new": 1,
+     "resolved": 0,
+     "at": "ago:5400"
+    },
+    "open": {
+     "MEDIUM": 1,
+     "LOW": 1
+    },
+    "resources": [
+     {
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "kind": "container",
+      "name": "restic",
+      "reference": "restic"
+     }
+    ]
+   },
+   {
+    "id": "art-host:nas-01",
+    "kind": "host",
+    "identity": "host:nas-01",
+    "platform": "host",
+    "name": "host:nas-01",
+    "digests": [],
+    "format": "cyclonedx",
+    "generator": "syft",
+    "components": 612,
+    "os": "debian 12",
+    "coverage": "supported",
+    "notes": [],
+    "ecosystems": [
+     "deb",
+     "golang"
+    ],
+    "lastScan": {
+     "id": "sc-host:nas-01",
+     "jobId": "",
+     "scannerVersion": "0.56.2",
+     "db": null,
+     "status": "supported",
+     "error": "",
+     "findings": 1,
+     "new": 1,
+     "resolved": 0,
+     "at": "ago:5400"
+    },
+    "open": {
+     "CRITICAL": 1
+    },
+    "resources": [
+     {
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "kind": "host",
+      "name": "nas-01",
+      "reference": "nas-01"
+     }
+    ]
+   }
+  ]
+ },
+ "/vulnerabilities/findings": {
+  "items": [
+   {
+    "id": "f1",
+    "advisory": "CVE-2024-6387",
+    "aliases": [],
+    "package": "openssh-server",
+    "ecosystem": "deb",
+    "purl": "pkg:deb/openssh-server@1:9.2p1-2",
+    "installed": "1:9.2p1-2",
+    "fixed": "1:9.2p1-2+deb12u3",
+    "status": "fixed",
+    "severity": "CRITICAL",
+    "score": 8.1,
+    "title": "regreSSHion: race condition in sshd signal handler",
+    "url": "https://nvd.example.com/vuln/detail/CVE-2024-6387",
+    "source": "nvd",
+    "sourceUrl": "",
+    "scanners": [
+     "trivy"
+    ],
+    "uncertain": "",
+    "disputed": false,
+    "disputeNote": "",
+    "firstSeen": "ago:777600",
+    "lastSeen": "ago:3600",
+    "resolvedAt": null,
+    "artifact": {
+     "id": "art-host:nas-01",
+     "kind": "host",
+     "name": "host:nas-01",
+     "platform": "host",
+     "os": "debian 12"
+    },
+    "resources": [
+     {
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "kind": "host",
+      "name": "nas-01",
+      "reference": "nas-01"
+     }
+    ],
+    "priority": 81,
+    "bucket": "P1",
+    "rationale": [
+     {
+      "factor": "Known exploited",
+      "detail": "In CISA KEV since 2024-07-01",
+      "points": 40,
+      "source": "kev",
+      "asOf": "ago:86400"
+     },
+     {
+      "factor": "Exposure",
+      "detail": "Reachable from the internet without authentication",
+      "points": 25,
+      "source": "ingress",
+      "asOf": null
+     },
+     {
+      "factor": "CVSS",
+      "detail": "Base score 8.1",
+      "points": 16,
+      "source": "nvd",
+      "asOf": null
+     }
+    ],
+    "kev": true,
+    "epss": 0.41,
+    "workflow": "investigating",
+    "workflowNote": "",
+    "owner": {
+     "id": "u1",
+     "username": "kim"
+    },
+    "dueAt": "ago:172800",
+    "overdue": true,
+    "ingress": "unauthenticated",
+    "exception": null,
+    "fixState": "available"
+   },
+   {
+    "id": "f2",
+    "advisory": "CVE-2023-44487",
+    "aliases": [],
+    "package": "golang.org/x/net",
+    "ecosystem": "golang",
+    "purl": "pkg:golang/golang.org/x/net@0.15.0",
+    "installed": "0.15.0",
+    "fixed": "0.17.0",
+    "status": "fixed",
+    "severity": "HIGH",
+    "score": 7.5,
+    "title": "HTTP/2 rapid reset can exhaust server resources",
+    "url": "https://nvd.example.com/vuln/detail/CVE-2023-44487",
+    "source": "nvd",
+    "sourceUrl": "",
+    "scanners": [
+     "trivy"
+    ],
+    "uncertain": "",
+    "disputed": false,
+    "disputeNote": "",
+    "firstSeen": "ago:777600",
+    "lastSeen": "ago:3600",
+    "resolvedAt": null,
+    "artifact": {
+     "id": "art-jellyfin/jellyfin:10.9",
+     "kind": "image",
+     "name": "jellyfin/jellyfin:10.9",
+     "platform": "linux/amd64",
+     "os": "debian 12"
+    },
+    "resources": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "kind": "container",
+      "name": "jellyfin",
+      "reference": "jellyfin"
+     }
+    ],
+    "priority": 75,
+    "bucket": "P2",
+    "rationale": [
+     {
+      "factor": "CVSS",
+      "detail": "Base score 7.5",
+      "points": 38,
+      "source": "nvd",
+      "asOf": null
+     }
+    ],
+    "kev": true,
+    "epss": 0.82,
+    "workflow": "fix_pending",
+    "workflowNote": "",
+    "owner": {
+     "id": "u2",
+     "username": "kyle"
+    },
+    "dueAt": "ago:-604800",
+    "overdue": false,
+    "ingress": "private",
+    "exception": null,
+    "fixState": "available"
+   },
+   {
+    "id": "f3",
+    "advisory": "CVE-2024-45337",
+    "aliases": [],
+    "package": "golang.org/x/crypto",
+    "ecosystem": "golang",
+    "purl": "pkg:golang/golang.org/x/crypto@0.21.0",
+    "installed": "0.21.0",
+    "fixed": "0.31.0",
+    "status": "fixed",
+    "severity": "CRITICAL",
+    "score": 9.1,
+    "title": "Misuse of ServerConfig.PublicKeyCallback may bypass authorization",
+    "url": "https://nvd.example.com/vuln/detail/CVE-2024-45337",
+    "source": "nvd",
+    "sourceUrl": "",
+    "scanners": [
+     "trivy"
+    ],
+    "uncertain": "",
+    "disputed": false,
+    "disputeNote": "",
+    "firstSeen": "ago:777600",
+    "lastSeen": "ago:3600",
+    "resolvedAt": null,
+    "artifact": {
+     "id": "art-linuxserver/sonarr:4",
+     "kind": "image",
+     "name": "linuxserver/sonarr:4",
+     "platform": "linux/amd64",
+     "os": "debian 12"
+    },
+    "resources": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "kind": "container",
+      "name": "sonarr",
+      "reference": "sonarr"
+     }
+    ],
+    "priority": 91,
+    "bucket": "P1",
+    "rationale": [
+     {
+      "factor": "CVSS",
+      "detail": "Base score 9.1",
+      "points": 46,
+      "source": "nvd",
+      "asOf": null
+     }
+    ],
+    "kev": false,
+    "epss": 0.02,
+    "workflow": "new",
+    "workflowNote": "",
+    "owner": {
+     "id": "u1",
+     "username": "kim"
+    },
+    "dueAt": "ago:-604800",
+    "overdue": false,
+    "ingress": "authenticated",
+    "exception": null,
+    "fixState": "likely"
+   },
+   {
+    "id": "f4",
+    "advisory": "CVE-2024-2511",
+    "aliases": [],
+    "package": "openssl",
+    "ecosystem": "deb",
+    "purl": "pkg:deb/openssl@3.0.11-1",
+    "installed": "3.0.11-1",
+    "fixed": "3.0.13-1~deb12u1",
+    "status": "fixed",
+    "severity": "MEDIUM",
+    "score": 5.9,
+    "title": "Unbounded memory growth with session handling in TLSv1.3",
+    "url": "https://nvd.example.com/vuln/detail/CVE-2024-2511",
+    "source": "nvd",
+    "sourceUrl": "",
+    "scanners": [
+     "trivy"
+    ],
+    "uncertain": "",
+    "disputed": false,
+    "disputeNote": "",
+    "firstSeen": "ago:777600",
+    "lastSeen": "ago:3600",
+    "resolvedAt": null,
+    "artifact": {
+     "id": "art-jellyfin/jellyfin:10.9",
+     "kind": "image",
+     "name": "jellyfin/jellyfin:10.9",
+     "platform": "linux/amd64",
+     "os": "debian 12"
+    },
+    "resources": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "kind": "container",
+      "name": "jellyfin",
+      "reference": "jellyfin"
+     }
+    ],
+    "priority": 59,
+    "bucket": "P3",
+    "rationale": [
+     {
+      "factor": "CVSS",
+      "detail": "Base score 5.9",
+      "points": 30,
+      "source": "nvd",
+      "asOf": null
+     }
+    ],
+    "kev": false,
+    "epss": 0.02,
+    "workflow": "new",
+    "workflowNote": "",
+    "owner": {
+     "id": "",
+     "username": ""
+    },
+    "dueAt": "ago:-604800",
+    "overdue": false,
+    "ingress": "private",
+    "exception": null,
+    "fixState": "available"
+   },
+   {
+    "id": "f5",
+    "advisory": "CVE-2023-45853",
+    "aliases": [],
+    "package": "zlib1g",
+    "ecosystem": "deb",
+    "purl": "pkg:deb/zlib1g@1:1.2.13.dfsg-1",
+    "installed": "1:1.2.13.dfsg-1",
+    "fixed": "",
+    "status": "affected",
+    "severity": "MEDIUM",
+    "score": 5.3,
+    "title": "Integer overflow in MiniZip zipOpenNewFileInZip4_64",
+    "url": "https://nvd.example.com/vuln/detail/CVE-2023-45853",
+    "source": "nvd",
+    "sourceUrl": "",
+    "scanners": [
+     "trivy"
+    ],
+    "uncertain": "",
+    "disputed": false,
+    "disputeNote": "",
+    "firstSeen": "ago:777600",
+    "lastSeen": "ago:3600",
+    "resolvedAt": null,
+    "artifact": {
+     "id": "art-restic/restic:0.17",
+     "kind": "image",
+     "name": "restic/restic:0.17",
+     "platform": "linux/amd64",
+     "os": "debian 12"
+    },
+    "resources": [
+     {
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "kind": "container",
+      "name": "restic",
+      "reference": "restic"
+     }
+    ],
+    "priority": 53,
+    "bucket": "P3",
+    "rationale": [
+     {
+      "factor": "CVSS",
+      "detail": "Base score 5.3",
+      "points": 27,
+      "source": "nvd",
+      "asOf": null
+     }
+    ],
+    "kev": false,
+    "epss": 0.02,
+    "workflow": "accepted",
+    "workflowNote": "",
+    "owner": {
+     "id": "u1",
+     "username": "kim"
+    },
+    "dueAt": "ago:-604800",
+    "overdue": false,
+    "ingress": "private",
+    "exception": {
+     "id": "x2",
+     "kind": "accept",
+     "expiresAt": "ago:-5184000",
+     "justification": "MiniZip is not used by restic",
+     "approvedBy": "kim"
+    },
+    "fixState": "no-fix"
+   },
+   {
+    "id": "f6",
+    "advisory": "CVE-2024-28182",
+    "aliases": [],
+    "package": "nghttp2",
+    "ecosystem": "apk",
+    "purl": "pkg:apk/nghttp2@1.57.0-r0",
+    "installed": "1.57.0-r0",
+    "fixed": "1.61.0-r0",
+    "status": "fixed",
+    "severity": "MEDIUM",
+    "score": 5.3,
+    "title": "Reading unbounded CONTINUATION frames causes excessive CPU use",
+    "url": "https://nvd.example.com/vuln/detail/CVE-2024-28182",
+    "source": "nvd",
+    "sourceUrl": "",
+    "scanners": [
+     "trivy"
+    ],
+    "uncertain": "",
+    "disputed": false,
+    "disputeNote": "",
+    "firstSeen": "ago:777600",
+    "lastSeen": "ago:3600",
+    "resolvedAt": null,
+    "artifact": {
+     "id": "art-linuxserver/sonarr:4",
+     "kind": "image",
+     "name": "linuxserver/sonarr:4",
+     "platform": "linux/amd64",
+     "os": "debian 12"
+    },
+    "resources": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "kind": "container",
+      "name": "sonarr",
+      "reference": "sonarr"
+     }
+    ],
+    "priority": 53,
+    "bucket": "P3",
+    "rationale": [
+     {
+      "factor": "CVSS",
+      "detail": "Base score 5.3",
+      "points": 27,
+      "source": "nvd",
+      "asOf": null
+     }
+    ],
+    "kev": false,
+    "epss": 0.02,
+    "workflow": "new",
+    "workflowNote": "",
+    "owner": {
+     "id": "u1",
+     "username": "kim"
+    },
+    "dueAt": "ago:-604800",
+    "overdue": false,
+    "ingress": "private",
+    "exception": null,
+    "fixState": "available"
+   },
+   {
+    "id": "f7",
+    "advisory": "CVE-2024-37371",
+    "aliases": [],
+    "package": "krb5-libs",
+    "ecosystem": "apk",
+    "purl": "pkg:apk/krb5-libs@1.21.2-r0",
+    "installed": "1.21.2-r0",
+    "fixed": "1.21.3-r0",
+    "status": "fixed",
+    "severity": "LOW",
+    "score": 3.7,
+    "title": "Invalid memory reads during GSS message token handling",
+    "url": "https://nvd.example.com/vuln/detail/CVE-2024-37371",
+    "source": "nvd",
+    "sourceUrl": "",
+    "scanners": [
+     "trivy"
+    ],
+    "uncertain": "",
+    "disputed": false,
+    "disputeNote": "",
+    "firstSeen": "ago:777600",
+    "lastSeen": "ago:3600",
+    "resolvedAt": null,
+    "artifact": {
+     "id": "art-restic/restic:0.17",
+     "kind": "image",
+     "name": "restic/restic:0.17",
+     "platform": "linux/amd64",
+     "os": "debian 12"
+    },
+    "resources": [
+     {
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "kind": "container",
+      "name": "restic",
+      "reference": "restic"
+     }
+    ],
+    "priority": 37,
+    "bucket": "P4",
+    "rationale": [
+     {
+      "factor": "CVSS",
+      "detail": "Base score 3.7",
+      "points": 19,
+      "source": "nvd",
+      "asOf": null
+     }
+    ],
+    "kev": false,
+    "epss": 0.02,
+    "workflow": "new",
+    "workflowNote": "",
+    "owner": {
+     "id": "u1",
+     "username": "kim"
+    },
+    "dueAt": "ago:-604800",
+    "overdue": false,
+    "ingress": "private",
+    "exception": null,
+    "fixState": "unchecked"
+   }
+  ],
+  "total": 7
+ },
+ "/vulnerabilities/findings/f1": {
+  "id": "f1",
+  "advisory": "CVE-2024-6387",
+  "aliases": [],
+  "package": "openssh-server",
+  "ecosystem": "deb",
+  "purl": "pkg:deb/openssh-server@1:9.2p1-2",
+  "installed": "1:9.2p1-2",
+  "fixed": "1:9.2p1-2+deb12u3",
+  "status": "fixed",
+  "severity": "CRITICAL",
+  "score": 8.1,
+  "title": "regreSSHion: race condition in sshd signal handler",
+  "url": "https://nvd.example.com/vuln/detail/CVE-2024-6387",
+  "source": "nvd",
+  "sourceUrl": "",
+  "scanners": [
+   "trivy"
+  ],
+  "uncertain": "",
+  "disputed": false,
+  "disputeNote": "",
+  "firstSeen": "ago:777600",
+  "lastSeen": "ago:3600",
+  "resolvedAt": null,
+  "artifact": {
+   "id": "art-host:nas-01",
+   "kind": "host",
+   "name": "host:nas-01",
+   "platform": "host",
+   "os": "debian 12"
+  },
+  "resources": [
+   {
+    "environmentId": "e1",
+    "environment": "nas-01",
+    "kind": "host",
+    "name": "nas-01",
+    "reference": "nas-01"
+   }
+  ],
+  "priority": 81,
+  "bucket": "P1",
+  "rationale": [
+   {
+    "factor": "Known exploited",
+    "detail": "In CISA KEV since 2024-07-01",
+    "points": 40,
+    "source": "kev",
+    "asOf": "ago:86400"
+   },
+   {
+    "factor": "Exposure",
+    "detail": "Reachable from the internet without authentication",
+    "points": 25,
+    "source": "ingress",
+    "asOf": null
+   },
+   {
+    "factor": "CVSS",
+    "detail": "Base score 8.1",
+    "points": 16,
+    "source": "nvd",
+    "asOf": null
+   }
+  ],
+  "kev": true,
+  "epss": 0.41,
+  "workflow": "investigating",
+  "workflowNote": "",
+  "owner": {
+   "id": "u1",
+   "username": "kim"
+  },
+  "dueAt": "ago:172800",
+  "overdue": true,
+  "ingress": "unauthenticated",
+  "exception": null,
+  "fixState": "available",
+  "evidence": {
+   "trivy": {
+    "version": "0.56.2",
+    "adapter": "trivy",
+    "db": {
+     "updatedAt": "ago:14400"
+    },
+    "status": "fixed",
+    "fixed": "1:9.2p1-2+deb12u3",
+    "severity": "CRITICAL",
+    "source": "debian",
+    "seenAt": "ago:3600"
+   }
+  },
+  "events": [
+   {
+    "at": "ago:777600",
+    "kind": "opened",
+    "detail": "First reported by a scan",
+    "actor": ""
+   },
+   {
+    "at": "ago:172800",
+    "kind": "workflow",
+    "detail": "New → Investigating",
+    "actor": "kim"
+   }
+  ]
+ },
+ "/vulnerabilities/findings/f1/fixes": {
+  "findingId": "f1",
+  "state": "available",
+  "fixed": "1:9.2p1-2+deb12u3",
+  "checkedAt": "ago:7200",
+  "recheckAt": "ago:-604800",
+  "candidates": [
+   {
+    "id": "cd1",
+    "subjectKind": "host",
+    "environment": "nas-01",
+    "source": "os-package",
+    "current": "1:9.2p1-2",
+    "candidate": "1:9.2p1-2+deb12u3",
+    "state": "checked",
+    "error": "",
+    "risk": "low",
+    "checkedAt": "ago:7200",
+    "clears": 1,
+    "stillAffected": 0,
+    "verdicts": [
+     {
+      "findingId": "f1",
+      "advisory": "CVE-2024-6387",
+      "package": "openssh-server",
+      "verdict": "clears",
+      "evidence": "the update installs 1:9.2p1-2+deb12u3"
+     }
+    ],
+    "detail": {
+     "reference": "",
+     "change": "",
+     "digest": "",
+     "removed": [],
+     "stale": false,
+     "introduces": [],
+     "packages": [
+      "openssh-server",
+      "openssh-client"
+     ],
+     "notes": []
+    }
+   }
+  ],
+  "suggestions": [
+   {
+    "kind": "network",
+    "detail": "Allow SSH only from the management network until the update is applied."
+   }
+  ]
+ },
+ "/vulnerabilities/exceptions": [
+  {
+   "id": "x1",
+   "kind": "gate",
+   "mitigation": "",
+   "residualRisk": "",
+   "restoreWhen": "",
+   "advisory": "",
+   "package": "",
+   "scope": "environment",
+   "scopeId": "e2",
+   "scopeName": "media-02",
+   "justification": "Jellyfin 10.10 is not yet out; deploy the fix for the library scanner now",
+   "requester": "kyle",
+   "requestedAt": "ago:10800",
+   "status": "pending",
+   "decidedBy": "",
+   "decidedAt": null,
+   "decisionNote": "",
+   "expiresAt": "ago:-1209600",
+   "snapshot": {
+    "severity": "",
+    "kev": false,
+    "installed": [],
+    "fixed": []
+   },
+   "review": "",
+   "findings": 0
+  },
+  {
+   "id": "x2",
+   "kind": "accept",
+   "mitigation": "",
+   "residualRisk": "",
+   "restoreWhen": "",
+   "advisory": "CVE-2023-45853",
+   "package": "zlib1g",
+   "scope": "artifact",
+   "scopeId": "art-restic/restic:0.17",
+   "scopeName": "restic/restic:0.17",
+   "justification": "MiniZip is not used by restic",
+   "requester": "kim",
+   "requestedAt": "ago:518400",
+   "status": "approved",
+   "decidedBy": "kyle",
+   "decidedAt": "ago:432000",
+   "decisionNote": "Recheck at the next restic release",
+   "expiresAt": "ago:-5184000",
+   "snapshot": {
+    "severity": "MEDIUM",
+    "kev": false,
+    "installed": [
+     "1:1.2.13.dfsg-1"
+    ],
+    "fixed": []
+   },
+   "review": "",
+   "findings": 1
+  },
+  {
+   "id": "x3",
+   "kind": "mitigate",
+   "mitigation": "restrict-network",
+   "residualRisk": "low",
+   "restoreWhen": "expiry",
+   "advisory": "CVE-2024-28182",
+   "package": "nghttp2",
+   "scope": "all",
+   "scopeId": "",
+   "scopeName": "",
+   "justification": "Sonarr is reachable from the LAN only",
+   "requester": "sam",
+   "requestedAt": "ago:2592000",
+   "status": "expired",
+   "decidedBy": "kim",
+   "decidedAt": "ago:2505600",
+   "decisionNote": "",
+   "expiresAt": "ago:172800",
+   "snapshot": {
+    "severity": "MEDIUM",
+    "kev": false,
+    "installed": [],
+    "fixed": []
+   },
+   "review": "",
+   "findings": 1
+  }
+ ],
+ "/vulnerabilities/gate": [
+  {
+   "id": "g1",
+   "at": "ago:7200",
+   "kind": "deployment",
+   "environment": "media-02",
+   "subject": "media (jellyfin/jellyfin:10.9)",
+   "jobId": "",
+   "outcome": "warned",
+   "reasons": [
+    "CVE-2023-44487 in golang.org/x/net is P2 and known exploited"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "g2",
+   "at": "ago:86400",
+   "kind": "deployment",
+   "environment": "nas-01",
+   "subject": "backup (restic/restic:0.17)",
+   "jobId": "",
+   "outcome": "passed",
+   "reasons": [],
+   "exceptions": [
+    "x2"
+   ]
+  }
+ ],
+ "/vulnerabilities/plans": [
+  {
+   "id": "p1",
+   "name": "Remediation 11/23/2026",
+   "status": "reviewed",
+   "filter": {
+    "environment": "",
+    "artifact": "",
+    "priority": [
+     "P1",
+     "P2"
+    ],
+    "severity": []
+   },
+   "items": [
+    {
+     "action": "upgrade-packages",
+     "artifactId": "art-host:nas-01",
+     "kind": "host",
+     "target": "nas-01",
+     "detail": "apt upgrade openssh-server openssh-client",
+     "risk": "low",
+     "packages": [
+      {
+       "name": "openssh-server",
+       "from": "1:9.2p1-2",
+       "to": "1:9.2p1-2+deb12u3",
+       "repository": "bookworm-security",
+       "security": true
+      }
+     ],
+     "places": [
+      {
+       "environmentId": "e1",
+       "environment": "nas-01",
+       "containers": []
+      }
+     ],
+     "findings": [
+      {
+       "id": "f1",
+       "advisory": "CVE-2024-6387",
+       "package": "openssh-server",
+       "installed": "1:9.2p1-2",
+       "fixed": "1:9.2p1-2+deb12u3",
+       "status": "fixed",
+       "bucket": "P1",
+       "kev": true
+      }
+     ]
+    },
+    {
+     "action": "update-image",
+     "artifactId": "art-jellyfin/jellyfin:10.9",
+     "kind": "image",
+     "target": "jellyfin/jellyfin:10.9",
+     "detail": "Pull jellyfin/jellyfin:10.10 and redeploy media",
+     "risk": "medium",
+     "changes": [
+      {
+       "kind": "stack-pull",
+       "environmentId": "e2",
+       "target": "media",
+       "detail": "Pull and recreate jellyfin"
+      }
+     ],
+     "places": [
+      {
+       "environmentId": "e2",
+       "environment": "media-02",
+       "containers": [
+        "jellyfin"
+       ]
+      }
+     ],
+     "findings": [
+      {
+       "id": "f2",
+       "advisory": "CVE-2023-44487",
+       "package": "golang.org/x/net",
+       "installed": "0.15.0",
+       "fixed": "0.17.0",
+       "status": "fixed",
+       "bucket": "P2",
+       "kev": true
+      }
+     ]
+    }
+   ],
+   "createdBy": "kim",
+   "createdAt": "ago:86400",
+   "reviewedBy": "kyle",
+   "reviewedAt": "ago:72000",
+   "reviewNote": "",
+   "version": 2,
+   "summary": {
+    "clears": [
+     {
+      "id": "f1",
+      "advisory": "CVE-2024-6387",
+      "package": "openssh-server",
+      "target": "nas-01",
+      "bucket": "P1",
+      "kev": true,
+      "step": 0
+     }
+    ],
+    "likely": [
+     {
+      "id": "f2",
+      "advisory": "CVE-2023-44487",
+      "package": "golang.org/x/net",
+      "target": "jellyfin/jellyfin:10.9",
+      "bucket": "P2",
+      "kev": true,
+      "step": 1
+     }
+    ],
+    "remains": [],
+    "risk": "medium",
+    "steps": 2,
+    "downtime": {
+     "seconds": 95,
+     "longest": 60,
+     "basis": "From the last runs of these steps"
+    }
+   },
+   "dryRun": {
+    "at": "ago:68400",
+    "ok": true,
+    "steps": [
+     {
+      "index": 0,
+      "action": "upgrade-packages",
+      "target": "nas-01",
+      "environment": "nas-01",
+      "ok": true,
+      "checks": [
+       {
+        "name": "Backup",
+        "ok": true,
+        "detail": "nas-daily ran 3 hours ago"
+       }
+      ],
+      "changes": [
+       "openssh-server 1:9.2p1-2 → 1:9.2p1-2+deb12u3"
+      ],
+      "restarts": [
+       "ssh"
+      ],
+      "reboot": false
+     }
+    ]
+   },
+   "procedures": {},
+   "override": "",
+   "lastRun": {
+    "status": "succeeded",
+    "createdAt": "ago:64800",
+    "finishedAt": "ago:63000"
+   },
+   "exclusions": []
+  },
+  {
+   "id": "p2",
+   "name": "Fix CVE-2024-45337",
+   "status": "draft",
+   "filter": {
+    "environment": "e2",
+    "artifact": "",
+    "priority": [],
+    "severity": [],
+    "findings": [
+     "f3"
+    ]
+   },
+   "items": [
+    {
+     "action": "use-fixed-image",
+     "artifactId": "art-linuxserver/sonarr:4",
+     "kind": "image",
+     "target": "linuxserver/sonarr:4",
+     "detail": "Deploy linuxserver/sonarr:4.0.11",
+     "risk": "low",
+     "places": [
+      {
+       "environmentId": "e2",
+       "environment": "media-02",
+       "containers": [
+        "sonarr"
+       ]
+      }
+     ],
+     "findings": [
+      {
+       "id": "f3",
+       "advisory": "CVE-2024-45337",
+       "package": "golang.org/x/crypto",
+       "installed": "0.21.0",
+       "fixed": "0.31.0",
+       "status": "fixed",
+       "bucket": "P1",
+       "kev": false
+      }
+     ]
+    }
+   ],
+   "createdBy": "kyle",
+   "createdAt": "ago:10800",
+   "reviewedBy": "",
+   "reviewedAt": null,
+   "reviewNote": "",
+   "version": 2,
+   "procedures": {},
+   "override": "",
+   "exclusions": []
+  }
+ ],
+ "/vulnerabilities/plans/p1": {
+  "id": "p1",
+  "name": "Remediation 11/23/2026",
+  "status": "reviewed",
+  "filter": {
+   "environment": "",
+   "artifact": "",
+   "priority": [
+    "P1",
+    "P2"
+   ],
+   "severity": []
+  },
+  "items": [
+   {
+    "action": "upgrade-packages",
+    "artifactId": "art-host:nas-01",
+    "kind": "host",
+    "target": "nas-01",
+    "detail": "apt upgrade openssh-server openssh-client",
+    "risk": "low",
+    "packages": [
+     {
+      "name": "openssh-server",
+      "from": "1:9.2p1-2",
+      "to": "1:9.2p1-2+deb12u3",
+      "repository": "bookworm-security",
+      "security": true
+     }
+    ],
+    "places": [
+     {
+      "environmentId": "e1",
+      "environment": "nas-01",
+      "containers": []
+     }
+    ],
+    "findings": [
+     {
+      "id": "f1",
+      "advisory": "CVE-2024-6387",
+      "package": "openssh-server",
+      "installed": "1:9.2p1-2",
+      "fixed": "1:9.2p1-2+deb12u3",
+      "status": "fixed",
+      "bucket": "P1",
+      "kev": true
+     }
+    ]
+   },
+   {
+    "action": "update-image",
+    "artifactId": "art-jellyfin/jellyfin:10.9",
+    "kind": "image",
+    "target": "jellyfin/jellyfin:10.9",
+    "detail": "Pull jellyfin/jellyfin:10.10 and redeploy media",
+    "risk": "medium",
+    "changes": [
+     {
+      "kind": "stack-pull",
+      "environmentId": "e2",
+      "target": "media",
+      "detail": "Pull and recreate jellyfin"
+     }
+    ],
+    "places": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "containers": [
+       "jellyfin"
+      ]
+     }
+    ],
+    "findings": [
+     {
+      "id": "f2",
+      "advisory": "CVE-2023-44487",
+      "package": "golang.org/x/net",
+      "installed": "0.15.0",
+      "fixed": "0.17.0",
+      "status": "fixed",
+      "bucket": "P2",
+      "kev": true
+     }
+    ]
+   }
+  ],
+  "createdBy": "kim",
+  "createdAt": "ago:86400",
+  "reviewedBy": "kyle",
+  "reviewedAt": "ago:72000",
+  "reviewNote": "",
+  "version": 2,
+  "summary": {
+   "clears": [
+    {
+     "id": "f1",
+     "advisory": "CVE-2024-6387",
+     "package": "openssh-server",
+     "target": "nas-01",
+     "bucket": "P1",
+     "kev": true,
+     "step": 0
+    }
+   ],
+   "likely": [
+    {
+     "id": "f2",
+     "advisory": "CVE-2023-44487",
+     "package": "golang.org/x/net",
+     "target": "jellyfin/jellyfin:10.9",
+     "bucket": "P2",
+     "kev": true,
+     "step": 1
+    }
+   ],
+   "remains": [],
+   "risk": "medium",
+   "steps": 2,
+   "downtime": {
+    "seconds": 95,
+    "longest": 60,
+    "basis": "From the last runs of these steps"
+   }
+  },
+  "dryRun": {
+   "at": "ago:68400",
+   "ok": true,
+   "steps": [
+    {
+     "index": 0,
+     "action": "upgrade-packages",
+     "target": "nas-01",
+     "environment": "nas-01",
+     "ok": true,
+     "checks": [
+      {
+       "name": "Backup",
+       "ok": true,
+       "detail": "nas-daily ran 3 hours ago"
+      }
+     ],
+     "changes": [
+      "openssh-server 1:9.2p1-2 → 1:9.2p1-2+deb12u3"
+     ],
+     "restarts": [
+      "ssh"
+     ],
+     "reboot": false
+    }
+   ]
+  },
+  "procedures": {},
+  "override": "",
+  "lastRun": {
+   "status": "succeeded",
+   "createdAt": "ago:64800",
+   "finishedAt": "ago:63000"
+  },
+  "exclusions": []
+ },
+ "/vulnerabilities/plans/p2": {
+  "id": "p2",
+  "name": "Fix CVE-2024-45337",
+  "status": "draft",
+  "filter": {
+   "environment": "e2",
+   "artifact": "",
+   "priority": [],
+   "severity": [],
+   "findings": [
+    "f3"
+   ]
+  },
+  "items": [
+   {
+    "action": "use-fixed-image",
+    "artifactId": "art-linuxserver/sonarr:4",
+    "kind": "image",
+    "target": "linuxserver/sonarr:4",
+    "detail": "Deploy linuxserver/sonarr:4.0.11",
+    "risk": "low",
+    "places": [
+     {
+      "environmentId": "e2",
+      "environment": "media-02",
+      "containers": [
+       "sonarr"
+      ]
+     }
+    ],
+    "findings": [
+     {
+      "id": "f3",
+      "advisory": "CVE-2024-45337",
+      "package": "golang.org/x/crypto",
+      "installed": "0.21.0",
+      "fixed": "0.31.0",
+      "status": "fixed",
+      "bucket": "P1",
+      "kev": false
+     }
+    ]
+   }
+  ],
+  "createdBy": "kyle",
+  "createdAt": "ago:10800",
+  "reviewedBy": "",
+  "reviewedAt": null,
+  "reviewNote": "",
+  "version": 2,
+  "procedures": {},
+  "override": "",
+  "exclusions": []
+ },
+ "/vulnerabilities/runs": [
+  {
+   "id": "r1",
+   "planId": "p1",
+   "plan": "Remediation 11/23/2026",
+   "jobId": "j1",
+   "status": "succeeded",
+   "requestedBy": "kyle",
+   "override": "",
+   "scheduledFor": null,
+   "startedAt": "ago:64800",
+   "finishedAt": "ago:63000",
+   "createdAt": "ago:64800",
+   "steps": [
+    {
+     "index": 0,
+     "action": "upgrade-packages",
+     "target": "nas-01",
+     "environment": "nas-01",
+     "status": "succeeded",
+     "detail": "2 packages upgraded",
+     "backup": {
+      "policy": "nas-daily",
+      "runId": "b7c1e2d3f4",
+      "finishedAt": "ago:75600",
+      "ran": false
+     },
+     "before": [],
+     "after": [],
+     "resolved": [
+      "f1"
+     ],
+     "remaining": [],
+     "rollback": {
+      "condition": "",
+      "attempted": false,
+      "result": ""
+     },
+     "batch": 0
+    }
+   ]
+  }
+ ],
+ "/vulnerabilities/reports": [
+  {
+   "id": "rd1",
+   "kind": "summary",
+   "channel": "alerters",
+   "actor": "system",
+   "at": "ago:172800",
+   "summary": "Weekly summary: 7 open, 2 known exploited"
+  }
+ ],
+ "/vulnerabilities/drafts": []
+}

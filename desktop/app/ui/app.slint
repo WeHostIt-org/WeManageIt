@@ -1,20 +1,22 @@
 // WeManageIt Desktop's window. The OS draws the title bar; the pages draw
 // everything inside it in Graphite.
+// The wordmark font, embedded (SIL Open Font License, fonts/OFL.txt).
+import "fonts/PressStart2P-Regular.ttf";
 import { Graphite } from "theme/graphite.slint";
-import { AppState, Page, Section, DeployParam, MapNode, MapFrame, Chip, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
+import { AppState, Page, Section, FormField, FormCheck, FormIndex, DeployParam, SmNode, SmLabel, SmRow, StkRow, StkCtr, StkSvc, StkFilter, Chip, NavEntry, AreaEntry, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
 import { TableColumn, TableCell, TableRow, TableMenuItem } from "components/data-table.slint";
 import { TermRun, TermRow } from "components/terminal-view.slint";
 import { ConnectPage } from "pages/connect.slint";
 import { BrowserWaitPage } from "pages/browser-wait.slint";
 import { ShellPage } from "pages/shell.slint";
 import { StepUpDialog } from "pages/step-up.slint";
-import { DeployDialog } from "pages/deploy.slint";
-import { RestoreDialog } from "pages/restore.slint";
-import { SwitcherMenu, InboxPopover, AccountMenu } from "pages/menus.slint";
+import { SwitcherMenu, InboxPopover, AccountMenu, AreaMenu } from "pages/menus.slint";
+import { FormDialog, SecretDialog } from "components/form.slint";
 import { Palette } from "std-widgets.slint";
 import { Tokens } from "theme/tokens.slint";
+import { LineFig, LinePath, LineRow, LineTick } from "components/linechart.slint";
 
-export { Graphite, AppState, Page, Section, Chip, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow }
+export { Graphite, AppState, Page, Section, Chip, NavEntry, AreaEntry, FormField, FormCheck, FormIndex, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow, TableColumn, TableCell, TableRow, TableMenuItem, TermRun, TermRow, LineFig, LinePath, LineRow, LineTick }
 
 export component AppWindow inherits Window {
     title: AppState.page == Page.shell ? "WeManageIt — " + AppState.server-label + " (" + AppState.server-host + ")" : "WeManageIt";
@@ -24,7 +26,7 @@ export component AppWindow inherits Window {
     min-height: 600px;
     background: Graphite.canvas;
     default-font-family: "Segoe UI";
-    default-font-size: 14px;
+    default-font-size: Tokens.body-font;
 
     // Appearance: System leaves the standard widgets on the computer's own
     // scheme and follows it; Light and Dark set both them and Graphite.
@@ -57,30 +59,35 @@ export component AppWindow inherits Window {
         height: parent.height;
     }
     // The top bar's menus, over the page. A click outside closes them.
-    if AppState.page == Page.shell && (AppState.switcher-open || AppState.inbox-open || AppState.account-open): TouchArea {
+    if AppState.page == Page.shell && (AppState.switcher-open || AppState.inbox-open || AppState.account-open || AppState.area-open): TouchArea {
         clicked => {
+            AppState.area-open = false;
             AppState.switcher-open = false;
             AppState.inbox-open = false;
             AppState.account-open = false;
         }
     }
     if AppState.page == Page.shell && AppState.switcher-open: SwitcherMenu {
-        x: 150px;
-        y: 48px;
+        x: min(AppState.switcher-x, parent.width - self.width - 16px);
+        y: Tokens.topbar-height - 10px;
+    }
+    if AppState.page == Page.shell && AppState.area-open: AreaMenu {
+        x: Tokens.sidebar-width + Tokens.topbar-padding;
+        y: Tokens.topbar-height - 10px;
     }
     if AppState.page == Page.shell && AppState.inbox-open: InboxPopover {
         x: parent.width - self.width - 16px;
-        y: 48px;
+        y: Tokens.topbar-height - 10px;
     }
     if AppState.page == Page.shell && AppState.account-open: AccountMenu {
         x: parent.width - self.width - 16px;
-        y: 48px;
+        y: Tokens.topbar-height - 10px;
     }
-    if AppState.page == Page.shell && AppState.deploy-open: DeployDialog {
+    if AppState.page == Page.shell && AppState.form-open && !AppState.form-inline: FormDialog {
         width: parent.width;
         height: parent.height;
     }
-    if AppState.page == Page.shell && AppState.restore-open: RestoreDialog {
+    if AppState.page == Page.shell && AppState.secret-open: SecretDialog {
         width: parent.width;
         height: parent.height;
     }

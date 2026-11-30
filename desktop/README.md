@@ -9,27 +9,79 @@ Core through the same public API as the web app and the Rust client
 
 | Path | What it is |
 | --- | --- |
-| `app/` | The `wemanageit-desktop` binary: the Slint UI (`app/ui`) and the glue in `app/src`. |
+| `app/` | The `wemanageit-desktop` binary: the Slint UI sources (`app/ui`, compiled by `crates/ui`) and the glue in `app/src`. |
 | `crates/core` | Server checks, browser sign-in (PKCE), live updates and settings. No UI. |
 | `crates/platform` | The OS: the keychain, the loopback sign-in listener, opening the browser, and checking signed updates. |
 | `crates/terminal` | The terminal emulator (alacritty_terminal) and the `wmi.terminal.v1` transport. |
+| `crates/ui` | Compiles the Slint UI in `app/ui` (its build script); the app re-exports it. On its own so an edit to the app's Rust does not recompile the generated UI code. |
 | `packaging/` | The `.desktop` entry, the Windows installer (wixl) and the macOS `Info.plist`. |
 | `ci/` | AppImage, icon and smoke-test scripts the pipeline runs. |
-| `tools/theme` | `go run ./desktop/tools/theme` regenerates `app/ui/theme/graphite.slint` from `web/src/graphite.css`. |
+| `app/src/webview.rs`, `webpage.rs` | Web pages in the window: the web view, the `wmi` scheme that passes the page's requests to Core with the session, and the event-stream bridge. |
+| `tools/theme` | `go run ./desktop/tools/theme` regenerates `app/ui/theme/graphite.slint` from `web/src/graphite.css`. Every other size, color and font the UI uses is a token in `app/ui/theme/tokens.slint`, with values taken from the web app. |
 
 ## Building
 
 You need Rust 1.82 or later. On Linux, also `libfontconfig-dev`,
-`libxkbcommon-dev`, `libdbus-1-dev` and `pkg-config`.
+`libxkbcommon-dev`, `libdbus-1-dev`, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`
+and `pkg-config`. The Windows (GNU) build loads `WebView2Loader.dll` at
+start: copy it from `webview2-com-sys-<version>/x64/` in the Cargo registry
+beside the built `.exe` (the pipeline and the installer do this).
 
 ```bash
 cd desktop
 cargo run -p wemanageit-desktop
 ```
 
-`--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|backups|restore|status|incident|oncall|changes|approvals|fleets|vulnerabilities|software|compliance|fail2ban|account|identity|procedures|runbooks|schedules|triggers|workers|checkouts|builds|runners|gitops|syncs|promotions|delivery|connections|storage|datatables|flows|scripts|dashboards|explore|metrics|logs|traces|profiles|rules|silences|slos|cost|inbox|alerts|about|search|appearance|light` (a page name such as `identity:3` opens that tab of a Phase 4–6 page) shows a page with sample data and no
+`--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|backups|restore|status|incident|oncall|changes|approvals|fleets|vulnerabilities|software|compliance|fail2ban|account|identity|procedures|runbooks|schedules|triggers|workers|checkouts|builds|runners|gitops|syncs|promotions|delivery|connections|storage|datatables|flows|dashboards|explore|metrics|logs|traces|profiles|rules|silences|slos|cost|shares|share-users|protocols|file-connections|incident-rules|inbound|incident-reports|incidents-overview|incident-settings|status-overview|vantage|status-settings|docker-sockets|uptime-import|notify-overview|notify-events|event-types|notify-sources|notify-routes|notify-templates|notify-add-ons|notify-settings|my-notifications|channels|subscribers|deliveries|marketplace|api|registries|git|webhooks|shared-configuration|import|workspace|folders|trash|workspace-settings|apps|ai-usage|pipelines|dependencies|http-routes|versions|resources|environments|activity|ingestion|telemetry-storage|correlations|snapshots|sites|web-views|inbox|alerts|about|search|appearance|light` (a page name such as `identity:3` opens that tab of a list-and-detail page) shows a page with sample data and no
 server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
-quit.
+quit, and `--light` to show it in the light theme.
+
+In debug builds, `--test-core http://127.0.0.1:5180 --web-page /#Registries`
+signs in to a local test server with the test session `desktop-test-session`
+and opens a web page in the window, without a real sign-in or the settings
+file. Slint's `--screenshot` cannot see the web view; capture the screen.
+
+`tools/exit-check.ps1` (Windows) uses the same sign-in to check that the app
+exits with a web-view page open: it quits after `-After` seconds and fails
+if the process is still there `-Grace` seconds later. Run it for Scripts,
+Boards, Content, Code and Preview after changing how the app shuts down.
+
+### Faster local builds
+
+Two opt-in settings make local dev builds much faster on Windows (GNU); they
+are not in a committed config, so CI and the release build are unchanged:
+dependencies and the generated UI (`crates/ui`) without debug info, and
+rust-lld, shipped with the toolchain, instead of ld.bfd (linking the app drops
+from minutes to seconds).
+
+```bash
+GCCLD="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-gnu/bin/gcc-ld"
+cargo --config 'profile.dev.package."*".debug=false' \
+  --config 'profile.dev.package.wmi-desktop-ui.debug=false' \
+  --config "target.x86_64-pc-windows-gnu.rustflags=[\"-Clink-arg=-fuse-ld=lld\", \"-Clink-arg=-B$GCCLD\"]" \
+  build -p wemanageit-desktop
+```
+
+Use the same flags for `clippy` and `test`; changing them rebuilds everything
+once.
+
+### Editing .slint files without compiling
+
+A `.slint` edit recompiles the whole generated UI (several minutes). For layout
+work, build once with Slint's live preview; the running app then reloads the
+`.slint` files whenever one is saved, keeping its state and demo data:
+
+```bash
+SLINT_LIVE_PREVIEW=1 cargo build -p wemanageit-desktop --features slint/live-preview
+SLINT_LIVE_PREVIEW=1 target/debug/wemanageit-desktop --demo shares+open
+```
+
+The feature adds `slint-interpreter` to `Cargo.lock`; restore the lock file
+afterwards (`git checkout Cargo.lock`) and use a separate `CARGO_TARGET_DIR`,
+so the normal build is not rebuilt. Start-up is slower, since the UI is
+interpreted. Take final screenshots from a normal build. For a quick syntax
+and type check of the UI alone, `slint-viewer --check app/ui/app.slint`
+(`cargo install slint-viewer`) takes seconds.
 
 ## Sign-in and secrets
 
@@ -79,3 +131,7 @@ New items in your notification inbox also appear as OS notifications. The
 server decides what reaches the inbox (Settings › Notifications in the web
 app), so the app shows everything that arrives there. On Linux, clicking one
 opens WeManageIt in the browser.
+
+## Icons
+
+The sidebar and top bar use the web app's Lucide icons, written as SVG files into `app/icons/lucide/` from `web/node_modules/lucide-react` (the same version as the web). Lucide is under the ISC licence; its licence text is `app/icons/lucide/LICENSE`. `src/nav.rs` lists which page uses which icon.

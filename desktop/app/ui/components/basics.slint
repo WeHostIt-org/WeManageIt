@@ -1,31 +1,163 @@
 // Graphite building blocks: buttons, tags, panels, fields and navigation.
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
+import { Spinner } from "loading.slint";
+
+// The web's icons (lucide), as path commands in a 24-unit box.
+export global Icons {
+    out property <string> refresh: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8 M21 3v5h-5 M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16 M8 16H3v5";
+    out property <string> pencil: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z M15 5l4 4";
+    out property <string> server: "M4 2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z M6 6h.01 M6 18h.01";
+    // Lucide's square, play, rotate-cw, scroll-text, ellipsis, layers,
+    // code and pause.
+    out property <string> stop: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z";
+    out property <string> play: "M6 3L20 12L6 21z";
+    out property <string> restart: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8 M21 3v5h-5";
+    out property <string> logs: "M15 12h-5 M15 8h-5 M19 17V5a2 2 0 0 0-2-2H4 M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3";
+    out property <string> more: "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0z";
+    out property <string> layers: "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12 M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17";
+    out property <string> code: "M16 18l6-6-6-6 M8 6l-6 6 6 6";
+    out property <string> pause: "M7 4h3v16H7z M14 4h3v16h-3z";
+    // An action labelled "@name" is that icon alone (pages.rs).
+    public pure function of(label: string) -> string {
+        return label == "@refresh" ? refresh : label == "@edit" ? pencil : label == "@stop" ? stop : label == "@start" || label == "@unpause" ? play
+            : label == "@restart" ? restart : label == "@logs" ? logs : label == "@more" ? more : label == "@layers" ? layers : label == "@inspect" ? code : "";
+    }
+    // Lucide's upload, download and map: the icon before a header button's
+    // words, as the web's (Import CSV, Export CSV and JSON, Service Map).
+    public pure function lead(label: string) -> string {
+        return label == "Refresh" || label == "Search Again" || label == "Check Again" ? refresh : label == "Open Page" ? "M15 3h6v6 M10 14L21 3 M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" : label == "Export TOML" ? "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M12 18v-6 M9 15l3 3 3-3" : label == "Remove Selected" || label == "Uninstall" ? "M3 6h18 M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6 M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2 M10 11v6 M14 11v6" : label == "Access" ? "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8z M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75"
+            : label == "Add Image" ? "M16 5h6 M19 2v6 M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5 M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21 M7 9a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
+            : label == "Import CSV" || label == "Upload Files" ?"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12"
+            : label == "Export CSV" || label == "Export JSON" ? "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3"
+            : label == "New Checkout" || label == "New Build" || label == "New Build Runner" || label == "Create Procedure" || label == "New Trigger" || label == "Add Sync" || label == "New Worker Group" || label == "New Schedule" || label == "New Runbook" || label == "Promote Changes" || label == "New Route" || label == "New Resource" || label == "New Credential" || label == "New Pipeline" || label == "New Table" ? "M5 12h14 M12 5v14"
+            : label == "New Folder" ? "M12 10v6 M9 13h6 M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"
+            : label == "New App" ? "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M10 4v4 M2 8h20 M6 4v4"
+            : label == "Scan a Server" ? "M3 7V5a2 2 0 0 1 2-2h2 M17 3h2a2 2 0 0 1 2 2v2 M21 17v2a2 2 0 0 1-2 2h-2 M7 21H5a2 2 0 0 1-2-2v-2 M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M16 16l-1.9-1.9"
+            // The Observe pages' header buttons (p23), as the web's: plus, upload,
+            // telescope, flame, git-compare, clock (a range preset) and copy.
+            : label == "Connect a Website" || label == "New Rule" || label == "New SLO" || label == "New Silence" || label == "New Correlation" || label == "Add a Data Source" || label == "New Scrape Job" || label == "New Profile Target" || label == "New Token" || label == "New Ingest Token" ? "M5 12h14 M12 5v14"
+            : label == "Import" ? "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12"
+            : label == "Open in Explore" || label == "Explore" ? "M10.065 12.493l-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.265l13.504-4.44 M13.56 11.747l4.332-.924 M16 21l-3.105-6.21 M16.485 5.94a2 2 0 0 1 1.455-2.425l1.09-.272a1 1 0 0 1 1.212.727l1.515 6.06a1 1 0 0 1-.727 1.213l-1.09.272a2 2 0 0 1-2.425-1.455z M6.158 8.633l1.114 4.456 M8 21l3.105-6.21 M10 13a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
+            : label == "Single" ? "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"
+            : label == "Diff" ? "M15 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M3 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M13 6h3a2 2 0 0 1 2 2v7 M11 18H8a2 2 0 0 1-2-2V9"
+            : label == "Last 5 minutes" || label == "Last 15 minutes" || label == "Last 30 minutes" || label == "Last 1 hour" || label == "Last 3 hours" || label == "Last 6 hours" || label == "Last 12 hours" || label == "Last 24 hours" || label == "Last 2 days" || label == "Last 7 days" || label == "Last 30 days" ? "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M12 6v6l4 2"
+            : label == "Copy Link" ? "M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2z M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"
+            : label == "Service Map" ? "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z M15 5.764v15 M9 3.236v15" : "";
+    }
+    public pure function name(label: string) -> string {
+        return label == "@refresh" ? "Refresh" : label == "@edit" ? "Edit" : label == "@stop" ? "Stop" : label == "@start" ? "Start" : label == "@unpause" ? "Unpause"
+            : label == "@restart" ? "Restart" : label == "@logs" ? "Logs" : label == "@more" ? "More Actions" : label == "@layers" ? "Layers" : label == "@inspect" ? "Inspect" : label;
+    }
+}
 
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
     in property <bool> enabled: true;
+    // An icon instead of the text (Icons.of).
+    in property <string> icon;
+    in property <string> label-for-icon;
+    // An icon before the text (Icons.lead).
+    in property <string> lead;
+    // An icon after the text (the web's forward arrow).
+    in property <string> trail;
+    // The web's icon button in a table row: no frame until hovered.
+    in property <bool> flat;
+    // The web's danger button: filled red.
+    in property <bool> danger;
+    // The web's open disclosure (Filters while its panel shows): a cyan
+    // edge on the selected tint; and a count in a cyan pill after the words.
+    in property <bool> pressed;
+    in property <string> count;
+    // While the work it started runs (the web's busy button): a spinner in
+    // place of the leading icon (or before the words), the words kept or
+    // busy-text when given, never narrower than at rest, full strength
+    // even when disabled, and no further clicks.
+    in property <bool> busy;
+    in property <string> busy-text;
+    // The web's link button (<a class="button">): the words at 600 and
+    // underlined, as its default Underline Links reading choice.
+    in property <bool> underline;
     callback clicked;
-    height: 34px;
-    min-width: label.preferred-width + 28px;
+    property <bool> lit: root.enabled || root.busy;
+    property <bool> leading: root.lead != "" || root.busy;
+    height: Tokens.control-height;
+    // As wide as its words in a row, as the web's; a column still fills.
+    horizontal-stretch: 0;
+    min-width: root.icon != "" ? Tokens.control-height : max(label.preferred-width, rest.preferred-width) + 2 * Tokens.button-padding + (root.leading ? 24px : 0px) + (root.trail != "" ? 24px : 0px) + (root.count != "" ? pill.width + 6px : 0px);
     border-radius: Tokens.radius;
-    border-width: root.primary ? 0px : 1px;
-    border-color: Tokens.control-edge;
-    opacity: root.enabled ? 1 : 0.5;
-    background: root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : (touch.has-hover && root.enabled ? Graphite.panel-raised : transparent);
+    border-width: root.primary || root.flat || root.danger ? 0px : 1px;
+    border-color: root.pressed ? Graphite.cyan : Graphite.edge;
+    opacity: root.lit ? 1 : 0.5;
+    background: root.danger ? (touch.has-hover && root.enabled ? Tokens.danger-fill.darker(0.15) : Tokens.danger-fill) : root.primary ? (touch.has-hover && root.enabled ? Tokens.action-hover : Graphite.action) : root.pressed ? Graphite.selected : (touch.has-hover && root.enabled ? Graphite.panel-raised : root.flat ? transparent : Graphite.panel);
     accessible-role: AccessibleRole.button;
-    accessible-label: root.text;
+    accessible-label: root.icon != "" ? root.label-for-icon : root.text;
     accessible-action-default => {
-        if (root.enabled) {
+        if (root.enabled && !root.busy) {
             root.clicked();
         }
     }
     forward-focus: focus;
+    // The resting words, unseen: the busy button keeps their width.
+    rest := Text {
+        visible: false;
+        text: root.icon != "" ? "" : root.text;
+        font-size: Tokens.control-font;
+        font-weight: root.primary ? Tokens.primary-weight : 500;
+    }
+    if root.busy && root.icon != "": Spinner {
+        x: (parent.width - 14px) / 2;
+        y: (parent.height - 14px) / 2;
+        ink: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
+    }
+    if root.busy && root.icon == "": Spinner {
+        x: (root.width - 24px - label.preferred-width) / 2 + 1px;
+        y: (parent.height - 14px) / 2;
+        ink: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
+    }
+    if root.icon != "" && !root.busy: Path {
+        x: (parent.width - 16px) / 2;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.icon;
+        stroke: root.primary ? Tokens.action-ink : Graphite.foreground;
+        stroke-width: 2px;
+        fill: transparent;
+    }
+    // Just before the words, which sit centred after it.
+    if root.lead != "" && root.icon == "" && !root.busy: Path {
+        x: (root.width - 24px - label.preferred-width) / 2;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.lead;
+        stroke: root.primary ? Tokens.action-ink : Graphite.foreground;
+        stroke-width: 2px;
+        fill: transparent;
+    }
+    // Just after the words.
+    if root.trail != "" && root.icon == "": Path {
+        x: (root.width - 24px + label.preferred-width) / 2 + 8px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.trail;
+        stroke: root.primary ? Tokens.action-ink : Graphite.foreground;
+        stroke-width: 2px;
+        fill: transparent;
+    }
     focus := FocusScope {
         key-pressed(event) => {
-            if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+            if (root.enabled && !root.busy && (event.text == Key.Return || event.text == " ")) {
                 root.clicked();
                 return accept;
             }
@@ -33,19 +165,44 @@ export component Button inherits Rectangle {
         }
     }
     label := Text {
-        width: parent.width;
+        x: root.leading && root.icon == "" ? 24px : 0px;
+        width: parent.width - self.x - (root.count != "" ? pill.width + 6px : 0px) - (root.trail != "" && root.icon == "" ? 24px : 0px);
         height: parent.height;
-        text: root.text;
-        color: root.primary ? Tokens.action-ink : Graphite.foreground;
-        font-size: 14px;
-        font-weight: 600;
+        text: root.icon != "" ? "" : root.busy && root.busy-text != "" ? root.busy-text : root.text;
+        color: root.primary ? Tokens.action-ink : root.danger ? Tokens.danger-ink : Graphite.foreground;
+        font-size: Tokens.control-font;
+        font-weight: root.primary ? Tokens.primary-weight : root.underline ? 600 : 500;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: AccessibleRole.none;
     }
+    if root.underline && root.icon == "": Rectangle {
+        x: label.x + (label.width - label.preferred-width) / 2;
+        y: (root.height + Tokens.control-font) / 2 + 2px;
+        width: label.preferred-width;
+        height: 1px;
+        background: label.color;
+    }
+    pill := Rectangle {
+        visible: root.count != "";
+        width: max(20px, pc.preferred-width + 12px);
+        height: 20px;
+        x: parent.width - self.width - Tokens.button-padding + 4px;
+        y: (parent.height - 20px) / 2;
+        border-radius: 10px;
+        background: Graphite.cyan;
+        pc := Text {
+            text: root.count;
+            color: Tokens.pill-ink;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
     touch := TouchArea {
-        enabled: root.enabled;
-        mouse-cursor: pointer;
+        enabled: root.enabled && !root.busy;
+        mouse-cursor: root.busy ? MouseCursor.progress : MouseCursor.pointer;
         clicked => {
             root.clicked();
         }
@@ -66,19 +223,35 @@ export component Button inherits Rectangle {
 export component Tag inherits Rectangle {
     in property <string> text;
     in property <int> tone;
-    height: 22px;
-    width: t.preferred-width + 16px;
-    border-radius: 6px;
-    background: root.tone == 1 ? Tokens.good-tint : root.tone == 2 ? Tokens.warn-tint : root.tone == 3 ? Tokens.bad-tint : Graphite.panel-raised;
+    // Tone 5 is the web's kind chip beside a resource's title: a border,
+    // no dot. Tone 6 is File Sharing's kind chip (.fs-kind): the raised
+    // colour, the text colour, no border and no dot.
+    property <bool> plain: root.tone == 5 || root.tone == 6;
+    height: root.tone == 6 ? 23px : Tokens.badge-height;
+    width: t.preferred-width + (root.tone == 6 ? 14px : 2 * Tokens.badge-padding) + (root.plain ? 0px : 11px);
+    border-radius: root.tone == 6 ? 5px : Tokens.badge-radius;
+    border-width: root.tone == 5 ? 1px : 0px;
+    border-color: Graphite.edge;
+    background: root.tone == 6 ? Graphite.panel-raised : root.tone == 1 ? Tokens.good-tint : root.tone == 2 ? Tokens.warn-tint : root.tone == 3 ? Tokens.bad-tint : root.tone == 4 ? Graphite.selected : Tokens.neutral-tint;
     accessible-role: AccessibleRole.text;
     accessible-label: root.text;
+    // The dot the web badge has, in the text color.
+    if !root.plain: Rectangle {
+        x: Tokens.badge-padding;
+        y: (parent.height - 5px) / 2;
+        width: 5px;
+        height: 5px;
+        border-radius: 2.5px;
+        background: t.color;
+    }
     t := Text {
-        x: 8px;
+        x: (root.tone == 6 ? 7px : Tokens.badge-padding) + (root.plain ? 0px : 11px);
         height: parent.height;
         vertical-alignment: center;
         text: root.text;
-        color: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : root.tone == 4 ? Graphite.cyan : Graphite.secondary;
-        font-size: 12.5px;
+        color: root.tone == 6 ? Graphite.foreground : root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : root.tone == 4 ? Graphite.cyan : Graphite.secondary;
+        font-size: root.tone == 5 ? 13px : root.tone == 6 ? 14px : Tokens.badge-font;
+        font-weight: root.plain ? 500 : Tokens.badge-weight;
         accessible-role: AccessibleRole.none;
     }
 }
@@ -92,20 +265,21 @@ export component Panel inherits Rectangle {
 
 export component Heading inherits Text {
     color: Graphite.foreground;
-    font-size: 26px;
-    font-weight: 700;
+    font-size: Tokens.title-font;
+    font-weight: Tokens.title-weight;
+    letter-spacing: Tokens.title-spacing;
     accessible-role: AccessibleRole.text;
 }
 
 export component Body inherits Text {
-    color: Graphite.secondary;
-    font-size: 14px;
+    color: Tokens.description;
+    font-size: Tokens.description-font;
     wrap: word-wrap;
 }
 
 export component Small inherits Text {
     color: Graphite.muted;
-    font-size: 12.5px;
+    font-size: Tokens.small-font;
     wrap: word-wrap;
 }
 
@@ -141,32 +315,48 @@ export component Field inherits VerticalLayout {
     }
 }
 
+// On the charcoal sidebar it keeps the fixed colors the web uses there;
+// elsewhere it follows the theme.
 export component Wordmark inherits HorizontalLayout {
-    in property <length> size: 13px;
+    in property <length> size: Tokens.wordmark-size;
+    in property <bool> on-sidebar;
     spacing: 0px;
     alignment: start;
     Text {
-        text: "WeManage";
+        text: "We";
         font-family: Tokens.wordmark;
         font-size: root.size;
-        color: Graphite.foreground;
+        color: root.on-sidebar ? Tokens.wordmark-we : Graphite.foreground;
+        vertical-alignment: center;
+    }
+    Text {
+        text: "Manage";
+        font-family: Tokens.wordmark;
+        font-size: root.size;
+        color: root.on-sidebar ? Tokens.wordmark-manage : Graphite.cyan;
         vertical-alignment: center;
     }
     Text {
         text: "It";
         font-family: Tokens.wordmark;
         font-size: root.size;
-        color: Graphite.pink;
+        color: root.on-sidebar ? Tokens.wordmark-it : Graphite.pink;
         vertical-alignment: center;
     }
 }
 
-export component SectionLabel inherits Text {
-    color: Graphite.muted;
-    font-size: 12px;
-    font-weight: 600;
-    height: 30px;
-    vertical-alignment: bottom;
+// A sidebar section name, as on the web.
+export component SectionLabel inherits Rectangle {
+    in property <string> text;
+    height: Tokens.nav-label-height;
+    Text {
+        x: 12px;
+        y: parent.height - self.height - 10px;
+        text: root.text;
+        color: Tokens.sidebar-label;
+        font-size: Tokens.nav-label-font;
+        font-weight: 500;
+    }
 }
 
 export component NavItem inherits Rectangle {
@@ -174,35 +364,73 @@ export component NavItem inherits Rectangle {
     in property <string> count;
     in property <bool> active;
     in property <bool> dimmed;
+    // The web's icon for the page (nav.rs).
+    in property <image> icon;
     // Items inside a folding group sit further in.
     in property <length> indent;
+    // A mark at the right: a plugin's other area (nav.rs).
+    in property <image> tag;
+    in property <string> tag-label;
     callback clicked;
-    height: 34px;
+    height: Tokens.nav-height;
     border-radius: Tokens.radius;
-    background: root.active ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+    background: root.active ? Tokens.sidebar-active-bg : (touch.has-hover ? Tokens.sidebar-hover-bg : transparent);
     accessible-role: AccessibleRole.tab;
-    accessible-label: root.text;
+    accessible-label: root.tag-label != "" ? root.text + ", " + root.tag-label : root.text;
     accessible-action-default => {
         root.clicked();
     }
     HorizontalLayout {
         padding-left: 12px + root.indent;
         padding-right: 12px;
+        spacing: 12px;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                width: 19px;
+                height: 19px;
+                source: root.icon;
+                colorize: root.active ? Tokens.sidebar-active-ink : root.dimmed ? Tokens.dimmed : (touch.has-hover ? Tokens.sidebar-ink-strong : Tokens.sidebar-ink);
+                accessible-role: AccessibleRole.none;
+            }
+        }
         Text {
             horizontal-stretch: 1;
             vertical-alignment: center;
             text: root.text;
-            color: root.active ? Graphite.cyan : root.dimmed ? Tokens.dimmed : Graphite.secondary;
-            font-size: 14.5px;
-            font-weight: root.active ? 600 : 400;
+            color: root.active ? Tokens.sidebar-active-ink : root.dimmed ? Tokens.dimmed : (touch.has-hover ? Tokens.sidebar-ink-strong : Tokens.sidebar-ink);
+            font-size: Tokens.nav-font;
+            font-weight: Tokens.nav-weight;
+            overflow: elide;
             accessible-role: AccessibleRole.none;
         }
-        Text {
-            vertical-alignment: center;
-            text: root.count;
-            color: root.active ? Graphite.cyan : Graphite.muted;
-            font-size: 12.5px;
-            accessible-role: AccessibleRole.none;
+        if root.tag.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: root.tag;
+                colorize: root.active ? Tokens.sidebar-active-ink : (touch.has-hover ? Tokens.sidebar-ink-strong : Tokens.sidebar-ink);
+                accessible-role: AccessibleRole.none;
+            }
+        }
+        // The count, in a pill as on the web.
+        if root.count != "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 22px;
+                width: max(22px, n.preferred-width + 12px);
+                border-radius: 11px;
+                background: Tokens.sidebar-count-bg;
+                n := Text {
+                    text: root.count;
+                    color: Tokens.sidebar-count-ink;
+                    font-size: 12.5px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
         }
     }
     touch := TouchArea {
@@ -218,9 +446,9 @@ export component NavGroup inherits Rectangle {
     in property <string> text;
     in property <string> count;
     in-out property <bool> open;
-    height: 30px;
+    height: Tokens.nav-height;
     border-radius: Tokens.radius;
-    background: touch.has-hover ? Graphite.panel-raised : transparent;
+    background: touch.has-hover ? Tokens.sidebar-hover-bg : transparent;
     accessible-role: AccessibleRole.button;
     accessible-label: root.text;
     accessible-expandable: true;
@@ -245,23 +473,23 @@ export component NavGroup inherits Rectangle {
                 commands: root.open ? "M 1 3 L 5 7 L 9 3" : "M 3 1 L 7 5 L 3 9";
                 viewbox-width: 10;
                 viewbox-height: 10;
-                stroke: Graphite.muted;
+                stroke: Tokens.sidebar-label;
                 stroke-width: 1.5px;
             }
         }
         Text {
             horizontal-stretch: 1;
             text: root.text;
-            color: Graphite.muted;
-            font-size: 13px;
-            font-weight: 600;
+            color: touch.has-hover ? Tokens.sidebar-ink-strong : Tokens.sidebar-ink;
+            font-size: Tokens.nav-font;
+            font-weight: Tokens.nav-weight;
             vertical-alignment: center;
             accessible-role: AccessibleRole.none;
         }
         Text {
             text: root.count;
-            color: Graphite.muted;
-            font-size: 11.5px;
+            color: Tokens.sidebar-label;
+            font-size: 12.5px;
             vertical-alignment: center;
             accessible-role: AccessibleRole.none;
         }

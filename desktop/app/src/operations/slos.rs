@@ -1,119 +1,474 @@
-//! SLOs (mockup 56): service level objectives with each one's report: what
-//! it achieved, the error budget left and how fast it burns. Creating and
-//! editing stay in the browser.
+//! SLOs (Observe), as the web's page: each objective with its target, what
+//! it achieved, the error budget left and how fast it burns. New SLO and
+//! Edit are the web's three-step wizard, native: the indicator, the target
+//! and window, then the name and alerting. Deleting one (with its alert
+//! rules) opens the browser.
+
+use std::rc::Rc;
 
 use serde_json::{json, Value};
 
-use super::catalog::{facts, list, n, s, time, Chart, Items, Request, Side, Spec, Tab};
-use super::chart::{Plot, Series};
-use crate::rows::{cell, title_case};
+use super::catalog::{s, Items, Side, Spec, Tab};
+use super::checkouts::{again, arr, data, demo_data, page_data};
+use crate::forms::{Field as F, Form, Kind as FK};
+use crate::kube::{row, sec, t, Cx};
 use crate::TableCell;
 
-const WINDOWS: [&str; 4] = ["1h", "6h", "1d", "3d"];
+pub async fn extra(client: &wemanageit::Client) -> Value {
+    let list = client.call("GET", "/api/observe/slos", &[], None).await.unwrap_or(Value::Null);
+    let mut reports = serde_json::Map::new();
+    for o in arr(&list).iter() {
+        let id = s(o, "id").into_owned();
+        let path = format!("/api/observe/slos/{}/report", crate::search::encode(&id));
+        let r = match client.call("GET", &path, &[], None).await {
+            Ok(v) => v,
+            Err(e) => json!({ "_error": e.to_string() }),
+        };
+        reports.insert(id, r);
+    }
+    let folders = client.call("GET", "/api/dashboard-folders", &[], None).await.unwrap_or(json!([]));
+    json!({ "reports": reports, "folders": folders })
+}
 
-fn pct(f: f64) -> String {
-    let p = f * 100.0;
-    if (p - p.round()).abs() < 1e-9 {
-        format!("{p:.0}%")
-    } else if p >= 99.0 {
-        format!("{p:.2}%")
-    } else {
-        format!("{p:.1}%")
+pub fn demo_extra() -> Value {
+    let d = demo_data();
+    let mut reports = serde_json::Map::new();
+    for o in arr(&d["/observe/slos"]).iter() {
+        let id = s(o, "id").into_owned();
+        reports.insert(id.clone(), d[format!("/observe/slos/{id}/report").as_str()].clone());
+    }
+    json!({ "reports": reports, "folders": d["/dashboard-folders"] })
+}
+
+/// A share as the web's percent(): "Unknown" when there is none.
+fn percent(v: &Value, digits: usize) -> String {
+    match v.as_f64() {
+        Some(f) if f.is_finite() => format!("{:.*}%", digits, f * 100.0),
+        _ => "Unknown".into(),
     }
 }
 
-fn sli(v: &Value) -> String {
-    let i = &v["sli"];
-    match s(i, "type").as_ref() {
-        "ratio" => "Ratio of good to all".into(),
-        "threshold" => format!("Threshold · {} {}", s(i, "op"), s(i, "threshold")),
-        other => title_case(other),
+/// The error budget's Status: its tone (26 good, 27 warn, 28 bad, 29
+/// unknown) and word, as the web's budgetTone.
+fn budget(b: &Value) -> (i32, &'static str) {
+    match b.as_f64() {
+        None => (29, "Unknown"),
+        Some(b) if b <= 0.0 => (28, "Exhausted"),
+        Some(b) if b < 0.25 => (27, "Running low"),
+        _ => (26, "Healthy"),
     }
 }
 
-fn cells(v: &Value, now: i64) -> Vec<TableCell> {
-    vec![
-        cell(s(v, "name").into_owned(), if s(v, "description").is_empty() { sli(v) } else { s(v, "description").into_owned() }, 0),
-        cell(v["target"].as_f64().map(pct).unwrap_or_else(|| "—".into()), "", 0),
-        cell(format!("{} d", n(v, "windowDays")), "", 0),
-        cell(list(v, "rules").len().to_string(), "", 0),
-        cell(time(v, "updatedAt", now, "—"), s(v, "createdBy").into_owned(), 0),
-    ]
+fn number(v: &Value) -> String {
+    match v.as_f64() {
+        Some(f) => {
+            let t = format!("{f}");
+            t.strip_suffix(".0").map(str::to_string).unwrap_or(t)
+        }
+        None => s(v, "").into_owned(),
+    }
 }
 
-/// The report, once loaded.
-fn side(v: &Value, _: i64) -> Side {
-    let r = &v["chart"];
-    let burn = |w: &str| r["burnRates"][w].as_f64().map(|b| format!("{b:.1}×")).unwrap_or_default();
-    let mut pairs = vec![
-        ("Target", v["target"].as_f64().map(pct).unwrap_or_default()),
-        ("Achieved", r["achieved"].as_f64().map(pct).unwrap_or_default()),
-        ("Budget Left", r["budgetRemaining"].as_f64().map(pct).unwrap_or_default()),
-    ];
-    for w in WINDOWS {
-        pairs.push((["Burn 1 h", "Burn 6 h", "Burn 1 d", "Burn 3 d"][WINDOWS.iter().position(|x| *x == w).unwrap_or(0)], burn(w)));
+pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
+    let (items, x) = data(p);
+    let write = super::is_operator(st);
+    st.set_list_crumbs(crate::kube::strings(&["Observe".into(), "SLOs".into()]));
+    st.set_list_title(SLOS.title.into());
+    let mut bands = vec![];
+    if p.items.first().is_some_and(Value::is_array) && items.is_empty() {
+        let mut e = sec("slo-empty", 14, "No SLOs Yet");
+        e.note = "An SLO measures an indicator, such as the share of successful requests, against a target over 7 to 30 days, and can alert when the budget burns too fast.".into();
+        bands.push(crate::kube::one(e));
+    } else if !items.is_empty() {
+        let rows = items
+            .iter()
+            .map(|o| {
+                let sli = &o["sli"];
+                let kind =
+                    if s(sli, "type") == "ratio" { "Good ÷ total".to_string() } else { format!("Threshold {} {}", s(sli, "op"), number(&sli["threshold"])) };
+                let mut detail = format!("{kind} · {} days", number(&o["windowDays"]));
+                if !s(o, "description").is_empty() {
+                    detail = format!("{detail} · {}", s(o, "description"));
+                }
+                let r = &x["reports"][s(o, "id").as_ref()];
+                let budget_cell = if !s(r, "_error").is_empty() {
+                    t(format!("Not measured: {}", s(r, "_error"))).tone(29)
+                } else {
+                    let (tone, word) = budget(&r["budgetRemaining"]);
+                    let mut c = t(format!("{} · {word}", percent(&r["budgetRemaining"], 1))).tone(tone);
+                    let errors: Vec<String> = arr(&r["errors"]).iter().filter_map(|e| e.as_str().map(str::to_string)).collect();
+                    if !errors.is_empty() {
+                        c = c.sub(errors.join("\n"));
+                    }
+                    c
+                };
+                let burn = |k: &str| match r["burnRates"][k].as_f64() {
+                    Some(v) => format!("{v:.2}×"),
+                    None => "Unknown".into(),
+                };
+                let mut burns = t(format!("{} · {} · {} · {}", burn("1h"), burn("6h"), burn("1d"), burn("3d")));
+                if r["burnRates"]["1h"].as_f64().unwrap_or(0.0) > 14.4 {
+                    burns = burns.sub("Fast burn");
+                }
+                let al = &o["alerting"];
+                let (fast, slow) = (al["fastBurn"].as_bool() == Some(true), al["slowBurn"].as_bool() == Some(true));
+                let alerting = if fast || slow {
+                    let which: Vec<&str> = [(fast, "Fast"), (slow, "Slow")].iter().filter(|w| w.0).map(|w| w.1).collect();
+                    t(format!("{} burn", which.join(" and "))).tone(26)
+                } else {
+                    t("Off").tone(29)
+                };
+                let mut cells = vec![
+                    t(s(o, "name").into_owned()).bold().sub(detail),
+                    t(percent(&o["target"], 2)).tone(21),
+                    t(percent(&r["achieved"], 3)).tone(21),
+                    budget_cell,
+                    burns,
+                    alerting,
+                ];
+                if write {
+                    let mut acts = t("");
+                    acts.button = "Edit".into();
+                    acts.button2 = "Delete".into();
+                    acts.plain2 = true;
+                    cells.push(acts);
+                }
+                row(cells)
+            })
+            .collect();
+        let (head, widths): (Vec<&str>, Vec<f32>) = if write {
+            (
+                vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting", ""],
+                vec![470.0, 80.0, 90.0, 185.0, 255.0, 165.0, 175.0],
+            )
+        } else {
+            (
+                vec!["SLO", "Target", "Achieved", "Error budget left", "Burn rate (1 h · 6 h · 1 d · 3 d)", "Alerting"],
+                vec![470.0, 80.0, 90.0, 185.0, 255.0, 165.0],
+            )
+        };
+        // In pixels, as the web's: the SLO keeps its room and the table
+        // scrolls sideways rather than squeezing it.
+        let mut k = crate::kube::wide_table(sec("slo-list", 0, "Objectives"), &head, &widths, rows);
+        k.meta = items.len().to_string().into();
+        bands.push(crate::kube::one(k));
     }
-    let errors = r["errors"].as_array().map(|e| e.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")).unwrap_or_default();
-    let mut side = facts(
-        &s(v, "name"),
-        &pairs,
-        if errors.is_empty() { "A burn rate over 1× spends the budget before the window ends. Editing is in the browser.".into() } else { errors },
+    let head =
+        if write { vec![crate::ActionItem { id: "slo-new".into(), label: "New SLO".into(), primary: true, needs_row: false, danger: false }] } else { vec![] };
+    crate::panels::show(st, "slos", "Targets for how often a service is good, and how fast the error budget burns", head, bands);
+}
+
+// ---- The wizard -----------------------------------------------------------------------
+
+const STEPS: [&str; 3] = ["1. Indicator", "2. Target and window", "3. Name and alerting"];
+
+fn val(f: &Form, key: &str) -> String {
+    f.get(key).map(|x| x.value.clone()).unwrap_or_default()
+}
+
+fn choice(f: &Form, key: &str) -> String {
+    f.get(key).map(|x| x.choice().to_string()).unwrap_or_default()
+}
+
+fn step(f: &Form) -> usize {
+    f.get("_steps").map(|x| x.chosen + 1).unwrap_or(1)
+}
+
+fn code(key: &'static str, label: &str, value: &str) -> F {
+    let mut c = F::new(key, label, FK::Multi).value(value);
+    c.rows = 5;
+    c.mono = true;
+    c
+}
+
+fn slo_form(o: Option<&Value>, x: &Value) -> Form {
+    let blank = json!({
+        "name": "", "description": "", "folderId": "",
+        "sli": { "type": "ratio", "good": "", "total": "" },
+        "target": 0.995, "windowDays": 28,
+        "alerting": { "fastBurn": true, "slowBurn": true, "labels": {}, "annotations": {} },
+        "labels": {},
+    });
+    let v = o.cloned().unwrap_or(blank);
+    let sli = &v["sli"];
+    let mut steps = F::new("_steps", "", FK::Note);
+    steps.item = 23;
+    steps.notes = STEPS.iter().map(|x| x.to_string()).collect();
+    let mut kind = F::new(
+        "_sli",
+        "The indicator (SLI)",
+        FK::Radio(vec![("ratio".into(), "Ratio of good to total events".into()), ("threshold".into(), "Threshold on a measurement".into())]),
     );
-    if r.is_null() {
-        side.empty = "Loading its report…".into();
-    }
-    side
+    kind.item = 17;
+    kind.choose(if s(sli, "type") == "threshold" { "threshold" } else { "ratio" });
+    let mut note = F::new("", "", FK::Note);
+    note.item = 6;
+    note.hint = "Counters (wrapped in rate() for you) or PromQL that may use $__window.".into();
+    let mut op = F::new(
+        "_op",
+        "A sample is good when it is",
+        FK::Select(vec![("lt".into(), "below".into()), ("le".into(), "at most".into()), ("gt".into(), "above".into()), ("ge".into(), "at least".into())]),
+    )
+    .half();
+    let chosen_op = s(sli, "op");
+    op.choose(if chosen_op.is_empty() { "lt" } else { &chosen_op });
+    let threshold = if sli["threshold"].is_number() { number(&sli["threshold"]) } else { "0.5".into() };
+    let target = v["target"].as_f64().map(|t| {
+        let p = format!("{:.4}", t * 100.0);
+        p.trim_end_matches('0').trim_end_matches('.').to_string()
+    });
+    let mut window =
+        F::new("_window", "Window", FK::Radio(vec![("7".into(), "7 days".into()), ("28".into(), "28 days".into()), ("30".into(), "30 days".into())])).half();
+    window.item = 17;
+    window.choose(&number(&v["windowDays"]));
+    let mut folders = vec![(String::new(), "General".to_string())];
+    folders.extend(arr(&x["folders"]).iter().map(|f| (s(f, "id").into_owned(), s(f, "title").into_owned())));
+    let mut folder = F::new("_folder", "Folder", FK::Select(folders)).half();
+    folder.choose(&s(&v, "folderId"));
+    let mut description = F::new("_description", "Description", FK::Multi).value(&s(&v, "description"));
+    description.rows = 2;
+    let mut legend = F::new("", "Alerting", FK::Note);
+    legend.item = 6;
+    let check = |key: &'static str, label: &str, on: bool| {
+        let mut c = F::new(key, label, FK::Check);
+        c.on = on;
+        c
+    };
+    let fields = vec![
+        steps,
+        // 1. Indicator
+        kind,
+        note,
+        code("_good", "Good events", &s(sli, "good")),
+        code("_total", "All events", &s(sli, "total")),
+        code("_query", "Measurement (a gauge)", &s(sli, "query")),
+        op,
+        F::new("_threshold", "Threshold", FK::Number).value(&threshold).half(),
+        // 2. Target and window
+        F::new("_target", "Target (percent good)", FK::Number)
+            .value(&target.unwrap_or_else(|| "99.5".into()))
+            .hint("99.5 leaves an error budget of 0.5% of the window.")
+            .half(),
+        window,
+        // 3. Name and alerting
+        F::text("_name", "Name").value(&s(&v, "name")).half(),
+        folder,
+        description,
+        legend,
+        check("_fast", "Alert on a fast burn (2% of the budget in an hour)", v["alerting"]["fastBurn"].as_bool() == Some(true)),
+        check("_slow", "Alert on a slow burn (10% of the budget in three days)", v["alerting"]["slowBurn"].as_bool() == Some(true)),
+    ];
+    let (method, path, title) = match o {
+        Some(o) => ("PUT", format!("/api/observe/slos/{}", crate::search::encode(&s(o, "id"))), format!("Edit {}", s(o, "name"))),
+        None => ("POST", "/api/observe/slos".to_string(), "New SLO".to_string()),
+    };
+    let mut f = Form::new("slo-edit", &title, method, path, fields);
+    // The web's Observe dialog: its buttons at the left.
+    f.left = true;
+    f.wide = true;
+    f.cancel = "Cancel".into();
+    f.base = v;
+    f.adjust = adjust;
+    f.shape = |f, body| {
+        let mut b = f.base.clone();
+        let sli = if choice(f, "_sli") == "threshold" {
+            json!({ "type": "threshold", "query": val(f, "_query"), "op": choice(f, "_op"), "threshold": val(f, "_threshold").trim().parse::<f64>().unwrap_or(0.0) })
+        } else {
+            json!({ "type": "ratio", "good": val(f, "_good"), "total": val(f, "_total") })
+        };
+        b["name"] = json!(val(f, "_name"));
+        b["description"] = json!(val(f, "_description"));
+        b["folderId"] = json!(choice(f, "_folder"));
+        b["sli"] = sli;
+        b["target"] = json!(val(f, "_target").trim().parse::<f64>().unwrap_or(0.0) / 100.0);
+        b["windowDays"] = json!(choice(f, "_window").parse::<i64>().unwrap_or(28));
+        let on = |k: &str| f.get(k).is_some_and(|x| x.on);
+        b["alerting"]["fastBurn"] = json!(on("_fast"));
+        b["alerting"]["slowBurn"] = json!(on("_slow"));
+        *body = b;
+    };
+    f.saved = Some(again);
+    adjust(&mut f);
+    f
 }
 
-fn request(v: &Value) -> Option<Request> {
-    super::catalog::with_id("/api/observe/slos/{}/report", v, "id").map(Request::get)
+/// Shows the step's fields, and Next until the last step, which saves.
+fn adjust(f: &mut Form) {
+    let at = step(f);
+    let threshold = choice(f, "_sli") == "threshold";
+    let editing = f.method == "PUT";
+    for x in f.fields.iter_mut() {
+        let on = match x.key {
+            "_steps" => true,
+            "_sli" | "_good" | "_total" | "_query" | "_op" | "_threshold" => at == 1,
+            "_target" | "_window" => at == 2,
+            "_name" | "_folder" | "_description" | "_fast" | "_slow" => at == 3,
+            // The ratio's note and the Alerting legend.
+            _ => (at == 1 && x.label.is_empty()) || (at == 3 && x.label == "Alerting"),
+        };
+        x.hidden = !on
+            || (threshold && (x.key == "_good" || x.key == "_total" || (x.key.is_empty() && x.label.is_empty())))
+            || (!threshold && matches!(x.key, "_query" | "_op" | "_threshold"));
+        if x.key == "_name" {
+            x.required = at == 3;
+        }
+    }
+    f.submit = if at < 3 {
+        "Next".into()
+    } else if editing {
+        "Save the SLO".into()
+    } else {
+        "Create the SLO".into()
+    };
+    f.buttons = if at > 1 { vec![("slo-back", "Back".into())] } else { vec![] };
+    // Next moves on here; the last step sends the SLO.
+    f.local = if at < 3 { Some(next) } else { None };
 }
 
-fn draw(resp: &Value, _: &Value) -> Plot {
-    let points = WINDOWS.iter().enumerate().map(|(i, w)| (i as f64, resp["burnRates"][w].as_f64())).collect();
-    let tone = if WINDOWS.iter().any(|w| resp["burnRates"][w].as_f64().is_some_and(|b| b > 1.0)) { 2 } else { 0 };
-    Plot {
-        title: "Burn rate".into(),
-        series: vec![Series { name: "1 h · 6 h · 1 d · 3 d".into(), points, tone }],
-        bars: true,
-        unit: "×".into(),
-        start: "1 h".into(),
-        end: "3 d".into(),
-        ..Default::default()
+fn move_to(app: &crate::App, by: i32) {
+    if let Some(f) = app.form.borrow_mut().as_mut() {
+        let at = step(f) as i32 + by;
+        if let Some(x) = f.fields.iter_mut().find(|x| x.key == "_steps") {
+            x.chosen = (at.clamp(1, 3) - 1) as usize;
+        }
+        f.error.clear();
+        adjust(f);
     }
+    app.form_paint(true);
+}
+
+fn next(app: &crate::App, _body: Value) {
+    move_to(app, 1);
+}
+
+/// The wizard's Back.
+pub fn form_button(app: &crate::App, id: &str) -> bool {
+    if id != "slo-back" {
+        return false;
+    }
+    move_to(app, -1);
+    true
+}
+
+// ---- Clicks -------------------------------------------------------------------------
+
+pub fn header(app: &crate::App, id: &str) -> bool {
+    if id != "slo-new" {
+        return false;
+    }
+    let x = page_data(app).map(|(_, x)| x).unwrap_or(Value::Null);
+    app.open_form(slo_form(None, &x));
+    true
+}
+
+pub fn panel_act(app: &Rc<crate::App>, sid: &str, id: &str, row: i32, _item: i32) {
+    let Some((all, x)) = page_data(app) else { return };
+    match (sid, id) {
+        ("slo-list", "cell-button") => {
+            if let Some(o) = all.get(row.max(0) as usize) {
+                app.open_form(slo_form(Some(o), &x));
+            }
+        }
+        // Deleting removes its alert rules too: in the browser.
+        ("slo-list", "cell-button2") => app.open_browser(SLOS.web),
+        _ => {}
+    }
+}
+
+pub fn demo_form(id: &str) -> Option<Form> {
+    let d = demo_data();
+    let x = demo_extra();
+    let at = |f: &mut Form, n: usize| {
+        if let Some(s) = f.fields.iter_mut().find(|x| x.key == "_steps") {
+            s.chosen = n;
+        }
+        adjust(f);
+    };
+    match id {
+        "new" => Some(slo_form(None, &x)),
+        "edit" | "edit-2" | "edit-3" => {
+            let mut f = slo_form(arr(&d["/observe/slos"]).first(), &x);
+            at(
+                &mut f,
+                if id == "edit-2" {
+                    1
+                } else if id == "edit-3" {
+                    2
+                } else {
+                    0
+                },
+            );
+            Some(f)
+        }
+        _ => None,
+    }
+}
+
+fn cells(_v: &Value, _: i64) -> Vec<TableCell> {
+    vec![]
+}
+
+fn side(_v: &Value, _: i64) -> Side {
+    Side::default()
 }
 
 pub static SLOS: Spec = Spec {
     slug: "slos",
     crumb: "Observe › SLOs",
-    title: "SLOs",
-    description: "Service level objectives, their error budgets and how fast they burn.",
+    title: "Service Level Objectives",
+    description: "Targets for how often a service is good, and how fast the error budget burns",
     tab_names: &[],
     tabs: &[Tab {
         path: "/api/observe/slos",
         query: &[],
-        items: Items::Auto,
+        items: Items::With(super::notifyboard::whole),
         admin: false,
-        columns: &[("SLO", 340.0), ("Target", 100.0), ("Window", 90.0), ("Rules", 80.0), ("Updated", 150.0)],
+        columns: &[("SLO", 240.0)],
         cells,
         side,
         detail: None,
         stats: None,
         toolbar: &[],
         acts: &[],
-        empty: "No SLOs yet.",
+        empty: "No SLOs.",
         body: None,
-        chart: Some(Chart { request, draw, side: true, ranged: false, demo: || Value::Null }),
-        demo: || {
-            json!([
-                {"id": "o1", "name": "Checkout availability", "sli": {"type": "ratio"}, "target": 0.999, "windowDays": 30, "rules": ["a", "b"], "createdBy": "sam", "updatedAt": "2026-11-02T10:00:00Z",
-                 "chart": {"achieved": 0.99952, "budgetRemaining": 0.52, "burnRates": {"1h": 0.4, "6h": 0.8, "1d": 1.6, "3d": 0.9}}},
-                {"id": "o2", "name": "API latency", "sli": {"type": "threshold", "op": "lt", "threshold": 300}, "target": 0.99, "windowDays": 30, "rules": ["c", "d"], "updatedAt": "2026-10-20T10:00:00Z"},
-                {"id": "o3", "name": "Login", "sli": {"type": "ratio"}, "target": 0.995, "windowDays": 7, "rules": ["e", "f"], "updatedAt": "2026-09-12T10:00:00Z"}
-            ])
-        },
+        chart: None,
+        demo: || json!([demo_data()["/observe/slos"]]),
     }],
     web: "/#observe/slos",
     live: "api:/observe/slos",
-    hint: "Choose an SLO for its report · creating and editing stay in the browser",
+    hint: "",
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_slo_sends_what_the_web_sends() {
+        let x = json!({ "folders": [{ "id": "f1", "title": "Payments" }] });
+        let mut f = slo_form(None, &x);
+        assert_eq!(f.submit, "Next");
+        assert!(f.local.is_some());
+        f.field("_good").unwrap().value = "http_requests_total{code!~\"5..\"}".into();
+        f.field("_total").unwrap().value = "http_requests_total".into();
+        f.field("_name").unwrap().value = "Checkout availability".into();
+        f.field("_folder").unwrap().choose("f1");
+        for _ in 0..2 {
+            let s = f.fields.iter_mut().find(|x| x.key == "_steps").unwrap();
+            s.chosen += 1;
+            adjust(&mut f);
+        }
+        assert_eq!(f.submit, "Create the SLO");
+        assert!(f.local.is_none());
+        let body = f.body();
+        assert_eq!(body["sli"], json!({ "type": "ratio", "good": "http_requests_total{code!~\"5..\"}", "total": "http_requests_total" }));
+        assert_eq!(body["target"].as_f64().map(|t| (t * 1000.0).round()), Some(995.0));
+        assert_eq!(body["windowDays"], json!(28));
+        assert_eq!(body["folderId"], json!("f1"));
+        assert_eq!(body["alerting"], json!({ "fastBurn": true, "slowBurn": true, "labels": {}, "annotations": {} }));
+        assert!(body.get("_name").is_none());
+        assert_eq!(budget(&json!(0.1)), (27, "Running low"));
+        assert_eq!(percent(&Value::Null, 2), "Unknown");
+    }
+}

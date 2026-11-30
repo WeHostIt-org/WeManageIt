@@ -118,3 +118,7 @@ Apps see guests through `user()`, which returns `guest: true` and `displayName`.
 - Package registries other than npm's public registry for app builds.
 - Server-side rendering, and frameworks other than React and Svelte (others work when they need no compiler plugin).
 - Custom domains for apps.
+
+## Desktop app
+
+The desktop app lists apps as the web does, with whether they may be published to anyone; New App is native, and an app's editor (files, settings, backends, tables, builds and previews) opens in the embedded web view.

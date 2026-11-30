@@ -13,6 +13,10 @@
           <Component Id="MainExe" Guid="7f6e421b-c496-498b-afe7-3e6d242d8db1" Win64="yes">
             <File Id="AppExe" Name="wemanageit-desktop.exe" Source="target/x86_64-pc-windows-gnu/release/wemanageit-desktop.exe" KeyPath="yes" />
           </Component>
+          <!-- The app loads it at start to show web pages (WebView2). -->
+          <Component Id="WebView2Loader" Guid="3c1f0b7e-5a8d-4e2b-9f61-2d7c8a4e9b13" Win64="yes">
+            <File Id="WebView2LoaderDll" Name="WebView2Loader.dll" Source="target/x86_64-pc-windows-gnu/release/WebView2Loader.dll" KeyPath="yes" />
+          </Component>
         </Directory>
       </Directory>
       <Directory Id="ProgramMenuFolder">
@@ -24,6 +28,7 @@
     </Directory>
     <Feature Id="Main" Level="1">
       <ComponentRef Id="MainExe" />
+      <ComponentRef Id="WebView2Loader" />
       <ComponentRef Id="StartMenu" />
     </Feature>
   </Product>

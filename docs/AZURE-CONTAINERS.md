@@ -12,6 +12,8 @@ Create an app registration (service principal) and give it the **Contributor** r
 
 **Check Connection** signs in and lists container groups, and reports Azure's error when that fails. Core signs in with the OAuth client-credentials flow at `login.microsoftonline.com` for each use.
 
+The desktop app has the same **Connect Azure** form, on the Azure Container Instances page.
+
 ## Container groups
 
 The page lists every container group in the subscription, with its state, address (public IP or DNS name, and ports) and containers with their CPU and memory. Groups that WeManageIt created carry the tag `managed-by=wemanageit` and are marked "created here". Opening a group shows each container's state, restarts and exit code, the group's events, and container logs (the last 500 lines).

@@ -124,3 +124,7 @@ Item permissions on a pipeline (Folders and sharing) narrow or widen this for on
 ## Verification
 
 `TestPipelines` (internal/server) runs a pipeline on real PostgreSQL. It covers dependency order; table, merge, SCD2 and day-partitioned models with backfills; failing tests that keep the previous version; contracts; versions and rollback; lineage; measures; runs by an operator, refused for a viewer; and runs started by source changes and freshness. `web/tests/pipelines.mjs` drives the page in a browser. The live check is `PIPELINES-LIVE`.
+
+## Desktop app
+
+The desktop app shows Pipelines as the web does, natively: New Pipeline and Settings, Run Pipeline and following the run, the sources and models in dependency order (as a table, since it has no graph view), the semantic layer's measures, a model's freshness, tests, contract, lineage and partitions with Run with Downstream, Backfill Partitions and Versions (View Rows, Roll Back), and each run's steps.

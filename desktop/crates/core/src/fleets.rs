@@ -14,6 +14,20 @@ fn list<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Vec<T>, 
     Ok(Option::<Vec<T>>::deserialize(d)?.unwrap_or_default())
 }
 
+/// Reads an object of variables as its names only: values never reach the app.
+fn names<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let map = Option::<std::collections::BTreeMap<String, serde::de::IgnoredAny>>::deserialize(d)?.unwrap_or_default();
+    Ok(map.into_keys().collect())
+}
+
+/// Someone given access to a group.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct GroupAccess {
+    pub username: String,
+    pub role: String,
+}
+
 /// `GET /api/fleets/groups`: a set of servers, chosen or matched by tag.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -29,12 +43,22 @@ pub struct FleetGroup {
     pub match_tags: Vec<String>,
     /// `any` or `all` of the tags.
     pub match_mode: String,
+    /// Environments chosen by name.
+    #[serde(deserialize_with = "list")]
+    pub environment_ids: Vec<String>,
+    /// The names of the group's variables (administrators only); never
+    /// their values.
+    #[serde(rename = "variables", deserialize_with = "names")]
+    pub variable_names: Vec<String>,
+    #[serde(deserialize_with = "list")]
+    pub access: Vec<GroupAccess>,
     #[serde(deserialize_with = "list")]
     pub members: Vec<FleetMember>,
     pub updated_at: String,
     pub updated_by: String,
     /// Your role on the group: admin, operator or viewer.
     pub role: String,
+    pub version: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -151,6 +175,12 @@ pub struct EdgeJob {
     pub name: String,
     pub description: String,
     pub image: String,
+    /// Runs on the host (privileged, host namespaces) rather than in a
+    /// container of `image`.
+    pub host_access: bool,
+    pub timeout_seconds: i64,
+    pub updated_at: String,
+    pub updated_by: String,
     #[serde(deserialize_with = "list")]
     pub group_ids: Vec<String>,
     #[serde(deserialize_with = "list")]

@@ -6,6 +6,8 @@ WeManageIt keeps Kubernetes' own hierarchy (cluster, namespace, workload, pod, c
 
 Open a cluster from **Infrastructure → Kubernetes**. Its page has a header with the API state and how fresh the reading is, a summary (version, nodes ready, workloads with failing and progressing counts, pods), and tabs. The Applications, Helm, GitOps, Workloads, Networking, Configuration and Storage tabs have a **Namespace** filter: all namespaces, or one.
 
+The desktop app shows the same cluster page with the same tabs. Most forms and actions there are native; editing YAML, creating applications, installing charts, deploying from Git, webhooks, workload and pod pages and permanent removals open this page in the app's web view (see [DESKTOP.md](DESKTOP.md)).
+
 ## Dashboard
 
 | Tab | Shows |

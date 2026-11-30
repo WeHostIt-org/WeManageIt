@@ -77,6 +77,10 @@ Opening a Server from **Infrastructure → Servers**, **Environments**, the Infr
 
 When the engine cannot be reached, the page says so and does not show its containers as stopped.
 
+## In the desktop app
+
+The desktop app's **Hosts** page, and a Server's **Host** tab, are the same page: the host's facts, Plugins and Engine, Package Updates with reviewed plans, their runs and maintenance windows, Teleport Access, and Host Management with PCI Devices and Physical Disks all work in the app. The **Files** tab is the browser's file manager, opened in the app's web view. See [the desktop app](DESKTOP.md).
+
 ## Security model
 
 - Access is read-only. There are no upload, rename, delete or permission-change operations.

@@ -1,0 +1,224 @@
+// Terminals as the web's page: the sessions down the left (name, what it
+// runs in, owner and viewers, state), and beside them the chosen session's
+// terminal with its toolbar, or Open a Terminal when there is none.
+// src/terminals.rs fills it.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Tag } from "basics.slint";
+import { TerminalView } from "terminal-view.slint";
+import { Refusal } from "refusal.slint";
+import { AppState, TermItem } from "../state.slint";
+
+component SessionButton inherits Rectangle {
+    in property <TermItem> it;
+    callback chosen;
+    height: lines.preferred-height;
+    border-radius: Tokens.radius;
+    border-width: 1px;
+    // The chosen one looks the same, as on the web; its terminal shows beside.
+    border-color: Graphite.edge;
+    background: touch.has-hover ? Graphite.panel-raised : Graphite.panel;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.it.active ? root.it.name + ", shown" : root.it.name;
+    accessible-action-default => {
+        root.chosen();
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.chosen();
+        }
+    }
+    lines := VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        Text {
+            text: root.it.name;
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Text {
+            text: root.it.line;
+            color: Graphite.secondary;
+            font-size: 13px;
+            overflow: elide;
+        }
+        Text {
+            text: root.it.owner;
+            color: Graphite.secondary;
+            font-size: 13px;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Tag {
+                text: root.it.state;
+                tone: root.it.tone;
+            }
+        }
+    }
+}
+
+export component TerminalsBody inherits HorizontalLayout {
+    spacing: 20px;
+    // The sessions, as the web's list beside the terminal.
+    VerticalLayout {
+        width: 280px;
+        alignment: start;
+        spacing: 8px;
+        if AppState.term-items.length == 0: Text {
+            text: "No open terminals.";
+            color: Graphite.secondary;
+            font-size: 15px;
+        }
+        for it[i] in AppState.term-items: SessionButton {
+            it: it;
+            chosen => {
+                AppState.term-pick(i);
+            }
+        }
+    }
+    if !AppState.term-open: VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: start;
+        padding-top: 32px;
+        spacing: 12px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 48px;
+                height: 48px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: Graphite.edge;
+                background: Graphite.panel-raised;
+                Path {
+                    width: 24px;
+                    height: 24px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M12 2 L2 7 L12 12 L22 7 Z M2 17 L12 22 L22 17 M2 12 L12 17 L22 12";
+                    stroke: Graphite.secondary;
+                    stroke-width: 1.8px;
+                    fill: transparent;
+                }
+            }
+        }
+        Text {
+            text: "Open a Terminal";
+            color: Graphite.foreground;
+            font-size: 16px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                width: min(420px, self.preferred-width);
+                text: "Start a host shell on an agent-managed Server, or a shell inside any running container. You can also open one from Containers or a Stack's services.";
+                color: Graphite.foreground;
+                font-size: 14px;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Button {
+                text: "New Terminal";
+                primary: true;
+                clicked => {
+                    AppState.list-action("term-new", -1);
+                }
+            }
+        }
+    }
+    if AppState.term-open: Rectangle {
+        horizontal-stretch: 1;
+        background: Graphite.panel;
+        border-radius: Tokens.panel-radius;
+        border-width: 1px;
+        border-color: Graphite.edge;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: center;
+                    Text {
+                        text: AppState.term-title;
+                        color: Graphite.foreground;
+                        font-size: 16px;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: AppState.term-sub;
+                        color: Graphite.secondary;
+                        font-size: 13px;
+                        overflow: elide;
+                    }
+                }
+                Text {
+                    text: AppState.term-status;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.text;
+                }
+                if AppState.term-closed: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Reconnect";
+                        clicked => {
+                            AppState.term-reconnect();
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: AppState.term-ended ? "Remove" : "Close Terminal";
+                        danger: true;
+                        clicked => {
+                            AppState.term-close();
+                        }
+                    }
+                }
+            }
+            // Closed because an agent option is off (the web's ErrorBox).
+            if AppState.term-block-key != "": Refusal {
+                text: AppState.term-block;
+                key: AppState.term-block-key;
+            }
+            term := TerminalView {
+                vertical-stretch: 1;
+                rows: AppState.term-rows;
+                input(text, ctrl) => {
+                    AppState.term-input(text, ctrl);
+                }
+                copy => {
+                    AppState.term-copy();
+                }
+                paste => {
+                    AppState.term-paste();
+                }
+            }
+            Text {
+                text: AppState.term-hint;
+                color: Graphite.secondary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+        }
+        init => {
+            term.focus();
+        }
+    }
+}

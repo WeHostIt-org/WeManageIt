@@ -59,3 +59,7 @@ Step actions carry the run's `rev`; a stale one is refused with 409.
 - `go test ./internal/modules/runbooks` checks validation, placeholders, inputs, ranking and progress.
 - `go test ./internal/server -run TestRunbooks` (with `TEST_DATABASE_URL`) runs a Runbook end to end: drafts, publishing, links, suggestions on an incident, a run through every step kind with a faked item run, permissions, stale revisions and the incident timeline.
 - `npm run test:unit -- runbooks` checks the editor and run page helpers.
+
+## Desktop app
+
+The desktop app lists runbooks and runs as the web does, and New Runbook is native; the step editor and working through a run open in the embedded web view.

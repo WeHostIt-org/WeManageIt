@@ -78,3 +78,7 @@ When a page or dialog fails to draw what it fetched, an error boundary (`web/src
 - **Other areas:** many other pages and dialogs follow their own API area the same way, among them the Core add-on pages (OpenBao, step-ca, Valkey), **Cost**, the **Change Calendar** and its freeze dialog, **Runbooks** and their panels on incidents, Servers and Stacks, and an open incident. Those with unsaved input keep it and offer **Reload**.
 
 Pages not yet listed move to live updates module by module.
+
+## Inside WeManageIt Desktop
+
+WeManageIt Desktop shows web pages inside its window and serves them itself, so a page cannot open `/api/events` directly. The desktop replaces `EventSource` in the page with one it feeds: it follows the stream for the page, with its own sign-in, and hands each event over. `lib/live.ts` works unchanged. The page also runs in embedded mode (`lib/embed.ts`): no sidebar, top bar or footer, and the desktop's theme. WebSockets are not bridged.

@@ -1,0 +1,409 @@
+{
+ "servers": [
+  {
+   "id": "e1",
+   "name": "nas-01",
+   "kind": "docker"
+  },
+  {
+   "id": "e2",
+   "name": "media-02",
+   "kind": "docker"
+  }
+ ],
+ "containers": {
+  "e1": [
+   {
+    "Id": "c1aa",
+    "Names": [
+     "/jellyfin"
+    ],
+    "Image": "jellyfin/jellyfin:10.9",
+    "State": "running",
+    "Status": "Up 3 days",
+    "Ports": [
+     {
+      "PublicPort": 8096,
+      "PrivatePort": 8096,
+      "Type": "tcp"
+     }
+    ],
+    "Labels": {
+     "com.docker.compose.project": "media"
+    },
+    "Created": 1794906000,
+    "ManagedBy": {
+     "kind": "stack",
+     "name": "media",
+     "reason": ""
+    }
+   },
+   {
+    "Id": "c2bb",
+    "Names": [
+     "/sonarr"
+    ],
+    "Image": "linuxserver/sonarr:4",
+    "State": "running",
+    "Status": "Up 3 days",
+    "Ports": [],
+    "Labels": {
+     "com.docker.compose.project": "media"
+    },
+    "Created": 1794906000
+   },
+   {
+    "Id": "c3cc",
+    "Names": [
+     "/backup-job"
+    ],
+    "Image": "restic/restic:0.17",
+    "State": "exited",
+    "Status": "Exited (0) 2 hours ago",
+    "Ports": [],
+    "Labels": {},
+    "Created": 1795159800
+   }
+  ],
+  "e2": [
+   {
+    "Id": "d1aa",
+    "Names": [
+     "/proxy"
+    ],
+    "Image": "nginx:latest",
+    "State": "running",
+    "Status": "Up 6 days",
+    "Ports": [
+     {
+      "PublicPort": 443,
+      "PrivatePort": 443,
+      "Type": "tcp"
+     },
+     {
+      "PublicPort": 80,
+      "PrivatePort": 80,
+      "Type": "tcp"
+     }
+    ],
+    "Labels": {},
+    "Created": 1794650400
+   },
+   {
+    "Id": "d2bb",
+    "Names": [
+     "/db"
+    ],
+    "Image": "postgres:16.4",
+    "State": "running",
+    "Status": "Up 2 hours (unhealthy)",
+    "Ports": [],
+    "Labels": {},
+    "Created": 1793527200
+   }
+  ]
+ },
+ "images": {
+  "e1": [
+   {
+    "id": "sha256:8c2f61d0e3a4b5c6d7e8",
+    "tags": [
+     "jellyfin/jellyfin:10.9"
+    ],
+    "digests": [],
+    "created": "2026-11-12T08:14:00Z",
+    "size": 812000000,
+    "containers": 1,
+    "dangling": false
+   },
+   {
+    "id": "sha256:b20e7f3a91c4d5e6f7a8",
+    "tags": [
+     "linuxserver/sonarr:4"
+    ],
+    "digests": [],
+    "created": "2026-11-03T10:00:00Z",
+    "size": 204000000,
+    "containers": 1,
+    "dangling": false
+   },
+   {
+    "id": "sha256:5d9a0b1c2e3f4a5b6c7d",
+    "tags": [
+     "restic/restic:0.17"
+    ],
+    "digests": [],
+    "created": "2026-10-28T09:30:00Z",
+    "size": 31000000,
+    "containers": 1,
+    "dangling": false
+   },
+   {
+    "id": "sha256:c3a6b39e1d0c72e4f5a6",
+    "tags": [],
+    "digests": [],
+    "created": "2026-10-20T07:00:00Z",
+    "size": 51000000,
+    "containers": 0,
+    "dangling": true
+   },
+   {
+    "id": "sha256:e7f1a2b3c4d5e6f7a8b9",
+    "tags": [
+     "postgres:15"
+    ],
+    "digests": [],
+    "created": "2026-09-30T12:00:00Z",
+    "size": 412000000,
+    "containers": 0,
+    "dangling": false
+   }
+  ],
+  "e2": [
+   {
+    "id": "sha256:f1e2d3c4b5a6978877aa",
+    "tags": [
+     "nginx:latest"
+    ],
+    "digests": [],
+    "created": "2026-11-12T08:14:00Z",
+    "size": 192000000,
+    "containers": 1,
+    "dangling": false
+   },
+   {
+    "id": "sha256:0a1b2c3d4e5f60718293",
+    "tags": [
+     "postgres:16"
+    ],
+    "digests": [],
+    "created": "2026-11-12T08:14:00Z",
+    "size": 438000000,
+    "containers": 1,
+    "dangling": false
+   }
+  ]
+ },
+ "networks": {
+  "e1": [
+   {
+    "id": "4f0a91c2d7e3b5a6c7d8e9f0",
+    "name": "media_default",
+    "driver": "bridge",
+    "scope": "local",
+    "internal": false,
+    "attachable": false,
+    "ipv6": false,
+    "subnets": [
+     {
+      "subnet": "172.20.0.0/16",
+      "gateway": "172.20.0.1",
+      "ipRange": ""
+     }
+    ],
+    "options": {},
+    "labels": {
+     "com.docker.compose.project": "media"
+    },
+    "predefined": false,
+    "containers": [
+     {
+      "id": "c1aa",
+      "name": "jellyfin",
+      "ipv4": "172.20.0.2"
+     },
+     {
+      "id": "c2bb",
+      "name": "sonarr",
+      "ipv4": "172.20.0.3"
+     }
+    ],
+    "created": "2026-11-12T08:14:00Z"
+   },
+   {
+    "id": "9b1c0d2e3f40a1b2c3d4e5f6",
+    "name": "bridge",
+    "driver": "bridge",
+    "scope": "local",
+    "internal": false,
+    "attachable": false,
+    "ipv6": false,
+    "subnets": [
+     {
+      "subnet": "172.17.0.0/16",
+      "gateway": "172.17.0.1",
+      "ipRange": ""
+     }
+    ],
+    "options": {},
+    "labels": {},
+    "predefined": true,
+    "containers": [
+     {
+      "id": "c3cc",
+      "name": "backup-job",
+      "ipv4": ""
+     }
+    ],
+    "created": "2026-11-12T08:14:00Z"
+   },
+   {
+    "id": "7a8b9c0d1e2f3a4b5c6d7e8f",
+    "name": "host",
+    "driver": "host",
+    "scope": "local",
+    "internal": false,
+    "attachable": false,
+    "ipv6": false,
+    "subnets": [],
+    "options": {},
+    "labels": {},
+    "predefined": true,
+    "containers": [],
+    "created": "2026-11-12T08:14:00Z"
+   },
+   {
+    "id": "2c3d4e5f6a7b8c9d0e1f2a3b",
+    "name": "none",
+    "driver": "null",
+    "scope": "local",
+    "internal": false,
+    "attachable": false,
+    "ipv6": false,
+    "subnets": [],
+    "options": {},
+    "labels": {},
+    "predefined": true,
+    "containers": [],
+    "created": "2026-11-12T08:14:00Z"
+   }
+  ],
+  "e2": [
+   {
+    "id": "5e6f7a8b9c0d1e2f3a4b5c6d",
+    "name": "web",
+    "driver": "bridge",
+    "scope": "local",
+    "internal": false,
+    "attachable": true,
+    "ipv6": false,
+    "subnets": [
+     {
+      "subnet": "172.21.0.0/16",
+      "gateway": "172.21.0.1",
+      "ipRange": ""
+     }
+    ],
+    "options": {},
+    "labels": {},
+    "predefined": false,
+    "containers": [
+     {
+      "id": "d1aa",
+      "name": "proxy",
+      "ipv4": "172.21.0.2"
+     }
+    ],
+    "created": "2026-11-12T08:14:00Z"
+   }
+  ]
+ },
+ "volumes": {
+  "e1": [
+   {
+    "name": "media_config",
+    "driver": "local",
+    "scope": "local",
+    "mountpoint": "/var/lib/docker/volumes/media_config/_data",
+    "options": {},
+    "labels": {},
+    "created": "2026-11-12T08:14:00Z",
+    "anonymous": false,
+    "containers": [
+     {
+      "id": "c1aa",
+      "name": "jellyfin",
+      "target": "/config",
+      "readOnly": false,
+      "state": "running"
+     }
+    ],
+    "size": -1
+   },
+   {
+    "name": "sonarr_config",
+    "driver": "local",
+    "scope": "local",
+    "mountpoint": "/var/lib/docker/volumes/sonarr_config/_data",
+    "options": {},
+    "labels": {},
+    "created": "2026-11-12T08:14:00Z",
+    "anonymous": false,
+    "containers": [
+     {
+      "id": "c2bb",
+      "name": "sonarr",
+      "target": "/config",
+      "readOnly": false,
+      "state": "running"
+     }
+    ],
+    "size": -1
+   },
+   {
+    "name": "restic_cache",
+    "driver": "local",
+    "scope": "local",
+    "mountpoint": "/var/lib/docker/volumes/restic_cache/_data",
+    "options": {},
+    "labels": {},
+    "created": "2026-11-12T08:14:00Z",
+    "anonymous": false,
+    "containers": [
+     {
+      "id": "c3cc",
+      "name": "backup-job",
+      "target": "/cache",
+      "readOnly": false,
+      "state": "exited"
+     }
+    ],
+    "size": -1
+   },
+   {
+    "name": "old_cache",
+    "driver": "local",
+    "scope": "local",
+    "mountpoint": "/var/lib/docker/volumes/old_cache/_data",
+    "options": {},
+    "labels": {},
+    "created": "2026-11-12T08:14:00Z",
+    "anonymous": false,
+    "containers": [],
+    "size": -1
+   }
+  ],
+  "e2": [
+   {
+    "name": "pgdata",
+    "driver": "local",
+    "scope": "local",
+    "mountpoint": "/var/lib/docker/volumes/pgdata/_data",
+    "options": {},
+    "labels": {},
+    "created": "2026-11-12T08:14:00Z",
+    "anonymous": false,
+    "containers": [
+     {
+      "id": "d2bb",
+      "name": "db",
+      "target": "/var/lib/postgresql/data",
+      "readOnly": false,
+      "state": "running"
+     }
+    ],
+    "size": -1
+   }
+  ]
+ }
+}

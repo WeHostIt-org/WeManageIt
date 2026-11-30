@@ -1,0 +1,237 @@
+{
+ "generatedAt": "ago:2",
+ "liveSeconds": 10,
+ "intervalSeconds": 60,
+ "counts": {
+  "servers": 3,
+  "online": 2,
+  "offline": 1,
+  "critical": 1,
+  "warnings": 2,
+  "firing": 2,
+  "imageUpdates": 3,
+  "failedDeployments": 1
+ },
+ "servers": [
+  {
+   "environmentId": "e3",
+   "name": "backup-03",
+   "tags": [
+    "backup"
+   ],
+   "supported": true,
+   "kind": "docker",
+   "latest": {
+    "at": "ago:4",
+    "cpu": 12.4,
+    "memoryUsed": 3328599654,
+    "memoryTotal": 8589934592,
+    "diskUsed": 1880164883497,
+    "diskTotal": 2001111162552,
+    "disks": []
+   },
+   "lastAttempt": "ago:0",
+   "lastError": "",
+   "thresholds": {
+    "cpuWarning": 80,
+    "cpuCritical": 95,
+    "memoryWarning": 85,
+    "memoryCritical": 95,
+    "diskWarning": 80,
+    "diskCritical": 90
+   },
+   "alerts": [
+    {
+     "id": 7,
+     "environmentId": "e3",
+     "environment": "backup-03",
+     "resource": "disk",
+     "level": "critical",
+     "value": 94,
+     "threshold": 90,
+     "startedAt": "ago:3600",
+     "resolvedAt": null
+    }
+   ],
+   "agent": {
+    "online": true,
+    "lastSeen": "ago:4",
+    "mode": "standard",
+    "approved": true,
+    "revoked": false
+   }
+  },
+  {
+   "environmentId": "e2",
+   "name": "media-02",
+   "tags": [
+    "media"
+   ],
+   "supported": true,
+   "kind": "docker",
+   "latest": {
+    "at": "ago:5400",
+    "cpu": 41,
+    "memoryUsed": 10093173146,
+    "memoryTotal": 17179869184,
+    "diskUsed": 332859965440,
+    "diskTotal": 999653638144,
+    "disks": []
+   },
+   "lastAttempt": "ago:0",
+   "lastError": "",
+   "thresholds": {
+    "cpuWarning": 80,
+    "cpuCritical": 95,
+    "memoryWarning": 85,
+    "memoryCritical": 95,
+    "diskWarning": 80,
+    "diskCritical": 90
+   },
+   "alerts": [],
+   "agent": {
+    "online": false,
+    "lastSeen": "ago:5400",
+    "mode": "standard",
+    "approved": true,
+    "revoked": false
+   }
+  },
+  {
+   "environmentId": "e1",
+   "name": "nas-01",
+   "tags": [
+    "home"
+   ],
+   "supported": true,
+   "kind": "docker",
+   "latest": {
+    "at": "ago:3",
+    "cpu": 83.2,
+    "memoryUsed": 23192823398,
+    "memoryTotal": 34359738368,
+    "diskUsed": 6816972092211,
+    "diskTotal": 11984676742758,
+    "disks": []
+   },
+   "lastAttempt": "ago:0",
+   "lastError": "",
+   "thresholds": {
+    "cpuWarning": 80,
+    "cpuCritical": 95,
+    "memoryWarning": 85,
+    "memoryCritical": 95,
+    "diskWarning": 80,
+    "diskCritical": 90
+   },
+   "alerts": [
+    {
+     "id": 8,
+     "environmentId": "e1",
+     "environment": "nas-01",
+     "resource": "cpu",
+     "level": "warning",
+     "value": 83.2,
+     "threshold": 80,
+     "startedAt": "ago:600",
+     "resolvedAt": null
+    }
+   ],
+   "agent": {
+    "online": true,
+    "lastSeen": "ago:4",
+    "mode": "standard",
+    "approved": true,
+    "revoked": false
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "it1",
+   "source": "threshold",
+   "category": "Server",
+   "level": "critical",
+   "title": "Disk 94% on backup-03",
+   "detail": "Above the 90% critical threshold",
+   "environmentId": "e3",
+   "environment": "backup-03",
+   "resourceKind": "server",
+   "resourceId": "e3",
+   "resourceName": "backup-03",
+   "page": "",
+   "incident": {
+    "number": 42,
+    "title": "backup-03 disk nearly full",
+    "state": "open"
+   },
+   "at": "ago:3600"
+  },
+  {
+   "id": "it2",
+   "source": "agent",
+   "category": "Server",
+   "level": "critical",
+   "title": "media-02 is offline",
+   "detail": "Agent not reporting",
+   "environmentId": "e2",
+   "environment": "media-02",
+   "resourceKind": "server",
+   "resourceId": "e2",
+   "resourceName": "media-02",
+   "page": "",
+   "incident": null,
+   "at": "ago:5400"
+  },
+  {
+   "id": "it3",
+   "source": "deployment",
+   "category": "Deployment",
+   "level": "warning",
+   "title": "Deploying media failed",
+   "detail": "jellyfin exited with code 1",
+   "environmentId": "e1",
+   "environment": "nas-01",
+   "resourceKind": "stack",
+   "resourceId": "s1",
+   "resourceName": "media",
+   "page": "",
+   "jobId": "j1",
+   "incident": null,
+   "at": "ago:2400"
+  },
+  {
+   "id": "it4",
+   "source": "threshold",
+   "category": "Server",
+   "level": "warning",
+   "title": "CPU 83% on nas-01",
+   "detail": "Above the 80% warning threshold",
+   "environmentId": "e1",
+   "environment": "nas-01",
+   "resourceKind": "server",
+   "resourceId": "e1",
+   "resourceName": "nas-01",
+   "page": "",
+   "incident": null,
+   "at": "ago:600"
+  },
+  {
+   "id": "it5",
+   "source": "image-updates",
+   "category": "Image update",
+   "level": "info",
+   "title": "3 image updates waiting",
+   "detail": "jellyfin/jellyfin, linuxserver/sonarr, nginx",
+   "environmentId": "",
+   "environment": "",
+   "resourceKind": "",
+   "resourceId": "",
+   "resourceName": "",
+   "page": "",
+   "incident": null,
+   "at": "ago:1800"
+  }
+ ],
+ "unavailable": []
+}

@@ -2,16 +2,41 @@
 //! side panes and rows the pages draw from live data.
 
 use slint::{ModelRc, SharedString, VecModel};
-use wmi_desktop_core::ops::{
-    BackupAttention, BackupDashboard, BackupRecentRun, BackupTrendDay, LastTest, RestorePlan, Snapshot, SnapshotHold, SnapshotPage, StatusIncident, StatusPage,
-    StatusUpdate,
-};
+use wmi_desktop_core::ops::{StatusIncident, StatusPage, StatusUpdate};
 
-use super::{approvals, backups, changes, columns, fleets, heading, incidents, oncall, restore, status, Ops};
+use super::{approvals, backups, changes, columns, fleets, heading, incidents, oncall, status, Ops};
 use crate::{AppState, Section, TableRow};
 
 /// The demo pages this module draws.
-pub const PAGES: [&str; 8] = ["backups", "restore", "status", "incident", "oncall", "changes", "approvals", "fleets"];
+pub const PAGES: [&str; 27] = [
+    "backups",
+    "restore",
+    "status",
+    "incident",
+    "oncall",
+    "changes",
+    "approvals",
+    "fleets",
+    "status-pages",
+    "maintenance",
+    "oncall-schedules",
+    "incidents",
+    "fleets-deployments",
+    "fleets-jobs",
+    "fleets-policies",
+    "status-incident",
+    "status-new-incident",
+    "maintenance-window",
+    "maintenance-new",
+    "oncall-new",
+    "oncall-override",
+    "oncall-policies",
+    "oncall-policy",
+    "oncall-new-policy",
+    "my-oncall",
+    "my-oncall-add",
+    "my-oncall-verify",
+];
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
@@ -32,7 +57,7 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
     let mut table: Vec<TableRow> = Vec::new();
     match ops {
         Ops::Backups(p) => backups::rows(s, p, &keep, &mut visible, &mut table),
-        Ops::Status(p) => status::rows(p, &keep, &mut visible, &mut table),
+        Ops::Status(p) => status::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Incidents(p) => incidents::rows(s, p, &keep, &mut visible, &mut table),
         Ops::OnCall(p) => oncall::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Changes(p) => changes::rows(s, p, &keep, &mut visible, &mut table),
@@ -40,17 +65,129 @@ fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
         Ops::Fleets(p) => fleets::rows(s, p, &keep, &mut visible, &mut table),
         Ops::Catalog(p) => super::catalog::rows(s, p, &keep, &mut visible, &mut table),
     }
-    s.set_list_summary(format!("{} shown · updated live", table.len()).into());
+    s.set_list_summary(SharedString::new());
     s.set_list_rows(crate::rows::model(table));
     s.set_list_selected(0);
     s.set_section(section);
 }
 
 /// A catalog page (Phases 4–6) with its sample items.
+/// `name+edit` opens the first item's form and `name+add` a new one, on
+/// pages where the web edits beside the list.
 pub fn catalog(s: &AppState, which: &str) {
+    let (which, form) = which.split_once('+').unwrap_or((which, ""));
+    // Schedules' Timeline view, as `schedules+timeline`.
+    super::schedules::demo_view(which == "schedules" && form == "timeline");
+    // Dependencies with a set open in the page, as `dependencies+edit`.
+    super::dependencies::demo_view(which == "dependencies" && form == "edit");
+    // Changes & Promotion with its instances open, as `promotions+remotes`.
+    super::promotions::demo_view(which == "promotions" && form == "remotes");
+    // Workspace Home with a search shown, as `workspace+search`.
+    super::wshome::demo_view(which == "workspace" && form == "search");
+    super::pipelines::demo_view(if which == "pipelines" { form } else { "" });
+    super::logs::demo_view(if which == "logs" { form } else { "" });
+    super::metrics::demo_view(if which == "metrics" { form } else { "" });
+    super::traces::demo_view(if which == "traces" { form } else { "" });
+    super::rules::demo_view(if which == "rules" { form } else { "" });
+    super::shares::demo_view(if which == "shares" { form } else { "" });
+    super::shareusers::demo_view(if which == "share-users" { form } else { "" });
+    super::protocols::demo_view(if which == "protocols" { form } else { "" });
+    super::fileconnections::demo_view(if which == "file-connections" { form } else { "" });
+    super::webapps::demo_view(if which == "web-apps" { form } else { "" });
+    super::embedpolicy::demo_view(if which == "embed-policy" { form } else { "" });
+    super::siteassets::demo_view(if which == "site-assets" { form } else { "" });
+    super::sitechanges::demo_view(if which == "site-changes" { form } else { "" });
+    super::websites::demo_view(if which == "sites" { form } else { "" });
+    super::sitereleases::demo_view(if which == "site-releases" { form } else { "" });
+    super::sitereport::demo_view(if which == "site-report" { form } else { "" });
+    // Each Websites page chooses a site in its demo: the page shown chooses last.
+    match which {
+        "site-assets" => super::siteassets::demo_view(form),
+        "site-changes" => super::sitechanges::demo_view(form),
+        "sites" => super::websites::demo_view(form),
+        "site-releases" => super::sitereleases::demo_view(form),
+        "site-report" => super::sitereport::demo_view(form),
+        _ => {}
+    }
+    super::silences::demo_view(if which == "silences" { form } else { "" });
+    super::datatables::demo_view(if which == "datatables" { form } else { "" });
+    super::storage::demo_view(if which == "storage" && form == "reports" { "reports/" } else { "" });
     if let Some((tab, ops)) = super::catalog::demo(s, which) {
         show(s, Section::Catalog, tab, &ops);
-        super::catalog::demo_side(s, &ops);
+        let Ops::Catalog(p) = &ops else { return };
+        let look = crate::forms::look(p.spec.slug, tab);
+        if look.is_some_and(|l| l.edit.is_some()) {
+            s.set_list_selected(-1);
+        } else {
+            super::catalog::demo_side(s, &ops);
+        }
+        let dialog = match p.spec.slug {
+            "compliance" => super::compliance::demo_form(form),
+            "vulnerabilities" => super::vulnerabilities::demo_form(form),
+            "checkouts" => super::checkouts::demo_form(form),
+            "builds" | "runners" => super::builds::demo_form(p.spec.slug, form),
+            "gitops" | "syncs" => super::gitops::demo_form(p.spec.slug, form),
+            "folders" => super::wsfolders::demo_form(form),
+            "workspace" => super::wshome::demo_form(form),
+            "workspace-settings" => super::wssettings::demo_form(form),
+            "storage" => super::storage::demo_form(form),
+            "connections" => super::connections::demo_form(form),
+            "datatables" => super::datatables::demo_form(form),
+            "pipelines" => super::pipelines::demo_form(form),
+            "logs" => super::logs::demo_form(form),
+            "profiles" => super::profiles::demo_form(form),
+            "datasources" => super::datasources::demo_form(form),
+            "telemetry-storage" => super::telemetry::demo_form(form),
+            "shares" => super::shares::demo_form(form),
+            "share-users" => super::shareusers::demo_form(form),
+            "protocols" => super::protocols::demo_form(form),
+            "file-connections" => super::fileconnections::demo_form(form),
+            "web-apps" => super::webapps::demo_form(form),
+            "embed-policy" => super::embedpolicy::demo_form(form),
+            "site-assets" => super::siteassets::demo_form(form),
+            "site-changes" => super::sitechanges::demo_form(form),
+            "sites" => super::websites::demo_form(form),
+            "site-releases" => super::sitereleases::demo_form(form),
+            "site-report" => super::sitereport::demo_form(form),
+            "silences" => super::silences::demo_form(form),
+            "rules" => super::rules::demo_form(form),
+            "slos" => super::slos::demo_form(form),
+            "ingestion" => super::ingestion::demo_form(form),
+            "correlations" => super::correlations::demo_form(form),
+            "delivery" => super::delivery::demo_form(form),
+            "promotions" => super::promotions::demo_form(form),
+            "versions" => super::versions::demo_form(form),
+            "http-routes" => super::httproutes::demo_form(form),
+            "dependencies" => super::dependencies::demo_form(form),
+            "apps" => super::apps::demo_form(form),
+            "runbooks" => super::runbooks::demo_form(form),
+            "schedules" => super::schedules::demo_form(form),
+            "workers" => super::workers::demo_form(form),
+            "procedures" => super::procedures::demo_form(form),
+            "triggers" => super::triggers::demo_form(form),
+            _ => super::idaccess::demo_form(form),
+        };
+        if let Some(mut f) = dialog {
+            (f.adjust)(&mut f);
+            crate::forms::paint(s, &f, true);
+            s.set_form_open(true);
+            // A form that is the page draws the page again round it.
+            if f.place == 7 {
+                show(s, Section::Catalog, tab, &ops);
+            }
+            return;
+        }
+        let Some(look) = look else { return };
+        match form {
+            "edit" => crate::forms::demo(s, look.edit.unwrap_or(look.add.map(|a| a.0).unwrap_or_default()), p.items.first()),
+            "add" => crate::forms::demo(s, look.add.map(|a| a.0).unwrap_or_default(), None),
+            _ => {
+                if let Some(id) = look.start {
+                    crate::forms::demo(s, id, None);
+                    s.set_form_inline(true);
+                }
+            }
+        }
     }
 }
 
@@ -59,142 +196,175 @@ fn today(clock: &str) -> String {
 }
 
 pub fn page(s: &AppState, which: &str) {
+    use serde_json::{from_value, json};
     match which {
-        "backups" => {
-            let run = |id: &str, policy: &str, server: &str, trigger: &str, status: &str, at: String, mins: i64, added: i64| BackupRecentRun {
-                id: id.into(),
-                policy_id: id.into(),
-                policy_name: policy.into(),
-                server: server.into(),
-                trigger: trigger.into(),
-                status: status.into(),
-                finished_at: if status == "running" {
-                    None
-                } else {
-                    super::secs(&at).map(|x| crate::rows::date((x + mins * 60) / 86_400) + &format!("T{}Z", clock_after(&at, mins)))
-                },
-                started_at: at,
-                job_id: format!("j-{id}"),
-                bytes_added: added,
-                ..Default::default()
-            };
-            let trend = [9, 7, 8, 6, 8, 9, 7]
-                .iter()
-                .enumerate()
-                .map(|(i, n)| BackupTrendDay { day: format!("d{i}"), succeeded: *n, failed: i64::from(i == 6), ..Default::default() })
-                .collect();
-            let d = BackupDashboard {
-                policies: 9,
-                enabled_policies: 8,
-                servers: 5,
-                repositories: 2,
-                snapshots: 412,
-                stored_bytes: 1_840_000_000_000,
-                trend,
-                recent: vec![
-                    run("r1", "nextcloud-data", "docker-02", "schedule", "failed", today("03:00"), 1, 0),
-                    run("r2", "gitlab", "docker-01", "schedule", "succeeded", today("02:30"), 6, 1_800_000_000),
-                    run("r3", "vaultwarden", "docker-02", "manual", "succeeded", today("01:14"), 0, 4_100_000),
-                    run("r4", "authentik-db", "docker-01", "schedule", "succeeded", today("01:00"), 0, 22_000_000),
-                    run("r5", "proxmox-configs", "pve-1", "schedule", "running", today("01:52"), 2, 0),
-                ],
-                attention: vec![
-                    BackupAttention {
-                        policy_id: "p1".into(),
-                        policy_name: "nextcloud-data".into(),
-                        reason: "Last run failed: repository locked".into(),
-                        ..Default::default()
-                    },
-                    BackupAttention {
-                        policy_id: "p2".into(),
-                        policy_name: "media-archive".into(),
-                        reason: "Overdue: no successful run in 3 days".into(),
-                        ..Default::default()
-                    },
-                    BackupAttention { policy_id: "p3".into(), policy_name: "gitlab".into(), reason: "No restore test in 30 days".into(), ..Default::default() },
-                ],
-            };
-            show(s, Section::Backups, 0, &Ops::Backups(backups::Page::Overview(Box::new(d))));
+        "status-pages" => {
+            let pages = status_pages();
+            show(s, Section::Status, 0, &Ops::Status(status::Page::Pages(pages)));
         }
-        "restore" => {
-            let snap = |id: &str, short: &str, at: String, bytes: i64, files: i64, tested: bool, held: bool| Snapshot {
-                id: id.into(),
-                snapshot: format!("{short}5e7d0c1b"),
-                repository_name: "b2-homelab".into(),
-                time: at.clone(),
-                host: "docker-02".into(),
-                paths: vec!["/srv/vaultwarden/data".into()],
-                bytes,
-                files,
-                policy_name: "vaultwarden".into(),
-                last_test: tested.then(|| LastTest { status: "passed".into(), at: at.clone() }),
-                hold: held.then(|| SnapshotHold { reason: "audit".into(), by: "kyle".into(), expires_at: None }),
-                ..Default::default()
-            };
-            let page = SnapshotPage {
-                items: vec![
-                    snap("s1", "a41f9c02", today("01:14"), 212_000_000, 1482, true, false),
-                    snap("s2", "77be01d4", today("00:00"), 208_000_000, 1479, false, true),
-                ],
-                ..Default::default()
-            };
-            show(s, Section::Backups, 2, &Ops::Backups(backups::Page::Snapshots(Box::new(page))));
-            let plan: RestorePlan = serde_json::from_value(serde_json::json!({
-                "id": "p", "server": "docker-02", "destination": "original", "origin": true, "confirm": "a41f9c02",
-                "plan": {"restored": 1451, "updated": 31, "unchanged": 0, "bytes": 212_000_000i64},
-                "sources": [{"path": "/srv/vaultwarden/data", "status": "planned", "files": 1482, "bytes": 212_000_000i64}]
-            }))
-            .unwrap_or_default();
-            s.set_restore_title("Restore Snapshot a41f9c02".into());
-            s.set_restore_servers(super::model(vec!["docker-02 (where it was made)".into(), "docker-03".into()]));
-            s.set_restore_destinations(super::model(vec!["Original location".into(), "Another folder".into()]));
-            s.set_restore_overwrites(super::model(vec!["Replace changed files".into(), "Keep newer files".into()]));
-            s.set_restore_overwrite(1);
-            s.set_restore_paths("/srv/vaultwarden/data".into());
-            s.set_restore_plan(restore::plan_text(&plan).into());
-            s.set_restore_word("a41f9c02".into());
-            s.set_restore_step(1);
-            s.set_restore_open(true);
-        }
-        "status" => {
-            let page = |id: &str, name: &str| StatusPage { id: id.into(), name: name.into(), slug: id.into(), published: true, ..Default::default() };
-            let pages = vec![page("public", "Public Status"), page("internal", "Internal Services")];
-            let upd = |id: i64, state: &str, body: &str, at: String| StatusUpdate { id, state: state.into(), body: body.into(), at, author: "kyle".into() };
-            let inc = |id: &str, title: &str, state: &str, at: String, updates: Vec<StatusUpdate>| StatusIncident {
-                id: id.into(),
-                title: title.into(),
-                style: "warning".into(),
-                state: state.into(),
-                page_ids: vec!["public".into()],
-                started_at: at,
-                updates,
-                ..Default::default()
+        "maintenance" | "maintenance-window" | "maintenance-new" => {
+            // The web harness's windows, their times from now.
+            let at = |secs: i64| oncall::stamp(super::now() + secs);
+            let win = |id: &str, title: &str, description: &str, strategy: &str, extra: serde_json::Value| {
+                let mut w = json!({"id": id, "title": title, "description": description, "strategy": strategy, "active": true, "timezone": "Europe/London",
+                    "starts": null, "ends": null, "startTime": "02:00", "endTime": "04:00", "weekdays": [], "daysOfMonth": [], "intervalDays": 7, "cron": "",
+                    "durationMinutes": 120, "monitorIds": ["m1", "m2"], "version": 1, "on": false, "from": null, "to": null});
+                for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+                    w[k] = v;
+                }
+                w
             };
             let list = vec![
-                inc(
-                    "i1",
-                    "Nextcloud uploads failing",
-                    "identified",
-                    today("08:12"),
-                    vec![
-                        upd(2, "identified", "The storage volume on docker-02 is full; we are moving old previews off it.", today("08:40")),
-                        upd(1, "investigating", "Uploads to Nextcloud are failing for some people. We are looking into it.", today("08:12")),
-                    ],
+                win(
+                    "w1",
+                    "NAS firmware update",
+                    "Synology DSM 7.2.2 on nas-01",
+                    "single",
+                    json!({"starts": at(-1800), "ends": at(5400), "on": true, "from": at(-1800), "to": at(5400)}),
                 ),
-                inc(
-                    "i2",
-                    "Slow Git pushes",
-                    "monitoring",
-                    today("06:05"),
-                    vec![upd(3, "monitoring", "A fix is in; we are watching push times.", today("07:00"))],
+                win(
+                    "w2",
+                    "Weekly media restart",
+                    "Restarts the media stack",
+                    "recurring-weekday",
+                    json!({"weekdays": [0], "from": at(86400 * 2), "to": at(86400 * 2 + 7200)}),
                 ),
-                inc("i3", "Mail delivery delayed", "resolved", today("01:30"), vec![upd(4, "resolved", "Mail is flowing normally again.", today("02:10"))]),
             ];
-            let first = list[0].clone();
-            show(s, Section::Status, 1, &Ops::Status(status::Page::Incidents(list, pages)));
-            let fields = status::incident_side(s, &first);
-            s.set_list_side_form(super::model(fields.iter().map(super::Field::param).collect()));
+            let second = list[1].clone();
+            show(s, Section::Status, 2, &Ops::Status(status::Page::Maintenance(list, status_monitors())));
+            let form = match which {
+                "maintenance-window" => Some(status::window_form(Some(&second), &status_monitors())),
+                "maintenance-new" => Some(status::window_form(None, &status_monitors())),
+                _ => None,
+            };
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
         }
+        "incidents" => {
+            // The web harness's incidents, opened minutes and hours ago.
+            let ago = |mins: i64| oncall::stamp(super::now() - mins * 60);
+            let list = from_value(json!([
+                {"id": "i42", "number": 42, "title": "media-02 is offline", "severity": 1, "state": "triggered", "source": "alert", "signalCount": 3, "triggeredAt": ago(22)},
+                {"id": "i41", "number": 41, "title": "Jellyfin answers 502 on the public address", "severity": 2, "state": "acknowledged", "source": "alert", "commander": "kim", "signalCount": 5, "triggeredAt": ago(60)},
+                {"id": "i40", "number": 40, "title": "Disk on nas-01 above 90%", "severity": 3, "state": "investigating", "source": "alert", "commander": "kyle", "signalCount": 2, "triggeredAt": ago(240)}
+            ]))
+            .unwrap_or_default();
+            show(s, Section::Incidents, 0, &Ops::Incidents(incidents::Page::List(list)));
+        }
+        "oncall-schedules" | "oncall-new" | "oncall-override" => {
+            // The web harness's schedule, its shifts and override.
+            let at = |secs: i64| oncall::stamp(super::now() + secs);
+            let list: Vec<wmi_desktop_core::ops::OnCallSchedule> = from_value(json!([
+                {"id": "s1", "name": "Infrastructure", "timezone": "Europe/London", "team": "Ops", "onCall": {"id": "u2", "name": "kim", "until": at(86400 * 3)}}
+            ]))
+            .unwrap_or_default();
+            let shift = |user: &str, name: &str, a: i64, b: i64| oncall_shift(user, name, at(a * 86400), at(b * 86400));
+            let chosen = oncall::Chosen {
+                id: "s1".into(),
+                shifts: vec![
+                    shift("u2", "kim", -4, 3),
+                    shift("u1", "kyle", 3, 5),
+                    shift("u1", "kyle", 5, 6),
+                    shift("u1", "kyle", 6, 10),
+                    shift("u2", "kim", 10, 14),
+                ],
+                overrides: from_value(
+                    json!([{"id": "o1", "userId": "u1", "username": "kyle", "starts": at(86400 * 5), "ends": at(86400 * 6), "reason": "Swap for holiday"}]),
+                )
+                .unwrap_or_default(),
+            };
+            let users = vec![json!({"id": "u1", "username": "kyle"}), json!({"id": "u2", "username": "kim"})];
+            let form = match which {
+                "oncall-new" => Some(oncall::schedule_form(&users)),
+                "oncall-override" => list.first().map(|x| oncall::override_dialog(x, &users, true)),
+                _ => None,
+            };
+            show(s, Section::Oncall, 1, &Ops::OnCall(oncall::Page::Schedules(list, Box::new(chosen), users)));
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
+        }
+        "my-oncall" | "my-oncall-add" | "my-oncall-verify" => {
+            let at = |secs: i64| oncall::stamp(super::now() + secs);
+            let my: wmi_desktop_core::ops::MyOnCall = from_value(json!({
+                "onCallNow": true,
+                "shifts": [
+                    {"layer": "Primary", "userId": "u2", "name": "kim", "starts": at(-86400 * 4), "ends": at(86400 * 3)},
+                    {"layer": "Primary", "userId": "u2", "name": "kim", "starts": at(86400 * 10), "ends": at(86400 * 14)}
+                ],
+                "incidents": [
+                    {"id": "i42", "number": 42, "title": "media-02 is offline", "severity": 1, "state": "triggered"},
+                    {"id": "i41", "number": 41, "title": "Jellyfin answers 502 on the public address", "severity": 2, "state": "acknowledged"}
+                ]
+            }))
+            .unwrap_or_default();
+            let methods = vec![
+                json!({"id": "cm1", "kind": "email", "label": "Work email", "hint": "k…@example.com", "verified": true}),
+                json!({"id": "cm2", "kind": "ntfy", "label": "Phone", "hint": "ntfy.lan/kim-alerts", "verified": true}),
+            ];
+            let rules = json!({"high": [{"contactMethodId": "cm2", "delayMinutes": 0}, {"contactMethodId": "cm1", "delayMinutes": 5}], "low": [{"contactMethodId": "cm1", "delayMinutes": 15}]});
+            let form = match which {
+                "my-oncall-add" => Some(super::contacts::add_form("/api/me/contact-methods")),
+                "my-oncall-verify" => Some(super::contacts::verify_form("/api/me/contact-methods", &methods[1])),
+                _ => None,
+            };
+            show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, methods, rules, week: vec![], start: 0 }))));
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
+        }
+        "oncall-policies" | "oncall-policy" | "oncall-new-policy" => {
+            // The web harness's policy, as listed and as opened.
+            let ep = json!({"id": "ep1", "name": "Infrastructure primary", "description": "Pages whoever is on call, then the team lead", "team": "Ops", "repeats": 2, "ackTimeoutMinutes": 30, "fallback": "admins",
+                "steps": [{"position": 1, "delayMinutes": 10, "targets": [{"kind": "schedule", "id": "s1"}]}, {"position": 2, "delayMinutes": 15, "targets": [{"kind": "user", "id": "u1"}]}],
+                "now": [{"position": 1, "delayMinutes": 10, "people": [{"id": "u2", "name": "kim", "schedule": "Infrastructure"}]}, {"position": 2, "delayMinutes": 15, "people": [{"id": "u1", "name": "kyle"}]}]});
+            let list: Vec<wmi_desktop_core::ops::EscalationPolicy> = from_value(json!([ep])).unwrap_or_default();
+            let schedules: Vec<wmi_desktop_core::ops::OnCallSchedule> =
+                from_value(json!([{"id": "s1", "name": "Infrastructure", "timezone": "Europe/London", "team": "Ops"}])).unwrap_or_default();
+            let open = if which == "oncall-policy" { list.first().cloned().map(Box::new) } else { None };
+            let form = (which == "oncall-new-policy").then(|| oncall::policy_form(&schedules));
+            show(s, Section::Oncall, 2, &Ops::OnCall(oncall::Page::Policies(list, schedules, open)));
+            if let Some(f) = form {
+                crate::forms::paint(s, &f, true);
+                s.set_form_open(true);
+            }
+        }
+        "backups" => show(s, Section::Backups, 0, &Ops::Backups(backups::Page::Overview(Box::new(super::bkoverview::demo())))),
+        // The Policies and Repositories tabs, and a dialog or editor over
+        // them (bk-policies:<which>, bk-repos:<which>).
+        "bk-coverage" => show(s, Section::Backups, 5, &Ops::Backups(backups::Page::Coverage(Box::new(super::bkcoverage::demo())))),
+        "bk-recovery" => show(s, Section::Backups, 3, &Ops::Backups(backups::Page::Recovery(Box::new(super::bkrecovery::demo())))),
+        // The restore wizard over the Recovery tab (bk-wizard:<step>).
+        w if w.starts_with("bk-wizard") => {
+            show(s, Section::Backups, 3, &Ops::Backups(backups::Page::Recovery(Box::new(super::bkrecovery::demo()))));
+            super::bkwizard::demo(s, w.split_once(':').map_or("", |x| x.1));
+        }
+        "bk-core" => show(s, Section::Backups, 6, &Ops::Backups(backups::Page::Core(Box::new(super::bkcore::demo())))),
+        w if w.starts_with("bk-policies") => {
+            let which = w.split_once(':').map_or("", |x| x.1);
+            let d = super::bkpolicies::demo(s, which);
+            show(s, Section::Backups, 1, &Ops::Backups(backups::Page::Policies(Box::new(d))));
+            super::bkpolicies::demo_after(s, which);
+        }
+        w if w.starts_with("bk-repos") => {
+            let which = w.split_once(':').map_or("", |x| x.1);
+            let d = super::bkrepos::demo(s, which);
+            show(s, Section::Backups, 4, &Ops::Backups(backups::Page::Repositories(Box::new(d))));
+            super::bkrepos::demo_after(s, which);
+        }
+        // The Snapshots tab, and a dialog over it (bk-snapshots:<which>);
+        // "restore" is the reviewed restore.
+        w if w == "restore" || w.starts_with("bk-snapshots") => {
+            let which = if w == "restore" { "review" } else { w.split_once(':').map_or("", |x| x.1) };
+            let d = super::bksnapshots::demo(s, which);
+            show(s, Section::Backups, 2, &Ops::Backups(backups::Page::Snapshots(Box::new(d))));
+            super::bksnapshots::demo_after(s, which);
+        }
+        "status" | "status-incident" | "status-new-incident" => status_incidents(s, which),
         "incident" => {
             let incident: wmi_desktop_core::ops::Incident = serde_json::from_value(serde_json::json!({
                 "id": "u142", "number": 142, "title": "GitLab is down", "severity": 2, "state": "triggered",
@@ -281,7 +451,7 @@ pub fn page(s: &AppState, which: &str) {
                 ],
                 on_call_now: true,
             };
-            show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, week, start }))));
+            show(s, Section::Oncall, 0, &Ops::OnCall(oncall::Page::Mine(Box::new(oncall::Mine { my, methods: vec![], rules: json!({}), week, start }))));
             s.set_list_selected(-1);
         }
         "changes" => {
@@ -335,65 +505,111 @@ pub fn page(s: &AppState, which: &str) {
             let fields = approvals::side(s, &first);
             s.set_list_side_form(super::model(fields.iter().map(super::Field::param).collect()));
         }
-        "fleets" => {
-            let ago = |mins: i64| oncall::stamp(super::now() - mins * 60);
-            let ids =
-                |prefix: &str, n: usize| (1..=n).map(|i| serde_json::json!({"id": format!("{prefix}{i}"), "name": format!("{prefix}{i}")})).collect::<Vec<_>>();
-            let edge = vec![
-                serde_json::json!({"id": "eb1", "name": "edge-ber-1", "edge": true}),
-                serde_json::json!({"id": "eb2", "name": "edge-ber-2", "edge": true}),
-                serde_json::json!({"id": "em1", "name": "edge-muc-1", "edge": true}),
-                serde_json::json!({"id": "em2", "name": "edge-muc-2", "edge": true}),
-            ];
-            let page: fleets::Page = fleets::Page {
-                tab: 1,
-                groups: serde_json::from_value(serde_json::json!([
-                    {"id": "g1", "name": "Edge sites", "kind": "edge", "purpose": "site", "matchTags": ["edge"], "members": edge, "updatedAt": ago(3000), "updatedBy": "kyle"},
-                    {"id": "g2", "name": "Lab", "purpose": "stage", "members": ids("lab-", 5), "updatedAt": ago(9000), "updatedBy": "alex"},
-                    {"id": "g3", "name": "Production", "purpose": "stage", "matchTags": ["prod"], "members": ids("docker-0", 6), "updatedAt": ago(20000)},
-                    {"id": "g4", "name": "Customer Acme", "purpose": "customer", "members": ids("acme-", 2), "updatedAt": ago(40000)}
-                ]))
-                .unwrap_or_default(),
-                deployments: serde_json::from_value(serde_json::json!([
-                    {"id": "d1", "name": "node-exporter", "project": "node-exporter", "groupIds": ["g1"], "source": "git", "file": "main", "commit": "4f2a91c0",
-                     "autoReconcile": true, "targets": [{"environmentId": "eb1", "environment": "edge-ber-1", "state": "succeeded", "deployedAt": ago(200), "deployedBy": "kyle"}]},
-                    {"id": "d2", "name": "promtail", "project": "promtail", "groupIds": ["g1", "g2"], "source": "inline",
-                     "targets": [{"environmentId": "eb1", "environment": "edge-ber-1", "state": "succeeded", "deployedAt": ago(800), "deployedBy": "GitOps"}]},
-                    {"id": "d3", "name": "watchtower", "project": "watchtower", "groupIds": ["g2"], "environmentIds": [], "source": "inline",
-                     "targets": [{"environmentId": "lab-1", "environment": "lab-1", "state": "failed", "deployedAt": ago(4000), "deployedBy": "alex"}]}
-                ]))
-                .unwrap_or_default(),
-                jobs: serde_json::from_value(serde_json::json!([
-                    {"id": "j1", "name": "Rotate logs", "description": "Trim /var/log on every Edge server", "schedule": "0 3 * * *", "timezone": "UTC", "enabled": true,
-                     "nextRun": ago(-600), "groupIds": ["g1"], "lastRun": {"id": "r1", "trigger": "schedule", "actor": "Schedule", "startedAt": ago(840), "targets": []}},
-                    {"id": "j2", "name": "Collect diagnostics", "groupIds": ["g2"], "enabled": true}
-                ]))
-                .unwrap_or_default(),
-                policies: serde_json::from_value(serde_json::json!([
-                    {"id": "p1", "name": "Approved registries", "enforce": true, "groupIds": ["g1"], "checkedAt": ago(30),
-                     "report": {"environments": 4, "compliant": 4, "drift": [{"deploymentId": "d1", "deployment": "node-exporter", "environmentId": "eb1", "environment": "edge-ber-1", "state": "changed"}]}},
-                    {"id": "p2", "name": "Required labels", "groupIds": ["g2"]}
-                ]))
-                .ok(),
+        // The same records the web harness serves (fleets-demo.json), with
+        // the first row chosen, as the web shows it.
+        "fleets" | "fleets-deployments" | "fleets-jobs" | "fleets-policies" => {
+            let v: serde_json::Value = serde_json::from_str(include_str!("fleets-demo.json")).unwrap_or_default();
+            let tab = match which {
+                "fleets-deployments" => 1,
+                "fleets-jobs" => 2,
+                "fleets-policies" => 3,
+                _ => 0,
             };
-            let plan: wmi_desktop_core::fleets::FleetPlan = serde_json::from_value(serde_json::json!({"commit": "4f2a91c0", "targets": [
-                {"environmentId": "eb1", "environment": "edge-ber-1", "action": "update", "diff": "- image: prom/node-exporter:v1.8.1\n+ image: prom/node-exporter:v1.8.2\n"},
-                {"environmentId": "eb2", "environment": "edge-ber-2", "action": "unchanged"},
-                {"environmentId": "em1", "environment": "edge-muc-1", "action": "blocked", "missing": ["SITE_ID"]},
-                {"environmentId": "em2", "environment": "edge-muc-2", "action": "unchanged"}
-            ]}))
-            .unwrap_or_default();
-            let first = page.deployments.first().cloned().unwrap_or_default();
-            show(s, Section::Fleets, 1, &Ops::Fleets(page));
-            fleets::deployment_side(s, &first, Some(&plan));
+            let page = fleets::Page {
+                tab,
+                groups: from_value(v["groups"].clone()).unwrap_or_default(),
+                deployments: from_value(v["deployments"].clone()).unwrap_or_default(),
+                jobs: from_value(v["jobs"].clone()).unwrap_or_default(),
+                policies: from_value(v["policies"].clone()).ok(),
+                environments: v["environmentCount"].as_u64().unwrap_or(0) as usize,
+            };
+            show(s, Section::Fleets, tab, &Ops::Fleets(page.clone()));
+            s.set_list_selected(0);
+            fleets::side(s, &page, 0, None, None);
         }
         _ => {}
     }
 }
 
-/// The clock `mins` minutes after `at`, as `HH:MM:SS`.
-fn clock_after(at: &str, mins: i64) -> String {
-    let x = super::secs(at).unwrap_or(0) + mins * 60;
-    let d = x.rem_euclid(86_400);
-    format!("{:02}:{:02}:{:02}", d / 3600, d / 60 % 60, d % 60)
+/// The web harness's status page incidents, and a dialog over them.
+fn status_incidents(s: &AppState, which: &str) {
+    let at = |secs: i64| oncall::stamp(super::now() - secs);
+    let upd = |id: i64, state: &str, body: &str, when: String, author: &str| StatusUpdate {
+        id,
+        state: state.into(),
+        body: body.into(),
+        at: when,
+        author: author.into(),
+    };
+    let list = vec![
+        StatusIncident {
+            id: "si1".into(),
+            title: "Jellyfin is slow to start streams".into(),
+            style: "warning".into(),
+            state: "identified".into(),
+            pinned: true,
+            page_ids: vec!["sp1".into()],
+            monitor_ids: vec!["m1".into()],
+            started_at: at(7200),
+            version: 3,
+            updates: vec![
+                upd(2, "identified", "Transcoding is queued behind a library scan; we have paused the scan.", at(3600), "kyle"),
+                upd(1, "investigating", "Streams take a minute to start. We are looking into it.", at(7200), "kyle"),
+            ],
+            ..Default::default()
+        },
+        StatusIncident {
+            id: "si2".into(),
+            title: "Mail delivery delayed".into(),
+            style: "danger".into(),
+            state: "resolved".into(),
+            page_ids: vec!["sp1".into(), "sp2".into()],
+            started_at: at(86400 * 3),
+            resolved_at: Some(at(86400 * 3 - 5400)),
+            version: 2,
+            updates: vec![upd(4, "resolved", "Mail is flowing normally again.", at(86400 * 3 - 5400), "kim")],
+            ..Default::default()
+        },
+    ];
+    let pages = status_pages();
+    let monitors = status_monitors();
+    let first = list[0].clone();
+    show(s, Section::Status, 1, &Ops::Status(status::Page::Incidents(list, pages.clone(), monitors.clone())));
+    let form = match which {
+        "status-incident" => Some(status::incident_form(&first, &pages, &monitors)),
+        "status-new-incident" => Some(status::new_incident_form(&pages, &monitors)),
+        _ => None,
+    };
+    if let Some(f) = form {
+        crate::forms::paint(s, &f, true);
+        s.set_form_open(true);
+    }
+}
+
+/// The web harness's status pages.
+fn status_pages() -> Vec<StatusPage> {
+    let page = |id: &str, name: &str, title: &str, slug: &str, published: bool, n: i64| StatusPage {
+        id: id.into(),
+        name: name.into(),
+        title: title.into(),
+        slug: slug.into(),
+        published,
+        monitor_count: n,
+        updated_at: oncall::stamp(super::now() - 86400 * 4),
+        ..Default::default()
+    };
+    vec![page("sp1", "public", "Home Services", "home", true, 6), page("sp2", "internal", "Lab Status", "lab", false, 3)]
+}
+
+/// The web harness's monitors.
+fn status_monitors() -> Vec<serde_json::Value> {
+    ["Jellyfin", "Sonarr", "status.lan", "media-02 agent"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| serde_json::json!({"id": format!("m{}", i + 1), "name": n}))
+        .collect()
+}
+
+fn oncall_shift(user: &str, name: &str, starts: String, ends: String) -> wmi_desktop_core::ops::Shift {
+    wmi_desktop_core::ops::Shift { layer: "Primary".into(), user_id: user.into(), name: name.into(), starts, ends }
 }

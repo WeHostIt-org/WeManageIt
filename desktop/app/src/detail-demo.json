@@ -1,0 +1,288 @@
+{
+ "stacks": [
+  {
+   "id": "s1",
+   "environmentId": "e1",
+   "name": "media",
+   "definition": "services:\n  jellyfin:\n    image: jellyfin/jellyfin:10.9\n    ports: [\"8096:8096\"]\n  sonarr:\n    image: linuxserver/sonarr:4\n",
+   "updated": "ago:7200",
+   "version": 18,
+   "configuration": {
+    "source": "git",
+    "files": [
+     {
+      "name": "compose.yaml",
+      "content": "services:\n  jellyfin:\n    image: jellyfin/jellyfin:10.9\n    ports: [\"8096:8096\"]\n  sonarr:\n    image: linuxserver/sonarr:4\n"
+     }
+    ],
+    "hostFiles": [],
+    "envFile": "",
+    "bindings": {},
+    "arguments": {},
+    "ignoredServices": [],
+    "git": {
+     "repositoryId": "g1",
+     "branch": "main",
+     "commit": "",
+     "runDirectory": "",
+     "filePaths": [
+      "compose.yaml"
+     ],
+     "reclone": false
+    },
+    "links": []
+   },
+   "services": [
+    {
+     "name": "jellyfin",
+     "image": "jellyfin/jellyfin:10.9"
+    },
+    {
+     "name": "sonarr",
+     "image": "linuxserver/sonarr:4"
+    }
+   ],
+   "gitCommit": "4f2a9c81d0e3",
+   "gitLatest": "4f2a9c81d0e3"
+  },
+  {
+   "id": "s2",
+   "environmentId": "e1",
+   "name": "downloads",
+   "definition": "services:\n  qbittorrent:\n    image: linuxserver/qbittorrent:4.6\n",
+   "updated": "ago:259200",
+   "version": 3,
+   "configuration": {
+    "source": "editor",
+    "files": [
+     {
+      "name": "compose.yaml",
+      "content": ""
+     }
+    ],
+    "hostFiles": [],
+    "envFile": "",
+    "bindings": {},
+    "arguments": {},
+    "ignoredServices": [],
+    "links": []
+   },
+   "services": [
+    {
+     "name": "qbittorrent",
+     "image": "linuxserver/qbittorrent:4.6"
+    }
+   ]
+  }
+ ],
+ "services": {
+  "s1": {
+   "health": "healthy",
+   "services": [
+    {
+     "name": "jellyfin",
+     "state": "running",
+     "ignored": false,
+     "containers": [
+      {
+       "Id": "c1aa",
+       "Names": [
+        "/jellyfin"
+       ],
+       "Image": "jellyfin/jellyfin:10.9",
+       "State": "running",
+       "Status": "Up 3 days",
+       "Ports": [
+        {
+         "PublicPort": 8096,
+         "PrivatePort": 8096,
+         "Type": "tcp"
+        }
+       ],
+       "Labels": {
+        "com.docker.compose.project": "media"
+       },
+       "Created": 1794906000,
+       "ManagedBy": {
+        "kind": "stack",
+        "name": "media",
+        "reason": ""
+       }
+      }
+     ]
+    },
+    {
+     "name": "sonarr",
+     "state": "running",
+     "ignored": false,
+     "containers": [
+      {
+       "Id": "c2bb",
+       "Names": [
+        "/sonarr"
+       ],
+       "Image": "linuxserver/sonarr:4",
+       "State": "running",
+       "Status": "Up 3 days",
+       "Ports": [],
+       "Labels": {
+        "com.docker.compose.project": "media"
+       },
+       "Created": 1794906000
+      }
+     ]
+    }
+   ]
+  },
+  "s2": {
+   "health": "stopped",
+   "services": [
+    {
+     "name": "qbittorrent",
+     "state": "",
+     "ignored": false,
+     "containers": []
+    }
+   ]
+  }
+ },
+ "sources": {
+  "s1": {
+   "mode": "git",
+   "version": 18,
+   "updated": "ago:7200",
+   "files": [
+    "compose.yaml"
+   ],
+   "hostFiles": [],
+   "git": {
+    "repositoryId": "g1",
+    "repository": "media-stack",
+    "url": "https://github.com/acme/media-stack.git",
+    "branch": "main",
+    "runDirectory": "",
+    "deployed": "4f2a9c81d0e3",
+    "latest": "4f2a9c81d0e3"
+   }
+  },
+  "s2": {
+   "mode": "editor",
+   "version": 3,
+   "updated": "ago:259200",
+   "files": [
+    "compose.yaml"
+   ],
+   "hostFiles": []
+  }
+ },
+ "environment": {
+  "id": "e1",
+  "name": "nas-01",
+  "endpoint": "unix:///var/run/docker.sock",
+  "tags": [
+   "home"
+  ],
+  "hasTLS": false,
+  "kind": "docker",
+  "security": {},
+  "connection": {
+   "mode": "standard",
+   "checkinSeconds": 0,
+   "snapshotAt": null,
+   "lastSeen": "ago:0",
+   "asleep": false
+  }
+ },
+ "health": {
+  "name": "nas-01",
+  "version": "27.3.1",
+  "engine": "Docker",
+  "apiVersion": "1.47",
+  "os": "Debian GNU/Linux 12 (bookworm)",
+  "cpus": 8,
+  "memory": 34359738368,
+  "containers": 14,
+  "running": 12
+ },
+ "host": {
+  "hostname": "nas-01",
+  "operatingSystem": "Debian GNU/Linux 12 (bookworm)",
+  "osType": "linux",
+  "kernel": "6.1.0-28-amd64",
+  "architecture": "x86_64",
+  "cpus": 8,
+  "memory": 34359738368,
+  "engine": "Docker",
+  "engineVersion": "27.3.1",
+  "apiVersion": "1.47",
+  "storageDriver": "overlay2",
+  "driverStatus": [
+   [
+    "Backing Filesystem",
+    "extfs"
+   ],
+   [
+    "Supports d_type",
+    "true"
+   ],
+   [
+    "Using metacopy",
+    "false"
+   ]
+  ],
+  "loggingDriver": "json-file",
+  "cgroupDriver": "systemd",
+  "cgroupVersion": "2",
+  "rootDir": "/var/lib/docker",
+  "defaultRuntime": "runc",
+  "runtimes": [
+   "io.containerd.runc.v2",
+   "runc"
+  ],
+  "securityOptions": [
+   "name=apparmor",
+   "name=seccomp,profile=builtin",
+   "name=cgroupns"
+  ],
+  "containers": 14,
+  "images": 22,
+  "plugins": {
+   "volume": [
+    "local"
+   ],
+   "network": [
+    "bridge",
+    "host",
+    "ipvlan",
+    "macvlan",
+    "null",
+    "overlay"
+   ],
+   "log": [
+    "awslogs",
+    "fluentd",
+    "gelf",
+    "journald",
+    "json-file",
+    "local",
+    "syslog"
+   ],
+   "authorization": [],
+   "managed": [
+    {
+     "name": "grafana/loki-docker-driver:3.1",
+     "enabled": true,
+     "types": [
+      "docker.logdriver/1.0"
+     ]
+    }
+   ]
+  },
+  "management": {
+   "enabled": false,
+   "available": true,
+   "reason": ""
+  },
+  "status": null
+ }
+}

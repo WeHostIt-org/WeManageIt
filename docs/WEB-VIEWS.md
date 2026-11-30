@@ -115,6 +115,10 @@ Administrators set what people may embed under **Web Views → Embed Policy**:
 
 The policy is checked when a page is added or its address is changed. Pages already on boards stay when the policy tightens; they show as blocked until it allows them again. Changes to the policy and to server addresses are audited.
 
+## In the desktop app
+
+The desktop app has a **Web Views** section with the same three pages. **Web Apps** and the **Embed Policy** are drawn by the app, laid out as in the browser: setting a Server's address, adding an app to a board and saving the policy all happen in the app, and an app's address opens in your browser. A board is web pages shown side by side, so **Boards** shows the browser's page inside the app's window, where pages are added, edited and arranged. See [WeManageIt Desktop](DESKTOP.md).
+
 ## API
 
 | Route | Does |

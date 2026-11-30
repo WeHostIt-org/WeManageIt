@@ -488,6 +488,14 @@ secrets as `fileshare.secret.create` and `.revoke`. Protocol settings are audite
   while a change is applied can race the check for that one change. Reads are not affected. Give shell access on file
   servers accordingly.
 
+## In the desktop app
+
+The desktop app has a **File Sharing** section with the same four pages, laid out as in the browser. Shares,
+grants, links, Share Users (with their passwords and SSH keys), the protocols and LAN connectors, File Connections and
+Transfer Jobs are added and edited in the app, with the same dialogs; a link, a generated password or a set-up link is
+shown once, with **Copy**. Browsing a share's or an SSH Server's files, a job's runs in Executions and the Flow Builder
+behind a Transfer Job open the browser. See [WeManageIt Desktop](DESKTOP.md).
+
 ## Servers and agents
 
 Shares need agents from this version on: the agent confines a share's file channel to the share's folder. With an

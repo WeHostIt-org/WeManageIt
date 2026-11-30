@@ -1,0 +1,567 @@
+// A resource page's Overview as the web's (ServerWorkspace and
+// StackWorkspace): two panels side by side, then full-width panels. A panel
+// holds facts, a paragraph, links with a line each, a table, an empty note
+// or the Resource Use chart.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { AppState, DetailPanel, DetailCell, DetailItem } from "../state.slint";
+import { Icon, InfraIcons, LinkButton, Rule, Status } from "infra.slint";
+
+component Link inherits Text {
+    callback clicked;
+    color: Tokens.link;
+    font-size: 15px;
+    font-weight: 600;
+    accessible-role: AccessibleRole.button;
+    accessible-action-default => {
+        root.clicked();
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The web's button with a trailing arrow (Review →).
+component ArrowButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 44px;
+    width: label.preferred-width + 62px;
+    border-radius: Tokens.radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    background: touch.has-hover ? Graphite.panel-raised : Graphite.panel;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 9px;
+        label := Text {
+            text: root.text;
+            color: Graphite.foreground;
+            font-size: 15px;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 15px;
+                d: InfraIcons.arrow;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A line of a panel's list.
+component ItemLine inherits Rectangle {
+    in property <DetailItem> it;
+    in property <string> button;
+    callback chosen;
+    height: line.preferred-height;
+    background: root.button == "" && touch.has-hover ? Graphite.panel-raised : transparent;
+    touch := TouchArea {
+        enabled: root.button == "";
+        mouse-cursor: root.button == "" ? pointer : default;
+        clicked => {
+            root.chosen();
+        }
+    }
+    line := HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        spacing: 14px;
+        if root.it.icon.width > 0: VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Image {
+                source: root.it.icon;
+                width: 19px;
+                height: 19px;
+                colorize: Tokens.link;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 5px;
+            alignment: start;
+            Text {
+                text: root.it.title;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            if root.it.text != "": Text {
+                text: root.it.text;
+                color: root.button == "" ? Graphite.secondary : Graphite.foreground;
+                font-size: root.button == "" ? 14px : 15px;
+                overflow: elide;
+            }
+            if root.it.reason != "": HorizontalLayout {
+                spacing: 14px;
+                alignment: start;
+                Status {
+                    level: root.it.tone;
+                    text: root.it.reason;
+                    size: 14px;
+                    weight: 600;
+                }
+                Text {
+                    text: root.it.at;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if root.button != "": VerticalLayout {
+            alignment: start;
+            ArrowButton {
+                text: root.button;
+                clicked => {
+                    root.chosen();
+                }
+            }
+        }
+    }
+}
+
+component Cell inherits VerticalLayout {
+    in property <DetailCell> c;
+    callback opened(int);
+    spacing: 6px;
+    alignment: start;
+    if root.c.tone >= 0 && root.c.lines.length == 0: Status {
+        level: root.c.tone;
+        text: root.c.text;
+        size: 15px;
+        weight: 400;
+    }
+    if root.c.tone < 0 && root.c.link: Link {
+        text: root.c.text;
+        clicked => {
+            root.opened(-1);
+        }
+    }
+    if root.c.tone < 0 && !root.c.link: Text {
+        text: root.c.text;
+        color: Graphite.foreground;
+        font-family: root.c.mono ? Tokens.mono : Tokens.font;
+        font-size: root.c.mono ? 14px : 15px;
+        font-weight: root.c.mono ? 500 : 400;
+        // A cell keeps to one line: a wrapped one is measured at no width
+        // in a column (Slint 1.18) and stretches its row.
+        wrap: no-wrap;
+        overflow: elide;
+    }
+    if root.c.sub != "": Text {
+        text: root.c.sub;
+        color: Graphite.secondary;
+        font-size: 14px;
+        overflow: elide;
+    }
+    for l[k] in root.c.links: Link {
+        text: l;
+        clicked => {
+            root.opened(k);
+        }
+    }
+    for line in root.c.lines: Status {
+        level: root.c.tone;
+        text: line;
+        size: 15px;
+        weight: 400;
+    }
+}
+
+export component DetailTable inherits VerticalLayout {
+    in property <DetailPanel> p;
+    in property <int> index;
+    Rectangle {
+        height: 52px;
+        background: Graphite.dark-mode ? #1d2125 : #eef0f2;
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 16px;
+            for col[j] in root.p.columns: Text {
+                horizontal-stretch: root.p.widths[j];
+                min-width: 0px;
+                preferred-width: 0px;
+                text: col;
+                color: Graphite.foreground;
+                font-size: 14px;
+                font-weight: 500;
+                vertical-alignment: center;
+            }
+        }
+    }
+    for row[r] in root.p.rows: VerticalLayout {
+        Rule { }
+        HorizontalLayout {
+            padding: 20px;
+            padding-top: 18px;
+            padding-bottom: 18px;
+            spacing: 16px;
+            for cell[j] in row.cells: Cell {
+                horizontal-stretch: root.p.widths[j];
+                min-width: 0px;
+                preferred-width: 0px;
+                c: cell;
+                opened(k) => {
+                    AppState.detail-cell(root.index, r, j, k);
+                }
+            }
+        }
+    }
+}
+
+// The Resource Use chart: CPU solid, Memory dashed, 0–100 with time ticks.
+component UseChart inherits VerticalLayout {
+    property <bool> data-open;
+    spacing: 14px;
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 30px;
+            for v[k] in ["100", "75", "50", "25", "0"]: Text {
+                y: 181px * k / 4 - 7px;
+                width: parent.width;
+                height: 14px;
+                text: v;
+                color: Graphite.secondary;
+                font-size: 11px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            plot := Rectangle {
+                height: 182px;
+                for f in [0.0, 0.25, 0.5, 0.75, 1.0]: Rectangle {
+                    y: (parent.height - 1px) * f;
+                    height: 1px;
+                    background: Tokens.divider;
+                }
+                Path {
+                    width: plot.width;
+                    height: plot.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 300;
+                    commands: AppState.detail-chart-b;
+                    stroke: Graphite.pink;
+                    stroke-width: 1.6px;
+                    fill: transparent;
+                }
+                Path {
+                    width: plot.width;
+                    height: plot.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 300;
+                    commands: AppState.detail-chart-a;
+                    stroke: Graphite.cyan;
+                    stroke-width: 1.6px;
+                    fill: transparent;
+                }
+            }
+            Rectangle {
+                height: 14px;
+                for t in AppState.detail-chart-ticks: Text {
+                    x: plot.width * t.at - 40px;
+                    width: 80px;
+                    text: t.text;
+                    color: Graphite.secondary;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 18px;
+        alignment: start;
+        for l[i] in AppState.detail-chart-legend: HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 3px;
+                    if i == 0: Rectangle {
+                        width: 20px;
+                        height: 2px;
+                        background: Graphite.cyan;
+                    }
+                    if i != 0: Rectangle {
+                        width: 5px;
+                        height: 2px;
+                        background: Graphite.pink;
+                    }
+                    if i != 0: Rectangle {
+                        width: 5px;
+                        height: 2px;
+                        background: Graphite.pink;
+                    }
+                    if i != 0: Rectangle {
+                        width: 5px;
+                        height: 2px;
+                        background: Graphite.pink;
+                    }
+                }
+            }
+            Text {
+                text: l;
+                color: Graphite.foreground;
+                font-size: 13px;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Path {
+                width: 8px;
+                height: 8px;
+                viewbox-width: 8;
+                viewbox-height: 8;
+                commands: root.data-open ? "M0 1 L8 1 L4 7 Z" : "M1 0 L7 4 L1 8 Z";
+                fill: Tokens.link;
+            }
+        }
+        Text {
+            text: "Show Data";
+            color: Tokens.link;
+            font-size: 13px;
+            accessible-role: AccessibleRole.button;
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.data-open = !root.data-open;
+                }
+            }
+        }
+    }
+    if root.data-open: DetailTable {
+        p: AppState.detail-chart-data;
+        index: -1;
+    }
+}
+
+export component DetailPanelView inherits Rectangle {
+    in property <DetailPanel> p;
+    in property <int> index;
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+    VerticalLayout {
+        HorizontalLayout {
+            height: 56px;
+            padding-left: 20px;
+            padding-right: 20px;
+            spacing: 16px;
+            Text {
+                text: root.p.title;
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.p.meta != "": Text {
+                text: root.p.meta;
+                color: Graphite.secondary;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            for b[i] in root.p.buttons: VerticalLayout {
+                alignment: center;
+                LinkButton {
+                    text: b;
+                    after: InfraIcons.external;
+                    clicked => {
+                        AppState.detail-button(root.index, i);
+                    }
+                }
+            }
+        }
+        Rule { }
+        if root.p.chart: VerticalLayout {
+            padding: 20px;
+            UseChart { }
+        }
+        if root.p.facts.length > 0 || root.p.note != "": VerticalLayout {
+            padding: 20px;
+            spacing: 18px;
+            for f in root.p.facts: VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: f.label;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                }
+                Text {
+                    text: f.value;
+                    color: Graphite.foreground;
+                    font-family: f.mono ? Tokens.mono : Tokens.font;
+                    font-size: f.mono ? 14px : 15px;
+                    font-weight: f.mono ? 600 : 400;
+                    wrap: word-wrap;
+                }
+            }
+            if root.p.note != "": Text {
+                text: root.p.note;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+        if root.p.links.length > 0: VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            for l[i] in root.p.links: HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Link {
+                    text: l.label;
+                    clicked => {
+                        AppState.detail-link(root.index, i);
+                    }
+                }
+                Text {
+                    text: l.text;
+                    color: Graphite.foreground;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        if root.p.quiet != "": VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            Status {
+                level: 3;
+                text: root.p.quiet;
+                size: 15px;
+                weight: 600;
+            }
+            if root.p.empty != "": Text {
+                text: root.p.empty;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+        for it[i] in root.p.items: VerticalLayout {
+            if i > 0: Rule { }
+            ItemLine {
+                it: it;
+                button: root.p.item-button;
+                chosen => {
+                    AppState.detail-item(root.index, i);
+                }
+            }
+        }
+        if root.p.notes.length > 0: VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            for n in root.p.notes: HorizontalLayout {
+                alignment: start;
+                if n.tone >= 0: Status {
+                    level: n.tone;
+                    text: n.text;
+                    size: 15px;
+                }
+                if n.tone < 0: Text {
+                    text: n.text;
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                }
+            }
+        }
+        if root.p.columns.length > 0 && root.p.rows.length > 0: DetailTable {
+            p: root.p;
+            index: root.index;
+        }
+        if root.p.quiet == "" && (root.p.empty-title != "" || root.p.empty != ""): VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+            if root.p.empty-title != "": Text {
+                text: root.p.empty-title;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            if root.p.empty != "": Text {
+                text: root.p.empty;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+export component DetailBody inherits VerticalLayout {
+    spacing: 20px;
+    alignment: start;
+    // Two columns, two to one, as the web's workspace-columns. Slint 1.18
+    // measures a wrapped line at a stale width when it sizes a row of
+    // columns, so the row takes the heights the panels actually drew at.
+    property <length> left-height;
+    property <length> right-height;
+    HorizontalLayout {
+        spacing: 20px;
+        height: max(root.left-height, root.right-height);
+        VerticalLayout {
+            width: (root.width - 20px) * 2 / 3;
+            alignment: start;
+            for q in [AppState.detail-left]: DetailPanelView {
+                p: q;
+                index: 0;
+                init => {
+                    root.left-height = self.height;
+                }
+                changed height => {
+                    root.left-height = self.height;
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            for q in [AppState.detail-right]: DetailPanelView {
+                p: q;
+                index: 1;
+                init => {
+                    root.right-height = self.height;
+                }
+                changed height => {
+                    root.right-height = self.height;
+                }
+            }
+        }
+    }
+    for p[i] in AppState.detail-panels: DetailPanelView {
+        p: p;
+        index: i + 2;
+    }
+}

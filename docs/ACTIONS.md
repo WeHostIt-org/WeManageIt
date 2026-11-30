@@ -590,3 +590,7 @@ Actions also take `codebase` (a hash), `message` (the version's deploy message) 
 - `web/tests/actions.mjs` (`npm run test:actions`, which needs Deno for the server) covers Monaco hover docs, autocomplete and type errors, saving, a real run with arguments and output, run history, cancellation, viewer restrictions and mobile layout.
 
 Running every runtime's default image on real Docker engines and agents, and SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, is tracked as `RT-LIVE`. Live acceptance (`ACT-LIVE`) still requires the Docker image with Alpine's Deno package, Actions under a TLS reverse proxy with `ACTIONS_API_URL`, and long-running scripts across Core restarts.
+
+## Desktop app
+
+The desktop app shows Dependencies as the web does: dependency sets, private registries and the dependency cache settings are edited natively, with the caches on Servers listed below. Deleting a set and removing a cache open the browser. Scripts, the Actions studio with its script editor, opens in the embedded web view, in the Automation workspace chosen in the sidebar.

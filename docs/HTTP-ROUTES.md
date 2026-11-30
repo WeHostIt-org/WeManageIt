@@ -95,3 +95,7 @@ Saves, secrets, uploads and tokens are audited.
 - Custom domains, CORS, and a separate origin for `/r`.
 - Static files from S3 or a Git repository.
 - Routes for Procedures.
+
+## Desktop app
+
+The desktop app shows HTTP Routes as the web does: New Route, Edit, New Token and creating or rotating a signing secret are native, the secret or token shown once. Deleting a route, revoking a token and uploading a static route's files open the browser.

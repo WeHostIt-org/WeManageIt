@@ -1,0 +1,567 @@
+// Image Updates as the web's page: three boxed counts, the floating-tag
+// notice, the images table (state, what uses each image, and automatic
+// updates with Update Now), Schedule and Notifications (the shared form)
+// beside Automatic Updates, data decisions after rollbacks, and Recent
+// Activity. src/imageupdates.rs fills it.
+import { LineEdit, CheckBox } from "inputs.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button, Tag } from "basics.slint";
+import { FormBody } from "form.slint";
+import { AppState, Stat, UpdRow, UpdPolicy, UpdEvent, UpdDecision } from "../state.slint";
+
+component Box inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+}
+
+component Count inherits Box {
+    in property <Stat> s;
+    horizontal-stretch: 1;
+    height: 120px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.s.label + ": " + root.s.value + ". " + root.s.detail;
+    VerticalLayout {
+        padding: 18px;
+        spacing: 10px;
+        alignment: center;
+        Text {
+            text: root.s.label;
+            color: Graphite.foreground;
+            font-size: 14px;
+        }
+        Text {
+            text: root.s.value;
+            color: Graphite.foreground;
+            font-size: 24px;
+            font-weight: 650;
+        }
+        Text {
+            text: root.s.detail;
+            color: Graphite.foreground;
+            font-size: 14px;
+            overflow: elide;
+        }
+    }
+}
+
+// A container's name: amber when it runs the older image.
+component UsedChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> old;
+    height: 26px;
+    width: t.preferred-width + 14px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.old ? Tokens.warn : Graphite.edge;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.old ? root.text + ", runs the older image" : root.text;
+    t := Text {
+        text: root.text;
+        color: root.old ? Tokens.warn : Graphite.foreground;
+        font-size: 14px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+}
+
+component Head inherits Text {
+    color: Graphite.secondary;
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: 0.6px;
+    vertical-alignment: center;
+}
+
+component Small inherits Text {
+    color: Graphite.secondary;
+    font-size: 14px;
+    overflow: elide;
+}
+
+component ImageLine inherits Rectangle {
+    in property <UpdRow> r;
+    in property <int> index;
+    height: line.preferred-height;
+    line := HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        padding-top: 16px;
+        padding-bottom: 16px;
+        VerticalLayout {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 30;
+            alignment: center;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Text {
+                    text: root.r.image;
+                    font-family: Tokens.mono;
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Graphite.foreground;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                if root.r.chip != "": Tag {
+                    text: root.r.chip;
+                    tone: 2;
+                }
+            }
+            Small {
+                text: root.r.line;
+            }
+            if root.r.risk != "": Small {
+                text: root.r.risk;
+            }
+            if root.r.pin != "": Small {
+                text: root.r.pin;
+                font-family: Tokens.mono;
+            }
+        }
+        VerticalLayout {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 26;
+            alignment: center;
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: start;
+                Tag {
+                    text: root.r.state;
+                    tone: root.r.tone;
+                }
+            }
+            if root.r.since != "": Small {
+                text: root.r.since;
+            }
+            if root.r.error != "": Text {
+                text: root.r.error;
+                color: Tokens.bad;
+                font-size: 14px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 12;
+            alignment: center;
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for c in root.r.used: UsedChip {
+                    text: c.text;
+                    old: c.tone == 1;
+                }
+            }
+        }
+        VerticalLayout {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 32;
+            alignment: center;
+            spacing: 8px;
+            if root.r.none != "": Small {
+                text: root.r.none;
+            }
+            for t[ti] in root.r.targets: HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                VerticalLayout {
+                    alignment: center;
+                    CheckBox {
+                        text: t.label;
+                        checked: t.on;
+                        enabled: AppState.upd-admin && !AppState.upd-busy;
+                        toggled => {
+                            AppState.upd-toggle(root.index, ti);
+                        }
+                    }
+                }
+                if t.can-update: Button {
+                    text: "Update Now";
+                    enabled: !AppState.upd-busy;
+                    clicked => {
+                        AppState.upd-apply(root.index, ti);
+                    }
+                }
+            }
+        }
+    }
+}
+
+component PanelTitle inherits Text {
+    color: Graphite.foreground;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+component PolicyLine inherits VerticalLayout {
+    in property <UpdPolicy> p;
+    in property <int> index;
+    spacing: 6px;
+    Rectangle {
+        height: 1px;
+        background: Graphite.edge;
+    }
+    Rectangle {
+        height: 8px;
+    }
+    Text {
+        text: root.p.title;
+        color: Graphite.foreground;
+        font-size: 16px;
+        font-weight: 700;
+    }
+    Small {
+        text: root.p.line;
+    }
+    if root.p.stack: VerticalLayout {
+        spacing: 6px;
+        padding-top: 6px;
+        Text {
+            text: root.p.field;
+            color: Graphite.foreground;
+            font-size: Tokens.small-font;
+            font-weight: 600;
+        }
+        edit := LineEdit {
+            height: Tokens.control-height;
+            text: root.p.excluded;
+            enabled: AppState.upd-admin && !AppState.upd-busy;
+            accessible-label: root.p.field;
+            accepted(text) => {
+                AppState.upd-exclude(root.index, text);
+            }
+            changed has-focus => {
+                if !self.has-focus && self.text != root.p.excluded {
+                    AppState.upd-exclude(root.index, self.text);
+                }
+            }
+        }
+        Text {
+            text: "Comma separated. Excluded services are never updated automatically.";
+            color: Graphite.secondary;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component EventLine inherits Rectangle {
+    in property <UpdEvent> e;
+    in property <int> index;
+    height: l.preferred-height;
+    l := HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Tag {
+                text: root.e.outcome;
+                tone: root.e.tone;
+            }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            spacing: 0px;
+            Text {
+                text: root.e.text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if root.e.place != "": Text {
+                text: " · " + root.e.place;
+                color: Graphite.secondary;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: root.e.at;
+            color: Graphite.secondary;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+        if root.e.job && AppState.upd-admin: Button {
+            text: "Execution";
+            clicked => {
+                AppState.upd-job(root.index);
+            }
+        }
+    }
+}
+
+component DecisionLine inherits VerticalLayout {
+    in property <UpdDecision> d;
+    in property <int> index;
+    property <string> note;
+    spacing: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: start;
+            Tag {
+                text: root.d.badge;
+                tone: root.d.tone;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                text: root.d.title;
+                color: Graphite.foreground;
+                font-size: 15px;
+                font-weight: 700;
+            }
+            Text {
+                text: root.d.text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.d.sub;
+                color: Graphite.secondary;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+        Text {
+            text: root.d.at;
+            color: Graphite.secondary;
+            font-size: 14px;
+        }
+        if root.d.job && AppState.upd-admin: Button {
+            text: "Execution";
+            clicked => {
+                AppState.upd-decision-job(root.index);
+            }
+        }
+    }
+    if root.d.pending && AppState.upd-admin: HorizontalLayout {
+        spacing: 10px;
+        LineEdit {
+            height: Tokens.control-height;
+            placeholder-text: "Note (optional)";
+            accessible-label: "Note for " + root.d.title;
+            edited(text) => {
+                root.note = text;
+            }
+        }
+        Button {
+            text: "Keep the Data";
+            enabled: !AppState.upd-busy;
+            clicked => {
+                AppState.upd-decide(root.index, "keep", root.note);
+            }
+        }
+        Button {
+            text: "Restore From Backup";
+            enabled: !AppState.upd-busy;
+            clicked => {
+                AppState.upd-decide(root.index, "restore", root.note);
+            }
+        }
+    }
+}
+
+export component UpdatesBody inherits VerticalLayout {
+    spacing: 20px;
+    alignment: start;
+    if AppState.upd-message != "": Text {
+        text: AppState.upd-message;
+        color: Tokens.good;
+        font-size: 15px;
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        for s in AppState.upd-stats: Count {
+            s: s;
+        }
+    }
+    if AppState.upd-notice != "": Rectangle {
+        background: Graphite.panel;
+        border-radius: Tokens.radius;
+        height: notice.preferred-height + 28px;
+        notice := Text {
+            x: 16px;
+            width: parent.width - 32px;
+            text: AppState.upd-notice;
+            color: Graphite.foreground;
+            font-size: 14px;
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+    if AppState.upd-empty: Box {
+        height: 120px;
+        VerticalLayout {
+            padding: 24px;
+            spacing: 8px;
+            Text {
+                text: "Nothing checked yet";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+            }
+            Text {
+                text: "The scheduled check compares the images your containers run with their registries. Run a check now to see the result.";
+                color: Graphite.secondary;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if !AppState.upd-empty: table := Box {
+        clip: true;
+        height: rows.preferred-height;
+        rows := VerticalLayout {
+            HorizontalLayout {
+                height: 52px;
+                padding-left: 20px;
+                padding-right: 20px;
+                Head {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 30;
+                    text: "IMAGE";
+                }
+                Head {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 26;
+                    text: "STATE";
+                }
+                Head {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 12;
+                    text: "USED BY";
+                }
+                Head {
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    horizontal-stretch: 32;
+                    text: "AUTOMATIC UPDATES";
+                }
+            }
+            for r[i] in AppState.upd-rows: VerticalLayout {
+                Rectangle {
+                    height: 1px;
+                    background: Graphite.edge;
+                }
+                ImageLine {
+                    r: r;
+                    index: i;
+                }
+            }
+        }
+    }
+    cols := HorizontalLayout {
+        spacing: 20px;
+        property <length> left-height: 100px;
+        property <length> right-height: 100px;
+        height: max(self.left-height, self.right-height);
+        Box {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            height: max(cols.left-height, cols.right-height);
+            left := VerticalLayout {
+                y: 0px;
+                alignment: start;
+                padding: 20px;
+                spacing: 16px;
+                init => {
+                    cols.left-height = self.preferred-height;
+                }
+                changed preferred-height => {
+                    cols.left-height = self.preferred-height;
+                }
+                PanelTitle {
+                    text: "Schedule and Notifications";
+                }
+                if AppState.form-open: FormBody { }
+            }
+        }
+        Box {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            height: max(cols.left-height, cols.right-height);
+            right := VerticalLayout {
+                y: 0px;
+                alignment: start;
+                padding: 20px;
+                spacing: 12px;
+                init => {
+                    cols.right-height = self.preferred-height;
+                }
+                changed preferred-height => {
+                    cols.right-height = self.preferred-height;
+                }
+                PanelTitle {
+                    text: "Automatic Updates";
+                }
+                if AppState.upd-policies.length == 0: Text {
+                    text: "Turn automatic updates on for a container or Stack in the table above.";
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+                for p[i] in AppState.upd-policies: PolicyLine {
+                    p: p;
+                    index: i;
+                }
+            }
+        }
+    }
+    if AppState.upd-decisions.length > 0: Box {
+        height: dec.preferred-height;
+        dec := VerticalLayout {
+            padding: 20px;
+            spacing: 4px;
+            PanelTitle {
+                text: "Data Decisions After Rollbacks";
+            }
+            for d[i] in AppState.upd-decisions: DecisionLine {
+                d: d;
+                index: i;
+            }
+        }
+    }
+    Box {
+        height: act.preferred-height;
+        act := VerticalLayout {
+            padding: 20px;
+            spacing: 4px;
+            PanelTitle {
+                text: "Recent Activity";
+            }
+            if AppState.upd-events.length == 0: Text {
+                text: "No updates found or applied yet.";
+                color: Graphite.secondary;
+                font-size: 15px;
+            }
+            for e[i] in AppState.upd-events: EventLine {
+                e: e;
+                index: i;
+            }
+        }
+    }
+}

@@ -7,7 +7,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use wemanageit::{path, Client};
 use wmi_desktop_core::ops::{Incident, OnCallNow, PageDelivery, Review, StatusPage, Timeline};
 
-use super::{ago, button, now, row_button, when, Field, Ops};
+use super::{ago, button, now, when, Field, Ops};
 use crate::rows::{cell, columns, detail_row, or_dash, row, title_case};
 use crate::{App, AppState, Section, TableColumn, TableRow};
 
@@ -85,9 +85,34 @@ pub fn table(section: Section, tab: i32) -> ModelRc<TableColumn> {
     }
 }
 
+/// The list's filters, as the web's: state, severity, words and Mine.
+#[derive(Clone)]
+struct Filter {
+    state: usize,
+    severity: usize,
+    q: String,
+    mine: bool,
+}
+
+thread_local! {
+    static FILTER: std::cell::RefCell<Filter> = const { std::cell::RefCell::new(Filter { state: 0, severity: 0, q: String::new(), mine: false }) };
+}
+
+const STATES: [(&str, &str); 3] = [("open", "Open"), ("resolved", "Resolved"), ("all", "All")];
+
+fn filter() -> Filter {
+    FILTER.with(|f| f.borrow().clone())
+}
+
+/// The list page's header buttons, as the web's.
+fn list_actions() -> Vec<crate::ActionItem> {
+    vec![super::button("inc-refresh", "Refresh", false), super::button("inc-declare", "+  Declare Incident", true)]
+}
+
 pub fn setup(s: &AppState, section: Section, tab: i32) {
     if section == Section::Incidents {
-        super::toolbar(s, vec![row_button("inc-acknowledge", "Acknowledge", true), row_button("inc-resolve", "Resolve", false)]);
+        crate::panels::frame(s);
+        super::header(s, list_actions());
         return;
     }
     s.set_list_side_title("Escalation".into());
@@ -102,16 +127,24 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
 
 pub async fn fetch(client: &Client, section: Section, tab: i32, focus: &str) -> wemanageit::Result<Page> {
     if section == Section::Incidents {
-        let query: &[(&str, &str)] = match tab {
-            1 => &[("state", "all"), ("mine", "true"), ("limit", "200")],
-            2 => &[("state", "resolved"), ("limit", "200")],
-            3 => &[("state", "all"), ("limit", "200")],
-            _ => &[("state", "open"), ("limit", "200")],
-        };
-        return Ok(Page::List(super::list(client, "/api/incidents", query).await?));
+        let _ = tab;
+        let f = filter();
+        let severity = f.severity.to_string();
+        let mut query = vec![("state", STATES[f.state.min(2)].0), ("limit", "100")];
+        if f.severity > 0 {
+            query.push(("severity", severity.as_str()));
+        }
+        if !f.q.trim().is_empty() {
+            query.push(("q", f.q.trim()));
+        }
+        if f.mine {
+            query.push(("mine", "true"));
+        }
+        return Ok(Page::List(super::list(client, "/api/incidents", &query).await?));
     }
-    let base = path("/api/incidents/{id}", &[("id", focus)]);
-    let incident: Incident = client.call_as("GET", &base, &[], None).await?;
+    // An incident opens by its id or, as the web's links, its number.
+    let incident: Incident = client.call_as("GET", &path("/api/incidents/{id}", &[("id", focus)]), &[], None).await?;
+    let base = path("/api/incidents/{id}", &[("id", &incident.id)]);
     let tab = match tab {
         1 => DetailTab::Timeline(client.call_as("GET", &format!("{base}/timeline"), &[("limit", "200")], None).await?),
         2 => DetailTab::Pages(super::list(client, &format!("{base}/pages"), &[]).await?),
@@ -143,6 +176,124 @@ pub fn state(st: &str) -> (String, i32) {
         _ => 0,
     };
     (title_case(or_dash(st)), tone)
+}
+
+/// The list as the web's: the filters, then the Incidents panel (or the
+/// empty panel).
+pub(crate) fn sev_words(n: i64) -> String {
+    SEVERITY.get(n as usize).copied().map(String::from).unwrap_or_else(|| format!("SEV{n}"))
+}
+
+fn draw_list(s: &AppState, list: &[Incident], n: i64) {
+    use crate::kube::tabs::{check, choose, input};
+    use crate::kube::{one, sec};
+    let f = filter();
+    let words = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let bar = crate::panels::filters(
+        "inc-filter",
+        vec![
+            choose("State", &words(&STATES.map(|x| x.1)), f.state, ""),
+            choose("Severity", &words(&["Any", "SEV1", "SEV2", "SEV3", "SEV4"]), f.severity, ""),
+            input("Search", &f.q, "Title or INC-number", ""),
+            check("Mine", "", f.mine),
+        ],
+        &[135.0, 130.0, 235.0, 90.0],
+    );
+    let body = if list.is_empty() {
+        let mut e = sec("inc-empty", 14, "No Incidents");
+        e.note = "Incidents open from alerts by your incident rules, from inbound integrations, or by hand.".into();
+        e.buttons = super::model(vec![crate::kube::act("inc-declare", "Declare Incident", true)]);
+        e
+    } else {
+        incident_table("incidents", "Incidents", list, n)
+    };
+    crate::panels::show(s, "incidents", &format!("{} shown", list.len()), list_actions(), vec![one(bar), one(body)]);
+}
+
+/// The web's IncidentRows: incident, severity, state, commander, opened
+/// and signals; a click on an incident opens it.
+pub(crate) fn incident_table(id: &str, title: &str, list: &[Incident], n: i64) -> crate::KSec {
+    use crate::kube::{row as krow, sec, t, table as ktable, Cx};
+    {
+        let rows = list
+            .iter()
+            .map(|x| {
+                let (st, tone) = state(&x.state);
+                let st = if !x.suppressed.is_empty() && x.state != "resolved" { format!("{st} · not paged ({})", x.suppressed) } else { st };
+                krow(vec![
+                    t(format!("INC-{}: {}", x.number, x.title)).link(),
+                    t(SEVERITY.get(x.severity as usize).copied().map(String::from).unwrap_or_else(|| format!("SEV{}", x.severity))).tone(5),
+                    t(st).tone(match tone {
+                        3 => 3,
+                        2 => 2,
+                        1 => 1,
+                        _ => 4,
+                    }),
+                    t(or_dash(&x.commander)),
+                    t(ago_words(&x.triggered_at, n)),
+                    t(x.signal_count.to_string()),
+                ])
+            })
+            .collect();
+        ktable(sec(id, 0, title), &["Incident", "Severity", "State", "Commander", "Opened", "Signals"], &[4.0, 1.5, 1.8, 1.2, 1.4, 0.8], rows)
+    }
+}
+
+/// The web's Ago: "22 minutes ago".
+fn ago_words(at: &str, n: i64) -> String {
+    let a = crate::infra::ago(at, n);
+    if a.is_empty() {
+        "—".into()
+    } else {
+        a
+    }
+}
+
+const SEVERITY: [&str; 5] = ["", "SEV1 · critical", "SEV2 · major", "SEV3 · minor", "SEV4 · low"];
+
+/// A click on the list's panels: Mine, an incident's link, Declare.
+pub fn panel_act(app: &App, sid: &str, id: &str, row: i32, _item: i32) {
+    match (sid, id) {
+        ("inc-filter", "toggle") => {
+            FILTER.with(|f| {
+                let mut f = f.borrow_mut();
+                f.mine = !f.mine;
+            });
+            app.load();
+        }
+        ("incidents", "link") => {
+            let id = app.incidents_page(|p| if let Page::List(l) = p { l.get(row.max(0) as usize).map(|x| x.id.clone()) } else { None }).flatten();
+            if let Some(id) = id {
+                app.open_incident(&id);
+            }
+        }
+        (_, "inc-declare") => app.open_form(crate::forms::ops::declare_form()),
+        _ => {}
+    }
+}
+
+/// The State and Severity choices.
+pub fn panel_pick(app: &App, sid: &str, id: &str, i: i32) {
+    if sid != "inc-filter" {
+        return;
+    }
+    FILTER.with(|f| {
+        let mut f = f.borrow_mut();
+        match id {
+            "row-0" => f.state = i.max(0) as usize,
+            "row-1" => f.severity = i.max(0) as usize,
+            _ => {}
+        }
+    });
+    app.load();
+}
+
+/// Search: the list reads again as the words change, as the web's.
+pub fn panel_edit(app: &App, sid: &str, row: i32, text: &str) {
+    if sid == "inc-filter" && row == 2 {
+        FILTER.with(|f| f.borrow_mut().q = text.to_string());
+        app.load();
+    }
 }
 
 fn sev(n: i64) -> (String, i32) {
@@ -231,6 +382,10 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     let n = now();
     match p {
         Page::List(list) => {
+            draw_list(s, list, n);
+            if s.get_kube_on() {
+                return;
+            }
             for (i, x) in list.iter().enumerate() {
                 if keep(format!("{} {} {} {}", x.number, x.title, x.state, names(x))) {
                     visible.push(i);
@@ -399,7 +554,7 @@ pub fn status_body(page: &str, title: &str, body: &str) -> serde_json::Value {
 }
 
 impl App {
-    fn incidents_page<R>(&self, f: impl FnOnce(&Page) -> R) -> Option<R> {
+    pub(crate) fn incidents_page<R>(&self, f: impl FnOnce(&Page) -> R) -> Option<R> {
         self.with_ops(|o| match o {
             Ops::Incidents(p) => Some(f(p)),
             _ => None,
@@ -417,7 +572,7 @@ impl App {
     }
 
     /// Opens an incident's page.
-    pub(super) fn open_incident(&self, id: &str) {
+    pub(crate) fn open_incident(&self, id: &str) {
         self.ops.borrow_mut().focus = id.to_string();
         self.choose_section(Section::Incident);
     }
@@ -430,6 +585,14 @@ impl App {
     }
 
     pub(super) fn incidents_action(&self, id: &str, i: Option<usize>) -> bool {
+        if id == "inc-refresh" {
+            self.load();
+            return true;
+        }
+        if id == "inc-declare" {
+            self.open_form(crate::forms::ops::declare_form());
+            return true;
+        }
         let step = match id {
             "inc-acknowledge" => "acknowledge",
             "inc-mitigate" => "mitigate",

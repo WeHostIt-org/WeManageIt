@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use serde_json::Value;
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use wemanageit::Client;
 
 use super::chart::Plot;
@@ -71,9 +71,6 @@ pub enum Items {
     Auto,
     /// At a JSON pointer, such as `/servers`.
     At(&'static str),
-    /// At a JSON pointer, a list of stored files whose `key` (their path,
-    /// not a secret) is kept as `path` before scrubbing.
-    Files(&'static str),
     /// Made from the whole response before secret-named fields are dropped
     /// (Core's query answers keep their numbers in `values`); what it makes
     /// is scrubbed.
@@ -167,9 +164,7 @@ pub static PAGES: &[&Spec] = &[
     &super::storage::STORAGE,
     &super::datatables::DATATABLES,
     &super::flows::FLOWS,
-    &super::scripts::SCRIPTS,
     &super::dashboards::DASHBOARDS,
-    &super::explore::EXPLORE,
     &super::metrics::METRICS,
     &super::logs::LOGS,
     &super::traces::TRACES,
@@ -177,7 +172,64 @@ pub static PAGES: &[&Spec] = &[
     &super::rules::RULES,
     &super::silences::SILENCES,
     &super::slos::SLOS,
+    &super::datasources::DATASOURCES,
     &super::cost::COST,
+    &super::shares::SHARES,
+    &super::shareusers::SHARE_USERS,
+    &super::protocols::PROTOCOLS,
+    &super::fileconnections::FILE_CONNECTIONS,
+    &super::incidentrules::INCIDENT_RULES,
+    &super::inbound::INBOUND,
+    &super::increports::INCIDENT_REPORTS,
+    &super::incoverview::INCIDENTS_OVERVIEW,
+    &super::alertspage::ALERTS,
+    &super::incoverview::INCIDENT_SETTINGS,
+    &super::statusoverview::STATUS_OVERVIEW,
+    &super::vantage::VANTAGE,
+    &super::statussettings::STATUS_SETTINGS,
+    &super::statussettings::DOCKER_SOCKETS,
+    &super::statussettings::UPTIME_IMPORT,
+    &super::notifyevents::NOTIFY_OVERVIEW,
+    &super::eventspage::EVENTS,
+    &super::notifyevents::EVENT_TYPES,
+    &super::sourcespage::SOURCES,
+    &super::routespage::ROUTES,
+    &super::addonspage::ADD_ONS,
+    &super::notifyconfig::NOTIFY_SETTINGS,
+    &super::mynotify::MY_NOTIFICATIONS,
+    &super::channelspage::CHANNELS,
+    &super::subscriberspage::SUBSCRIBERS,
+    &super::deliveriespage::DELIVERIES,
+    &super::marketplace::MARKETPLACE,
+    &super::apiref::API,
+    &super::registries::REGISTRIES,
+    &super::gitrepos::GIT_REPOSITORIES,
+    &super::gitwebhooks::GIT_WEBHOOKS,
+    &super::sharedconfig::SHARED_CONFIGURATION,
+    &super::imports::IMPORT,
+    &super::wshome::WORKSPACE_HOME,
+    &super::wsfolders::FOLDERS,
+    &super::wstrash::TRASH_PAGE,
+    &super::wssettings::WORKSPACE_SETTINGS,
+    &super::apps::APPS,
+    &super::aiusage::AI_USAGE,
+    &super::pipelines::PIPELINES,
+    &super::dependencies::DEPENDENCIES,
+    &super::httproutes::HTTP_ROUTES,
+    &super::versions::VERSIONS,
+    &super::resources::RESOURCES,
+    &super::activity::ACTIVITY,
+    &super::ingestion::INGESTION,
+    &super::telemetry::TELEMETRY_STORAGE,
+    &super::correlations::CORRELATIONS,
+    &super::snapshots::SNAPSHOTS,
+    &super::websites::WEBSITES,
+    &super::sitereleases::SITE_RELEASES,
+    &super::sitereport::SITE_REPORT,
+    &super::siteassets::ASSETS,
+    &super::sitechanges::CHANGES,
+    &super::webapps::WEB_APPS,
+    &super::embedpolicy::EMBED_POLICY,
 ];
 
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
@@ -188,6 +240,21 @@ pub fn current() -> &'static Spec {
 }
 
 pub fn choose(index: usize) {
+    // Another page closes an open event and clears the Events filters.
+    if index != CURRENT.load(Ordering::Relaxed) {
+        super::eventspage::reset();
+        super::sourcespage::reset();
+        super::routespage::reset();
+        super::notifyconfig::reset();
+        super::subscriberspage::reset();
+        super::software::reset();
+        super::fail2ban::reset();
+        super::identity::reset();
+        super::account::reset();
+        super::compliance::reset();
+        super::vulnerabilities::reset();
+        super::vulnpolicy::reset();
+    }
     CURRENT.store(index.min(PAGES.len() - 1), Ordering::Relaxed);
 }
 
@@ -201,7 +268,7 @@ pub fn live_keys() -> Vec<&'static str> {
 }
 
 pub fn index_of(slug: &str) -> Option<usize> {
-    let slug = slug.split(':').next().unwrap_or(slug);
+    let slug = slug.split([':', '+', '~']).next().unwrap_or(slug);
     PAGES.iter().position(|p| p.slug == slug)
 }
 
@@ -265,22 +332,13 @@ pub fn items(mut v: Value, at: &Items) -> Vec<Value> {
         list.iter_mut().for_each(scrub);
         return list;
     }
-    if let Items::Files(pointer) = at {
-        if let Some(Value::Array(a)) = v.pointer_mut(pointer) {
-            for o in a.iter_mut().filter_map(Value::as_object_mut) {
-                if let Some(k) = o.remove("key") {
-                    o.insert("path".into(), k);
-                }
-            }
-        }
-    }
     scrub(&mut v);
     let list = match at {
         Items::Auto => match v {
             Value::Object(mut o) => o.remove("items").unwrap_or(Value::Null),
             other => other,
         },
-        Items::At(pointer) | Items::Files(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
+        Items::At(pointer) => v.pointer_mut(pointer).map(Value::take).unwrap_or(Value::Null),
         Items::With(f) => return f(v),
         Items::Raw(_) => Value::Null,
     };
@@ -318,14 +376,50 @@ async fn workspace(client: &Client) -> wemanageit::Result<Option<(String, String
     Ok(WORKSPACES.lock().ok().and_then(|w| w.0.iter().find(|(id, _)| *id == w.1).cloned()))
 }
 
-/// Moves to the next workspace.
-pub fn next_workspace() {
-    if let Ok(mut w) = WORKSPACES.lock() {
-        let at = w.0.iter().position(|(id, _)| *id == w.1).map_or(0, |i| (i + 1) % w.0.len().max(1));
-        if let Some((id, _)) = w.0.get(at).cloned() {
-            w.1 = id;
-        }
+/// Whether the workspaces have been read since signing in.
+pub(crate) fn workspaces_loaded() -> bool {
+    WORKSPACES.lock().map(|w| !w.0.is_empty()).unwrap_or(false)
+}
+
+/// Reads the workspaces for the sidebar's picker, keeping the choice.
+pub(crate) async fn load_workspaces(client: &Client) -> wemanageit::Result<()> {
+    workspace(client).await.map(|_| ())
+}
+
+/// The chosen workspace's id, or "" before the list has loaded.
+pub(crate) fn workspace_id() -> String {
+    WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default()
+}
+
+/// The sidebar's Automation workspace picker: the workspaces' names and
+/// the chosen one, or nothing outside Automation.
+pub fn picker(st: &AppState, on: bool) {
+    // The Websites area has the Website picker in the same place.
+    if !on && st.get_nav_area() == "Websites" {
+        super::sitecommon::picker(st);
+        return;
     }
+    st.set_nav_picker_label("Automation workspace".into());
+    let (names, at) = WORKSPACES
+        .lock()
+        .map(|w| {
+            let names: Vec<slint::SharedString> = w.0.iter().map(|(_, n)| n.as_str().into()).collect();
+            let at = w.0.iter().position(|(id, _)| *id == w.1).map_or(-1, |i| i as i32);
+            (names, at)
+        })
+        .unwrap_or_default();
+    let names = if on { names } else { vec![] };
+    st.set_nav_workspaces(slint::ModelRc::new(slint::VecModel::from(names)));
+    st.set_nav_workspace(if on { at } else { -1 });
+}
+
+/// Chooses the workspace at this place in the picker.
+pub fn choose_workspace(i: usize) -> bool {
+    let Ok(mut w) = WORKSPACES.lock() else { return false };
+    let Some((id, _)) = w.0.get(i).cloned() else { return false };
+    let changed = w.1 != id;
+    w.1 = id;
+    changed
 }
 
 /// Forgets the workspaces, when signing in elsewhere.
@@ -333,6 +427,7 @@ pub fn forget_workspaces() {
     if let Ok(mut w) = WORKSPACES.lock() {
         w.0.clear();
     }
+    super::sitecommon::forget();
 }
 
 pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result<Page> {
@@ -351,6 +446,10 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
         let from = |v: &str| if v == "{from}" { super::chart::range().1.to_string() } else { v.to_string() };
         (t.path.to_string(), t.query.iter().map(|(k, v)| (*k, from(v))).collect(), String::new())
     };
+    let mut query = query;
+    if spec.slug == "activity" {
+        query.extend(crate::forms::security::audit_query());
+    }
     let query: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let v = match t.body {
         Some(body) => client.call("POST", &path, &query, Some(body())).await?,
@@ -359,6 +458,68 @@ pub async fn fetch(client: &Client, tab: i32, admin: bool) -> wemanageit::Result
     // The page's chart: its answer, or Core's error as the chart's note.
     let chart = match t.chart.as_ref().filter(|c| !c.side).and_then(|c| (c.request)(&Value::Null)) {
         Some(r) => Some(client.call(r.method, &r.path, &[], r.body).await.unwrap_or_else(|e| serde_json::json!({ "chartError": e.to_string() }))),
+        // A panel page's other answers.
+        None if spec.slug == "incidents-overview" => Some(super::incoverview::extra(client, admin).await),
+        None if spec.slug == "alerts" => Some(super::alertspage::extra(client, admin).await),
+        None if spec.slug == "notify-overview" => Some(super::notifyboard::extra(client, admin).await),
+        None if spec.slug == "my-notifications" => Some(super::mynotify::extra(client).await),
+        None if spec.slug == "channels" => Some(super::channelspage::extra(client).await),
+        None if spec.slug == "notify-events" => Some(super::eventspage::extra(client).await),
+        None if spec.slug == "notify-sources" => Some(super::sourcespage::extra(client).await),
+        None if spec.slug == "notify-routes" => Some(super::routespage::extra(client).await),
+        None if spec.slug == "notify-add-ons" => Some(super::addonspage::extra(client, admin).await),
+        None if spec.slug == "subscribers" => Some(super::subscriberspage::extra(client, admin).await),
+        None if spec.slug == "fail2ban" => Some(super::fail2ban::extra(client, admin).await),
+        None if spec.slug == "identity" => Some(super::identity::extra(client, admin, tab).await),
+        None if spec.slug == "account" => Some(super::account::extra(client).await),
+        None if spec.slug == "compliance" => Some(super::compliance::extra(client, tab).await),
+        None if spec.slug == "checkouts" => Some(super::checkouts::extra(client).await),
+        None if spec.slug == "builds" || spec.slug == "runners" => Some(super::builds::extra(client, spec.slug).await),
+        None if spec.slug == "folders" => Some(super::wsfolders::extra(client).await),
+        None if spec.slug == "workspace" => Some(super::wshome::extra(client).await),
+        None if spec.slug == "workspace-settings" => Some(super::wssettings::extra(client).await),
+        None if spec.slug == "storage" => Some(super::storage::extra(client).await),
+        None if spec.slug == "connections" => Some(super::connections::extra(client).await),
+        None if spec.slug == "datatables" => Some(super::datatables::extra(client).await),
+        None if spec.slug == "pipelines" => Some(super::pipelines::extra(client).await),
+        None if spec.slug == "traces" => Some(super::traces::extra(client).await),
+        None if spec.slug == "metrics" => Some(super::metrics::extra(client).await),
+        None if spec.slug == "logs" => Some(super::logs::extra(client).await),
+        None if spec.slug == "profiles" => Some(super::profiles::extra(client, tab).await),
+        None if spec.slug == "datasources" => Some(super::datasources::extra(client).await),
+        None if spec.slug == "telemetry-storage" => Some(super::telemetry::extra(client).await),
+        None if spec.slug == "shares" => Some(super::shares::extra(client).await),
+        None if spec.slug == "share-users" => Some(super::shareusers::extra(client).await),
+        None if spec.slug == "protocols" => Some(super::protocols::extra(client).await),
+        None if spec.slug == "file-connections" => Some(super::fileconnections::extra(client).await),
+        None if spec.slug == "web-apps" => Some(super::webapps::extra(client).await),
+        None if spec.slug == "embed-policy" => Some(super::embedpolicy::extra(client).await),
+        None if spec.slug == "site-assets" => Some(super::siteassets::extra(client).await),
+        None if spec.slug == "site-changes" => Some(super::sitechanges::extra(client).await),
+        None if spec.slug == "sites" => Some(super::websites::extra(client).await),
+        None if spec.slug == "site-releases" => Some(super::sitereleases::extra(client).await),
+        None if spec.slug == "site-report" => Some(super::sitereport::extra(client).await),
+        None if spec.slug == "silences" => Some(super::silences::extra(client).await),
+        None if spec.slug == "rules" => Some(super::rules::extra(client).await),
+        None if spec.slug == "slos" => Some(super::slos::extra(client).await),
+        None if spec.slug == "ingestion" => Some(super::ingestion::extra(client).await),
+        None if spec.slug == "correlations" => Some(super::correlations::extra(client).await),
+        None if spec.slug == "trash" => Some(super::wstrash::extra(client).await),
+        None if spec.slug == "delivery" => Some(super::delivery::extra(client).await),
+        None if spec.slug == "promotions" => Some(super::promotions::extra(client).await),
+        None if spec.slug == "versions" => Some(super::versions::extra(client).await),
+        None if spec.slug == "http-routes" => Some(super::httproutes::extra(client).await),
+        None if spec.slug == "dependencies" => Some(super::dependencies::extra(client).await),
+        None if spec.slug == "apps" => Some(super::apps::extra(client).await),
+        None if spec.slug == "runbooks" => Some(super::runbooks::extra(client).await),
+        None if spec.slug == "schedules" => Some(super::schedules::extra(client).await),
+        None if spec.slug == "workers" => Some(super::workers::extra(client).await),
+        None if spec.slug == "gitops" || spec.slug == "syncs" => Some(super::gitops::extra(client, spec.slug).await),
+        None if spec.slug == "procedures" => Some(super::procedures::extra(client).await),
+        None if spec.slug == "triggers" => Some(super::triggers::extra(client).await),
+        None if spec.slug == "vulnerabilities" => {
+            Some(super::vulnerabilities::extra(client, tab, &items(v.clone(), &t.items).first().cloned().unwrap_or_default()).await)
+        }
         None => None,
     };
     Ok(Page { spec, tab, items: items(v, &t.items), refused: false, workspace, chart })
@@ -423,32 +584,6 @@ pub fn tag(state: &str) -> (String, i32) {
     (crate::rows::title_case(&k), tone)
 }
 
-/// A severity as a Title Case word and tone: critical red, high amber.
-pub fn severity(level: &str) -> (String, i32) {
-    let tone = match level.to_ascii_lowercase().as_str() {
-        "critical" => 3,
-        "high" => 2,
-        _ => 0,
-    };
-    (crate::rows::title_case(level), tone)
-}
-
-/// A role as people read it: `Administrator`, `Operator`, `Viewer`.
-pub fn role(name: &str) -> String {
-    match name {
-        "admin" => "Administrator".into(),
-        other => crate::rows::title_case(other),
-    }
-}
-
-/// A due time: `In 3 d` ahead, otherwise as [`time`].
-pub fn due(v: &Value, key: &str, now: i64) -> String {
-    match super::secs(&s(v, key)) {
-        Some(t) if t > now => format!("In {}", super::span(t - now)),
-        _ => time(v, key, now, "—"),
-    }
-}
-
 pub fn tag_cell(state: &str, sub: impl Into<SharedString>) -> TableCell {
     let (t, tone) = tag(state);
     cell(if t.is_empty() { "—".to_string() } else { t }, sub, tone)
@@ -469,7 +604,20 @@ pub fn with_id(template: &str, v: &Value, key: &str) -> Option<String> {
     (!id.is_empty()).then(|| template.replace("{}", &urlencode(&id)))
 }
 
-fn urlencode(x: &str) -> String {
+/// A detail template's GET paths: one, or several named ones joined with
+/// ` + ` (`grants=/api/x/{id}/grants + links=/api/x/{id}/links`).
+fn detail_paths(template: &str, id: &str, ws: &str) -> Vec<(Option<String>, String)> {
+    let fill = |p: &str| p.replace("{id}", &urlencode(id)).replace(WS, &urlencode(ws));
+    template
+        .split(" + ")
+        .map(|p| match p.split_once('=') {
+            Some((name, path)) if path.starts_with('/') && !name.contains('/') => (Some(name.to_string()), fill(path)),
+            _ => (None, fill(p)),
+        })
+        .collect()
+}
+
+pub fn urlencode(x: &str) -> String {
     x.bytes()
         .map(|c| match c {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (c as char).to_string(),
@@ -490,14 +638,6 @@ pub fn run_cell(r: &Value, now: i64, by: &str) -> TableCell {
 /// Whether an execution is still under way.
 pub fn running(r: &Value) -> bool {
     matches!(s(r, "state").as_ref(), "pending" | "running" | "queued" | "waiting")
-}
-
-/// The cancel path for an execution still under way.
-pub fn cancel_job(r: &Value) -> Option<String> {
-    if !running(r) {
-        return None;
-    }
-    with_id("/api/jobs/{}/cancel", r, if s(r, "jobId").is_empty() { "id" } else { "jobId" })
 }
 
 /// Rows of one list field, each drawn by `f`.
@@ -541,11 +681,46 @@ pub fn setup(s: &AppState, tab: i32) {
     s.set_list_side_columns(columns(&[("", 140.0), ("", 260.0)]));
     s.set_list_side_empty("Choose a row to see more.".into());
     let bar: Vec<ActionItem> = t.toolbar.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| row_button(a.id, a.label, a.primary)).collect();
-    super::toolbar(s, bar);
+    let in_cards = crate::forms::look(current().slug, tab).is_some_and(|l| l.buttons);
+    super::toolbar(s, if in_cards { vec![] } else { bar });
     s.set_list_hint(current().hint.into());
+    s.set_empty_title(SharedString::new());
+    let look = crate::forms::look(current().slug, tab);
+    s.set_list_cards(look.is_some_and(|l| l.cards));
+    s.set_list_card_per_row(look.map_or(0, |l| l.per_row));
+    s.set_list_card_width(look.map_or(0.0, |l| l.card_width));
+    s.set_list_flat(look.is_some_and(|l| l.flat));
+    s.set_list_side_off(look.is_some_and(|l| l.side_off));
+    s.set_list_tabs_side(look.is_some_and(|l| l.tabs_side));
+    // An open form that is the page (7, the Alert Rule editor) keeps its place.
+    if !(s.get_form_open() && s.get_form_place() == 7) {
+        s.set_form_place(look.map_or(0, |l| l.place));
+    }
+    // Pages that follow the web show a filter only where the web has one.
+    s.set_list_filter_off(look.is_some_and(|l| l.filter.is_none()));
+    if let Some(p) = look.and_then(|l| l.filter) {
+        s.set_list_filter_placeholder(p.into());
+    }
+    s.set_list_card_buttons(ModelRc::default());
+    let side = look.and_then(|l| l.side).unwrap_or_default();
+    s.set_side_empty_title(side.0.into());
+    s.set_side_empty_text(side.1.into());
+    if crate::panels::is_catalog(current().slug) {
+        crate::panels::frame(s);
+    }
 }
 
 pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
+    // The workspaces are known once a page has read them.
+    picker(s, s.get_nav_area() == "Automation");
+    // The Marketplace draws its own Discover and lists (market.rs).
+    if p.spec.slug == "marketplace" && super::market::draw(s, p) {
+        return;
+    }
+    // Pages that follow the web's own layout draw as panels.
+    if crate::panels::catalog(s, p) {
+        return;
+    }
     let t = tab_of(p.spec, p.tab);
     let n = now();
     s.set_stats(model(t.stats.map(|f| f(&p.items)).unwrap_or_default()));
@@ -556,10 +731,28 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
     match p.workspace.as_str() {
         "" => {}
         "none" => s.set_list_empty("You are in no Automation workspace yet.".into()),
-        name => head.push(button("cat-ws", &format!("Workspace: {name} ›"), false)),
+        // Chosen in the sidebar's Automation workspace picker, as the web's.
+        _ => {}
     }
     if ranged(p.spec) {
         head.push(button("cat-range", &format!("Range: {} ›", super::chart::range().0), false));
+    }
+    // The web's add button, and its empty panel.
+    let look = crate::forms::look(p.spec.slug, p.tab);
+    if let Some((id, label)) = look.and_then(|l| l.add) {
+        head.push(button(id, &format!("+  {label}"), true));
+    }
+    if p.spec.slug == "activity" {
+        head.push(button("act-refresh", "Refresh Activity", false));
+        head.push(button("act-verify", "Verify Chain", false));
+    }
+    match look.and_then(|l| l.empty.map(|e| (e, l.add))) {
+        Some(((title, text), add)) if p.items.is_empty() && !p.refused => {
+            s.set_empty_title(title.into());
+            s.set_empty_text(text.into());
+            s.set_empty_action(add.map(|(id, label)| button(id, label, true)).unwrap_or_default());
+        }
+        _ => s.set_empty_title(SharedString::new()),
     }
     if !head.is_empty() {
         super::header(s, head);
@@ -568,16 +761,54 @@ pub fn rows(s: &AppState, p: &Page, keep: &dyn Fn(String) -> bool, visible: &mut
         (Some(r), Some(c)) => chart_data(&drawn(c, r, &Value::Null), false),
         _ => Default::default(),
     });
+    let mut cards = vec![];
+    let mut labels: Option<Vec<&'static str>> = None;
     for (i, item) in p.items.iter().enumerate() {
-        let cells = (t.cells)(item, n);
+        let cells = match look.and_then(|l| l.card) {
+            Some(card) => {
+                let lines = card(item, n);
+                if labels.is_none() {
+                    labels = Some(lines.iter().map(|(l, _)| *l).collect());
+                }
+                lines.into_iter().map(|(_, c)| c).collect()
+            }
+            None => (t.cells)(item, n),
+        };
         let text = cells.iter().map(|c| format!("{} {}", c.text, c.sub)).collect::<Vec<_>>().join(" ");
         if !keep(text) {
             continue;
         }
         visible.push(i);
+        if look.is_some_and(|l| l.buttons) {
+            cards.push(card_buttons(t, item, n));
+        }
         let id = first(item, &["id", "uid", "name"]).into_owned();
         table.push(row(if id.is_empty() { i.to_string() } else { id }.as_str(), cells));
     }
+    if look.is_some_and(|l| l.buttons) {
+        s.set_list_card_buttons(model(cards));
+    }
+    // A card's labels stand in for the table's column titles.
+    if let Some(labels) = labels {
+        let cols: Vec<(&str, f32)> = labels.iter().map(|l| (*l, 100.0)).collect();
+        s.set_list_columns(columns(&cols));
+    } else if look.is_some_and(|l| l.bare) {
+        let cols: Vec<(&str, f32)> = t.columns.iter().map(|(_, w)| ("", *w)).collect();
+        s.set_list_columns(columns(&cols));
+    }
+}
+
+/// A card's own buttons: the row's side buttons, then the toolbar's.
+fn card_buttons(t: &Tab, item: &Value, n: i64) -> crate::CardButtons {
+    let side = (t.side)(item, n);
+    let mut ids: Vec<&str> = side.buttons.clone();
+    for id in t.toolbar {
+        if !ids.contains(id) {
+            ids.push(id);
+        }
+    }
+    let items: Vec<ActionItem> = ids.iter().filter_map(|id| t.acts.iter().find(|a| a.id == *id)).map(|a| button(a.id, a.label, a.primary)).collect();
+    crate::CardButtons { items: model(items), ..Default::default() }
 }
 
 /// Whether a page reads the chosen time range.
@@ -621,6 +852,8 @@ pub fn merged(item: &Value, detail: Value) -> Value {
 pub fn show_side(s: &AppState, t: &Tab, side: Side) {
     s.set_list_side_title(side.title.into());
     s.set_list_side_columns(columns(&side.columns));
+    // A side row with a button names the act it runs as its id.
+    s.set_list_side_button_width(if side.rows.iter().any(|r| !r.button.is_empty()) { 96.0 } else { 0.0 });
     s.set_list_side_rows(crate::rows::model(side.rows));
     s.set_list_side_empty(if side.empty.is_empty() { "Nothing more to show.".into() } else { side.empty.into() });
     s.set_list_side_text(side.text.into());
@@ -631,9 +864,82 @@ pub fn show_side(s: &AppState, t: &Tab, side: Side) {
 /// The demo page for a slug (`vulnerabilities`, or `vulnerabilities:1`
 /// for its second tab): sample items in place of Core's.
 pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
-    let (slug, tab) = which.split_once(':').map_or((which, 0), |(a, b)| (a, b.parse().unwrap_or(0)));
+    // marketplace~addons, marketplace~addon:<id> or marketplace~<plugin id>
+    // open that view or page of the Marketplace.
+    let (which, view) = which.split_once('~').unwrap_or((which, ""));
+    if which == "marketplace" {
+        super::market::demo(view);
+    }
+    let (slug, mut tab) = which.split_once(':').map_or((which, 0), |(a, b)| (a, b.parse().unwrap_or(0)));
     let index = index_of(slug)?;
     choose(index);
+    // notify-events~<id> opens that event.
+    if which.starts_with("notify-events") && !view.is_empty() {
+        let (id, at) = view.split_once(':').unwrap_or((view, "0"));
+        super::eventspage::demo_open(id);
+        tab = at.parse().unwrap_or(0);
+    }
+    // identity~<id> opens that account; identity:<n> a tab.
+    // identity~p:<id>:<n> opens a provider on tab n.
+    if which.starts_with("identity") && !view.is_empty() {
+        if let Some(rest) = view.strip_prefix("t:") {
+            // identity~t:<n> opens tab n.
+            tab = rest.parse().unwrap_or(0);
+        } else if let Some(rest) = view.strip_prefix("r:") {
+            // identity~r:<id> opens an access review.
+            tab = 7;
+            super::idreviews::demo_open(rest);
+        } else if let Some(rest) = view.strip_prefix("w:") {
+            // identity~w:<query>[/result] opens Who Can Access so.
+            tab = 12;
+            super::idinspect::demo_state(rest);
+        } else if let Some(rest) = view.strip_prefix("m:") {
+            // identity~m:<history|test|cond> opens Role Mappings so.
+            tab = 5;
+            super::idmappings::demo_state(rest);
+        } else if let Some(rest) = view.strip_prefix("a:") {
+            // identity~a:<n> opens Groups & Permissions on its tab n.
+            tab = 2;
+            super::idaccess::demo_tab(rest);
+        } else if let Some(rest) = view.strip_prefix("p:") {
+            let (id, at) = rest.split_once(":").unwrap_or((rest, "0"));
+            tab = at.parse().unwrap_or(0);
+            super::idprovider::demo_open(id, tab);
+        } else {
+            super::identity::demo_open(view);
+        }
+    }
+    // compliance~t:<n> opens tab n; compliance~tick ticks two findings.
+    if which.starts_with("compliance") && !view.is_empty() {
+        if view == "tick" {
+            tab = 1;
+            super::compliance::demo_tick();
+        } else if let Some(rest) = view.strip_prefix("t:") {
+            tab = rest.parse().unwrap_or(0);
+        }
+    }
+    // vulnerabilities~t:<n> opens tab n.
+    if which.starts_with("vulnerabilities") {
+        if let Some(rest) = view.strip_prefix("t:") {
+            tab = rest.parse().unwrap_or(0);
+        }
+    }
+    // software~<name> opens that package.
+    if which == "software" && !view.is_empty() {
+        super::software::demo_open(view);
+    }
+    // subscribers~<id> opens that subscriber.
+    if which.starts_with("subscribers") && !view.is_empty() {
+        let (id, at) = view.split_once(':').unwrap_or((view, "0"));
+        super::subscriberspage::demo_open(id);
+        tab = at.parse().unwrap_or(0);
+    }
+    // notify-sources~<id> opens that source.
+    if which.starts_with("notify-sources") && !view.is_empty() {
+        let (id, at) = view.split_once(':').unwrap_or((view, "0"));
+        super::sourcespage::demo_open(id);
+        tab = at.parse().unwrap_or(0);
+    }
     s.set_catalog_page(index as i32);
     let spec = current();
     let mut sample = (tab_of(spec, tab).demo)();
@@ -650,7 +956,135 @@ pub fn demo(s: &AppState, which: &str) -> Option<(i32, Ops)> {
         _ => vec![],
     };
     let workspace = if scoped(tab_of(spec, tab)) { "Platform".to_string() } else { String::new() };
-    let chart = tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)());
+    let chart = if spec.slug == "incidents-overview" {
+        Some(super::incoverview::demo_extra())
+    } else if spec.slug == "alerts" {
+        Some(super::alertspage::demo_extra())
+    } else if spec.slug == "notify-overview" {
+        Some(super::notifyboard::demo_extra())
+    } else if spec.slug == "my-notifications" {
+        Some(super::mynotify::demo_extra())
+    } else if spec.slug == "channels" {
+        Some(super::channelspage::demo_extra())
+    } else if spec.slug == "notify-events" {
+        Some(super::eventspage::demo_extra())
+    } else if spec.slug == "notify-sources" {
+        Some(super::sourcespage::demo_extra())
+    } else if spec.slug == "notify-routes" {
+        Some(super::routespage::demo_extra())
+    } else if spec.slug == "notify-add-ons" {
+        Some(super::addonspage::demo_extra())
+    } else if spec.slug == "subscribers" {
+        Some(super::subscriberspage::demo_extra())
+    } else if spec.slug == "fail2ban" {
+        Some(super::fail2ban::demo_extra())
+    } else if spec.slug == "identity" {
+        Some(super::identity::demo_extra())
+    } else if spec.slug == "account" {
+        Some(super::account::demo_extra())
+    } else if spec.slug == "compliance" {
+        Some(super::compliance::demo_extra())
+    } else if spec.slug == "vulnerabilities" {
+        Some(super::vulnerabilities::demo_extra())
+    } else if spec.slug == "checkouts" {
+        Some(super::checkouts::demo_extra())
+    } else if spec.slug == "builds" || spec.slug == "runners" {
+        Some(super::builds::demo_extra(spec.slug))
+    } else if spec.slug == "folders" {
+        Some(super::wsfolders::demo_extra())
+    } else if spec.slug == "workspace" {
+        Some(super::wshome::demo_extra())
+    } else if spec.slug == "workspace-settings" {
+        Some(super::wssettings::demo_extra())
+    } else if spec.slug == "storage" {
+        Some(super::storage::demo_extra())
+    } else if spec.slug == "connections" {
+        Some(super::connections::demo_extra())
+    } else if spec.slug == "datatables" {
+        Some(super::datatables::demo_extra())
+    } else if spec.slug == "pipelines" {
+        Some(super::pipelines::demo_extra())
+    } else if spec.slug == "traces" {
+        Some(super::traces::demo_extra())
+    } else if spec.slug == "metrics" {
+        Some(super::metrics::demo_extra())
+    } else if spec.slug == "logs" {
+        Some(super::logs::demo_extra())
+    } else if spec.slug == "profiles" {
+        Some(super::profiles::demo_extra(tab))
+    } else if spec.slug == "datasources" {
+        Some(super::datasources::demo_extra())
+    } else if spec.slug == "telemetry-storage" {
+        Some(super::telemetry::demo_extra())
+    } else if spec.slug == "shares" {
+        Some(super::shares::demo_extra())
+    } else if spec.slug == "share-users" {
+        Some(super::shareusers::demo_extra())
+    } else if spec.slug == "protocols" {
+        Some(super::protocols::demo_extra())
+    } else if spec.slug == "file-connections" {
+        Some(super::fileconnections::demo_extra())
+    } else if spec.slug == "web-apps" {
+        Some(super::webapps::demo_extra())
+    } else if spec.slug == "embed-policy" {
+        Some(super::embedpolicy::demo_extra())
+    } else if spec.slug == "site-assets" {
+        Some(super::siteassets::demo_extra())
+    } else if spec.slug == "site-changes" {
+        Some(super::sitechanges::demo_extra())
+    } else if spec.slug == "sites" {
+        Some(super::websites::demo_extra())
+    } else if spec.slug == "site-releases" {
+        Some(super::sitereleases::demo_extra())
+    } else if spec.slug == "site-report" {
+        Some(super::sitereport::demo_extra())
+    } else if spec.slug == "silences" {
+        Some(super::silences::demo_extra())
+    } else if spec.slug == "rules" {
+        Some(super::rules::demo_extra())
+    } else if spec.slug == "slos" {
+        Some(super::slos::demo_extra())
+    } else if spec.slug == "ingestion" {
+        Some(super::ingestion::demo_extra())
+    } else if spec.slug == "correlations" {
+        Some(super::correlations::demo_extra())
+    } else if spec.slug == "trash" {
+        Some(super::wstrash::demo_extra())
+    } else if spec.slug == "delivery" {
+        Some(super::delivery::demo_extra())
+    } else if spec.slug == "promotions" {
+        Some(super::promotions::demo_extra())
+    } else if spec.slug == "versions" {
+        Some(super::versions::demo_extra())
+    } else if spec.slug == "http-routes" {
+        Some(super::httproutes::demo_extra())
+    } else if spec.slug == "dependencies" {
+        Some(super::dependencies::demo_extra())
+    } else if spec.slug == "apps" {
+        Some(super::apps::demo_extra())
+    } else if spec.slug == "runbooks" {
+        Some(super::runbooks::demo_extra())
+    } else if spec.slug == "schedules" {
+        Some(super::schedules::demo_extra())
+    } else if spec.slug == "workers" {
+        Some(super::workers::demo_extra())
+    } else if spec.slug == "gitops" || spec.slug == "syncs" {
+        Some(super::gitops::demo_extra(spec.slug))
+    } else if spec.slug == "procedures" {
+        Some(super::procedures::demo_extra())
+    } else if spec.slug == "triggers" {
+        Some(super::triggers::demo_extra())
+    } else {
+        tab_of(spec, tab).chart.as_ref().filter(|c| !c.side).map(|c| (c.demo)())
+    };
+    // The sample workspaces fill the sidebar's picker, the first chosen.
+    if let Ok(mut w) = WORKSPACES.lock() {
+        if w.0.is_empty() {
+            let list = super::checkouts::arr(&super::checkouts::demo_data()["/workspaces"]);
+            w.0 = list.iter().map(|x| (x["id"].as_str().unwrap_or_default().to_string(), x["name"].as_str().unwrap_or_default().to_string())).collect();
+            w.1 = w.0.first().map(|x| x.0.clone()).unwrap_or_default();
+        }
+    }
     Some((tab, Ops::Catalog(Page { spec, tab, items, refused: false, workspace, chart })))
 }
 
@@ -681,7 +1115,16 @@ impl App {
     pub(super) fn catalog_selected(&self, i: usize) {
         let Some(ui) = self.ui.upgrade() else { return };
         let s = ui.global::<AppState>();
-        let Some(Some((t, item))) = self.catalog_page(|p| p.items.get(i).map(|v| (tab_of(p.spec, p.tab), v.clone()))) else { return };
+        let Some(Some((t, item, edit))) =
+            self.catalog_page(|p| p.items.get(i).map(|v| (tab_of(p.spec, p.tab), v.clone(), crate::forms::look(p.spec.slug, p.tab).and_then(|l| l.edit))))
+        else {
+            return;
+        };
+        // The web's list and editor: the row opens in its form.
+        if let Some(form) = edit {
+            crate::forms::open(self, form, Some(&item));
+            return;
+        }
         let id = first(&item, &["id", "uid", "name"]).into_owned();
         self.ops.borrow_mut().chosen = id.clone();
         let (detail, answer) = {
@@ -703,9 +1146,20 @@ impl App {
                 s.set_side_chart(loading());
             }
             let ws = WORKSPACES.lock().map(|w| w.1.clone()).unwrap_or_default();
-            let p = template.replace("{id}", &urlencode(&id)).replace(WS, &urlencode(&ws));
+            let parts = detail_paths(template, &id, &ws);
             self.rt.spawn(async move {
-                let got = client.call("GET", &p, &[], None).await;
+                let got = if let [(None, p)] = parts.as_slice() {
+                    client.call("GET", p, &[], None).await
+                } else {
+                    // Named parts (`grants=/a + links=/b`): each under its name.
+                    let mut out = serde_json::Map::new();
+                    for (name, p) in &parts {
+                        if let Ok(v) = client.call("GET", p, &[], None).await {
+                            out.insert(name.clone().unwrap_or_else(|| "detail".into()), v);
+                        }
+                    }
+                    Ok(Value::Object(out))
+                };
                 crate::on_ui(move |app, _| {
                     if let Ok(mut v) = got {
                         scrub(&mut v);
@@ -740,11 +1194,27 @@ impl App {
         });
     }
 
-    pub(super) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
-        if id == "cat-ws" || id == "cat-range" {
-            if id == "cat-ws" {
-                next_workspace();
-            } else {
+    /// A side row's button: the act its id names, for that row.
+    pub(super) fn catalog_side(&self, row: i32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        let Some(r) = usize::try_from(row).ok().and_then(|r| s.get_list_side_rows().row_data(r).map(|x| (r, x))) else { return };
+        if r.1.button.is_empty() {
+            return;
+        }
+        let i = usize::try_from(s.get_list_selected()).ok();
+        self.ops.borrow_mut().side_row = Some(r.0);
+        self.catalog_action(&r.1.id, i);
+        self.ops.borrow_mut().side_row = None;
+    }
+
+    pub(crate) fn catalog_action(&self, id: &str, i: Option<usize>) -> bool {
+        if crate::panels::header(self, current().slug, id) {
+            return true;
+        }
+        if id == "cat-pick" || id == "cat-range" {
+            // A workspace is chosen in the sidebar already.
+            if id == "cat-range" {
                 super::chart::next_range();
             }
             let mut ops = self.ops.borrow_mut();
@@ -752,6 +1222,10 @@ impl App {
             ops.chart = None;
             drop(ops);
             self.load();
+            return true;
+        }
+        let chosen = self.catalog_page(|p| i.and_then(|i| p.items.get(i)).cloned()).flatten();
+        if crate::forms::open(self, id, chosen.as_ref()) {
             return true;
         }
         let Some(Some((t, item))) = self.catalog_page(|p| {
@@ -771,6 +1245,10 @@ impl App {
         if let Some(d) = detail {
             item = merged(&item, d);
         }
+        // Pressed on a side row: which one.
+        if let (Some(r), Some(o)) = (self.ops.borrow_mut().side_row.take(), item.as_object_mut()) {
+            o.insert("sideRow".into(), r.into());
+        }
         let Some(p) = (act.path)(&item) else {
             self.summary("That does not apply to this row.");
             return true;
@@ -786,6 +1264,9 @@ impl App {
             }
             ops.armed.clear();
         }
+        if crate::forms::act(self, id, &p) {
+            return true;
+        }
         self.request(act.method, p, (act.body)(&item), act.done);
         true
     }
@@ -794,6 +1275,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_detail_paths() {
+        assert_eq!(detail_paths("/api/a/{id}/runs", "x y", ""), vec![(None, "/api/a/x%20y/runs".to_string())]);
+        assert_eq!(
+            detail_paths("grants=/api/s/{id}/grants + links=/api/s/{id}/links", "7", ""),
+            vec![(Some("grants".into()), "/api/s/7/grants".into()), (Some("links".into()), "/api/s/7/links".into())]
+        );
+        assert_eq!(detail_paths("/api/jobs?kind=p&resource=procedure:{id}", "1", "")[0].0, None);
+    }
 
     #[test]
     fn scrubs_secrets_at_any_depth() {
@@ -823,7 +1314,10 @@ mod tests {
     #[test]
     fn every_page_has_tabs_and_names() {
         for p in PAGES {
-            assert!(p.tabs.len() == p.tab_names.len() || (p.tab_names.is_empty() && p.tabs.len() == 1), "{}", p.slug);
+            // Incident Reports picks its unnamed tabs with Group by in the
+            // heading, Alerts and Deliveries with their choice of state.
+            let hidden = matches!(p.slug, "incident-reports" | "alerts" | "deliveries");
+            assert!(p.tabs.len() == p.tab_names.len() || (p.tab_names.is_empty() && (p.tabs.len() == 1 || hidden)), "{}", p.slug);
             for t in p.tabs {
                 for id in t.toolbar {
                     assert!(t.acts.iter().any(|a| a.id == *id), "{} {id}", p.slug);
@@ -834,9 +1328,11 @@ mod tests {
 
     #[test]
     fn the_sidebar_points_at_the_pages() {
-        let shell = include_str!("../../ui/pages/shell.slint");
-        for (i, p) in PAGES.iter().enumerate() {
-            assert!(shell.contains(&format!("{{ label: \"{}\", page: {i} }}", p.title)), "{} at {i}", p.title);
+        // Resources left the web's sidebar for the Inventory; search still
+        // opens it.
+        for p in PAGES.iter().filter(|p| p.slug != "resources") {
+            let listed = crate::nav::ITEMS.iter().any(|it| matches!(it.go, crate::nav::Go::Catalog(slug, _) if slug == p.slug));
+            assert!(listed, "{} is in no sidebar area", p.title);
         }
     }
 }

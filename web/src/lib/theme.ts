@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { embedHost } from "./embed";
 
 // Appearance is a per-browser preference. "system" follows the operating
 // system's colour scheme and contrast settings.
@@ -51,6 +52,13 @@ export function appearance(): Appearance {
 }
 
 export function resolved(a = appearance()) {
+  // Inside WeManageIt Desktop the page takes the desktop's theme.
+  const host = embedHost();
+  if (host?.theme)
+    return {
+      theme: host.theme,
+      contrast: host.contrast === "more" ? "more" : "standard",
+    } as { theme: "light" | "dark"; contrast: "standard" | "more" };
   return {
     theme: a.theme === "system" ? (dark.matches ? "dark" : "light") : a.theme,
     contrast:
@@ -73,6 +81,7 @@ export function applyAppearance() {
   root.dataset.density = a.density;
   document.documentElement.dataset.theme = r.theme;
   document.documentElement.dataset.contrast = r.contrast;
+  root.dataset.embedded = String(!!embedHost());
   window.dispatchEvent(new Event("wmi-appearance"));
 }
 
@@ -87,6 +96,7 @@ export function saveAppearance(a: Appearance) {
 }
 
 dark.addEventListener("change", applyAppearance);
+window.addEventListener("wmi-embed-theme", applyAppearance);
 more.addEventListener("change", applyAppearance);
 window
   .matchMedia("(prefers-reduced-motion: reduce)")

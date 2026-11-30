@@ -147,3 +147,7 @@ Still to verify in your deployment:
 ### Shared deployment configuration
 
 Deployment declarations accept `bindings = { ENV_KEY = "SHARED_NAME" }`. Plans and exports retain names; apply resolves values when the deployment step executes. Shared-value rotation alone does not trigger an unchanged declaration. See [Shared configuration](SHARED-CONFIGURATION.md).
+
+## Desktop app
+
+The desktop app shows Resource Syncs as the web does: Add Sync, Edit, Refresh Plan, Review Plan (each step with its diff, then Apply once reviewed) and Export TOML are native. Forget opens the page in the browser, because it removes the sync for good.

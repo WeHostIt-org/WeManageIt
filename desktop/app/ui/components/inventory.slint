@@ -1,0 +1,1390 @@
+// Inventory as the web's page: its tabs, then Assets (what needs attention,
+// the filters, the actions, the table with its check boxes and sortable
+// headings, and its pages), Projects, Matches, or Sources and Settings.
+// src/inventory.rs fills it; its dialogs are the shared form layer's, and
+// the settings are that layer's form inside the page.
+import { LineEdit, ComboBox } from "inputs.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button } from "basics.slint";
+import { Icon } from "infra.slint";
+import { FormBody } from "form.slint";
+import { AppState, InvAsset, InvChip } from "../state.slint";
+
+// The web's inventory tones (--text-3b8652, --text-a55143, --text-a78034)
+// and Lucide's icons for health, the actions and the pager.
+global Inv {
+    out property <color> good: Graphite.dark-mode ? #c2c4c6 : #727476;
+    out property <color> bad: Graphite.dark-mode ? #feb0a2 : #a55143;
+    out property <color> warn: Graphite.dark-mode ? #ddb46a : #a78034;
+    // A plain link, as the browser draws one.
+    out property <color> link: Graphite.dark-mode ? #9e9eff : #0000ee;
+    out property <string> ok: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M9 12l2 2 4-4";
+    out property <string> down: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M15 9l-6 6 M9 9l6 6";
+    out property <string> degraded: "M21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3 M12 9v4 M12 17h.01";
+    out property <string> maintenance: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z";
+    out property <string> unknown: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3 M12 17h.01";
+    out property <string> download: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3";
+    out property <string> upload: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M17 8l-5-5-5 5 M12 3v12";
+    out property <string> plus: "M5 12h14 M12 5v14";
+    out property <string> checks: "M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11";
+    out property <string> left: "M15 18l-6-6 6-6";
+    out property <string> right: "M9 18l6-6-6-6";
+    out property <string> search: "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M21 21l-4.3-4.3";
+    out property <string> tick: "M20 6L9 17l-5-5";
+    out property <string> up: "M12 19V5 M5 12l7-7 7 7";
+    out property <string> arrow-down: "M12 5v14 M19 12l-7 7-7-7";
+}
+
+component Muted inherits Text {
+    color: Graphite.secondary;
+    font-size: 15px;
+}
+
+component Panel inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+}
+
+// A button with a Lucide icon before its label; primary is the web's cyan.
+component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: Tokens.control-height + 6px;
+    width: label.preferred-width + (root.icon != "" ? 24px : 0px) + 30px;
+    border-radius: Tokens.radius;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Graphite.edge;
+    opacity: root.enabled ? 1 : 0.5;
+    background: root.primary ? (touch.has-hover ? Graphite.cyan.darker(0.1) : Graphite.cyan) : (touch.has-hover ? Graphite.panel-raised : Graphite.panel);
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    HorizontalLayout {
+        x: 15px;
+        width: parent.width - 30px;
+        spacing: 8px;
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 16px;
+                d: root.icon;
+                ink: root.primary ? Graphite.canvas : Graphite.foreground;
+            }
+        }
+        label := Text {
+            text: root.text;
+            color: root.primary ? Graphite.canvas : Graphite.foreground;
+            font-size: Tokens.control-font + 1px;
+            font-weight: root.primary ? 700 : 500;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The web's text-button: a cyan word in a table's actions.
+component TextButton inherits Text {
+    callback clicked;
+    color: Graphite.cyan;
+    font-size: 14px;
+    vertical-alignment: center;
+    accessible-role: AccessibleRole.button;
+    accessible-label: self.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// An underlined link in a cell.
+component LinkText inherits Text {
+    callback clicked;
+    color: Graphite.foreground;
+    font-size: 15px;
+    vertical-alignment: center;
+    accessible-role: AccessibleRole.button;
+    accessible-label: self.text;
+    accessible-action-default => {
+        root.clicked();
+    }
+    Rectangle {
+        y: parent.height / 2 + 10px;
+        height: 1px;
+        background: root.color;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The web's check box.
+component Tick inherits Rectangle {
+    in property <bool> on;
+    in property <string> label;
+    callback toggled(bool);
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    border-width: root.on ? 0px : 1px;
+    border-color: Graphite.secondary;
+    background: root.on ? Graphite.cyan : Graphite.panel-raised;
+    accessible-role: AccessibleRole.checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.on;
+    accessible-action-default => {
+        root.toggled(!root.on);
+    }
+    if root.on: Icon {
+        x: 2px;
+        y: 2px;
+        size: 12px;
+        d: Inv.tick;
+        ink: Graphite.canvas;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.toggled(!root.on);
+        }
+    }
+}
+
+// A table heading: upper case, sorting when it names a field.
+component Head inherits Rectangle {
+    in property <string> text;
+    in property <string> field;
+    min-width: 0px;
+    preferred-width: 0px;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.text;
+    accessible-action-default => {
+        if root.field != "" {
+            AppState.inv-sort-by(root.field);
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Text {
+            text: root.text;
+            color: Graphite.secondary;
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 1.2px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.field != "" && AppState.inv-sort == root.field: VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 13px;
+                d: AppState.inv-desc ? Inv.arrow-down : Inv.up;
+                ink: Graphite.secondary;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+    }
+    if root.field != "": TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            AppState.inv-sort-by(root.field);
+        }
+    }
+}
+
+// A cell's plain text.
+component Cell inherits Text {
+    min-width: 0px;
+    preferred-width: 0px;
+    color: Graphite.foreground;
+    font-size: 15px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// The attention panel's and the groups' lines.
+component ChipLine inherits HorizontalLayout {
+    in property <[InvChip]> items;
+    spacing: 16px;
+    for c in root.items: HorizontalLayout {
+        horizontal-stretch: 0;
+        spacing: 5px;
+        Text {
+            text: c.lead;
+            color: c.link != "" ? Graphite.cyan : Graphite.foreground;
+            font-size: c.link != "" ? 14px : 16px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            text: c.rest;
+            color: c.link != "" ? Graphite.cyan : Graphite.foreground;
+            font-size: c.link != "" ? 14px : 16px;
+            vertical-alignment: center;
+        }
+        if c.bad != "": Text {
+            text: c.bad;
+            color: Inv.bad;
+            font-size: 16px;
+            vertical-alignment: center;
+        }
+        if c.warn != "": Text {
+            text: c.warn;
+            color: Inv.warn;
+            font-size: 16px;
+            vertical-alignment: center;
+        }
+        if c.link != "": TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                AppState.inv-attend(c.link);
+            }
+        }
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+    }
+}
+
+component Picks inherits ComboBox {
+    in property <int> at;
+    height: Tokens.control-height + 10px;
+    min-width: 0px;
+    preferred-width: 0px;
+    model: AppState.inv-pickers.length > root.at ? AppState.inv-pickers[root.at].options : [];
+    current-index: AppState.inv-pickers.length > root.at ? AppState.inv-pickers[root.at].chosen : 0;
+    selected(value) => {
+        AppState.inv-pick(AppState.inv-pickers[root.at].id, self.current-index);
+    }
+}
+
+// A table's frame: its heading row, then its rows.
+component Table inherits Rectangle {
+    background: Graphite.panel;
+    border-radius: Tokens.panel-radius;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    clip: true;
+}
+
+component Line inherits Rectangle {
+    height: 1px;
+    background: Graphite.edge;
+}
+
+component AssetRow inherits Rectangle {
+    in property <InvAsset> a;
+    in property <int> index;
+    height: 54px;
+    HorizontalLayout {
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 16px;
+        VerticalLayout {
+            width: 40px;
+            alignment: center;
+            Tick {
+                on: root.a.checked;
+                label: "Select " + root.a.name;
+                toggled(on) => {
+                    AppState.inv-check(root.index, on);
+                }
+            }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 16;
+            min-width: 0px;
+            preferred-width: 0px;
+            spacing: 4px;
+            VerticalLayout {
+                alignment: center;
+                Icon {
+                    size: 14px;
+                    d: root.a.tone == 0 ? Inv.ok : root.a.tone == 1 ? Inv.down : root.a.tone == 2 ? Inv.degraded : root.a.health == "Maintenance" ? Inv.maintenance : Inv.unknown;
+                    ink: root.a.tone == 0 ? Inv.good : root.a.tone == 1 ? Inv.bad : root.a.tone == 2 ? Inv.warn : Graphite.secondary;
+                }
+            }
+            Text {
+                text: root.a.health;
+                color: root.a.tone == 0 ? Inv.good : root.a.tone == 1 ? Inv.bad : root.a.tone == 2 ? Inv.warn : Graphite.secondary;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            if root.a.risk: Text {
+                text: " · at risk";
+                color: Inv.warn;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 19;
+            min-width: 0px;
+            preferred-width: 0px;
+            spacing: 5px;
+            LinkText {
+                text: root.a.name;
+                font-weight: 700;
+                clicked => {
+                    AppState.inv-open(root.index);
+                }
+            }
+            if root.a.sources != "": Text {
+                text: root.a.sources;
+                color: Graphite.secondary;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            if root.a.removed: Text {
+                text: "· removed";
+                color: Graphite.secondary;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        Cell {
+            horizontal-stretch: 12;
+            text: root.a.kind;
+        }
+        Cell {
+            horizontal-stretch: 12;
+            text: root.a.place;
+            color: Graphite.secondary;
+        }
+        Cell {
+            horizontal-stretch: 11;
+            text: root.a.owner;
+        }
+        Cell {
+            horizontal-stretch: 11;
+            text: root.a.project;
+        }
+        Cell {
+            horizontal-stretch: 10;
+            text: root.a.stage;
+        }
+        HorizontalLayout {
+            horizontal-stretch: 16;
+            min-width: 0px;
+            preferred-width: 0px;
+            Text {
+                text: root.a.crit;
+                color: root.a.crit-tone == 1 ? Inv.bad : root.a.crit-tone == 2 ? Inv.warn : root.a.crit-tone < 0 ? Graphite.secondary : Graphite.foreground;
+                font-weight: root.a.crit-tone == 1 || root.a.crit-tone == 2 ? 600 : 400;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            if root.a.crit-note != "": Text {
+                text: root.a.crit-note;
+                color: Graphite.secondary;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 10;
+            min-width: 0px;
+            preferred-width: 0px;
+            spacing: 6px;
+            for t in root.a.tags: Text {
+                text: t;
+                color: Graphite.foreground;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            if root.a.more != "": Text {
+                text: root.a.more;
+                color: Graphite.secondary;
+                font-size: 15px;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+        }
+    }
+}
+
+component Assets inherits VerticalLayout {
+    spacing: 16px;
+    if AppState.inv-attention.length > 0: Panel {
+        height: AppState.inv-attention.length * 37px + 14px;
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 7px;
+            padding-bottom: 7px;
+            for row in AppState.inv-attention: ChipLine {
+                height: 37px;
+                items: row.items;
+            }
+        }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            LineEdit {
+                horizontal-stretch: 20;
+                min-width: 0px;
+                preferred-width: 0px;
+                height: Tokens.control-height + 10px;
+                placeholder-text: "Name, key, serial, MAC, address, tag…";
+                accessible-label: "Filter assets";
+                text <=> AppState.inv-query;
+                edited(text) => {
+                    AppState.inv-query-edited(text);
+                }
+            }
+            Picks {
+                at: 0;
+                horizontal-stretch: 16;
+            }
+            Picks {
+                at: 1;
+                horizontal-stretch: 12;
+            }
+            Picks {
+                at: 2;
+                horizontal-stretch: 12;
+            }
+            Picks {
+                at: 3;
+                horizontal-stretch: 12;
+            }
+            Picks {
+                at: 4;
+                horizontal-stretch: 12;
+            }
+            Picks {
+                at: 5;
+                horizontal-stretch: 17;
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Picks {
+                at: 6;
+                width: 172px;
+            }
+            Picks {
+                at: 7;
+                width: 104px;
+            }
+            Rectangle { }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: end;
+        if AppState.inv-selected > 0: ActionButton {
+            text: "Change " + AppState.inv-selected + " Selected";
+            icon: Inv.checks;
+            clicked => {
+                AppState.inv-act("bulk");
+            }
+        }
+        ActionButton {
+            text: "Export CSV";
+            icon: Inv.download;
+            clicked => {
+                AppState.inv-act("export-csv");
+            }
+        }
+        ActionButton {
+            text: "Export JSON";
+            icon: Inv.download;
+            clicked => {
+                AppState.inv-act("export-json");
+            }
+        }
+        ActionButton {
+            text: "Import CSV";
+            icon: Inv.upload;
+            clicked => {
+                AppState.inv-act("import");
+            }
+        }
+        ActionButton {
+            text: "New Asset";
+            icon: Inv.plus;
+            primary: true;
+            clicked => {
+                AppState.inv-act("new");
+            }
+        }
+    }
+    if AppState.inv-groups.length > 0: Panel {
+        height: AppState.inv-groups.length * 37px + 14px;
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            padding-top: 7px;
+            padding-bottom: 7px;
+            for row in AppState.inv-groups: ChipLine {
+                height: 37px;
+                items: row.items;
+            }
+        }
+    }
+    if AppState.inv-empty != "": Panel {
+        height: 150px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: "Nothing matches";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: AppState.inv-empty;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if AppState.inv-empty == "": Table {
+        height: 74px + AppState.inv-rows.length * 55px;
+        VerticalLayout {
+            HorizontalLayout {
+                height: 74px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 16px;
+                VerticalLayout {
+                    width: 40px;
+                    alignment: center;
+                    Tick {
+                        on: AppState.inv-all;
+                        label: "Select all on this page";
+                        toggled(on) => {
+                            AppState.inv-check(-1, on);
+                        }
+                    }
+                }
+                Head {
+                    horizontal-stretch: 16;
+                    text: "HEALTH";
+                    field: "health";
+                }
+                Head {
+                    horizontal-stretch: 19;
+                    text: "NAME";
+                    field: "name";
+                }
+                Head {
+                    horizontal-stretch: 12;
+                    text: "KIND";
+                    field: "kind";
+                }
+                Head {
+                    horizontal-stretch: 12;
+                    text: "WHERE";
+                    field: "location";
+                }
+                Head {
+                    horizontal-stretch: 11;
+                    text: "OWNER";
+                }
+                Head {
+                    horizontal-stretch: 11;
+                    text: "PROJECT";
+                }
+                Head {
+                    horizontal-stretch: 10;
+                    text: "STAGE";
+                }
+                Head {
+                    horizontal-stretch: 16;
+                    text: "CRITICALITY";
+                    field: "criticality";
+                }
+                Head {
+                    horizontal-stretch: 10;
+                    text: "TAGS";
+                }
+            }
+            for a[i] in AppState.inv-rows: VerticalLayout {
+                Line { }
+                AssetRow {
+                    a: a;
+                    index: i;
+                }
+            }
+        }
+    }
+    if AppState.inv-pager != "": HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Text {
+            text: AppState.inv-pager;
+            color: Graphite.secondary;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+        for d[i] in [Inv.left, Inv.right]: Rectangle {
+            width: 34px;
+            height: 34px;
+            border-radius: Tokens.radius;
+            border-width: 1px;
+            border-color: Graphite.edge;
+            opacity: (i == 0 ? AppState.inv-prev : AppState.inv-next) ? 1 : 0.4;
+            accessible-role: AccessibleRole.button;
+            accessible-label: i == 0 ? "Previous page" : "Next page";
+            Icon {
+                size: 17px;
+                d: d;
+            }
+            TouchArea {
+                enabled: i == 0 ? AppState.inv-prev : AppState.inv-next;
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.inv-page(i == 0 ? -1 : 1);
+                }
+            }
+        }
+    }
+}
+
+component Projects inherits VerticalLayout {
+    spacing: 16px;
+    Muted {
+        height: 50px;
+        text: "Projects group and scope assets, infrastructure included: lists, the map, exports, compliance scores and dashboards can name one. They do not grant access; who may read an asset is still decided by permissions.";
+        wrap: word-wrap;
+        font-size: 16px;
+    }
+    HorizontalLayout {
+        alignment: end;
+        ActionButton {
+            text: "New Project";
+            icon: Inv.plus;
+            primary: true;
+            clicked => {
+                AppState.inv-act("new-project");
+            }
+        }
+    }
+    if AppState.inv-loaded && AppState.inv-projects.length == 0: Panel {
+        height: 150px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: "No Projects";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: "Create one, then set it on assets or groups of assets.";
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if AppState.inv-projects.length > 0: Table {
+        height: 52px + AppState.inv-projects.length * 55px;
+        VerticalLayout {
+            HorizontalLayout {
+                height: 52px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 16px;
+                Head {
+                    horizontal-stretch: 20;
+                    text: "NAME";
+                }
+                Head {
+                    horizontal-stretch: 30;
+                    text: "DESCRIPTION";
+                }
+                Head {
+                    horizontal-stretch: 16;
+                    text: "OWNER";
+                }
+                Head {
+                    horizontal-stretch: 10;
+                    text: "ASSETS";
+                }
+                Rectangle {
+                    horizontal-stretch: 12;
+                }
+            }
+            for p[i] in AppState.inv-projects: VerticalLayout {
+                Line { }
+                HorizontalLayout {
+                    height: 54px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 16px;
+                    HorizontalLayout {
+                        horizontal-stretch: 20;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        LinkText {
+                            text: p.name;
+                            font-weight: 700;
+                            clicked => {
+                                AppState.inv-project(i, "open");
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    Cell {
+                        horizontal-stretch: 30;
+                        text: p.description;
+                    }
+                    Cell {
+                        horizontal-stretch: 16;
+                        text: p.owner;
+                    }
+                    Cell {
+                        horizontal-stretch: 10;
+                        text: p.assets;
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 12;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        spacing: 12px;
+                        TextButton {
+                            text: "Edit";
+                            clicked => {
+                                AppState.inv-project(i, "edit");
+                            }
+                        }
+                        TextButton {
+                            text: "Delete";
+                            clicked => {
+                                AppState.inv-project(i, "delete");
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Matches inherits VerticalLayout {
+    spacing: 16px;
+    Muted {
+        height: 50px;
+        text: "The same machine seen through several sources (an agent, Proxmox, a cloud provider, a plugin) merges when two trusted strong identifiers agree. Weaker matches wait here. A conflict is two assets of the same kind claiming one identity, such as cloned virtual machines: nothing merges.";
+        wrap: word-wrap;
+        font-size: 16px;
+    }
+    HorizontalLayout {
+        Picks {
+            at: 8;
+            width: 124px;
+        }
+        Rectangle { }
+    }
+    if AppState.inv-match-empty: Panel {
+        height: 150px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: "Nothing to review";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: "Suggested matches and conflicts appear here.";
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if !AppState.inv-match-empty: Table {
+        height: 52px + AppState.inv-matches.length * 57px;
+        VerticalLayout {
+            HorizontalLayout {
+                height: 52px;
+                padding-left: 20px;
+                padding-right: 20px;
+                spacing: 16px;
+                Head {
+                    horizontal-stretch: 42;
+                    text: "ASSETS";
+                }
+                Head {
+                    horizontal-stretch: 24;
+                    text: "SHARED IDENTIFIERS";
+                }
+                Head {
+                    horizontal-stretch: 12;
+                    text: "STATE";
+                }
+                Rectangle {
+                    horizontal-stretch: 16;
+                }
+            }
+            for m[i] in AppState.inv-matches: VerticalLayout {
+                Line { }
+                HorizontalLayout {
+                    height: 56px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    spacing: 16px;
+                    HorizontalLayout {
+                        horizontal-stretch: 42;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        LinkText {
+                            text: m.a;
+                            color: Inv.link;
+                            clicked => {
+                                AppState.inv-match(i, "a");
+                            }
+                        }
+                        Text {
+                            text: m.a-kind;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                        LinkText {
+                            text: m.b;
+                            color: Inv.link;
+                            clicked => {
+                                AppState.inv-match(i, "b");
+                            }
+                        }
+                        Text {
+                            text: m.b-kind;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    Cell {
+                        horizontal-stretch: 24;
+                        text: m.ids;
+                        font-family: "Consolas";
+                        font-size: 14px;
+                    }
+                    Cell {
+                        horizontal-stretch: 12;
+                        text: m.state;
+                        color: m.conflict ? Inv.bad : Graphite.foreground;
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 16;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        spacing: 12px;
+                        if m.open && !m.conflict: TextButton {
+                            text: "Merge";
+                            clicked => {
+                                AppState.inv-match(i, "accept");
+                            }
+                        }
+                        if m.open: TextButton {
+                            text: m.conflict ? "Dismiss" : "Keep Apart";
+                            clicked => {
+                                AppState.inv-match(i, "reject");
+                            }
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Settings inherits VerticalLayout {
+    spacing: 20px;
+    Panel {
+        VerticalLayout {
+            padding: 20px;
+            padding-top: 28px;
+            FormBody { }
+        }
+    }
+    Panel {
+        height: 132px + AppState.inv-sources.length * 58px;
+        VerticalLayout {
+            padding: 20px;
+            spacing: 16px;
+            Text {
+                text: "Sources";
+                color: Graphite.foreground;
+                font-size: 20px;
+                font-weight: 700;
+            }
+            Table {
+                height: 52px + AppState.inv-sources.length * 58px;
+                VerticalLayout {
+                    HorizontalLayout {
+                        height: 52px;
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        spacing: 16px;
+                        Head {
+                            horizontal-stretch: 12;
+                            text: "SOURCE";
+                        }
+                        Head {
+                            horizontal-stretch: 30;
+                            text: "LAST RUN";
+                        }
+                        Head {
+                            horizontal-stretch: 10;
+                            text: "ASSETS";
+                        }
+                        Head {
+                            horizontal-stretch: 10;
+                            text: "EDGES";
+                        }
+                        Head {
+                            horizontal-stretch: 14;
+                            text: "PROBLEMS";
+                        }
+                        Rectangle {
+                            horizontal-stretch: 10;
+                        }
+                    }
+                    for x[i] in AppState.inv-sources: VerticalLayout {
+                        Line { }
+                        HorizontalLayout {
+                            height: 57px;
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            spacing: 16px;
+                            Cell {
+                                horizontal-stretch: 12;
+                                text: x.name;
+                                font-family: "Consolas";
+                                font-size: 14px;
+                                color: Graphite.secondary;
+                            }
+                            HorizontalLayout {
+                                horizontal-stretch: 30;
+                                min-width: 0px;
+                                preferred-width: 0px;
+                                spacing: 5px;
+                                Text {
+                                    text: x.last;
+                                    color: Graphite.foreground;
+                                    font-size: 15px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: x.ms;
+                                    color: Graphite.secondary;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                            Cell {
+                                horizontal-stretch: 10;
+                                text: x.assets;
+                            }
+                            Cell {
+                                horizontal-stretch: 10;
+                                text: x.edges;
+                            }
+                            HorizontalLayout {
+                                horizontal-stretch: 14;
+                                min-width: 0px;
+                                preferred-width: 0px;
+                                if x.error != "": Text {
+                                    text: x.error;
+                                    color: Inv.bad;
+                                    font-size: 15px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: x.problem;
+                                    color: x.problem == "—" ? Graphite.foreground : Graphite.secondary;
+                                    font-size: 15px;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                            HorizontalLayout {
+                                horizontal-stretch: 10;
+                                min-width: 0px;
+                                preferred-width: 0px;
+                                TextButton {
+                                    text: "Collect Now";
+                                    clicked => {
+                                        AppState.inv-collect(i);
+                                    }
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Panel {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            Text {
+                text: "Backstage Catalog Import";
+                color: Graphite.foreground;
+                font-size: 20px;
+                font-weight: 700;
+            }
+            Text {
+                height: 40px;
+                text: "Reads catalog-info.yaml files from Git repositories WeManageIt knows. Components and Systems become services, Resources external assets, Domains projects; dependsOn and partOf become relationships. Nothing is written to the repositories and no location URL is followed.";
+                color: Graphite.secondary;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            for r[i] in AppState.inv-backstage: HorizontalLayout {
+                spacing: 8px;
+                ComboBox {
+                    width: 220px;
+                    height: Tokens.control-height + 6px;
+                    model: AppState.inv-repos;
+                    current-index: r.repo;
+                    accessible-label: "Repository";
+                    selected(value) => {
+                        AppState.inv-back-repo(i, self.current-index);
+                    }
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    height: Tokens.control-height + 6px;
+                    text: r.paths;
+                    accessible-label: "Paths";
+                    edited(text) => {
+                        AppState.inv-back-paths(i, text);
+                    }
+                }
+                Text {
+                    text: r.note;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                }
+                Button {
+                    text: "Remove";
+                    clicked => {
+                        AppState.inv-back-remove(i);
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                ActionButton {
+                    text: "Add Repository";
+                    enabled: AppState.inv-repos.length > 0;
+                    clicked => {
+                        AppState.inv-back-add();
+                    }
+                }
+                ActionButton {
+                    text: "Save Import";
+                    primary: true;
+                    clicked => {
+                        AppState.inv-back-save();
+                    }
+                }
+            }
+        }
+    }
+}
+
+component HwCell inherits Text {
+    min-width: 0px;
+    preferred-width: 0px;
+    color: Graphite.foreground;
+    font-size: 15px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Hardware as the web's page: its lifecycle filter, then the table.
+export component HardwareBody inherits VerticalLayout {
+    alignment: start;
+    spacing: 20px;
+    HorizontalLayout {
+        ComboBox {
+            width: 140px;
+            height: Tokens.control-height + 10px;
+            model: AppState.hw-lifecycles;
+            current-index: AppState.hw-lifecycle;
+            accessible-label: "Lifecycle";
+            selected(value) => {
+                AppState.hw-pick(self.current-index);
+            }
+        }
+        Rectangle { }
+    }
+    if AppState.hw-error != "": Rectangle {
+        height: hw-err.preferred-height + 20px;
+        border-radius: Tokens.radius;
+        background: Tokens.bad-tint;
+        hw-err := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: AppState.hw-error;
+            color: Tokens.bad;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    if AppState.hw-empty: Panel {
+        height: 150px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            Text {
+                text: "No Hardware Yet";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+            Muted {
+                text: "Servers with host management report their vendor, model and serial; add other equipment by hand or import a CSV.";
+                horizontal-alignment: center;
+            }
+        }
+    }
+    if !AppState.hw-empty: Table {
+        height: 46px + AppState.hw-rows.length * 47px;
+        Flickable {
+          content-width: max(self.width, 1327px);
+          content-height: self.height;
+          VerticalLayout {
+            width: parent.content-width;
+            HorizontalLayout {
+                height: 46px;
+                padding-left: 18px;
+                padding-right: 18px;
+                spacing: 0px;
+                Head {
+                    width: 150px;
+                    text: "NAME";
+                }
+                Head {
+                    width: 146px;
+                    text: "MANUFACTURER";
+                }
+                Head {
+                    width: 158px;
+                    text: "MODEL";
+                }
+                Head {
+                    width: 126px;
+                    text: "SERIAL";
+                }
+                Head {
+                    width: 107px;
+                    text: "ASSET TAG";
+                }
+                Head {
+                    width: 158px;
+                    text: "SITE / RACK";
+                }
+                Head {
+                    width: 107px;
+                    text: "LIFECYCLE";
+                }
+                Head {
+                    width: 226px;
+                    text: "WARRANTY END";
+                }
+                Head {
+                    width: 126px;
+                    text: "END OF LIFE";
+                }
+            }
+            for r[i] in AppState.hw-rows: VerticalLayout {
+                Line { }
+                HorizontalLayout {
+                    height: 46px;
+                    padding-left: 18px;
+                    padding-right: 18px;
+                    spacing: 0px;
+                    HorizontalLayout {
+                        width: 150px;
+                        spacing: 5px;
+                        LinkText {
+                            text: r.name;
+                            color: Inv.link;
+                            clicked => {
+                                AppState.hw-open(i);
+                            }
+                        }
+                        Text {
+                            text: r.kind;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    HwCell {
+                        width: 146px;
+                        text: r.maker;
+                    }
+                    HwCell {
+                        width: 158px;
+                        text: r.model;
+                    }
+                    HwCell {
+                        width: 126px;
+                        text: r.serial;
+                        font-family: "Consolas";
+                        font-size: 14px;
+                        color: Graphite.secondary;
+                    }
+                    HwCell {
+                        width: 107px;
+                        text: r.tag;
+                    }
+                    HwCell {
+                        width: 158px;
+                        text: r.place;
+                    }
+                    HwCell {
+                        width: 107px;
+                        text: r.life;
+                    }
+                    HwCell {
+                        width: 226px;
+                        text: r.warranty;
+                        color: r.tone == 1 ? Inv.bad : r.tone == 2 ? Inv.warn : Graphite.foreground;
+                    }
+                    HwCell {
+                        width: 126px;
+                        text: r.end;
+                    }
+                }
+            }
+          }
+        }
+    }
+}
+
+export component InventoryBody inherits VerticalLayout {
+    alignment: start;
+    spacing: 16px;
+    // The tabs, as the web's inv-tabs.
+    Rectangle {
+        height: 46px;
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Graphite.edge;
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            for t[i] in AppState.inv-tabs: Rectangle {
+                width: label.preferred-width + 24px;
+                background: i == AppState.inv-tab ? Graphite.panel : transparent;
+                border-radius: 4px;
+                accessible-role: AccessibleRole.tab;
+                accessible-label: t;
+                label := Text {
+                    text: t;
+                    color: i == AppState.inv-tab ? Graphite.foreground : Graphite.secondary;
+                    font-size: 16px;
+                    font-weight: i == AppState.inv-tab ? 600 : 400;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+                if i == AppState.inv-tab: Rectangle {
+                    y: parent.height - 2px;
+                    height: 2px;
+                    background: Graphite.cyan;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.inv-tab-chosen(i);
+                    }
+                }
+            }
+        }
+    }
+    if AppState.inv-error != "": Rectangle {
+        height: err.preferred-height + 20px;
+        border-radius: Tokens.radius;
+        background: Tokens.bad-tint;
+        err := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: AppState.inv-error;
+            color: Tokens.bad;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+    }
+    if AppState.inv-tab == 0: Assets { }
+    if AppState.inv-tab == 1: Projects { }
+    if AppState.inv-tab == 2: Matches { }
+    if AppState.inv-tab == 3 && AppState.inv-admin: Settings { }
+}

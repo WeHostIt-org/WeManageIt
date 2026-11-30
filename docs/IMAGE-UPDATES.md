@@ -130,3 +130,7 @@ Live acceptance (`IMGUP-LIVE`) still requires:
 - real registries (Docker Hub rate limits, GHCR, ECR) and multi-architecture images;
 - redeploys on real engines and agents, including health checks and rollbacks of real containers and stacks;
 - webhooks of real chat services.
+
+## In the desktop app
+
+The desktop app's **Image Updates** page is the same page: the counts, the images table with automatic updates and **Update Now**, Schedule and Notifications, Automatic Updates with excluded services, data decisions and Recent Activity all work in the app, without opening a browser. See [the desktop app](DESKTOP.md).

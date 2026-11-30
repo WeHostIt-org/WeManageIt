@@ -5,50 +5,140 @@
 //! share: the side form, times and the page state.
 
 mod approvals;
-mod backups;
+pub(crate) mod backups;
+pub(crate) mod bkcore;
+pub(crate) mod bkcoverage;
+pub(crate) mod bkoverview;
+pub(crate) mod bkpolicies;
+pub(crate) mod bkrecovery;
+pub(crate) mod bkrepos;
+pub(crate) mod bksnapshots;
+pub(crate) mod bkwizard;
 pub mod catalog;
 mod changes;
+pub(crate) mod contacts;
 pub mod demo;
 mod fleets;
-mod incidents;
-mod oncall;
-mod restore;
-mod status;
+pub(crate) mod incidents;
+pub(crate) mod oncall;
+pub(crate) mod status;
+// Incidents.
+pub(crate) mod inbound;
+pub(crate) mod incidentrules;
+pub(crate) mod incoverview;
+pub(crate) mod increports;
+// Status.
+pub(crate) mod statusoverview;
+mod statussettings;
+mod vantage;
+// Notifications.
+pub(crate) mod addonspage;
+pub(crate) mod alertspage;
+pub(crate) mod channelspage;
+pub(crate) mod deliveriespage;
+pub(crate) mod eventspage;
+pub(crate) mod mynotify;
+pub(crate) mod notifyboard;
+pub(crate) mod notifyconfig;
+mod notifyevents;
+pub(crate) mod routespage;
+pub(crate) mod sourcespage;
+pub(crate) mod subscriberspage;
+// Integrations.
+mod apiref;
+pub(crate) mod gitrepos;
+pub(crate) mod gitwebhooks;
+mod imports;
+pub(crate) mod market;
+pub(crate) mod marketplace;
+pub(crate) mod registries;
+pub(crate) mod sharedconfig;
+// Automation.
+mod aiusage;
+pub(crate) mod apps;
+pub(crate) mod correlations;
+pub(crate) mod datasources;
+pub(crate) mod dependencies;
+pub(crate) mod embedpolicy;
+pub(crate) mod fileconnections;
+pub(crate) mod httproutes;
+pub(crate) mod ingestion;
+pub(crate) mod logs;
+pub(crate) mod metrics;
+pub(crate) mod obstime;
+pub(crate) mod pipelines;
+pub(crate) mod profiles;
+pub(crate) mod protocols;
+pub(crate) mod rules;
+pub(crate) mod shares;
+pub(crate) mod shareusers;
+pub(crate) mod silences;
+pub(crate) mod siteassets;
+pub(crate) mod sitechanges;
+pub(crate) mod sitereleases;
+pub(crate) mod sitereport;
+pub(crate) mod snapshots;
+pub(crate) mod telemetry;
+pub(crate) mod traces;
+pub(crate) mod versions;
+pub(crate) mod webapps;
+pub(crate) mod websites;
+pub(crate) mod wscommon;
+pub(crate) mod wsfolders;
+pub(crate) mod wshome;
+pub(crate) mod wssettings;
+pub(crate) mod wstrash;
+// Infrastructure.
+mod resources;
+// Security.
+mod activity;
+// Observe.
+// Websites.
+pub(crate) mod sitecommon;
+// File Sharing.
 // Observe (mockups 48–57).
 pub mod chart;
 mod cost;
 mod dashboards;
-mod explore;
-mod logs;
-mod metrics;
-mod profiles;
-mod rules;
-mod silences;
-mod slos;
-mod traces;
+pub(crate) mod slos;
 // Automation (mockups 31–47).
-mod builds;
-mod checkouts;
-mod connections;
-mod datatables;
-mod delivery;
+pub(crate) mod builds;
+pub(crate) mod checkouts;
+pub(crate) mod connections;
+pub(crate) mod datatables;
+pub(crate) mod delivery;
 mod flows;
-mod gitops;
-mod procedures;
-mod promotions;
-mod runbooks;
-mod schedules;
-mod scripts;
-mod storage;
-mod triggers;
-mod workers;
+pub(crate) mod gitops;
+pub(crate) mod procedures;
+pub(crate) mod promotions;
+pub(crate) mod runbooks;
+pub(crate) mod schedules;
+pub(crate) mod storage;
+pub(crate) mod triggers;
+pub(crate) mod workers;
 // Security & Access (mockups 25–30).
-mod account;
-mod compliance;
-mod fail2ban;
-mod identity;
-mod software;
-mod vulnerabilities;
+pub(crate) mod account;
+pub(crate) mod cmpwork;
+pub(crate) mod compliance;
+pub(crate) mod draft;
+pub(crate) mod fail2ban;
+pub(crate) mod idaccess;
+pub(crate) mod idelevation;
+pub(crate) mod identity;
+pub(crate) mod idinspect;
+pub(crate) mod idinvites;
+pub(crate) mod idlifecycle;
+pub(crate) mod idmappings;
+pub(crate) mod idpolicy;
+pub(crate) mod idprovider;
+pub(crate) mod idreviews;
+pub(crate) mod idscim;
+pub(crate) mod idservices;
+pub(crate) mod software;
+pub(crate) mod vulnerabilities;
+pub(crate) mod vulngov;
+pub(crate) mod vulnplans;
+pub(crate) mod vulnpolicy;
 
 use std::rc::Rc;
 
@@ -59,8 +149,6 @@ use wemanageit::Client;
 
 use crate::pages::{action, clear_side, Data};
 use crate::{ActionItem, App, AppState, DeployParam, Section, TableColumn, TableRow};
-
-pub use restore::RestoreForm;
 
 /// What an Operations page loaded.
 pub enum Ops {
@@ -94,8 +182,6 @@ impl Ops {
 pub struct OpsState {
     /// The side form's fields and what was typed or chosen.
     pub form: Vec<Field>,
-    /// The open Restore dialog (mockup 18).
-    pub restore: Option<RestoreForm>,
     /// What each side-table row opens: an id and a label.
     pub side: Vec<(String, String)>,
     /// The record a detail page shows, such as an incident's id.
@@ -108,6 +194,8 @@ pub struct OpsState {
     pub seen_approvals: Option<std::collections::HashSet<String>>,
     /// The fleet deployment plan last reviewed, by deployment id.
     pub plan: Option<(String, wmi_desktop_core::fleets::FleetPlan)>,
+    /// An Edge job's runs, by job id.
+    pub runs: Option<(String, Vec<wmi_desktop_core::fleets::EdgeRun>)>,
     /// A catalog page's item detail, by id.
     pub detail: Option<(String, Value)>,
     /// The button pressed once and waiting to be pressed again to confirm.
@@ -116,6 +204,8 @@ pub struct OpsState {
     pub chart: Option<(String, Value)>,
     /// The id of the catalog row chosen last.
     pub chosen: String,
+    /// The side row whose button was pressed, while its act runs.
+    pub side_row: Option<usize>,
 }
 
 /// A field in the side form: its key, label, choices and value.
@@ -167,19 +257,12 @@ pub fn wire(app: &Rc<App>, s: &AppState) {
     let a = app.clone();
     s.on_side_form_chosen(move |i, c| a.side_form_chosen(i, c));
     let a = app.clone();
-    s.on_restore_review(move || a.restore_review());
-    let a = app.clone();
-    s.on_restore_back(move || a.restore_back());
-    let a = app.clone();
-    s.on_restore_run(move || a.restore_run());
-    let a = app.clone();
-    s.on_restore_cancel(move || a.close_restore());
-    let a = app.clone();
     s.on_compose_sent(move || a.ops_compose());
     let a = app.clone();
     s.on_cal_step(move |dir| a.cal_step(dir));
     let a = app.clone();
     s.on_cal_chosen(move |d, e| a.cal_chosen(d, e));
+    market::wire(app, s);
 }
 
 pub fn is_ops(section: Section) -> bool {
@@ -216,9 +299,14 @@ pub type Heading = (&'static str, &'static str, &'static str, &'static [&'static
 /// A section's breadcrumb, title, description, tabs, toolbar and hint.
 pub fn heading(section: Section) -> Heading {
     match section {
-        Section::Backups => {
-            ("Operations › Backup & Recovery", "Backups", "Backup policies, their runs and the snapshots they keep.", &backups::TABS, vec![], backups::hint(0))
-        }
+        Section::Backups => (
+            "Operations › Backup & Recovery",
+            "Backups",
+            "Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database",
+            &backups::TABS,
+            vec![],
+            backups::hint(0),
+        ),
         Section::Status => (
             "Operations › Status",
             "Status",
@@ -230,7 +318,7 @@ pub fn heading(section: Section) -> Heading {
         Section::Incidents => (
             "Operations › Incidents",
             "Incidents",
-            "Incidents raised from alerts and integrations, and who is working on them.",
+            "Incidents open from alerts by your incident rules, from inbound integrations, or by hand.",
             &incidents::TABS,
             vec![],
             incidents::hint(section),
@@ -262,7 +350,7 @@ pub fn heading(section: Section) -> Heading {
         Section::Fleets => (
             "Infrastructure › Fleets",
             "Fleets",
-            "Groups of servers, the stacks deployed across them, Edge jobs and the policies they are held to.",
+            "Group environments by stage, customer, site or business unit, then deploy, run jobs and govern them as one.",
             &fleets::TABS,
             vec![],
             fleets::hint(0),
@@ -299,7 +387,7 @@ pub fn empty(section: Section, tab: i32) -> &'static str {
         Section::Oncall => oncall::empty(tab),
         Section::Changes => changes::empty(tab),
         Section::Approvals => approvals::empty(tab),
-        Section::Fleets => fleets::empty(tab),
+        Section::Fleets => fleets::empty(tab).1,
         Section::Catalog => catalog::empty(tab),
         _ => "Nothing to show.",
     }
@@ -354,6 +442,13 @@ pub async fn open_incidents(client: &Client) -> Option<i32> {
 
 /// Clears what only Operations pages show, when any page opens.
 pub fn clear(s: &AppState) {
+    s.set_list_crumbs(ModelRc::default());
+    if !s.get_list_card_title().is_empty() {
+        s.set_list_card_title(SharedString::new());
+        s.set_empty_title(SharedString::new());
+        s.set_empty_text(SharedString::new());
+    }
+    s.set_list_side_facts(ModelRc::default());
     s.set_banner_title(SharedString::new());
     s.set_banner_actions(ModelRc::default());
     s.set_list_side_text(SharedString::new());
@@ -424,23 +519,17 @@ pub fn when(t: &str, now: i64) -> String {
     }
 }
 
-/// How long something took, as `6:12` or `1:02:09`.
-pub fn took(from: &str, to: Option<&str>) -> String {
-    let (Some(a), Some(b)) = (secs(from), to.and_then(secs)) else { return "—".into() };
-    let d = (b - a).max(0);
-    if d >= 3600 {
-        format!("{}:{:02}:{:02}", d / 3600, d / 60 % 60, d % 60)
-    } else {
-        format!("{}:{:02}", d / 60, d % 60)
-    }
-}
-
 pub(crate) fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
 
-fn is_admin(s: &AppState) -> bool {
+pub(crate) fn is_admin(s: &AppState) -> bool {
     s.get_role_label() == "Administrator"
+}
+
+/// An operator or administrator: who may change things on Status pages.
+pub(crate) fn is_operator(s: &AppState) -> bool {
+    matches!(s.get_role_label().as_str(), "Administrator" | "Operator")
 }
 
 /// A tab's toolbar, side pane, hint and anything that is not a table.
@@ -451,10 +540,7 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             backups::setup(s, tab);
             s.set_list_hint(if is_admin(s) { backups::hint(tab) } else { "Backups are for administrators." }.into());
         }
-        Section::Status => {
-            status::setup(s, tab);
-            s.set_list_hint(status::hint(tab).into());
-        }
+        Section::Status => status::setup(s, tab),
         Section::Approvals => {
             approvals::setup(s, tab);
             s.set_list_hint(approvals::hint(tab).into());
@@ -472,12 +558,37 @@ pub fn setup(s: &AppState, section: Section, tab: i32) {
             oncall::setup(s, tab);
             s.set_list_hint(oncall::hint(tab).into());
         }
-        Section::Incidents | Section::Incident => {
+        Section::Incidents => incidents::setup(s, section, tab),
+        Section::Incident => {
             incidents::setup(s, section, tab);
             s.set_list_hint(incidents::hint(section).into());
         }
         _ => {}
     }
+    page_heading(s, section, tab);
+}
+
+/// Status and On-Call are one desktop page each, but the web has a page per
+/// sidebar item: each tab takes that page's title and description, and the
+/// sidebar moves between them instead of tabs.
+fn page_heading(s: &AppState, section: Section, tab: i32) {
+    let (title, description) = match (section, tab) {
+        (Section::Status, 1) => {
+            ("Incidents", "When something goes wrong, tell the visitors of your status pages what is happening and keep them updated until it is resolved.")
+        }
+        (Section::Status, 2) => ("Maintenance", "Monitors in a window record maintenance instead of checking, and notify nobody"),
+        (Section::Status, _) => {
+            ("Status Pages", "Tell your users how your services are doing: public pages of monitors in groups, with incidents, your logo and your own styles.")
+        }
+        (Section::Oncall, 1) => ("On-Call", "A schedule says who is on call when: one or more rotations, with overrides for swaps and holidays."),
+        (Section::Oncall, 2) => ("Escalation Policies", "Who is paged, in what order, until someone acknowledges."),
+        (Section::Oncall, _) => ("My On-Call", "Your shifts and the incidents you are on."),
+        _ => return,
+    };
+    s.set_list_title(title.into());
+    s.set_list_description(description.into());
+    s.set_list_tabs(ModelRc::default());
+    s.set_list_filter_off(true);
 }
 
 impl App {
@@ -494,12 +605,28 @@ impl App {
             ops.plan = None;
             ops.detail = None;
             ops.chart = None;
+            ops.runs = None;
             ops.armed.clear();
             if section == Section::Catalog {
                 ops.focus = if is_admin(s) { "admin".into() } else { String::new() };
             }
         }
         setup(s, section, 0);
+        self.start_form(section, 0);
+    }
+
+    /// Opens the form a page always shows (the web's inline New… form).
+    pub fn start_form(&self, section: Section, tab: i32) {
+        if section != Section::Catalog {
+            return;
+        }
+        let Some(id) = crate::forms::look(catalog::current().slug, tab).and_then(|l| l.start) else { return };
+        if crate::forms::open(self, id, None) {
+            if let Some(f) = self.form.borrow_mut().as_mut() {
+                f.inline = true;
+            }
+            self.form_paint(true);
+        }
     }
 
     /// A tab on an Operations page: new columns and side pane, then load.
@@ -507,6 +634,8 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let s = ui.global::<AppState>();
         let section = s.get_section();
+        // Another tab closes the restore wizard, as the web's.
+        bkwizard::close();
         clear_side(&s);
         clear(&s);
         {
@@ -524,6 +653,7 @@ impl App {
         s.set_list_actions(ModelRc::default());
         s.set_list_header_actions(ModelRc::default());
         setup(&s, section, tab);
+        self.start_form(section, tab);
         *self.data.borrow_mut() = Data::None;
         s.set_list_summary("Loading…".into());
         s.set_list_empty("Loading…".into());
@@ -534,7 +664,7 @@ impl App {
     pub fn ops_rows(&self, s: &AppState, ops: &Ops, keep: &dyn Fn(String) -> bool, visible: &mut Vec<usize>, table: &mut Vec<TableRow>) {
         match ops {
             Ops::Backups(p) => backups::rows(s, p, keep, visible, table),
-            Ops::Status(p) => status::rows(p, keep, visible, table),
+            Ops::Status(p) => status::rows(s, p, keep, visible, table),
             Ops::Incidents(p) => incidents::rows(s, p, keep, visible, table),
             Ops::OnCall(p) => oncall::rows(s, p, keep, visible, table),
             Ops::Changes(p) => changes::rows(s, p, keep, visible, table),
@@ -639,6 +769,10 @@ impl App {
                 self.oncall_side(row);
                 true
             }
+            Some(Section::Catalog) => {
+                self.catalog_side(row);
+                true
+            }
             _ => false,
         }
     }
@@ -716,7 +850,6 @@ mod tests {
         assert_eq!(secs("1970-01-02T00:00:00Z"), Some(86_400));
         assert_eq!(secs("1970-01-01T01:00:00.123+01:00"), Some(0));
         assert_eq!(span(400), "6 min");
-        assert_eq!(took("2026-01-01T02:30:00Z", Some("2026-01-01T02:36:12Z")), "6:12");
         let now = secs("2026-11-18T12:00:00Z").unwrap();
         assert_eq!(when("2026-11-18T03:00:00Z", now), "Today 03:00");
         assert_eq!(when("2026-11-17T23:00:00Z", now), "Yesterday 23:00");

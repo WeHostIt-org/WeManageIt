@@ -1,0 +1,137 @@
+{
+  "environments": [
+    {
+      "id": "e1",
+      "name": "nas-01",
+      "endpoint": "unix:///var/run/docker.sock",
+      "tags": [
+        "home"
+      ],
+      "hasTLS": false,
+      "kind": "docker",
+      "security": {
+        "denyPrivileged": true,
+        "denyHostShells": true
+      },
+      "connection": {
+        "mode": "standard",
+        "checkinSeconds": 0,
+        "snapshotAt": null,
+        "lastSeen": "ago:5",
+        "asleep": false
+      }
+    },
+    {
+      "id": "e2",
+      "name": "media-02",
+      "endpoint": "tcp://10.0.0.6:2376",
+      "tags": [
+        "media"
+      ],
+      "hasTLS": true,
+      "kind": "docker",
+      "security": {},
+      "connection": {
+        "mode": "standard",
+        "checkinSeconds": 0,
+        "snapshotAt": null,
+        "lastSeen": "ago:5",
+        "asleep": false
+      }
+    }
+  ],
+  "health": {
+    "e1": {
+      "name": "nas-01",
+      "version": "27.3.1",
+      "engine": "Docker",
+      "apiVersion": "1.47",
+      "os": "Debian GNU/Linux 12 (bookworm)",
+      "cpus": 8,
+      "memory": 34359738368,
+      "containers": 14,
+      "running": 12
+    },
+    "e2": {
+      "name": "media-02",
+      "version": "5.2.5",
+      "engine": "Podman",
+      "apiVersion": "1.41",
+      "os": "Fedora Linux 40",
+      "cpus": 4,
+      "memory": 17179869184,
+      "containers": 6,
+      "running": 6
+    }
+  },
+  "resources": {
+    "items": [
+      {
+        "kind": "environment",
+        "id": "e1",
+        "name": "nas-01",
+        "context": "",
+        "description": "The home NAS in the hall cupboard. Backups run to it nightly.",
+        "tags": [
+          "home"
+        ],
+        "links": [
+          {
+            "title": "Runbook",
+            "url": "https://wiki.example.com/nas"
+          }
+        ]
+      },
+      {
+        "kind": "environment",
+        "id": "e2",
+        "name": "media-02",
+        "context": "",
+        "description": "",
+        "tags": [
+          "media"
+        ],
+        "links": []
+      }
+    ],
+    "total": 2,
+    "offset": 0,
+    "limit": 500,
+    "kinds": {
+      "environment": 2
+    },
+    "tags": [
+      "home",
+      "media"
+    ]
+  },
+  "omni": {
+    "connected": true,
+    "endpoint": "https://acme.omni.siderolabs.io",
+    "updatedAt": "ago:60",
+    "machineClasses": [
+      "small",
+      "large"
+    ],
+    "clusters": [
+      {
+        "id": "k1",
+        "name": "talos-lab",
+        "state": "ready",
+        "message": "",
+        "environmentId": null,
+        "createdAt": "ago:1728000",
+        "checkedAt": "ago:120"
+      },
+      {
+        "id": "k2",
+        "name": "talos-edge",
+        "state": "provisioning",
+        "message": "Waiting for 2 of 3 machines",
+        "environmentId": null,
+        "createdAt": "ago:900",
+        "checkedAt": "ago:60"
+      }
+    ]
+  }
+}

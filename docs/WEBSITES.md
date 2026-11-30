@@ -146,3 +146,7 @@ Unit tests are in `internal/modules/websites`, including the archive overlay and
 - every Websites page at phone width without sideways scrolling.
 
 `web/tests/websites-preview.mjs` (`npm run test:websites-preview`) runs the Preview page against the real server, in a browser, with Core's own bridge. The site's content, its draft and the preview hosts are fixtures. It covers build progress, the sandboxed frames, outlines found on the page and listed elsewhere, scrolling together, Find in Content, following navigation, Compare pages, and the phone switch.
+
+## In the desktop app
+
+The desktop app has a **Websites** section with the same pages and a **Website** picker in the sidebar. **Sites** (connecting, editing a connection, people and their roles, previews and Content Extraction), **Assets** (adding and replacing images), **Changes** (review, approve, send back and publish), **Releases** (deploying again and going back) and the **Onboarding Report** are drawn by the app, laid out as in the browser. **Content**, **Code** and **Preview** are rich editors and rendered pages, so they show the browser's page inside the app's window, as does comparing pages side by side. Removing a site or an image opens the browser. See [WeManageIt Desktop](DESKTOP.md).

@@ -51,6 +51,8 @@ pub struct Environment {
     pub kind: String,
     pub tags: Option<Vec<String>>,
     pub connection: Option<EnvironmentConnection>,
+    #[serde(rename = "hasTLS")]
+    pub has_tls: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -59,6 +61,108 @@ pub struct EnvironmentConnection {
     pub asleep: bool,
     pub last_seen: String,
     pub mode: String,
+    pub checkin_seconds: i64,
+}
+
+/// `GET /api/environments/{id}/health`: the engine's answer.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct EngineHealth {
+    pub name: String,
+    pub version: String,
+    pub engine: String,
+    pub api_version: String,
+    pub os: String,
+    pub cpus: i64,
+    pub memory: i64,
+    pub containers: i64,
+    pub running: i64,
+}
+
+/// `GET /api/monitoring/history`: usage in buckets, per Server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MetricHistory {
+    pub range: String,
+    pub bucket_seconds: i64,
+    pub series: Vec<MetricSeries>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MetricSeries {
+    pub environment_id: String,
+    pub points: Vec<MetricPoint>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct MetricPoint {
+    pub at: String,
+    pub cpu: f64,
+    pub memory: f64,
+    pub disk: Option<f64>,
+}
+
+/// `POST /api/changes/check`: whether a freeze window holds a change.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ChangeDecision {
+    /// allow, warn, approval or block.
+    pub outcome: String,
+    pub reason: String,
+    pub until: Option<String>,
+}
+
+/// `GET /api/inventory/assets/{id}/relationships`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Relationships {
+    pub asset: String,
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub truncated: bool,
+}
+
+/// `GET /api/stacks/{id}/source`: where a Stack's Compose files come from.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackSource {
+    /// editor, host or git.
+    pub mode: String,
+    pub version: i64,
+    pub updated: String,
+    pub files: Vec<String>,
+    pub host_files: Vec<String>,
+    pub owner: Option<SourceOwner>,
+    pub git: Option<SourceGit>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SourceOwner {
+    /// sync or repository.
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+    pub repository: String,
+    pub branch: String,
+    pub path: String,
+    pub applied_commit: String,
+    pub applied_at: String,
+    pub git_only: bool,
+    pub drift: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SourceGit {
+    pub repository: String,
+    pub branch: String,
+    pub pinned: String,
+    pub run_directory: String,
+    pub deployed: String,
+    pub latest: String,
 }
 
 /// An execution: `GET /api/jobs` (as a [`JobPage`]) and `GET /api/jobs/{id}`.
@@ -149,6 +253,13 @@ pub struct TerminalSession {
     pub last_activity: String,
     pub attached: i64,
     pub exit_code: Option<i64>,
+    /// "teleport" for a Teleport terminal, where login is its login.
+    pub via: String,
+    /// An SSH Login's (or Teleport's) Unix user.
+    pub login: String,
+    /// A Teleport terminal's identity: user or wemanageit.
+    #[serde(rename = "as")]
+    pub as_identity: String,
 }
 
 /// `POST /api/me/step-up`: how this person can confirm it is them.
@@ -210,6 +321,9 @@ pub struct ContainerPage {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct InfraOverview {
+    /// When Core made it, and how often it samples usage while someone looks.
+    pub generated_at: String,
+    pub live_seconds: i64,
     pub counts: InfraCounts,
     pub servers: Vec<InfraServer>,
     pub items: Vec<InfraItem>,
@@ -224,6 +338,10 @@ pub struct InfraCounts {
     pub online: i64,
     pub offline: i64,
     pub image_updates: i64,
+    pub firing: i64,
+    pub critical: i64,
+    pub warnings: i64,
+    pub failed_deployments: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -233,17 +351,47 @@ pub struct InfraServer {
     pub name: String,
     pub tags: Vec<String>,
     pub kind: String,
+    /// Whether it reports host metrics (an agent-managed Server).
+    pub supported: bool,
     pub latest: Option<UsageSample>,
+    pub last_error: String,
     pub thresholds: Thresholds,
+    /// Its threshold alerts that are firing.
+    pub alerts: Vec<UsageAlert>,
+    pub agent: Option<AgentState>,
+}
+
+/// A firing threshold alert of a Server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct UsageAlert {
+    pub resource: String,
+    /// warning or critical.
+    pub level: String,
+}
+
+/// How a Server's agent is reporting.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AgentState {
+    pub online: bool,
+    pub last_seen: String,
+    pub mode: String,
+    pub approved: bool,
+    pub revoked: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct UsageSample {
+    /// When it was taken.
+    pub at: String,
     /// Percent of all cores.
     pub cpu: f64,
     pub memory_used: i64,
     pub memory_total: i64,
+    pub disk_used: i64,
+    pub disk_total: i64,
     pub disks: Vec<DiskUsage>,
 }
 
@@ -261,6 +409,10 @@ pub struct DiskUsage {
 pub struct Thresholds {
     pub cpu_warning: f64,
     pub cpu_critical: f64,
+    pub memory_warning: f64,
+    pub memory_critical: f64,
+    pub disk_warning: f64,
+    pub disk_critical: f64,
 }
 
 /// Something that needs attention: an alert, a threshold breach, an
@@ -284,6 +436,17 @@ pub struct InfraItem {
     /// The web app's page that handles it.
     pub page: String,
     pub job_id: Option<String>,
+    /// The incident it opened, if any.
+    pub incident: Option<InfraIncident>,
+    pub at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct InfraIncident {
+    pub number: i64,
+    pub title: String,
+    pub state: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -295,6 +458,29 @@ pub struct ContainerItem {
     pub state: String,
     pub status: String,
     pub labels: std::collections::BTreeMap<String, String>,
+    /// When it was created (Unix seconds).
+    pub created: i64,
+    pub ports: Vec<ContainerPort>,
+    /// What manages it (a Stack, a policy…): such a container is not
+    /// picked for bulk removal, as the web's.
+    pub managed_by: Option<ContainerManager>,
+}
+
+/// What manages a container, as Core reports it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ContainerManager {
+    pub kind: String,
+    pub name: String,
+    pub reason: String,
+}
+
+/// A port of a container; published when `public_port` is set.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "PascalCase")]
+pub struct ContainerPort {
+    pub public_port: i64,
+    pub private_port: i64,
 }
 
 impl ContainerItem {
@@ -331,11 +517,15 @@ pub struct DockerNetwork {
     pub driver: String,
     pub scope: String,
     pub internal: bool,
+    pub attachable: bool,
+    pub ipv6: bool,
     /// bridge, host and none, which Docker makes itself.
     pub predefined: bool,
     pub created: String,
     pub subnets: Option<Vec<NetworkSubnet>>,
     pub containers: Option<Vec<Attached>>,
+    pub options: Option<std::collections::BTreeMap<String, String>>,
+    pub labels: Option<std::collections::BTreeMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -343,6 +533,8 @@ pub struct DockerNetwork {
 pub struct NetworkSubnet {
     pub subnet: String,
     pub gateway: String,
+    #[serde(rename = "ipRange")]
+    pub ip_range: String,
 }
 
 /// A container on a network or using a volume.
@@ -351,6 +543,14 @@ pub struct NetworkSubnet {
 pub struct Attached {
     pub id: String,
     pub name: String,
+    /// On a network: its addresses there.
+    pub ipv4: String,
+    pub ipv6: String,
+    /// Using a volume: where it is mounted, how, and the container's state.
+    pub target: String,
+    #[serde(rename = "readOnly")]
+    pub read_only: bool,
+    pub state: String,
 }
 
 /// An item of `GET /api/environments/{id}/volumes`.
@@ -366,6 +566,8 @@ pub struct DockerVolume {
     pub size: i64,
     pub anonymous: bool,
     pub containers: Option<Vec<Attached>>,
+    pub options: Option<std::collections::BTreeMap<String, String>>,
+    pub labels: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// An item of `GET /api/stacks`: a saved Compose stack.
@@ -440,6 +642,8 @@ pub struct StackService {
 pub struct ServiceContainer {
     #[serde(rename = "Id")]
     pub id: String,
+    #[serde(rename = "Names")]
+    pub names: Vec<String>,
     #[serde(rename = "Image")]
     pub image: String,
     #[serde(rename = "State")]
@@ -500,6 +704,36 @@ pub struct Summary {
     pub executions: Option<SummaryExecutions>,
     pub image_updates: SummaryImageUpdates,
     pub backups: Option<SummaryBackups>,
+}
+
+/// `GET /api/attention`: what needs action, critical first, then newest.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Attention {
+    pub items: Vec<AttentionItem>,
+    /// Sources that could not be read.
+    pub unavailable: Vec<String>,
+    pub generated_at: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AttentionItem {
+    /// alert, approval, vulnerabilities, executions or certificates.
+    pub source: String,
+    pub id: String,
+    /// critical or warning.
+    pub level: String,
+    pub title: String,
+    pub detail: String,
+    pub reason: String,
+    /// The web app's page that handles it.
+    pub page: String,
+    pub environment_id: String,
+    pub resource_kind: String,
+    pub resource_id: String,
+    pub resource_name: String,
+    pub at: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -697,6 +931,8 @@ pub struct UpdateTarget {
 pub struct Pinning {
     pub kind: String,
     pub risk: String,
+    /// The digest last seen, to pin a floating reference to.
+    pub pinned: String,
 }
 
 #[cfg(test)]
@@ -1113,4 +1349,82 @@ mod graph_tests {
         .unwrap();
         assert_eq!((g.nodes[0].health.as_str(), g.edges[0].kind.as_str()), ("down", "part-of"));
     }
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// An item of `GET /api/agents`: a Server connected through the agent.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Agent {
+    pub id: String,
+    pub name: String,
+    pub tags: Option<Vec<String>>,
+    pub online: bool,
+    pub revoked: bool,
+    pub last_seen: String,
+    pub certificate_expires: String,
+    /// docker or kubernetes.
+    pub kind: String,
+    /// standard or async.
+    pub mode: String,
+    pub checkin_seconds: i64,
+    pub snapshot_at: Option<String>,
+    pub asleep: bool,
+    /// How its last request reached Core: mtls, tls, proxy, local or plain.
+    pub transport: String,
+    /// False while it waits for an administrator.
+    #[serde(default = "yes")]
+    pub approved: bool,
+    pub pending_tags: Option<Vec<String>>,
+    /// The agent's identity fingerprint (not a secret).
+    pub fingerprint: String,
+    pub recovery: bool,
+    pub require_mtls: bool,
+    /// What the agent trusts for Core's certificate: pinned, both or public.
+    pub trust_mode: String,
+    pub trust_problem: Option<TrustProblem>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct TrustProblem {
+    pub issuer: String,
+    pub at: String,
+}
+
+/// An item of `GET /api/agent-keys`: an onboarding key, never the key itself.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct AgentKey {
+    pub id: String,
+    pub name: String,
+    pub tags: Option<Vec<String>>,
+    pub expires_at: String,
+    pub max_uses: i64,
+    pub uses: i64,
+    pub revoked: bool,
+    pub auto_approve: bool,
+    pub server_name: String,
+    pub uptime: bool,
+}
+
+/// An item of `GET /api/ssh-servers`: a server reached over SFTP.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SshServer {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    pub port: i64,
+    pub workspace: String,
+    /// The workspace's SSH Credential (a connection resource) it logs in
+    /// with: its id and name, never its secret.
+    pub credential: String,
+    pub credential_name: String,
+    pub start_path: String,
+    /// The agent-managed Server it is linked to, if any.
+    pub environment: String,
 }

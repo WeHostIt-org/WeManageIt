@@ -544,6 +544,33 @@ export default function App() {
       window.removeEventListener("hashchange", navigate);
     };
   }, []);
+  // The desktop app's links name what its sidebar chose:
+  // #Actions?workspace=<id>&script=<id> opens Scripts in that Automation
+  // workspace (at that script when given), and #Content, #Code or #Preview
+  // with ?site=<id> opens that page for that Website.
+  useEffect(() => {
+    function fromHash() {
+      const [hashPage, query] = location.hash.slice(1).split("?");
+      if (!query) return;
+      const name = decodeURIComponent(hashPage);
+      const q = new URLSearchParams(query);
+      if (name === "Actions") {
+        history.replaceState(null, "", "#Actions");
+        const ws = q.get("workspace");
+        if (ws) setWorkspaceId(ws);
+        setOpenAction(q.get("script") ?? "");
+        return;
+      }
+      const site = q.get("site");
+      if (["Content", "Code", "Preview"].includes(name) && site) {
+        history.replaceState(null, "", "#" + hashPage);
+        setSiteId(site);
+      }
+    }
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
   useEffect(() => {
     if (user && user.role !== "admin" && adminPages.includes(page))
       go("Overview");

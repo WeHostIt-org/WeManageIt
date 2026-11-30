@@ -90,3 +90,7 @@ See the [OpenAPI contract](openapi.json):
   - viewer restrictions and the 390px layout.
 
 Live acceptance (`GA-LIVE`) still requires polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift, windows across daylight-saving changes, and several Core replicas.
+
+## Desktop app
+
+The desktop app shows GitOps Automation as the web does: Automate, Edit (polling, reconciling, applying without review, Git-only and change windows) and Run Now are native. Remove Automation opens the page in the browser.

@@ -4,6 +4,7 @@
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Dot } from "../components/basics.slint";
+import { ScrollView } from "std-widgets.slint";
 import { AppState, Section } from "../state.slint";
 
 component MenuRow inherits Rectangle {
@@ -320,6 +321,13 @@ export component AccountMenu inherits MenuCard {
         }
         Divider { }
         MenuRow {
+            title: "Open in Browser";
+            clicked => {
+                AppState.account-open = false;
+                AppState.open-in-browser();
+            }
+        }
+        MenuRow {
             title: "Appearance";
             clicked => {
                 AppState.account-open = false;
@@ -339,6 +347,88 @@ export component AccountMenu inherits MenuCard {
             clicked => {
                 AppState.account-open = false;
                 AppState.sign-out();
+            }
+        }
+    }
+}
+
+// The Workspace Area menu under the top bar's switcher (the web's
+// WorkspaceSwitcher): each area with its icon and what it holds; areas
+// without pages for you are greyed out.
+export component AreaMenu inherits MenuCard {
+    width: 368px;
+    height: min(list.preferred-height, 640px);
+    accessible-role: AccessibleRole.list;
+    accessible-label: "Workspace areas";
+    ScrollView {
+        list := VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+            for a[i] in AppState.areas: Rectangle {
+                height: row.preferred-height;
+                border-radius: 8px;
+                background: (touch.has-hover && a.allowed) || i == AppState.area-index ? Graphite.selected : transparent;
+                opacity: a.allowed ? 1 : 0.65;
+                accessible-role: AccessibleRole.button;
+                accessible-label: a.name + ", " + a.description;
+                accessible-enabled: a.allowed;
+                accessible-action-default => {
+                    if a.allowed {
+                        AppState.area-open = false;
+                        AppState.choose-area(i);
+                    }
+                }
+                row := HorizontalLayout {
+                    padding: 10px;
+                    padding-left: 12px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: 21px;
+                            height: 21px;
+                            source: a.icon;
+                            colorize: i == AppState.area-index ? Graphite.cyan : Graphite.foreground;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: a.name;
+                            color: i == AppState.area-index ? Graphite.cyan : Graphite.foreground;
+                            font-size: Tokens.nav-font;
+                            font-weight: 600;
+                            accessible-role: AccessibleRole.none;
+                        }
+                        Text {
+                            text: a.description;
+                            color: Graphite.secondary;
+                            font-size: Tokens.small-font;
+                            wrap: word-wrap;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                    if i == AppState.area-index: VerticalLayout {
+                        alignment: center;
+                        Image {
+                            width: 18px;
+                            height: 18px;
+                            source: AppState.check-icon;
+                            colorize: Graphite.cyan;
+                            accessible-role: AccessibleRole.none;
+                        }
+                    }
+                }
+                touch := TouchArea {
+                    enabled: a.allowed;
+                    mouse-cursor: a.allowed ? pointer : not-allowed;
+                    clicked => {
+                        AppState.area-open = false;
+                        AppState.choose-area(i);
+                    }
+                }
             }
         }
     }

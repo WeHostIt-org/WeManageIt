@@ -1,0 +1,1043 @@
+// The Marketplace as the web's (Marketplace.tsx, market.rs): the rail of
+// sections, categories under their headings and trust; Discover's
+// spotlight, Browse by Category and shelves of plugin cards; a list's
+// heading with its sort and filters; Core add-ons below.
+import { Graphite } from "../theme/graphite.slint";
+import { ComboBox } from "inputs.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button } from "basics.slint";
+import { Icon, InfraIcons } from "infra.slint";
+import { AppState, MkRail, MkCard, MkRow, MkShelf } from "../state.slint";
+
+// Lucide's download and external-link, for the spotlight's buttons.
+global MkIcons {
+    out property <string> download: "M12 15V3 M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5";
+    out property <string> check: "M20 6 9 17l-5-5";
+    out property <string> external: "M15 3h6v6 M10 14 21 3 M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6";
+}
+
+// The rail: sections, then headings with their categories and counts.
+export component MarketRail inherits VerticalLayout {
+    width: 216px;
+    spacing: 2px;
+    alignment: start;
+    for r[i] in AppState.mk-rail: VerticalLayout {
+        // A heading; Other sits under none, as the web's.
+        if r.heading: Rectangle {
+            height: r.label == "" ? 0px : 44px;
+            Text {
+                x: 10px;
+                y: parent.height - self.height - 6px;
+                text: r.label;
+                color: Graphite.secondary;
+                font-size: 14px;
+                font-weight: 600;
+            }
+        }
+        if !r.heading: Rectangle {
+            height: 38px;
+            border-radius: Tokens.radius;
+            background: r.current ? Graphite.selected : (ta.has-hover ? Graphite.panel-raised : transparent);
+            accessible-role: AccessibleRole.tab;
+            accessible-label: r.label + (r.count != "" ? ", " + r.count : "");
+            accessible-action-default => {
+                AppState.mk-rail-chosen(i);
+            }
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                if r.icon.width > 0: VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: 16px;
+                        height: 16px;
+                        source: r.icon;
+                        colorize: r.current ? Graphite.cyan : (ta.has-hover ? Graphite.foreground : Graphite.secondary);
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: r.label;
+                    vertical-alignment: center;
+                    color: r.current ? Graphite.cyan : (ta.has-hover ? Graphite.foreground : Graphite.secondary);
+                    font-weight: r.current ? 600 : 400;
+                    font-size: 15px;
+                    overflow: elide;
+                }
+                if r.count != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 20px;
+                        width: max(24px, n.preferred-width + 13px);
+                        border-radius: 10px;
+                        background: Graphite.panel-raised;
+                        n := Text {
+                            text: r.count;
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.mk-rail-chosen(i);
+                }
+            }
+        }
+    }
+}
+
+// A plugin's or a category's tile: a Lucide icon, or its initials.
+component MkTile inherits Rectangle {
+    in property <MkCard> c;
+    in property <bool> large;
+    width: root.large ? 64px : 44px;
+    height: self.width;
+    border-width: 1px;
+    border-color: c.addon ? Graphite.pink.mix(Graphite.edge, 0.35) : Graphite.edge;
+    border-radius: root.large ? 14px : 10px;
+    background: Graphite.panel-raised;
+    if c.icon.width > 0: Image {
+        width: root.large ? 28px : 20px;
+        height: self.width;
+        source: c.icon;
+        colorize: c.addon ? Graphite.pink : Graphite.cyan;
+    }
+    if c.icon.width <= 0: Text {
+        text: c.mono;
+        color: Graphite.cyan;
+        font-size: root.large ? 24px : 16px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Trust with its icon, the publisher and more, as the web's plugin-by.
+component MkBy inherits HorizontalLayout {
+    in property <MkCard> c;
+    in property <bool> version;
+    spacing: 12px;
+    alignment: start;
+    if c.addon: Rectangle {
+        height: 22px;
+        width: badge.preferred-width + 16px;
+        border-width: 1px;
+        border-color: Graphite.pink.mix(Graphite.edge, 0.45);
+        border-radius: 11px;
+        badge := HorizontalLayout {
+            x: 8px;
+            spacing: 5px;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 14px;
+                    height: 14px;
+                    source: c.trust-icon;
+                    colorize: Graphite.pink;
+                }
+            }
+            Text {
+                text: c.trust;
+                color: Graphite.foreground;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if c.trust != "" && !c.addon: HorizontalLayout {
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: c.trust-icon;
+                colorize: c.trust-tone == 1 ? Graphite.cyan : Graphite.secondary;
+            }
+        }
+        Text {
+            text: c.trust;
+            color: Graphite.secondary;
+            font-size: 14px;
+            font-weight: 550;
+            vertical-alignment: center;
+        }
+    }
+    if !c.addon: Text {
+        text: c.publisher;
+        color: Graphite.secondary;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+    if root.version && c.version != "": Text {
+        text: "v" + c.version;
+        color: Graphite.secondary;
+        font-size: 14px;
+        vertical-alignment: center;
+    }
+}
+
+// Installed or Update to …, as the web's Status.
+component MkState inherits HorizontalLayout {
+    in property <string> text;
+    in property <int> tone;
+    spacing: 5px;
+    alignment: start;
+    VerticalLayout {
+        alignment: center;
+        Icon {
+            d: root.tone == 1 ? InfraIcons.good : root.tone == 2 ? InfraIcons.warning : root.tone == 3 ? InfraIcons.critical : InfraIcons.neutral;
+            size: 14px;
+            ink: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : Graphite.secondary;
+        }
+    }
+    Text {
+        text: root.text;
+        color: root.tone == 1 ? Tokens.good : root.tone == 2 ? Tokens.warn : root.tone == 3 ? Tokens.bad : Graphite.secondary;
+        font-size: 14px;
+        font-weight: 550;
+        vertical-alignment: center;
+    }
+}
+
+// A plugin card, or a category card (c.category): opens it anywhere on it.
+component MkCardView inherits Rectangle {
+    in property <MkCard> c;
+    border-width: 1px;
+    border-color: ta.has-hover ? Tokens.control-edge : Graphite.edge;
+    border-radius: 12px;
+    background: ta.has-hover ? Graphite.panel-raised : c.addon ? Graphite.pink.mix(Graphite.panel, 0.03) : Graphite.panel;
+    // A Core add-on's pink edge on the left.
+    if c.addon: Rectangle {
+        x: 0px;
+        width: 4px;
+        border-top-left-radius: 12px;
+        border-bottom-left-radius: 12px;
+        background: ta.has-hover ? Graphite.pink : Graphite.pink.mix(Graphite.edge, 0.7);
+    }
+    accessible-role: AccessibleRole.button;
+    accessible-label: c.name + (c.category ? ": " + c.publisher : c.state != "" ? ", " + c.state : "");
+    accessible-action-default => {
+        AppState.mk-open(c.id);
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            AppState.mk-open(c.id);
+        }
+    }
+    body := VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 14px;
+            MkTile {
+                c: root.c;
+            }
+            VerticalLayout {
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    text: c.name;
+                    color: Graphite.foreground;
+                    font-size: 16px;
+                    font-weight: 650;
+                    wrap: word-wrap;
+                }
+                if !c.category: MkBy {
+                    c: root.c;
+                }
+                // Heavy · opt-in under the add-on badge, as the web's.
+                if c.addon && c.publisher != "": Text {
+                    text: c.publisher;
+                    color: Tokens.warn;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+                if c.category: Text {
+                    text: c.publisher;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                }
+            }
+        }
+        Text {
+            text: c.summary;
+            color: Graphite.secondary;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        if c.addon: Text {
+            text: c.lands;
+            color: Graphite.secondary;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        Rectangle {
+            vertical-stretch: 1;
+        }
+        if !c.category: VerticalLayout {
+            spacing: 4px;
+            Rectangle {
+                height: 1px;
+                background: Tokens.divider;
+            }
+            Rectangle {
+                height: 6px;
+            }
+            if !c.addon: Text {
+                text: c.lands;
+                color: Graphite.foreground;
+                font-size: 14px;
+                font-weight: 550;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: c.adds;
+                    // A Core add-on Core uses today is marked good.
+                    color: c.addon && c.trust-tone == 1 ? Tokens.good : Graphite.secondary;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                if c.update != "": Button {
+                    text: c.update;
+                    lead: MkIcons.download;
+                    clicked => {
+                        AppState.mk-review(c.id);
+                    }
+                }
+                if c.update == "" && c.state != "" && !c.addon: MkState {
+                    horizontal-stretch: 0;
+                    text: c.state;
+                    tone: c.state-tone;
+                }
+            }
+            if c.addon && c.state != "": MkState {
+                text: c.state;
+                tone: c.state-tone;
+            }
+        }
+    }
+}
+
+// A row of up to three cards, as tall as the tallest.
+component MkRowView inherits Rectangle {
+    in property <MkRow> r;
+    property <length> w: (self.width - 32px) / 3;
+    // Only the cards shown count: a row of two is as tall as those two.
+    height: max(r.min-height, max(a.preferred-height, max(r.n > 1 ? b.preferred-height : 0px, r.n > 2 ? c.preferred-height : 0px)));
+    a := MkCardView {
+        x: 0px;
+        width: root.w;
+        height: parent.height;
+        c: r.a;
+        visible: r.n > 0;
+    }
+    b := MkCardView {
+        x: root.w + 16px;
+        width: root.w;
+        height: parent.height;
+        c: r.b;
+        visible: r.n > 1;
+    }
+    c := MkCardView {
+        x: 2 * (root.w + 16px);
+        width: root.w;
+        height: parent.height;
+        c: r.c;
+        visible: r.n > 2;
+    }
+}
+
+// A shelf: its heading, See All, and its rows of cards.
+component MkShelfView inherits VerticalLayout {
+    in property <MkShelf> s;
+    in property <int> index;
+    spacing: 16px;
+    HorizontalLayout {
+        spacing: 16px;
+        Text {
+            horizontal-stretch: 1;
+            text: s.title;
+            color: Graphite.foreground;
+            font-size: 17px;
+            font-weight: 650;
+            vertical-alignment: bottom;
+        }
+        if s.more != "": Button {
+            text: s.more;
+            trail: InfraIcons.arrow;
+            clicked => {
+                AppState.mk-see-all(root.index);
+            }
+        }
+    }
+    for r in s.rows: MkRowView {
+        r: r;
+    }
+}
+
+// The spotlight on Discover: the lead plugin, and where it lands.
+component MkSpotlight inherits Rectangle {
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: 12px;
+    background: Graphite.panel;
+    clip: true;
+    property <length> left: (self.width - 2px) / 2.1;
+    height: max(text.preferred-height, lands.preferred-height + 2px);
+    text := VerticalLayout {
+        x: 1px;
+        y: 1px;
+        width: root.left;
+        padding: 28px;
+        padding-top: 36px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            MkTile {
+                c: AppState.mk-spot;
+                large: true;
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: AppState.mk-spot.name;
+                    color: Graphite.foreground;
+                    font-size: 26px;
+                    font-weight: 650;
+                }
+                MkBy {
+                    c: AppState.mk-spot;
+                    version: true;
+                }
+                if AppState.mk-spot.state != "": MkState {
+                    text: AppState.mk-spot.state;
+                    tone: AppState.mk-spot.state-tone;
+                }
+            }
+        }
+        Text {
+            text: AppState.mk-spot.summary;
+            color: Graphite.secondary;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        if AppState.mk-spot.adds != "": HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                height: 24px;
+                width: chip.preferred-width + 16px;
+                border-width: 1px;
+                border-color: Graphite.edge;
+                border-radius: 6px;
+                background: Graphite.panel-raised;
+                chip := Text {
+                    text: AppState.mk-spot.adds;
+                    color: Graphite.secondary;
+                    font-size: 14px;
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            padding-top: 8px;
+            Button {
+                primary: true;
+                text: AppState.mk-spot.lands;
+                lead: AppState.mk-spot.update != "" || AppState.mk-spot.state == "" ? MkIcons.download : MkIcons.external;
+                clicked => {
+                    AppState.mk-spot-primary();
+                }
+            }
+            Button {
+                text: "Details";
+                clicked => {
+                    AppState.mk-open(AppState.mk-spot.id);
+                }
+            }
+        }
+    }
+    // Where it lands: the web's Lands In, its caption and the page it adds.
+    Rectangle {
+        x: root.left + 1px;
+        y: 1px;
+        width: root.width - root.left - 2px;
+        height: root.height - 2px;
+        background: Graphite.canvas;
+        Rectangle {
+            x: 0px;
+            width: 1px;
+            background: Tokens.divider;
+        }
+    }
+    lands := VerticalLayout {
+        x: root.left + 1px;
+        y: 1px;
+        width: root.width - root.left - 2px;
+        padding-left: 24px;
+        padding-right: 24px;
+        padding-top: 20px;
+        padding-bottom: 24px;
+        alignment: start;
+        Rectangle {
+            border-width: 1px;
+            border-color: Graphite.edge;
+            border-radius: 8px;
+            height: caption.preferred-height + 34px;
+            caption := Text {
+                x: 16px;
+                width: parent.width - 32px;
+                text: AppState.mk-spot-lands;
+                color: Graphite.secondary;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// Discover, a section or a category: everything right of the rail.
+export component MarketBody inherits VerticalLayout {
+    spacing: 40px;
+    alignment: start;
+    if AppState.mk-spot-on: MkSpotlight { }
+    // A list's heading: its title and count, the sort, what it covers and
+    // its filters.
+    if AppState.mk-title != "": VerticalLayout {
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 16px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: end;
+                spacing: 4px;
+                Text {
+                    text: AppState.mk-title;
+                    color: Graphite.foreground;
+                    font-size: 17px;
+                    font-weight: 650;
+                }
+                if AppState.mk-sub != "": Text {
+                    text: AppState.mk-sub;
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+            if AppState.mk-sorting: HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Text {
+                    text: "Sort by";
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                }
+                ComboBox {
+                    width: 140px;
+                    model: ["Category", "Name", "Trust"];
+                    current-index: AppState.mk-sort;
+                    selected(v) => {
+                        AppState.mk-sort-chosen(self.current-index);
+                    }
+                }
+            }
+        }
+        if AppState.mk-chips: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Button {
+                text: "Has a Page";
+                primary: AppState.mk-kind-page;
+                clicked => {
+                    AppState.mk-kind(0);
+                }
+            }
+            Button {
+                text: "Flow Nodes";
+                primary: AppState.mk-kind-nodes;
+                clicked => {
+                    AppState.mk-kind(1);
+                }
+            }
+        }
+    }
+    // An empty list says why, as the web's Empty.
+    if AppState.mk-empty-title != "": Rectangle {
+        border-width: 1px;
+        border-color: Graphite.edge;
+        border-radius: 12px;
+        background: Graphite.panel;
+        height: empty.preferred-height;
+        empty := VerticalLayout {
+            padding: 32px;
+            spacing: 8px;
+            alignment: center;
+            Text {
+                text: AppState.mk-empty-title;
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 650;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: AppState.mk-empty-text;
+                color: Graphite.secondary;
+                font-size: 15px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+    }
+    for s[i] in AppState.mk-shelves: MkShelfView {
+        s: s;
+        index: i;
+    }
+    // Core add-ons apart from plugins, below the shelves on Discover.
+    if AppState.mk-addons-note: VerticalLayout {
+        spacing: 8px;
+        padding-top: 32px;
+        Rectangle {
+            height: 1px;
+            background: Tokens.divider;
+        }
+        Rectangle {
+            height: 24px;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    width: 20px;
+                    height: 20px;
+                    source: AppState.mk-addons-icon;
+                    colorize: Graphite.pink;
+                }
+            }
+            Text {
+                text: "Core add-ons";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 650;
+            }
+        }
+        Text {
+            text: "Services WeManageIt can deploy and use directly. Unlike plugins, they don't manage an outside product; they extend Core.";
+            color: Graphite.secondary;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+        for s[i] in AppState.mk-addons: MkShelfView {
+            s: s;
+            index: -1;
+        }
+    }
+}
+
+// A panel as the web's: its title (and meta) above a rule, then its body.
+component MkPanel inherits Rectangle {
+    in property <string> title;
+    in property <string> meta;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: 12px;
+    background: Graphite.panel;
+    height: lay.preferred-height;
+    lay := VerticalLayout {
+        HorizontalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.title;
+                color: Graphite.foreground;
+                font-size: 16px;
+                font-weight: 650;
+            }
+            if root.meta != "": Text {
+                text: root.meta;
+                color: Graphite.secondary;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Tokens.divider;
+        }
+        VerticalLayout {
+            padding: 20px;
+            @children
+        }
+    }
+}
+
+// A list of items, one a line, as the web's adds-items.
+component MkItems inherits VerticalLayout {
+    in property <[string]> items;
+    in property <[int]> marks;
+    spacing: 8px;
+    // A marked item sets its words beside the mark at a known width, so
+    // wrapped lines count in the height.
+    for t[i] in root.items: Rectangle {
+        property <bool> marked: i < root.marks.length && root.marks[i] > 0;
+        height: words.preferred-height;
+        if marked: MkState {
+            x: 0px;
+            y: 0px;
+            height: 22px;
+            text: root.marks[i] == 1 ? "Today" : "Planned";
+            tone: root.marks[i] == 1 ? 1 : 0;
+        }
+        words := Text {
+            x: marked ? 100px : 0px;
+            width: parent.width - self.x;
+            text: t;
+            color: Graphite.foreground;
+            font-size: 15px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// A plugin's page under its header (market.rs): Overview, Permissions and
+// What It Adds, as the web's PluginDetail.
+export component MarketDetail inherits VerticalLayout {
+    spacing: 20px;
+    padding-top: 12px;
+    alignment: start;
+    // The tabs, underlined as the web's.
+    if !AppState.mk-detail-addon: VerticalLayout {
+        HorizontalLayout {
+            spacing: 24px;
+            alignment: start;
+            for t[i] in ["Overview", "Permissions", "What It Adds"]: Rectangle {
+                width: tl.preferred-width;
+                height: 40px;
+                accessible-role: AccessibleRole.tab;
+                accessible-label: t;
+                accessible-action-default => {
+                    AppState.mk-detail-tab = i;
+                }
+                tl := Text {
+                    text: t;
+                    color: AppState.mk-detail-tab == i ? Graphite.cyan : (tt.has-hover ? Graphite.foreground : Graphite.secondary);
+                    font-size: 15px;
+                    font-weight: AppState.mk-detail-tab == i ? 600 : 500;
+                }
+                Rectangle {
+                    y: parent.height - 2px;
+                    height: 2px;
+                    background: AppState.mk-detail-tab == i ? Graphite.cyan : transparent;
+                }
+                tt := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.mk-detail-tab = i;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Tokens.divider;
+        }
+    }
+    // A Core add-on is not a plugin, as the web's note says.
+    if AppState.mk-detail-addon: Rectangle {
+        border-width: 1px;
+        border-color: Graphite.pink.mix(Graphite.edge, 0.35);
+        border-radius: 10px;
+        background: Graphite.pink.mix(Graphite.panel, 0.04);
+        height: note.preferred-height + 24px;
+        Rectangle {
+            x: 0px;
+            width: 4px;
+            border-top-left-radius: 10px;
+            border-bottom-left-radius: 10px;
+            background: Graphite.pink;
+        }
+        note := HorizontalLayout {
+            x: 18px;
+            width: parent.width - 34px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 2px;
+                Image {
+                    width: 16px;
+                    height: 16px;
+                    source: @image-url("../../icons/lucide/boxes.svg");
+                    colorize: Graphite.pink;
+                }
+            }
+            StyledText {
+                horizontal-stretch: 1;
+                default-color: Graphite.foreground;
+                default-font-size: 15px;
+                text: @markdown("**This is a Core add-on, not a plugin.** Services WeManageIt can deploy and use directly. Unlike plugins, they don't manage an outside product; they extend Core.");
+            }
+        }
+    }
+    if AppState.mk-detail-tab == 0 || AppState.mk-detail-addon: HorizontalLayout {
+        spacing: 24px;
+        alignment: start;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 24px;
+            alignment: start;
+            Text {
+                text: AppState.mk-detail-text;
+                color: Graphite.foreground;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+            if AppState.mk-detail-addon: StyledText {
+                text: @markdown("**What it improves in WeManageIt:** \{AppState.mk-detail-improves}");
+                default-color: Graphite.foreground;
+                default-font-size: 15px;
+            }
+            if AppState.mk-detail-addon && AppState.mk-detail-warn != "": MkState {
+                text: AppState.mk-detail-warn;
+                tone: 2;
+            }
+            if AppState.mk-detail-addon: VerticalLayout {
+                spacing: 24px;
+                for g in AppState.mk-adds: MkPanel {
+                    title: g.title;
+                    meta: g.meta;
+                    MkItems {
+                        items: g.items;
+                        marks: g.marks;
+                    }
+                }
+                MkPanel {
+                    title: "Definition";
+                    VerticalLayout {
+                        spacing: 12px;
+                        HorizontalLayout {
+                            alignment: end;
+                            Button {
+                                text: AppState.mk-detail-def-shown ? "Hide Compose File" : "Show Compose File";
+                                clicked => {
+                                    AppState.mk-detail-def-shown = !AppState.mk-detail-def-shown;
+                                }
+                            }
+                        }
+                        for img in AppState.mk-detail-images: Text {
+                            text: img;
+                            color: Graphite.foreground;
+                            font-family: "Consolas";
+                            font-size: 14px;
+                            wrap: word-wrap;
+                        }
+                        if AppState.mk-detail-def-shown: Rectangle {
+                            border-radius: 8px;
+                            background: Graphite.canvas;
+                            height: def.preferred-height + 24px;
+                            def := Text {
+                                x: 12px;
+                                width: parent.width - 24px;
+                                text: AppState.mk-detail-def;
+                                color: Graphite.foreground;
+                                font-family: "Consolas";
+                                font-size: 13px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+            if !AppState.mk-detail-addon: Rectangle {
+                border-width: 1px;
+                border-color: Tokens.divider;
+                border-radius: 8px;
+                height: lands.preferred-height + 32px;
+                lands := Text {
+                    x: 16px;
+                    width: parent.width - 32px;
+                    text: AppState.mk-detail-lands;
+                    color: Graphite.secondary;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+            }
+            if AppState.mk-area-on: MkPanel {
+                title: "Appears In";
+                VerticalLayout {
+                    spacing: 14px;
+                    Text {
+                        text: AppState.mk-area-intro;
+                        color: Graphite.secondary;
+                        font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "Appears In";
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            font-weight: 600;
+                        }
+                        ComboBox {
+                            height: Tokens.control-height;
+                            accessible-label: "Appears In";
+                            model: AppState.mk-area-options;
+                            current-index: AppState.mk-area-index;
+                            selected(v) => {
+                                AppState.mk-area-index = self.current-index;
+                            }
+                        }
+                        Text {
+                            text: AppState.mk-area-hint;
+                            color: Graphite.secondary;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if AppState.mk-area-error != "": Text {
+                        text: AppState.mk-area-error;
+                        color: Tokens.bad;
+                        font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                    if AppState.mk-area-status != "": MkState {
+                        text: AppState.mk-area-status;
+                        tone: 1;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            primary: true;
+                            text: AppState.mk-area-busy ? "Saving…" : "Save";
+                            lead: MkIcons.check;
+                            enabled: !AppState.mk-area-busy && AppState.mk-area-index != AppState.mk-area-saved-index;
+                            clicked => {
+                                AppState.mk-area-save(AppState.mk-area-index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        MkPanel {
+            width: 352px;
+            title: AppState.mk-facts-title;
+            VerticalLayout {
+                spacing: 16px;
+                // Each fact's label above its value, as the web's Facts.
+                for f in AppState.mk-facts: VerticalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: f.label;
+                        color: Graphite.secondary;
+                        font-size: 14px;
+                    }
+                    // Official trust with its icon, as the web's.
+                    if f.label == "Trust" && f.value == "Official": HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                size: 14px;
+                                d: InfraIcons.good;
+                                ink: Graphite.cyan;
+                            }
+                        }
+                        Text {
+                            text: f.value;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                        }
+                    }
+                    if f.label != "Trust" || f.value != "Official": Text {
+                        width: 352px - 42px;
+                        text: f.value;
+                        color: Graphite.foreground;
+                        font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+    if AppState.mk-detail-tab == 1 && !AppState.mk-detail-addon: MkPanel {
+        title: "What It Can Reach";
+        VerticalLayout {
+            spacing: 0px;
+            for a[i] in AppState.mk-access: VerticalLayout {
+                if i > 0: Rectangle {
+                    height: 1px;
+                    background: Tokens.divider;
+                }
+                HorizontalLayout {
+                    padding-top: i > 0 ? 12px : 0px;
+                    padding-bottom: i < AppState.mk-access.length - 1 ? 12px : 0px;
+                    spacing: 24px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: a.title;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            font-weight: 650;
+                        }
+                        Text {
+                            text: a.text;
+                            color: Graphite.secondary;
+                            font-size: 15px;
+                            wrap: word-wrap;
+                        }
+                        for it in a.items: Text {
+                            text: it;
+                            color: Graphite.foreground;
+                            font-size: 15px;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Text {
+                        text: a.status;
+                        color: a.tone == 1 ? Tokens.good : a.tone == 2 ? Tokens.warn : a.tone == 3 ? Tokens.bad : Graphite.secondary;
+                        font-size: 15px;
+                        font-weight: 550;
+                    }
+                }
+            }
+        }
+    }
+    if AppState.mk-detail-tab == 2 && !AppState.mk-detail-addon: VerticalLayout {
+        spacing: 20px;
+        for g in AppState.mk-adds: MkPanel {
+            title: g.title;
+            meta: g.meta;
+            MkItems {
+                items: g.items;
+            }
+        }
+        if AppState.mk-adds.length == 0: Text {
+            text: "No page, actions or setup of its own.";
+            color: Graphite.secondary;
+            font-size: 15px;
+        }
+    }
+}

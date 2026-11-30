@@ -1,0 +1,277 @@
+// Text boxes and check boxes as the web's: the stock widgets draw a faint
+// edge and a system-blue tick, and their palette cannot be recoloured, so
+// these wrap or replace them with the web's input border and teal tick.
+// They keep the stock names and the properties the pages use, so a page
+// imports them from here instead of from std-widgets.
+
+import { LineEdit as StdLineEdit, ComboBox as StdComboBox } from "std-widgets.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+
+export component LineEdit inherits Rectangle {
+    in-out property <string> text <=> edit.text;
+    in property <string> placeholder-text <=> edit.placeholder-text;
+    in property <bool> enabled <=> edit.enabled;
+    in property <bool> read-only <=> edit.read-only;
+    in property <InputType> input-type <=> edit.input-type;
+    in property <length> font-size <=> edit.font-size;
+    in property <TextHorizontalAlignment> horizontal-alignment <=> edit.horizontal-alignment;
+    out property <bool> has-focus: edit.has-focus;
+    property <bool> mono-focus;
+    // A magnifier before the words, as the web's search fields.
+    in property <bool> search;
+    // The words in monospace, as the web's input.mono (a path, an image).
+    // The stock box has no font family, so a text input of its own shows
+    // and takes the words; the stock one stays under it for the keyboard.
+    in property <bool> mono;
+    callback edited(string);
+    callback accepted(string);
+    forward-focus: edit;
+    // Stretch as the stock widgets do, not as a plain rectangle.
+    vertical-stretch: 0;
+    min-width: edit.min-width;
+    min-height: edit.min-height;
+    preferred-width: edit.preferred-width;
+    preferred-height: edit.preferred-height;
+    accessible-role: none;
+    public function select-all() {
+        edit.select-all();
+    }
+    public function clear-selection() {
+        edit.clear-selection();
+    }
+    edit := StdLineEdit {
+        x: root.search ? 30px : 0px;
+        width: parent.width - self.x;
+        height: parent.height;
+        opacity: root.mono ? 0 : 1;
+        accessible-label: root.accessible-label;
+        edited(t) => {
+            root.edited(t);
+        }
+        accepted(t) => {
+            root.accepted(t);
+        }
+    }
+    // The magnifier's strip, in the box's own fill so the stock box's
+    // left edge does not show (its fill over the page, made opaque).
+    if root.search: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: 35px;
+        height: parent.height - 2px;
+        border-top-left-radius: 5px;
+        border-bottom-left-radius: 5px;
+        background: Graphite.dark-mode ? Graphite.canvas.mix(#ffffff, 0.94) : Graphite.canvas.mix(#ffffff, 0.3);
+    }
+    if root.search: Path {
+        x: 12px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        commands: "M11 3a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M21 21l-4.3-4.3";
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Graphite.secondary;
+        stroke-width: 1.5px;
+    }
+    if root.mono: Rectangle {
+        border-radius: 6px;
+        background: Graphite.panel;
+        clip: true;
+        mt := TextInput {
+            x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
+            text <=> root.text;
+            single-line: true;
+            enabled: root.enabled;
+            read-only: root.read-only;
+            font-family: Tokens.mono;
+            font-size: 15px;
+            color: Graphite.foreground;
+            selection-background-color: Graphite.cyan.with-alpha(0.35);
+            vertical-alignment: center;
+            changed has-focus => {
+                root.mono-focus = self.has-focus;
+            }
+            edited => {
+                root.edited(self.text);
+            }
+            accepted => {
+                root.accepted(self.text);
+            }
+        }
+        if mt.text == "": Text {
+            x: 12px;
+            height: parent.height;
+            text: root.placeholder-text;
+            color: Graphite.secondary;
+            font-family: Tokens.mono;
+            font-size: 15px;
+            vertical-alignment: center;
+        }
+    }
+    // The web's border; teal while it has the keyboard, as the web's focus.
+    Rectangle {
+        border-width: 1px;
+        border-color: edit.has-focus || root.mono-focus ? Graphite.cyan : Tokens.control-edge;
+        border-radius: 6px;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+}
+
+export component CheckBox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <length> font-size: 14px;
+    callback toggled();
+    min-height: 24px;
+    preferred-height: max(24px, label.preferred-height);
+    min-width: 16px + (root.text == "" ? 0px : 8px + label.min-width);
+    preferred-width: 16px + (root.text == "" ? 0px : 8px + label.preferred-width);
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-label: root.text;
+    accessible-action-default => {
+        root.flip();
+    }
+    forward-focus: keys;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    function flip() {
+        if (!root.enabled) {
+            return;
+        }
+        root.checked = !root.checked;
+        root.toggled();
+    }
+    box := Rectangle {
+        x: 0px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        border-width: 1px;
+        border-color: root.checked ? Graphite.cyan : Tokens.control-edge;
+        background: root.checked ? Graphite.cyan : Graphite.panel;
+        opacity: root.enabled ? 1 : 0.6;
+        if root.checked: Path {
+            x: 3px;
+            y: 3px;
+            width: 10px;
+            height: 10px;
+            commands: "M 1 5 L 4 8 L 9 2";
+            viewbox-width: 10;
+            viewbox-height: 10;
+            stroke: Graphite.canvas;
+            stroke-width: 2px;
+        }
+    }
+    // Keyboard focus ring, as the web's.
+    if keys.has-focus: Rectangle {
+        x: box.x - 2px;
+        y: box.y - 2px;
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Graphite.cyan;
+    }
+    label := Text {
+        x: 24px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.text;
+        color: root.enabled ? Graphite.foreground : Graphite.muted;
+        font-size: root.font-size;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            keys.focus();
+            root.flip();
+        }
+    }
+    keys := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " ") {
+                root.flip();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// A select with the web's border.
+export component ComboBox inherits Rectangle {
+    in property <[string]> model <=> box.model;
+    in-out property <int> current-index <=> box.current-index;
+    in-out property <string> current-value <=> box.current-value;
+    in property <bool> enabled <=> box.enabled;
+    out property <bool> has-focus: box.has-focus;
+    // Above zero, the value is drawn at this size over the stock box (the
+    // web's 14px filter selects; the stock box has no font size). The
+    // stock box still opens the list and takes the keys.
+    in property <length> text-size;
+    callback selected(string);
+    forward-focus: box;
+    vertical-stretch: 0;
+    min-width: box.min-width;
+    min-height: box.min-height;
+    preferred-width: box.preferred-width;
+    preferred-height: box.preferred-height;
+    accessible-role: none;
+    box := StdComboBox {
+        width: parent.width;
+        height: parent.height;
+        accessible-label: root.accessible-label;
+        selected(v) => {
+            root.selected(v);
+        }
+    }
+    if root.text-size > 0: Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: 5px;
+        background: Graphite.dark-mode ? Graphite.canvas.mix(#ffffff, 0.94) : Graphite.canvas.mix(#ffffff, 0.3);
+        Text {
+            x: 11px;
+            width: parent.width - 34px;
+            height: parent.height;
+            text: root.current-value;
+            color: Graphite.foreground;
+            font-size: root.text-size;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Path {
+            x: parent.width - 24px;
+            y: (parent.height - 12px) / 2;
+            width: 12px;
+            height: 12px;
+            commands: "M6 9l6 6l6-6";
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: Graphite.foreground;
+            stroke-width: 1.6px;
+            fill: transparent;
+        }
+    }
+    Rectangle {
+        border-width: 1px;
+        border-color: box.has-focus ? Graphite.cyan : Tokens.control-edge;
+        border-radius: 6px;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+}

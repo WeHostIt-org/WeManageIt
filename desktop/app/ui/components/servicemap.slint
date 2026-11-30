@@ -1,0 +1,579 @@
+// The Service Map, as the web's (web/src/modules/inventory/ServiceMap.tsx
+// and components/graph/GraphView.tsx): the toolbar, the overlay check
+// boxes, the graph laid out left to right (or the map as a table), and the
+// chosen asset's panel beside it. servicemap.rs lays it out.
+
+import { ScrollView } from "std-widgets.slint";
+import { CheckBox, ComboBox } from "inputs.slint";
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Button } from "basics.slint";
+import { AppState } from "../state.slint";
+
+export global SmIcons {
+    out property <string> save: "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7 M7 3v4a1 1 0 0 0 1 1h7";
+    out property <string> crosshair: "M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M22 12h-4 M6 12H2 M12 6V2 M12 22v-4";
+    out property <string> table: "M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18";
+    public pure function tone(t: int) -> color {
+        return t == 1 ? Tokens.good : t == 2 ? Tokens.warn : t == 3 ? Tokens.bad : Graphite.secondary;
+    }
+}
+
+// A check box with its words, as the web's label.check.
+component Layer inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> id;
+    in property <bool> on;
+    in property <string> icon;
+    spacing: 6px;
+    VerticalLayout {
+        alignment: center;
+        CheckBox {
+            checked: root.on;
+            accessible-label: root.text;
+            toggled => {
+                AppState.sm-toggle(root.id, self.checked);
+            }
+        }
+    }
+    if root.icon != "": VerticalLayout {
+        alignment: center;
+        Path {
+            width: 14px;
+            height: 14px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            commands: root.icon;
+            stroke: Graphite.foreground;
+            stroke-width: 2px;
+            fill: transparent;
+        }
+    }
+    Text {
+        text: root.text;
+        color: Graphite.foreground;
+        font-size: 14px;
+        vertical-alignment: center;
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                AppState.sm-toggle(root.id, !root.on);
+            }
+        }
+    }
+}
+
+component Pick inherits ComboBox {
+    in property <string> id;
+    height: 40px;
+    selected(v) => {
+        AppState.sm-pick(self.id, self.current-index);
+    }
+}
+
+// The graph: boxes 190 by 54, edges with arrowheads and their words,
+// zoom buttons in the corner, as the web's GraphView.
+component Graph inherits Rectangle {
+    property <float> k: AppState.sm-zoom;
+    height: 620px;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: 6px;
+    background: Graphite.canvas;
+    clip: true;
+    Flickable {
+        content-width: max(self.width, AppState.sm-width * root.k * 1px);
+        content-height: max(self.height, AppState.sm-height * root.k * 1px);
+        if AppState.sm-faint != "": Path {
+            x: 0;
+            y: 0;
+            width: AppState.sm-width * root.k * 1px;
+            height: AppState.sm-height * root.k * 1px;
+            viewbox-width: AppState.sm-width;
+            viewbox-height: AppState.sm-height;
+            commands: AppState.sm-faint;
+            stroke: Graphite.edge;
+            stroke-width: 1.2px;
+            fill: transparent;
+        }
+        if AppState.sm-solid != "": Path {
+            x: 0;
+            y: 0;
+            width: AppState.sm-width * root.k * 1px;
+            height: AppState.sm-height * root.k * 1px;
+            viewbox-width: AppState.sm-width;
+            viewbox-height: AppState.sm-height;
+            commands: AppState.sm-solid;
+            stroke: Graphite.secondary;
+            stroke-width: 1.2px;
+            fill: transparent;
+        }
+        if AppState.sm-dashed != "": Path {
+            x: 0;
+            y: 0;
+            width: AppState.sm-width * root.k * 1px;
+            height: AppState.sm-height * root.k * 1px;
+            viewbox-width: AppState.sm-width;
+            viewbox-height: AppState.sm-height;
+            commands: AppState.sm-dashed;
+            stroke: Graphite.secondary;
+            stroke-width: 1.2px;
+            fill: transparent;
+        }
+        if AppState.sm-arrows != "": Path {
+            x: 0;
+            y: 0;
+            width: AppState.sm-width * root.k * 1px;
+            height: AppState.sm-height * root.k * 1px;
+            viewbox-width: AppState.sm-width;
+            viewbox-height: AppState.sm-height;
+            commands: AppState.sm-arrows;
+            fill: Graphite.secondary;
+        }
+        // Edge words only when large enough to read, as the web's.
+        for l in AppState.sm-labels: Text {
+            visible: root.k >= 0.7;
+            x: l.x * root.k * 1px;
+            y: (l.y - 10) * root.k * 1px;
+            text: l.text;
+            color: Graphite.secondary;
+            font-size: 10px * root.k;
+        }
+        for n[i] in AppState.sm-nodes: Rectangle {
+            x: n.x * root.k * 1px;
+            y: n.y * root.k * 1px;
+            width: 190px * root.k;
+            height: 54px * root.k;
+            border-radius: 6px * root.k;
+            background: Graphite.panel;
+            border-width: n.outlined && !n.selected && !n.down ? 0px : n.selected ? 2.5px : n.down ? 2px : 1px;
+            border-color: n.selected ? Graphite.cyan : n.down ? Tokens.bad : Graphite.edge;
+            accessible-role: AccessibleRole.button;
+            accessible-label: n.title + ", " + n.kind + (n.health != "" ? ", " + n.health : "") + (n.badge != "" ? ", " + n.badge : "");
+            accessible-action-default => {
+                AppState.sm-select(i);
+            }
+            // At risk: a dashed amber outline.
+            if n.outlined && !n.selected && !n.down: Path {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: 190;
+                viewbox-height: 54;
+                commands: n.dash;
+                stroke: Tokens.warn;
+                stroke-width: 1px;
+                fill: transparent;
+            }
+            Text {
+                x: 10px * root.k;
+                y: 7px * root.k;
+                text: n.title;
+                color: Graphite.foreground;
+                font-size: 13px * root.k;
+                font-weight: 600;
+            }
+            Text {
+                x: 10px * root.k;
+                y: 27px * root.k;
+                text: n.kind;
+                color: Graphite.secondary;
+                font-size: 11px * root.k;
+            }
+            if n.health != "": Text {
+                x: parent.width - self.width - 8px * root.k;
+                y: 27px * root.k;
+                text: n.health;
+                color: SmIcons.tone(n.tone);
+                font-size: 11px * root.k;
+            }
+            if n.badge != "": Text {
+                x: parent.width - self.width - 8px * root.k;
+                y: 7px * root.k;
+                text: n.badge;
+                color: Graphite.secondary;
+                font-size: 11px * root.k;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.sm-select(i);
+                }
+            }
+        }
+    }
+    // The web's quiet zoom controls in the canvas's top right corner.
+    HorizontalLayout {
+        x: parent.width - self.preferred-width - 6px;
+        y: 4px;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        spacing: 2px;
+        for g[n] in ["+", "−", "⤢"]: Rectangle {
+            width: 22px;
+            height: 22px;
+            border-radius: 4px;
+            background: zt.has-hover ? Graphite.panel-raised : transparent;
+            accessible-role: button;
+            accessible-label: n == 0 ? "Zoom in" : n == 1 ? "Zoom out" : "Fit to view";
+            if n < 2: Text {
+                text: g;
+                color: Graphite.foreground;
+                font-size: 15px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            if n == 2: Path {
+                width: 14px;
+                height: 14px;
+                viewbox-width: 16;
+                viewbox-height: 16;
+                commands: "M 9 2 L 14 2 L 14 7 M 14 2 L 9 7 M 7 14 L 2 14 L 2 9 M 2 14 L 7 9";
+                stroke: Graphite.foreground;
+                stroke-width: 1.5px;
+            }
+            zt := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.sm-zoom-by(n == 0 ? 1 : n == 1 ? -1 : 0);
+                }
+            }
+        }
+    }
+}
+
+// The map as a table: the accessible way to read it.
+component MapTable inherits Rectangle {
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: Tokens.panel-radius;
+    background: Graphite.panel;
+    VerticalLayout {
+        Rectangle {
+            height: 44px;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                for h[i] in ["ASSET", "KIND", "HEALTH", "RELATIONSHIPS"]: Text {
+                    horizontal-stretch: i == 3 ? 2 : 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    text: h;
+                    color: Graphite.secondary;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        for r in AppState.sm-rows: Rectangle {
+            height: 48px;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Graphite.edge;
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    text: r.name;
+                    vertical-alignment: center;
+                    color: Tokens.link;
+                    font-size: 14px;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    text: r.kind;
+                    vertical-alignment: center;
+                    color: Graphite.foreground;
+                    font-size: 14px;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    text: r.health;
+                    vertical-alignment: center;
+                    color: SmIcons.tone(r.tone);
+                    font-size: 14px;
+                }
+                Text {
+                    horizontal-stretch: 2;
+                    min-width: 0px;
+                    preferred-width: 0px;
+                    text: r.rels;
+                    vertical-alignment: center;
+                    color: Graphite.foreground;
+                    font-size: 13px;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}
+
+// The chosen asset, beside the map.
+component Side inherits Rectangle {
+    width: 300px;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: Tokens.panel-radius;
+    background: Graphite.panel;
+    VerticalLayout {
+        padding: 20px;
+        spacing: 18px;
+        alignment: start;
+        Text {
+            text: AppState.sm-side-title;
+            color: Tokens.link;
+            font-size: 21px;
+            font-weight: 700;
+            wrap: word-wrap;
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    AppState.sm-act("open");
+                }
+            }
+        }
+        Text {
+            text: AppState.sm-side-kind;
+            color: Graphite.foreground;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        Text {
+            text: AppState.sm-side-health;
+            color: SmIcons.tone(AppState.sm-side-health-tone);
+            font-size: 14px;
+        }
+        Text {
+            text: AppState.sm-side-crit;
+            color: SmIcons.tone(AppState.sm-side-crit-tone);
+            font-size: 14px;
+            font-weight: AppState.sm-side-crit-tone > 0 ? 600 : 400;
+        }
+        for l in AppState.sm-side-lines: Text {
+            text: l;
+            color: Graphite.foreground;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if AppState.sm-side-changed != "": Text {
+            text: AppState.sm-side-changed;
+            color: Graphite.secondary;
+            font-size: 13px;
+        }
+        Text {
+            text: "Relationships Here";
+            color: Graphite.foreground;
+            font-size: 16px;
+            font-weight: 700;
+        }
+        for r in AppState.sm-side-rels: Text {
+            text: "•  " + r;
+            color: Graphite.foreground;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            Button {
+                text: "Focus Here";
+                lead: SmIcons.crosshair;
+                clicked => {
+                    AppState.sm-act("focus");
+                }
+            }
+            Text {
+                text: "Open";
+                color: Tokens.link;
+                font-size: 14px;
+                vertical-alignment: center;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.sm-act("open");
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ServiceMapBody inherits VerticalLayout {
+    spacing: 14px;
+    // The toolbar: grouping (or the focus), the filters, saved views.
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        if AppState.sm-focus-name == "": Pick {
+            id: "group";
+            width: 172px;
+            model: ["Group by kind", "Group by project", "Group by owner", "Group by stage", "Group by Server", "Group by workspace", "Group by site"];
+            current-index: AppState.sm-group-by;
+        }
+        if AppState.sm-focus-name != "": HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "Focused on " + AppState.sm-focus-name;
+                color: Graphite.foreground;
+                font-size: 14px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Pick {
+                id: "depth";
+                width: 110px;
+                model: ["Depth 1", "Depth 2", "Depth 3", "Depth 4"];
+                current-index: AppState.sm-depth;
+            }
+            Pick {
+                id: "direction";
+                width: 180px;
+                model: ["Both ways", "What it relies on", "What relies on it"];
+                current-index: AppState.sm-direction;
+            }
+            Button {
+                text: "Whole Estate";
+                clicked => {
+                    AppState.sm-act("whole");
+                }
+            }
+        }
+        Pick {
+            id: "owner";
+            width: 132px;
+            model: AppState.sm-owners;
+            current-index: AppState.sm-owner;
+        }
+        Pick {
+            id: "project";
+            width: 140px;
+            model: AppState.sm-projects;
+            current-index: AppState.sm-project;
+        }
+        Pick {
+            id: "stage";
+            width: 128px;
+            model: ["Any stage", "production", "staging", "development", "test"];
+            current-index: AppState.sm-stage;
+        }
+        Pick {
+            id: "health";
+            width: 128px;
+            model: ["Any health", "Down", "Degraded"];
+            current-index: AppState.sm-health;
+        }
+        Pick {
+            id: "view";
+            width: 140px;
+            model: AppState.sm-views;
+            current-index: 0;
+        }
+        Button {
+            text: "Save View";
+            lead: SmIcons.save;
+            clicked => {
+                AppState.sm-act("save-view");
+            }
+        }
+    }
+    // The overlays.
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: start;
+        Layer {
+            text: "Incidents";
+            id: "incidents";
+            on: AppState.sm-incidents;
+        }
+        Layer {
+            text: "Compliance Findings";
+            id: "findings";
+            on: AppState.sm-findings;
+        }
+        Layer {
+            text: "Changes (24 h)";
+            id: "changes";
+            on: AppState.sm-changes;
+        }
+        Layer {
+            text: "Backups and monitors";
+            id: "protection";
+            on: AppState.sm-protection;
+        }
+        Layer {
+            text: "Suggested relationships";
+            id: "suggested";
+            on: AppState.sm-suggested;
+        }
+        Layer {
+            text: "Automation and delivery";
+            id: "automation";
+            on: AppState.sm-automation;
+        }
+        Layer {
+            text: "Table";
+            id: "table";
+            on: AppState.sm-table;
+            icon: SmIcons.table;
+        }
+    }
+    if AppState.sm-error != "": Rectangle {
+        height: err.preferred-height + 20px;
+        border-radius: Tokens.radius;
+        background: Tokens.bad-tint;
+        err := Text {
+            x: 12px;
+            width: parent.width - 24px;
+            text: AppState.sm-error;
+            color: Tokens.bad;
+            wrap: word-wrap;
+        }
+    }
+    if AppState.sm-truncated: Text {
+        text: "The map shows the 1,500 most critical assets; narrow it with filters or focus.";
+        color: Graphite.secondary;
+        font-size: 13px;
+    }
+    if AppState.sm-empty: VerticalLayout {
+        padding: 40px;
+        spacing: 8px;
+        alignment: center;
+        Text {
+            text: "Nothing to map";
+            color: Graphite.foreground;
+            font-size: 15px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Assets appear as WeManageIt collects them; filters may hide them.";
+            color: Graphite.secondary;
+            font-size: 13px;
+            horizontal-alignment: center;
+        }
+    }
+    if !AppState.sm-empty: HorizontalLayout {
+        spacing: 12px;
+        alignment: stretch;
+        if !AppState.sm-table: Graph {
+            horizontal-stretch: 1;
+        }
+        if AppState.sm-table: MapTable {
+            horizontal-stretch: 1;
+        }
+        if AppState.sm-side-on: Side { }
+    }
+}
