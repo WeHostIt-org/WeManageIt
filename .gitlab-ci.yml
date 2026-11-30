@@ -368,6 +368,9 @@ ansible-collection:
 
 .desktop:
   image: rust:1-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+  # A release build with an empty cache compiles the whole app and its
+  # generated UI; that no longer fits the default hour.
+  timeout: 3h
   variables:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
     CARGO_TERM_COLOR: never
