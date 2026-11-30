@@ -10,7 +10,12 @@ const redeploys = [
   "rebuild",
   "rebuild-image",
 ];
-const runs = ["upgrade-packages", "install-packages", ...redeploys];
+const runs = [
+  "upgrade-packages",
+  "install-packages",
+  "kernel-upgrade",
+  ...redeploys,
+];
 
 // wholeStep says whether a step's exclusions leave nothing for it to run.
 export function wholeStep(plan: Plan, index: number) {

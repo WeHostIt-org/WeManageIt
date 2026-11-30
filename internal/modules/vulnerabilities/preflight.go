@@ -54,8 +54,11 @@ func (m *Module) dryRepositories(ctx context.Context, agent, environmentID strin
 			queries = append(queries, agentprotocol.CandidateQuery{Name: c.Name, Installed: versionOrEmpty(c.From), Fixed: versionOrEmpty(c.Fixed)})
 		}
 	}
+	// A kernel upgrade's findings are on the old kernel's packages, which
+	// nothing newer replaces under the same name: only its metapackages
+	// count.
 	for _, f := range item.Findings {
-		if !seen[f.Package] && agentprotocol.PackageName.MatchString(f.Package) {
+		if item.Action != "kernel-upgrade" && !seen[f.Package] && agentprotocol.PackageName.MatchString(f.Package) {
 			seen[f.Package] = true
 			queries = append(queries, agentprotocol.CandidateQuery{Name: f.Package, Installed: versionOrEmpty(f.Installed), Fixed: versionOrEmpty(f.Fixed)})
 		}
