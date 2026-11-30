@@ -46,3 +46,9 @@ alacritty_terminal = "0.25"
 strip = true
 lto = "thin"
 codegen-units = 1
+
+# The UI crate is tens of megabytes of generated Rust. As one codegen unit
+# it compiles on a single core and takes most of a release build; split, it
+# uses every core. Thin LTO still optimizes across the units.
+[profile.release.package.wmi-desktop-ui]
+codegen-units = 16
