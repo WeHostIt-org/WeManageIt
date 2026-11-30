@@ -22,7 +22,7 @@ The page shows an overall verdict (*All systems operational*, *Partial outage*, 
 
 ## Custom domains
 
-A page can answer on any number of your own names, such as `status.wehostit.org`, `status.wemanageit.org`, `status.ayzybot.com` and `status.gfgevents.org`. Each name belongs to one page. Add them in the page editor's **Domains** section.
+A page can answer on any number of your own names, such as `status.example.com`, `status.example.org`, `status.acme.test` and `status.example.net`. Each name belongs to one page. Add them in the page editor's **Domains** section.
 
 1. **Add the name** and choose how its certificate is made:
    - **Automatic certificate (Let's Encrypt):** Core asks the ACME authority it already uses for its own names. That is Let's Encrypt, or `TLS_ACME_DIRECTORY`.
@@ -40,7 +40,7 @@ Pending names are checked again every 10 minutes and verified ones every day. A 
 
 ### Status base domain
 
-**Status Settings → Custom Domains → Status base domain** serves every published page at `<slug>.<base domain>` too. For example, `wehostit.status.example.org`. Point a wildcard record (`*.status.example.org`) at WeManageIt. Each page's name is proved and gets its certificate like any other domain, using the base domain's certificate mode. A wildcard certificate needs DNS validation, which WeManageIt does not do: use **My reverse proxy** with a wildcard certificate on the proxy if you prefer one.
+**Status Settings → Custom Domains → Status base domain** serves every published page at `<slug>.<base domain>` too. For example, `acme.status.example.org`. Point a wildcard record (`*.status.example.org`) at WeManageIt. Each page's name is proved and gets its certificate like any other domain, using the base domain's certificate mode. A wildcard certificate needs DNS validation, which WeManageIt does not do: use **My reverse proxy** with a wildcard certificate on the proxy if you prefer one.
 
 ### Behind Traefik
 

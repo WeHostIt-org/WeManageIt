@@ -89,7 +89,7 @@ Use the **Discord** Alerter kind with a channel webhook URL (Channel settings �
 
 To tell people without accounts, such as customers, about maintenance or an outage:
 
-1. Under **Notifications → Settings**, set **Public Sender Name** to the name customers know (such as "WeHostIt Notifications").
+1. Under **Notifications → Settings**, set **Public Sender Name** to the name customers know (such as "Example Shop Notifications").
 2. Under **Notifications → Subscribers**, **Add External Subscriber** for each customer, with their customer number as **Reference**, and add them to a list such as **Customers**. On each one's page, **Add Contact Method** and **Verify** it: the customer reads you the code sent to their address.
 3. Add a route that matches the events to announce (for example `website.maintenance.*` from your website's source) with a **Send** step to the **Customers** audience. Tick **Required** for notices they must get whatever their preferences.
 

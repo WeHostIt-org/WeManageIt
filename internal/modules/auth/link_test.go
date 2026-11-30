@@ -17,7 +17,7 @@ func TestLinkOutcomes(t *testing.T) {
 	f := fixture(t)
 	ctx := context.Background()
 	idp := newIdP(t, f)
-	p := idp.provider(t, "WeHostIt", ProviderPolicy{Provisioning: "jit"}, "")
+	p := idp.provider(t, "Acme", ProviderPolicy{Provisioning: "jit"}, "")
 	where := func(code string) string { return "/?auth=" + code + "&provider=" + p.ID + "#Security" }
 	link := func(c *http.Cookie, claims map[string]any) string {
 		t.Helper()
@@ -74,7 +74,7 @@ func TestLinkOutcomes(t *testing.T) {
 		t.Fatal("refused link not audited")
 	}
 	c := decode[LinkConflict](t, f.call(t, "GET", "/api/me/identities/conflict", nil, kyle, 200))
-	if c.Username != autoName || !c.Movable || c.Provider != "WeHostIt" {
+	if c.Username != autoName || !c.Movable || c.Provider != "Acme" {
 		t.Fatalf("conflict %+v", c)
 	}
 	// An account with its own password is not empty: never moved.
@@ -189,7 +189,7 @@ func TestLinkFailurePaths(t *testing.T) {
 	f := fixture(t)
 	ctx := context.Background()
 	idp := newIdP(t, f)
-	p := idp.provider(t, "WeHostIt", ProviderPolicy{Provisioning: "jit", TenantClaim: "tid", Tenants: []string{"ours"}}, "")
+	p := idp.provider(t, "Acme", ProviderPolicy{Provisioning: "jit", TenantClaim: "tid", Tenants: []string{"ours"}}, "")
 	where := func(code string) string { return "/?auth=" + code + "&provider=" + p.ID + "#Security" }
 	start := func(c *http.Cookie) *httptest.ResponseRecorder {
 		t.Helper()

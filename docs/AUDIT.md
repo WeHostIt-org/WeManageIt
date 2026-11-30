@@ -72,7 +72,7 @@ Destinations receive new entries within seconds:
 
 | Kind | Address | Transport | Formats |
 | --- | --- | --- | --- |
-| Syslog | `host:port` | `udp`, `tcp` or `tls` (RFC 6587 octet counting on TCP and TLS) | `rfc5424` (RFC 5424 header with a `wmi@32473` structured-data element and the entry as JSON), `cef` (ArcSight Common Event Format), `json` |
+| Syslog | `host:port` | `udp`, `tcp` or `tls` (RFC 6587 octet counting on TCP and TLS) | `rfc5424` (RFC 5424 header with a `wmi@32473` structured-data element and the entry as JSON), `cef` (ArcSight Common Event Format, with WeManageIt as both device vendor and product), `json` |
 | HTTP | `http(s)://…` | HTTPS with the system's or a given certificate authority | `json` (newline-delimited) or `splunk` (HTTP Event Collector envelope) |
 
 - Audit entries use the `authpriv` facility; refusals and failures have severity *warning*, the rest *notice*. Core and worker logs (when **Core and worker logs** is chosen) use `daemon`.

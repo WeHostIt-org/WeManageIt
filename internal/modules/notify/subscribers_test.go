@@ -398,7 +398,7 @@ func TestPreferenceRows(t *testing.T) {
 		"gitlab.pipeline.failed":    "gitlab.pipeline.failed warning sms off",
 		"gitlab.pipeline.succeeded": "gitlab.pipeline.* warning chat,email,inbox,push 15m",
 		"gitlab.push":               "gitlab.* info inbox,email,chat,push off",
-		"website.order.created":     "* warning inbox,email,chat,push off",
+		"shop.order.created":        "* warning inbox,email,chat,push off",
 	}
 	for typ, want := range cases {
 		r := p.rowFor(typ)

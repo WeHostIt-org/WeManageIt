@@ -1,7 +1,7 @@
-// WeHostIt catalog as it would look after content extraction (content/games.json).
-// Names, descriptions, categories, artwork paths and tiers come from the public
-// WeHostIt source (GameDetails.tsx tier rules). Read-only reference; illustrative use.
-window.WEHOSTIT_GAMES = [{"id":"minecraft-java","name":"Minecraft","desc":"Build, explore, survive in blocky worlds","category":"Sandbox","image":"minecraftjava.png","featured":true,"tier":"light"},
+// A fictional game-hosting catalog as it would look after content extraction
+// (content/games.json): names, descriptions, categories, artwork file names and
+// tiers. Illustrative only.
+window.SAMPLE_GAMES = [{"id":"minecraft-java","name":"Minecraft","desc":"Build, explore, survive in blocky worlds","category":"Sandbox","image":"minecraftjava.png","featured":true,"tier":"light"},
 {"id":"ark-evolved","name":"ARK: Survival Evolved","desc":"Tame dinosaurs, craft, and survive","category":"Survival","image":"arkevolved.png","featured":true,"tier":"heavy"},
 {"id":"palworld","name":"Palworld","desc":"Catch Pals, build bases, survive","category":"Survival","image":"palworld.png","featured":true,"tier":"heavy"},
 {"id":"terraria","name":"Terraria","desc":"2D action-adventure sandbox classic","category":"Sandbox","image":"terraria.png","featured":true,"tier":"light"},

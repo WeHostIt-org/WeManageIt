@@ -1,10 +1,16 @@
 "use strict";
-/* Websites workspace concept. Real WeHostIt content, simulated operations. */
+/* Websites workspace concept. Illustrative content for a fictional game-hosting site, simulated operations. */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const clone = (v) => JSON.parse(JSON.stringify(v));
-const ART = "https://www.wehostit.org/images/games/";
+// Artwork is drawn locally as placeholders, so the concept needs no network.
+const artOf = (file) => {
+  const name = String(file).replace(/\.[a-z]+$/i, "").replace(/featured$/, "");
+  const hue = [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="hsl(${hue} 45% 22%)"/><text x="160" y="98" fill="hsl(${hue} 80% 75%)" font-family="sans-serif" font-size="20" text-anchor="middle">${name.slice(0, 24)}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+};
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* Icons: one 24px grid, 1.75 stroke, drawn paths. */
@@ -43,19 +49,19 @@ const PATHS = {
 };
 const icon = (n, cls = "") => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"/></svg>`;
 
-/* WeHostIt content model after extraction. */
+/* Example Hosting content model after extraction. */
 const LADDER = [[2, 5.99], [4, 11.99], [6, 17.99], [8, 23.99], [10, 29.99], [12, 35.99], [16, 47.99], [20, 59.99], [24, 71.99], [28, 83.99], [32, 95.99], [48, 143.99]];
 const TIERS = { light: { label: "Light", min: 2 }, medium: { label: "Medium", min: 4 }, heavy: { label: "Heavy", min: 8 }, extra: { label: "Extra heavy", min: 12 } };
 const money = (n) => "$" + Number(n).toFixed(2);
 
 const games = {};
-for (const g of window.WEHOSTIT_GAMES) games[g.id] = { ...g, override: null, imageFile: null };
+for (const g of window.SAMPLE_GAMES) games[g.id] = { ...g, override: null, imageFile: null };
 games["ark-evolved"].override = { value: 17.99, where: "Home spotlight and Popular Games" };
 
 const published = {
   games,
   ladder: Object.fromEntries(LADDER),
-  featured: { game: "hytale", title: "Hytale", blurb: "Get ready for the next generation of block-based adventure. Host your Hytale server with WeHostIt.", override: { value: 23.99, where: "Home featured banner" } },
+  featured: { game: "hytale", title: "Hytale", blurb: "Get ready for the next generation of block-based adventure. Host your Hytale server with Example Hosting.", override: { value: 23.99, where: "Home featured banner" } },
   spotlight: [
     { id: "minecraft-java", label: "POPULAR", blurb: "The world's #1 survival sandbox. Build, mine, and explore." },
     { id: "palworld", label: "POPULAR", blurb: "Build bases, catch and battle Pals in an open-world survival adventure." },
@@ -111,7 +117,7 @@ const state = {
 const tierPrice = (c, g) => c.ladder[TIERS[g.tier].min];
 const cardPrice = (c, id) => (c.games[id].override ? c.games[id].override.value : tierPrice(c, c.games[id]));
 const featuredPrice = (c) => (c.featured.override ? c.featured.override.value : tierPrice(c, c.games[c.featured.game]));
-const art = (c, g) => g.imageFile || ART + g.image;
+const art = (c, g) => g.imageFile || artOf(g.image);
 
 /* Change detection: field-level diff, each change names its file and pages. */
 function changes() {
@@ -184,7 +190,7 @@ function deltaFor(bind) {
   return a !== undefined && a !== b ? ` · ${money(a)} → ${money(b)}` : "";
 }
 
-/* The embedded WeHostIt site, rendered from content. */
+/* The embedded Example Hosting site, rendered from content. */
 function siteHTML(c, side, chg) {
   const mark = (bind) => {
     const cls = [];
@@ -196,8 +202,8 @@ function siteHTML(c, side, chg) {
   };
   const flag = (has) => (has ? `<span class="drift-flag">${icon("alert")}Price drift</span>` : "");
   const priceSpan = (old, now, changed) => (side === "live" && changed && old !== now ? `<s>${money(now)}</s>` : money(now));
-  const nav = `<header class="s-nav"><span class="s-logo">WeHostIt<small>GAME SERVER HOSTING</small></span><nav><span>HOME</span><span>GAMES</span><span>COMPANY</span><span>HELP</span></nav><span class="s-login">LOG IN</span></header>`;
-  const foot = `<footer class="s-foot"><span class="s-logo">WeHostIt</span><p>Premium game server hosting with 99.9% uptime, DDoS protection, and 24/7 support.</p><p class="s-copy">© 2026 WEHOSTIT HOSTING SERVICES</p></footer>`;
+  const nav = `<header class="s-nav"><span class="s-logo">Example Hosting<small>GAME SERVER HOSTING</small></span><nav><span>HOME</span><span>GAMES</span><span>COMPANY</span><span>HELP</span></nav><span class="s-login">LOG IN</span></header>`;
+  const foot = `<footer class="s-foot"><span class="s-logo">Example Hosting</span><p>Premium game server hosting with 99.9% uptime, DDoS protection, and 24/7 support.</p><p class="s-copy">© 2026 EXAMPLE HOSTING</p></footer>`;
   const dp = side === "live" ? state.draft : state.live; // the other side, for struck old values
   if (state.page === "games") {
     const list = Object.values(c.games);
@@ -205,12 +211,12 @@ function siteHTML(c, side, chg) {
   }
   if (state.page === "about") {
     const a = c.about;
-    return nav + `<section class="s-sec s-about"><h2 class="s-h2 s-cyan">ABOUT WEHOSTIT</h2><div ${mark("about:story")}><div class="s-box"><h3 class="s-yellow">Our Story</h3>${a.story ? `<p>${esc(a.story)}</p>` : `<p class="s-empty">&nbsp;</p>`}</div></div><h3 class="s-h3 s-yellow">Meet The Team</h3><div ${mark("about:team")}><div class="s-team">${a.team.map((t) => `<div class="s-member"><span></span>${esc(t)}</div>`).join("")}</div></div></section>` + foot;
+    return nav + `<section class="s-sec s-about"><h2 class="s-h2 s-cyan">ABOUT EXAMPLE HOSTING</h2><div ${mark("about:story")}><div class="s-box"><h3 class="s-yellow">Our Story</h3>${a.story ? `<p>${esc(a.story)}</p>` : `<p class="s-empty">&nbsp;</p>`}</div></div><h3 class="s-h3 s-yellow">Meet The Team</h3><div ${mark("about:team")}><div class="s-team">${a.team.map((t) => `<div class="s-member"><span></span>${esc(t)}</div>`).join("")}</div></div></section>` + foot;
   }
   const f = c.featured, fg = c.games[f.game];
   const fOld = featuredPrice(dp), fNow = featuredPrice(c);
   return nav +
-    `<section ${mark("featured")}><div class="s-hero" style="--bg:url('${ART}${f.game === "hytale" ? "hytalefeatured.png" : fg.image}')"><div class="s-hero-in"><p class="s-kick">FEATURED GAME</p><h2>${esc(f.title)}</h2><p>${esc(f.blurb)}</p><p class="s-kick">STARTING AT</p><p class="s-hero-price">${priceSpan(fOld, fNow, chg.has("featured"))}${flag(!!f.override)}</p><span class="s-btn">VIEW PLANS</span></div></div></section>` +
+    `<section ${mark("featured")}><div class="s-hero" style="--bg:url('${artOf(f.game === "hytale" ? "hytalefeatured.png" : fg.image)}')"><div class="s-hero-in"><p class="s-kick">FEATURED GAME</p><h2>${esc(f.title)}</h2><p>${esc(f.blurb)}</p><p class="s-kick">STARTING AT</p><p class="s-hero-price">${priceSpan(fOld, fNow, chg.has("featured"))}${flag(!!f.override)}</p><span class="s-btn">VIEW PLANS</span></div></div></section>` +
     `<section class="s-sec"><div class="s-spot">${c.spotlight.map((s) => { const g = c.games[s.id]; return `<article ${mark("game:" + s.id)}><img src="${art(c, g)}" alt="" loading="lazy"><span class="s-label">${esc(s.label)}</span><h3>${esc(g.name)}</h3><p>${esc(s.blurb)}</p><span class="s-price">FROM ${priceSpan(cardPrice(dp, s.id), cardPrice(c, s.id), chg.has("game:" + s.id) || chg.has("ladder"))} /mo</span>${flag(!!g.override)}<span class="s-btn s-btn-sm">GET SERVER</span></article>`; }).join("")}</div></section>` +
     `<section class="s-sec"><h2 class="s-h2">Our Perks</h2><div class="s-grid3">${c.perks.map((p, i) => `<div ${mark("perk:" + i)}><div class="s-perk"><h3>${esc(p.title)}</h3><p>${esc(p.desc)}</p></div></div>`).join("")}</div></section>` +
     `<section class="s-sec"><h2 class="s-h2">Popular Games</h2><p class="s-sub">Start hosting your favorite games today</p><div class="s-grid4">${c.popular.map((id) => { const g = c.games[id]; return `<article ${mark("game:" + id)}><img src="${art(c, g)}" alt="" loading="lazy"><div class="s-card-b"><h3>${esc(g.name)}</h3><span class="s-price">from ${priceSpan(cardPrice(dp, id), cardPrice(c, id), chg.has("game:" + id) || chg.has("ladder"))}/mo</span>${flag(!!g.override)}</div></article>`; }).join("")}</div></section>` +
@@ -299,7 +305,7 @@ function twinView() {
   const chg = changedBinds(), n = chg.size;
   return `<div class="twin" data-pane="${state.pane}">
     <section class="frame frame-live" aria-label="Live site">
-      <div class="frame-cap"><span><span class="dot dot-ok"></span><strong>Live</strong> wehostit.org${PAGES[state.page][1] === "/" ? "" : PAGES[state.page][1]}</span><code>image ${state.liveSha}</code></div>
+      <div class="frame-cap"><span><span class="dot dot-ok"></span><strong>Live</strong> example.com${PAGES[state.page][1] === "/" ? "" : PAGES[state.page][1]}</span><code>image ${state.liveSha}</code></div>
       <div class="frame-scroll" data-side="live"><div class="site-zoom ${state.viewport}"><div class="ws-site">${siteHTML(state.live, "live", chg)}</div></div></div>
     </section>
     <section class="frame frame-draft" aria-label="Draft preview">
@@ -344,7 +350,7 @@ function inspector() {
   if (sel === "featured") return inspFeatured();
   if (sel.startsWith("perk:")) { const i = +sel.slice(5), p = state.draft.perks[i]; return headInsp(p.title, "content/pages/home.json › perks[" + i + "]", ["Home"]) + field("Title", "perk-title", p.title, `data-path="perks.${i}.title"`) + area("Text", "perk-desc", p.desc, `data-path="perks.${i}.desc"`) + discard(sel); }
   if (sel.startsWith("faq:")) { const i = +sel.slice(4), q = state.draft.faq[i]; return headInsp("FAQ", "content/pages/faq.json › [" + i + "]", ["Home", "Help"]) + field("Question", "faq-q", q.q, `data-path="faq.${i}.q"`) + area("Answer", "faq-a", q.a, `data-path="faq.${i}.a"`, 6) + discard(sel); }
-  if (sel === "about:story") return headInsp("Our Story", "content/pages/about.json › story", ["About"]) + (state.draft.about.story ? "" : `<p class="note note-warn">${icon("alert", "ic-warn")}Empty on the live site.</p>`) + area("Story", "story", state.draft.about.story, `data-path="about.story" placeholder="Tell visitors who runs WeHostIt and why."`, 8) + discard(sel);
+  if (sel === "about:story") return headInsp("Our Story", "content/pages/about.json › story", ["About"]) + (state.draft.about.story ? "" : `<p class="note note-warn">${icon("alert", "ic-warn")}Empty on the live site.</p>`) + area("Story", "story", state.draft.about.story, `data-path="about.story" placeholder="Tell visitors who runs Example Hosting and why."`, 8) + discard(sel);
   if (sel === "about:team") return headInsp("Team", "content/pages/about.json › team", ["About"]) + state.draft.about.team.map((t, i) => field("Member " + (i + 1), "tm" + i, t, `data-path="about.team.${i}"`)).join("") + discard(sel);
   return "";
 }
@@ -551,7 +557,7 @@ function viewAssets() {
 const STEPS = [
   ["Commit to main", (p) => `<code>${p.sha}</code> · ${lastChanges.length} change${lastChanges.length === 1 ? "" : "s"} in ${new Set(lastChanges.map((c) => c.file)).size} files`],
   ["CI build", () => "GitLab pipeline · build-image (Kaniko)"],
-  ["Image pushed", (p) => `<code>registry.wehostit.org/…/public_website:${p.sha}</code>`],
+  ["Image pushed", (p) => `<code>registry.example.com/…/public_website:${p.sha}</code>`],
   ["Redeploy", (p) => `Container <code>public_website</code> → <code>:${p.sha}</code>`],
   ["Health check", () => "GET / → 200 · GET /games → 200"],
 ];
@@ -591,7 +597,7 @@ function publishView() {
   <section class="panel panel-pad">
     ${p.stage === "done" ? `<div class="live-flip"><span class="dot dot-ok"></span><div><strong>Live now serves <code>${p.sha}</code></strong><small>was <code>${p.prev}</code> · Live and Draft match</small></div><a class="btn btn-primary" href="#editor">See it in the editor</a></div>` : ""}
     <ol class="track">${STEPS.map(([t, d], i) => { const s = i < p.step || p.stage === "done" ? "done" : i === p.step ? (p.stage === "failed" ? "fail" : "run") : "wait"; const tm = s === "wait" || !p.times[i] ? "" : `<span class="st-time">${clock(p.times[i])}${s === "done" && dur(i) ? " · " + dur(i) : ""}</span>`; return `<li class="st-${s}"><span class="st-dot">${s === "done" ? icon("check") : s === "fail" ? icon("x") : s === "run" ? icon("sync", "spin") : ""}</span><div><strong>${t}${tm}</strong><small>${s === "wait" ? "Waiting" : d(p)}</small></div></li>`; }).join("")}</ol>
-    ${p.stage === "failed" ? `<div class="note note-bad">${icon("alert")}<div><strong>The image did not build</strong><p><code>pnpm install --frozen-lockfile</code> exited with code 1 (simulated). Nothing was deployed: wehostit.org still serves <code>${state.liveSha}</code>. Your commit <code>${p.sha}</code> is on main, so the next successful build includes it.</p><div class="row"><button class="btn btn-primary" id="retry">Retry the build</button><a class="btn" href="#releases">See releases</a></div></div></div>` : ""}
+    ${p.stage === "failed" ? `<div class="note note-bad">${icon("alert")}<div><strong>The image did not build</strong><p><code>pnpm install --frozen-lockfile</code> exited with code 1 (simulated). Nothing was deployed: example.com still serves <code>${state.liveSha}</code>. Your commit <code>${p.sha}</code> is on main, so the next successful build includes it.</p><div class="row"><button class="btn btn-primary" id="retry">Retry the build</button><a class="btn" href="#releases">See releases</a></div></div></div>` : ""}
     ${p.stage === "done" ? `<p class="muted small">The previous release, <code>${p.prev}</code>, stays available to redeploy from <a href="#releases">Releases</a>.</p>` : ""}
     <p class="sr" aria-live="polite">${p.stage === "done" ? "Published" : p.stage === "failed" ? "Build failed" : STEPS[p.step]?.[0] || ""}</p>
   </section>
@@ -606,7 +612,7 @@ function runPublish(fromStep = 0) {
   const LOG = [
     () => [`git push origin main → ${p.sha} (${lastChanges.length} change${lastChanges.length === 1 ? "" : "s"})`],
     () => ["pipeline #412 started: build-image", "pnpm install --frozen-lockfile", "vite build → dist/", "go build caddy (cached)"],
-    () => [`pushed registry.wehostit.org/wehostit_staff/public_website:${p.sha}`],
+    () => [`pushed registry.example.com/acme/public_website:${p.sha}`],
     () => [`pull :${p.sha} · recreate public_website · port 3000 → 80`],
     () => ["GET / 200 · GET /games 200 · GET /games/ark-evolved 200"],
   ];
@@ -620,7 +626,7 @@ function runPublish(fromStep = 0) {
     p.step++;
     p.times[p.step] = Date.now();
     if (p.step < STEPS.length) LOG[p.step]().forEach((l) => p.log.push([Date.now(), l]));
-    else p.log.push([Date.now(), `live: wehostit.org serves ${p.sha}`, "ok"]);
+    else p.log.push([Date.now(), `live: example.com serves ${p.sha}`, "ok"]);
     if (p.step >= STEPS.length) {
       p.stage = "done";
       state.live = clone(state.draft);
@@ -664,7 +670,7 @@ function viewOnboarding() {
     ["mod", "src/app/components/Games.tsx", "tier lists replaced by pricing.json"],
     ["mod", "src/app/components/GameDetails.tsx", "tier lists replaced by pricing.json"],
   ];
-  return `<div class="page-head"><h1>Onboarding report</h1><p class="muted">What WeManageIt found when WeHostIt was connected, and the content extraction that made it editable.</p></div>
+  return `<div class="page-head"><h1>Onboarding report</h1><p class="muted">What WeManageIt found when Example Hosting was connected, and the content extraction that made it editable.</p></div>
   <div class="onb">
     <section class="panel"><h2 class="panel-h">Findings <span class="muted">${findings.length}</span></h2><ul class="findings">${findings.map((f) => `<li><span class="sev sev-${f.sev}">${icon(f.sev === "warn" ? "alert" : "check")}</span><div><strong>${esc(f.title)}</strong><p>${esc(f.text)}</p></div><div class="f-act">${f.action}</div></li>`).join("")}</ul></section>
     <section class="panel"><h2 class="panel-h">${icon("sparkle")}Content extraction <span class="tag tag-ok">Merged · a41c7e2</span></h2>
@@ -678,17 +684,17 @@ function viewOnboarding() {
 function viewConnection() {
   const admin = state.role === "admin";
   const rows = [
-    ["Repository", "<code>git.wehostit.org/wehostit_staff/public_website</code>"],
+    ["Repository", "<code>git.example.com/acme/public_website</code>"],
     ["Branch", "<code>main</code> · drafts use <code>wmi/draft-*</code> branches"],
     ["Framework", "Vite 6 + React 18 single-page app (generated by Figma Make)"],
     ["Content files", "<code>src/content/</code> · 5 files"],
     ["Image build", "Dockerfile · Node 22 build, Caddy runtime"],
-    ["CI", "GitLab · build-image on main → <code>registry.wehostit.org/wehostit_staff/public_website:&lt;commit&gt;</code>"],
+    ["CI", "GitLab · build-image on main → <code>registry.example.com/acme/public_website:&lt;commit&gt;</code>"],
     ["Runs as", "Container <code>public_website</code> · port 3000 → 80"],
     ["Deploy rule", "Redeploy when CI pushes the tag for the new commit"],
     ["Previews", "Built by WeManageIt from the draft branch and served from an isolated preview origin"],
   ];
-  return `<div class="page-head"><h1>Connection</h1><p class="muted">Where WeHostIt's source lives, how it builds and what runs it.</p></div>
+  return `<div class="page-head"><h1>Connection</h1><p class="muted">Where Example Hosting's source lives, how it builds and what runs it.</p></div>
   <div class="conn">
     <section class="panel panel-pad"><dl class="facts facts-wide">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${admin ? '<button class="btn" id="edit-conn">Edit connection</button>' : `<p class="note">${icon("lock")}Only administrators change the connection.</p>`}</section>
     <section class="panel"><h2 class="panel-h">People</h2><div class="table-wrap"><table><thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Can</th></tr></thead><tbody>
@@ -781,7 +787,7 @@ function initChrome() {
   $$("[name=role]").forEach((r) => r.addEventListener("change", () => { state.role = r.value; if (state.role === "editor" && state.tab === "code") state.tab = "content"; render(); toast(r.value === "admin" ? "Viewing as Administrator." : "Viewing as Editor: Code, approvals and connection changes are locked."); }));
   $$("[name=theme]").forEach((r) => r.addEventListener("change", () => (document.documentElement.dataset.theme = r.value)));
   $("#search-btn").addEventListener("click", () => toast("Global search spans every permitted page; it is not part of this concept."));
-  $("#bell").addEventListener("click", () => toast("No open alerts for WeHostIt."));
+  $("#bell").addEventListener("click", () => toast("No open alerts for Example Hosting."));
   const side = $("#side"), mb = $("#menu-btn");
   mb.addEventListener("click", () => { const open = !side.classList.contains("open"); side.classList.toggle("open", open); mb.setAttribute("aria-expanded", open); if (open) side.querySelector("a")?.focus(); });
   side.addEventListener("click", (e) => { if (e.target.closest("a")) { side.classList.remove("open"); mb.setAttribute("aria-expanded", "false"); } });

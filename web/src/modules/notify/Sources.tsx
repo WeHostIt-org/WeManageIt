@@ -18,6 +18,7 @@ import { Markdown } from "../actions/ResultView";
 import {
   describeVerification,
   methods,
+  presetOf,
   replayGuard,
   slugFrom,
   sourceState,
@@ -109,7 +110,7 @@ function modeName(s: Source) {
 }
 function kindName(s: Source, presets: Preset[]) {
   if (s.mode === "internal") return "Built In";
-  const p = presets.find((p) => p.key === s.kind);
+  const p = presetOf(s, presets);
   if (p) return p.pluginName ?? p.name;
   // A plugin that is not installed: plugin:<plugin>:<source>.
   return s.kind.startsWith("plugin:") ? s.kind.split(":")[1] : s.kind;
@@ -972,7 +973,7 @@ function SourcePage({
       );
       await load();
     });
-  const preset = presets.find((p) => p.key === source.kind);
+  const preset = presetOf(source, presets);
   const saveSettings = async (settings: Record<string, string>) => {
     let ok = false;
     await act(async () => {
@@ -1108,7 +1109,7 @@ function SourcePage({
             draft={draft}
             setDraft={setDraft}
             editable={editable}
-            generic={source.kind === "generic"}
+            generic={preset?.key === "generic"}
             preset={preset}
             onRotate={() => setRotating(true)}
           />

@@ -456,7 +456,7 @@ func TestForwarding(t *testing.T) {
 			t.Fatalf("syslog received %v", lines)
 		}
 	}
-	if !strings.HasPrefix(lines[0], "<85>1 ") || !strings.Contains(lines[0], "CEF:0|WeHostIt|WeManageIt|") || !strings.Contains(lines[0], "old.entry") {
+	if !strings.HasPrefix(lines[0], "<85>1 ") || !strings.Contains(lines[0], "CEF:0|WeManageIt|WeManageIt|") || !strings.Contains(lines[0], "old.entry") {
 		t.Fatal(lines[0])
 	}
 	// Bad input is refused.

@@ -64,7 +64,7 @@ type compiled struct {
 // compile checks and parses a mapping; errors name the setting.
 func (m Mapping) compile() (*compiled, error) {
 	if strings.TrimSpace(m.Type) == "" {
-		return nil, errors.New("mapping.type is required: an event type such as website.order.created, or a template")
+		return nil, errors.New("mapping.type is required: an event type such as shop.order.created, or a template")
 	}
 	if len(m.Fields) > 30 {
 		return nil, errors.New("mapping.fields can name at most 30 values")

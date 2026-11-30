@@ -33,9 +33,9 @@ func TestNotifySettings(t *testing.T) {
 	} {
 		h.api("PUT", "/api/notify/settings", bad, 400, nil)
 	}
-	in := Settings{EventDays: 10, MessageDays: 2, DeliveryDays: 30, DigestSeconds: 900, DailyDigestAt: "06:30", SourceRatePerMin: 20, SenderName: " WeHostIt "}
+	in := Settings{EventDays: 10, MessageDays: 2, DeliveryDays: 30, DigestSeconds: 900, DailyDigestAt: "06:30", SourceRatePerMin: 20, SenderName: " Example Shop "}
 	h.api("PUT", "/api/notify/settings", in, 200, &s)
-	if s.EventDays != 10 || s.SenderName != "WeHostIt" || s.Version != 1 || s.UpdatedBy != "admin" {
+	if s.EventDays != 10 || s.SenderName != "Example Shop" || s.Version != 1 || s.UpdatedBy != "admin" {
 		t.Fatalf("saved %+v", s)
 	}
 	h.api("PUT", "/api/notify/settings", in, 409, nil) // version 0 again
@@ -45,7 +45,7 @@ func TestNotifySettings(t *testing.T) {
 	if s.Version != 2 || s.SourceRatePerMin != 25 {
 		t.Fatalf("second save %+v", s)
 	}
-	if got := h.nm.senderName(ctx); got != "WeHostIt" {
+	if got := h.nm.senderName(ctx); got != "Example Shop" {
 		t.Fatalf("sender %q", got)
 	}
 
