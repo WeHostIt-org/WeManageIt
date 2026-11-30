@@ -391,6 +391,8 @@ ansible-collection:
   before_script:
     - export PATH="$CARGO_HOME/bin:$PATH"
     - rustc --version && cargo --version
+    # What the runner offers; a release build of the UI is heavy on both.
+    - echo "cores $(nproc), memory $(awk '/MemTotal/ {printf "%.0f GB", $2/1048576}' /proc/meminfo)"
     - cd desktop
 
 desktop-check:

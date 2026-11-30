@@ -48,7 +48,11 @@ lto = "thin"
 codegen-units = 1
 
 # The UI crate is tens of megabytes of generated Rust. As one codegen unit
-# it compiles on a single core and takes most of a release build; split, it
-# uses every core. Thin LTO still optimizes across the units.
+# at opt-level 3 it compiles on a single core for over an hour and needs
+# more memory than the build runner has (rustc was killed). Split into
+# units it uses every core, and at opt-level 1 it stays within memory. The
+# generated code is property bindings and layout, not hot loops; the
+# renderer and the app's own code keep full optimization.
 [profile.release.package.wmi-desktop-ui]
+opt-level = 1
 codegen-units = 16
