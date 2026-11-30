@@ -28,7 +28,7 @@ type SubscriberSummary struct {
 	QuietHours string     `json:"quietHours"`
 	MutedUntil *time.Time `json:"mutedUntil"`
 	// Audiences are the audiences reaching the subscriber now, such as
-	// "List · WeHostIt Customers".
+	// "List · Example Shop Customers".
 	Audiences []string `json:"audiences"`
 	// Reachable is false for an external subscriber with no verified
 	// contact method still sent to (people always have the Inbox).

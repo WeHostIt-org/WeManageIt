@@ -42,6 +42,11 @@ type PlanFinding struct {
 
 // PlanItem is one remediation step. Actions:
 //   - upgrade-packages: upgrade a server's packages (Command suggests how);
+//   - install-packages: install the versions a server's package manager
+//     offers that the fix check found to clear the findings (Packages);
+//   - kernel-upgrade: on apt, install the kernel metapackages (Packages)
+//     that bring the next kernel for findings on versioned kernel
+//     packages, then restart as the restart policy allows;
 //   - update-image: deploy a fix candidate (CandidateID), a newer digest or
 //     tag of the image that was pulled and scanned without these findings
 //     (FixedImage, FixedArtifactID);
@@ -75,7 +80,8 @@ type PlanItem struct {
 	App       *CandidateApp    `json:"app,omitempty"`
 	Plugin    *CandidatePlugin `json:"plugin,omitempty"`
 	Artifacts []string         `json:"artifacts,omitempty"`
-	// Packages are what an install-packages step installs.
+	// Packages are what an install-packages or kernel-upgrade step
+	// installs.
 	Packages []PackageChange `json:"packages,omitempty"`
 	// Inputs is a digest of what the step was planned from; a run skips it
 	// as stale when that changed.
@@ -321,6 +327,14 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 		// A server's checked packages: install what clears findings; what
 		// the repositories have no fix for is said so.
 		if a.kind == "host" {
+			kernel, rest, err := m.kernelPlan(ctx, a)
+			if err != nil {
+				return nil, err
+			}
+			if kernel != nil {
+				items = append(items, *kernel)
+			}
+			a.findings = rest
 			item, rest, err := m.hostPlan(ctx, a)
 			if err != nil {
 				return nil, err

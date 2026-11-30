@@ -163,7 +163,7 @@ function SiteForm({
               maxLength={80}
               value={form.name}
               onChange={(e) => set({ name: e.target.value })}
-              placeholder="WeHostIt"
+              placeholder="Example Shop"
             />
           </Field>
           <Field label="Domains" hint="One per line, such as example.com.">

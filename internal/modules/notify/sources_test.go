@@ -75,24 +75,41 @@ func (h *sourceHarness) post(path string, body []byte, headers map[string]string
 	return w
 }
 
-func TestWebsiteSource(t *testing.T) {
+// timestampedHMAC is a Generic Webhook source's verification with a signed
+// timestamp and a delivery ID, and shopMapping a mapping that reads fields
+// and a deduplication key from the body.
+var (
+	timestampedHMAC = Verification{Method: "hmac", Header: "X-Signature", Prefix: "sha256=", Encoding: "hex",
+		TimestampHeader: "X-Timestamp", ToleranceSeconds: 300, DeliveryHeader: "X-Delivery-Id"}
+	shopMapping = Mapping{Type: `{{.body.type}}`, Title: `{{.body.title}}`, Body: `{{.body.message}}`, Severity: `{{.body.severity}}`,
+		Link: `{{.body.url}}`, DedupKey: `{{.body.key}}`, FieldsFrom: "body.fields"}
+)
+
+// shopSource is a Generic Webhook source signed with a timestamped HMAC.
+func shopSource(name string) SourceInput {
+	v, mp := timestampedHMAC, shopMapping
+	return SourceInput{Name: name, Preset: "generic", Verification: &v, Mapping: &mp}
+}
+
+func TestSignedWebhookSource(t *testing.T) {
 	h := newSourceHarness(t)
 	ctx := context.Background()
 	var presets []Preset
 	h.api("GET", "/api/notify/source-presets", nil, 200, &presets)
-	if len(presets) != 4 || presets[1].Key != "wehostit-website" || presets[2].Key != "gitlab" || presets[3].Key != "authentik" {
+	if len(presets) != 3 || presets[0].Key != "generic" || presets[1].Key != "gitlab" || presets[2].Key != "authentik" {
 		t.Fatalf("presets %+v", presets)
 	}
 	var created SourceSecret
-	h.api("POST", "/api/notify/sources", SourceInput{Name: "WeHostIt Website", Preset: "wehostit-website"}, 201, &created)
+	h.api("POST", "/api/notify/sources", shopSource("Example Shop"), 201, &created)
 	s := created.Source
-	if s.Slug != "wehostit-website" || s.Endpoint != "https://core.example/hooks/notify/wehostit-website" || !s.HasSecret || created.Secret == "" {
+	if s.Slug != "example-shop" || s.Kind != "generic" || s.Endpoint != "https://core.example/hooks/notify/example-shop" || !s.HasSecret || created.Secret == "" ||
+		s.Verification.TimestampHeader != "X-Timestamp" || s.Verification.DeliveryHeader != "X-Delivery-Id" || s.Mapping.FieldsFrom != "body.fields" {
 		t.Fatalf("created %+v", created)
 	}
 	// A second source with the same name gets the next slug.
 	var second SourceSecret
-	h.api("POST", "/api/notify/sources", SourceInput{Name: "WeHostIt Website", Preset: "wehostit-website"}, 201, &second)
-	if second.Source.Slug != "wehostit-website-2" {
+	h.api("POST", "/api/notify/sources", shopSource("Example Shop"), 201, &second)
+	if second.Source.Slug != "example-shop-2" {
 		t.Fatalf("second slug %q", second.Source.Slug)
 	}
 	// The listing never carries the secret.
@@ -105,11 +122,11 @@ func TestWebsiteSource(t *testing.T) {
 
 	send := func(body string, ts time.Time, delivery, secret string) *httptest.ResponseRecorder {
 		stamp := strconv.FormatInt(ts.Unix(), 10)
-		return h.post("/hooks/notify/wehostit-website", []byte(body), map[string]string{
-			"X-WHI-Timestamp": stamp, "X-WHI-Delivery": delivery,
-			"X-WHI-Signature": s.Verification.Sign(secret, stamp, []byte(body))})
+		return h.post("/hooks/notify/example-shop", []byte(body), map[string]string{
+			"X-Timestamp": stamp, "X-Delivery-Id": delivery,
+			"X-Signature": s.Verification.Sign(secret, stamp, []byte(body))})
 	}
-	order := `{"type":"website.order.created","title":"New order #1042","message":"Two items","severity":"info","url":"https://wehostit.example/orders/1042",
+	order := `{"type":"shop.order.created","title":"New order #1042","message":"Two items","severity":"info","url":"https://example.com/orders/1042",
  "fields":{"order":"1042","total":49,"token":"tok-secret"},"password":"hunter2"}`
 	w := send(order, h.now, "d-1", created.Secret)
 	var res HookResult
@@ -119,13 +136,13 @@ func TestWebsiteSource(t *testing.T) {
 	}
 	var e Event
 	h.api("GET", "/api/notify/events/"+strconv.FormatInt(res.EventID, 10), nil, 200, &e)
-	if e.Type != "website.order.created" || e.Title != "New order #1042" || e.Link != "https://wehostit.example/orders/1042" || e.Action != "event" ||
+	if e.Type != "shop.order.created" || e.Title != "New order #1042" || e.Link != "https://example.com/orders/1042" || e.Action != "event" ||
 		e.Fields["order"] != "1042" || e.Fields["total"] != "49" || e.SourceID != s.ID {
 		t.Fatalf("event %+v", e)
 	}
 	// The type was learned, unconfirmed.
 	var confirmed bool
-	if err := h.nm.DB.QueryRow(ctx, `SELECT confirmed FROM notify_event_types WHERE key='website.order.created' AND origin='learned' AND source_id=$1`, s.ID).Scan(&confirmed); err != nil || confirmed {
+	if err := h.nm.DB.QueryRow(ctx, `SELECT confirmed FROM notify_event_types WHERE key='shop.order.created' AND origin='learned' AND source_id=$1`, s.ID).Scan(&confirmed); err != nil || confirmed {
 		t.Fatalf("learned type: %v %v", confirmed, err)
 	}
 	// The same delivery again is answered without a second event.
@@ -141,7 +158,7 @@ func TestWebsiteSource(t *testing.T) {
 	if w = send(order, h.now, "d-3", second.Secret); w.Code != 401 {
 		t.Fatalf("wrong secret: %d", w.Code)
 	}
-	if w = h.post("/hooks/notify/wehostit-website", []byte(order), nil); w.Code != 401 {
+	if w = h.post("/hooks/notify/example-shop", []byte(order), nil); w.Code != 401 {
 		t.Fatalf("unsigned: %d", w.Code)
 	}
 	if w = h.post("/hooks/notify/nobody-here", []byte(order), nil); w.Code != 404 {
@@ -187,7 +204,7 @@ func TestWebsiteSource(t *testing.T) {
 	h.api("PUT", "/api/notify/sources/"+s.ID, SourceInput{Name: cur.Name, Version: cur.Version - 1}, 409, nil)
 	actions := []string{}
 	for i, status := range []string{"failed", "failed", "ignored", "paid"} {
-		body := `{"type":"website.payment.failed","title":"Payment","key":"pay-7","status":"` + status + `"}`
+		body := `{"type":"shop.payment.failed","title":"Payment","key":"pay-7","status":"` + status + `"}`
 		w = send(body, h.now, "p-"+strconv.Itoa(i), rotated.Secret)
 		_ = json.Unmarshal(w.Body.Bytes(), &res)
 		if res.Status == "dropped" {
@@ -216,9 +233,9 @@ func TestWebsiteSource(t *testing.T) {
 	// Preview tries a mapping on the latest sample without recording it.
 	h.api("GET", "/api/notify/sources/"+s.ID+"/samples", nil, 200, &samples)
 	var preview MapPreview
-	try := Mapping{Type: `website.{{.body.title | snake}}`, Severity: "error"}
+	try := Mapping{Type: `shop.{{.body.title | snake}}`, Severity: "error"}
 	h.api("POST", "/api/notify/sources/"+s.ID+"/map-preview", MapPreviewInput{SampleID: samples[0].ID, Mapping: &try}, 200, &preview)
-	if preview.Error != "" || preview.Event == nil || preview.Event.Type != "website.not_a_type" || preview.Event.Severity != "critical" {
+	if preview.Error != "" || preview.Event == nil || preview.Event.Type != "shop.not_a_type" || preview.Event.Severity != "critical" {
 		t.Fatalf("preview %+v", preview)
 	}
 	try.Title = `{{range .body}}x{{end}}`
@@ -242,6 +259,58 @@ func TestWebsiteSource(t *testing.T) {
 	}
 	// WeManageIt's own source cannot be changed or removed.
 	h.api("DELETE", "/api/notify/sources/"+InternalSource, nil, 400, nil)
+	// A source cannot be made from a preset that no longer exists.
+	h.api("POST", "/api/notify/sources", SourceInput{Name: "Old", Preset: "wehostit-website"}, 400, nil)
+}
+
+// TestRemovedPresetSource: a source made from a built-in preset that a
+// later release removed (here the former wehostit-website preset) keeps its stored verification and mapping and
+// behaves as a Generic Webhook source.
+func TestRemovedPresetSource(t *testing.T) {
+	h := newSourceHarness(t)
+	ctx := context.Background()
+	var created SourceSecret
+	h.api("POST", "/api/notify/sources", shopSource("Upgraded"), 201, &created)
+	s := created.Source
+	if _, err := h.nm.DB.Exec(ctx, `UPDATE notify_sources SET kind='wehostit-website' WHERE id::text=$1`, s.ID); err != nil {
+		t.Fatal(err)
+	}
+	var list []Source
+	h.api("GET", "/api/notify/sources", nil, 200, &list)
+	if len(list) != 2 || list[1].ID != s.ID || list[1].Kind != "wehostit-website" || list[1].PluginMissing {
+		t.Fatalf("list %+v", list)
+	}
+	body := `{"type":"shop.order.created","title":"New order #7","fields":{"order":"7"}}`
+	send := func(delivery string) HookResult {
+		stamp := strconv.FormatInt(h.now.Unix(), 10)
+		w := h.post("/hooks/notify/upgraded", []byte(body), map[string]string{
+			"X-Timestamp": stamp, "X-Delivery-Id": delivery, "X-Signature": s.Verification.Sign(created.Secret, stamp, []byte(body))})
+		var res HookResult
+		_ = json.Unmarshal(w.Body.Bytes(), &res)
+		if w.Code != 200 {
+			t.Fatalf("send %s: %d %s", delivery, w.Code, w.Body)
+		}
+		return res
+	}
+	res := send("u-1")
+	var e Event
+	h.api("GET", "/api/notify/events/"+strconv.FormatInt(res.EventID, 10), nil, 200, &e)
+	if res.Status != "accepted" || e.Type != "shop.order.created" || e.Fields["order"] != "7" || e.SourceID != s.ID {
+		t.Fatalf("event %+v / %+v", res, e)
+	}
+	if res = send("u-1"); res.Status != "duplicate" {
+		t.Fatalf("replay %+v", res)
+	}
+	// Its verification and mapping can still be changed, as a Generic
+	// Webhook source's can.
+	var cur Source
+	h.api("GET", "/api/notify/sources/"+s.ID, nil, 200, &cur)
+	v := cur.Verification
+	v.ToleranceSeconds = 60
+	h.api("PUT", "/api/notify/sources/"+s.ID, SourceInput{Name: cur.Name, Verification: &v, Version: cur.Version}, 200, &cur)
+	if cur.Verification.ToleranceSeconds != 60 || cur.Kind != "wehostit-website" {
+		t.Fatalf("updated %+v", cur)
+	}
 }
 
 func TestSourceVerificationMethods(t *testing.T) {

@@ -553,6 +553,7 @@ const actionLabels: Record<string, string> = {
   "update-image": "Update the image",
   "manual-update": "Update by hand",
   "install-packages": "Install packages",
+  "kernel-upgrade": "Upgrade the kernel",
   "no-candidate": "No package with the fix",
   "use-fixed-image": "Deploy the fixed image",
   rebuild: "Run the build again",

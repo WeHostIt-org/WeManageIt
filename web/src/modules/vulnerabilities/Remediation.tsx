@@ -71,6 +71,7 @@ export function StepPlaces({ item }: { item: PlanItem }) {
 const executableActions = [
   "upgrade-packages",
   "install-packages",
+  "kernel-upgrade",
   "update-image",
   "use-fixed-image",
   "rebuild",

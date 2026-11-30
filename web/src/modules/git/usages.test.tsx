@@ -92,7 +92,7 @@ test("Delete stays off until the usages are known", () => {
     <DeleteDialog
       of="repositories"
       id="r1"
-      name="git.wehostit.org_docker-compose_files"
+      name="git.example.com_docker-compose_files"
       onClose={() => undefined}
       onDeleted={() => undefined}
     />,
@@ -109,7 +109,7 @@ test("Delete stays off while anything uses it", () => {
   const props = {
     of: "repositories" as const,
     id: "r1",
-    name: "git.wehostit.org_docker-compose_files",
+    name: "git.example.com_docker-compose_files",
     onClose: () => undefined,
     onDeleted: () => undefined,
   };

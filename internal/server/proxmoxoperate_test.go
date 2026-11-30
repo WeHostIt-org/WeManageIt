@@ -84,7 +84,7 @@ func (p *livePVE) handle(w http.ResponseWriter, r *http.Request) bool {
 		}
 		data(res)
 	case path == "/cluster/status":
-		data([]map[string]any{{"type": "cluster", "name": "wehostit", "nodes": 2, "quorate": map[bool]int{true: 1}[p.quorate]},
+		data([]map[string]any{{"type": "cluster", "name": "acme", "nodes": 2, "quorate": map[bool]int{true: 1}[p.quorate]},
 			{"type": "node", "name": "pve1", "online": 1, "ip": "10.0.0.1"}, {"type": "node", "name": "pve2", "online": map[bool]int{true: 1}[p.pve2 == "online"], "ip": "10.0.0.2"}})
 	case path == "/version":
 		data(map[string]string{"version": "9.0.6", "release": "9.0"})
@@ -216,7 +216,7 @@ func addLiveCluster(t *testing.T, f *backupFixture) (string, *livePVE, func(bool
 	t.Helper()
 	pve := newLivePVE()
 	srv, _ := fakeProxmox(t, "wemanageit@pve!ops=secret", pve.handle)
-	id := idFrom(f.call("POST", "/api/proxmox", map[string]any{"name": "wehostit", "url": srv.URL, "tokenId": "wemanageit@pve!ops", "tokenSecret": "secret",
+	id := idFrom(f.call("POST", "/api/proxmox", map[string]any{"name": "acme", "url": srv.URL, "tokenId": "wemanageit@pve!ops", "tokenSecret": "secret",
 		"fingerprint": certFingerprint(srv.Certificate().Raw)}, 200))
 	poll := func(full bool) error {
 		_, err := f.app.Proxmox.PollCluster(context.Background(), id, full)
@@ -261,7 +261,7 @@ func TestProxmoxPolling(t *testing.T) {
 	}
 	json.Unmarshal(f.call("GET", "/api/proxmox/"+id+"/status", nil, 200), &o)
 	st := o.Status
-	if st.Name != "wehostit" || st.Version != "9.0.6" || st.Standalone || !st.Quorate || len(st.Nodes) != 2 || o.PolledAt == nil {
+	if st.Name != "acme" || st.Version != "9.0.6" || st.Standalone || !st.Quorate || len(st.Nodes) != 2 || o.PolledAt == nil {
 		t.Fatalf("status %+v", o)
 	}
 	if n := st.Nodes[0]; n.Name != "pve1" || n.Version != "9.0.6" || n.Kernel != "6.14.8-2-pve" || n.Load != 0.52 || n.MaxCPU != 16 {
@@ -317,7 +317,7 @@ func TestProxmoxPolling(t *testing.T) {
 	// poll resolves it.
 	var saved []struct{ Version int }
 	json.Unmarshal(f.call("GET", "/api/proxmox", nil, 200), &saved)
-	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "wehostit", "url": "https://127.0.0.1:1", "tokenId": "wemanageit@pve!ops", "version": saved[0].Version}, 200)
+	f.call("PUT", "/api/proxmox/"+id, map[string]any{"name": "acme", "url": "https://127.0.0.1:1", "tokenId": "wemanageit@pve!ops", "version": saved[0].Version}, 200)
 	for i := 0; i < 3; i++ {
 		if poll(false) == nil {
 			t.Fatal("polled an unreachable cluster")

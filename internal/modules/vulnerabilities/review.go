@@ -185,6 +185,8 @@ func stepDowntime(item PlanItem) int {
 			}
 		}
 		return 30
+	case "kernel-upgrade":
+		return 300
 	case "upgrade-packages", "use-fixed-image", "rebuild", "rebuild-image":
 		return 30
 	}
@@ -544,7 +546,7 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 			switch item.Action {
 			case "update-image":
 				m.dryImage(ctx, item, p.id, &s, check)
-			case "install-packages", "upgrade-packages":
+			case "install-packages", "upgrade-packages", "kernel-upgrade":
 				if !isAgent || m.OSInstall == nil {
 					check("Agent", false, "Package installs need the WeManageIt agent with -host-root and -os-updates")
 					break

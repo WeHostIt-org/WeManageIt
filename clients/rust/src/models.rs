@@ -49024,6 +49024,10 @@ pub struct RemediationRunStepsItemHost {
     pub containers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "failed", skip_serializing_if = "::std::option::Option::is_none")]
     pub failed: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "kernel")]
+    pub kernel: ::std::string::String,
+    #[serde(rename = "kernelAfter")]
+    pub kernel_after: ::std::string::String,
     #[serde(rename = "other", skip_serializing_if = "::std::option::Option::is_none")]
     pub other: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "pending")]
