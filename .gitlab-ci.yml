@@ -368,6 +368,9 @@ ansible-collection:
 
 .desktop:
   image: rust:1-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+  # A release build with an empty cache compiles the whole app and its
+  # generated UI; that no longer fits the default hour.
+  timeout: 3h
   variables:
     CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
     CARGO_TERM_COLOR: never
@@ -388,6 +391,8 @@ ansible-collection:
   before_script:
     - export PATH="$CARGO_HOME/bin:$PATH"
     - rustc --version && cargo --version
+    # What the runner offers; a release build of the UI is heavy on both.
+    - echo "cores $(nproc), memory $(awk '/MemTotal/ {printf "%.0f GB", $2/1048576}' /proc/meminfo)"
     - cd desktop
 
 desktop-check:
@@ -426,7 +431,19 @@ desktop-linux:
         # Debian's arm64 cross toolchain and arm64 -dev packages (multiarch).
         dpkg --add-architecture arm64
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross pkg-config file python3 desktop-file-utils libfontconfig-dev:arm64 libxkbcommon-dev:arm64 libdbus-1-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libgtk-3-dev:arm64 >/dev/null
+        # A library installed for both architectures must be at one version.
+        # The image is pinned, so its amd64 libraries are older than the
+        # arm64 ones the archive offers now: bring them level first, or apt
+        # stops with "you have held broken packages". Output is kept quiet
+        # unless a step fails, when it is what names the package.
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get upgrade -y -qq > /tmp/apt-upgrade.log 2>&1 || { cat /tmp/apt-upgrade.log; exit 1; }
+        apt-get install -y -qq --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross pkg-config file python3 desktop-file-utils libfontconfig-dev:arm64 libxkbcommon-dev:arm64 libdbus-1-dev:arm64 libwebkit2gtk-4.1-dev:arm64 libgtk-3-dev:arm64 > /tmp/apt-install.log 2>&1 || {
+          cat /tmp/apt-install.log
+          echo "--- what apt would do, with its reasons:"
+          apt-get install -s -o Debug::pkgProblemResolver=yes --no-install-recommends libwebkit2gtk-4.1-dev:arm64 libgtk-3-dev:arm64 2>&1 | tail -n 80
+          exit 1
+        }
         rustup target add aarch64-unknown-linux-gnu
         export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
         export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
