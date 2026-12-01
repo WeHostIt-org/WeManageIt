@@ -221,8 +221,42 @@ pub fn utc_offset_minutes() -> i32 {
     }
 }
 
+/// Whether the computer asks apps to reduce motion (the web's
+/// prefers-reduced-motion): Windows' Animation Effects off, macOS' Reduce
+/// Motion on, or GNOME's animations off. False where it cannot be read.
+pub fn reduce_motion() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        const SPI_GETCLIENTAREAANIMATION: u32 = 0x1042;
+        #[link(name = "user32")]
+        extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, value: *mut std::ffi::c_void, ini: u32) -> i32;
+        }
+        let mut on: i32 = 1;
+        // SAFETY: the action writes one BOOL to `on`.
+        let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&mut on as *mut i32).cast(), 0) };
+        ok != 0 && on == 0
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("defaults").args(["read", "com.apple.universalaccess", "reduceMotion"]).output().ok();
+        out.is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let out = std::process::Command::new("gsettings").args(["get", "org.gnome.desktop.interface", "enable-animations"]).output().ok();
+        out.is_some_and(|o| String::from_utf8_lossy(&o.stdout).trim() == "false")
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_the_motion_setting() {
+        // Whatever this computer says; it must answer without failing.
+        let _ = super::reduce_motion();
+    }
+
     #[test]
     fn refuses_non_web_addresses() {
         assert!(super::open_url("file:///etc/passwd").is_err());

@@ -704,7 +704,7 @@ fn resource_form(r: Option<&Value>, x: &Value, credential: bool) -> Form {
         for n in names(schema) {
             let p = &schema["properties"][n.as_str()];
             let title = if s(p, "title").is_empty() { n.clone() } else { s(p, "title").into_owned() };
-            let label = format!("{title}{}", if required.contains(&n) { " *" } else { "" });
+            let label = title.clone();
             let now = if mine { value[n.as_str()].clone() } else { Value::Null };
             let k = field_kind(p);
             let mut fl = match k {
@@ -739,6 +739,7 @@ fn resource_form(r: Option<&Value>, x: &Value, credential: bool) -> Form {
                 }
             };
             fl.hint = s(p, "description").into_owned();
+            fl.marked = required.contains(&n);
             entries.push(json!({ "at": fields.len(), "type": tname, "name": n, "kind": k, "enum": p["enum"] }));
             fields.push(fl);
             if k == "secret" && mine && stored.contains(&n) {
@@ -1112,8 +1113,9 @@ mod tests {
         n.field("type").expect("type").choose("s3");
         (n.adjust)(&mut n);
         let shown: Vec<&str> = n.fields.iter().filter(|f| !f.hidden && f.key.is_empty() && f.kind != FK::Note).map(|f| f.label.as_str()).collect();
-        assert!(shown.contains(&"Bucket *"));
-        assert!(!shown.contains(&"Database *"));
+        assert!(shown.contains(&"Bucket"));
+        assert!(!shown.contains(&"Database"));
+        assert!(n.fields.iter().any(|f| f.label == "Bucket" && f.marked && !f.required));
         assert_eq!(n.body()["type"], "s3");
     }
 }

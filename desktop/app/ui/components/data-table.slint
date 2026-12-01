@@ -86,26 +86,56 @@ export component DataTable inherits Rectangle {
     accessible-role: AccessibleRole.list;
     forward-focus: keys;
 
+    // Focus that came from the keyboard (Tab), which draws the ring; a
+    // click selects a row instead, as the web's :focus-visible.
+    property <bool> keyboard-focus;
+    // Rows a page holds, for Page Up and Page Down.
+    property <int> page-rows: max(1, floor(rows-view.visible-height / root.row-h));
+    // Moves the selection with the keyboard and scrolls the list so the
+    // row stays in view.
+    function key-select(row: int) {
+        if (root.rows.length == 0) {
+            return;
+        }
+        root.selected = max(0, min(root.rows.length - 1, row));
+        root.selection-changed(root.selected);
+        if (root.selected * root.row-h < -rows-view.content-y) {
+            rows-view.content-y = -root.selected * root.row-h;
+        } else if ((root.selected + 1) * root.row-h > -rows-view.content-y + rows-view.visible-height) {
+            rows-view.content-y = -((root.selected + 1) * root.row-h - rows-view.visible-height);
+        }
+    }
+
     keys := FocusScope {
+        focus-gained(reason) => {
+            root.keyboard-focus = reason == FocusReason.tab-navigation;
+        }
+        focus-lost => {
+            root.keyboard-focus = false;
+        }
         key-pressed(event) => {
             if (event.text == Key.DownArrow) {
-                root.selected = min(root.rows.length - 1, root.selected + 1);
-                root.selection-changed(root.selected);
+                root.key-select(root.selected + 1);
                 return accept;
             }
             if (event.text == Key.UpArrow) {
-                root.selected = max(0, root.selected - 1);
-                root.selection-changed(root.selected);
+                root.key-select(root.selected - 1);
                 return accept;
             }
             if (event.text == Key.Home) {
-                root.selected = 0;
-                root.selection-changed(root.selected);
+                root.key-select(0);
                 return accept;
             }
             if (event.text == Key.End) {
-                root.selected = root.rows.length - 1;
-                root.selection-changed(root.selected);
+                root.key-select(root.rows.length - 1);
+                return accept;
+            }
+            if (event.text == Key.PageDown) {
+                root.key-select(root.selected + root.page-rows);
+                return accept;
+            }
+            if (event.text == Key.PageUp) {
+                root.key-select(root.selected - root.page-rows);
                 return accept;
             }
             if (event.text == " " && root.selected >= 0) {
@@ -162,7 +192,7 @@ export component DataTable inherits Rectangle {
                         height: 16px;
                         border-radius: 4px;
                         border-width: 1px;
-                        border-color: col.title == "@check-on" ? Graphite.cyan : Graphite.edge;
+                        border-color: col.title == "@check-on" ? Graphite.cyan : Tokens.control-edge;
                         background: col.title == "@check-on" ? Graphite.cyan : col.title == "@check-off" ? Graphite.panel-raised : transparent;
                         opacity: col.title == "@check-off" ? 0.6 : 1;
                         accessible-role: AccessibleRole.checkbox;
@@ -224,7 +254,7 @@ export component DataTable inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        ListView {
+        rows-view := ListView {
             vertical-stretch: 1;
             for row[i] in root.rows: Rectangle {
                 height: root.row-h;
@@ -361,7 +391,7 @@ export component DataTable inherits Rectangle {
                             height: 16px;
                             border-radius: 4px;
                             border-width: 1px;
-                            border-color: cell.tone == 21 ? Graphite.cyan : Graphite.edge;
+                            border-color: cell.tone == 21 ? Graphite.cyan : Tokens.control-edge;
                             background: cell.tone == 21 ? Graphite.cyan : cell.tone == 22 ? Graphite.panel-raised : transparent;
                             opacity: cell.tone == 22 ? 0.6 : 1;
                             accessible-role: AccessibleRole.checkbox;
@@ -593,5 +623,11 @@ export component DataTable inherits Rectangle {
                 }
             }
         }
+    }
+    // The keyboard focus ring, inside the frame (the table clips).
+    if root.keyboard-focus && keys.has-focus: Rectangle {
+        border-width: 2px;
+        border-color: Graphite.cyan;
+        border-radius: root.flat ? 0px : Tokens.table-radius;
     }
 }

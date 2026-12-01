@@ -502,6 +502,56 @@ export component NavGroup inherits Rectangle {
     }
 }
 
+// The keyboard for a hand-built tab row, as the web's tabKeys: the row is
+// one Tab stop; Left and Right (Up and Down in a vertical list) choose the
+// next tab, wrapping at either end, and Home and End the first and last.
+// It draws nothing: put it in the first tab, and draw a ring on the chosen
+// tab while `ring` says focus came from the keyboard.
+export component TabKeys inherits FocusScope {
+    in property <int> count;
+    in property <int> current;
+    in property <bool> vertical;
+    callback chosen(int);
+    callback ring(bool);
+    width: 0px;
+    height: 0px;
+    focus-gained(reason) => {
+        root.ring(reason == FocusReason.tab-navigation);
+    }
+    focus-lost => {
+        root.ring(false);
+    }
+    key-pressed(event) => {
+        if (root.count <= 0) {
+            return reject;
+        }
+        if (event.text == (root.vertical ? Key.DownArrow : Key.RightArrow)) {
+            root.chosen(Math.mod(root.current + 1, root.count));
+            return accept;
+        }
+        if (event.text == (root.vertical ? Key.UpArrow : Key.LeftArrow)) {
+            root.chosen(Math.mod(root.current - 1 + root.count, root.count));
+            return accept;
+        }
+        if (event.text == Key.Home) {
+            root.chosen(0);
+            return accept;
+        }
+        if (event.text == Key.End) {
+            root.chosen(root.count - 1);
+            return accept;
+        }
+        reject
+    }
+}
+
+// The ring around a tab chosen from the keyboard.
+export component TabRing inherits Rectangle {
+    border-width: 2px;
+    border-color: Graphite.cyan;
+    border-radius: Tokens.radius;
+}
+
 // A small round status light.
 export component Dot inherits Rectangle {
     in property <int> tone;

@@ -28,6 +28,25 @@ component Label inherits Text {
     wrap: word-wrap;
 }
 
+// A field's label, with the web's muted "Required" marker in words (not
+// colour or a star alone) when the field must be filled in.
+component FieldLabel inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> required;
+    alignment: start;
+    spacing: 6px;
+    Label {
+        text: root.text;
+    }
+    if root.required: Text {
+        text: "Required";
+        color: Graphite.secondary;
+        font-size: Tokens.small-font;
+        font-weight: 400;
+        vertical-alignment: top;
+    }
+}
+
 // The web's field help (.field small, 14px).
 component Hint inherits Text {
     color: Graphite.secondary;
@@ -321,9 +340,10 @@ component FieldRow inherits VerticalLayout {
         wrap: word-wrap;
     }
     // A line of boxes (20) draws its name in the line.
-    if (f.item == 0 || f.item == 8) && f.kind != 4 && f.kind != 20 && f.label != "" && f.tag == "" && !(f.kind == 0 && f.across) && !(f.kind == 8 && f.button != "" && f.placeholder == ""): Label {
+    if (f.item == 0 || f.item == 8) && f.kind != 4 && f.kind != 20 && f.label != "" && f.tag == "" && !(f.kind == 0 && f.across) && !(f.kind == 8 && f.button != "" && f.placeholder == ""): FieldLabel {
+        text: f.label;
         // A settings form marks nothing required, as the web's.
-        text: f.label + (f.required && !AppState.form-settings && AppState.form-place != 7 ? " *" : "");
+        required: f.required && !AppState.form-settings && AppState.form-place != 7;
     }
     // Check boxes say what they are for first, as the web's fieldset.
     if f.kind == 5 && f.item != 6 && f.error == "" && f.hint != "": Hint {
@@ -689,8 +709,9 @@ component FieldRow inherits VerticalLayout {
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 6px;
-            Label {
-                text: f.label + (f.required ? " *" : "");
+            FieldLabel {
+                text: f.label;
+                required: f.required;
             }
             LineEdit {
                 height: Tokens.control-height;
