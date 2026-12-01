@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import {
   Ago,
   MetricStrip,
@@ -608,7 +608,7 @@ function Pages({ i }: { i: Incident }) {
   }, [i.id, i.version]);
   return (
     <Panel title="Pages" flush>
-      <div className="table-wrap">
+      <TableWrap>
         <table className="inc-table">
           <caption className="sr-only">Pages</caption>
           <thead>
@@ -647,7 +647,7 @@ function Pages({ i }: { i: Incident }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Panel>
   );
 }

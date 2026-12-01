@@ -8,6 +8,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/JobDialog";
 import { useLive } from "../../lib/live";
@@ -226,7 +227,7 @@ function Table({
   children: ReactNode;
 }) {
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label={label}>
         <thead>
           <tr>
@@ -237,7 +238,7 @@ function Table({
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 

@@ -25,6 +25,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
@@ -193,7 +194,7 @@ function GraphRunTable({
 }) {
   if (!nodes.length) return <p className="muted">No node has run yet.</p>;
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label="Nodes in this run">
         <thead>
           <tr>
@@ -239,7 +240,7 @@ function GraphRunTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 
@@ -2178,7 +2179,7 @@ export default function Flows({
             {tab === "runs" && editing.kind !== "graph" && (
               <section aria-label="Runs">
                 {editing.id && (
-                  <div className="table-wrap">
+                  <TableWrap>
                     <table aria-label="Flow runs">
                       <thead>
                         <tr>
@@ -2232,7 +2233,7 @@ export default function Flows({
                         )}
                       </tbody>
                     </table>
-                  </div>
+                  </TableWrap>
                 )}
                 {run && (
                   <div className="flow-run" role="region" aria-label="Run">

@@ -17,6 +17,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
 
@@ -176,7 +177,7 @@ function HostFiles({ base, root }: { base: string; root: string }) {
       </div>
       <ErrorBox error={error} />
       {listing && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Host files">
             <thead>
               <tr>
@@ -219,7 +220,7 @@ function HostFiles({ base, root }: { base: string; root: string }) {
           {listing.entries.length === 0 && (
             <p className="muted">This directory is empty.</p>
           )}
-        </div>
+        </TableWrap>
       )}
     </section>
   );
@@ -392,7 +393,7 @@ export default function Volumes({
           {notice}
         </div>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Volumes">
           <thead>
             <tr>
@@ -456,7 +457,7 @@ export default function Volumes({
               Create a volume, or deploy a container with a named volume.
             </Empty>
           ))}
-      </div>
+      </TableWrap>
       {creating && (
         <CreateVolume
           base={base}

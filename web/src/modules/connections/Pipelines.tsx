@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { History, Play, Plus, RotateCcw, Settings2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import {
   Ago,
   Facts,
@@ -276,7 +276,7 @@ function Versions({
       {list.length === 0 ? (
         <p className="muted">No versions yet.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Versions" className="cn-files">
             <thead>
               <tr>
@@ -337,7 +337,7 @@ function Versions({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {rows && (
         <>
@@ -781,7 +781,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                     The SQL's columns could not be traced.
                   </p>
                 ) : (
-                  <div className="table-wrap">
+                  <TableWrap>
                     <table aria-label="Column lineage" className="cn-files">
                       <thead>
                         <tr>
@@ -808,7 +808,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableWrap>
                 )}
                 {selected.partition && (
                   <>
@@ -910,7 +910,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                 Run the pipeline to build its models.
               </Empty>
             ) : (
-              <div className="table-wrap flush">
+              <TableWrap className="flush">
                 <table aria-label="Runs" className="cn-files">
                   <thead>
                     <tr>
@@ -958,7 +958,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </Panel>
         </>
@@ -1037,7 +1037,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
             <Status tone={stateTone(run.state)}>{run.state}</Status>{" "}
             {run.error && <span className="muted">{run.error}</span>}
           </p>
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Run steps" className="cn-files">
               <thead>
                 <tr>
@@ -1077,7 +1077,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </Modal>
       )}
     </>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Server } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { ErrorBox, TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 
 type Replica = {
@@ -79,7 +79,7 @@ export function Replicas() {
           </Status>
         </p>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Core replicas">
           <thead>
             <tr>
@@ -119,7 +119,7 @@ export function Replicas() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </section>
   );
 }

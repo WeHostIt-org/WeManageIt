@@ -8,6 +8,7 @@ import {
   ErrorBox,
   Field,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import Inspector from "./Inspector";
 import {
@@ -343,7 +344,7 @@ export default function WorkspaceHome({
       ) : shown.length === 0 ? (
         <p className="muted">No items match these filters.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="All items">
             <thead>
               <tr>
@@ -388,7 +389,7 @@ export default function WorkspaceHome({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {item && (
         <Inspector

@@ -24,6 +24,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 
 export const kindLabels: Record<ResourceKind, string> = {
@@ -444,7 +445,7 @@ export default function Resources({
             : "Resources appear here as you connect environments and add Stacks, repositories, Procedures and more."}
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Resources">
             <thead>
               <tr>
@@ -494,7 +495,7 @@ export default function Resources({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {page && (
         <Pager

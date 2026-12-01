@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { leave, setLeaveGuard } from "../../lib/leave-guard";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import {
   Ago,
   Panel,
@@ -839,7 +839,7 @@ function TrashView({ admin, onBack }: { admin: boolean; onBack: () => void }) {
         ) : list.length === 0 ? (
           <p className="notify-pad">Trash is empty.</p>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table className="notify-table" aria-label="Templates in Trash">
               <thead>
                 <tr>
@@ -878,7 +878,7 @@ function TrashView({ admin, onBack }: { admin: boolean; onBack: () => void }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Panel>
     </div>

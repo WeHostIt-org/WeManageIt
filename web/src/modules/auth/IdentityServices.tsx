@@ -8,7 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 
 // Service accounts, their keys, and the token issuers whose JWTs and CI
@@ -112,7 +112,7 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
         }
       >
         <ErrorBox error={error} />
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <thead>
               <tr>
@@ -160,7 +160,7 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
         {editing && (
           <ServiceForm
             account={editing}
@@ -389,7 +389,7 @@ function ServiceKeys({
           onChange={(e) => setOverlap(Number(e.target.value))}
         />
       </Field>
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -439,7 +439,7 @@ function ServiceKeys({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Modal>
   );
 }
@@ -507,7 +507,7 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
       {accounts.length === 0 && (
         <p className="muted">Create a service account first.</p>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -571,7 +571,7 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {editing && (
         <IssuerForm
           issuer={editing}

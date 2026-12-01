@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Boxes } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
-import { ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { ErrorBox, Field, LiveNotice, TableWrap } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { Status } from "../../components/workspace";
 
@@ -160,7 +160,7 @@ export function InstanceWorkspaces() {
           {notice}
         </p>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Workspaces">
           <thead>
             <tr>
@@ -217,7 +217,7 @@ export function InstanceWorkspaces() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {sup && (
         <div className="instance-bulk" aria-label="Change selected workspaces">
           <Field label={`Change ${selected.length} selected`}>

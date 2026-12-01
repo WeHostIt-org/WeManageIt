@@ -18,6 +18,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { Panel, Status, bytes } from "../../components/workspace";
 import type { Workspace } from "../workspaces/shared";
@@ -157,7 +158,7 @@ function ConnectionList() {
             Credential, so you can browse it or share a folder on it.
           </Empty>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="File Connections">
               <thead>
                 <tr>
@@ -258,7 +259,7 @@ function ConnectionList() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         <div className="table-footer">
           <span>
@@ -337,7 +338,7 @@ function TransferJobs() {
           Connections, on a schedule or when run.
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Transfer Jobs">
             <thead>
               <tr>
@@ -392,7 +393,7 @@ function TransferJobs() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </Panel>
   );
@@ -746,7 +747,7 @@ function BrowseDialog({
       ) : entries.length === 0 ? (
         <p className="panel-note">This folder is empty.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label={`Files on ${connection.name}`}>
             <thead>
               <tr>
@@ -795,7 +796,7 @@ function BrowseDialog({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <div className="form-actions">
         <button type="button" onClick={onClose}>

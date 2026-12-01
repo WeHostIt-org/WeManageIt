@@ -9,6 +9,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 
 export type Item = {
@@ -221,7 +222,7 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
           onChange={(e) => setName(e.target.value)}
         />
       </div>
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -263,7 +264,7 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
             Deploying an item keeps a version of it here.
           </Empty>
         )}
-      </div>
+      </TableWrap>
       {open && (
         <VersionDialog
           version={open}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FlaskConical, ListChecks, RefreshCw, Send } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { Badge, ErrorBox, Field } from "../../components/ui";
+import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { MetricStrip, Status, type Tone } from "../../components/workspace";
 import type { Job } from "../jobs/Executions";
 import { bucketTone, day, short, type Plan, type Policy } from "./shared";
@@ -224,7 +224,7 @@ export function FindingFixes({
         </p>
       )}
       {info.candidates.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="fix-candidates" aria-label="Updates checked">
             <thead>
               <tr>
@@ -290,7 +290,7 @@ export function FindingFixes({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {info.suggestions.length > 0 && (
         <>
@@ -389,7 +389,7 @@ export function StepDetail({ item }: { item: Plan["items"][number] }) {
         </ul>
       )}
       {item.packages && item.packages.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="fix-candidates" aria-label="Packages">
             <thead>
               <tr>
@@ -413,7 +413,7 @@ export function StepDetail({ item }: { item: Plan["items"][number] }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </>
   );

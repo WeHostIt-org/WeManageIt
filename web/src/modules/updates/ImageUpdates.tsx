@@ -7,6 +7,7 @@ import {
   ErrorBox,
   Field,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 
@@ -308,7 +309,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               their registries. Run a check now to see the result.
             </Empty>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Images">
                 <thead>
                   <tr>
@@ -418,7 +419,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           <div className="update-columns">
             <section className="panel">

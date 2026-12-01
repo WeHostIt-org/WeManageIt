@@ -10,6 +10,7 @@ import {
   Field,
   LiveNotice,
   Modal,
+  TableWrap,
 } from "../../components/ui";
 import { settingsHash } from "../../lib/settings-catalog";
 import { useSettingsCard } from "./shell";
@@ -285,7 +286,7 @@ export default function Audit() {
           </a>
         </div>
       </form>
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -316,7 +317,7 @@ export default function Audit() {
             Recorded changes and operations will appear here.
           </Empty>
         )}
-      </div>
+      </TableWrap>
       {more && (
         <div className="table-footer">
           {events.length} events shown
@@ -580,7 +581,7 @@ export function AuditForwarding() {
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       {list.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <thead>
               <tr>
@@ -662,7 +663,7 @@ export function AuditForwarding() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <button onClick={() => setEditing({ id: "", input: { ...blank } })}>
         Add Destination

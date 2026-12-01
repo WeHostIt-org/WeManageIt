@@ -1,7 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { ErrorBox, TableWrap } from "../../components/ui";
 import {
   MetricStrip,
   Panel,
@@ -205,7 +205,7 @@ export function QueuePanel() {
           </Status>
         </p>
       )}
-      <div className="table-wrap flush">
+      <TableWrap className="flush">
         <table>
           <thead>
             <tr>
@@ -255,7 +255,7 @@ export function QueuePanel() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {h ? (
         <div className="queue-charts">
           <figure>

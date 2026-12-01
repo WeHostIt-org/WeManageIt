@@ -13,6 +13,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import {
   Ago,
@@ -306,7 +307,7 @@ function ShareList({ user }: { user: User }) {
               : "You manage no shares. People with File sharing management, or a Manage grant on a share, see them here."}
           </Empty>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Shares">
               <thead>
                 <tr>
@@ -379,7 +380,7 @@ function ShareList({ user }: { user: User }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         {list && (
           <div className="table-footer">
@@ -1100,7 +1101,7 @@ function ShareDetail({
                   level on this share.
                 </p>
               ) : (
-                <div className="table-wrap">
+                <TableWrap>
                   <table aria-label="Grants">
                     <thead>
                       <tr>
@@ -1168,7 +1169,7 @@ function ShareDetail({
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               )}
               <div className="table-footer">
                 <span>
@@ -1637,7 +1638,7 @@ function Activity({ share }: { share: Share }) {
       ) : items.length === 0 ? (
         <p className="panel-note">Nothing yet.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Activity">
             <thead>
               <tr>
@@ -1674,7 +1675,7 @@ function Activity({ share }: { share: Share }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <div className="table-footer">
         <span>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, message, type Environment } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { useLive } from "../../lib/live";
 
 type Limit = {
@@ -120,7 +120,7 @@ export function Bandwidth() {
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       {limits.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Limits set">
             <thead>
               <tr>
@@ -152,7 +152,7 @@ export function Bandwidth() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <form
         aria-label="Set a limit"

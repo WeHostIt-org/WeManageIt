@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import { PackageOpen, RefreshCw, Trash2, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox } from "../../components/ui";
+import { Badge, ErrorBox, TableWrap } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
 import type { RuntimeSettings } from "./RuntimeFields";
 
@@ -181,7 +181,7 @@ export default function DependenciesTab({
           {!view.manifest ? (
             <p className="muted">No packages to install.</p>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Packages">
                 <thead>
                   <tr>
@@ -208,7 +208,7 @@ export default function DependenciesTab({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {view.manifest && (
             <div className="dependency-lock" aria-label="Lock">

@@ -15,6 +15,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { Status } from "../../components/workspace";
 import { failingChannels } from "../notify/Notifications";
@@ -355,7 +356,7 @@ function AlertsView({
               image update is found.
             </Empty>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Alerts">
                 <thead>
                   <tr>
@@ -445,7 +446,7 @@ function AlertsView({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </>
       ) : !admin ? (
@@ -460,7 +461,7 @@ function AlertsView({
           Gotify, Apprise, email, your own webhook and many more services.
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Channels">
             <thead>
               <tr>
@@ -554,7 +555,7 @@ function AlertsView({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {editing && (
         <AlerterEditor

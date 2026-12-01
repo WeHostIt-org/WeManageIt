@@ -9,6 +9,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { DiffView, kindLabels } from "./Versions";
@@ -705,7 +706,7 @@ export default function Promotions({
         </p>
       )}
       <ErrorBox error={error} />
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -749,7 +750,7 @@ export default function Promotions({
             or instance.
           </Empty>
         )}
-      </div>
+      </TableWrap>
       <RemoteInstances />
       {open && (
         <PromotionDialog

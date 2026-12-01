@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Cable, KeyRound, Plus, Search, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Facts, Panel, Status, Tabs } from "../../components/workspace";
 import SchemaEditor from "../actions/SchemaEditor";
 import { Input, names, type InputSchema } from "../actions/SchemaForm";
@@ -699,7 +699,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
               ) : resources && shown.length === 0 ? (
                 <p className="muted cn-none">No resources match.</p>
               ) : (
-                <div className="table-wrap flush">
+                <TableWrap className="flush">
                   <table aria-label="Resources">
                     <thead>
                       <tr>
@@ -751,7 +751,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               )}
             </Panel>
             {selected !== undefined && current !== undefined && (
@@ -778,7 +778,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
             }
           >
             <Panel title="Resource Types" flush>
-              <div className="table-wrap flush">
+              <TableWrap className="flush">
                 <table aria-label="Resource types">
                   <thead>
                     <tr>
@@ -817,7 +817,7 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </Panel>
             {selectedType !== undefined && currentType !== undefined && (
               <TypeEditor

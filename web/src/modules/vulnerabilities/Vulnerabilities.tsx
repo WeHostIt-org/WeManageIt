@@ -10,6 +10,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { ReportsTab } from "./Reports";
@@ -677,7 +678,7 @@ function Findings({
       )}
       {items && items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Findings">
               <thead>
                 <tr>
@@ -779,7 +780,7 @@ function Findings({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <div className="toolbar">
             <span className="muted">
               Showing {items.length} of {total}

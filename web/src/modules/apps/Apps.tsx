@@ -25,6 +25,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
@@ -772,7 +773,7 @@ function Editor({
         </section>
       )}
       {tab === "builds" && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Builds">
             <thead>
               <tr>
@@ -811,7 +812,7 @@ function Editor({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <div className="form-actions apps-actions">
         <button

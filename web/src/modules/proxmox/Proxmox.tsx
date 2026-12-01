@@ -9,6 +9,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import FilterBar from "../../components/FilterBar";
 import RowMenu from "../../components/RowMenu";
@@ -438,7 +439,7 @@ export default function Proxmox({
                   Linked to a Server
                 </label>
               </FilterBar>
-              <div className="table-wrap">
+              <TableWrap>
                 <table aria-label="Proxmox Guests">
                   <thead>
                     <tr>
@@ -540,14 +541,14 @@ export default function Proxmox({
                     )}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </>
           )}
           {tab === "nodes" && (
             <NodesTable inventory={inventory} overview={overview} />
           )}
           {tab === "storage" && (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Proxmox storage">
                 <thead>
                   <tr>
@@ -578,7 +579,7 @@ export default function Proxmox({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {tab === "backups" && (
             <GuestBackups

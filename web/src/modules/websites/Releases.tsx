@@ -2,7 +2,7 @@ import { Button } from "../../components/Button";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, Empty, ErrorBox, Modal } from "../../components/ui";
+import { Badge, Empty, ErrorBox, Modal, TableWrap } from "../../components/ui";
 import type { Site } from "./Sites";
 import { ChangeList, type Release } from "./Changes";
 import type { SiteContent } from "./Content";
@@ -92,7 +92,7 @@ export default function Releases({ site }: { site: Site }) {
         </Empty>
       )}
       {releases && releases.length > 0 && (
-        <div className="panel table-wrap releases-table">
+        <TableWrap className="panel releases-table">
           <table>
             <thead>
               <tr>
@@ -208,7 +208,7 @@ export default function Releases({ site }: { site: Site }) {
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {confirm && (
         <Modal

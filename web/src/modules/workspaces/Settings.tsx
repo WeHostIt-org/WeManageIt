@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Save, Trash2, UserPlus } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
 import Groups from "./Groups";
 import { ErrorHandler } from "./ErrorHandler";
@@ -170,7 +170,7 @@ export default function Settings({
           {members.length === 0 ? (
             <p className="muted">No members yet.</p>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Workspace members">
                 <thead>
                   <tr>
@@ -242,7 +242,7 @@ export default function Settings({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {manage && (
             <form

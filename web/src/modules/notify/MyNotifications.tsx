@@ -4,7 +4,7 @@ import { Plus, Send, X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { setLeaveGuard } from "../../lib/leave-guard";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, ResourceHeader, Status } from "../../components/workspace";
 import { AddContact, Verify } from "../incidents/Manage";
 import { type ContactMethod } from "../incidents/model";
@@ -264,7 +264,7 @@ export function MyNotifications() {
             }
             flush
           >
-            <div className="table-wrap">
+            <TableWrap>
               <table className="notify-matrix">
                 <caption className="sr-only">
                   Which formats and levels reach you, by event type
@@ -309,7 +309,7 @@ export function MyNotifications() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
             <p className="muted notify-small notify-my-foot">
               Critical events are never held for a digest or quiet hours.
               {saved.requiredRoutes.length > 0 && (

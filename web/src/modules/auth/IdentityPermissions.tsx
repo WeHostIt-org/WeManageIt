@@ -2,7 +2,7 @@ import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2, Users } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, Status, Tabs } from "../../components/workspace";
 
 // Groups, resource permissions, rights and role templates (see
@@ -179,7 +179,7 @@ function Groups({ people }: { people: Person[] }) {
       }
     >
       <ErrorBox error={error} />
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -219,7 +219,7 @@ function Groups({ people }: { people: Person[] }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {open && (
         <GroupMembers
           group={open}
@@ -421,7 +421,7 @@ function GroupMembers({
           <button disabled={!add}>Add</button>
         </form>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -459,7 +459,7 @@ function GroupMembers({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Modal>
   );
 }
@@ -667,7 +667,7 @@ function Permissions({
           </div>
         </form>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -713,7 +713,7 @@ function Permissions({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Panel>
   );
 }

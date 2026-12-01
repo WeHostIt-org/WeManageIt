@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Send, X } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { setLeaveGuard } from "../../lib/leave-guard";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import {
   Ago,
   Facts,
@@ -249,7 +249,7 @@ function PeopleTab({
                 : "No subscribers match the filters."}
           </p>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table className="notify-table notify-rows" aria-label="People">
               <thead>
                 <tr>
@@ -311,7 +311,7 @@ function PeopleTab({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Panel>
       {adding && (
@@ -591,7 +591,7 @@ function AudiencesTab({
                 : "No audiences match the filters."}
           </p>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table className="notify-table notify-rows" aria-label="Audiences">
               <thead>
                 <tr>
@@ -669,7 +669,7 @@ function AudiencesTab({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Panel>
       {(adding || editing) && (
@@ -1256,7 +1256,7 @@ function ExternalMethods({
           or a chat or push destination to reach {sub.name}.
         </p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="notify-table" aria-label="Contact methods">
             <thead>
               <tr>
@@ -1343,7 +1343,7 @@ function ExternalMethods({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <p className="muted notify-small notify-pad">
         Only a masked hint of each address is shown. Messages to {sub.name} end
@@ -1438,7 +1438,7 @@ function PersonMethods({ sub, admin }: { sub: Subscriber; admin: boolean }) {
           {sub.name} has no contact methods. They are reached by the Inbox.
         </p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="notify-table" aria-label="Contact methods">
             <thead>
               <tr>
@@ -1463,7 +1463,7 @@ function PersonMethods({ sub, admin }: { sub: Subscriber; admin: boolean }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <p className="muted notify-small notify-pad">
         {sub.name} sets these on My Notifications and My On-Call.
@@ -1577,7 +1577,7 @@ function SubscriberPreferences({
           Unsaved changes. Nothing applies until Save.
         </p>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table className="notify-matrix">
           <caption className="sr-only">
             Which formats and levels reach {sub.name}, by event type
@@ -1631,7 +1631,7 @@ function SubscriberPreferences({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <div className="notify-pad">
         <QuietHoursField
           value={draft.quietHours}
@@ -1712,7 +1712,7 @@ function ReadOnlyPreferences({ prefs }: { prefs: Preferences }) {
     );
   };
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table className="notify-matrix">
         <thead>
           <tr>
@@ -1731,7 +1731,7 @@ function ReadOnlyPreferences({ prefs }: { prefs: Preferences }) {
           {prefs.types.map((t) => line(t, false))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 
@@ -1751,7 +1751,7 @@ function Deliveries({ sub }: { sub: Subscriber }) {
       ) : list.length === 0 ? (
         <p className="notify-pad">Nothing has been sent to {sub.name} yet.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="notify-table" aria-label="Deliveries">
             <thead>
               <tr>
@@ -1797,7 +1797,7 @@ function Deliveries({ sub }: { sub: Subscriber }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <p className="muted notify-small notify-pad">
         The last 200 messages to {sub.name}'s contact methods. Inbox messages

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, KeyRound, LogIn, Search, Unplug } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { Empty, ErrorBox } from "../../components/ui";
+import { Empty, ErrorBox, TableWrap } from "../../components/ui";
 import {
   Ago,
   Facts,
@@ -345,7 +345,7 @@ export function CredentialsTab({
         ) : list && shown.length === 0 ? (
           <p className="muted cn-none">No credentials match.</p>
         ) : (
-          <div className="table-wrap flush">
+          <TableWrap className="flush">
             <table aria-label="Credentials">
               <thead>
                 <tr>
@@ -396,7 +396,7 @@ export function CredentialsTab({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Panel>
       {selected !== undefined && current !== undefined && (

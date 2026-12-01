@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Map as MapIcon, Plus, Scissors } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import GraphView from "../../components/graph/GraphView";
 import ImpactSummary from "../../components/ImpactSummary";
 import {
@@ -373,7 +373,7 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
         </Empty>
       )}
       {rels && (table || rels.edges.length > 0) && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Relationships">
             <thead>
               <tr>
@@ -425,7 +425,7 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {suggested && suggested.edges.length > 0 && (
         <section className="panel">
@@ -884,7 +884,7 @@ function Identifiers({ asset }: { asset: AssetDetail }) {
       </Empty>
     );
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label="Identifiers">
         <thead>
           <tr>
@@ -909,7 +909,7 @@ function Identifiers({ asset }: { asset: AssetDetail }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RotateCcw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Modal, TableWrap } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
 import {
   canEdit,
@@ -69,7 +69,7 @@ export default function Trash({
         </Empty>
       )}
       {entries && entries.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Deleted items">
             <thead>
               <tr>
@@ -125,7 +125,7 @@ export default function Trash({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {purging && (
         <Modal

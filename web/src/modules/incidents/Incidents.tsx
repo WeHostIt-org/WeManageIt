@@ -1,7 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AlertOctagon, Plus, RefreshCw } from "lucide-react";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import {
   Ago,
   MetricStrip,
@@ -45,7 +45,7 @@ export function StateText({ incident }: { incident: Incident }) {
 
 function IncidentRows({ list }: { list: Incident[] }) {
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table className="inc-table">
         <caption className="sr-only">Incidents</caption>
         <thead>
@@ -81,7 +81,7 @@ function IncidentRows({ list }: { list: Incident[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 

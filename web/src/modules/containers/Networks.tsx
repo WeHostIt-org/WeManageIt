@@ -16,6 +16,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 
 type Subnet = { subnet: string; gateway?: string; ipRange?: string };
@@ -359,7 +360,7 @@ export default function Networks({
           {notice}
         </div>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Networks">
           <thead>
             <tr>
@@ -431,7 +432,7 @@ export default function Networks({
               answers.
             </Empty>
           ))}
-      </div>
+      </TableWrap>
       {creating && (
         <CreateNetwork
           base={base}

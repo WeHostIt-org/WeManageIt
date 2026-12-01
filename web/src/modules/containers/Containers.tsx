@@ -26,6 +26,7 @@ import {
   Empty,
   Badge,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 type SortField = "name" | "image" | "state" | "created";
 const pageSize = 50;
@@ -273,7 +274,7 @@ export default function Containers({
               </p>
             ) : null;
           })()}
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <thead>
                 <tr>
@@ -424,7 +425,7 @@ export default function Containers({
                     : "Create a container or deploy a Compose Stack to get started."}
               </Empty>
             )}
-          </div>
+          </TableWrap>
           <div className="table-footer">
             {total} of {all} containers
             <Pager

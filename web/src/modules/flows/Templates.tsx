@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
+import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import Builder, { noSelection } from "./builder/Builder";
 import { NodeIcon } from "./builder/icons";
 import { normalizeGraph, type Graph, type NodeSpec } from "./builder/graph";
@@ -668,7 +668,7 @@ export function ImportDialog({
               placeholders, with their connections, so you can replace them.
             </p>
           )}
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Imported nodes">
               <thead>
                 <tr>
@@ -700,7 +700,7 @@ export function ImportDialog({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           {report.credentials.length > 0 && (
             <p className="muted small">
               Choose Credentials for: {report.credentials.join("; ")}.

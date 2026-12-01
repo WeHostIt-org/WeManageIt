@@ -9,6 +9,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 
@@ -350,7 +351,7 @@ export default function Import({
             </form>
           </section>
           {list.length > 0 && (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Imports">
                 <thead>
                   <tr>
@@ -402,7 +403,7 @@ export default function Import({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </>
       ) : (
@@ -452,7 +453,7 @@ export default function Import({
             environment. Containers, networks and volumes already on that
             environment are skipped; missing ones are created there.
           </p>
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Servers">
               <thead>
                 <tr>
@@ -497,7 +498,7 @@ export default function Import({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           {plan.items.length === 0 && (
             <Empty title="Nothing to import">
               The source has no resources WeManageIt can import.
@@ -516,7 +517,7 @@ export default function Import({
                 <h3>
                   {label} <small className="muted">({items.length})</small>
                 </h3>
-                <div className="table-wrap">
+                <TableWrap>
                   <table aria-label={label}>
                     <thead>
                       <tr>
@@ -577,7 +578,7 @@ export default function Import({
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               </section>
             );
           })}

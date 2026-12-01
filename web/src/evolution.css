@@ -617,6 +617,12 @@ td {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
+/* Field's "Required" marker: words, not colour, in the muted detail style. */
+.field-required {
+  color: var(--muted);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
 /* The skip link's target: focus lands on the page, not a control. */
 #main-content:focus {
   outline: none;
@@ -1823,6 +1829,10 @@ tbody th[scope="row"] {
 /* Visually hidden labels are positioned: keep them inside the scroller. */
 .table-wrap {
   position: relative;
+}
+/* TableWrap is focusable so the keyboard can scroll it, as .table-scroll. */
+.table-wrap:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Status keeps its icon gap inside lists that set spans to block. */

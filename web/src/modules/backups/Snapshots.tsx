@@ -13,7 +13,14 @@ import {
   LockOpen,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
-import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  TableWrap,
+} from "../../components/ui";
 import { size } from "./format";
 import { Facts, Status } from "../../components/workspace";
 import { JobDialog } from "../jobs/Executions";
@@ -228,7 +235,7 @@ export default function Snapshots({
         </Empty>
       )}
       {page && page.items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Repository snapshots">
             <thead>
               <tr>
@@ -406,7 +413,7 @@ export default function Snapshots({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {page?.nextCursor && (
         <button onClick={() => void load(page.nextCursor)}>Load More</button>
@@ -794,7 +801,7 @@ function BrowseDialog({
         <LoadingPlaceholder label="Reading the snapshot…" kind="detail" />
       )}
       {listing && !busy && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Snapshot contents">
             <thead>
               <tr>
@@ -861,7 +868,7 @@ function BrowseDialog({
               Showing the first {listing.entries.length} entries.
             </p>
           )}
-        </div>
+        </TableWrap>
       )}
     </Modal>
   );
@@ -1037,7 +1044,7 @@ function ReviewedRestore({
           </div>
         </section>
         {plan.sources.some((p) => p.status === "skipped") && (
-          <div className="table-wrap">
+          <TableWrap>
             <p className="notice" role="note">
               {plan.sources.filter((p) => p.status === "skipped").length} of{" "}
               {plan.sources.length} paths will be skipped. Restoring them in
@@ -1065,10 +1072,10 @@ function ReviewedRestore({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         {plan.plan.items.length > 0 && (
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Planned changes">
               <thead>
                 <tr>
@@ -1096,7 +1103,7 @@ function ReviewedRestore({
                 Showing the first {plan.plan.items.length} changes.
               </p>
             )}
-          </div>
+          </TableWrap>
         )}
         <Facts
           items={[

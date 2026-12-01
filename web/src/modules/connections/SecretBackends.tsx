@@ -7,7 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { KeyRound, Plus, Trash2, Vault } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Panel, Status } from "../../components/workspace";
 import "./connections.css";
 
@@ -418,7 +418,7 @@ export default function SecretBackends() {
         </Empty>
       )}
       {list && list.length > 0 && (
-        <div className="table-wrap flush">
+        <TableWrap className="flush">
           <table aria-label="Secret backends" className="cn-backends">
             <thead>
               <tr>
@@ -472,7 +472,7 @@ export default function SecretBackends() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {removing && (
         <Modal

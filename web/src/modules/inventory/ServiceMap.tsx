@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Crosshair, Save, Table2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
+import { Empty, ErrorBox, SectionTitle, TableWrap } from "../../components/ui";
 import GraphView from "../../components/graph/GraphView";
 import {
   assetHash,
@@ -476,7 +476,7 @@ function MapTable({
   if (!graph) return null;
   const name = (id: string) => graph.nodes.find((n) => n.id === id)?.name ?? id;
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label="Service map relationships">
         <thead>
           <tr>
@@ -506,6 +506,6 @@ function MapTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }

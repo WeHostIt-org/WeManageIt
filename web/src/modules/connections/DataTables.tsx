@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Database, Pencil, Play, Plus, Table2, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Facts, Panel, Status, Tabs } from "../../components/workspace";
 import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
 import type { Workspace } from "../workspaces/shared";
@@ -124,7 +124,7 @@ export function ResultTable({
     );
   return (
     <>
-      <div className="table-wrap flush cn-grid">
+      <TableWrap className="flush cn-grid">
         <table aria-label={label}>
           <thead>
             <tr>
@@ -147,7 +147,7 @@ export function ResultTable({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <p className="muted small cn-none">
         {result.rows.length} row{result.rows.length === 1 ? "" : "s"}
         {result.truncated && " (the first 1000)"} · {result.milliseconds} ms
@@ -742,7 +742,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                     </Empty>
                   ) : data && table ? (
                     <>
-                      <div className="table-wrap flush cn-grid">
+                      <TableWrap className="flush cn-grid">
                         <table aria-label="Rows">
                           <thead>
                             <tr>
@@ -806,7 +806,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                             ))}
                           </tbody>
                         </table>
-                      </div>
+                      </TableWrap>
                       {table.key.length === 0 && table.kind === "table" && (
                         <p className="muted small cn-none">
                           This table has no primary key, so rows are edited in
@@ -872,7 +872,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                       Pick a table on the left to see its columns.
                     </Empty>
                   ) : (
-                    <div className="table-wrap flush">
+                    <TableWrap className="flush">
                       <table aria-label="Columns" className="cn-files">
                         <thead>
                           <tr>
@@ -917,7 +917,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TableWrap>
                   )}
                 </Panel>
               )}
@@ -1163,7 +1163,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
 
 function AssetTable({ assets }: { assets: Asset[] }) {
   return (
-    <div className="table-wrap flush">
+    <TableWrap className="flush">
       <table aria-label="Table history" className="cn-files">
         <thead>
           <tr>
@@ -1208,6 +1208,6 @@ function AssetTable({ assets }: { assets: Asset[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }

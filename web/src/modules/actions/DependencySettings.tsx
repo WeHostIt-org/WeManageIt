@@ -1,7 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Save, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox, Field, SectionTitle } from "../../components/ui";
+import {
+  Badge,
+  ErrorBox,
+  Field,
+  SectionTitle,
+  TableWrap,
+} from "../../components/ui";
 import type { Ecosystem } from "./DependenciesTab";
 
 type Registry = {
@@ -326,7 +332,7 @@ export default function DependencySettings({
               <code>user:password</code> or a token; they reach only the
               containers that resolve and install packages, never the Action.
             </p>
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Private registries">
                 <thead>
                   <tr>
@@ -388,7 +394,7 @@ export default function DependencySettings({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
             <h3>Dependency Cache</h3>
             <p className="muted small">
               Each Server keeps installed packages in a cache volume per lock.
@@ -480,7 +486,7 @@ export default function DependencySettings({
           {caches.length === 0 ? (
             <p className="muted">No Server has installed packages yet.</p>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Caches">
                 <thead>
                   <tr>
@@ -524,7 +530,7 @@ export default function DependencySettings({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </section>
       </div>

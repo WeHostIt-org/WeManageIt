@@ -20,6 +20,7 @@ import {
   ErrorBox,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { tabKeys } from "../../components/workspace";
 
@@ -405,7 +406,7 @@ export default function Hosts({
                         />
                       )}
                       {tab === "devices" && devices && (
-                        <div className="table-wrap">
+                        <TableWrap>
                           <table>
                             <thead>
                               <tr>
@@ -441,10 +442,10 @@ export default function Hosts({
                               No PCI devices reported.
                             </p>
                           )}
-                        </div>
+                        </TableWrap>
                       )}
                       {tab === "disks" && disks && (
-                        <div className="table-wrap">
+                        <TableWrap>
                           <table>
                             <thead>
                               <tr>
@@ -498,7 +499,7 @@ export default function Hosts({
                               No physical disks reported.
                             </p>
                           )}
-                        </div>
+                        </TableWrap>
                       )}
                     </>
                   )}
@@ -661,7 +662,7 @@ function PackageUpdates({ environment }: { environment: string }) {
             </p>
           )}
           {check.updates.length > 0 && (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Pending updates">
                 <thead>
                   <tr>
@@ -686,7 +687,7 @@ function PackageUpdates({ environment }: { environment: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {!check.error && (
             <PackagePlans

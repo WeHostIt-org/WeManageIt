@@ -2,7 +2,7 @@
 // (docs/design/file-sharing/portal-access.html): the file access password,
 // SSH keys, and how to connect each file program.
 import { useCallback, useEffect, useState } from "react";
-import { ErrorBox, Field, Modal } from "../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../components/ui";
 import { tabKeys, Status } from "../components/workspace";
 import {
   expiryText,
@@ -213,7 +213,7 @@ export default function MyAccess({ me }: { me: Me }) {
               )}
             </div>
             {keys && keys.length > 0 ? (
-              <div className="table-wrap">
+              <TableWrap>
                 <table aria-label="SSH keys">
                   <thead>
                     <tr>
@@ -254,7 +254,7 @@ export default function MyAccess({ me }: { me: Me }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             ) : (
               <p className="panel-note">No SSH keys.</p>
             )}

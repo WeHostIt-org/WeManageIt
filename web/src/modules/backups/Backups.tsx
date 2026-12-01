@@ -1,7 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { DatabaseBackup, Download, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
-import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  TableWrap,
+} from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import Policies from "./Policies";
 import Repositories from "./Repositories";
@@ -253,7 +260,7 @@ function CoreDatabase() {
               Back up now, or wait for the daily backup Procedure to run.
             </Empty>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Snapshots">
                 <thead>
                   <tr>
@@ -315,7 +322,7 @@ function CoreDatabase() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           <div className="settings-grid">
             <section className="panel">

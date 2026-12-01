@@ -13,6 +13,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
@@ -152,7 +153,7 @@ export default function ShareUsers() {
             programs.
           </Empty>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Share Users">
               <thead>
                 <tr>
@@ -247,7 +248,7 @@ export default function ShareUsers() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         <div className="panel-note">
           Expired Share Users are suspended, never removed. Membership of a

@@ -14,6 +14,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { Pager, SortHeader } from "../resources/Resources";
 import {
@@ -436,7 +437,7 @@ function AssetList({
             : "Assets appear as WeManageIt collects Servers, Stacks, containers, clusters and the rest; collection runs every few minutes."}
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Inventory">
             <thead>
               <tr>
@@ -549,7 +550,7 @@ function AssetList({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {page && (
         <Pager
@@ -971,7 +972,7 @@ function Projects() {
           Create one, then set it on assets or groups of assets.
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Projects">
             <thead>
               <tr>
@@ -1016,7 +1017,7 @@ function Projects() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {editing && (
         <Modal
@@ -1123,7 +1124,7 @@ function Matches() {
           Suggested matches and conflicts appear here.
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Identity matches">
             <thead>
               <tr>
@@ -1176,7 +1177,7 @@ function Matches() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </>
   );
@@ -1401,7 +1402,7 @@ function SettingsTab() {
       </form>
       <section className="panel">
         <h2>Sources</h2>
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Inventory sources">
             <thead>
               <tr>
@@ -1449,7 +1450,7 @@ function SettingsTab() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       </section>
       <section className="panel details-form">
         <h2>Backstage Catalog Import</h2>

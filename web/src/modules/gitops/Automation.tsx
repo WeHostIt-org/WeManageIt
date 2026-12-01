@@ -7,6 +7,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
@@ -180,7 +181,7 @@ export default function Automation() {
         description="Deploy from Git without clicking: poll for new commits, reconcile drift on a schedule, apply only inside change windows, and make managed resources Git-only."
       />
       <ErrorBox error={error} />
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="GitOps automation">
           <thead>
             <tr>
@@ -269,7 +270,7 @@ export default function Automation() {
             })}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {draft && (
         <Editor
           draft={draft}

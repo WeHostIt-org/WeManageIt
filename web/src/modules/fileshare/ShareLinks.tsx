@@ -5,7 +5,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api, message, type User } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Panel, Status } from "../../components/workspace";
 import {
   anonymousProtocols,
@@ -99,7 +99,7 @@ export function LinksTab({
             upload them to a drop box, without an account.
           </p>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Links">
               <thead>
                 <tr>
@@ -172,7 +172,7 @@ export function LinksTab({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         <div className="table-footer">
           <span>
@@ -542,7 +542,7 @@ export function ProtocolsTab({
     <div className="fs-two-col">
       <Panel title="Protocols For This Share" flush>
         <ErrorBox error={error} />
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Protocols">
             <thead>
               <tr>
@@ -598,7 +598,7 @@ export function ProtocolsTab({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       </Panel>
       <Panel title="Anonymous Access">
         <div className="fs-form">
