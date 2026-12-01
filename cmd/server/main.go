@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"log"
 	"log/slog"
 	"net"
@@ -133,7 +134,14 @@ func main() {
 		log.Fatal(err)
 	}
 	if count == 0 {
-		log.Printf("First-run setup token (required only once): %s", token)
+		// The first administrator needs it whatever the log level. It stays in
+		// the message (an attribute named like a token would be redacted).
+		msg := "First-run setup token (required only once): " + token
+		if slog.Default().Enabled(context.Background(), slog.LevelWarn) {
+			slog.Warn(msg)
+		} else {
+			fmt.Fprintln(os.Stderr, msg)
+		}
 	}
 	// Core serves HTTPS unless TLS=off, which is meant for running behind
 	// an HTTPS reverse proxy; see docs/TLS.md.
