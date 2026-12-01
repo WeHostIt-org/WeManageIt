@@ -53,6 +53,12 @@ codegen-units = 1
 # units it uses every core, and at opt-level 1 it stays within memory. The
 # generated code is property bindings and layout, not hot loops; the
 # renderer and the app's own code keep full optimization.
+#
+# 256 units, not fewer: with 16, one object file's symbol name table passed
+# 10 MB, where the compiler switches to a section name encoding that the
+# MinGW linker in the build image (binutils 2.40) misreads, and the Windows
+# link failed with "multiple definition of .refptr...". Smaller objects
+# stay under that size.
 [profile.release.package.wmi-desktop-ui]
 opt-level = 1
-codegen-units = 16
+codegen-units = 256
