@@ -8,6 +8,7 @@ import {
   bytes,
 } from "../../components/workspace";
 import LineChart from "../../components/LineChart";
+import { poll } from "../../lib/poll";
 
 export type Stats = {
   at: string;
@@ -79,10 +80,10 @@ export function ContainerStatistics({
         })
         .catch((e) => !stop && setError(message(e)));
     void read();
-    const t = setInterval(read, Math.max(5, refreshSeconds) * 1000);
+    const stopT = poll(read, Math.max(5, refreshSeconds) * 1000);
     return () => {
       stop = true;
-      clearInterval(t);
+      stopT();
     };
   }, [path, running, refreshSeconds]);
   if (!running)
@@ -295,10 +296,10 @@ export function EngineStatistics({
         })
         .catch((e) => !stop && setError(message(e)));
     void read();
-    const t = setInterval(read, Math.max(10, refreshSeconds) * 1000);
+    const stopT = poll(read, Math.max(10, refreshSeconds) * 1000);
     return () => {
       stop = true;
-      clearInterval(t);
+      stopT();
     };
   }, [environmentId, refreshSeconds]);
   const sorted = [...(rows ?? [])].sort((a, b) =>

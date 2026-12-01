@@ -19,6 +19,7 @@ import {
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
 import { useTheme, readingFontSize } from "../../lib/theme";
+import { poll } from "../../lib/poll";
 
 // Categorical slots in fixed order (validated for adjacent CVD separation on
 // white, and the dark steps on the dark card surface). Colors follow the
@@ -402,8 +403,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
   }
   useEffect(() => {
     void load();
-    const timer = setInterval(load, 30000);
-    return () => clearInterval(timer);
+    return poll(load, 30000);
   }, [range]);
   const { theme } = useTheme();
   const supported = servers.filter((s) => s.supported),

@@ -7,6 +7,7 @@ import ResultView from "./ResultView";
 import FlowGraph from "../flows/FlowGraph";
 import { Prompt } from "../approvals/Approvals";
 import type { OpenFlow, Step, StepRun } from "../flows/model";
+import { poll } from "../../lib/poll";
 
 export type WorkflowTask = {
   seq: number;
@@ -146,10 +147,10 @@ export default function WorkflowRunView({
         .then((r) => current && setRun(r))
         .catch((e) => current && setError(message(e)));
     void load();
-    const timer = active || !run ? setInterval(load, 1000) : undefined;
+    const stop = active || !run ? poll(load, 1000) : undefined;
     return () => {
       current = false;
-      if (timer) clearInterval(timer);
+      stop?.();
     };
   }, [id, active, !run]);
   const { flow, runs } = useMemo(() => diagram(run?.tasks ?? []), [run]);

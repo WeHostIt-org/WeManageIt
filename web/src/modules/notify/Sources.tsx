@@ -35,6 +35,7 @@ import {
   SettingFields,
 } from "./PluginSources";
 import "./notify.css";
+import { poll } from "../../lib/poll";
 
 // Sources (docs/NOTIFICATIONS.md#sources): where events come from. The list,
 // the Add Source dialog and each source's page, as approved in the N6
@@ -231,8 +232,7 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
   useEffect(() => {
     setList(null);
     void load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    return poll(load, 15000);
   }, [trash]);
   const kinds = useMemo(
     () => [...new Set((list ?? []).map((s) => kindName(s, presets)))].sort(),

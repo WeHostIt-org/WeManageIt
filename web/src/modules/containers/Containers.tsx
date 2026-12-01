@@ -28,6 +28,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { poll } from "../../lib/poll";
 type SortField = "name" | "image" | "state" | "created";
 const pageSize = 50;
 export default function Containers({
@@ -115,10 +116,10 @@ export default function Containers({
   });
   useEffect(() => {
     const first = setTimeout(load, search ? 250 : 0);
-    const timer = setInterval(load, refreshSeconds * 1000);
+    const stopTimer = poll(load, refreshSeconds * 1000);
     return () => {
       clearTimeout(first);
-      clearInterval(timer);
+      stopTimer();
     };
   }, [selected, refreshSeconds, search, filter, sort, offset]);
   const nameOf = (row: Container) =>

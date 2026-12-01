@@ -17,6 +17,7 @@ import {
   type VantagePoints,
   type Watcher,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 type AlerterRow = { id: string; name: string; kind: string; enabled: boolean };
 
@@ -47,7 +48,7 @@ export default function Vantage({ role }: { role: Role }) {
   };
   useEffect(() => {
     load();
-    const t = setInterval(load, 15000);
+    const stopT = poll(load, 15000);
     if (admin) {
       api<AlerterRow[]>("/alerters")
         .then(setAlerters)
@@ -56,7 +57,7 @@ export default function Vantage({ role }: { role: Role }) {
         .then((x) => setKinds(x.kinds))
         .catch(() => {});
     }
-    return () => clearInterval(t);
+    return () => stopT();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // setAgent approves, trusts or withdraws a vantage point.

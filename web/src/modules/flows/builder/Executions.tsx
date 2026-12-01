@@ -25,6 +25,7 @@ import { ports, type Graph, type NodeRun, type NodeSpec } from "./graph";
 import { ItemsView } from "./NodeDetails";
 import type { Item } from "./items";
 import "./executions.css";
+import { poll } from "../../../lib/poll";
 
 // RunInfo is a Flow run as the run list has it.
 export type RunInfo = {
@@ -103,8 +104,7 @@ function useNow(live: boolean, every = 250): number {
   useEffect(() => {
     setNow(Date.now());
     if (!live) return;
-    const t = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(t);
+    return poll(() => setNow(Date.now()), every);
   }, [live, every]);
   return now;
 }
@@ -367,8 +367,7 @@ export function useRuns(flowId: string | undefined, q: string, filter: Filter) {
   );
   useEffect(() => {
     if (!busy) return;
-    const t = setInterval(() => void load(), 2000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 2000);
   }, [busy, flowId, q, filter, older]);
   // A run is listed once its coordinator starts, which its job event says.
   useLive(

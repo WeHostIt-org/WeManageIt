@@ -8,6 +8,7 @@ import { api, message } from "../../lib/api";
 import type { SearchStatus } from "../../lib/search";
 import { Badge, ErrorBox } from "../../components/ui";
 import { useSettingsCard } from "../settings/shell";
+import { poll } from "../../lib/poll";
 
 const when = (t: string | null) => (t ? new Date(t).toLocaleString() : "Never");
 
@@ -43,8 +44,7 @@ export function SearchSettings() {
   // While a rebuild runs, its progress is read again every few seconds.
   useEffect(() => {
     if (!s?.rebuilding) return;
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return poll(load, 5000);
   }, [s?.rebuilding]);
   async function rebuild() {
     setBusy(true);

@@ -23,7 +23,9 @@ function find(dir) {
   return found;
 }
 
-const files = find(path.join(root, "src")).filter((f) => !filter || f.includes(filter));
+const files = find(path.join(root, "src")).filter(
+  (f) => !filter || f.includes(filter),
+);
 if (!files.length) {
   console.log("No unit tests found.");
   process.exit(0);
@@ -32,7 +34,10 @@ fs.mkdirSync(out, { recursive: true });
 let failed = 0;
 for (const file of files) {
   const rel = path.relative(root, file);
-  const outfile = path.join(out, rel.replace(/[\/]/g, "_").replace(/\.tsx?$/, ".mjs"));
+  const outfile = path.join(
+    out,
+    rel.replace(/[\/]/g, "_").replace(/\.tsx?$/, ".mjs"),
+  );
   try {
     await build({
       stdin: {
@@ -48,7 +53,9 @@ for (const file of files) {
       jsx: "automatic",
       loader: { ".css": "empty" },
       logLevel: "error",
-      banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+      banner: {
+        js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
+      },
     });
   } catch (e) {
     console.error(`FAIL ${rel}: could not bundle\n${e.message}`);
@@ -58,5 +65,9 @@ for (const file of files) {
   const r = spawnSync(process.execPath, [outfile], { stdio: "inherit" });
   if (r.status !== 0) failed++;
 }
-console.log(failed ? `\n${failed} test file(s) failed.` : `\nAll ${files.length} test files passed.`);
+console.log(
+  failed
+    ? `\n${failed} test file(s) failed.`
+    : `\nAll ${files.length} test files passed.`,
+);
 process.exit(failed ? 1 : 0);

@@ -32,6 +32,7 @@ import {
   type MonitorStatus,
   type Tag,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 // useMonitorRoute follows #monitor/<id>/<tab> links; the list stays
 // mounted underneath so Back returns to it as it was.
@@ -89,8 +90,7 @@ export default function Monitors({
   }, []);
   useEffect(() => {
     load();
-    const t = setInterval(load, 20000);
-    return () => clearInterval(t);
+    return poll(load, 20000);
   }, [load]);
 
   // Groups first, each followed by its members, so the list reads as a

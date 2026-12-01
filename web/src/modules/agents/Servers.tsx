@@ -15,6 +15,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { poll } from "../../lib/poll";
 type Host = {
   id: string;
   name: string;
@@ -122,8 +123,7 @@ export default function Servers({
   }
   useEffect(() => {
     void refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => clearInterval(timer);
+    return poll(refresh, 15000);
   }, [admin]);
   async function createKey(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

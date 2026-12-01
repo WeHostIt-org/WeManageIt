@@ -28,6 +28,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
+import { poll } from "../../lib/poll";
 import { JobDialog } from "../jobs/Executions";
 import type { InputSchema } from "../actions/SchemaForm";
 import { tabKeys } from "../../components/workspace";
@@ -335,7 +336,7 @@ function Editor({
   // A build being watched: show it when it finishes.
   useEffect(() => {
     if (!watch) return;
-    const timer = setInterval(async () => {
+    return poll(async () => {
       const list = await api<Build[]>(`/apps/${app.id}/builds`).catch(
         () => null,
       );
@@ -353,7 +354,6 @@ function Editor({
         onChanged(fresh);
       }
     }, 1000);
-    return () => clearInterval(timer);
   }, [watch]);
   async function act(work: () => Promise<void>) {
     setBusy(true);

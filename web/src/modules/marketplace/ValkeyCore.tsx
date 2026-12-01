@@ -20,6 +20,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import type { AddonInstallation } from "./Addons";
+import { poll } from "../../lib/poll";
 
 type ValkeyState =
   "off" | "not-installed" | "connecting" | "connected" | "unreachable";
@@ -96,8 +97,7 @@ export function ValkeyCore({
     status?.state === "connecting" || status?.state === "unreachable";
   useEffect(() => {
     if (!status?.settings.enabled) return;
-    const t = window.setInterval(() => void load(), settling ? 3000 : 10000);
-    return () => window.clearInterval(t);
+    return poll(() => void load(), settling ? 3000 : 10000);
   }, [status?.settings.enabled, settling, load]);
 
   async function save(e: FormEvent) {

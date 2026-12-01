@@ -47,6 +47,7 @@ import {
   tooLarge,
 } from "./paths";
 import "./files.css";
+import { poll } from "../../lib/poll";
 
 type Dialog =
   | { kind: "folder" }
@@ -57,7 +58,7 @@ type Dialog =
   | { kind: "edit"; path: string }
   | { kind: "allow" };
 
-const poll = 15_000;
+const pollMs = 15_000;
 const routeKey = (r: Route) =>
   r.kind === "agent" ? "agent:" + r.environment : "sftp:" + r.server;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -161,17 +162,7 @@ export default function FileManager({
     void latest.current();
   }, [routeKey(route), path]);
   // The listing refreshes while the tab is visible, and when it is shown.
-  useEffect(() => {
-    const tick = () => {
-      if (document.visibilityState !== "hidden") void latest.current();
-    };
-    const timer = setInterval(tick, poll);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, []);
+  useEffect(() => poll(() => void latest.current(), pollMs), []);
 
   function switchRoute(id: string) {
     if (!id) {

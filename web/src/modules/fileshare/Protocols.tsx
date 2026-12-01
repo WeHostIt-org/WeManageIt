@@ -50,6 +50,7 @@ import {
   type HostKey,
 } from "./model";
 import "./fileshare.css";
+import { poll } from "../../lib/poll";
 
 function CopyRow({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -111,10 +112,7 @@ export default function Protocols() {
   useEffect(() => {
     void load();
     // Listener state (sessions, errors) changes without an event.
-    const t = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 15000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 15000);
   }, [load]);
   const { stale } = useLive(
     [

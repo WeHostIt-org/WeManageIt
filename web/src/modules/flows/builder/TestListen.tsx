@@ -11,6 +11,7 @@ import {
   useListens,
   type Listen,
 } from "./listen";
+import { poll } from "../../../lib/poll";
 
 // ListenButton starts listening for a test event on a Webhook or Form
 // node; a Flow with unsaved changes is saved first, so the node's route
@@ -110,8 +111,7 @@ export function ListenCard({
   const [copied, setCopied] = useState("");
   useEffect(() => {
     if (l?.state !== "listening") return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return poll(() => setNow(Date.now()), 1000);
   }, [l?.state]);
   if (!l) return null;
   const form = node.type === "trigger.form";

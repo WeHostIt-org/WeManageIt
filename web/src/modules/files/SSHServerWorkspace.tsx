@@ -7,6 +7,7 @@ import { ResourceHeader, Tabs, type Crumb } from "../../components/workspace";
 import { getSSHServer, type SSHServer } from "./api";
 import FileManager from "./FileManager";
 import { SSHServerDialog, type LinkTarget } from "./SSHServers";
+import { poll } from "../../lib/poll";
 
 /** SSHServerWorkspace is an SSH Server's page, #ssh/<id>/files: its files
  * over SFTP, starting in its start folder. */
@@ -41,10 +42,7 @@ export default function SSHServerWorkspace({
   useEffect(() => {
     setServer(null);
     void latest.current();
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "hidden") void latest.current();
-    }, 15000);
-    return () => clearInterval(timer);
+    return poll(() => void latest.current(), 15000);
   }, [id]);
   if (!server)
     return (

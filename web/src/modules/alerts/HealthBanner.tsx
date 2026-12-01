@@ -3,6 +3,7 @@ import { AlertOctagon, AlertTriangle } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Ago, Panel, Status } from "../../components/workspace";
 import { ErrorBox } from "../../components/ui";
+import { poll } from "../../lib/poll";
 
 export type HealthAlert = {
   id: number;
@@ -45,8 +46,7 @@ export function HealthBanner({ onAlerts }: { onAlerts: () => void }) {
   }
   useEffect(() => {
     void load();
-    const t = setInterval(load, 60000);
-    return () => clearInterval(t);
+    return poll(load, 60000);
   }, []);
   if (alerts.length === 0) return null;
   const a = alerts[0];
@@ -98,8 +98,7 @@ export function InstanceHealth() {
         })
         .catch((e) => setError(message(e)));
     void load();
-    const t = setInterval(load, 30000);
-    return () => clearInterval(t);
+    return poll(load, 30000);
   }, []);
   if (!r) return error ? <ErrorBox error={error} /> : null;
   const failing = r.checks.filter((c) => !c.ok);

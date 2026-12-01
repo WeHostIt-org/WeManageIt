@@ -69,7 +69,9 @@ const window_ = async (name) => {
   const shot = async (step) => {
     const dir = process.env.WMI_SCREENSHOT_DIR;
     if (dir)
-      await page.screenshot({ path: `${dir}/observe-live-${name}-${step}.png` });
+      await page.screenshot({
+        path: `${dir}/observe-live-${name}-${step}.png`,
+      });
   };
   return { page, call, shot };
 };
@@ -112,9 +114,26 @@ try {
     kind: "alert",
     group: { name: "live", intervalSeconds: 60 },
     queries: [
-      { refId: "A", datasource: { uid: "wmi-metrics" }, expr: "vector(1)", instant: true },
-      { refId: "B", datasource: { uid: "__expr__" }, type: "reduce", expression: "A", reducer: "last" },
-      { refId: "C", datasource: { uid: "__expr__" }, type: "threshold", expression: "B", conditions: [{ evaluator: { type: "gt", params: [5] } }] },
+      {
+        refId: "A",
+        datasource: { uid: "wmi-metrics" },
+        expr: "vector(1)",
+        instant: true,
+      },
+      {
+        refId: "B",
+        datasource: { uid: "__expr__" },
+        type: "reduce",
+        expression: "A",
+        reducer: "last",
+      },
+      {
+        refId: "C",
+        datasource: { uid: "__expr__" },
+        type: "threshold",
+        expression: "B",
+        conditions: [{ evaluator: { type: "gt", params: [5] } }],
+      },
     ],
     condition: "C",
     labels: {},

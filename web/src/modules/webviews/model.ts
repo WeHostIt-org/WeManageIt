@@ -2,6 +2,7 @@
 // servers, and the checks that decide whether a page can be framed.
 import { useEffect, useState } from "react";
 import { api, message, type Environment } from "../../lib/api";
+import { poll } from "../../lib/poll";
 
 export type Sandbox = "standard" | "isolated";
 export type Source = {
@@ -394,14 +395,12 @@ export function useScans(environments: Environment[], every = 60) {
     let live = true;
     const docker = environments.filter((e) => e.kind !== "kubernetes");
     void Promise.all(docker.map(scan)).then((s) => live && setScans(s));
-    const t = every
-      ? setInterval(() => {
-          if (document.visibilityState === "visible") setTick((n) => n + 1);
-        }, every * 1000)
+    const stop = every
+      ? poll(() => setTick((n) => n + 1), every * 1000)
       : undefined;
     return () => {
       live = false;
-      if (t) clearInterval(t);
+      stop?.();
     };
   }, [key, tick, every]);
   return { scans, rescan: () => setTick((n) => n + 1) };

@@ -28,6 +28,7 @@ import {
   type RouteTrace,
 } from "./routesModel";
 import "./notify.css";
+import { poll } from "../../lib/poll";
 
 // Events (docs/NOTIFICATIONS.md#events): every event from every source,
 // with what the routes did with it, as approved in the N7 mockups.
@@ -143,10 +144,10 @@ function EventList({ digest }: { digest: string }) {
       }
     };
     void load();
-    const timer = setInterval(load, 15000);
+    const stopTimer = poll(load, 15000);
     return () => {
       live = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [type, source, level]);
   async function older() {
@@ -305,10 +306,10 @@ function EventView({ id, tab, user }: { id: string; tab: string; user: User }) {
   useEffect(() => {
     live.current = true;
     void load();
-    const timer = setInterval(load, 15000);
+    const stopTimer = poll(load, 15000);
     return () => {
       live.current = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [id]);
   const tabs = [

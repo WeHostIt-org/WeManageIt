@@ -53,6 +53,7 @@ import {
   type FlowChoice,
 } from "./routesModel";
 import "./notify.css";
+import { poll } from "../../lib/poll";
 
 // Routes (docs/NOTIFICATIONS.md#routes): which events reach which Channels,
 // and how. The list with Reorder and Trash, and the Route Editor with
@@ -161,8 +162,7 @@ function RouteList({
   useEffect(() => {
     setList(null);
     void load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    return poll(load, 15000);
   }, [trash]);
   const shown = (list ?? []).filter(
     (r) => state === "All" || trash || routeState(r) === state,

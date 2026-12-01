@@ -1211,6 +1211,22 @@ td.mono {
   background: var(--surface-f2f4eb);
   color: var(--text-7e876a);
 }
+/* An API error's request ID (ErrorBox): under the message, smaller, in
+   the box's own colour so it keeps the message's contrast. */
+.request-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.375rem;
+  margin-top: 6px;
+  font-size: var(--text-detail);
+  white-space: normal;
+}
+.request-id .text-button {
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+}
 .check {
   display: flex;
   align-items: center;

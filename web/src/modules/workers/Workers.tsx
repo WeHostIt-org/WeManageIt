@@ -11,6 +11,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { QueuePanel } from "./Queue";
+import { poll } from "../../lib/poll";
 
 type Worker = {
   id: string;
@@ -90,8 +91,7 @@ export default function Workers() {
     void api<Action[]>("/actions")
       .then(setActions)
       .catch(() => {});
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return poll(load, 5000);
   }, []);
   async function save(e: FormEvent) {
     e.preventDefault();

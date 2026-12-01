@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { ConfirmDialog } from "./dialogs";
 import "./files.css";
+import { poll } from "../../lib/poll";
 
 /** An agent-managed server an SSH Server can be linked to. */
 export type LinkTarget = { id: string; name: string };
@@ -52,10 +53,7 @@ export default function SSHServers({
   latest.current = load;
   useEffect(() => {
     void latest.current();
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "hidden") void latest.current();
-    }, 15000);
-    return () => clearInterval(timer);
+    return poll(() => void latest.current(), 15000);
   }, []);
   async function confirmRemove() {
     if (!remove) return;
