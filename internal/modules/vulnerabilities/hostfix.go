@@ -874,8 +874,11 @@ func stuckKernel(before, after []agentprotocol.PackageCandidate) []agentprotocol
 
 // kernelNote is what to do by hand for kernel packages a step cannot
 // upgrade: install the newer kernel through its metapackages, restart, and
-// remove the old kernel.
+// remove the old kernel. The packages are listed by name: they arrive in
+// no fixed order, and the same step should read the same every time.
 func kernelNote(stuck []agentprotocol.PackageCandidate) string {
+	stuck = slices.Clone(stuck)
+	sort.Slice(stuck, func(i, j int) bool { return stuck[i].Name < stuck[j].Name })
 	names, metas := []string{}, []string{}
 	headers := false
 	for _, c := range stuck {
