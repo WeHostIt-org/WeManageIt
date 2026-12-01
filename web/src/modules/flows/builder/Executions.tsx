@@ -522,9 +522,17 @@ function RunList({
               {(activeState(r.state) && r.state !== "waiting") ||
               r.state === "succeeded" ? (
                 <>
-                  {/* Running and Succeeded both show a time; the dot's
-                      colour alone told them apart. */}
+                  {/* Running and Succeeded both show a time; a check
+                      marks the finished one, so colour is not the only
+                      difference. */}
                   <span className="sr-only">{stateText(r)}, </span>
+                  {r.state === "succeeded" && (
+                    <Check
+                      size={12}
+                      className="fx-run-check"
+                      aria-hidden="true"
+                    />
+                  )}
                   {duration(runDuration(r, now))}
                 </>
               ) : (

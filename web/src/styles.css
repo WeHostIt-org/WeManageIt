@@ -2694,6 +2694,10 @@ td.mono {
   margin-bottom: 14px;
   overflow-x: auto;
 }
+/* The tab list adds no box: its tabs lay out in the row as before. */
+.host-tablist {
+  display: contents;
+}
 .host-tabs button[role="tab"] {
   border: 0;
   border-bottom: 2px solid transparent;
