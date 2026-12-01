@@ -377,6 +377,8 @@ export async function confirmIdentity(reason: string) {
 // be done (docs/CHANGE-CALENDAR.md); retry runs the same request again,
 // after an override or once a request is approved.
 export class ChangeRefused extends Error {
+  /** requestId names the refused request, when Core sent one. */
+  requestId?: string;
   constructor(
     message: string,
     readonly status: number,
@@ -450,6 +452,7 @@ export async function api<T = unknown>(
       const next = await stepUp(data.operation || "", data.error || "");
       if (next !== null) return api<T>(path, method, body, next || "");
     }
+    const requestId = requestIdOf(data, response.headers);
     if (
       ((response.status === 423 && data.code === "frozen") ||
         (response.status === 409 && data.code === "approval-required")) &&
@@ -461,6 +464,7 @@ export async function api<T = unknown>(
         data.decision,
         () => api(path, method, body),
       );
+      refused.requestId = requestId;
       window.dispatchEvent(
         new CustomEvent(changeRefusedEvent, { detail: refused }),
       );
@@ -471,9 +475,52 @@ export async function api<T = unknown>(
     throw Object.assign(new Error(data.error || "Request failed"), {
       status: response.status,
       body: data,
+      requestId,
     });
   }
   return data;
 }
-export const message = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong";
+
+/** REQUEST_ID_HEADER is the response header in which Core names each
+ * request; error bodies also carry it as request_id. */
+export const REQUEST_ID_HEADER = "X-Request-ID";
+
+/** requestIdOf reads a failed request's ID from its error body, falling
+ * back to the response header; undefined from a Core that sends neither. */
+export function requestIdOf(
+  body: unknown,
+  headers: { get(name: string): string | null },
+): string | undefined {
+  const fromBody =
+    body && typeof body === "object"
+      ? (body as { request_id?: unknown }).request_id
+      : undefined;
+  const id =
+    typeof fromBody === "string" && fromBody
+      ? fromBody
+      : headers.get(REQUEST_ID_HEADER);
+  // Only a plausible ID: short, without spaces or markup.
+  return id && /^[\w.:-]{1,128}$/.test(id) ? id : undefined;
+}
+
+const requestIdSuffix = / \(Request ID: ([\w.:-]{1,128})\)$/;
+
+/** message is the text to show for an error. An API error's request ID
+ * is added as " (Request ID: <id>)", which ErrorBox shows apart, so
+ * whoever reports the error can quote it. */
+export const message = (error: unknown) => {
+  if (!(error instanceof Error)) return "Something went wrong";
+  const id = (error as { requestId?: unknown }).requestId;
+  return typeof id === "string" && id && !requestIdSuffix.test(error.message)
+    ? `${error.message} (Request ID: ${id})`
+    : error.message;
+};
+
+/** splitRequestId separates the request ID message added from the text. */
+export function splitRequestId(text: string): {
+  text: string;
+  requestId?: string;
+} {
+  const m = requestIdSuffix.exec(text);
+  return m ? { text: text.slice(0, m.index), requestId: m[1] } : { text };
+}

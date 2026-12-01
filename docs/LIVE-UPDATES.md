@@ -70,7 +70,13 @@ When a view holds unsaved input, `dirty` returns true. A change then does not ov
 
 Each page's code loads the first time the page is opened, so the first visit is quick: the sign-in page, the workspace's frame and Overview come first, and other pages follow when you go to them. While a page's code loads, its skeleton shows (after a short pause, so a page that loads at once does not flash one).
 
-When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**. Errors are logged to the browser console only.
+When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**.
+
+## Errors and request IDs
+
+When Core refuses or fails a request, the error message on the page ends with a smaller **Request ID** line and **Copy**. Core names every request it answers (the `X-Request-ID` response header, and `request_id` in its JSON error body) and writes the same ID in its log, so quoting it in a bug report, or searching Core's log for it, finds exactly that request. A Core older than this web app sends no ID, and the message shows without one.
+
+The web app also reports errors it did not handle itself to Core, which logs them: errors no code caught, promises nobody waited for, and the render errors that show **Something Went Wrong**. A report holds the error's message and stack, the components it happened in, the page (its path and the page's name only; never what follows `?`, record IDs or a shared link's token), the browser's user agent and the web app's build. Reports are sent only while someone is signed in, each distinct error once, and at most five per page load; a Core without the endpoint turns reporting off until the page is loaded again. They are also logged to the browser console. In code: `web/src/lib/report.ts`, whose `CLIENT_ERRORS_PATH` (`POST /api/client-errors`) is the endpoint.
 
 ## What follows changes
 

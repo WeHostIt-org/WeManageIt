@@ -14,6 +14,7 @@ import { X, ArrowUpRight, Layers3 } from "lucide-react";
 import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
 import { parseBlock } from "../modules/agents/agentOptions";
+import { splitRequestId } from "../lib/api";
 export function Brand() {
   return (
     <div className="brand">
@@ -253,14 +254,42 @@ export function LiveNotice({
 // ErrorBox shows an error; a refusal because an agent option is off on the
 // server (such as "Restart the agent with -backups") becomes an
 // explanation with Change Agent Options (AgentOptionBlock).
+// An API error's request ID (message() in lib/api.ts adds it) shows under
+// the message, quieter, with Copy, for a bug report or Core's log.
 export function ErrorBox({ error }: { error: string }) {
   const block = parseBlock(error);
   if (block) return <AgentOptionBlock block={block} />;
-  return error ? (
+  if (!error) return null;
+  const { text, requestId } = splitRequestId(error);
+  return (
     <div className="error" role="alert">
-      {error}
+      {text}
+      {requestId && <RequestId id={requestId} />}
     </div>
-  ) : null;
+  );
+}
+function RequestId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="request-id">
+      <span>
+        Request ID: <code className="mono">{id}</code>
+      </span>
+      <button
+        type="button"
+        className="text-button"
+        aria-label={copied ? "Request ID copied" : "Copy request ID"}
+        onClick={() => {
+          void navigator.clipboard
+            ?.writeText(id)
+            .then(() => setCopied(true))
+            .catch(() => {});
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </span>
+  );
 }
 export function SectionTitle({
   title,

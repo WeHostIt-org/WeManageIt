@@ -1,10 +1,11 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, Copy, RefreshCw, RotateCw } from "lucide-react";
+import { reportError } from "../lib/report";
 
 // ErrorBoundary keeps a render error where it happened: the broken page,
 // dialog or shell shows what went wrong with Try Again, and everything
-// around it keeps working instead of going blank. Core has no client-error
-// endpoint, so errors go to the console only.
+// around it keeps working instead of going blank. Errors go to the console
+// and, while someone is signed in, to Core (lib/report.ts).
 
 // isChunkLoadError tells a stale bundle after a deploy (the lazily loaded
 // file of a page no longer exists) from a bug in the page itself. Browsers
@@ -59,6 +60,7 @@ export default class ErrorBoundary extends Component<Props, State> {
       error,
       info.componentStack,
     );
+    reportError(error, info.componentStack ?? "");
     this.setState({ componentStack: info.componentStack ?? undefined });
   }
   componentDidUpdate(prev: Props) {

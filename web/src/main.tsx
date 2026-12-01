@@ -23,6 +23,7 @@ import "./modules/observe/observe.css";
 import "./modules/flows/builder/builder.css";
 import { applyAppearance } from "./lib/theme";
 import { installLoadingSignals } from "./lib/loading";
+import { installErrorReporting } from "./lib/report";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { RouteLoading } from "./components/TopProgress";
 import { rememberDesktopRequest } from "./modules/desktop/handoff";
@@ -42,6 +43,8 @@ const ChatPage = lazy(() =>
 );
 const AppHost = lazy(() => import("./modules/apps/AppHost"));
 applyAppearance();
+// Uncaught errors are reported to Core while someone is signed in.
+installErrorReporting();
 // The top bar and busy buttons follow clicks, submits and navigation.
 installLoadingSignals();
 // WeManageIt Desktop's sign-in request survives the sign-in page.

@@ -157,6 +157,7 @@ import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
+import { setReportingSignedIn } from "./lib/report";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
@@ -852,6 +853,8 @@ export default function App() {
       setRefreshing(false);
     }
   }
+  // Client errors are reported to Core only while someone is signed in.
+  useEffect(() => setReportingSignedIn(!!user), [user]);
   useEffect(() => {
     if (!user) return;
     void refresh();
