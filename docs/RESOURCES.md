@@ -68,6 +68,17 @@ The themes are generated rather than hand-written:
   - the Actions editor uses the matching Monaco theme;
   - high contrast also outlines badges and tags and thickens focus rings.
 
+## Keyboard and screen readers
+
+- **Skip To Content** is the first thing Tab reaches on every page. It appears while focused; Enter moves focus to the page, past the sidebar and top bar.
+- On a narrow screen the menu button opens the sidebar and puts focus on its first item. The page behind it cannot be reached until it closes; **Escape** closes it and returns focus to the menu button.
+- Rows of tabs take one Tab stop: the arrow keys, **Home** and **End** move between tabs and select them.
+- A table that can scroll sideways takes a Tab stop of its own, named after the table or its section, so the arrow keys scroll it.
+- A field that must be filled in says **Required** beside its label (fields whose label already says "optional" or "required" do not repeat it).
+- Status colours are never the only signal: inbox items say **Critical** or **Warning**, and run states are named for screen readers.
+- The window title names the open page, then the instance, so browser tabs and history are told apart.
+- **Reduce motion** in **Appearance & Reading** (or the system setting) also stops smooth scrolling and spinner animation.
+
 ## API
 
 - `GET /api/resources`: the catalog (still served; Inventory uses `/api/inventory/…`, see [Inventory](INVENTORY.md#api)).
