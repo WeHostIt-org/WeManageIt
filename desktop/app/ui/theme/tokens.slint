@@ -12,7 +12,9 @@ export global Tokens {
     out property <color> divider: Graphite.dark-mode ? #36383a : #edeff1;
     // Inputs and selects (web select border).
     out property <color> control-edge: Graphite.dark-mode ? (Graphite.more-contrast ? #9aa6b2 : #69747f) : (Graphite.more-contrast ? #46535e : #7d8995);
-    // A form's text box (web input border, var(--border-d6ded4)).
+    // A form's text box (web input border, var(--border-d6ded4)). Too faint
+    // to be a control's only boundary (1.2–1.9:1); text boxes, selects and
+    // check boxes use control-edge (3:1 or more on every surface).
     out property <color> input-edge: Graphite.dark-mode ? #424446 : #d9dbde;
     out property <color> action-hover: #52def2;
     out property <color> action-ink: #07181d;
@@ -107,11 +109,12 @@ export global Tokens {
     out property <length> table-head-font: 14px;
     out property <int> table-head-weight: 600;
     out property <length> table-head-spacing: 1px;
-    // The web's .badge behind a state that is not good: a pale grey in
-    // light, all but the row's own colour in dark.
-    out property <color> badge-bg: Graphite.dark-mode ? #17191a : #edeff2;
-    // The words of a neutral .badge (a tag in a table cell).
-    out property <color> badge-ink: Graphite.dark-mode ? (Graphite.more-contrast ? #f8fafd : #bec0c2) : (Graphite.more-contrast ? #36383a : #7b7d7f);
+    // The web's .badge behind a state that is not good: the raised panel
+    // colour, as the web's (--panel-raised).
+    out property <color> badge-bg: Graphite.panel-raised;
+    // The words of a neutral .badge (a tag in a table cell): secondary text
+    // (--secondary), 5.68:1 on badge-bg in light and 7.27:1 in dark.
+    out property <color> badge-ink: Graphite.secondary;
     // The web's .tags chips (a card's tags): a fill, a thin frame and
     // muted words.
     out property <color> tag-fill: Graphite.dark-mode ? (Graphite.more-contrast ? #060708 : #161819) : #eff1f3;
@@ -140,6 +143,9 @@ export global Tokens {
 
     // ---- Density (the Appearance page): tighter rows and padding, same text --------
     in-out property <bool> compact: false;
+    // The computer asks for less motion (main.rs reads it at start): the
+    // loading bar, spinner and skeletons hold still, as the web's.
+    in-out property <bool> reduce-motion: false;
     out property <length> row-height: compact ? 40px : 56px;
     out property <length> page-padding: compact ? 18px : 28px;
     out property <length> page-padding-top: compact ? 20px : 30px;

@@ -5,7 +5,7 @@
 import { LineEdit, ComboBox } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button } from "basics.slint";
+import { Button, TabKeys, TabRing } from "basics.slint";
 import { Icon } from "infra.slint";
 import { AppState, TplRow } from "../state.slint";
 
@@ -108,6 +108,7 @@ component Tabs inherits HorizontalLayout {
     in property <[string]> counts;
     in property <int> current;
     callback chosen(int);
+    property <bool> ring;
     spacing: 8px;
     alignment: start;
     for tab[i] in root.tabs: Rectangle {
@@ -118,6 +119,17 @@ component Tabs inherits HorizontalLayout {
         accessible-action-default => {
             root.chosen(i);
         }
+        if i == 0: TabKeys {
+            count: root.tabs.length;
+            current: root.current;
+            chosen(n) => {
+                root.chosen(n);
+            }
+            ring(on) => {
+                root.ring = on;
+            }
+        }
+        if root.ring && i == root.current: TabRing { }
         label := Text {
             x: 6px;
             height: parent.height - 2px;

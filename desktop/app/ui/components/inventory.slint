@@ -6,7 +6,7 @@
 import { LineEdit, ComboBox } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button } from "basics.slint";
+import { Button, TabKeys, TabRing } from "basics.slint";
 import { Icon } from "infra.slint";
 import { FormBody } from "form.slint";
 import { AppState, InvAsset, InvChip } from "../state.slint";
@@ -1339,7 +1339,8 @@ export component InventoryBody inherits VerticalLayout {
             height: 1px;
             background: Graphite.edge;
         }
-        HorizontalLayout {
+        inv-tabs := HorizontalLayout {
+            property <bool> ring;
             spacing: 4px;
             alignment: start;
             for t[i] in AppState.inv-tabs: Rectangle {
@@ -1348,6 +1349,17 @@ export component InventoryBody inherits VerticalLayout {
                 border-radius: 4px;
                 accessible-role: AccessibleRole.tab;
                 accessible-label: t;
+                if i == 0: TabKeys {
+                    count: AppState.inv-tabs.length;
+                    current: AppState.inv-tab;
+                    chosen(n) => {
+                        AppState.inv-tab-chosen(n);
+                    }
+                    ring(on) => {
+                        inv-tabs.ring = on;
+                    }
+                }
+                if inv-tabs.ring && i == AppState.inv-tab: TabRing { }
                 label := Text {
                     text: t;
                     color: i == AppState.inv-tab ? Graphite.foreground : Graphite.secondary;

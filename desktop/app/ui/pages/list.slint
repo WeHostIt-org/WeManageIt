@@ -5,7 +5,7 @@ import { TextEdit } from "std-widgets.slint";
 import { LineEdit, ComboBox } from "../components/inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Heading, Body, Small, Tag, Icons } from "../components/basics.slint";
+import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
@@ -32,10 +32,25 @@ component TabBar inherits HorizontalLayout {
     in property <[string]> counts;
     in property <int> current;
     callback chosen(int);
+    property <bool> ring;
     spacing: 20px;
     alignment: start;
     for tab[i] in root.tabs: Rectangle {
         property <bool> has-count: i < root.counts.length && root.counts[i] != "";
+        if i == 0: TabKeys {
+            count: root.tabs.length;
+            current: root.current;
+            chosen(n) => {
+                root.chosen(n);
+            }
+            ring(on) => {
+                root.ring = on;
+            }
+        }
+        if root.ring && i == root.current: TabRing {
+            x: -6px;
+            width: parent.width + 12px;
+        }
         height: 38px;
         width: label.preferred-width + (self.has-count ? chip.width + 6px : 0px);
         accessible-role: AccessibleRole.tab;

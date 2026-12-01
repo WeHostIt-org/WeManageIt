@@ -1,7 +1,7 @@
 // Shared page layouts from the token file, as the web app draws them: the
 // empty-state panel, a stat row, a card grid and a filter form.
 import { LineEdit, ComboBox } from "inputs.slint";
-import { Icons, Button, Tag } from "basics.slint";
+import { Icons, Button, Tag, TabKeys, TabRing } from "basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { ActionItem, Stat, CardButtons } from "../state.slint";
@@ -253,6 +253,7 @@ export component SideTabs inherits VerticalLayout {
     in property <[string]> counts;
     in-out property <int> current;
     callback chosen(int);
+    property <bool> ring;
     width: 216px;
     spacing: 4px;
     alignment: start;
@@ -262,6 +263,19 @@ export component SideTabs inherits VerticalLayout {
         background: root.current == i ? Graphite.panel-raised : (ta.has-hover ? Graphite.panel : transparent);
         accessible-role: AccessibleRole.tab;
         accessible-label: t;
+        if i == 0: TabKeys {
+            count: root.tabs.length;
+            current: root.current;
+            vertical: true;
+            chosen(n) => {
+                root.current = n;
+                root.chosen(n);
+            }
+            ring(on) => {
+                root.ring = on;
+            }
+        }
+        if root.ring && root.current == i: TabRing { }
         HorizontalLayout {
             padding-left: 10px;
             padding-right: 10px;

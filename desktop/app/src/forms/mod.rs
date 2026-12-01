@@ -199,6 +199,9 @@ pub struct Field {
     pub placeholder: String,
     pub kind: Kind,
     pub required: bool,
+    /// Shows the "Required" marker without checking the value here (the
+    /// server checks it; a stored secret left empty is kept).
+    pub marked: bool,
     pub disabled: bool,
     pub hidden: bool,
     pub value: String,
@@ -321,6 +324,7 @@ impl Field {
             placeholder: String::new(),
             kind,
             required: false,
+            marked: false,
             disabled: false,
             hidden: false,
             value: String::new(),
@@ -538,7 +542,7 @@ impl Field {
             chosen: self.chosen as i32,
             on: self.on,
             error: self.error.as_str().into(),
-            required: self.required,
+            required: self.required || self.marked,
             disabled: self.disabled,
             checks: ModelRc::new(VecModel::from(checks)),
             rows: self.rows as i32,
