@@ -272,6 +272,7 @@ var catalog = []route{
 	{"POST", "/api/users", "Create a user", "CreateUser", "User", "session-admin", 201, "Requires a recent browser sign-in."},
 	{"POST", "/api/auth/password-reset", "Ask for a password reset link", "PasswordResetRequest", "Message", "public", 202, "account is a username or email. Always the same answer; when it matches an active local account with an email, a single-use link valid for 30 minutes is emailed to it, pointing at the public address. 503 until the mail server and public address are set. 429 after five requests in 15 minutes from one address; at most three links an hour per account."},
 	{"POST", "/api/auth/password-reset/confirm", "Set a new password with a reset link", "PasswordResetConfirm", "Message", "public", 200, "token from the link, password 12–72 bytes. Signs out every session of the account. 400 for an invalid, used or expired token; 429 after ten attempts in 15 minutes from one address."},
+	{"POST", "/api/client-errors", "Report a client error", "ClientError", "", "session", 204, "For the web app and WeManageIt Desktop: an error the page caught, written to Core's log as one warn line with the person and request ID; nothing is stored. All fields are optional strings, cut to their limits (message 1000 bytes, stack 8000, component_stack 4000, url 1000, user_agent 300, app_version 64) and cleaned of line breaks and control characters; url loses its query string and fragment. Bodies over 16 KB answer 413; more than 10 reports in a burst, then one every six seconds per person, answer 429. API keys and run tokens are refused (403)."},
 	{"GET", "/api/me/account", "Read your account", "", "Account", "session", 200, "Username, email, role, and whether the account has a local password a reset email can replace."},
 	{"PUT", "/api/me/email", "Set your email address", "EmailInput", "Email", "session", 200, "Needs a sign-in within five minutes and the current password. Empty removes it. 409 when another account uses it. Voids pending reset links."},
 	{"PUT", "/api/me/profile", "Set your display name", "ProfileInput", "Me", "session", 200, "displayName up to 80 characters on one line; empty shows the username. The username does not change. 409 for accounts whose directory sets the name."},
@@ -2327,6 +2328,8 @@ func Specification() schema {
 		responses := schema{}
 		if r.status == 101 {
 			responses["101"] = schema{"description": "WebSocket upgrade; subsequent JSON frames follow WebSocketMessage and WebSocketReply."}
+		} else if r.status == 204 {
+			responses["204"] = schema{"description": "Accepted; no content"}
 		} else {
 			out := ref(r.output)
 			if strings.HasSuffix(r.output, "[]") {
@@ -2374,6 +2377,8 @@ func fmtStatus(n int) string {
 		return "201"
 	case 202:
 		return "202"
+	case 204:
+		return "204"
 	default:
 		return "200"
 	}
@@ -2384,7 +2389,7 @@ func errorDescription(s string) string {
 
 func schemas() schema {
 	s := schema{
-		"Error": required(fields("error request_id"), "error"), "OK": fields("ok:bool"), "ID": fields("id"), "Version": required(fields("version:int"), "version"), "IDVersion": fields("id version:int"), "Secret": fields("secret path"), "StackWebhookSecretInput": fields("secret"), "StackWebhook": fields("secret deploy refresh"), "GitConvertInput": fields("version:int"), "GitConvert": fields("stackId adopted:bool"), "NewKey": fields("id key"), "URL": fields("url"), "Name": required(fields("name"), "name"),
+		"Error": required(fields("error request_id"), "error"), "ClientError": fields("message stack component_stack url user_agent app_version"), "OK": fields("ok:bool"), "ID": fields("id"), "Version": required(fields("version:int"), "version"), "IDVersion": fields("id version:int"), "Secret": fields("secret path"), "StackWebhookSecretInput": fields("secret"), "StackWebhook": fields("secret deploy refresh"), "GitConvertInput": fields("version:int"), "GitConvert": fields("stackId adopted:bool"), "NewKey": fields("id key"), "URL": fields("url"), "Name": required(fields("name"), "name"),
 		"Timestamp": schema{"type": "string", "format": "date-time"},
 		"User":      typed(platform.User{}), "Credentials": required(fields("username password"), "username", "password"), "Setup": required(fields("username password setupToken"), "username", "password", "setupToken"), "CreateUser": required(fields("username password role"), "username", "password", "role"), "Password": required(fields("current password"), "password"),
 		"AuthStatus": fields("setupRequired:bool registration:bool approval:bool passwordless:bool providers:object apiLevel:int desktop:object"), "Registration": fields("pending:bool message"), "Challenge": fields("mfaRequired:bool totp:bool passkey:bool"), "Code": required(fields("code"), "code"), "TOTPFinish": required(fields("challenge code"), "challenge", "code"), "TOTPEnrollment": fields("challenge secret uri"), "RecoveryCodes": fields("recoveryCodes:strings"), "PasskeyOptions": fields("challenge options:object"), "PasskeyFinish": schema{"type": "object", "description": "WebAuthn PublicKeyCredential JSON. Supply the ceremony challenge in X-WMI-Challenge.", "properties": schema{"id": schema{"type": "string"}, "rawId": schema{"type": "string"}, "type": schema{"type": "string", "const": "public-key"}, "response": schema{"type": "object", "additionalProperties": true}, "clientExtensionResults": schema{"type": "object", "additionalProperties": true}}, "required": []string{"id", "rawId", "type", "response"}, "additionalProperties": true},

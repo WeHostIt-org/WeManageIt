@@ -32,6 +32,7 @@ import (
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/clienterrors"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
@@ -1982,6 +1983,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// the release Core runs, which Core serves next to the binaries.
 	agentModule.ReleaseManifest = versionModule.OwnRelease
 	versionModule.Register(private)
+	// The web app and WeManageIt Desktop report errors they catch to Core's log.
+	clienterrors.New().Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
 	// up: the version (which tells what to attack) is for signed-in users.
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
