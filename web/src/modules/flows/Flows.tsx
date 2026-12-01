@@ -93,6 +93,7 @@ import {
   type StepRun,
   type StepType,
 } from "./model";
+import { tabKeys } from "../../components/workspace";
 
 type RunInfo = ExecutionInfo;
 type Summary = {
@@ -1547,6 +1548,8 @@ export default function Flows({
                   type="button"
                   role="tab"
                   aria-selected={tab === id}
+                  tabIndex={tab === id ? 0 : -1}
+                  onKeyDown={tabKeys}
                   className={tab === id ? "active" : ""}
                   onClick={() => setTab(id)}
                 >
@@ -1654,7 +1657,7 @@ export default function Flows({
             )}
             {tab === "graph" && editing.kind !== "graph" && (
               <div className="bn-bar" role="toolbar" aria-label="Flow views">
-                <div className="seg" role="tablist" aria-label="View">
+                <div className="seg" role="group" aria-label="View">
                   {(
                     [
                       ["builder", "Builder"],
@@ -1665,8 +1668,7 @@ export default function Flows({
                     <button
                       key={id}
                       type="button"
-                      role="tab"
-                      aria-selected={outlineView === id}
+                      aria-pressed={outlineView === id}
                       className={outlineView === id ? "active" : ""}
                       onClick={() => setOutlineView(id)}
                     >

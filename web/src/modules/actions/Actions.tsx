@@ -61,6 +61,7 @@ import {
   type Language,
 } from "./Languages";
 import "./studio.css";
+import { tabKeys } from "../../components/workspace";
 
 // isWorkflow mirrors the server: a script that imports the workflow
 // helpers is a durable workflow.
@@ -984,6 +985,8 @@ export default function Actions({
             type="button"
             role="tab"
             aria-selected={view === id}
+            tabIndex={view === id ? 0 : -1}
+            onKeyDown={tabKeys}
             className={view === id ? "active" : ""}
             disabled={id !== "scripts" && !draft}
             onClick={() => setView(id)}
@@ -1092,6 +1095,8 @@ export default function Actions({
                       id={"editor-tab-" + id}
                       aria-controls={"editor-panel-" + id}
                       aria-selected={tab === id}
+                      tabIndex={tab === id ? 0 : -1}
+                      onKeyDown={tabKeys}
                       className={tab === id ? "active" : ""}
                       onClick={() => setTab(id)}
                     >

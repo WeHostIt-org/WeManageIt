@@ -17,6 +17,7 @@ import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import Builder, { noSelection } from "./builder/Builder";
 import { NodeIcon } from "./builder/icons";
 import { normalizeGraph, type Graph, type NodeSpec } from "./builder/graph";
+import { tabKeys } from "../../components/workspace";
 
 // Flow templates (Automation v2 MR 14): the gallery that starts a Builder
 // Flow from a built-in or workspace template, the dialog that saves a Flow
@@ -212,6 +213,8 @@ export function TemplateGallery({
             type="button"
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
+            onKeyDown={tabKeys}
             className={tab === id ? "active" : ""}
             onClick={() => {
               setTab(id);
@@ -626,6 +629,8 @@ export function ImportDialog({
             type="button"
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
+            onKeyDown={tabKeys}
             className={tab === id ? "active" : ""}
             onClick={() => {
               setTab(id);

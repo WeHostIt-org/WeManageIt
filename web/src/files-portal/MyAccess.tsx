@@ -3,7 +3,7 @@
 // SSH keys, and how to connect each file program.
 import { useCallback, useEffect, useState } from "react";
 import { ErrorBox, Field, Modal } from "../components/ui";
-import { Status } from "../components/workspace";
+import { tabKeys, Status } from "../components/workspace";
 import {
   expiryText,
   keyProblem,
@@ -314,8 +314,11 @@ function ConnectPanel({ me }: { me: Me }) {
               {list.map((x) => (
                 <button
                   key={x.protocol}
+                  type="button"
                   role="tab"
                   aria-selected={x.protocol === tab}
+                  tabIndex={x.protocol === tab ? 0 : -1}
+                  onKeyDown={tabKeys}
                   onClick={() => setTab(x.protocol)}
                 >
                   {x.label}

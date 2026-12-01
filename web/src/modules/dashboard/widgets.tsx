@@ -6,6 +6,7 @@ import {
   Ago,
   MetricStrip,
   Status,
+  tabKeys,
   type Tone,
 } from "../../components/workspace";
 import { Markdown } from "../actions/ResultView";
@@ -820,11 +821,7 @@ function Group(ctx: Context) {
             aria-selected={c.id === current.id}
             tabIndex={c.id === current.id ? 0 : -1}
             onClick={() => setActive(i)}
-            onKeyDown={(e) => {
-              const n =
-                e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-              if (n) setActive((i + n + children.length) % children.length);
-            }}
+            onKeyDown={tabKeys}
           >
             {c.title || c.type}
           </button>

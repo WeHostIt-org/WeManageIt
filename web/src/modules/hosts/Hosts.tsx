@@ -21,6 +21,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { tabKeys } from "../../components/workspace";
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
@@ -364,12 +365,19 @@ export default function Hosts({
                   </div>
                   {enabled && (
                     <>
-                      <div className="host-tabs" role="tablist">
+                      <div
+                        className="host-tabs"
+                        role="tablist"
+                        aria-label="Host sections"
+                      >
                         {tabs.map(([id, label]) => (
                           <button
                             key={id}
+                            type="button"
                             role="tab"
                             aria-selected={tab === id}
+                            tabIndex={tab === id ? 0 : -1}
+                            onKeyDown={tabKeys}
                             className={tab === id ? "active" : ""}
                             onClick={() => setTab(id)}
                           >

@@ -317,7 +317,7 @@ export function BuildPanel({
           idPrefix="ab"
         />
         {!proposal && (
-          <div className="seg" role="tablist" aria-label="What to build">
+          <div className="seg" role="group" aria-label="What to build">
             {(
               [
                 ["create", "Create"],
@@ -327,8 +327,7 @@ export function BuildPanel({
               <button
                 key={id}
                 type="button"
-                role="tab"
-                aria-selected={mode === id}
+                aria-pressed={mode === id}
                 className={mode === id ? "active" : ""}
                 disabled={id === "change" && !graph.nodes.length}
                 onClick={() => setMode(id)}

@@ -26,6 +26,7 @@ import {
   useProjects,
   when,
 } from "./shared";
+import { tabKeys } from "../../components/workspace";
 
 type Tab =
   | "overview"
@@ -114,8 +115,11 @@ export default function AssetPage({
         {tabs.map(([t, label]) => (
           <button
             key={t}
+            type="button"
             role="tab"
             aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
+            onKeyDown={tabKeys}
             className={tab === t ? "active" : ""}
             onClick={() => setTab(t)}
           >

@@ -508,7 +508,7 @@ export default function GraphEditor({
         </div>
       )}
       <div className="bn-bar" role="toolbar" aria-label="Flow views">
-        <div className="seg" role="tablist" aria-label="View">
+        <div className="seg" role="group" aria-label="View">
           {(
             [
               ["builder", "Builder"],
@@ -519,8 +519,7 @@ export default function GraphEditor({
             <button
               key={id}
               type="button"
-              role="tab"
-              aria-selected={view === id}
+              aria-pressed={view === id}
               className={view === id ? "active" : ""}
               onClick={() => setView(id)}
             >

@@ -39,6 +39,7 @@ import {
   type Overview,
   type Person,
 } from "./shared";
+import { tabKeys } from "../../components/workspace";
 
 function FindingDialog({
   id,
@@ -968,7 +969,11 @@ export default function Vulnerabilities({
               </small>
             </div>
           </section>
-          <div className="host-tabs" role="tablist">
+          <div
+            className="host-tabs"
+            role="tablist"
+            aria-label="Vulnerability sections"
+          >
             {(
               [
                 ["findings", "Findings"],
@@ -987,8 +992,11 @@ export default function Vulnerabilities({
             ).map(([id, label]) => (
               <button
                 key={id}
+                type="button"
                 role="tab"
                 aria-selected={tab === id}
+                tabIndex={tab === id ? 0 : -1}
+                onKeyDown={tabKeys}
                 className={tab === id ? "active" : ""}
                 onClick={() => setTab(id)}
               >

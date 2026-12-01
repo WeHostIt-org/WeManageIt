@@ -39,6 +39,7 @@ import {
   when,
 } from "./shared";
 import AssetPage from "./Asset";
+import { tabKeys } from "../../components/workspace";
 
 type Sort = {
   field: "name" | "kind" | "criticality" | "health" | "location";
@@ -107,8 +108,11 @@ function InventoryHome({ admin }: { admin: boolean }) {
         {tabs.map(([t, label]) => (
           <button
             key={t}
+            type="button"
             role="tab"
             aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
+            onKeyDown={tabKeys}
             className={tab === t ? "active" : ""}
             onClick={() => setTab(t)}
           >

@@ -19,6 +19,7 @@ import {
   type InboxItem,
   type InboxTab,
 } from "../modules/notify/myModel";
+import { tabKeys } from "./workspace";
 
 type Inbox = { unread: number; items: InboxItem[] };
 
@@ -138,6 +139,8 @@ export default function NotificationInbox({
               type="button"
               role="tab"
               aria-selected={tab === t.id}
+              tabIndex={tab === t.id ? 0 : -1}
+              onKeyDown={tabKeys}
               className={tab === t.id ? "active" : ""}
               onClick={() => setTab(t.id)}
             >
