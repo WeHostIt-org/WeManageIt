@@ -24,6 +24,27 @@ When the line count is reached, the viewer says older lines exist.
 - **Observe → Logs Browser** and **Observe → Explore** query logs kept over time: agents' journal and container logs, log files you allow, Core's service logs and OpenTelemetry logs, in LogQL ([Observability](OBSERVABILITY.md)). The viewers above read Docker live instead.
 - [Search](SEARCH.md#logs-executions-and-history) (`in:logs`) searches service logs, a container's logs and the Observe log store together.
 
+## Core's own log
+
+Core writes its own log to standard error (on a Windows service, `core.log` in the data directory), and the same lines go to **Overview → Service Logs**. Two settings, read when Core starts, decide what is written and how:
+
+| Variable | Values | Default |
+|---|---|---|
+| `WMI_LOG_LEVEL` | `debug`, `info`, `warn` (or `warning`), `error`: the least severe line written | `info` |
+| `WMI_LOG_FORMAT` | `text` (`time=… level=INFO msg="…" key=value`) or `json` (one JSON object per line, for log collectors) | `text` |
+
+Any other value stops Core at startup with a message naming the setting. Service Logs keep `info` and above whatever the level, so `debug` adds lines only to standard error.
+
+**Requests.** Core logs a line named `Request` when a request ends, with `request_id`, `method`, `route` (the route that answered, such as `GET /api/jobs/{id}`) or `path` (for the web app's own files and unknown paths), `status`, `bytes`, `duration_ms` and `remote` (the client's address). Answered requests are `debug`, refused ones (4xx) `info` and failures (5xx) `error`, so at the default level only requests that went wrong are logged; set `WMI_LOG_LEVEL=debug` for every request. A request whose handler crashes answers 500 and logs an `error` line with the stack.
+
+**Request IDs.** Every response has an `X-Request-ID` header, and error responses repeat it as `request_id` (`{"error": "…", "request_id": "…"}`). Quote it when reporting a problem. To find what happened, search Core's log or **Overview → Service Logs** for that ID. A request that arrives with its own `X-Request-ID` of 8–64 letters, digits, `-` or `_` (as many reverse proxies add) keeps it, so the proxy's log and Core's share the ID; any other value is replaced. A standby Core forwards the ID to the active Core with the request ([High availability](HIGH-AVAILABILITY.md)).
+
+**What is never logged.** Request lines carry no query strings, headers, cookies or bodies, and public link tokens are cut from paths (`/s/…`). Any field whose name says it holds a password, secret, token, cookie, credential or authorization is written as `[redacted]`.
+
+**Errors in the app.** When the web app or WeManageIt Desktop catches an error, it can report it to Core (`POST /api/client-errors`), which logs a `warn` line named `Client error` with `user_id`, `request_id`, `message`, `stack`, `component_stack`, `url` (without its query string), `user_agent` and `app_version`. Reports are cut to size, cleaned of line breaks, limited per person and not stored anywhere but the log ([API](API.md)).
+
+Lines from parts of Core not yet written for levelled logging get the level their words suggest: `error` for failures and errors, `warn` for warnings and retries, otherwise `info`.
+
 ## Inspection
 
 **Inspect** shows a container's full Docker inspection. Environment variable values are masked (`KEY=••••••`), since they often hold passwords and tokens. Administrators can **Reveal Values**, which is recorded in Activity as `container.inspect.reveal`. Every inspection is audited.
