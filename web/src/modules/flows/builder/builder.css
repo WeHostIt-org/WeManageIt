@@ -151,9 +151,8 @@
 }
 .bn-palette-list h4 {
   margin: 12px 4px 4px;
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--secondary);
 }
 .bn-palette-item {
@@ -226,9 +225,8 @@
 .bn-palette-sub {
   margin: 6px 0 2px;
   color: var(--secondary);
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 0.78125rem;
+  font-weight: 600;
 }
 .bn-node.missing {
   border-style: dashed;
@@ -1160,9 +1158,8 @@ textarea.nd-expr {
   margin: 0;
   padding: 8px 12px;
   border-bottom: 1px solid var(--edge);
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--secondary);
   position: sticky;
   top: 0;
@@ -2802,9 +2799,8 @@ input.nd-schedule-num {
 }
 .cb-group {
   margin: 8px 6px 4px;
-  font-size: 0.6875rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--secondary);
 }
 .cb-item {

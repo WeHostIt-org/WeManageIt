@@ -78,7 +78,8 @@ function Level({ level }: { level?: string }) {
       }
     >
       <Icon size={14} aria-hidden="true" />
-      {l}
+      {/* A data value: shown as the source gives it. */}
+      {level}
     </span>
   );
 }

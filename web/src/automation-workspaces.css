@@ -501,10 +501,9 @@ pre.code-view {
 }
 .timeline-now {
   grid-column: 1 / -1;
-  font-size: 0.75rem;
-  font-weight: 700;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--cyan);
-  text-transform: uppercase;
 }
 .item-schedules .panel-heading {
   display: flex;

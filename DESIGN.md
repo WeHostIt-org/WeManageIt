@@ -179,6 +179,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 - **Body** (1rem, `--text-body`): prose and controls.
 - **Data** (0.9375rem, `--text-data`): table cells, status text, resource meta line, facts values, row headers.
 - **Detail** (0.875rem, `--text-detail`): breadcrumbs, metric and fact labels, panel meta, tab badges, kind tags.
+- **Small label** (600, 0.78125rem / 12.5px, its own colour): group headings in palettes and lists, facet headings, column heads in the Flow builder, the timeline's Now. Never uppercase or tracked; the words are Title Case in source.
 
 Reading preferences live in Settings and are linked from the account menu. Comfortable (16px at the browser default) is the default; Compact and Larger presets set the same eight-step text scale (14–28px equivalent). Use rem for typography, with body/control, data and detail roles in reading.css. Preserve browser font defaults and zoom. Theme, standard/high/device contrast, extra reading spacing, underlined links and reduced motion are browser-local choices. Code editors and terminals follow text size without reconnecting sessions. OS reduced motion always takes precedence. Avoid fixed text-container heights and keep tables scrollable at larger sizes.
 

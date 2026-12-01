@@ -714,9 +714,8 @@ td {
   gap: 2px;
 }
 .stack-settings-index strong {
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--text-detail);
   margin: 12px 0 4px;
 }

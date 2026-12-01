@@ -2641,9 +2641,7 @@ td.mono {
 }
 .host-facts dt,
 .host-list dt {
-  font-size: 0.875rem;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
   color: var(--muted);
   font-weight: 600;
 }
@@ -3462,9 +3460,8 @@ dialog .form-actions {
 .search-group {
   display: block;
   margin: 6px 0 4px 8px;
-  font-size: 0.875rem;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--muted);
 }
 .search-option strong {
