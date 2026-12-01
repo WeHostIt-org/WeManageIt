@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
@@ -656,7 +657,15 @@ export default function FileManager({
             {listing && entries.length === 0 && (
               <p className="muted host-empty">This folder is empty.</p>
             )}
-            {!listing && !error && <p className="muted host-empty">Loading…</p>}
+            {!listing && !error && (
+              <LoadingPlaceholder
+                label="Loading files…"
+                headers={false}
+                columns={5}
+                rows={4}
+                inset
+              />
+            )}
           </TableWrap>
           {canChange && chosen.length === 0 && (
             <p className="muted small file-hint">{dropHint}</p>

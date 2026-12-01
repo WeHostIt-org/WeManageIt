@@ -383,19 +383,7 @@ export default function InfrastructureOverview({ admin }: { admin: boolean }) {
         )}
       </div>
       {!data ? (
-        <div className="monitor-servers" aria-busy="true">
-          {[0, 1, 2].map((n) => (
-            <article
-              key={n}
-              className="panel monitor-server infra-skeleton"
-              aria-hidden="true"
-            >
-              <i />
-              <i />
-              <i />
-            </article>
-          ))}
-        </div>
+        <LoadingPlaceholder label="Loading Servers…" kind="cards" rows={3} />
       ) : data.servers.length === 0 ? (
         <Empty
           title="No Servers Yet"

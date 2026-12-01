@@ -1091,7 +1091,12 @@ function AddAudience({
             />
           )}
           {audiences === null ? (
-            <p className="muted notify-small">Loading…</p>
+            <LoadingPlaceholder
+              label="Loading audiences…"
+              kind="list"
+              rows={3}
+              inset
+            />
           ) : live.length === 0 ? (
             <p className="muted notify-small">No audiences yet.</p>
           ) : shown.length === 0 ? (

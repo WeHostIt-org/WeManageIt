@@ -3052,18 +3052,6 @@ button.host-entry:hover:not(:disabled) {
   color: var(--muted);
   font-size: 0.875rem;
 }
-.infra-skeleton {
-  min-height: 220px;
-}
-.infra-skeleton i {
-  display: block;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--surface-eef2ec);
-}
-.infra-skeleton i:first-child {
-  width: 45%;
-}
 @media (max-width: 800px) {
   .monitor-alert {
     align-items: flex-start;

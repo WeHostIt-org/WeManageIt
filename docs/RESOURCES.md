@@ -77,7 +77,8 @@ The themes are generated rather than hand-written:
 - A field that must be filled in says **Required** beside its label (fields whose label already says "optional" or "required" do not repeat it).
 - Status colours are never the only signal: inbox items say **Critical** or **Warning**, run states are named for screen readers, and a warning, blocked or success notice starts with its own icon.
 - The window title names the open page, then the instance, so browser tabs and history are told apart.
-- **Reduce motion** in **Appearance & Reading** (or the system setting) also stops smooth scrolling and spinner animation.
+- **Reduce motion** in **Appearance & Reading** (or the system setting) also stops smooth scrolling, spinner animation and the sweep over loading placeholders.
+- A list or table still loading is a status named **Loading**, with grey placeholder rows under the real column headings.
 
 ## API
 

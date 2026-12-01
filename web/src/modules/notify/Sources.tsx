@@ -1719,7 +1719,14 @@ function EventsTab({ source }: { source: Source }) {
     <Panel title="Latest Events" flush>
       <ErrorBox error={error} />
       {!page ? (
-        <p className="notify-pad">{error ? "" : "Loading…"}</p>
+        !error && (
+          <LoadingPlaceholder
+            label="Loading events…"
+            headers={["When", "Level", "Title", "Type"]}
+            rows={3}
+            inset
+          />
+        )
       ) : page.events.length === 0 ? (
         <p className="notify-pad">No events from this source yet.</p>
       ) : (
