@@ -58,13 +58,13 @@
   color: var(--text-a55143);
 }
 .inv-health.warn {
-  color: var(--text-a78034);
+  color: var(--status-warn);
 }
 .inv-health.neutral {
   color: var(--secondary);
 }
 .inv-risk {
-  color: var(--text-a78034);
+  color: var(--status-warn);
   font-size: 0.85em;
 }
 .inv-crit {
@@ -75,7 +75,7 @@
   font-weight: 600;
 }
 .inv-crit.c2 {
-  color: var(--text-a78034);
+  color: var(--status-warn);
   font-weight: 600;
 }
 .inv-facts {
@@ -113,7 +113,7 @@
   color: var(--text-a55143);
 }
 .inv-timeline li.lvl-warning strong {
-  color: var(--text-a78034);
+  color: var(--status-warn);
 }
 .inv-timeline time {
   color: var(--secondary);
@@ -205,7 +205,7 @@
 }
 .gv-node.outlined rect {
   stroke-dasharray: 5 3;
-  stroke: var(--text-a78034);
+  stroke: var(--status-warn);
 }
 .gv-node.h-down rect {
   stroke: var(--text-a55143);
@@ -229,7 +229,7 @@
   fill: var(--text-a55143);
 }
 .gv-node.h-degraded .gv-health {
-  fill: var(--text-a78034);
+  fill: var(--status-warn);
 }
 .gv-node.h-ok .gv-health {
   fill: var(--text-3b8652);
