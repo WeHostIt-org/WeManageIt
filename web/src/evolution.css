@@ -24,6 +24,11 @@
   --divider: #687783;
   --control-edge: #34414d;
 }
+/* Warning text at 7:1 or better on every light surface, tinted badge
+   fills included (7.8:1 on the palest). Dark already clears it. */
+:root[data-contrast="more"]:not([data-theme="dark"]) {
+  --status-warn: #664300;
+}
 :root[data-theme="dark"][data-contrast="more"] {
   --divider: #9aa6b2;
   --control-edge: #e0e6ec;

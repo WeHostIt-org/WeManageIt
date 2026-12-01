@@ -366,27 +366,32 @@ export default function Hosts({
                   </div>
                   {enabled && (
                     <>
-                      <div
-                        className="host-tabs"
-                        role="tablist"
-                        aria-label="Host sections"
-                      >
-                        {tabs.map(([id, label]) => (
-                          <button
-                            key={id}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === id}
-                            tabIndex={tab === id ? 0 : -1}
-                            onKeyDown={tabKeys}
-                            className={tab === id ? "active" : ""}
-                            onClick={() => setTab(id)}
-                          >
-                            {label}
-                          </button>
-                        ))}
+                      <div className="host-tabs">
+                        {/* The tab list holds only tabs; Reload sits beside
+                            it in the same row. */}
+                        <div
+                          className="host-tablist"
+                          role="tablist"
+                          aria-label="Host sections"
+                        >
+                          {tabs.map(([id, label]) => (
+                            <button
+                              key={id}
+                              type="button"
+                              role="tab"
+                              aria-selected={tab === id}
+                              tabIndex={tab === id ? 0 : -1}
+                              onKeyDown={tabKeys}
+                              className={tab === id ? "active" : ""}
+                              onClick={() => setTab(id)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
                         {tab !== "files" && (
                           <button
+                            type="button"
                             className="icon-button"
                             aria-label="Reload host data"
                             onClick={loadHost}
