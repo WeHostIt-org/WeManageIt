@@ -23,6 +23,7 @@ import { Deliveries } from "./Deliveries";
 import { InstanceHealth } from "./HealthBanner";
 import { useContributions } from "../marketplace/Contributions";
 import { KindFields, KindSelect, type Kind } from "./KindFields";
+import { poll } from "../../lib/poll";
 
 type Delivery = {
   alerter: string;
@@ -247,8 +248,7 @@ function AlertsView({
   }
   useEffect(() => {
     void load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    return poll(load, 15000);
   }, [state, tab]);
   useEffect(() => {
     if (admin && tab === "channels") {

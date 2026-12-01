@@ -18,6 +18,7 @@ import {
   MinusCircle,
   XCircle,
 } from "lucide-react";
+import { poll } from "../lib/poll";
 
 export type Crumb = { label: string; onClick?: () => void };
 
@@ -445,8 +446,7 @@ export function Ago({
 }) {
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 15000);
-    return () => clearInterval(t);
+    return poll(() => tick((n) => n + 1), 15000);
   }, []);
   const d = new Date(at);
   return (

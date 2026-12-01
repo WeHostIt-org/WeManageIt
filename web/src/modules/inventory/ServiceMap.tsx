@@ -20,6 +20,7 @@ import {
   useKinds,
   useProjects,
 } from "./shared";
+import { poll } from "../../lib/poll";
 
 function focusFromHash() {
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
@@ -108,8 +109,7 @@ export default function ServiceMap() {
   useEffect(() => {
     void load();
     // Live enough: health is recomputed every 15 seconds on the server.
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    return poll(load, 15000);
   }, [query]);
   useEffect(() => {
     api<View[]>("/inventory/views")

@@ -59,6 +59,7 @@ import {
   type Version,
 } from "./model";
 import "./runbooks.css";
+import { poll } from "../../lib/poll";
 
 function go(hash: string) {
   history.pushState(null, "", hash);
@@ -2024,8 +2025,7 @@ function StepOutput({ run, step }: { run: Run; step: RunStep }) {
   // While it runs, its output grows: read it again every few seconds.
   useEffect(() => {
     if (step.state !== "running") return;
-    const t = setInterval(() => void load(), 3000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 3000);
   }, [step.state, load]);
   return (
     <div className="rb-output">

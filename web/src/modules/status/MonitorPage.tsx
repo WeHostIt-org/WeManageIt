@@ -38,6 +38,7 @@ import {
   type Monitor,
   type Tag,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 const ranges = ["1h", "6h", "24h", "7d", "30d", "1y"] as const;
 const rangeWords: Record<string, string> = {
@@ -118,8 +119,7 @@ export default function MonitorPage({
   }, [id, creating]);
   useEffect(() => {
     load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    return poll(load, 15000);
   }, [load]);
   useEffect(() => {
     if (creating || tab !== "overview") return;

@@ -93,6 +93,7 @@ import NodePalette, { DRAG_OPERATION, DRAG_TYPE } from "./NodePalette";
 import { tidy } from "./tidy";
 import { SCHEDULE, scheduleSummary } from "./schedule";
 import { left } from "./listen";
+import { poll } from "../../../lib/poll";
 
 export const NODE_W = 220;
 export const nodeHeight = (inputs: number, outputs: number) =>
@@ -396,8 +397,7 @@ function FlowNode({ data, selected }: NodeProps<Node<NodeData>>) {
 function ListeningTag({ until }: { until: number }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return poll(() => setNow(Date.now()), 1000);
   }, []);
   return (
     <span className="bn-listen-tag" title="Listening for a test event">

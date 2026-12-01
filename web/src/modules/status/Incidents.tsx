@@ -26,6 +26,7 @@ import {
   type Monitor,
   type StatusPage,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 const markdownHint =
   "Markdown: **bold**, *italic*, `code`, links and lists. Visitors of the chosen pages see it.";
@@ -67,14 +68,14 @@ export default function Incidents({ role }: { role: Role }) {
   }, []);
   useEffect(() => {
     load();
-    const t = setInterval(load, 30000);
+    const stopT = poll(load, 30000);
     api<StatusPage[]>("/uptime/pages")
       .then(setPages)
       .catch(() => {});
     api<Monitor[]>("/uptime/monitors")
       .then(setMonitors)
       .catch(() => {});
-    return () => clearInterval(t);
+    return () => stopT();
   }, [load]);
 
   const pageNames = pages.map((p) => ({ id: p.id, name: p.title }));

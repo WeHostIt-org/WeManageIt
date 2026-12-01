@@ -190,6 +190,7 @@ import {
   type Invitation,
   type Workspace,
 } from "./modules/workspaces/shared";
+import { poll } from "./lib/poll";
 
 // named lazily loads a module's named export as a component.
 function named<M extends Record<K, ComponentType<any>>, K extends keyof M>(
@@ -854,8 +855,7 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     void refresh();
-    const timer = setInterval(refresh, settings.refreshSeconds * 1000);
-    return () => clearInterval(timer);
+    return poll(refresh, settings.refreshSeconds * 1000);
   }, [user?.id, settings.refreshSeconds]);
   const siteKey = (id: string) => "wmi.website." + id;
   async function loadSites(prefer?: string) {

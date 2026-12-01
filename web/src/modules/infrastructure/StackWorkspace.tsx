@@ -31,6 +31,7 @@ import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { exploreFor } from "../observe/inventory";
 import ObserveTab from "./ObserveTab";
 import { StackCostTab } from "../costs/Cost";
+import { poll } from "../../lib/poll";
 
 type Service = {
   name: string;
@@ -139,10 +140,10 @@ export default function StackWorkspace({
         .catch((e) => live && setSourceError(message(e)));
     };
     load();
-    const timer = setInterval(load, 15000);
+    const stopTimer = poll(load, 15000);
     return () => {
       live = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [stack.id, stack.version]);
 

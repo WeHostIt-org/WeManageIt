@@ -28,6 +28,7 @@ import {
 import { fromPairs } from "./api";
 import { CollectorsTab, OwnCollector } from "./Collectors";
 import { ProfilesTab } from "../profiles/ProfilesIngestion";
+import { poll } from "../../../lib/poll";
 
 type LogSource = {
   kind: "journald" | "file" | "containers";
@@ -1315,11 +1316,7 @@ function IngestStats() {
   const s = useLoad(() => api<Stats>("/observe/ingest/stats"));
   // Counters move with every write, so they are read again on a timer.
   useEffect(() => {
-    const t = setInterval(
-      () => document.visibilityState === "visible" && void s.reload(),
-      15_000,
-    );
-    return () => clearInterval(t);
+    return poll(() => void s.reload(), 15_000);
     // s.reload is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

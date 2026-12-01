@@ -62,6 +62,8 @@ With [high availability](HIGH-AVAILABILITY.md), standbys forward the stream to t
 
 `reload` is debounced and runs one at a time. While the stream is down (refused, buffered by a proxy, or still connecting after 10 seconds), views poll every 15 seconds instead.
 
+Pages that refresh on a timer (the refresh interval in **Settings → General → Workspace**, a running execution's progress, clocks and "updated 4s ago" labels) pause while their browser tab is hidden, so a tab left open in the background sends no requests. When you come back to the tab, anything that fell due while it was hidden refreshes at once, then the usual interval carries on. In code, use `poll(fn, ms)` (inside an effect) or `usePoll(fn, ms)` from `web/src/lib/poll.ts` rather than `setInterval`. Two screens keep polling in the background on purpose: the database maintenance screen and the Core upgrade screen, which wait for Core to restart and reload the tab into the new version as soon as it answers.
+
 These refreshes are quiet: they do not show the loading bar under the header or a spinner in a button. The bar is for pages you open and actions you start (see [Loading States](../DESIGN.md#loading-states)).
 
 When a view holds unsaved input, `dirty` returns true. A change then does not overwrite the input; `LiveNotice` says the view was updated elsewhere and offers **Reload**.

@@ -11,6 +11,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import "./notify.css";
+import { poll } from "../../lib/poll";
 
 // The Notifications workspace (docs/NOTIFICATIONS.md): events from every
 // source, routed to channels and subscribers. This file holds its Overview
@@ -91,10 +92,10 @@ export function NotificationsOverview({ user }: { user: User }) {
       }
     }
     void load();
-    const timer = setInterval(load, 15000);
+    const stopTimer = poll(load, 15000);
     return () => {
       live = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [admin]);
   const failing = deliveries ? failingChannels(deliveries.deliveries) : null;

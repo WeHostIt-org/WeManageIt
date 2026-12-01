@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
+import { poll } from "../../lib/poll";
 
 type Kind = "repository" | "sync";
 type Window = { days: string[]; start: string; end: string };
@@ -138,8 +139,7 @@ export default function Automation() {
   }
   useEffect(() => {
     void load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    return poll(load, 15000);
   }, []);
   useLive(["api:/gitops", ...(job ? [`job:${job}`] : [])], load);
   const find = (t: Target) =>

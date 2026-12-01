@@ -9,6 +9,7 @@ import {
   type Metric,
 } from "../../components/workspace";
 import LineChart, { type Series } from "../../components/LineChart";
+import { poll } from "../../lib/poll";
 
 type Pool = {
   name: string;
@@ -96,8 +97,7 @@ export function QueuePanel() {
         })
         .catch((e) => setError(message(e)));
     void load();
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return poll(load, 5000);
   }, []);
   useEffect(() => {
     setH(null);
@@ -106,8 +106,7 @@ export function QueuePanel() {
         .then(setH)
         .catch((e) => setError(message(e)));
     void load();
-    const t = setInterval(load, 60000);
-    return () => clearInterval(t);
+    return poll(load, 60000);
   }, [range]);
   if (!q)
     return (

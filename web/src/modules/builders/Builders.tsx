@@ -16,6 +16,7 @@ import {
   DetailsEditor,
   useResourceDetails,
 } from "../resources/Resources";
+import { poll } from "../../lib/poll";
 
 export type AWSConfig = {
   region: string;
@@ -549,8 +550,7 @@ export default function Builders({
   }
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 15000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 15000);
   }, []);
   async function check(b: Builder) {
     setBusy(true);

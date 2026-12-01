@@ -39,6 +39,7 @@ import {
   type TeleportLogins,
   type TeleportServerAccess,
 } from "../teleport/types";
+import { poll } from "../../lib/poll";
 
 const TerminalView = lazy(() => import("./TerminalView"));
 
@@ -122,8 +123,7 @@ export default function Terminals({
     void api<TerminalSettings>("/terminals/settings")
       .then(setSettings)
       .catch(() => undefined);
-    const timer = setInterval(load, 5000);
-    return () => clearInterval(timer);
+    return poll(load, 5000);
   }, []);
   useEffect(() => {
     if (!request) return;

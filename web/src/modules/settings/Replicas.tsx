@@ -3,6 +3,7 @@ import { Server } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
+import { poll } from "../../lib/poll";
 
 type Replica = {
   id: string;
@@ -37,10 +38,10 @@ export function Replicas() {
         })
         .catch((e) => live && setError(message(e)));
     void load();
-    const t = setInterval(load, 10000);
+    const stopT = poll(load, 10000);
     return () => {
       live = false;
-      clearInterval(t);
+      stopT();
     };
   }, []);
   if (!list) return <ErrorBox error={error} />;

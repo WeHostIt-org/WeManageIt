@@ -8,6 +8,7 @@
 // A key ending in * matches by prefix. When the stream is down, views poll.
 import { useEffect, useRef, useState } from "react";
 import { inBackground } from "./loading";
+import { poll as pollVisible } from "./poll";
 
 export type Change = { kind: string; id: string; resource?: string };
 
@@ -243,19 +244,18 @@ export function useLive(
     };
     const f = feed();
     const unsubscribe = f.subscribe(keys, fire);
-    let poller: ReturnType<typeof setInterval> | undefined;
+    // While the stream is down, poll; it rests while the tab is hidden and
+    // reads once when the tab is shown again (lib/poll.ts).
+    let stopPoll: (() => void) | undefined;
     const unwatch = f.watch((s) => {
-      clearInterval(poller);
-      poller = undefined;
-      if (s === "down" && poll > 0)
-        poller = setInterval(() => {
-          if (document.visibilityState !== "hidden") fire();
-        }, poll);
+      stopPoll?.();
+      stopPoll = undefined;
+      if (s === "down" && poll > 0) stopPoll = pollVisible(fire, poll);
     });
     return () => {
       live = false;
       clearTimeout(timer);
-      clearInterval(poller);
+      stopPoll?.();
       unwatch();
       unsubscribe();
     };

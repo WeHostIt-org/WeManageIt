@@ -36,6 +36,7 @@ import {
   type InfrastructureOverview as Overview,
   type InfrastructureServer,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 const icons: Record<string, typeof Server> = {
   Server,
@@ -58,7 +59,7 @@ function useOverview() {
   useEffect(() => {
     let stopped = false,
       timer: ReturnType<typeof setTimeout> | undefined;
-    async function poll() {
+    async function read() {
       clearTimeout(timer);
       if (document.hidden) return;
       try {
@@ -70,13 +71,13 @@ function useOverview() {
       } catch (e) {
         if (!stopped) setError(message(e));
       }
-      if (!stopped) timer = setTimeout(poll, every.current * 500);
+      if (!stopped) timer = setTimeout(read, every.current * 500);
     }
     const visible = () => {
-      if (!document.hidden) void poll();
+      if (!document.hidden) void read();
     };
     document.addEventListener("visibilitychange", visible);
-    void poll();
+    void read();
     return () => {
       stopped = true;
       clearTimeout(timer);
@@ -90,8 +91,7 @@ function useOverview() {
 function useNow() {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return poll(() => setNow(Date.now()), 1000);
   }, []);
   return now;
 }

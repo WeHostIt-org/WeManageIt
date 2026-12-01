@@ -21,6 +21,7 @@ import {
 } from "../status/model";
 import type { AttentionItem } from "../resources/Overview";
 import type { Data, Result, Widget } from "./model";
+import { poll } from "../../lib/poll";
 
 // Context is what a widget is given: its own settings, the reads it
 // uses, and ways to act.
@@ -608,8 +609,7 @@ function Clock(ctx: Context) {
   const [now, setNow] = useState(() => new Date());
   const seconds = ctx.config.seconds === true;
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), seconds ? 1000 : 15000);
-    return () => clearInterval(t);
+    return poll(() => setNow(new Date()), seconds ? 1000 : 15000);
   }, [seconds]);
   const zones = list(ctx.config.zones);
   const fmt = (zone?: string) =>

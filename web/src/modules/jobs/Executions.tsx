@@ -61,6 +61,7 @@ import {
 import { RunInspector } from "./RunInspector";
 import { QueueSettings } from "./QueueSettings";
 import "./executions.css";
+import { poll } from "../../lib/poll";
 
 export { JobDialog } from "./JobDialog";
 export { memory } from "./model";
@@ -257,8 +258,7 @@ export default function Executions({
   const running = first.some((j) => j.state === "running");
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return poll(() => setNow(Date.now()), 1000);
   }, [running]);
 
   const items = useMemo(() => {

@@ -41,6 +41,7 @@ import SoftwareTab from "../software/SoftwareTab";
 import { ServerFail2ban } from "../fail2ban/Fail2ban";
 import { RunbooksPanel } from "../runbooks/Panels";
 import { FrozenChip } from "../changes/Gate";
+import { poll } from "../../lib/poll";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -163,10 +164,10 @@ export default function ServerWorkspace({
     api<HostDetails>(`/environments/${id}/host`)
       .then((h) => live && setHost(h))
       .catch(() => {});
-    const timer = setInterval(load, refreshSeconds * 1000);
+    const stopTimer = poll(load, refreshSeconds * 1000);
     return () => {
       live = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [id, refreshSeconds, admin]);
 

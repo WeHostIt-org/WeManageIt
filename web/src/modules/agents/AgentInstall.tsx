@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { AgentOptionList } from "./AgentOptionList";
 import { agentOptions, available } from "./agentOptions";
+import { poll } from "../../lib/poll";
 
 // installOptions are the options a new Server can start with.
 const installOptions = agentOptions.filter((o) => o.install);
@@ -54,8 +55,7 @@ export default function AgentInstall({
         // Keep waiting; the next check may succeed.
       }
     };
-    const timer = setInterval(check, 3000);
-    return () => clearInterval(timer);
+    return poll(check, 3000);
   }, [install, connected]);
   async function generate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

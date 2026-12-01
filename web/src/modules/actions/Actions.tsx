@@ -62,6 +62,7 @@ import {
 } from "./Languages";
 import "./studio.css";
 import { tabKeys } from "../../components/workspace";
+import { poll } from "../../lib/poll";
 
 // isWorkflow mirrors the server: a script that imports the workflow
 // helpers is a durable workflow.
@@ -400,8 +401,7 @@ export default function Actions({
     if (!draft?.id) return;
     const id = draft.id;
     void loadRuns(id);
-    const timer = setInterval(() => loadRuns(id), 5000);
-    return () => clearInterval(timer);
+    return poll(() => loadRuns(id), 5000);
   }, [draft?.id]);
   // Inputs follow the script's parameters as it changes.
   useEffect(() => {

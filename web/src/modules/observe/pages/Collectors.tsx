@@ -9,6 +9,7 @@ import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Ago, Panel, Status, type Tone } from "../../../components/workspace";
 import { CopyButton, Note, useLoad } from "./common";
+import { poll } from "../../../lib/poll";
 
 type Flow = {
   accepted: number | null;
@@ -80,10 +81,7 @@ export function CollectorsTab() {
     list.reload,
   );
   useEffect(() => {
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") void list.reload();
-    }, 30_000);
-    return () => clearInterval(t);
+    return poll(() => void list.reload(), 30_000);
   }, [list.reload]);
   const data = list.data;
   return (

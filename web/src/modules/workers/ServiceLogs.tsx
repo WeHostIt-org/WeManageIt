@@ -10,6 +10,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { LogArchive } from "./LogArchive";
+import { poll } from "../../lib/poll";
 
 type Line = {
   id: number;
@@ -54,8 +55,7 @@ export default function ServiceLogs() {
   useEffect(() => {
     void load();
     if (!live || before) return;
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
+    return poll(load, 3000);
   }, [filters, before, live]);
   useEffect(() => {
     void api<string[]>("/service-logs/sources")

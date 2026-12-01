@@ -18,6 +18,7 @@ import SchemaForm, {
 } from "../actions/SchemaForm";
 import { Markdown } from "../actions/ResultView";
 import { ApprovalTeleport } from "../teleport/ApprovalTeleport";
+import { poll } from "../../lib/poll";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
@@ -261,8 +262,7 @@ export default function Approvals({ workspace }: { workspace?: string }) {
   }
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 10000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 10000);
   }, [workspace, all]);
   return (
     <>

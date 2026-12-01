@@ -11,6 +11,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { poll } from "../../lib/poll";
 
 type Trigger = {
   id: string;
@@ -323,8 +324,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
     void api<Contribution[]>("/plugins/contributions")
       .then((c) => setEvents(c.filter((x) => x.kind === "event")))
       .catch(() => {});
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return poll(load, 5000);
   }, [workspaceId]);
   function blank(): Trigger {
     return {

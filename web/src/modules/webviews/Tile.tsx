@@ -30,6 +30,7 @@ import {
   type Item,
   type WebApp,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 export function PageIcon({ item, size = 20 }: { item: Item; size?: number }) {
   return item.icon ? (
@@ -251,10 +252,7 @@ export default function Tile({
   }, []);
   useEffect(() => {
     if (!item.refresh) return;
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") setReloads((n) => n + 1);
-    }, item.refresh * 1000);
-    return () => clearInterval(t);
+    return poll(() => setReloads((n) => n + 1), item.refresh * 1000);
   }, [item.refresh]);
 
   // Resizing snaps to the board's columns and rows.
