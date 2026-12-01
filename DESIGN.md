@@ -204,6 +204,8 @@ The header workspace-area switcher groups pages into Dashboard, Overview, Infras
 
 **Density.** `--row-pad`, `--panel-pad` and `--gap` set row, panel and page rhythm; Compact (`data-density="compact"`) tightens all three without touching text size. Comfortable is the default.
 
+**Spacing scale.** Fixed gaps, paddings and margins use `--space-2` … `--space-32` (evolution.css), rem steps named by their pixel size at the default text size: 2 (0.125rem), 4, 6, 8, 10, 12, 14, 16, 20, 24 and 32 (2rem). They grow with text size, as rem does; density uses the three tokens above instead. A value off the scale (any px spacing, which does not grow with text size, and odd rem steps) stays written out; never round a value to a step.
+
 ### Named Rules
 **The List Stays Mounted Rule.** Detail pages open over their list, which stays mounted but hidden underneath, so browser Back restores filters, sort and scroll. Detail pages carry breadcrumbs back to the list.
 
@@ -222,6 +224,12 @@ Graphite is flat. Depth is tonal: canvas, panel and raised surfaces, separated b
 ## Shapes
 
 Outer panels have gently rounded 12px corners; insets inside a panel (log output, language summary, promotion stages, simulation results, inline errors) use 8px; controls 7px; kind tags 6px; floating menus 10px; tab badges are pills; step markers are circles. Borders are 1px throughout; the selected tab is the only 2px line.
+
+The radii are tokens in evolution.css: `--radius-tag` (6px), `--radius-control` (7px), `--radius-inset` (8px), `--radius-menu` (10px), `--radius-panel` (12px) and `--radius-pill` (999px). A rule whose radius is exactly one of these uses the token; other radii (circles at 50%, one 99px pill, and older 2–5px, 9px, 11px and 13–16px corners) stay written out.
+
+## Motion
+
+Motion is brief and functional: colour and border fades on hover, a sheet sliding in, loading indicators. Transition timings use `--duration-140`, `--duration-150` and `--duration-160` and the easing `--ease-out-expo` (`cubic-bezier(0.16, 1, 0.3, 1)`), in evolution.css; other timings (loading loops, one-off durations, the plain CSS easing keywords) stay written out. Reduced motion (the system setting, or Reduce motion in Appearance & Reading, `data-reduce-motion="true"`) shortens every animation and transition to 0.01ms in reading.css with `!important`, so durations set from these tokens stop too.
 
 ## Components
 

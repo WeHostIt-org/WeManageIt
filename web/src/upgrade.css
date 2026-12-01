@@ -3,7 +3,7 @@
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 2rem 1rem;
+  padding: var(--space-32) var(--space-16);
   background: var(--canvas);
   color: var(--foreground);
   --upgrade-tone: var(--cyan);
@@ -21,11 +21,11 @@
   width: min(36rem, 100%);
   display: flex;
   flex-direction: column;
-  gap: 1rem;
-  padding: 2rem var(--panel-pad) var(--panel-pad);
+  gap: var(--space-16);
+  padding: var(--space-32) var(--panel-pad) var(--panel-pad);
   background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 .upgrade-card .brand {
   font-family: "Press Start 2P", monospace;
@@ -40,8 +40,8 @@
   place-items: center;
   width: 3.5rem;
   height: 3.5rem;
-  margin-top: 0.5rem;
-  border-radius: 999px;
+  margin-top: var(--space-8);
+  border-radius: var(--radius-pill);
   color: var(--upgrade-tone);
   background: var(--panel-raised);
   border: 1px solid var(--divider);
@@ -59,7 +59,7 @@
 }
 .upgrade-versions {
   display: flex;
-  gap: 0.625rem;
+  gap: var(--space-10);
   align-items: center;
   margin: 0;
   color: var(--secondary);
@@ -70,16 +70,16 @@
 }
 .upgrade-steps {
   list-style: none;
-  margin: 0.5rem 0 0;
+  margin: var(--space-8) 0 0;
   padding: 0;
   border-top: 1px solid var(--divider);
 }
 .upgrade-steps li {
   display: grid;
   grid-template-columns: 1.75rem 1fr;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: start;
-  padding: 0.875rem 0;
+  padding: var(--space-14) 0;
   border-bottom: 1px solid var(--divider);
   color: var(--secondary);
 }
@@ -97,7 +97,7 @@
   place-items: center;
   width: 1.75rem;
   height: 1.75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--control-edge);
 }
 .upgrade-steps li[data-state="active"] {
@@ -124,12 +124,12 @@
   font-variant-numeric: tabular-nums;
 }
 .upgrade-slow {
-  padding: 0.875rem 1rem;
+  padding: var(--space-14) var(--space-16);
   border: 1px solid var(--status-warn);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }
 .upgrade-slow p {
-  margin: 0.375rem 0 0;
+  margin: var(--space-6) 0 0;
   color: var(--secondary);
 }
 .upgrade-log summary {
@@ -139,10 +139,10 @@
 .upgrade-log pre {
   max-height: 16rem;
   overflow: auto;
-  margin: 0.5rem 0 0;
-  padding: 0.75rem;
+  margin: var(--space-8) 0 0;
+  padding: var(--space-12);
   background: var(--canvas);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   white-space: pre-wrap;
   font-size: 0.8125rem;
 }
@@ -165,18 +165,18 @@
 .update-notice {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   border: 1px solid var(--control-edge);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--panel);
   white-space: nowrap;
 }
 .update-notice > button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   min-height: 2rem;
-  padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+  padding: var(--space-4) var(--space-6) var(--space-4) var(--space-12);
   border: 0;
   background: none;
   color: var(--foreground);
@@ -186,7 +186,7 @@
   color: var(--cyan);
 }
 .update-notice > button.icon-button {
-  padding: 0.25rem 0.5rem 0.25rem 0.25rem;
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4);
   color: var(--secondary);
 }
 @media (max-width: 720px) {
@@ -199,17 +199,17 @@
 .upgrade-core {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: center;
-  padding: 0.875rem 1rem;
+  padding: var(--space-14) var(--space-16);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }
 .upgrade-core > div {
   flex: 1 1 16rem;
 }
 .upgrade-core p {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
 }
 
 /* Versions: agents. The table fits the panel instead of scrolling: text and
@@ -221,14 +221,14 @@
   white-space: normal;
   table-layout: fixed;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   border-collapse: separate;
   border-spacing: 0;
   overflow: hidden;
 }
 .versions-agents-table th,
 .versions-agents-table td {
-  padding: 0.625rem 0.75rem;
+  padding: var(--space-10) var(--space-12);
   vertical-align: top;
   overflow-wrap: anywhere;
 }
@@ -239,15 +239,15 @@
   width: 38%;
 }
 .versions-agents-table td small {
-  margin-top: 0.25rem;
+  margin-top: var(--space-4);
 }
 .versions-agents-table .badge {
   white-space: normal;
 }
 .versions-agents-table td > button {
   display: block;
-  margin-top: 0.375rem;
-  padding: 0.25rem 0.625rem;
+  margin-top: var(--space-6);
+  padding: var(--space-4) var(--space-10);
 }
 @container (max-width: 24rem) {
   .versions-agents-table thead {
@@ -256,8 +256,8 @@
   .versions-agents-table tr {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 0.25rem 0.75rem;
-    padding: 0.625rem 0.75rem;
+    gap: var(--space-4) var(--space-12);
+    padding: var(--space-10) var(--space-12);
     border-bottom: 1px solid var(--border-edf0e9);
   }
   .versions-agents-table tr:last-child {
@@ -292,7 +292,7 @@
 .maintenance-bar {
   display: block;
   height: 6px;
-  margin-top: 0.5rem;
+  margin-top: var(--space-8);
   border-radius: 3px;
   background: var(--panel-raised);
   overflow: hidden;
@@ -311,8 +311,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.25rem 1rem;
-  margin-top: 0.25rem;
+  gap: var(--space-4) var(--space-16);
+  margin-top: var(--space-4);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
@@ -321,12 +321,12 @@
 .database-image-notice {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: start;
 }
 .database-image-notice > svg {
-  margin-top: 0.125rem;
+  margin-top: var(--space-2);
 }
 .database-image-notice p {
-  margin: 0.25rem 0 0.625rem;
+  margin: var(--space-4) 0 var(--space-10);
 }

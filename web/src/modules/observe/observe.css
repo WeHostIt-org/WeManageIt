@@ -22,19 +22,19 @@
 }
 .ox-note {
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.625rem 0.875rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-10) var(--space-14);
   color: var(--secondary);
   font-size: var(--text-data, 0.9375rem);
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: center;
 }
 .ox-field-error {
   color: var(--status-bad);
   font-size: var(--text-data, 0.9375rem);
-  margin: 0.25rem 0;
+  margin: var(--space-4) 0;
 }
 .ox-hint {
   color: var(--status-warn);
@@ -43,7 +43,7 @@
 .ox-verdict {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .ox-mono,
 .ox-pre,
@@ -52,8 +52,8 @@
 }
 .ox-pre {
   background: var(--canvas);
-  border-radius: 8px;
-  padding: 0.75rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-12);
   max-height: 28rem;
   overflow: auto;
   white-space: pre-wrap;
@@ -66,7 +66,7 @@
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .ox-plain code,
 .ox-preview code {
@@ -118,7 +118,7 @@
 .ox-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: 0.75rem var(--gap);
+  gap: var(--space-12) var(--gap);
   align-items: end;
 }
 .ox-grid .field {
@@ -130,14 +130,14 @@
 .ox-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.625rem 1rem;
+  gap: var(--space-10) var(--space-16);
   align-items: flex-end;
-  margin: 0.75rem 0;
+  margin: var(--space-12) 0;
 }
 .ox-options label,
 .ox-filters label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
   min-width: 0;
@@ -154,7 +154,7 @@
 }
 .ox-inline {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   flex-wrap: wrap;
 }
 
@@ -171,26 +171,26 @@
 .ox-caption {
   caption-side: top;
   text-align: left;
-  padding: 0.625rem 1.25rem;
+  padding: var(--space-10) var(--space-20);
   color: var(--secondary);
   font-size: var(--text-detail, 0.875rem);
 }
 .ox-states {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-4) var(--space-12);
 }
 
 /* Time picker */
 .ox-time {
   position: relative;
   display: inline-flex;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .ox-time > button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .ox-time-menu {
   position: absolute;
@@ -199,12 +199,12 @@
   z-index: 30;
   background: var(--panel-raised);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   box-shadow: 0 12px 32px #0006;
-  padding: 0.75rem;
+  padding: var(--space-12);
   display: grid;
   grid-template-columns: minmax(10rem, auto) minmax(14rem, 18rem);
-  gap: 1rem;
+  gap: var(--space-16);
   width: max-content;
   max-width: calc(100vw - 2rem);
 }
@@ -213,7 +213,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.125rem;
+  gap: var(--space-2);
 }
 .ox-time-menu ul button {
   width: 100%;
@@ -227,13 +227,13 @@
 }
 .ox-time-menu form {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   border-left: 1px solid var(--divider);
-  padding-left: 1rem;
+  padding-left: var(--space-16);
 }
 .ox-time-menu label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
 }
@@ -250,7 +250,7 @@
     border-left: 0;
     padding-left: 0;
     border-top: 1px solid var(--divider);
-    padding-top: 0.75rem;
+    padding-top: var(--space-12);
   }
 }
 
@@ -261,35 +261,35 @@
 .ox-ds {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
 }
 .ox-queries {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   justify-items: start;
 }
 .ox-query {
   width: 100%;
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.75rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-12);
   min-width: 0;
 }
 .ox-query > header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
-  margin-bottom: 0.5rem;
+  gap: var(--space-8) var(--space-16);
+  margin-bottom: var(--space-8);
 }
 .ox-query > header .check {
   margin: 0;
 }
 .ox-query > header label {
   display: inline-flex;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
@@ -298,7 +298,7 @@
   margin-left: auto;
 }
 .ox-mode {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-8);
 }
 .ox-mode [aria-pressed="true"],
 .ox-results [aria-pressed="true"],
@@ -309,11 +309,11 @@
 }
 .ox-builder {
   display: grid;
-  gap: 0.625rem;
+  gap: var(--space-10);
 }
 .ox-builder-row {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   border: 0;
   padding: 0;
   margin: 0;
@@ -324,7 +324,7 @@
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
   padding: 0;
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-4);
 }
 .ox-builder-row > input {
   width: min(100%, 32rem);
@@ -332,7 +332,7 @@
 .ox-filter {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
 }
 .ox-preview {
@@ -342,10 +342,10 @@
 .ox-browser {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .ox-browser h4 {
-  margin: 0 0 0.375rem;
+  margin: 0 0 var(--space-6);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
 }
@@ -371,19 +371,19 @@
 }
 .ox-json {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
 }
 .ox-run {
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 1rem 0 0.75rem;
+  gap: var(--space-8);
+  margin: var(--space-16) 0 var(--space-12);
 }
 .ox-results {
   display: grid;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+  gap: var(--space-12);
+  margin-top: var(--space-12);
   min-width: 0;
 }
 .ox-viz {
@@ -391,15 +391,15 @@
   width: 100%;
 }
 .ox-trace {
-  margin-top: 1rem;
+  margin-top: var(--space-16);
   border-top: 1px solid var(--divider);
-  padding-top: 0.75rem;
+  padding-top: var(--space-12);
 }
 .ox-row-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
+  gap: var(--space-16);
   flex-wrap: wrap;
 }
 .ox-row-head h3 {
@@ -409,11 +409,11 @@
 }
 .ox-inspect {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   min-width: 0;
 }
 .ox-inspect h3 {
-  margin: 0.5rem 0 0;
+  margin: var(--space-8) 0 0;
   font-size: 1.0625rem;
 }
 .ox-history {
@@ -424,7 +424,7 @@
 .ox-history li {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-16);
   flex-wrap: wrap;
   padding: var(--row-pad) 0;
   border-bottom: 1px solid var(--divider);
@@ -434,7 +434,7 @@
 }
 .ox-history li > div:first-child {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   min-width: 0;
   flex: 1 1 20rem;
 }
@@ -443,7 +443,7 @@
 }
 .ox-history label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
 }
@@ -451,10 +451,10 @@
 /* Browsers */
 .ox-search {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-12);
 }
 .ox-namelist {
   list-style: none;
@@ -470,7 +470,7 @@
   border-bottom: 1px solid var(--divider);
   border-radius: 0;
   background: none;
-  padding: 0.5rem 0.25rem;
+  padding: var(--space-8) var(--space-4);
   font-family: "Cascadia Code", Consolas, monospace;
   font-size: var(--text-detail, 0.875rem);
   overflow-wrap: anywhere;
@@ -484,7 +484,7 @@
 }
 .ox-sub {
   font-size: 1.0625rem;
-  margin: 1rem 0 0.5rem;
+  margin: var(--space-16) 0 var(--space-8);
 }
 .ox-multiples {
   display: grid;
@@ -495,13 +495,13 @@
   margin: 0;
   min-width: 0;
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.5rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-8);
 }
 .ox-multiple figcaption {
   font-size: var(--text-data, 0.9375rem);
   font-weight: 600;
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-4);
 }
 
 /* Forms */
@@ -513,18 +513,18 @@
   position: sticky;
   bottom: 0;
   background: var(--canvas);
-  padding: 0.75rem 0;
+  padding: var(--space-12) 0;
   border-top: 1px solid var(--divider);
 }
 .ox-pairs,
 .ox-checks,
 .ox-secrets {
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.75rem;
-  margin: 0.75rem 0;
+  border-radius: var(--radius-inset);
+  padding: var(--space-12);
+  margin: var(--space-12) 0;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   justify-items: start;
   min-width: 0;
 }
@@ -533,7 +533,7 @@
 .ox-secrets legend {
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
-  padding: 0 0.25rem;
+  padding: 0 var(--space-4);
 }
 .ox-checks .check {
   margin: 0;
@@ -541,7 +541,7 @@
 .ox-pair {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
   width: 100%;
 }
@@ -552,15 +552,15 @@
 .ox-source {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
   align-items: flex-end;
   width: 100%;
-  padding-bottom: 0.625rem;
+  padding-bottom: var(--space-10);
   border-bottom: 1px solid var(--divider);
 }
 .ox-source label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
 }
@@ -568,7 +568,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
   width: 100%;
 }
 .ox-secret .field {
@@ -584,27 +584,27 @@
 }
 .ox-preview-box {
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.75rem;
-  margin-top: 0.75rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-12);
+  margin-top: var(--space-12);
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-width: 0;
 }
 .ox-file {
   display: inline-grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
-  margin-bottom: 0.75rem;
+  margin-bottom: var(--space-12);
 }
 .ox-steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
+  gap: var(--space-4) var(--space-20);
   list-style: none;
-  padding: 0 0 0.5rem;
-  margin: 0 0 1rem;
+  padding: 0 0 var(--space-8);
+  margin: 0 0 var(--space-16);
   border-bottom: 1px solid var(--divider);
   color: var(--secondary);
 }
@@ -618,16 +618,16 @@
   margin: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .ox-kinds button {
   width: 100%;
   height: 100%;
   text-align: left;
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   align-content: start;
-  padding: 0.75rem;
+  padding: var(--space-12);
 }
 .ox-kinds span,
 .ox-kinds small {
@@ -636,18 +636,18 @@
 }
 .ox-once {
   border: 1px solid var(--control-edge);
-  border-radius: 8px;
-  padding: 0.75rem;
-  margin: 0.75rem 0;
+  border-radius: var(--radius-inset);
+  padding: var(--space-12);
+  margin: var(--space-12) 0;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .ox-once code {
   font-size: var(--text-data, 0.9375rem);
   overflow-wrap: anywhere;
   background: var(--canvas);
-  padding: 0.5rem;
-  border-radius: 8px;
+  padding: var(--space-8);
+  border-radius: var(--radius-inset);
 }
 .ox-snapshot-grid {
   display: grid;
@@ -693,8 +693,8 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.625rem 0;
+  gap: var(--space-8);
+  padding: var(--space-10) 0;
   border-bottom: 1px solid var(--divider);
 }
 .ox-related li:last-child {
@@ -703,9 +703,9 @@
 .ox-deploys li {
   display: grid;
   grid-template-columns: 7.5rem minmax(0, 1fr) auto;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: baseline;
-  padding: 0.375rem 0;
+  padding: var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
   font-size: var(--text-data, 0.9375rem);
 }
@@ -718,7 +718,7 @@
 .ox-related-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: center;
 }
 a.button.ox-explore-link {
@@ -736,14 +736,14 @@ a.button.ox-explore-link {
    canvas flame graph, whose colours come from the chart palette tokens). */
 .ox-profile {
   display: grid;
-  gap: 0.625rem;
+  gap: var(--space-10);
   min-width: 0;
 }
 .ox-profile-tools,
 .ox-flame-crumbs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
   align-items: center;
 }
 .ox-profile-mode {
@@ -756,7 +756,7 @@ a.button.ox-explore-link {
 .ox-profile-search {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   flex: 1 1 16rem;
   max-width: 28rem;
   color: var(--secondary);
@@ -768,7 +768,7 @@ a.button.ox-explore-link {
 .ox-flame-crumbs ol {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: var(--space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -777,7 +777,7 @@ a.button.ox-explore-link {
 }
 .ox-flame-crumbs li + li::before {
   content: "›";
-  margin-right: 0.25rem;
+  margin-right: var(--space-4);
   color: var(--secondary);
 }
 .ox-flame-crumbs [aria-current="true"] {
@@ -786,7 +786,7 @@ a.button.ox-explore-link {
 .ox-flame-key {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   margin-left: auto;
 }
 .ox-key-swatch {
@@ -801,7 +801,7 @@ a.button.ox-explore-link {
 }
 .ox-key-swatch.better {
   background: var(--obs-c-green);
-  margin-left: 0.5rem;
+  margin-left: var(--space-8);
 }
 .ox-profile-body {
   display: grid;
@@ -817,7 +817,7 @@ a.button.ox-explore-link {
   overflow: auto;
   min-width: 0;
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel);
 }
 .ox-flame canvas {
@@ -831,12 +831,12 @@ a.button.ox-explore-link {
 .ox-flame-tip strong {
   display: block;
   overflow-wrap: anywhere;
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-4);
 }
 .ox-flame-tip dl {
   display: grid;
   grid-template-columns: auto auto;
-  gap: 0.125rem 0.75rem;
+  gap: var(--space-2) var(--space-12);
   margin: 0;
 }
 .ox-flame-tip dt {
@@ -877,5 +877,5 @@ a.button.ox-explore-link {
   color: var(--status-good);
 }
 .ox-profile-filters .ox-pairs {
-  margin: 0.25rem 0 0.75rem;
+  margin: var(--space-4) 0 var(--space-12);
 }

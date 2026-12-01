@@ -70,7 +70,7 @@
   text-align: left;
   padding: 6px 8px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   background: none;
 }
 .rb-outline button.selected {
@@ -112,7 +112,7 @@
 }
 .rb-fieldset {
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   padding: 12px;
   margin: 0 0 12px;
 }
@@ -152,7 +152,7 @@
 }
 .rb-step {
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   padding: 10px 14px;
   margin: 0 0 8px;
 }
@@ -188,7 +188,7 @@
   text-align: left;
 }
 .rb-step-body {
-  margin: 10px 0 0 2rem;
+  margin: 10px 0 0 var(--space-32);
 }
 .rb-markdown > :first-child {
   margin-top: 0;
@@ -196,7 +196,7 @@
 .rb-onfail,
 .rb-confirm {
   border: 1px solid var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   padding: 8px 12px;
   margin: 8px 0;
 }
@@ -215,7 +215,7 @@
 }
 .rb-output {
   border: 1px solid var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   margin: 8px 0;
 }
 .rb-output-head {

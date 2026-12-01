@@ -9,7 +9,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 0.875rem;
+  gap: var(--space-4) var(--space-14);
 }
 .bk-health .status-text {
   font-size: var(--text-lg, 1.125rem);
@@ -31,7 +31,7 @@
    failed, hollow running. */
 .bk-timeline {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   min-inline-size: 11rem;
 }
 .bk-timeline ol {
@@ -102,7 +102,7 @@
 }
 .bk-capacity li {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   padding: var(--row-pad) var(--panel-pad);
   border-block-end: 1px solid var(--divider);
 }
@@ -113,7 +113,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 0.625rem;
+  gap: var(--space-4) var(--space-10);
 }
 .bk-capacity-head .row-link,
 .bk-capacity-head strong {
@@ -127,7 +127,7 @@
 }
 .bk-meter {
   block-size: 0.5rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--panel-raised);
   overflow: hidden;
 }
@@ -141,7 +141,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.875rem;
+  gap: var(--space-4) var(--space-14);
   color: var(--secondary);
   font-size: var(--text-detail);
 }
@@ -155,15 +155,15 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: start;
-  gap: 0.75rem;
-  padding: 0.875rem var(--panel-pad);
+  gap: var(--space-12);
+  padding: var(--space-14) var(--panel-pad);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel);
 }
 .bk-legacy > svg {
   color: var(--cyan);
-  margin-block-start: 0.125rem;
+  margin-block-start: var(--space-2);
 }
 .bk-legacy p {
   margin: 0;
@@ -220,14 +220,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.875rem;
+  gap: var(--space-4) var(--space-14);
   padding: var(--row-pad) var(--panel-pad);
 }
 .bk-empty-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 
 /* The 30-day chart's scale: divider gridlines at the tallest day and half
@@ -238,7 +238,7 @@
   vector-effect: non-scaling-stroke;
 }
 .bk-scale {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--secondary);
   font-size: var(--text-detail);
   font-variant-numeric: tabular-nums;

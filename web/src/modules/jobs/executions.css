@@ -22,10 +22,10 @@
 @container ex-main (max-width: 60rem) {
   .ex-main > .metric-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 1rem;
+    row-gap: var(--space-16);
   }
   .ex-main > .metric-strip > div {
-    padding: 0 0.75rem;
+    padding: 0 var(--space-12);
   }
   .ex-main > .metric-strip > div:nth-child(odd) {
     border-left: 0;
@@ -52,35 +52,35 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.875rem;
+  gap: var(--space-4) var(--space-14);
 }
 .ex-head .resource-actions button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .ex-notice,
 .ex-alert {
   display: flex;
   align-items: flex-start;
-  gap: 0.625rem;
+  gap: var(--space-10);
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: var(--space-12) var(--space-16);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel);
   font-size: var(--text-data);
 }
 .ex-notice > span {
   flex: 1;
-  padding-top: 0.25rem;
+  padding-top: var(--space-4);
 }
 .ex-notice .icon-button {
   flex: none;
 }
 .ex-alert svg {
   flex: none;
-  margin-top: 0.125rem;
+  margin-top: var(--space-2);
 }
 .ex-alert.warn {
   border-color: var(--status-warn);
@@ -111,9 +111,9 @@
 .ex-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.625rem 0.75rem;
+  gap: var(--space-10) var(--space-12);
   align-items: center;
-  padding: 0.875rem var(--panel-pad);
+  padding: var(--space-14) var(--panel-pad);
   border-bottom: 1px solid var(--divider);
 }
 .ex-search {
@@ -121,7 +121,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .ex-search > svg {
   position: absolute;
@@ -162,19 +162,19 @@
   z-index: 20;
   width: min(30rem, 100%);
   margin: 0;
-  padding: 0.25rem;
+  padding: var(--space-4);
   list-style: none;
   background: var(--panel-raised);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   box-shadow: 0 12px 32px #0006;
 }
 .ex-suggest li {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.5rem 0.625rem;
-  border-radius: 7px;
+  gap: var(--space-16);
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-control);
   cursor: pointer;
   font-size: var(--text-data);
 }
@@ -189,12 +189,12 @@
 }
 .ex-chips {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
   /* Room for focus rings inside the scrolling row. */
-  padding: 0.25rem;
+  padding: var(--space-4);
   margin: -0.25rem;
 }
 .ex-chips::-webkit-scrollbar {
@@ -203,9 +203,9 @@
 .ex-chip {
   flex: none;
   min-height: 2rem;
-  padding: 0.25rem 0.875rem;
+  padding: var(--space-4) var(--space-14);
   border: 1px solid var(--control-edge);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--secondary);
   font-weight: 550;
@@ -223,11 +223,11 @@
 }
 .ex-filter-tools {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .ex-filter-tools > .ex-pop-host > button {
   min-height: 2.25rem;
-  padding: 0.375rem 0.75rem;
+  padding: var(--space-6) var(--space-12);
   font-size: var(--text-detail);
 }
 .ex-pop-host {
@@ -241,19 +241,19 @@
   width: min(26rem, calc(100vw - 2rem));
   max-height: min(36rem, calc(100dvh - 8rem));
   overflow: auto;
-  padding: 1rem;
+  padding: var(--space-16);
   background: var(--panel-raised);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   box-shadow: 0 12px 32px #0006;
 }
 .ex-all {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .ex-all label:not(.check) {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   color: var(--secondary);
   font-size: var(--text-detail);
   font-weight: 600;
@@ -270,7 +270,7 @@
   border: 0;
 }
 .ex-all legend {
-  margin-bottom: 0.375rem;
+  margin-bottom: var(--space-6);
   color: var(--secondary);
   font-size: var(--text-detail);
   font-weight: 600;
@@ -278,7 +278,7 @@
 .ex-checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: var(--space-4) var(--space-16);
 }
 .ex-checks .check {
   margin: 0;
@@ -287,11 +287,11 @@
 .ex-pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .ex-views {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .ex-views ul {
   margin: 0;
@@ -301,8 +301,8 @@
 .ex-views li {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0;
+  gap: var(--space-8);
+  padding: var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
 }
 .ex-views .row-link {
@@ -319,7 +319,7 @@
 }
 .ex-filter-note {
   margin: 0;
-  padding: 0.625rem var(--panel-pad);
+  padding: var(--space-10) var(--panel-pad);
   border-bottom: 1px solid var(--divider);
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -328,8 +328,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
-  padding: 0.625rem var(--panel-pad);
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-10) var(--panel-pad);
   border-bottom: 1px solid var(--divider);
   background: var(--panel-raised);
 }
@@ -347,7 +347,7 @@
   border-collapse: collapse;
 }
 .ex-table thead th {
-  padding: 0.625rem 1.25rem;
+  padding: var(--space-10) var(--space-20);
   text-align: left;
   font-size: var(--text-detail);
   white-space: nowrap;
@@ -371,7 +371,7 @@
   accent-color: var(--cyan);
 }
 .ex-table tr.ex-day > th {
-  padding: 1rem 1.25rem 0.5rem;
+  padding: var(--space-16) var(--space-20) var(--space-8);
   border-bottom: 1px solid var(--divider);
   background: var(--panel);
   color: var(--foreground);
@@ -380,12 +380,12 @@
   text-align: left;
 }
 .ex-table tr.ex-day > th span {
-  margin-left: 0.625rem;
+  margin-left: var(--space-10);
   color: var(--secondary);
   font-weight: 400;
 }
 .ex-table tbody:first-of-type tr.ex-day > th {
-  padding-top: 0.75rem;
+  padding-top: var(--space-12);
 }
 .ex-table tbody tr:not(.ex-day):hover > * {
   background: var(--panel-raised);
@@ -423,7 +423,7 @@
 .ex-why,
 .ex-meter {
   display: block;
-  margin-top: 0.25rem;
+  margin-top: var(--space-4);
   max-width: 22rem;
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -431,7 +431,7 @@
 .ex-meter {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   font-variant-numeric: tabular-nums;
 }
 .ex-page progress {
@@ -439,7 +439,7 @@
   width: 5rem;
   height: 0.375rem;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--panel-raised);
   overflow: hidden;
 }
@@ -471,8 +471,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.75rem var(--panel-pad);
+  gap: var(--space-8) var(--space-16);
+  padding: var(--space-12) var(--panel-pad);
   border-top: 1px solid var(--divider);
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -521,8 +521,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.25rem 0.75rem;
-    padding: var(--row-pad) 1rem var(--row-pad) 2.875rem;
+    gap: var(--space-4) var(--space-12);
+    padding: var(--row-pad) var(--space-16) var(--row-pad) 2.875rem;
     border-bottom: 1px solid var(--divider);
   }
   .ex-table tbody:last-of-type tr:last-child {
@@ -551,7 +551,7 @@
     background: none;
   }
   .ex-table tr.ex-day {
-    padding: 0.875rem 1rem 0.375rem;
+    padding: var(--space-14) var(--space-16) var(--space-6);
   }
   .ex-list .ex-table tr.ex-day > th {
     padding: 0;
@@ -596,7 +596,7 @@
   max-height: calc(100dvh - 6rem);
   overflow: auto;
   overscroll-behavior: contain;
-  animation: ex-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ex-enter 0.22s var(--ease-out-expo);
 }
 @keyframes ex-enter {
   from {
@@ -616,7 +616,7 @@
 }
 .ex-inspector-body {
   display: grid;
-  gap: 0.875rem;
+  gap: var(--space-14);
   padding: var(--panel-pad);
   min-width: 0;
 }
@@ -624,24 +624,24 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .ex-inspector-title {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   min-width: 0;
 }
 .ex-inspector-title > .text-button {
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .ex-inspector-state {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
 }
 .ex-inspector-title h2 {
   margin: 0;
@@ -662,7 +662,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
 }
 .ex-inspector-actions:empty {
   display: none;
@@ -670,17 +670,17 @@
 .ex-inspector-actions button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .ex-waiting {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.625rem;
+  gap: var(--space-10);
   align-items: start;
   margin: 0;
-  padding: 0.75rem 0.875rem;
+  padding: var(--space-12) var(--space-14);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   font-size: var(--text-data);
 }
 .ex-waiting > svg {
@@ -696,13 +696,13 @@
 .ex-waiting a.button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .ex-progress {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
   font-size: var(--text-data);
   font-variant-numeric: tabular-nums;
 }
@@ -712,34 +712,34 @@
 }
 .ex-code {
   margin: 0;
-  padding: 0.75rem;
+  padding: var(--space-12);
   max-height: 22rem;
   overflow: auto;
   background: var(--canvas);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   font-size: var(--text-detail);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .ex-data {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .ex-data h3,
 .ex-section h3 {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-8);
   font-size: var(--text-data);
   font-weight: 650;
 }
 .ex-details {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--space-20);
 }
 .ex-section {
   display: grid;
-  gap: 0.5rem;
-  padding-top: 1rem;
+  gap: var(--space-8);
+  padding-top: var(--space-16);
   border-top: 1px solid var(--divider);
 }
 .ex-section h3 {
@@ -756,7 +756,7 @@
 .ex-inline-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .ex-inline-form input {
   flex: 1 1 12rem;
@@ -770,8 +770,8 @@
 .ex-timeline li {
   position: relative;
   display: grid;
-  gap: 0.125rem;
-  padding: 0 0 0.875rem 1.75rem;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-14) 1.75rem;
   font-size: var(--text-data);
 }
 .ex-timeline li::before {
@@ -814,9 +814,9 @@
 .ex-stages li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: start;
-  padding: 0.75rem 0;
+  padding: var(--space-12) 0;
   border-bottom: 1px solid var(--divider);
 }
 .ex-stages li:last-child {
@@ -825,7 +825,7 @@
 .ex-stages li > div {
   display: grid;
   justify-items: start;
-  gap: 0.125rem;
+  gap: var(--space-2);
   min-width: 0;
 }
 .ex-stage-index {
@@ -843,14 +843,14 @@
 /* The output log */
 .ex-log {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-width: 0;
 }
 .ex-log-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem 0.5rem;
+  gap: var(--space-6) var(--space-8);
 }
 .ex-log-find {
   position: relative;
@@ -867,7 +867,7 @@
 }
 .ex-log-find input {
   min-height: 2.25rem;
-  padding: 0.375rem 0.625rem 0.375rem 2rem;
+  padding: var(--space-6) var(--space-10) var(--space-6) var(--space-32);
   font-size: var(--text-detail);
 }
 /* The find box and every tool share one height, so they sit on one
@@ -897,7 +897,7 @@
 }
 .ex-toggle {
   min-height: 2.25rem;
-  padding: 0.375rem 0.75rem;
+  padding: var(--space-6) var(--space-12);
   font-size: var(--text-detail);
   font-weight: 550;
 }
@@ -913,13 +913,13 @@
 }
 .ex-log-output {
   margin: 0;
-  padding: 0.625rem 0;
+  padding: var(--space-10) 0;
   min-height: 8rem;
   max-height: 26rem;
   overflow: auto;
   background: var(--canvas);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   color: var(--foreground);
   font-size: var(--text-detail);
   line-height: 1.55;
@@ -937,14 +937,14 @@
 }
 /* A placeholder (no lines yet) reads as a note, not as output. */
 .ex-log-output:not(:has(.ex-line)) {
-  padding: 0.75rem;
+  padding: var(--space-12);
   color: var(--secondary);
   white-space: pre-wrap;
 }
 .ex-line {
   display: block;
   position: relative;
-  padding: 0 0.875rem 0 3.75rem;
+  padding: 0 var(--space-14) 0 3.75rem;
   counter-increment: line;
 }
 .ex-line::before {
@@ -978,7 +978,7 @@
   right: 0.75rem;
   bottom: 0.75rem;
   min-height: 2rem;
-  padding: 0.25rem 0.75rem;
+  padding: var(--space-4) var(--space-12);
   border-color: var(--cyan);
   background: var(--panel-raised);
   color: var(--cyan);
@@ -1010,7 +1010,7 @@
   border-radius: 0;
   background: var(--panel);
   color: var(--foreground);
-  animation: ex-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ex-enter 0.22s var(--ease-out-expo);
 }
 .ex-sheet.ex-run-sheet {
   width: min(48rem, 100vw);
@@ -1027,8 +1027,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.875rem var(--panel-pad);
+  gap: var(--space-16);
+  padding: var(--space-14) var(--panel-pad);
   border-bottom: 1px solid var(--divider);
 }
 .ex-sheet-head h2 {
@@ -1042,26 +1042,26 @@
 }
 .ex-sheet-body > section {
   display: grid;
-  gap: 0.25rem;
-  padding: 1.25rem 0;
+  gap: var(--space-4);
+  padding: var(--space-20) 0;
   border-bottom: 1px solid var(--divider);
 }
 .ex-sheet-body > section:last-child {
   border-bottom: 0;
 }
 .ex-sheet-body h3 {
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--space-4);
   font-size: var(--text-data);
   font-weight: 650;
 }
 .ex-sheet-body > .error {
-  margin-top: 1rem;
+  margin-top: var(--space-16);
 }
 .ex-sheet-foot {
   display: flex;
   justify-content: flex-end;
-  gap: 0.75rem;
-  padding: 0.875rem var(--panel-pad);
+  gap: var(--space-12);
+  padding: var(--space-14) var(--panel-pad);
   border-top: 1px solid var(--divider);
   background: var(--panel);
 }

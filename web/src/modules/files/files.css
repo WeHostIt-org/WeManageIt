@@ -37,7 +37,7 @@ button.file-route[aria-pressed="false"] .badge {
 }
 .file-changes {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   padding: 10px 12px;
   background: var(--panel-raised);
 }
@@ -87,13 +87,13 @@ button.file-route[aria-pressed="false"] .badge {
 }
 .file-selection {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   padding: 8px 12px;
   background: var(--selected);
 }
 .file-drop {
   border: 2px dashed transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }
 .file-drop.dragging {
   border-color: var(--green);
