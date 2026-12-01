@@ -322,7 +322,16 @@ export default function Checkouts() {
       />
       <ErrorBox error={error} />
       {checkouts.length === 0 ? (
-        <Empty title="Nothing checked out yet">
+        <Empty
+          title="Nothing Checked Out Yet"
+          action={
+            ready ? (
+              <button type="button" onClick={() => setEditing(blank())}>
+                New Checkout
+              </button>
+            ) : undefined
+          }
+        >
           {ready
             ? "Choose a Git repository and a Server. Core fetches each commit with the repository's credentials and sends it to the Server, so the Server needs neither Git nor the credentials."
             : "Add a Git repository and enroll a Server first. Start the Server's agent with -checkouts to let it hold checkouts and run their scripts."}

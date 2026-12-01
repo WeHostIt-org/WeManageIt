@@ -61,23 +61,34 @@ export function StateIcon({
   const Icon = stateIcons[state];
   return <Icon className="state-icon" size={size} aria-hidden="true" />;
 }
+// Empty says why a list or page has nothing to show and offers the next
+// step: action is the page's own create, add or connect action (or Clear
+// Filters when a filter emptied it), shown only where the person may use
+// it; secondary is a quieter extra, such as the page's docs link.
 export function Empty({
   title,
   children,
   action,
+  secondary,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  secondary?: ReactNode;
 }) {
   return (
     <div className="empty">
-      <div className="empty-icon">
+      <div className="empty-icon" aria-hidden="true">
         <Layers3 size={28} />
       </div>
       <h3>{title}</h3>
       <p>{children}</p>
-      {action}
+      {(action || secondary) && (
+        <div className="empty-actions">
+          {action}
+          {secondary}
+        </div>
+      )}
     </div>
   );
 }

@@ -95,7 +95,16 @@ export default function SLOs({ user }: { user: User }) {
         <LoadingPlaceholder label="Loading SLOs…" />
       )}
       {slos.data && slos.data.length === 0 && (
-        <Empty title="No SLOs Yet">
+        <Empty
+          title="No SLOs Yet"
+          action={
+            canWrite ? (
+              <button type="button" onClick={() => setEditing("new")}>
+                New SLO
+              </button>
+            ) : undefined
+          }
+        >
           An SLO measures an indicator, such as the share of successful
           requests, against a target over 7 to 30 days, and can alert when the
           budget burns too fast.

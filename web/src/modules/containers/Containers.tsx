@@ -418,6 +418,24 @@ export default function Containers({
                       ? "No Matching Containers"
                       : "Room for Something New"
                 }
+                action={
+                  error ? undefined : search || filter !== "all" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSearch("");
+                        setFilter("all");
+                        setOffset(0);
+                      }}
+                    >
+                      Clear Filters
+                    </button>
+                  ) : !scoped && admin && selected ? (
+                    <button type="button" onClick={() => setCreate(true)}>
+                      Create Container
+                    </button>
+                  ) : undefined
+                }
               >
                 {error
                   ? "Check the environment connection and try again."

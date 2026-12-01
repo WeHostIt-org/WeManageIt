@@ -173,7 +173,14 @@ function ProfileTargets({ environments }: { environments: Environment[] }) {
       <ErrorBox error={error || list.error} />
       {list.data && list.data.length === 0 && (
         <div className="ox-pad">
-          <Empty title="No Profile Targets">
+          <Empty
+            title="No Profile Targets"
+            action={
+              <button type="button" onClick={() => setEditing("new")}>
+                New Profile Target
+              </button>
+            }
+          >
             Add a Go application's address (http://host:port) to have the Alloy
             Gateway scrape its CPU, memory, goroutine, mutex and block profiles.
           </Empty>

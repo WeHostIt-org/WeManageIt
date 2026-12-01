@@ -337,7 +337,16 @@ export function CredentialsTab({
           </label>
         </div>
         {list && credentials.length === 0 ? (
-          <Empty title="No Credentials Yet">
+          <Empty
+            title="No Credentials Yet"
+            action={
+              develop ? (
+                <button type="button" onClick={() => onSelect(null)}>
+                  New Credential
+                </button>
+              ) : undefined
+            }
+          >
             {develop
               ? "Add an API key, token or OAuth2 sign-in once; Flow nodes pick it, and Core adds it to their requests without showing it to them."
               : "Developers and workspace admins add credentials here."}

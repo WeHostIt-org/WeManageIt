@@ -256,7 +256,23 @@ function CoreDatabase() {
             </div>
           </section>
           {data.snapshots.length === 0 ? (
-            <Empty title="No Snapshots Yet">
+            <Empty
+              title="No Snapshots Yet"
+              action={
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void act(
+                      () => api<Job>("/backups", "POST"),
+                      (j) => setJob(j.id),
+                    )
+                  }
+                >
+                  Back Up Now
+                </button>
+              }
+            >
               Back up now, or wait for the daily backup Procedure to run.
             </Empty>
           ) : (

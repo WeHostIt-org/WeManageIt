@@ -55,7 +55,14 @@ export default function Correlations(_props: { user: User }) {
       />
       <ErrorBox error={error || list.error} />
       {list.data && list.data.length === 0 && (
-        <Empty title="No Correlations">
+        <Empty
+          title="No Correlations"
+          action={
+            <button type="button" onClick={() => setEditing("new")}>
+              New Correlation
+            </button>
+          }
+        >
           For example: from the traceId field of WeManageIt logs to the trace in
           WeManageIt traces.
         </Empty>

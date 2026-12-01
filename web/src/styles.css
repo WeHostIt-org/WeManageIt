@@ -754,7 +754,16 @@ main {
   max-width: 335px;
   margin: 0 auto 22px;
 }
-.empty > button {
+/* The next step: the page's own action, then any quieter extra (a docs
+   link), centred and wrapping on a narrow screen. */
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.empty-actions > :is(button, a) {
   font-size: 0.875rem;
 }
 /* The text's bottom margin sets off a button below it; when the text ends

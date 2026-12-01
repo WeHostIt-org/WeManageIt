@@ -187,6 +187,13 @@ function RunbookList({
                 title={
                   deleted ? "No Deleted Runbooks" : "Write Your First Runbook"
                 }
+                action={
+                  deleted ? undefined : (
+                    <button type="button" onClick={() => setCreating(true)}>
+                      New Runbook
+                    </button>
+                  )
+                }
               >
                 {deleted
                   ? "Deleted Runbooks are kept here with their runs, ready to restore."
@@ -811,7 +818,26 @@ function Editor({
           />
         </div>
       ) : (
-        <Empty title="No Steps">Add a step to begin.</Empty>
+        <Empty
+          title="No Steps"
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                set([
+                  ...steps.slice(0, index + 1),
+                  newStep(steps, adding),
+                  ...steps.slice(index + 1),
+                ]);
+                setSelected(index + 1);
+              }}
+            >
+              Add Step
+            </button>
+          }
+        >
+          Add a step to begin.
+        </Empty>
       )}
     </div>
   );

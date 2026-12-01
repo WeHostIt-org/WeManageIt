@@ -313,7 +313,16 @@ export default function Audit() {
           </tbody>
         </table>
         {events.length === 0 && (
-          <Empty title="Nothing matches">
+          <Empty
+            title="Nothing Matches"
+            action={
+              query(applied).toString() ? (
+                <button type="button" onClick={clear}>
+                  Clear Filters
+                </button>
+              ) : undefined
+            }
+          >
             Recorded changes and operations will appear here.
           </Empty>
         )}

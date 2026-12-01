@@ -86,7 +86,7 @@ export default function Releases({ site }: { site: Site }) {
         </p>
       )}
       {releases && releases.length === 0 && (
-        <Empty title="Nothing published yet">
+        <Empty title="Nothing Published Yet">
           Changes published from the Changes page appear here with their commit
           and deployment.
         </Empty>

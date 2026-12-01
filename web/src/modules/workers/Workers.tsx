@@ -177,7 +177,14 @@ export default function Workers() {
       <ErrorBox error={error} />
       <QueuePanel />
       {groups.length === 0 && (
-        <Empty title="No Worker Groups">
+        <Empty
+          title="No Worker Groups"
+          action={
+            <button type="button" onClick={() => setEdit({ ...blank })}>
+              New Worker Group
+            </button>
+          }
+        >
           Core runs untagged work itself. Create a group, give Actions or Flow
           steps its tag, and start <code>wmi-worker</code> with the group's
           token on the machines that should run them.

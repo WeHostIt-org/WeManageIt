@@ -248,7 +248,14 @@ export default function Proxmox({
       </div>
       <ErrorBox error={error || ops.error} />
       {items?.length === 0 && (
-        <Empty title="No Proxmox Clusters Yet">
+        <Empty
+          title="No Proxmox Clusters Yet"
+          action={
+            <button type="button" onClick={() => setEditing(null)}>
+              Add Cluster
+            </button>
+          }
+        >
           Add a cluster with an API token. The PVEAuditor role reads everything;
           the operator privileges in the documentation let WeManageIt start,
           stop, migrate and snapshot Guests.

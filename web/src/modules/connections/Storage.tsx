@@ -326,7 +326,20 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
             ))}
           </nav>
           {objects && rows.folders.length === 0 && rows.files.length === 0 ? (
-            <Empty title={folder ? "This folder is empty" : "No Files Yet"}>
+            <Empty
+              title={folder ? "This Folder Is Empty" : "No Files Yet"}
+              action={
+                role >= 2 ? (
+                  <button
+                    type="button"
+                    onClick={() => input.current?.click()}
+                    disabled={!!busy}
+                  >
+                    Upload Files
+                  </button>
+                ) : undefined
+              }
+            >
               {role >= 2
                 ? "Upload files here, or write them from a run with wmi.storage.write(key, data)."
                 : "Runs and operators add files here."}

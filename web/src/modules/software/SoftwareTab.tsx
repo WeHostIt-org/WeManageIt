@@ -166,7 +166,16 @@ export default function SoftwareTab({
         }
       >
         {inv && inv.artifacts.length === 0 ? (
-          <Empty title="No Inventory Yet">
+          <Empty
+            title="No Inventory Yet"
+            action={
+              admin ? (
+                <button type="button" onClick={() => void refresh()}>
+                  Refresh Inventory
+                </button>
+              ) : undefined
+            }
+          >
             {inv.scanned
               ? `No SBOMs are linked to ${name} yet.`
               : `Software is listed after the first vulnerability scan of this ${kind === "server" ? "Server" : "Stack's Server"}.`}

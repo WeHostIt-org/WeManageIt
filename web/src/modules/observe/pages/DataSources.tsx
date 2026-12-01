@@ -102,7 +102,16 @@ export default function DataSources({
       />
       <ErrorBox error={error || sources.error} />
       {sources.data && sources.data.length === 0 && (
-        <Empty title="No Data Sources You May Query">
+        <Empty
+          title="No Data Sources You May Query"
+          action={
+            admin ? (
+              <button type="button" onClick={() => setEditing("new")}>
+                Add a Data Source
+              </button>
+            ) : undefined
+          }
+        >
           An administrator can grant your groups access.
         </Empty>
       )}

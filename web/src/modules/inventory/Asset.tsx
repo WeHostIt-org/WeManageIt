@@ -368,7 +368,16 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
         />
       )}
       {rels && rels.edges.length === 0 && (
-        <Empty title="No Relationships">
+        <Empty
+          title="No Relationships"
+          action={
+            asset.canEdit ? (
+              <button type="button" onClick={() => setAdding(true)}>
+                Add Relationship
+              </button>
+            ) : undefined
+          }
+        >
           Discovered and manual relationships appear here.
         </Empty>
       )}
@@ -844,7 +853,7 @@ function Timeline({ asset }: { asset: AssetDetail }) {
         </form>
       )}
       {entries && entries.length === 0 && (
-        <Empty title="Nothing yet">
+        <Empty title="Nothing Yet">
           Changes, alerts and notes of the last 30 days appear here.
         </Empty>
       )}

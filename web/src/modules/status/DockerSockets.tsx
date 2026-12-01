@@ -147,7 +147,15 @@ export default function DockerSockets({ role }: { role: Role }) {
         {announce}
       </p>
       {hosts && hosts.length === 0 ? (
-        <Empty title="No Docker Socket Hosts" action={addButton}>
+        <Empty
+          title="No Docker Socket Hosts"
+          action={addButton}
+          secondary={
+            <a href={wikiHash("status", "docker-socket-proxy")}>
+              How the proxy is set up
+            </a>
+          }
+        >
           Add a NAS, a customer's server or any Docker host you cannot install
           an agent on. WeManageIt only reads its containers' state; container
           monitors can then pick it. For hosts you control, an agent is the

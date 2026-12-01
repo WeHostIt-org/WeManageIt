@@ -64,7 +64,7 @@ export default function Trash({
         </p>
       )}
       {entries?.length === 0 && (
-        <Empty title="The trash is empty">
+        <Empty title="The Trash Is Empty">
           Deleted Actions, Procedures and Schedules appear here.
         </Empty>
       )}

@@ -1453,7 +1453,16 @@ export default function Flows({
           )}
         </aside>
         {!editing ? (
-          <Empty title="Choose or Create a Flow">
+          <Empty
+            title="Choose or Create a Flow"
+            action={
+              canCreate ? (
+                <button type="button" onClick={() => startNew("graph")}>
+                  New Flow
+                </button>
+              ) : undefined
+            }
+          >
             Flows run steps in order, in loops and branches, as one execution
             you can watch step by step.
           </Empty>

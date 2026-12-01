@@ -196,7 +196,7 @@ export default function Monitors({
         <ErrorBox error={error} />
         {monitors && monitors.length === 0 ? (
           <Empty
-            title="Nothing is monitored yet"
+            title="Nothing Is Monitored Yet"
             action={
               admin && (
                 <button

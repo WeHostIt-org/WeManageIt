@@ -691,7 +691,16 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                 </select>
               </div>
               {resources && plain.length === 0 ? (
-                <Empty title="No Resources Yet">
+                <Empty
+                  title="No Resources Yet"
+                  action={
+                    develop ? (
+                      <button type="button" onClick={() => setSelected(null)}>
+                        New Resource
+                      </button>
+                    ) : undefined
+                  }
+                >
                   {develop
                     ? "Add a database, bucket or API once, then name it in Actions, Flows and apps instead of copying its credentials."
                     : "Developers and workspace admins add resources here."}

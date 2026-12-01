@@ -467,7 +467,14 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
           </tbody>
         </table>
         {list.length === 0 && (
-          <Empty title="No Triggers in This Workspace">
+          <Empty
+            title="No Triggers in This Workspace"
+            action={
+              <button type="button" onClick={() => setEdit(blank())}>
+                New Trigger
+              </button>
+            }
+          >
             A trigger listens to a source and starts its Action or Flow with
             each event.
           </Empty>

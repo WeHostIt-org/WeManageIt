@@ -439,7 +439,25 @@ export default function Resources({
       </div>
       <ErrorBox error={error} />
       {page && page.total === 0 ? (
-        <Empty title="Nothing matches">
+        <Empty
+          title="Nothing Matches"
+          action={
+            query || kind || tag ? (
+              <button
+                type="button"
+                onClick={() =>
+                  filter(() => {
+                    setQuery("");
+                    setKind("");
+                    setTag("");
+                  })
+                }
+              >
+                Clear Filters
+              </button>
+            ) : undefined
+          }
+        >
           {query || kind || tag
             ? "Try another search, kind or tag."
             : "Resources appear here as you connect environments and add Stacks, repositories, Procedures and more."}
