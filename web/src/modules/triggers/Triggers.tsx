@@ -12,6 +12,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { poll } from "../../lib/poll";
+import { confirmAction } from "../../components/ConfirmDialog";
 
 type Trigger = {
   id: string;
@@ -363,7 +364,14 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
     }
   }
   async function remove(t: Trigger) {
-    if (!confirm(`Delete the trigger ${t.name}?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete Trigger “${t.name}”?`,
+        confirmLabel: "Delete Trigger",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api("/triggers/" + t.id, "DELETE", { version: t.version });
       await load();

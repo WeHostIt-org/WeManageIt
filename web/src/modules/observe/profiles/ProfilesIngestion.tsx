@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type Environment } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import { Ago, Panel, Status, type Tone } from "../../../components/workspace";
 import { LiveForm, Note, useLiveForm, useLoad } from "../pages/common";
 import {
@@ -240,11 +241,14 @@ function ProfileTargets({ environments }: { environments: Environment[] }) {
                       <button
                         type="button"
                         aria-label={`Delete ${t.service}`}
-                        onClick={() => {
+                        onClick={async () => {
                           if (
-                            confirm(
-                              `Delete the Profile Target ${t.service} (${t.url})? The Gateway stops scraping it.`,
-                            )
+                            await confirmAction({
+                              title: `Delete Profile Target “${t.service}” (${t.url})?`,
+                              body: "The Gateway stops scraping it.",
+                              confirmLabel: "Delete Profile Target",
+                              danger: true,
+                            })
                           )
                             api(
                               `/observe/profiles/targets/${encodeURIComponent(t.id)}`,

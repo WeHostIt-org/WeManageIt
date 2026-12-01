@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Map as MapIcon, Plus, Scissors } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import GraphView from "../../components/graph/GraphView";
 import ImpactSummary from "../../components/ImpactSummary";
 import {
@@ -173,9 +174,11 @@ function Overview({
     [error, setError] = useState("");
   async function split(facet: string) {
     if (
-      !confirm(
-        "Separate this source from the asset? They will not be merged again automatically.",
-      )
+      !(await confirmAction({
+        title: "Separate This Source From the Asset?",
+        body: "They will not be merged again automatically.",
+        confirmLabel: "Separate Source",
+      }))
     )
       return;
     try {
@@ -309,7 +312,14 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
     }
   }
   async function remove(edge: string) {
-    if (!confirm("Remove this relationship?")) return;
+    if (
+      !(await confirmAction({
+        title: "Remove This Relationship?",
+        confirmLabel: "Remove Relationship",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api(`/inventory/edges/${edge}`, "DELETE");
       void load();

@@ -2,6 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { message, type HostEntry } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { conflict, readFile, writeFile, type Route } from "./api";
 import {
   base64Bytes,
@@ -287,10 +288,19 @@ export function EditDialog({
     }
   }
   const dirty = text !== null && text !== opened;
-  const close = () =>
-    !busy &&
-    (!dirty || confirm("Discard your changes to " + name + "?")) &&
+  const close = async () => {
+    if (busy) return;
+    if (
+      dirty &&
+      !(await confirmAction({
+        title: `Discard Changes to “${name}”?`,
+        confirmLabel: "Discard Changes",
+        danger: true,
+      }))
+    )
+      return;
     onClose();
+  };
   return (
     <Modal title={"Edit " + name} wide onClose={close}>
       <p className="file-edit-meta muted small">

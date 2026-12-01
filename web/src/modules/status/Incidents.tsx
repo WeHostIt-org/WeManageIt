@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from "react";
 import { AlertTriangle, Info, Pin, Plus, Search, XCircle } from "lucide-react";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
@@ -409,7 +410,14 @@ function IncidentDetail({
     await put({ ...saved, title, style, pinned, pageIds, monitorIds });
   }
   async function remove() {
-    if (!confirm(`Delete the incident ${i.title} and its timeline?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete Incident “${i.title}” and Its Timeline?`,
+        confirmLabel: "Delete Incident",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api("/uptime/incidents/" + i.id, "DELETE");
       onChanged(null);

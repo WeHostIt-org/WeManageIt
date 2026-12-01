@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import {
   Ago,
@@ -61,7 +62,7 @@ export default function Vantage({ role }: { role: Role }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // setAgent approves, trusts or withdraws a vantage point.
-  const setAgent = (
+  const setAgent = async (
     id: string,
     name: string,
     enabled: boolean,
@@ -69,9 +70,11 @@ export default function Vantage({ role }: { role: Role }) {
   ) => {
     if (
       trusted &&
-      !window.confirm(
-        `Trust ${name}? It will receive the credentials of the monitors it checks, and can be a watcher holding copies of Alerters' addresses and tokens. Anyone who controls that Server can read them.`,
-      )
+      !(await confirmAction({
+        title: `Trust “${name}”?`,
+        body: "It will receive the credentials of the monitors it checks and can be a watcher holding copies of Alerters’ addresses and tokens, which anyone who controls that Server can read.",
+        confirmLabel: "Trust Vantage Point",
+      }))
     )
       return;
     api(`/uptime/vantage/agents/${id}`, "PUT", { enabled, trusted })

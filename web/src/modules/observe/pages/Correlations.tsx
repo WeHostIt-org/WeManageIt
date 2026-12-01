@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, message, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import { Panel, ResourceHeader } from "../../../components/workspace";
 import { exploreHash, loadSources, type Datasource } from "./api";
 import { LiveForm, useLiveForm, useLoad } from "./common";
@@ -113,8 +114,14 @@ export default function Correlations(_props: { user: User }) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            if (confirm(`Delete the correlation ${c.label}?`))
+                          onClick={async () => {
+                            if (
+                              await confirmAction({
+                                title: `Delete Correlation “${c.label}”?`,
+                                confirmLabel: "Delete Correlation",
+                                danger: true,
+                              })
+                            )
                               api(`/observe/correlations/${c.id}`, "DELETE")
                                 .then(() => list.reload())
                                 .catch((e) => setError(message(e)));

@@ -13,6 +13,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { settingsHash } from "../../lib/settings-catalog";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { useSettingsCard } from "./shell";
 
 type Event = {
@@ -657,13 +658,19 @@ export function AuditForwarding() {
                     </button>
                     <button
                       className="danger"
-                      onClick={() =>
-                        confirm("Stop forwarding to " + d.name + "?") &&
-                        void act(
-                          () => api(`/audit/destinations/${d.id}`, "DELETE"),
-                          d.name + " removed.",
+                      onClick={async () => {
+                        if (
+                          await confirmAction({
+                            title: `Stop Forwarding to “${d.name}”?`,
+                            confirmLabel: "Stop Forwarding",
+                            danger: true,
+                          })
                         )
-                      }
+                          void act(
+                            () => api(`/audit/destinations/${d.id}`, "DELETE"),
+                            d.name + " removed.",
+                          );
+                      }}
                     >
                       Remove
                     </button>

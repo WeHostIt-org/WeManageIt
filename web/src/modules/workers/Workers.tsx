@@ -10,6 +10,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { QueuePanel } from "./Queue";
 import { poll } from "../../lib/poll";
 
@@ -129,9 +130,12 @@ export default function Workers() {
   }
   async function remove(g: Group) {
     if (
-      !confirm(
-        `Delete the worker group ${g.name}? Its workers stop claiming work.`,
-      )
+      !(await confirmAction({
+        title: `Delete Worker Group “${g.name}”?`,
+        body: "Its workers stop claiming work.",
+        confirmLabel: "Delete Worker Group",
+        danger: true,
+      }))
     )
       return;
     try {

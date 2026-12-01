@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { api, message, type User } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import { Ago, Panel, ResourceHeader } from "../../../components/workspace";
 import { download, hashParams, toCSV, type Frame } from "./api";
 import { useLoad, Viz } from "./common";
@@ -189,11 +190,14 @@ function SnapshotList({ admin }: { admin: boolean }) {
                     <td>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           if (
-                            confirm(
-                              `Delete the snapshot ${s.name}? Its link stops working.`,
-                            )
+                            await confirmAction({
+                              title: `Delete Snapshot “${s.name}”?`,
+                              body: "Its link stops working.",
+                              confirmLabel: "Delete Snapshot",
+                              danger: true,
+                            })
                           )
                             api(`/observe/snapshots/${s.id}`, "DELETE")
                               .then(() => list.reload())

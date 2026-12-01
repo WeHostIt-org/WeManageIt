@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import RowMenu from "../../components/RowMenu";
 import PageDomains from "./PageDomains";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { ErrorBox, Field } from "../../components/ui";
 import {
   ResourceHeader,
@@ -258,9 +259,12 @@ export default function PageEditor({
   async function remove() {
     if (
       !page ||
-      !confirm(
-        `Delete the status page ${page.title}? Its address stops working and its files are deleted. This cannot be undone.`,
-      )
+      !(await confirmAction({
+        title: `Delete Status Page “${page.title}”?`,
+        body: "Its address stops working and its files are deleted; this cannot be undone.",
+        confirmLabel: "Delete Page",
+        danger: true,
+      }))
     )
       return;
     try {
@@ -301,9 +305,12 @@ export default function PageEditor({
 
   async function removeAsset(a: Asset) {
     if (
-      !confirm(
-        `Delete ${a.name || "this file"}? CSS that uses assets/${a.id} stops finding it.`,
-      )
+      !(await confirmAction({
+        title: a.name ? `Delete File “${a.name}”?` : "Delete This File?",
+        body: `CSS that uses assets/${a.id} stops finding it.`,
+        confirmLabel: "Delete File",
+        danger: true,
+      }))
     )
       return;
     try {
@@ -1128,12 +1135,14 @@ function GroupsEditor({
                       className="icon-button"
                       aria-label={"Remove " + label}
                       title="Remove group"
-                      onClick={() => {
+                      onClick={async () => {
                         if (
                           g.monitors.length &&
-                          !confirm(
-                            `Remove ${label} and its ${g.monitors.length} monitors from the page?`,
-                          )
+                          !(await confirmAction({
+                            title: `Remove “${label}” and Its ${g.monitors.length} Monitors From the Page?`,
+                            confirmLabel: "Remove Group",
+                            danger: true,
+                          }))
                         )
                           return;
                         onChange(groups.filter((_, i) => i !== gi));

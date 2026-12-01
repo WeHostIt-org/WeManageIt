@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status } from "../../components/workspace";
 import type { IdentityProvider } from "./identityTypes";
 
@@ -143,31 +144,41 @@ export function ScimConnectors({
                     Compare
                   </button>
                   <button
-                    onClick={() =>
-                      confirm(
-                        `Replace ${c.name}'s token? The provider must be given the new one.`,
-                      ) &&
-                      void api<{ token: string }>(
-                        `/iam/scim/${c.id}/token`,
-                        "POST",
+                    onClick={async () => {
+                      if (
+                        await confirmAction({
+                          title: `Replace the Token for “${c.name}”?`,
+                          body: "The provider must be given the new one.",
+                          confirmLabel: "Replace Token",
+                          danger: true,
+                        })
                       )
-                        .then((r) => setToken(r.token))
-                        .catch((e) => setError(message(e)))
-                    }
+                        void api<{ token: string }>(
+                          `/iam/scim/${c.id}/token`,
+                          "POST",
+                        )
+                          .then((r) => setToken(r.token))
+                          .catch((e) => setError(message(e)));
+                    }}
                   >
                     <RefreshCw size={14} aria-hidden="true" /> New Token
                   </button>
                   <button onClick={() => setEditing(c)}>Edit</button>
                   <button
                     className="danger"
-                    onClick={() =>
-                      confirm(
-                        `Remove ${c.name}? Its accounts stay; its groups become manual.`,
-                      ) &&
-                      void api(`/iam/scim/${c.id}`, "DELETE")
-                        .then(load)
-                        .catch((e) => setError(message(e)))
-                    }
+                    onClick={async () => {
+                      if (
+                        await confirmAction({
+                          title: `Remove “${c.name}”?`,
+                          body: "Its accounts stay; its groups become manual.",
+                          confirmLabel: "Remove",
+                          danger: true,
+                        })
+                      )
+                        void api(`/iam/scim/${c.id}`, "DELETE")
+                          .then(load)
+                          .catch((e) => setError(message(e)));
+                    }}
                   >
                     Remove
                   </button>

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Plus, Telescope } from "lucide-react";
 import { api, message, type Environment, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import {
   Ago,
   Panel,
@@ -69,11 +70,14 @@ export default function DataSources({
         setTested((t) => ({ ...t, [d.uid]: `Test failed: ${message(e)}` })),
       );
   };
-  const remove = (d: Datasource) => {
+  const remove = async (d: Datasource) => {
     if (
-      !confirm(
-        `Delete the data source ${d.name}? Panels and rules that use it stop working.`,
-      )
+      !(await confirmAction({
+        title: `Delete Data Source “${d.name}”?`,
+        body: "Panels and rules that use it stop working.",
+        confirmLabel: "Delete Data Source",
+        danger: true,
+      }))
     )
       return;
     api(`/observe/datasources/${d.uid}`, "DELETE")

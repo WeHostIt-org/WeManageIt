@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import { Pause, Play, Plus, Search, Trash2 } from "lucide-react";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Empty, ErrorBox } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import {
@@ -136,9 +137,12 @@ export default function Monitors({
   async function bulk(action: "pause" | "resume" | "delete") {
     if (
       action === "delete" &&
-      !confirm(
-        `Delete ${picked.size} monitors and their history? This cannot be undone.`,
-      )
+      !(await confirmAction({
+        title: `Delete ${picked.size} Monitors and Their History?`,
+        body: "This cannot be undone.",
+        confirmLabel: "Delete Monitors",
+        danger: true,
+      }))
     )
       return;
     setBusy(true);

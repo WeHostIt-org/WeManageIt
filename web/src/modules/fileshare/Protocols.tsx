@@ -20,6 +20,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
+import { confirmAction } from "../../components/ConfirmDialog";
 import {
   cidrList,
   connectorOptionText,
@@ -282,9 +283,11 @@ function SFTPPanel({
   }
   async function rotate() {
     if (
-      !confirm(
-        "Rotate the SSH host key? The current key keeps answering for 7 days while clients learn the new one; after that, clients that did not learn it warn about a changed key.",
-      )
+      !(await confirmAction({
+        title: "Rotate the SSH Host Key?",
+        body: "The current key keeps answering for 7 days while clients learn the new one; after that, clients that did not learn it warn about a changed key.",
+        confirmLabel: "Rotate Key",
+      }))
     )
       return;
     setBusy(true);

@@ -9,6 +9,8 @@ import {
   type ReactNode,
   type ReactElement,
   type HTMLAttributes,
+  type KeyboardEvent,
+  type RefObject,
 } from "react";
 import {
   X,
@@ -196,12 +198,26 @@ export function TableWrap({
     </div>
   );
 }
+// outsideBox tells whether a point lies outside a box (a click on a modal
+// dialog's backdrop).
+export function outsideBox(
+  r: { left: number; right: number; top: number; bottom: number },
+  x: number,
+  y: number,
+) {
+  return x < r.left || x > r.right || y < r.top || y > r.bottom;
+}
 export function Modal({
   title,
   children,
   onClose,
   wide = false,
   medium = false,
+  role,
+  describedBy,
+  initialFocus,
+  closeOnBackdrop = false,
+  onKeyDown,
 }: {
   title: string;
   children: ReactNode;
@@ -209,6 +225,16 @@ export function Modal({
   wide?: boolean;
   // medium suits pick-lists: wider than a form, and its .pick-list scrolls.
   medium?: boolean;
+  // role "alertdialog" suits a question that needs an answer (ConfirmDialog).
+  role?: "dialog" | "alertdialog";
+  // describedBy is the id of the text that says what the dialog is about.
+  describedBy?: string;
+  // initialFocus takes focus when the dialog opens, instead of the first
+  // control.
+  initialFocus?: RefObject<HTMLElement | null>;
+  // closeOnBackdrop closes the dialog on a click outside its box.
+  closeOnBackdrop?: boolean;
+  onKeyDown?: (e: KeyboardEvent<HTMLDialogElement>) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -216,18 +242,42 @@ export function Modal({
     // Focus returns to whatever opened the dialog.
     const opener = document.activeElement as HTMLElement | null;
     ref.current?.showModal();
+    initialFocus?.current?.focus();
     const d = ref.current;
     return () => {
       d?.close();
       if (opener?.isConnected) opener.focus();
     };
+    // Runs once, when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <dialog
       ref={ref}
       className={wide ? "modal wide" : medium ? "modal medium" : "modal"}
+      role={role}
       aria-labelledby={heading}
+      aria-describedby={describedBy}
+      aria-modal={role === "alertdialog" ? true : undefined}
       onCancel={onClose}
+      onKeyDown={onKeyDown}
+      onClick={
+        closeOnBackdrop
+          ? (e) => {
+              // The backdrop belongs to the dialog element: a click on it
+              // lands outside the dialog's box.
+              if (
+                e.target === e.currentTarget &&
+                outsideBox(
+                  e.currentTarget.getBoundingClientRect(),
+                  e.clientX,
+                  e.clientY,
+                )
+              )
+                onClose();
+            }
+          : undefined
+      }
     >
       <div className="modal-head">
         <h2 id={heading}>{title}</h2>

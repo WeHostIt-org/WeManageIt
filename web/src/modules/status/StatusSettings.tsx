@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import RowMenu from "../../components/RowMenu";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
@@ -90,7 +91,13 @@ export default function StatusSettings({ role }: { role: Role }) {
     }
   }
   async function applyAll(id: string, name: string) {
-    if (!confirm(`Tick ${name} on every monitor?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Tick “${name}” on Every Monitor?`,
+        confirmLabel: "Tick on Every Monitor",
+      }))
+    )
+      return;
     try {
       const out = await api<{ monitors: number }>(
         `/uptime/alerters/${id}/apply`,
@@ -103,9 +110,12 @@ export default function StatusSettings({ role }: { role: Role }) {
   }
   async function removeTag(t: Tag) {
     if (
-      !confirm(
-        `Delete the tag ${t.name}? It is removed from ${t.monitors} monitors.`,
-      )
+      !(await confirmAction({
+        title: `Delete Tag “${t.name}”?`,
+        body: `It is removed from ${t.monitors} monitors.`,
+        confirmLabel: "Delete Tag",
+        danger: true,
+      }))
     )
       return;
     await api("/uptime/tags/" + t.id, "DELETE").catch((e) =>
@@ -115,9 +125,12 @@ export default function StatusSettings({ role }: { role: Role }) {
   }
   async function removeProxy(p: Proxy) {
     if (
-      !confirm(
-        `Delete the proxy ${p.name}? ${p.monitors} monitors will connect directly.`,
-      )
+      !(await confirmAction({
+        title: `Delete Proxy “${p.name}”?`,
+        body: `${p.monitors} monitors will connect directly.`,
+        confirmLabel: "Delete Proxy",
+        danger: true,
+      }))
     )
       return;
     await api("/uptime/proxies/" + p.id, "DELETE").catch((e) =>

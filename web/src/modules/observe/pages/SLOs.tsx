@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { allows, api, message, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import {
   Panel,
   ResourceHeader,
@@ -145,9 +146,14 @@ export default function SLOs({ user }: { user: User }) {
                     slo={s}
                     canWrite={canWrite}
                     onEdit={() => setEditing(s)}
-                    onDelete={() => {
+                    onDelete={async () => {
                       if (
-                        confirm(`Delete the SLO ${s.name} and its alert rules?`)
+                        await confirmAction({
+                          title: `Delete SLO “${s.name}”?`,
+                          body: "Its alert rules are deleted too.",
+                          confirmLabel: "Delete SLO",
+                          danger: true,
+                        })
                       )
                         api(`/observe/slos/${s.id}`, "DELETE")
                           .then(() => slos.reload())

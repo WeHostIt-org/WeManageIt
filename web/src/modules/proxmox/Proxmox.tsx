@@ -12,6 +12,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import FilterBar from "../../components/FilterBar";
+import { confirmAction } from "../../components/ConfirmDialog";
 import RowMenu from "../../components/RowMenu";
 import {
   Ago,
@@ -230,7 +231,13 @@ export default function Proxmox({
               className="icon-button"
               aria-label={"Delete " + current.name}
               onClick={async () => {
-                if (!confirm("Remove " + current.name + " from WeManageIt?"))
+                if (
+                  !(await confirmAction({
+                    title: `Remove Cluster “${current.name}” From WeManageIt?`,
+                    confirmLabel: "Remove Cluster",
+                    danger: true,
+                  }))
+                )
                   return;
                 await api(`/proxmox/${current.id}`, "DELETE");
                 setSelected("");

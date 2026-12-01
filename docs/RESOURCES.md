@@ -78,6 +78,7 @@ The themes are generated rather than hand-written:
 - Status colours are never the only signal: inbox items say **Critical** or **Warning**, run states are named for screen readers, and a warning, blocked or success notice starts with its own icon.
 - The window title names the open page, then the instance, so browser tabs and history are told apart.
 - **Reduce motion** in **Appearance & Reading** (or the system setting) also stops smooth scrolling, spinner animation and the sweep over loading placeholders.
+- Before a delete, remove or other action that needs a second thought, the app asks in its own dialog: its title names the thing, the confirm button names the action (**Delete Rule**, **Remove Group**), and focus starts on **Cancel**. **Escape**, **Cancel**, **Close** or a click outside the dialog cancels; Tab stays inside the dialog, and focus returns to the button you pressed.
 - A list or table still loading is a status named **Loading**, with grey placeholder rows under the real column headings.
 
 ## API

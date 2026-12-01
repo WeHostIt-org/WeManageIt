@@ -41,6 +41,7 @@ import {
 } from "./shared";
 import AssetPage from "./Asset";
 import { tabKeys } from "../../components/workspace";
+import { confirmAction } from "../../components/ConfirmDialog";
 
 type Sort = {
   field: "name" | "kind" | "criticality" | "health" | "location";
@@ -972,9 +973,12 @@ function Projects() {
   }
   async function remove(p: Project) {
     if (
-      !confirm(
-        `Delete the project ${p.name}? Its ${p.assets} assets keep everything else.`,
-      )
+      !(await confirmAction({
+        title: `Delete Project “${p.name}”?`,
+        body: `Its ${p.assets} assets keep everything else.`,
+        confirmLabel: "Delete Project",
+        danger: true,
+      }))
     )
       return;
     try {
