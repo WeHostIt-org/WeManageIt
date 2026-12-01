@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./theme.css";
@@ -23,13 +23,24 @@ import "./modules/observe/observe.css";
 import "./modules/flows/builder/builder.css";
 import { applyAppearance } from "./lib/theme";
 import { installLoadingSignals } from "./lib/loading";
-import { ApprovalPage } from "./modules/approvals/Approvals";
-import { FormPage } from "./modules/routes/FormPage";
-import { ChatPage } from "./modules/routes/ChatPage";
-import AppHost from "./modules/apps/AppHost";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { RouteLoading } from "./components/TopProgress";
 import { rememberDesktopRequest } from "./modules/desktop/handoff";
 import { embedded } from "./lib/embed";
+// Pages opened by their own link load on first use, so they stay out of the
+// workspace's first load.
+const ApprovalPage = lazy(() =>
+  import("./modules/approvals/Approvals").then((m) => ({
+    default: m.ApprovalPage,
+  })),
+);
+const FormPage = lazy(() =>
+  import("./modules/routes/FormPage").then((m) => ({ default: m.FormPage })),
+);
+const ChatPage = lazy(() =>
+  import("./modules/routes/ChatPage").then((m) => ({ default: m.ChatPage })),
+);
+const AppHost = lazy(() => import("./modules/apps/AppHost"));
 applyAppearance();
 // The top bar and busy buttons follow clicks, submits and navigation.
 installLoadingSignals();
@@ -45,17 +56,19 @@ if ("serviceWorker" in navigator && import.meta.env.PROD && !embedded())
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary label="App">
-      {location.pathname.startsWith("/approve/") ? (
-        <ApprovalPage />
-      ) : location.pathname.startsWith("/form/") ? (
-        <FormPage />
-      ) : location.pathname.startsWith("/chat/") ? (
-        <ChatPage />
-      ) : location.pathname.startsWith("/apps/") ? (
-        <AppHost />
-      ) : (
-        <App />
-      )}
+      <Suspense fallback={<RouteLoading label="Loading…" kind="detail" />}>
+        {location.pathname.startsWith("/approve/") ? (
+          <ApprovalPage />
+        ) : location.pathname.startsWith("/form/") ? (
+          <FormPage />
+        ) : location.pathname.startsWith("/chat/") ? (
+          <ChatPage />
+        ) : location.pathname.startsWith("/apps/") ? (
+          <AppHost />
+        ) : (
+          <App />
+        )}
+      </Suspense>
     </ErrorBoundary>
   </React.StrictMode>,
 );
