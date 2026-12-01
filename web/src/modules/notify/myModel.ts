@@ -192,6 +192,16 @@ export function itemTone(i: Pick<InboxItem, "event" | "level">) {
       : "info";
 }
 
+/** itemLevel names what itemTone's colour shows: Critical or Warning. A
+ * resolved item's title already says so, and information is the plain dot,
+ * so both are "". */
+export function itemLevel(i: Pick<InboxItem, "event" | "level">) {
+  if (i.event === "resolve") return "";
+  return i.level === "critical" || i.level === "warning"
+    ? levelLabels[i.level]
+    : "";
+}
+
 /** itemWhen is an item's time: the time today, else the date. */
 export function itemWhen(at: string, now = new Date()) {
   const d = new Date(at);

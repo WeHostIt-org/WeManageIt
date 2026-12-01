@@ -12,6 +12,7 @@ import { api } from "../lib/api";
 import { useLive } from "../lib/live";
 import {
   emptyText,
+  itemLevel,
   itemTitle,
   itemTone,
   itemWhen,
@@ -158,10 +159,15 @@ export default function NotificationInbox({
           {inbox?.items.map((i) => (
             <li key={i.id} className={i.readAt ? "" : "unread"}>
               <button className="inbox-open" onClick={() => void open(i)}>
-                <span className={"inbox-level " + itemTone(i)} />
+                <span
+                  className={"inbox-level " + itemTone(i)}
+                  aria-hidden="true"
+                />
                 <span>
                   <strong>{itemTitle(i)}</strong>
                   <small>
+                    {/* The level in words, so the dot is not colour alone. */}
+                    {itemLevel(i) && itemLevel(i) + " · "}
                     {(i.context || i.environment) &&
                       (i.context || i.environment) + " · "}
                     {tab === "archived" && i.archivedAt

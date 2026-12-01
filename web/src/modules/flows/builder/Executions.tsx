@@ -507,17 +507,29 @@ function RunList({
             }
             onClick={() => onSelect(r)}
           >
-            <span className={"fx-dot " + stateTone(r.state)} />
+            <span
+              className={"fx-dot " + stateTone(r.state)}
+              aria-hidden="true"
+            />
             <span className="fx-run-name">
               {depth ? "↳ " : ""}#{r.number} {sourceLabel(r)}
               {r.source === "retry" && r.attempt ? ` ${r.attempt}` : ""}
             </span>
-            <span className={"small fx-end fx-state " + stateTone(r.state)}>
-              {activeState(r.state) && r.state !== "waiting"
-                ? duration(runDuration(r, now))
-                : r.state === "succeeded"
-                  ? duration(runDuration(r, now))
-                  : stateText(r)}
+            <span
+              className={"small fx-end fx-state " + stateTone(r.state)}
+              title={stateText(r)}
+            >
+              {(activeState(r.state) && r.state !== "waiting") ||
+              r.state === "succeeded" ? (
+                <>
+                  {/* Running and Succeeded both show a time; the dot's
+                      colour alone told them apart. */}
+                  <span className="sr-only">{stateText(r)}, </span>
+                  {duration(runDuration(r, now))}
+                </>
+              ) : (
+                stateText(r)
+              )}
             </span>
             <span className="fx-run-sub muted small">
               {r.match ? (
@@ -1092,7 +1104,21 @@ export function Timeline({
                     )}
                   </button>
                 )}
-                {r.name}
+                {/* The row's click (inspect) reaches the keyboard here:
+                    Space or a click inspects, Enter opens the node as a
+                    double-click does. */}
+                <button
+                  type="button"
+                  className="fx-name-button"
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || parentOf(r.path) || !onOpen)
+                      return;
+                    e.preventDefault();
+                    onOpen(r.nodeId);
+                  }}
+                >
+                  {r.name}
+                </button>
                 {/\[\d+\]/.test(r.path) && (
                   <span className="muted">
                     {" "}

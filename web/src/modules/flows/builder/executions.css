@@ -392,6 +392,26 @@ a.fx-btn:hover {
 .fx-row.on {
   background: var(--selected);
 }
+/* The node's name: a button so the row's click has a keyboard path, drawn
+   as the plain name it replaces. */
+.fx-name-button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fx-name-button:hover:not(:disabled),
+.fx-name-button:active:not(:disabled) {
+  background: none;
+  transform: none;
+}
 .fx-name {
   display: flex;
   align-items: center;
