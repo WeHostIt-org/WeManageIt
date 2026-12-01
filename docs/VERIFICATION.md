@@ -1316,3 +1316,12 @@ Merge requests !146 (WMI-1190), !171 (WMI-1182), !176 (WMI-1181, WMI-1183) and t
   - a real agent building and running previews and joining `wmi-previews` from its container;
   - a wildcard preview domain and certificate in front of Core;
   - real sites' own Content-Security-Policies against the bridge.
+
+## Web engineering: lazy pages, visibility-aware polling, request IDs, web checks in CI — 2026-12-01
+
+Branch `claude/web-engineering`. Web only (Core's request IDs and `POST /api/client-errors` were built on another branch at the same time). Run natively on Windows with Node.js 24. No browser was used and no Core was running.
+
+- **Bundle:** the main bundle went from 3,903 kB (1,104 kB gzip) to 244 kB (78 kB gzip), plus a 258 kB (82 kB gzip) shared chunk that loads with it; every other page loads on first use.
+- **Web:** `scripts/themes.mjs --check`, `search-static`, `tsc -b`, Prettier (`src tests scripts vite.config.ts`), `test:unit` (59 files, including the new `lib/poll`, `lib/report` and request ID tests), `test:search`, `test:docs-bundle` and `npm run build` pass.
+- **CI:** the new `web-checks` job runs Prettier, `test:unit`, `test:search` and `test:docs-bundle`; it has not run on GitLab yet. Five files that were not Prettier-formatted on `main` were formatted; `web/.prettierignore` leaves out `src/generated/` and `tests/fixtures/`.
+- **Not verified:** any page in a browser (loading skeletons, New Version Available after a deploy, polling pausing in a hidden tab, the Request ID line and Copy), and reports reaching a Core with the endpoint.

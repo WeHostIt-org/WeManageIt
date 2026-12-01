@@ -240,6 +240,27 @@ go-test-server:
   script:
     - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m
 
+# The web app's checks that its build does not run: formatting (Prettier,
+# with web/.prettierignore), the unit tests (src/**/*.test.ts, run by
+# scripts/test-unit.mjs) and the search and docs bundle tests. web-build's
+# npm run build already checks the theme's colours and contrast
+# (scripts/themes.mjs --check) and the types (tsc -b). The web app has no
+# linter of its own; tsc and Prettier stand in for one.
+web-checks:
+  stage: test
+  # Uses no other job's artifacts.
+  dependencies: []
+  # Starts at once, without waiting for the build stage.
+  needs: []
+  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+  script:
+    - cd web
+    - npm ci --ignore-scripts
+    - npx prettier --check src tests scripts vite.config.ts
+    - npm run test:unit
+    - npm run test:search
+    - npm run test:docs-bundle
+
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:
   stage: test
