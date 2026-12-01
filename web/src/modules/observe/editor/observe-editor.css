@@ -218,7 +218,6 @@
     transform: rotate(360deg);
   }
 }
-:root[data-motion="reduce"] .spin,
 :root[data-reduce-motion="true"] .spin {
   animation: none;
 }

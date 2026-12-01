@@ -1015,7 +1015,7 @@
     animation: none;
   }
 }
-:root[data-motion="reduce"] .st-domain-actions .spin {
+:root[data-reduce-motion="true"] .st-domain-actions .spin {
   animation: none;
 }
 
@@ -1565,7 +1565,7 @@
     animation: none;
   }
 }
-:root[data-motion="reduce"] .st-design-refresh .spin {
+:root[data-reduce-motion="true"] .st-design-refresh .spin {
   animation: none;
 }
 
