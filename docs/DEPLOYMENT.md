@@ -19,6 +19,15 @@ WeManageIt Core is one server process plus PostgreSQL 18. The same image runs ev
 - **Probes:** `/readyz` for readiness and startup (database, dispatcher and schedules), `/livez` for liveness. See [Health probes](API.md#health-probes).
 - **Secrets** (the database password or `DATABASE_URL`, registry credentials) come from the platform's secret store, never inline.
 
+## Search engines
+
+WeManageIt is an administration tool, so Core keeps every page it serves out of search engines, whatever the address or domain (status domains and website previews included):
+
+- `/robots.txt` answers `User-agent: *` and `Disallow: /`, turning every crawler away.
+- Every response carries `X-Robots-Tag: noindex, nofollow`, so a page a search engine reaches through a link elsewhere is not listed either.
+
+There is nothing to set. A reverse proxy in front of Core should pass these through rather than serve a `robots.txt` of its own.
+
 ## Docker Swarm
 
 ```sh

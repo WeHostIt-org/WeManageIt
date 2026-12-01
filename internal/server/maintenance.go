@@ -42,5 +42,5 @@ func Maintenance(st *pgmaint.State, webDir string) http.Handler {
 		platform.JSON(w, code, out)
 	})
 	mux.HandleFunc("/", webFiles(webDir))
-	return Requests(Security(mux), nil)
+	return Requests(NoIndex(Security(mux)), nil)
 }

@@ -189,6 +189,7 @@ A status page is public and styled by you, so it is kept away from WeManageIt's 
 - **A strict Content-Security-Policy.** Nothing loads except the page's own styles (by hash), its own files and inline images; forms and `<base>` are refused; framing is refused unless **Embedding** is on.
 - **A separate origin.** On Core's own address, pages are served with the CSP `sandbox` directive, so even a mistake in Core's rendering could not act as the signed-in person: the page is an opaque origin with no cookies and no same-origin API access. [Custom domains](#custom-domains) are separate origins, where Core serves nothing but the page.
 - **Files are checked by their bytes**, served with `nosniff`, and SVG files may not hold scripts, event handlers or external links.
+- **Not in search engines.** Like everything Core serves, status pages carry `X-Robots-Tag: noindex, nofollow`, and `/robots.txt` on a status domain turns every crawler away ([Search engines](DEPLOYMENT.md#search-engines)). People reach a page through the link or domain you give them.
 
 ## Feeds, badges and JSON
 
