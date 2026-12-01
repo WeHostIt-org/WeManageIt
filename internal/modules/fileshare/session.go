@@ -265,9 +265,13 @@ func (s *Session) Share(ctx context.Context, slug string) (*ShareFS, error) {
 	s.mu.Lock()
 	if fs := s.opened[slug]; fs != nil {
 		if a, ok := s.access[slug]; ok {
-			fs.Access = a
+			// A copy carries the refreshed access: a request still running
+			// on this connection reads the one it was given.
+			next := *fs
+			next.Access = a
+			s.opened[slug] = &next
 			s.mu.Unlock()
-			return fs, nil
+			return &next, nil
 		}
 	}
 	a, ok := s.access[slug]
