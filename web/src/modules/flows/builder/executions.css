@@ -147,7 +147,7 @@
   white-space: nowrap;
 }
 a.fx-btn {
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   background: var(--panel);
   color: var(--foreground);
   text-decoration: none;
@@ -196,7 +196,7 @@ a.fx-btn:hover {
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: 7px;
   padding: 0 8px;
   background: var(--canvas);
@@ -213,6 +213,8 @@ a.fx-btn:hover {
 }
 .fx-search-box:focus-within {
   border-color: var(--cyan);
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 .fx-search .seg button {
   min-height: 26px;

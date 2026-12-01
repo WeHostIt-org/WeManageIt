@@ -276,7 +276,7 @@ button:disabled {
 }
 .global-search input {
   background: var(--panel);
-  border-color: var(--edge);
+  border-color: var(--control-edge);
   min-height: 42px;
   font-size: 0.875rem;
 }
