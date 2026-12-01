@@ -5,24 +5,45 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"wemanageit/internal/pgmaint"
 )
 
-// TestNoIndex answers /robots.txt with a Disallow for every crawler and
-// marks every response noindex, nofollow, errors included.
+// TestNoIndex answers /robots.txt with a Disallow for everything but status
+// pages and marks every response noindex, nofollow, errors included; what
+// the caller names indexable is left alone, robots.txt too.
 func TestNoIndex(t *testing.T) {
-	h := NoIndex(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/missing" {
 			http.Error(w, "no", 404)
 			return
 		}
 		w.Write([]byte("page"))
-	}))
+	})
+	open := NoIndex(inner, func(r *http.Request) bool {
+		return r.Host == "status.example.org" || strings.HasPrefix(r.URL.Path, "/status/")
+	})
+	for _, c := range []struct{ host, path, tag, body string }{
+		{"core.example.org", "/status/acme", "", "page"},
+		{"status.example.org", "/", "", "page"},
+		{"status.example.org", "/robots.txt", "", "page"},
+		{"core.example.org", "/settings", "noindex, nofollow", "page"},
+		{"core.example.org", "/robots.txt", "noindex, nofollow", robotsTxt},
+	} {
+		req := httptest.NewRequest("GET", c.path, nil)
+		req.Host = c.host
+		rec := httptest.NewRecorder()
+		open.ServeHTTP(rec, req)
+		if rec.Header().Get("X-Robots-Tag") != c.tag || rec.Body.String() != c.body {
+			t.Errorf("%s%s: X-Robots-Tag %q, body %q", c.host, c.path, rec.Header().Get("X-Robots-Tag"), rec.Body)
+		}
+	}
+	h := NoIndex(inner, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/robots.txt", nil))
-	if rec.Code != 200 || rec.Body.String() != "User-agent: *\nDisallow: /\n" || rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+	if rec.Code != 200 || rec.Body.String() != "User-agent: *\nAllow: /status/\nDisallow: /\n" || rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
 		t.Errorf("robots.txt: %d %q %v", rec.Code, rec.Body, rec.Header())
 	}
 	rec = httptest.NewRecorder()
@@ -47,7 +68,7 @@ func TestMaintenanceNoIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := Maintenance(pgmaint.NewState("pgvector", "1.0"), web)
-	for path, want := range map[string]string{"/robots.txt": "User-agent: *\nDisallow: /\n", "/": "<!doctype html><title>WeManageIt</title>"} {
+	for path, want := range map[string]string{"/robots.txt": robotsTxt, "/": "<!doctype html><title>WeManageIt</title>"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		if rec.Code != 200 || rec.Body.String() != want || rec.Header().Get("X-Robots-Tag") != "noindex, nofollow" || rec.Header().Get("X-Request-ID") == "" {

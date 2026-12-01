@@ -21,12 +21,13 @@ WeManageIt Core is one server process plus PostgreSQL 18. The same image runs ev
 
 ## Search engines
 
-WeManageIt is an administration tool, so Core keeps every page it serves out of search engines, whatever the address or domain (status domains and website previews included):
+WeManageIt is an administration tool, so Core keeps what it serves out of search engines, whatever the address or domain (website previews included). Public status pages are the exception:
 
-- `/robots.txt` answers `User-agent: *` and `Disallow: /`, turning every crawler away.
-- Every response carries `X-Robots-Tag: noindex, nofollow`, so a page a search engine reaches through a link elsewhere is not listed either.
+- `/robots.txt` answers `User-agent: *`, `Allow: /status/` and `Disallow: /`, turning crawlers away from everything but status pages.
+- Every other response carries `X-Robots-Tag: noindex, nofollow`, so a page a search engine reaches through a link elsewhere is not listed either.
+- A status page, at its address on Core or on its own domain, may be listed unless its **Hide from search engines** option is on ([Status pages](STATUS-PAGES.md)).
 
-There is nothing to set. A reverse proxy in front of Core should pass these through rather than serve a `robots.txt` of its own.
+There is nothing else to set. A reverse proxy in front of Core should pass these through rather than serve a `robots.txt` of its own.
 
 ## Compression and caching
 
