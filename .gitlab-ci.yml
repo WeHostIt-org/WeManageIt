@@ -475,14 +475,15 @@ desktop-linux:
     - mkdir -p $CI_PROJECT_DIR/dist/linux-$ARCH
     # The packagers write under target/ or target/<triple>/ depending on the
     # tool and --target, sometimes in both; take what this run made
-    # (target/ is cached), one file of each name.
-    - cp $OUT/release/wemanageit-desktop $CI_PROJECT_DIR/dist/linux-$ARCH/
+    # (target/ is cached), one file of each name. Only the packages are
+    # kept: with the bare binary (over 100 MB) the upload was refused as
+    # too large.
     - |
       for f in $(find target -newer target/icon.png \( -path '*/debian/*.deb' -o -path '*/generate-rpm/*.rpm' -o -name "*-$ARCH.AppImage" \)); do
         [ -e "$CI_PROJECT_DIR/dist/linux-$ARCH/$(basename "$f")" ] || cp "$f" "$CI_PROJECT_DIR/dist/linux-$ARCH/"
       done
     - ls $CI_PROJECT_DIR/dist/linux-$ARCH/*.deb $CI_PROJECT_DIR/dist/linux-$ARCH/*.rpm $CI_PROJECT_DIR/dist/linux-$ARCH/*.AppImage
-    - file $CI_PROJECT_DIR/dist/linux-$ARCH/wemanageit-desktop
+    - file $OUT/release/wemanageit-desktop
     - ls -l $CI_PROJECT_DIR/dist/linux-$ARCH
   artifacts:
     paths: [dist/]
@@ -498,10 +499,10 @@ desktop-windows:
     - rustup target add x86_64-pc-windows-gnu
     # Link with lld: the image's MinGW ld (binutils 2.40) misreads the
     # section names in the UI crate's largest object file and fails with
-    # "multiple definition of .refptr...". gcc looks for the linker under
-    # either of these names.
-    - ln -sf "$(command -v ld.lld-16)" /usr/local/bin/x86_64-w64-mingw32-ld.lld
-    - ln -sf "$(command -v ld.lld-16)" /usr/x86_64-w64-mingw32/bin/ld.lld
+    # "multiple definition of .refptr...". This gcc is built with a fixed
+    # linker path and, for -fuse-ld=lld, looks for that path plus ".lld"
+    # only; without the file it falls back to ld silently.
+    - ln -sf "$(command -v ld.lld-16)" /usr/bin/x86_64-w64-mingw32-ld.lld
     - export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
     - cargo build --release -p wemanageit-desktop --target x86_64-pc-windows-gnu
     # The GNU build loads WebView2Loader.dll at start; it ships beside the exe.
@@ -510,9 +511,11 @@ desktop-windows:
     - version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
     - wixl --arch x64 -D Version=$version -o target/WeManageIt-Desktop-$version-x64.msi packaging/windows/wemanageit-desktop.wxs
     - mkdir -p $CI_PROJECT_DIR/dist/windows-x64
-    - cp target/x86_64-pc-windows-gnu/release/wemanageit-desktop.exe target/x86_64-pc-windows-gnu/release/WebView2Loader.dll target/WeManageIt-Desktop-$version-x64.msi $CI_PROJECT_DIR/dist/windows-x64/
-    - (cd $CI_PROJECT_DIR/dist/windows-x64 && zip -q WeManageIt-Desktop-$version-x64.zip wemanageit-desktop.exe WebView2Loader.dll)
-    - file $CI_PROJECT_DIR/dist/windows-x64/wemanageit-desktop.exe
+    # Only the installer and the zip are kept; the bare exe is in the zip,
+    # and keeping it as well makes the upload too large.
+    - cp target/WeManageIt-Desktop-$version-x64.msi $CI_PROJECT_DIR/dist/windows-x64/
+    - (cd target/x86_64-pc-windows-gnu/release && zip -q $CI_PROJECT_DIR/dist/windows-x64/WeManageIt-Desktop-$version-x64.zip wemanageit-desktop.exe WebView2Loader.dll)
+    - file target/x86_64-pc-windows-gnu/release/wemanageit-desktop.exe
     - ls -l $CI_PROJECT_DIR/dist/windows-x64
   artifacts:
     paths: [dist/]
