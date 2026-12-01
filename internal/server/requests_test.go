@@ -98,3 +98,47 @@ func TestRequestPanic(t *testing.T) {
 		t.Errorf("panic line: %v", lines)
 	}
 }
+
+// TestRequestID gives every request an ID: its own X-Request-ID when that
+// is safe, else a new one, in the context, the forwarded request, the
+// response header (once), the log line and error responses.
+func TestRequestID(t *testing.T) {
+	buf := captureLog(t, slog.LevelInfo)
+	var seen, forwarded string
+	h := Requests(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen, forwarded = platform.RequestID(r.Context()), r.Header.Get("X-Request-ID")
+		// A reverse proxy copies the upstream's header with Add.
+		w.Header().Add("X-Request-ID", seen)
+		platform.Error(w, 503, "Unavailable")
+	}), nil)
+	for inbound, keep := range map[string]bool{"proxy-id-12345678": true, "": false, "bad id\nlevel=ERROR": false, "short": false, strings.Repeat("x", 80): false} {
+		buf.Reset()
+		req := httptest.NewRequest("GET", "/api/x", nil)
+		if inbound != "" {
+			req.Header.Set("X-Request-ID", inbound)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		id := rec.Header().Get("X-Request-ID")
+		if keep && id != inbound || !keep && (id == inbound || !platform.ValidRequestID(id)) {
+			t.Errorf("inbound %q: response ID %q", inbound, id)
+		}
+		if len(rec.Header().Values("X-Request-ID")) != 1 {
+			t.Errorf("inbound %q: header repeated: %v", inbound, rec.Header().Values("X-Request-ID"))
+		}
+		if seen != id || forwarded != id {
+			t.Errorf("inbound %q: context %q, forwarded %q, response %q", inbound, seen, forwarded, id)
+		}
+		var body platform.ErrorBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Error != "Unavailable" || body.RequestID != id {
+			t.Errorf("inbound %q: error body %s", inbound, rec.Body)
+		}
+		lines := logLines(t, buf)
+		if len(lines) != 1 || lines[0]["request_id"] != id {
+			t.Errorf("inbound %q: log %v", inbound, lines)
+		}
+		if strings.Contains(buf.String(), "level=ERROR\"") {
+			t.Errorf("inbound %q reached the log", inbound)
+		}
+	}
+}

@@ -13986,6 +13986,8 @@ pub struct EnvironmentSecurity2 {
 pub struct Error {
     #[serde(rename = "error")]
     pub error: ::std::string::String,
+    #[serde(rename = "request_id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub request_id: ::std::option::Option<::std::string::String>,
 }
 
 /// `EscalationPolicy` in the OpenAPI contract.

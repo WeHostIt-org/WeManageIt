@@ -43,8 +43,19 @@ func JSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// ErrorBody is an error response: the message, and the request's ID when
+// the request has one (see RequestIDHeader), to quote when reporting it.
+type ErrorBody struct {
+	Error     string `json:"error"`
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// Error answers status with message. The request ID comes from the
+// response's X-Request-ID header, which server.Requests sets on every
+// request before any handler runs.
 func Error(w http.ResponseWriter, status int, message string) {
-	JSON(w, status, map[string]string{"error": message})
+	JSON(w, status, ErrorBody{Error: message, RequestID: w.Header().Get(RequestIDHeader)})
 }
 func Decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
