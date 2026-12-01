@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, Send, Sparkles } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox } from "../../components/ui";
+import { Badge, ErrorBox, TableWrap } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
 import { date, type Draft, type Overview, type ReportDelivery } from "./shared";
 
@@ -133,7 +133,7 @@ export function ReportsTab({
           {notice}
         </div>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Reports">
           <thead>
             <tr>
@@ -192,7 +192,7 @@ export function ReportsTab({
               ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <p className="muted">
         Also with the CLI: <code>wmi report summary --format md</code>. Weekly
         delivery is set under Policy

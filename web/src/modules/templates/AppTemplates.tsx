@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
-import { TabStrip } from "../../components/workspace";
+import { tabKeys, TabStrip } from "../../components/workspace";
 import type { Group } from "../fleets/shared";
 import Browse, { type Offer } from "./Browse";
 import Deployed from "./Deployed";
@@ -131,8 +131,11 @@ export default function AppTemplates({
           {tabs.map(([t, label, count]) => (
             <button
               key={t}
+              type="button"
               role="tab"
               aria-selected={tab === t}
+              tabIndex={tab === t ? 0 : -1}
+              onKeyDown={tabKeys}
               aria-controls={"app-panel-" + t}
               id={"app-tab-" + t}
               onClick={() => setTab(t)}

@@ -1,7 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState } from "react";
 import { api, message, type User } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { ErrorBox, TableWrap } from "../../components/ui";
 import {
   Facts,
   Panel,
@@ -220,7 +220,7 @@ function EventList({ digest }: { digest: string }) {
           </p>
         ) : (
           <>
-            <div className="table-wrap">
+            <TableWrap>
               <table className="notify-table notify-rows" aria-label="Events">
                 <thead>
                   <tr>
@@ -267,7 +267,7 @@ function EventList({ digest }: { digest: string }) {
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
             {page.nextBefore > 0 && (
               <div className="notify-more-row">
                 <button disabled={more} onClick={() => void older()}>
@@ -524,7 +524,7 @@ function EventView({ id, tab, user }: { id: string; tab: string; user: User }) {
                   Nothing was sent for this event through routes.
                 </p>
               ) : (
-                <div className="table-wrap">
+                <TableWrap>
                   <table
                     className="notify-table"
                     aria-label="Deliveries for this event"
@@ -574,7 +574,7 @@ function EventView({ id, tab, user }: { id: string; tab: string; user: User }) {
                       })}
                     </tbody>
                   </table>
-                </div>
+                </TableWrap>
               )}
             </Panel>
           )}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
+import { Empty, ErrorBox, SectionTitle, TableWrap } from "../../components/ui";
 import { assetHash, type AssetDetail, type InventoryPage } from "./types";
 import { download, lifecycles, useKinds } from "./shared";
 import { ImportDialog } from "./Inventory";
@@ -104,7 +104,7 @@ export default function Hardware() {
           add other equipment by hand or import a CSV.
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Hardware">
             <thead>
               <tr>
@@ -171,7 +171,7 @@ export default function Hardware() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {importing && (
         <ImportDialog

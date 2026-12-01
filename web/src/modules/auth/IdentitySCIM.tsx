@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import type { IdentityProvider } from "./identityTypes";
 
@@ -90,7 +90,7 @@ export function ScimConnectors({
           <code className="mono">{token}</code>
         </div>
       )}
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -176,7 +176,7 @@ export function ScimConnectors({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {editing && (
         <ConnectorForm
           connector={editing}

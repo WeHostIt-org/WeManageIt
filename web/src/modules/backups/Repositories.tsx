@@ -21,6 +21,7 @@ import {
   Field,
   LiveNotice,
   Modal,
+  TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
@@ -755,7 +756,7 @@ export default function Repositories({
         </Empty>
       )}
       {items && items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Repositories">
             <thead>
               <tr>
@@ -977,7 +978,7 @@ export default function Repositories({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <QueueSettings />
       <Bandwidth />

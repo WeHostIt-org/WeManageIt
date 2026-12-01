@@ -1,7 +1,7 @@
 import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { Badge, Empty, ErrorBox } from "../../components/ui";
+import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
 
 type Delivery = {
   id: number;
@@ -88,7 +88,7 @@ export function Deliveries() {
       {list && list.deliveries.length === 0 ? (
         <Empty title="Nothing here">No deliveries in this state.</Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Alert deliveries">
             <thead>
               <tr>
@@ -139,7 +139,7 @@ export function Deliveries() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </section>
   );

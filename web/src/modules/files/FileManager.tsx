@@ -17,7 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import { message, type HostEntry, type HostListing } from "../../lib/api";
-import { Badge, ErrorBox } from "../../components/ui";
+import { Badge, ErrorBox, TableWrap } from "../../components/ui";
 import { bytes } from "../../components/workspace";
 import {
   changeFile,
@@ -530,8 +530,9 @@ export default function FileManager({
               Showing the first {entries.length} entries.
             </p>
           )}
-          <div
-            className={"table-wrap file-drop" + (dragging ? " dragging" : "")}
+          <TableWrap
+            className={"file-drop" + (dragging ? " dragging" : "")}
+            label={"Files in " + folder}
             onDragOver={dragOver}
             onDragLeave={() => setDragging(false)}
             onDrop={drop}
@@ -665,7 +666,7 @@ export default function FileManager({
               <p className="muted host-empty">This folder is empty.</p>
             )}
             {!listing && !error && <p className="muted host-empty">Loading…</p>}
-          </div>
+          </TableWrap>
           {canChange && chosen.length === 0 && (
             <p className="muted small file-hint">{dropHint}</p>
           )}

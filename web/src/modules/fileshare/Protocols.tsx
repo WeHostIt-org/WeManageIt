@@ -17,6 +17,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
 import {
@@ -952,7 +953,7 @@ function ConnectorsPanel({
         Core over its own encrypted connection. The server’s agent must be
         installed with <code>--file-connector</code>; Core cannot turn that on.
       </p>
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="LAN Connectors">
           <thead>
             <tr>
@@ -1029,7 +1030,7 @@ function ConnectorsPanel({
             )}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Panel>
   );
 }

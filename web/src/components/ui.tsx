@@ -2,11 +2,13 @@ import {
   useEffect,
   useRef,
   useId,
+  useState,
   isValidElement,
   cloneElement,
   Fragment,
   type ReactNode,
   type ReactElement,
+  type HTMLAttributes,
 } from "react";
 import { X, ArrowUpRight, Layers3 } from "lucide-react";
 import ErrorBoundary from "./ErrorBoundary";
@@ -56,29 +58,107 @@ export function Empty({
     </div>
   );
 }
+// Field labels its control. A required control (the single child's
+// `required` prop, or `required` here when Field holds something else) shows
+// a "Required" marker in words, unless the label already says "(required)"
+// or "(optional)".
 export function Field({
   label,
   children,
   hint,
+  required,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
+  required?: boolean;
 }) {
   const id = useId();
+  const native =
+    isValidElement(children) &&
+    !!(children.props as { required?: unknown }).required;
+  const marked =
+    (required ?? native) && !/[(,]\s*(required|optional)\)/i.test(label);
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>
+        {label}
+        {marked && (
+          // A natively required control is announced as required already.
+          <span className="field-required" aria-hidden={native || undefined}>
+            {" "}
+            Required
+          </span>
+        )}
+      </label>
       {isValidElement(children)
         ? cloneElement(
             children as ReactElement<{
               id?: string;
               "aria-describedby"?: string;
+              "aria-required"?: boolean;
             }>,
-            { id, "aria-describedby": hint ? id + "-hint" : undefined },
+            {
+              id,
+              "aria-describedby": hint ? id + "-hint" : undefined,
+              ...(required && !native ? { "aria-required": true } : {}),
+            },
           )
         : children}
       {hint && <small id={id + "-hint"}>{hint}</small>}
+    </div>
+  );
+}
+// tableLabel names a table's scroll region: the table's caption or label,
+// else the nearest heading before it (its panel's or section's title).
+function tableLabel(wrap: HTMLElement) {
+  const table = wrap.querySelector("table");
+  const own =
+    table?.getAttribute("aria-label") ||
+    table?.querySelector("caption")?.textContent;
+  if (own?.trim()) return own.trim();
+  const heading = "h1, h2, h3, h4, [role='heading']";
+  for (let el: Element | null = wrap; el && el !== document.body;) {
+    for (let s = el.previousElementSibling; s; s = s.previousElementSibling) {
+      const h = s.matches(heading)
+        ? s
+        : Array.from(s.querySelectorAll(heading)).pop();
+      if (h?.textContent?.trim()) return h.textContent.trim();
+    }
+    el = el.parentElement;
+  }
+  return "Table";
+}
+
+// TableWrap holds a table that may scroll sideways: like .table-scroll it
+// is a named region in the Tab order, so the keyboard can scroll it. label
+// names it; without one it takes the table's or its section's title.
+export function TableWrap({
+  label,
+  className,
+  children,
+  ...rest
+}: {
+  label?: string;
+  className?: string;
+  children: ReactNode;
+} & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className">) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [derived, setDerived] = useState<string>();
+  useEffect(() => {
+    if (label || !ref.current) return;
+    setDerived(tableLabel(ref.current));
+  }, [label]);
+  return (
+    <div
+      {...rest}
+      ref={ref}
+      className={className ? "table-wrap " + className : "table-wrap"}
+      tabIndex={0}
+      role="region"
+      aria-label={label ?? derived}
+    >
+      {children}
     </div>
   );
 }

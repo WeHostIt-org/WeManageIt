@@ -9,6 +9,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 
 type Trigger = {
@@ -409,7 +410,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
         }
       />
       <ErrorBox error={error} />
-      <div className="table-wrap">
+      <TableWrap>
         <table>
           <thead>
             <tr>
@@ -471,7 +472,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
             each event.
           </Empty>
         )}
-      </div>
+      </TableWrap>
       {edit && kind && (
         <Modal
           title={edit.id ? "Edit " + edit.name : "New Trigger"}

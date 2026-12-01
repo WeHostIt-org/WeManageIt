@@ -854,8 +854,8 @@ main {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--surface-edf0ed);
-  color: var(--text-748077);
+  background: var(--panel-raised);
+  color: var(--secondary);
   padding: 5px 8px;
   border-radius: 5px;
   white-space: nowrap;
@@ -876,7 +876,7 @@ main {
 }
 .badge.warn {
   background: var(--surface-fbf1dd);
-  color: var(--text-a78034);
+  color: var(--status-warn);
 }
 .main-footer {
   margin-top: 45px;
@@ -1237,7 +1237,7 @@ td.mono {
 }
 .log-output mark {
   background: var(--surface-fbf1dd);
-  color: var(--text-a78034);
+  color: var(--status-warn);
   border-radius: 2px;
 }
 .log-output {
@@ -3526,7 +3526,7 @@ dialog .form-actions {
   color: var(--text-3b8652);
 }
 .status-card.warn .status-tone {
-  color: var(--text-a78034);
+  color: var(--status-warn);
 }
 .status-card.bad .status-tone {
   color: var(--text-a63935);
@@ -3759,7 +3759,7 @@ td .resource-details {
 .update-chip.outdated {
   border-color: var(--border-c98500);
   background: var(--surface-fbf1dd);
-  color: var(--text-a78034);
+  color: var(--status-warn);
 }
 .import-apply {
   position: sticky;
@@ -4592,7 +4592,7 @@ pre.draft {
   border-left: 4px solid var(--text-a55143);
 }
 .flow-node.state-warn {
-  border-left: 4px solid var(--text-a78034);
+  border-left: 4px solid var(--status-warn);
 }
 .flow-node-main {
   display: grid;
@@ -4643,7 +4643,7 @@ pre.draft {
   color: var(--text-a55143);
 }
 .flow-state.warn {
-  color: var(--text-a78034);
+  color: var(--status-warn);
 }
 .flow-node-actions {
   display: flex;

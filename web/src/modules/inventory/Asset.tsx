@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft, Map as MapIcon, Plus, Scissors } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import GraphView from "../../components/graph/GraphView";
 import ImpactSummary from "../../components/ImpactSummary";
 import {
@@ -26,6 +26,7 @@ import {
   useProjects,
   when,
 } from "./shared";
+import { tabKeys } from "../../components/workspace";
 
 type Tab =
   | "overview"
@@ -114,8 +115,11 @@ export default function AssetPage({
         {tabs.map(([t, label]) => (
           <button
             key={t}
+            type="button"
             role="tab"
             aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
+            onKeyDown={tabKeys}
             className={tab === t ? "active" : ""}
             onClick={() => setTab(t)}
           >
@@ -369,7 +373,7 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
         </Empty>
       )}
       {rels && (table || rels.edges.length > 0) && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Relationships">
             <thead>
               <tr>
@@ -421,7 +425,7 @@ function RelationshipsTab({ asset }: { asset: AssetDetail }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {suggested && suggested.edges.length > 0 && (
         <section className="panel">
@@ -880,7 +884,7 @@ function Identifiers({ asset }: { asset: AssetDetail }) {
       </Empty>
     );
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label="Identifiers">
         <thead>
           <tr>
@@ -905,7 +909,7 @@ function Identifiers({ asset }: { asset: AssetDetail }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 

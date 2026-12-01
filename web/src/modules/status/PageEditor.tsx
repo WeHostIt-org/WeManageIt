@@ -24,7 +24,11 @@ import {
 import RowMenu from "../../components/RowMenu";
 import PageDomains from "./PageDomains";
 import { ErrorBox, Field } from "../../components/ui";
-import { ResourceHeader, bytes } from "../../components/workspace";
+import {
+  ResourceHeader,
+  bytes,
+  reduceMotion,
+} from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
 import {
   newId,
@@ -236,9 +240,10 @@ export default function PageEditor({
       // CSS rather than at the top of the form.
       if (text.startsWith("The CSS")) {
         setCssError(text);
-        document
-          .getElementById("pg-css")
-          ?.scrollIntoView({ block: "start", behavior: "smooth" });
+        document.getElementById("pg-css")?.scrollIntoView({
+          block: "start",
+          behavior: reduceMotion() ? "auto" : "smooth",
+        });
       } else {
         setError(text);
         requestAnimationFrame(() =>

@@ -10,7 +10,13 @@ import { DoorOpen, Plus, Trash2 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { ErrorBox, Field, Modal } from "../../components/ui";
-import { Ago, Facts, Status, type Tone } from "../../components/workspace";
+import {
+  tabKeys,
+  Ago,
+  Facts,
+  Status,
+  type Tone,
+} from "../../components/workspace";
 import {
   matchLabels,
   useForLabels,
@@ -529,7 +535,7 @@ function SetupSteps({ setup }: { setup: TeleportSetup }) {
           Run tbot next to Core with this configuration; it writes the identity
           to <code>{setup.identityPath}</code>:
           <pre className="mono">{setup.tbotConfig}</pre>
-          <div className="tabs" role="tablist">
+          <div className="tabs" role="tablist" aria-label="tbot configuration">
             {(
               [
                 ["compose", "Compose"],
@@ -542,6 +548,8 @@ function SetupSteps({ setup }: { setup: TeleportSetup }) {
                 type="button"
                 role="tab"
                 aria-selected={tab === k}
+                tabIndex={tab === k ? 0 : -1}
+                onKeyDown={tabKeys}
                 className={tab === k ? "active" : ""}
                 onClick={() => setTab(k)}
               >

@@ -108,7 +108,7 @@ export function MetricStrip({
 export type Tab = { id: string; label: string; badge?: ReactNode };
 
 // reduceMotion reports the person's reduced-motion choice, or the system's.
-const reduceMotion = () =>
+export const reduceMotion = () =>
   document.documentElement.dataset.reduceMotion === "true" ||
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -223,6 +223,45 @@ export function TabStrip({
       )}
     </div>
   );
+}
+
+// nextTabIndex is where an arrow key, Home or End moves from tab index of
+// count tabs (wrapping at either end), or -1 for any other key.
+export function nextTabIndex(key: string, index: number, count: number) {
+  if (count < 1) return -1;
+  switch (key) {
+    case "ArrowRight":
+      return (index + 1) % count;
+    case "ArrowLeft":
+      return (index - 1 + count) % count;
+    case "Home":
+      return 0;
+    case "End":
+      return count - 1;
+    default:
+      return -1;
+  }
+}
+
+// tabKeys is the onKeyDown of a tab in a hand-built role="tablist": arrow
+// keys, Home and End select the next tab (by clicking it, so the row's own
+// onClick decides what selecting means) and move focus to it. Pair it with
+// tabIndex={selected ? 0 : -1} so only the selected tab is in the Tab order.
+export function tabKeys(e: KeyboardEvent<HTMLElement>) {
+  const list = e.currentTarget.closest('[role="tablist"]');
+  if (!list) return;
+  const tabs = Array.from(
+    list.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+  ).filter((t) => !t.disabled && t.closest('[role="tablist"]') === list);
+  const next = nextTabIndex(
+    e.key,
+    tabs.indexOf(e.currentTarget as HTMLButtonElement),
+    tabs.length,
+  );
+  if (next < 0) return;
+  e.preventDefault();
+  tabs[next].click();
+  tabs[next].focus();
 }
 
 // Tabs follow the ARIA tabs pattern: arrow keys, Home and End move between

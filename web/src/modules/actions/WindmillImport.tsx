@@ -7,7 +7,7 @@ import {
   Upload,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
-import { Field, Modal } from "../../components/ui";
+import { Field, Modal, TableWrap } from "../../components/ui";
 import type { RuntimeOption } from "./RuntimeFields";
 import type { InputSchema } from "./SchemaForm";
 import { languageMark } from "./ScriptExplorer";
@@ -280,7 +280,7 @@ export default function WindmillImport({
             . Review what each needs before it runs here.
           </p>
           {preview.scripts.length > 0 && (
-            <div className="table-wrap">
+            <TableWrap>
               <table className="import-table">
                 <thead>
                   <tr>
@@ -356,7 +356,7 @@ export default function WindmillImport({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {preview.skipped.length > 0 && (
             <details className="import-skipped">

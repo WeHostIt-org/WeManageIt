@@ -12,6 +12,7 @@ import { Badge } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
 import ResultView from "./ResultView";
 import { workflowTone, type WorkflowRunInfo } from "./WorkflowRun";
+import { tabKeys } from "../../components/workspace";
 
 export type ScriptRun = {
   id: string;
@@ -155,6 +156,8 @@ export default function RunPanel({
               id={"drawer-tab-" + id}
               aria-controls={"drawer-panel-" + id}
               aria-selected={tab === id}
+              tabIndex={tab === id ? 0 : -1}
+              onKeyDown={tabKeys}
               className={tab === id ? "active" : ""}
               onClick={() => setTab(id)}
             >

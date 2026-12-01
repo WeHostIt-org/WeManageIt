@@ -1,7 +1,14 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Download, FileUp, RefreshCw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  TableWrap,
+} from "../../components/ui";
 import type { Job } from "../jobs/Executions";
 import {
   Counts,
@@ -67,7 +74,7 @@ export function Artifacts({
           Scan a Server to make SBOMs of its images and packages, or import one.
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="SBOMs">
             <thead>
               <tr>
@@ -167,7 +174,7 @@ export function Artifacts({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {importing && (
         <Modal title="Import SBOM" onClose={() => setImporting(false)} wide>

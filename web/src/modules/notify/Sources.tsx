@@ -3,7 +3,7 @@ import { Button } from "../../components/Button";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, Plus } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import {
   Ago,
   Facts,
@@ -324,7 +324,7 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
                 : "No sources match the filters."}
           </p>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table className="notify-table notify-rows" aria-label="Sources">
               <thead>
                 <tr>
@@ -378,7 +378,7 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Panel>
       {adding && (
@@ -1674,7 +1674,7 @@ function TypesTab({ source }: { source: Source }) {
           No event types yet. They are learned from the events the source sends.
         </p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="notify-table" aria-label="Event types">
             <thead>
               <tr>
@@ -1699,7 +1699,7 @@ function TypesTab({ source }: { source: Source }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </Panel>
   );
@@ -1723,7 +1723,7 @@ function EventsTab({ source }: { source: Source }) {
       ) : page.events.length === 0 ? (
         <p className="notify-pad">No events from this source yet.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="notify-table" aria-label="Latest events">
             <thead>
               <tr>
@@ -1746,7 +1746,7 @@ function EventsTab({ source }: { source: Source }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </Panel>
   );
@@ -1764,7 +1764,7 @@ function RejectedTab({ source }: { source: Source }) {
       ) : list.length === 0 ? (
         <Empty title="Nothing Refused">No requests have been refused.</Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table className="notify-table" aria-label="Rejected requests">
             <thead>
               <tr>
@@ -1785,7 +1785,7 @@ function RejectedTab({ source }: { source: Source }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </Panel>
   );

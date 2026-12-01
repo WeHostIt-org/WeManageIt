@@ -15,6 +15,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
 import { useTheme, readingFontSize } from "../../lib/theme";
@@ -180,7 +181,7 @@ function Chart({
         </ul>
       )}
       {table ? (
-        <div className="table-wrap monitor-table">
+        <TableWrap className="monitor-table">
           <table>
             <thead>
               <tr>
@@ -202,7 +203,7 @@ function Chart({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       ) : (
         <div className="monitor-plot" ref={ref}>
           <svg

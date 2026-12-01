@@ -597,6 +597,36 @@ td {
   white-space: nowrap;
   border: 0;
 }
+/* Skip To Content: the shell's first stop, shown only while focused. */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1000;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 1rem));
+}
+.skip-link:focus {
+  transform: none;
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+/* Field's "Required" marker: words, not colour, in the muted detail style. */
+.field-required {
+  color: var(--muted);
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+/* The skip link's target: focus lands on the page, not a control. */
+#main-content:focus {
+  outline: none;
+}
 .panel-text {
   margin: 0.75rem 0 0;
   color: var(--secondary);
@@ -1799,6 +1829,10 @@ tbody th[scope="row"] {
 /* Visually hidden labels are positioned: keep them inside the scroller. */
 .table-wrap {
   position: relative;
+}
+/* TableWrap is focusable so the keyboard can scroll it, as .table-scroll. */
+.table-wrap:focus-visible {
+  outline-offset: -2px;
 }
 
 /* Status keeps its icon gap inside lists that set spans to block. */

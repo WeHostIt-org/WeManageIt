@@ -13,7 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Facts, Panel, Status, bytes } from "../../components/workspace";
 import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
 import type { Workspace } from "../workspaces/shared";
@@ -332,7 +332,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
                 : "Runs and operators add files here."}
             </Empty>
           ) : (
-            <div className="table-wrap flush">
+            <TableWrap className="flush">
               <table aria-label="Files" className="cn-files">
                 <thead>
                   <tr>
@@ -408,7 +408,7 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {next && (
             <div className="form-actions cn-more">

@@ -8,7 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, message, type Resource, type ResourcePage } from "../../lib/api";
-import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
+import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { DetailsEditor } from "../resources/Resources";
 import ResultView from "../actions/ResultView";
 import FlowGraph, { canonical } from "../flows/FlowGraph";
@@ -228,7 +228,7 @@ export default function Inspector({
           {d.runs.length === 0 ? (
             <p className="muted">No runs yet.</p>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Runs">
                 <thead>
                   <tr>
@@ -263,7 +263,7 @@ export default function Inspector({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {run && (
             <section aria-label="Run output">

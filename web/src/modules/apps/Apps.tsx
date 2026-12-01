@@ -25,10 +25,12 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import type { InputSchema } from "../actions/SchemaForm";
+import { tabKeys } from "../../components/workspace";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 
@@ -438,6 +440,8 @@ function Editor({
             type="button"
             role="tab"
             aria-selected={tab === t}
+            tabIndex={tab === t ? 0 : -1}
+            onKeyDown={tabKeys}
             className={tab === t ? "active" : ""}
             onClick={() => setTab(t)}
           >
@@ -769,7 +773,7 @@ function Editor({
         </section>
       )}
       {tab === "builds" && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Builds">
             <thead>
               <tr>
@@ -808,7 +812,7 @@ function Editor({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       <div className="form-actions apps-actions">
         <button

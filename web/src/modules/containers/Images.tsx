@@ -17,6 +17,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
 
@@ -274,7 +275,7 @@ export default function Images({
             {checked &&
               ` · ${plural(Object.values(updates).filter((u) => u.status === "available").length, "update")} available`}
           </p>
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Images">
               <thead>
                 <tr>
@@ -366,13 +367,13 @@ export default function Images({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </>
       )}
       {detail && (
         <Modal title={detail.title} onClose={() => setDetail(null)} wide>
           {detail.layers ? (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Image layers">
                 <thead>
                   <tr>
@@ -396,7 +397,7 @@ export default function Images({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           ) : (
             <pre className="log-output">{detail.text}</pre>
           )}

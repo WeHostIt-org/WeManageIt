@@ -32,7 +32,14 @@ import {
 } from "./Fixes";
 import { api, message, type Environment } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  TableWrap,
+} from "../../components/ui";
 import type { Job } from "../jobs/Executions";
 import { StepExclusions, wholeStep } from "./Exclusions";
 import {
@@ -350,7 +357,7 @@ export function Exceptions({
         </Empty>
       )}
       {items && items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Exceptions">
             <thead>
               <tr>
@@ -475,7 +482,7 @@ export function Exceptions({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {asking && (
         <Modal
@@ -876,7 +883,7 @@ export function Plans({
         <p className="muted">No plans match these filters.</p>
       )}
       {shown.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Plans">
             <thead>
               <tr>
@@ -981,7 +988,7 @@ export function Plans({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {open && (
         <Modal title={open.name} onClose={() => setOpen(null)} wide>
@@ -1217,7 +1224,7 @@ export function CoverageTab({ data }: { data: Overview }) {
         What the last scan of each Server covered, kept apart from what it
         found: a Server with no findings is only covered if it was scanned.
       </p>
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Coverage">
           <thead>
             <tr>
@@ -1282,7 +1289,7 @@ export function CoverageTab({ data }: { data: Overview }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </>
   );
 }
@@ -1313,7 +1320,7 @@ export function GateTab({ data }: { data: Overview }) {
         </Empty>
       )}
       {items && items.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Gate decisions">
             <thead>
               <tr>
@@ -1357,7 +1364,7 @@ export function GateTab({ data }: { data: Overview }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </>
   );

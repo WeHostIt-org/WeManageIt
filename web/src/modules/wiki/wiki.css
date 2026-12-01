@@ -95,7 +95,7 @@
   padding: 0.25rem 0.5rem 1rem;
   border-top: 1px solid var(--divider);
   scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
+  scrollbar-color: var(--control-edge) transparent;
 }
 .wiki-nav h2 {
   margin: 1rem 0.5rem 0.25rem;
@@ -253,7 +253,7 @@
   padding: 0.5rem 0 1rem 1.25rem;
   border-left: 1px solid var(--divider);
   scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
+  scrollbar-color: var(--control-edge) transparent;
 }
 .wiki-toc h2 {
   margin: 0 0 0.5rem;
@@ -532,7 +532,7 @@
   line-height: 1.6;
   tab-size: 2;
   scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
+  scrollbar-color: var(--control-edge) transparent;
 }
 .wiki-code pre code {
   font-size: 0.9em;
@@ -560,7 +560,7 @@
 .wiki-table {
   overflow-x: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
+  scrollbar-color: var(--control-edge) transparent;
 }
 .wiki-table table {
   width: 100%;

@@ -110,7 +110,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: 7px;
   padding: 0 8px;
   background: var(--canvas);
@@ -118,6 +118,8 @@
 }
 .bn-search:focus-within {
   border-color: var(--cyan);
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 .bn-search input {
   border: 0;
@@ -261,7 +263,8 @@
   outline: none;
 }
 .bn-canvas:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--cyan);
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
 }
 .bn-canvas .react-flow {
   --xy-background-color: var(--canvas);
@@ -444,7 +447,7 @@
   min-height: 0;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   background: var(--panel);
   color: var(--status-bad);
 }
@@ -616,7 +619,7 @@ input.bn-group-name {
   padding: 3px 9px;
   font-size: 0.8125rem;
   background: var(--panel);
-  border: 1px solid var(--edge);
+  border: 1px solid var(--control-edge);
   border-radius: 7px;
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
@@ -2769,6 +2772,10 @@ input.nd-schedule-num {
   box-shadow: none;
   font-size: 0.9375rem;
   padding: 4px 0;
+}
+.cb-query input:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 .cb-scope {
   font-size: 0.75rem;

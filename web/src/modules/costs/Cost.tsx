@@ -18,6 +18,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import {
   Ago,
@@ -342,7 +343,7 @@ function RowsPanel({
       {rows.length === 0 ? (
         <p className="panel-text">Nothing this month.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label={title}>
             <thead>
               <tr>
@@ -365,7 +366,7 @@ function RowsPanel({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </Panel>
   );
@@ -416,7 +417,7 @@ function Sources({
   return (
     <Panel title="Sources" meta="Plugins are read every few hours" flush>
       <ErrorBox error={error} />
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Cost sources">
           <thead>
             <tr>
@@ -472,7 +473,7 @@ function Sources({
             })}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Panel>
   );
 }
@@ -546,7 +547,7 @@ function BreakdownTab({
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label={`Costs by ${noun}`}>
                 <thead>
                   <tr>
@@ -583,7 +584,7 @@ function BreakdownTab({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </Panel>
         )
       )}
@@ -727,7 +728,7 @@ function Budgets({ onEditing }: { onEditing: (v: boolean) => void }) {
       ) : (
         data && (
           <Panel title="Budgets" meta="This month" flush>
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Budgets">
                 <thead>
                   <tr>
@@ -776,7 +777,7 @@ function Budgets({ onEditing }: { onEditing: (v: boolean) => void }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </Panel>
         )
       )}
@@ -1070,7 +1071,7 @@ function ManualCosts({ onEditing }: { onEditing: (v: boolean) => void }) {
       ) : (
         costs && (
           <Panel title="Manual Costs" flush>
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Manual costs">
                 <thead>
                   <tr>
@@ -1111,7 +1112,7 @@ function ManualCosts({ onEditing }: { onEditing: (v: boolean) => void }) {
                   })}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           </Panel>
         )
       )}
@@ -1586,7 +1587,7 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
 function ItemsTable({ items, label }: { items: CostItem[]; label: string }) {
   if (!items.length) return <p className="panel-text">No costs this month.</p>;
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label={label}>
         <thead>
           <tr>
@@ -1612,7 +1613,7 @@ function ItemsTable({ items, label }: { items: CostItem[]; label: string }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 
@@ -1628,7 +1629,7 @@ function PartsTable({
   if (!parts.length)
     return <p className="panel-text">Nothing to split this month.</p>;
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label={`Cost by ${noun}`}>
         <thead>
           <tr>
@@ -1661,7 +1662,7 @@ function PartsTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 

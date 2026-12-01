@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox, Field } from "../../components/ui";
+import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 
 type Guest = {
@@ -183,7 +183,7 @@ export function GuestBackups({
         guest
       </label>
       {archives.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Proxmox backups">
             <thead>
               <tr>
@@ -249,7 +249,7 @@ export function GuestBackups({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {records.length > 0 && (
         <ul className="update-events" aria-label="Backup activity">

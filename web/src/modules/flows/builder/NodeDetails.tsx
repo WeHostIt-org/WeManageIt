@@ -72,6 +72,7 @@ import FilesView from "./FilesView";
 import { ListenButton, ListenCard } from "./TestListen";
 import { LISTENING_TYPES } from "./listen";
 import { CURL_TYPE, ImportCurl } from "./CurlImport";
+import { tabKeys } from "../../../components/workspace";
 
 type Named = { id: string; name: string };
 
@@ -455,6 +456,8 @@ function Tabs({
           type="button"
           role="tab"
           aria-selected={shown === id}
+          tabIndex={shown === id ? 0 : -1}
+          onKeyDown={tabKeys}
           className={
             (shown === id ? "active" : "") + (hover === id ? " drop" : "")
           }

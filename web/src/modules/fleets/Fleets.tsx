@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
-import { TabStrip } from "../../components/workspace";
+import { tabKeys, TabStrip } from "../../components/workspace";
 import Groups from "./Groups";
 import Deployments from "./Deployments";
 import EdgeJobs from "./EdgeJobs";
@@ -148,9 +148,12 @@ export default function Fleets({
           {tabs.map(([t, label, count]) => (
             <button
               key={t}
+              type="button"
               role="tab"
               id={"fleet-tab-" + t}
               aria-selected={current === t}
+              tabIndex={current === t ? 0 : -1}
+              onKeyDown={tabKeys}
               aria-controls={"fleet-panel-" + t}
               onClick={() => choose(t)}
             >

@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { RotateCcw } from "lucide-react";
 import { api, message } from "../../../lib/api";
-import { Badge, Modal } from "../../../components/ui";
+import { Badge, Modal, TableWrap } from "../../../components/ui";
 import { useLive } from "../../../lib/live";
 
 type Version = {
@@ -50,7 +50,7 @@ export function FlowVersions({
         Every save keeps a version. Restoring one saves it again as the newest
         version.
       </p>
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Flow versions">
           <thead>
             <tr>
@@ -104,7 +104,7 @@ export function FlowVersions({
             )}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {confirm && (
         <Modal
           title={`Restore Version ${confirm.version}`}

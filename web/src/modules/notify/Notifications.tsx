@@ -1,7 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { api, message, type User } from "../../lib/api";
-import { Empty, ErrorBox } from "../../components/ui";
+import { Empty, ErrorBox, TableWrap } from "../../components/ui";
 import {
   Ago,
   MetricStrip,
@@ -193,7 +193,7 @@ export function NotificationsOverview({ user }: { user: User }) {
               No events yet. Alerts appear here as they open and resolve.
             </p>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table className="notify-table" aria-label="Recent events">
                 <thead>
                   <tr>
@@ -216,7 +216,7 @@ export function NotificationsOverview({ user }: { user: User }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
         </Panel>
       </div>

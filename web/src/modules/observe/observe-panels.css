@@ -1274,7 +1274,7 @@ button.obs-legend-key:hover span {
     animation: none !important;
   }
 }
-:root[data-motion="reduce"] .obs-panel-view * {
+:root[data-reduce-motion="true"] .obs-panel-view * {
   transition: none !important;
   animation: none !important;
 }

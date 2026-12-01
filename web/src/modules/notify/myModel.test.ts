@@ -1,6 +1,7 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   dayList,
+  itemLevel,
   itemTitle,
   itemTone,
   muteUntil,
@@ -99,4 +100,9 @@ test("inbox items read by event and level", () => {
   assert.equal(itemTone({ event: "resolve", level: "critical" }), "good");
   assert.equal(itemTone({ event: "event", level: "warning" }), "warn");
   assert.equal(itemTone({ event: "open", level: "info" }), "info");
+  // The tone in words, so the inbox's dot is not colour alone.
+  assert.equal(itemLevel({ event: "open", level: "critical" }), "Critical");
+  assert.equal(itemLevel({ event: "event", level: "warning" }), "Warning");
+  assert.equal(itemLevel({ event: "open", level: "info" }), "");
+  assert.equal(itemLevel({ event: "resolve", level: "critical" }), "");
 });

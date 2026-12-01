@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Archive, Pencil, Play, Plus, Square, Upload } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
-import { Badge, Modal } from "../../../components/ui";
+import { Badge, Modal, TableWrap } from "../../../components/ui";
 import { CredentialPicker } from "../../connections/Credentials";
 import { AGENT, type Graph, type NodeSpec } from "./graph";
 import { modelTypes } from "./AIBuild";
@@ -460,7 +460,7 @@ function EvaluationView({
 
       <section aria-label="Runs">
         <h4>Runs</h4>
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Evaluation runs">
             <thead>
               <tr>
@@ -520,7 +520,7 @@ function EvaluationView({
               )}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       </section>
 
       {detail && (
@@ -549,7 +549,7 @@ function EvaluationView({
             </span>
           </div>
           {detail.error && <p className="error">{detail.error}</p>}
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Case results">
               <thead>
                 <tr>
@@ -630,7 +630,7 @@ function EvaluationView({
                   )}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </section>
       )}
 
@@ -651,7 +651,7 @@ function EvaluationView({
             </div>
           )}
         </div>
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Evaluation cases">
             <thead>
               <tr>
@@ -705,7 +705,7 @@ function EvaluationView({
               )}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       </section>
 
       {caseDialog === "import" && (

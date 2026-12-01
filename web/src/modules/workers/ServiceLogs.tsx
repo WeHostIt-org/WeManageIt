@@ -7,6 +7,7 @@ import {
   ErrorBox,
   Field,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { LogArchive } from "./LogArchive";
 
@@ -159,7 +160,7 @@ export default function ServiceLogs() {
           Follow new lines
         </label>
       </form>
-      <div className="table-wrap">
+      <TableWrap>
         <table className="log-table">
           <thead>
             <tr>
@@ -201,7 +202,7 @@ export default function ServiceLogs() {
             Nothing matches, or nothing was logged in the retention period.
           </Empty>
         )}
-      </div>
+      </TableWrap>
       <div className="table-footer">
         <button disabled={!before} onClick={() => setBefore(0)}>
           Newest

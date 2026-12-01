@@ -1,6 +1,6 @@
 // Shared pieces for every panel: the figure with its accessible name and
 // summary, the "Show data" table (LineChart's pattern), threshold names
-// with icons, reduced values for stat-like panels, and theme hooks.
+// with icons, reduced values for stat-like panels, and a theme hook.
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -35,23 +35,6 @@ export function useThemeVersion(): number {
   const [v, setV] = useState(0);
   useEffect(() => onThemeChange(() => setV((x) => x + 1)), []);
   return v;
-}
-
-export function useReducedMotion(): boolean {
-  const q =
-    typeof window !== "undefined" && window.matchMedia
-      ? window.matchMedia("(prefers-reduced-motion: reduce)")
-      : null;
-  const [reduce, setReduce] = useState(
-    () => !!q?.matches || document.documentElement.dataset.motion === "reduce",
-  );
-  useEffect(() => {
-    if (!q) return;
-    const on = () => setReduce(q.matches);
-    q.addEventListener?.("change", on);
-    return () => q.removeEventListener?.("change", on);
-  }, [q]);
-  return reduce;
 }
 
 export const valueText = (d: DisplayValue) => formattedValueToString(d);

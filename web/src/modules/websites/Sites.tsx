@@ -8,6 +8,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { AISettingsPanel } from "./Extraction";
 import { PreviewSettingsPanel } from "./PreviewSettings";
@@ -392,7 +393,7 @@ function Members({ site, admin }: { site: Site; admin: boolean }) {
       {members.length === 0 ? (
         <p className="muted">Only administrators can open this site.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <thead>
               <tr>
@@ -455,7 +456,7 @@ function Members({ site, admin }: { site: Site; admin: boolean }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {admin && (
         <form
@@ -560,7 +561,7 @@ export default function Sites({
             : "An administrator adds you to a site when there is one for you to work on."}
         </Empty>
       ) : (
-        <div className="table-wrap panel sites-table">
+        <TableWrap className="panel sites-table">
           <table>
             <thead>
               <tr>
@@ -614,7 +615,7 @@ export default function Sites({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {site && (
         <div className="site-detail">

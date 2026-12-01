@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Copy } from "lucide-react";
-import { Field, Modal } from "../../components/ui";
+import { Field, Modal, TableWrap } from "../../components/ui";
 import { Status } from "../../components/workspace";
 
 // Language is a row of GET /api/actions/languages: what a runtime does in
@@ -79,7 +79,7 @@ export function LanguageMatrix({
         Read from the runtimes WeManageIt ships and the workers connected now.
         Conditional checks run only where the test suite has that interpreter.
       </p>
-      <div className="table-wrap">
+      <TableWrap>
         <table className="language-matrix">
           <caption className="sr-only">
             What each Action language supports
@@ -138,7 +138,7 @@ export function LanguageMatrix({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Modal>
   );
 }

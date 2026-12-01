@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { Siren } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 
 type Handled = {
@@ -224,7 +224,7 @@ export function ErrorHandler({
       {h.recent.length === 0 ? (
         <p className="muted">No failures handled yet.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Recently handled failures">
             <thead>
               <tr>
@@ -262,7 +262,7 @@ export function ErrorHandler({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </section>
   );

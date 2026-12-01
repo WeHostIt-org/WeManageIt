@@ -8,7 +8,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api, message, type User } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { ErrorBox, Field, LiveNotice } from "../../components/ui";
+import { ErrorBox, Field, LiveNotice, TableWrap } from "../../components/ui";
 import { Breadcrumbs, Facts, Panel, Status } from "../../components/workspace";
 import type { Workspace } from "../workspaces/shared";
 import {
@@ -842,7 +842,7 @@ function DryRun({ result: r }: { result: TransferResult }) {
         />
       </div>
       {failures.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Dry run failures">
             <thead>
               <tr>
@@ -859,12 +859,12 @@ function DryRun({ result: r }: { result: TransferResult }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {actions.length === 0 ? (
         <p className="panel-note">No file would change.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Dry run actions">
             <thead>
               <tr>
@@ -883,7 +883,7 @@ function DryRun({ result: r }: { result: TransferResult }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </Panel>
   );

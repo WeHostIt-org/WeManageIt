@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { Badge, ErrorBox, Modal, SectionTitle } from "../../components/ui";
+import {
+  Badge,
+  ErrorBox,
+  Modal,
+  SectionTitle,
+  TableWrap,
+} from "../../components/ui";
 import type { Workspace } from "../workspaces/shared";
 
 // AI usage (docs/FLOWS-AI.md): what Flows' AI nodes used this month in a
@@ -146,7 +152,7 @@ export default function AIUsage({ workspace }: { workspace: Workspace }) {
           {usage.models.length > 0 && (
             <>
               <h2>By Model</h2>
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <thead>
                     <tr>
@@ -186,13 +192,13 @@ export default function AIUsage({ workspace }: { workspace: Workspace }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </>
           )}
           {usage.flows.length > 0 && (
             <>
               <h2>By Flow</h2>
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <thead>
                     <tr>
@@ -219,7 +225,7 @@ export default function AIUsage({ workspace }: { workspace: Workspace }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             </>
           )}
           {usage.canSetInstance && <Prices />}
@@ -466,7 +472,7 @@ function Prices() {
       </p>
       <ErrorBox error={error} />
       {prices && (
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <thead>
               <tr>
@@ -504,7 +510,7 @@ function Prices() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {editing && (
         <PriceDialog

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FolderPlus, Lock, Pencil, Share2, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
 import { canManage, type Folder, type Member, type Workspace } from "./shared";
 
@@ -169,7 +169,7 @@ export default function Folders({
         </Empty>
       )}
       {folders && folders.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Folders">
             <thead>
               <tr>
@@ -235,7 +235,7 @@ export default function Folders({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {editing !== undefined && (
         <FolderForm
@@ -404,7 +404,7 @@ function Sharing({
           <Share2 size={16} /> Share
         </button>
       </form>
-      <div className="table-wrap">
+      <TableWrap>
         <table aria-label="Folder permissions">
           <thead>
             <tr>
@@ -438,7 +438,7 @@ function Sharing({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Modal>
   );
 }

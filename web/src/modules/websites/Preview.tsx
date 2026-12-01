@@ -9,7 +9,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox } from "../../components/ui";
+import { ErrorBox, TableWrap } from "../../components/ui";
 import { Ago, Status, type Tone } from "../../components/workspace";
 import type { Site } from "./Sites";
 import type { Draft, SiteContent } from "./Content";
@@ -395,7 +395,7 @@ export default function PreviewPage({
           <header>
             <h2 id="pv-history">Earlier Previews</h2>
           </header>
-          <div className="rpanel-body flush table-wrap">
+          <TableWrap className="rpanel-body flush">
             <table>
               <thead>
                 <tr>
@@ -433,7 +433,7 @@ export default function PreviewPage({
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </section>
       )}
     </>

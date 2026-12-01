@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { Download, RefreshCw, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { Badge, ErrorBox, Modal } from "../../components/ui";
+import { Badge, ErrorBox, Modal, TableWrap } from "../../components/ui";
 import { ImpactGate } from "../../components/ImpactSummary";
 import { LogView } from "../jobs/LogView";
 import { active, type Job } from "../jobs/model";
@@ -220,7 +220,7 @@ export default function PullImages({
         <>
           <p role="status">{summary(result)}</p>
           <ErrorBox error={result.failed ?? ""} />
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <thead>
                 <tr>
@@ -260,7 +260,7 @@ export default function PullImages({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </>
       )}
       {jobId && (

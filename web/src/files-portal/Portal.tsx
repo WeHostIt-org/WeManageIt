@@ -4,7 +4,7 @@ import { LoadingPlaceholder } from "../components/Skeleton";
 // File Browser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { File as FileIcon, Folder } from "lucide-react";
-import { ErrorBox, Field, Modal } from "../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../components/ui";
 import { Status, bytes } from "../components/workspace";
 import {
   crumbs,
@@ -524,7 +524,7 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
                 : "This folder is empty."}
           </p>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Files">
               <thead>
                 <tr>
@@ -629,7 +629,7 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
         <div className="table-footer">
           <span>

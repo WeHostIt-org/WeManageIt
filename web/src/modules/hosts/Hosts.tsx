@@ -20,7 +20,9 @@ import {
   ErrorBox,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
+import { tabKeys } from "../../components/workspace";
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
@@ -364,12 +366,19 @@ export default function Hosts({
                   </div>
                   {enabled && (
                     <>
-                      <div className="host-tabs" role="tablist">
+                      <div
+                        className="host-tabs"
+                        role="tablist"
+                        aria-label="Host sections"
+                      >
                         {tabs.map(([id, label]) => (
                           <button
                             key={id}
+                            type="button"
                             role="tab"
                             aria-selected={tab === id}
+                            tabIndex={tab === id ? 0 : -1}
+                            onKeyDown={tabKeys}
                             className={tab === id ? "active" : ""}
                             onClick={() => setTab(id)}
                           >
@@ -397,7 +406,7 @@ export default function Hosts({
                         />
                       )}
                       {tab === "devices" && devices && (
-                        <div className="table-wrap">
+                        <TableWrap>
                           <table>
                             <thead>
                               <tr>
@@ -433,10 +442,10 @@ export default function Hosts({
                               No PCI devices reported.
                             </p>
                           )}
-                        </div>
+                        </TableWrap>
                       )}
                       {tab === "disks" && disks && (
-                        <div className="table-wrap">
+                        <TableWrap>
                           <table>
                             <thead>
                               <tr>
@@ -490,7 +499,7 @@ export default function Hosts({
                               No physical disks reported.
                             </p>
                           )}
-                        </div>
+                        </TableWrap>
                       )}
                     </>
                   )}
@@ -653,7 +662,7 @@ function PackageUpdates({ environment }: { environment: string }) {
             </p>
           )}
           {check.updates.length > 0 && (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Pending updates">
                 <thead>
                   <tr>
@@ -678,7 +687,7 @@ function PackageUpdates({ environment }: { environment: string }) {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           {!check.error && (
             <PackagePlans

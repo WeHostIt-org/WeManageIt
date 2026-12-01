@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { parseBlock } from "../agents/agentOptions";
 import { AgentServerProvider } from "../../components/AgentOptionBlock";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox, Field } from "../../components/ui";
+import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 
 type Resource = {
   kind: string;
@@ -134,7 +134,7 @@ export default function Coverage() {
             {shown.length === 0 ? (
               <p className="muted">Everything here is protected.</p>
             ) : (
-              <div className="table-wrap">
+              <TableWrap>
                 <table aria-label={"Resources of " + s.name}>
                   <thead>
                     <tr>
@@ -180,7 +180,7 @@ export default function Coverage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </section>
         );

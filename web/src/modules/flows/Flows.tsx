@@ -25,6 +25,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
@@ -93,6 +94,7 @@ import {
   type StepRun,
   type StepType,
 } from "./model";
+import { tabKeys } from "../../components/workspace";
 
 type RunInfo = ExecutionInfo;
 type Summary = {
@@ -192,7 +194,7 @@ function GraphRunTable({
 }) {
   if (!nodes.length) return <p className="muted">No node has run yet.</p>;
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label="Nodes in this run">
         <thead>
           <tr>
@@ -238,7 +240,7 @@ function GraphRunTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 
@@ -1547,6 +1549,8 @@ export default function Flows({
                   type="button"
                   role="tab"
                   aria-selected={tab === id}
+                  tabIndex={tab === id ? 0 : -1}
+                  onKeyDown={tabKeys}
                   className={tab === id ? "active" : ""}
                   onClick={() => setTab(id)}
                 >
@@ -1654,7 +1658,7 @@ export default function Flows({
             )}
             {tab === "graph" && editing.kind !== "graph" && (
               <div className="bn-bar" role="toolbar" aria-label="Flow views">
-                <div className="seg" role="tablist" aria-label="View">
+                <div className="seg" role="group" aria-label="View">
                   {(
                     [
                       ["builder", "Builder"],
@@ -1665,8 +1669,7 @@ export default function Flows({
                     <button
                       key={id}
                       type="button"
-                      role="tab"
-                      aria-selected={outlineView === id}
+                      aria-pressed={outlineView === id}
                       className={outlineView === id ? "active" : ""}
                       onClick={() => setOutlineView(id)}
                     >
@@ -2176,7 +2179,7 @@ export default function Flows({
             {tab === "runs" && editing.kind !== "graph" && (
               <section aria-label="Runs">
                 {editing.id && (
-                  <div className="table-wrap">
+                  <TableWrap>
                     <table aria-label="Flow runs">
                       <thead>
                         <tr>
@@ -2230,7 +2233,7 @@ export default function Flows({
                         )}
                       </tbody>
                     </table>
-                  </div>
+                  </TableWrap>
                 )}
                 {run && (
                   <div className="flow-run" role="region" aria-label="Run">

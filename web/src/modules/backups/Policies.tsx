@@ -15,7 +15,14 @@ import {
   X,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
-import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  TableWrap,
+} from "../../components/ui";
 import { ResourceHeader, Facts, Status } from "../../components/workspace";
 
 type PreviewItem = {
@@ -1215,7 +1222,7 @@ function Runs({
       <ErrorBox error={error} />
       {runs?.length === 0 && <p className="muted">No runs yet.</p>}
       {runs && runs.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Runs">
             <thead>
               <tr>
@@ -1279,7 +1286,7 @@ function Runs({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
     </Modal>
   );
@@ -1392,7 +1399,7 @@ export default function Policies({
         </Empty>
       )}
       {policies && policies.length > 0 && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Backup policies">
             <thead>
               <tr>
@@ -1496,7 +1503,7 @@ export default function Policies({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {pinging && (
         <HealthcheckDialog

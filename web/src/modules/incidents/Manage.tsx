@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Plus, Send } from "lucide-react";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -220,7 +220,7 @@ export function MyOnCall() {
             when it pages you for each urgency.
           </Empty>
         ) : (
-          <div className="table-wrap">
+          <TableWrap>
             <table className="inc-table">
               <caption className="sr-only">
                 Contact methods and when each pages you
@@ -296,7 +296,7 @@ export function MyOnCall() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         )}
       </Panel>
       {adding && (
@@ -726,7 +726,7 @@ export function IncidentReports() {
       />
       <ErrorBox error={error} />
       <Panel title="Time to Acknowledge and Resolve" flush>
-        <div className="table-wrap">
+        <TableWrap>
           <table className="inc-table">
             <caption className="sr-only">Incident metrics by {groupBy}</caption>
             <thead>
@@ -757,7 +757,7 @@ export function IncidentReports() {
                 ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       </Panel>
       <Panel title="On-Call Load" flush>
         <ul className="inc-list">

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GripVertical, MoreHorizontal, Plus, X } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { leave, setLeaveGuard } from "../../lib/leave-guard";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { type NotifyEvent } from "./Notifications";
 import {
@@ -267,7 +267,7 @@ function RouteList({
                     : "No routes match the filter."}
               </p>
             ) : (
-              <div className="table-wrap">
+              <TableWrap>
                 <table className="notify-table notify-rows" aria-label="Routes">
                   <thead>
                     <tr>
@@ -371,7 +371,7 @@ function RouteList({
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
           </Panel>
         </>
@@ -409,7 +409,7 @@ function Reorder({
         </span>
       }
     >
-      <div className="table-wrap">
+      <TableWrap>
         <table className="notify-table" aria-label="Route order">
           <thead>
             <tr>
@@ -471,7 +471,7 @@ function Reorder({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </Panel>
   );
 }

@@ -476,7 +476,7 @@
   color: var(--cyan);
 }
 .release-result.bad .release-result-head > svg {
-  color: #ff8a7a;
+  color: var(--status-bad);
 }
 .release-result details,
 .release-detail details {
@@ -822,7 +822,7 @@
   color: var(--secondary);
 }
 .finding-icon.warn {
-  color: #f2cb88;
+  color: var(--status-warn);
 }
 @media (max-width: 1100px) {
   .report-layout {

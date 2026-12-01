@@ -3,6 +3,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useState, useEffect, type FormEvent, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from "lucide-react";
 import { Field, ErrorBox, Modal } from "../../components/ui";
+import { reduceMotion } from "../../components/workspace";
 import {
   api,
   message,
@@ -674,9 +675,10 @@ export function StackSettings({
     ...(git ? [] : ["stack-polling", "stack-webhooks", "stack-workdir"]),
   ]);
   const jump = (id: string) =>
-    document
-      .getElementById(id)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById(id)?.scrollIntoView({
+      behavior: reduceMotion() ? "auto" : "smooth",
+      block: "start",
+    });
   const index = (
     title: string,
     items: readonly (readonly [string, string])[],

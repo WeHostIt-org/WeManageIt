@@ -10,6 +10,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { ReportsTab } from "./Reports";
@@ -39,6 +40,7 @@ import {
   type Overview,
   type Person,
 } from "./shared";
+import { tabKeys } from "../../components/workspace";
 
 function FindingDialog({
   id,
@@ -676,7 +678,7 @@ function Findings({
       )}
       {items && items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <TableWrap>
             <table aria-label="Findings">
               <thead>
                 <tr>
@@ -778,7 +780,7 @@ function Findings({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
           <div className="toolbar">
             <span className="muted">
               Showing {items.length} of {total}
@@ -968,7 +970,11 @@ export default function Vulnerabilities({
               </small>
             </div>
           </section>
-          <div className="host-tabs" role="tablist">
+          <div
+            className="host-tabs"
+            role="tablist"
+            aria-label="Vulnerability sections"
+          >
             {(
               [
                 ["findings", "Findings"],
@@ -987,8 +993,11 @@ export default function Vulnerabilities({
             ).map(([id, label]) => (
               <button
                 key={id}
+                type="button"
                 role="tab"
                 aria-selected={tab === id}
+                tabIndex={tab === id ? 0 : -1}
+                onKeyDown={tabKeys}
                 className={tab === id ? "active" : ""}
                 onClick={() => setTab(id)}
               >

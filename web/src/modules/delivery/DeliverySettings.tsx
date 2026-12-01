@@ -1,7 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, GitFork, ShieldCheck, FlaskConical } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox, Field, SectionTitle } from "../../components/ui";
+import {
+  Badge,
+  ErrorBox,
+  Field,
+  SectionTitle,
+  TableWrap,
+} from "../../components/ui";
 import { DiffView, kindLabels } from "./Versions";
 
 type Rules = {
@@ -478,7 +484,7 @@ export default function DeliverySettings({
             {fork.changes.length === 0 ? (
               <p className="muted">Neither has changed since.</p>
             ) : (
-              <div className="table-wrap">
+              <TableWrap>
                 <table>
                   <thead>
                     <tr>
@@ -500,7 +506,7 @@ export default function DeliverySettings({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableWrap>
             )}
             <button
               disabled={busy}
@@ -565,7 +571,7 @@ export default function DeliverySettings({
           in it with a comment such as <code>// wmi:test flow/nightly</code>, or
           here.
         </p>
-        <div className="table-wrap">
+        <TableWrap>
           <table>
             <thead>
               <tr>
@@ -625,7 +631,7 @@ export default function DeliverySettings({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
         <form
           className="inline-form"
           aria-label="Add a test"

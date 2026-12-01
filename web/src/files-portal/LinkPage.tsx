@@ -5,7 +5,7 @@ import { LoadingPlaceholder } from "../components/Skeleton";
 // download, one file, a drop box, or the password first.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { File as FileIcon, Folder } from "lucide-react";
-import { ErrorBox, Field } from "../components/ui";
+import { ErrorBox, Field, TableWrap } from "../components/ui";
 import { Status, bytes } from "../components/workspace";
 import { crumbs, joinPath, parentPath } from "../modules/files/paths";
 import {
@@ -517,7 +517,7 @@ function Files({
                 : "This folder is empty."}
             </p>
           ) : (
-            <div className="table-wrap">
+            <TableWrap>
               <table aria-label="Files">
                 <thead>
                   <tr>
@@ -615,7 +615,7 @@ function Files({
                   )}
                 </tbody>
               </table>
-            </div>
+            </TableWrap>
           )}
           <div className="table-footer">
             <span>

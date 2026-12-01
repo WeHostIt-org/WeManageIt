@@ -12,6 +12,7 @@ import { api } from "../lib/api";
 import { useLive } from "../lib/live";
 import {
   emptyText,
+  itemLevel,
   itemTitle,
   itemTone,
   itemWhen,
@@ -19,6 +20,7 @@ import {
   type InboxItem,
   type InboxTab,
 } from "../modules/notify/myModel";
+import { tabKeys } from "./workspace";
 
 type Inbox = { unread: number; items: InboxItem[] };
 
@@ -138,6 +140,8 @@ export default function NotificationInbox({
               type="button"
               role="tab"
               aria-selected={tab === t.id}
+              tabIndex={tab === t.id ? 0 : -1}
+              onKeyDown={tabKeys}
               className={tab === t.id ? "active" : ""}
               onClick={() => setTab(t.id)}
             >
@@ -155,10 +159,15 @@ export default function NotificationInbox({
           {inbox?.items.map((i) => (
             <li key={i.id} className={i.readAt ? "" : "unread"}>
               <button className="inbox-open" onClick={() => void open(i)}>
-                <span className={"inbox-level " + itemTone(i)} />
+                <span
+                  className={"inbox-level " + itemTone(i)}
+                  aria-hidden="true"
+                />
                 <span>
                   <strong>{itemTitle(i)}</strong>
                   <small>
+                    {/* The level in words, so the dot is not colour alone. */}
+                    {itemLevel(i) && itemLevel(i) + " · "}
                     {(i.context || i.environment) &&
                       (i.context || i.environment) + " · "}
                     {tab === "archived" && i.archivedAt

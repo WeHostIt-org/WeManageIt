@@ -8,9 +8,11 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/JobDialog";
 import { useLive } from "../../lib/live";
+import { tabKeys } from "../../components/workspace";
 
 type Score = {
   effective: number | null;
@@ -225,7 +227,7 @@ function Table({
   children: ReactNode;
 }) {
   return (
-    <div className="table-wrap">
+    <TableWrap>
       <table aria-label={label}>
         <thead>
           <tr>
@@ -236,7 +238,7 @@ function Table({
         </thead>
         <tbody>{children}</tbody>
       </table>
-    </div>
+    </TableWrap>
   );
 }
 
@@ -283,12 +285,19 @@ export default function Compliance({
         description="Hardening benchmarks, policies as code, configuration drift, waivers and auditor reports for the Servers, Stacks, clusters and endpoints you may see."
       />
       <ErrorBox error={error} />
-      <div className="host-tabs" role="tablist">
+      <div
+        className="host-tabs"
+        role="tablist"
+        aria-label="Compliance sections"
+      >
         {tabs.map(([id, label]) => (
           <button
             key={id}
+            type="button"
             role="tab"
             aria-selected={tab === id}
+            tabIndex={tab === id ? 0 : -1}
+            onKeyDown={tabKeys}
             className={tab === id ? "active" : ""}
             onClick={() => setTab(id)}
           >

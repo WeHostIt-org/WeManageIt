@@ -11,7 +11,13 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
-import { Ago, MetricStrip, Panel, Status } from "../../components/workspace";
+import {
+  tabKeys,
+  Ago,
+  MetricStrip,
+  Panel,
+  Status,
+} from "../../components/workspace";
 import BarChart from "../../components/BarChart";
 import {
   filterBans,
@@ -507,6 +513,8 @@ export function ServerFail2ban({
                 type="button"
                 role="tab"
                 aria-selected={view === v}
+                tabIndex={view === v ? 0 : -1}
+                onKeyDown={tabKeys}
                 className={view === v ? "active" : ""}
                 onClick={() => setView(v)}
               >

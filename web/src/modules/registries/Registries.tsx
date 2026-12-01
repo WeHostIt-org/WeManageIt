@@ -9,6 +9,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
 
@@ -662,7 +663,7 @@ function Browser({
         </ul>
       )}
       {tags && (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label={"Tags of " + repository}>
             <thead>
               <tr>
@@ -699,7 +700,7 @@ function Browser({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {pull && (
         <PullDialog

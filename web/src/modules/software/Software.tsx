@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { searchHash } from "../../lib/search";
-import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
+import { Empty, ErrorBox, SectionTitle, TableWrap } from "../../components/ui";
 import { Ago } from "../../components/workspace";
 import FilterBar, { type Chip } from "../../components/FilterBar";
 import type { Detail } from "../../lib/workspaces";
@@ -170,7 +170,7 @@ export default function Software({
       ) : page && page.items.length === 0 ? (
         <p className="muted">No packages match these filters.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="Software">
             <thead>
               <tr>
@@ -268,7 +268,7 @@ export default function Software({
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {page && page.items.length < page.total && (
         <button type="button" onClick={() => setLimit((l) => l + pageSize)}>

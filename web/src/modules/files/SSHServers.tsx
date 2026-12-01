@@ -2,7 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
+import { Badge, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import type { Workspace } from "../workspaces/shared";
 import {
   listSSHServers,
@@ -93,7 +93,7 @@ export default function SSHServers({
       ) : list.length === 0 ? (
         <p>No SSH Servers yet.</p>
       ) : (
-        <div className="table-wrap">
+        <TableWrap>
           <table aria-label="SSH Servers">
             <thead>
               <tr>
@@ -152,7 +152,7 @@ export default function SSHServers({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
       {edit && (
         <SSHServerDialog

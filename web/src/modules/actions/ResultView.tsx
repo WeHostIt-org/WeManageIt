@@ -1,6 +1,7 @@
 import { pickerWorkspaceId } from "./SchemaForm";
 import { Fragment, type ReactNode } from "react";
 import { Download } from "lucide-react";
+import { TableWrap } from "../../components/ui";
 
 // Rich results: what a script's main function returned.
 //   [{...}, ...]                      a table, one row per object
@@ -26,7 +27,7 @@ const cellText = (v: unknown) =>
 
 function Table({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
   return (
-    <div className="table-wrap result-table">
+    <TableWrap className="result-table">
       <table aria-label="Result table">
         <thead>
           <tr>
@@ -48,7 +49,7 @@ function Table({ columns, rows }: { columns: string[]; rows: unknown[][] }) {
       <small className="muted">
         {rows.length} row{rows.length === 1 ? "" : "s"}
       </small>
-    </div>
+    </TableWrap>
   );
 }
 

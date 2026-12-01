@@ -594,6 +594,64 @@ export default function App() {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
+  // The window's title names the open page (and resource), then the
+  // instance. The Wiki sets its own while open.
+  const pluginTitle =
+    page === "Plugin" && pluginRoute
+      ? plugins.find((p) => p.id === pluginRoute.id)?.manifest.page?.title
+      : undefined;
+  const detailName = !detail
+    ? undefined
+    : detail.kind === "server"
+      ? environments.find((e) => e.id === detail.environment)?.name
+      : detail.kind === "stack"
+        ? detail.stack
+        : detail.kind === "container"
+          ? detail.container
+          : detail.kind === "workload"
+            ? detail.name
+            : detail.kind === "pod"
+              ? detail.pod
+              : undefined;
+  useEffect(() => {
+    if (!user || wiki) return;
+    const parts = [
+      detailName,
+      pluginTitle ?? pageTitle(page),
+      settings.instanceName || "WeManageIt",
+    ].filter(Boolean);
+    document.title = parts.join(" · ");
+  }, [user, wiki, page, detailName, pluginTitle, settings.instanceName]);
+  // The mobile navigation drawer: opening it moves focus to its first item,
+  // Escape closes it, and closing it returns focus to the menu button.
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const navDrawer = useRef<HTMLElement>(null);
+  const drawerWasOpen = useRef(false);
+  useEffect(() => {
+    if (mobile) {
+      drawerWasOpen.current = true;
+      navDrawer.current
+        ?.querySelector<HTMLElement>("nav button")
+        ?.focus();
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        setMobile(false);
+      };
+      document.addEventListener("keydown", onKey);
+      return () => document.removeEventListener("keydown", onKey);
+    }
+    if (!drawerWasOpen.current) return;
+    drawerWasOpen.current = false;
+    const active = document.activeElement;
+    if (
+      narrow &&
+      (!active ||
+        active === document.body ||
+        navDrawer.current?.contains(active))
+    )
+      menuButton.current?.focus();
+  }, [mobile]);
   // initialise reads whether setup is needed and who is signed in. Each
   // read gives up after 10 seconds; while Core does not answer, or answers
   // with a server error, it tries again with growing waits and the boot
@@ -1671,8 +1729,21 @@ export default function App() {
   ]);
   return (
     <div className="app-shell">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(e) => {
+          // The address holds the route, so move focus without changing it.
+          e.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}
+      >
+        Skip To Content
+      </a>
       <StepUp />
       <aside
+        id="app-navigation"
+        ref={navDrawer}
         className={"sidebar " + (mobile ? "open" : "")}
         inert={narrow && !mobile}
       >
@@ -1810,11 +1881,14 @@ export default function App() {
           </button>
         </nav>
       </aside>
-      <div className="main-shell">
+      <div className="main-shell" inert={narrow && mobile}>
         <header className="topbar">
           <button
+            ref={menuButton}
             className="mobile-menu icon-button"
             aria-label="Open navigation"
+            aria-expanded={mobile}
+            aria-controls="app-navigation"
             onClick={() => setMobile(true)}
           >
             <Menu />
@@ -1852,7 +1926,7 @@ export default function App() {
           />
         </header>
         <TopProgress />
-        <main>
+        <main id="main-content" tabIndex={-1}>
           {user.role === "admin" && (
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}

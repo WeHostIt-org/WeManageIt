@@ -8,6 +8,7 @@ import {
   Field,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import { QueuePanel } from "./Queue";
 
@@ -213,7 +214,7 @@ export default function Workers() {
               )}
             </div>
           </div>
-          <div className="table-wrap">
+          <TableWrap>
             <table>
               <thead>
                 <tr>
@@ -254,7 +255,7 @@ export default function Workers() {
             {g.workers.length === 0 && (
               <p className="muted">No worker has connected yet.</p>
             )}
-          </div>
+          </TableWrap>
           <div className="form-actions">
             <button onClick={() => setEdit({ ...g })}>Edit</button>
             <button onClick={() => issue(g.name)}>
