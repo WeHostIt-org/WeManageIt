@@ -311,7 +311,28 @@ export function IncidentList({ role }: { role: Role }) {
         </label>
       </div>
       {page && page.items.length === 0 ? (
-        <Empty title="No Incidents" action={newButton}>
+        <Empty
+          title="No Incidents"
+          action={
+            state !== "open" || severity || q || mine ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setState("open");
+                  setSeverity("");
+                  setQ("");
+                  setMine(false);
+                }}
+              >
+                Clear Filters
+              </button>
+            ) : operator ? (
+              <button type="button" onClick={() => setCreating(true)}>
+                Declare Incident
+              </button>
+            ) : undefined
+          }
+        >
           Incidents open from alerts by your incident rules, from inbound
           integrations, or by hand.
         </Empty>

@@ -140,15 +140,15 @@ export default function Hosts({
   const facts: [string, string][] = details
     ? [
         ["Hostname", details.hostname],
-        ["Operating system", details.operatingSystem],
+        ["Operating System", details.operatingSystem],
         ["Kernel", details.kernel],
         ["Architecture", details.architecture],
         ["CPUs", String(details.cpus)],
         ["Memory", bytes(details.memory)],
         ["Engine", details.engine + " " + details.engineVersion],
-        ["API version", details.apiVersion],
-        ["Storage driver", details.storageDriver],
-        ["Logging driver", details.loggingDriver],
+        ["API Version", details.apiVersion],
+        ["Storage Driver", details.storageDriver],
+        ["Logging Driver", details.loggingDriver],
         [
           "Cgroup",
           [
@@ -158,11 +158,11 @@ export default function Hosts({
             .filter(Boolean)
             .join(" · "),
         ],
-        ["Root directory", details.rootDir],
+        ["Root Directory", details.rootDir],
         ...(details.status
           ? ([
               [
-                "Up for",
+                "Up For",
                 uptime(details.status.uptimeSeconds) +
                   " · since " +
                   new Date(details.status.bootTime).toLocaleString(),
@@ -216,7 +216,7 @@ export default function Hosts({
                   {facts.map(([label, value]) => (
                     <div key={label}>
                       <dt>{label}</dt>
-                      <dd className={label === "Root directory" ? "mono" : ""}>
+                      <dd className={label === "Root Directory" ? "mono" : ""}>
                         {value || "—"}
                       </dd>
                     </div>

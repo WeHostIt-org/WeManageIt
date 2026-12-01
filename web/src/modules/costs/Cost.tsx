@@ -720,7 +720,16 @@ function Budgets({ onEditing }: { onEditing: (v: boolean) => void }) {
         </div>
       )}
       {data && data.budgets.length === 0 ? (
-        <Empty title="No Budgets Yet">
+        <Empty
+          title="No Budgets Yet"
+          action={
+            data.canManage ? (
+              <button type="button" onClick={() => setEdit("new")}>
+                Add Budget
+              </button>
+            ) : undefined
+          }
+        >
           A budget is a monthly limit on all costs, a provider, a Server, a
           Stack, a tag or an Environment. It warns through your Alerters as
           spend or the forecast nears it.
@@ -1063,7 +1072,14 @@ function ManualCosts({ onEditing }: { onEditing: (v: boolean) => void }) {
         </button>
       </div>
       {costs && costs.length === 0 ? (
-        <Empty title="No Manual Costs Yet">
+        <Empty
+          title="No Manual Costs Yet"
+          action={
+            <button type="button" onClick={() => setEdit("new")}>
+              Add Manual Cost
+            </button>
+          }
+        >
           Add costs no plugin reports: licences, a colocation rack, support
           contracts, a Proxmox node's monthly cost, or a fixed monthly cost for
           a Server.

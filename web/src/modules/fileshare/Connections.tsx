@@ -147,8 +147,18 @@ function ConnectionList() {
           <Empty
             title={list.length ? "No Connection Matches" : "No Connections Yet"}
             action={
-              !list.length && (
-                <button className="primary" onClick={() => setEditing("new")}>
+              list.length ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setProtocol("");
+                  }}
+                >
+                  Clear Filters
+                </button>
+              ) : (
+                <button type="button" onClick={() => setEditing("new")}>
                   New Connection
                 </button>
               )
@@ -333,7 +343,14 @@ function TransferJobs() {
       {!list ? (
         !error && <LoadingPlaceholder label="Loading Transfer Jobs…" inset />
       ) : list.length === 0 ? (
-        <Empty title="No Transfer Jobs Yet">
+        <Empty
+          title="No Transfer Jobs Yet"
+          action={
+            <button type="button" onClick={() => openJob("new")}>
+              New Transfer Job
+            </button>
+          }
+        >
           A Transfer Job copies, moves or syncs files between shares and File
           Connections, on a schedule or when run.
         </Empty>

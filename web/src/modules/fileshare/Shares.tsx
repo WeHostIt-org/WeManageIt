@@ -294,12 +294,22 @@ function ShareList({ user }: { user: User }) {
           <Empty
             title={list.length ? "No Share Matches" : "No Shares Yet"}
             action={
-              manager &&
-              !list.length && (
-                <button className="primary" onClick={() => setCreating(true)}>
+              query || source || state !== "active" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setSource("");
+                    setState("active");
+                  }}
+                >
+                  Clear Filters
+                </button>
+              ) : manager && !list.length ? (
+                <button type="button" onClick={() => setCreating(true)}>
                   New Share
                 </button>
-              )
+              ) : undefined
             }
           >
             {manager

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { allows, api, message, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import {
   Panel,
   ResourceHeader,
@@ -95,7 +96,16 @@ export default function SLOs({ user }: { user: User }) {
         <LoadingPlaceholder label="Loading SLOs…" />
       )}
       {slos.data && slos.data.length === 0 && (
-        <Empty title="No SLOs Yet">
+        <Empty
+          title="No SLOs Yet"
+          action={
+            canWrite ? (
+              <button type="button" onClick={() => setEditing("new")}>
+                New SLO
+              </button>
+            ) : undefined
+          }
+        >
           An SLO measures an indicator, such as the share of successful
           requests, against a target over 7 to 30 days, and can alert when the
           budget burns too fast.
@@ -136,9 +146,14 @@ export default function SLOs({ user }: { user: User }) {
                     slo={s}
                     canWrite={canWrite}
                     onEdit={() => setEditing(s)}
-                    onDelete={() => {
+                    onDelete={async () => {
                       if (
-                        confirm(`Delete the SLO ${s.name} and its alert rules?`)
+                        await confirmAction({
+                          title: `Delete SLO “${s.name}”?`,
+                          body: "Its alert rules are deleted too.",
+                          confirmLabel: "Delete SLO",
+                          danger: true,
+                        })
                       )
                         api(`/observe/slos/${s.id}`, "DELETE")
                           .then(() => slos.reload())

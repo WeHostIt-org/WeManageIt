@@ -810,7 +810,20 @@ export default function Routes({
       {!ready ? (
         <LoadingPlaceholder label="Loading routes…" />
       ) : routes.length === 0 ? (
-        <Empty title="No Routes Yet">
+        <Empty
+          title="No Routes Yet"
+          action={
+            canEdit ? (
+              <button
+                type="button"
+                disabled={!actions.length && !flows.length}
+                onClick={() => setEditing(null)}
+              >
+                New Route
+              </button>
+            ) : undefined
+          }
+        >
           Give an Action or Flow its own URL, with a method, path parameters and
           its own authentication.
         </Empty>

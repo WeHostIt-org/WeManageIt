@@ -714,7 +714,14 @@ export default function GitIntegration({
             </article>
           ))}
           {repos.length === 0 && (
-            <Empty title="Connect Your First Repository">
+            <Empty
+              title="Connect Your First Repository"
+              action={
+                <button type="button" onClick={() => setRepo("new")}>
+                  Add Repository
+                </button>
+              }
+            >
               Add public or private repositories from any supported HTTPS Git
               server. Each repository can use its own account and deployment
               target.
@@ -745,7 +752,14 @@ export default function GitIntegration({
             </article>
           ))}
           {accounts.length === 0 && (
-            <Empty title="Keep Credentials Organized">
+            <Empty
+              title="Keep Credentials Organized"
+              action={
+                <button type="button" onClick={() => setAccount("new")}>
+                  Add Account
+                </button>
+              }
+            >
               Save separate accounts for different providers, servers or teams.
               Tokens are encrypted and never included in account listings.
             </Empty>

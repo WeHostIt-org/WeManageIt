@@ -967,7 +967,14 @@ export default function Apps({
         Allow apps to be published to anyone, without signing in
       </label>
       {list.length === 0 && !open ? (
-        <Empty title="No Apps Yet">
+        <Empty
+          title="No Apps Yet"
+          action={
+            <button type="button" onClick={() => setCreating(true)}>
+              New App
+            </button>
+          }
+        >
           Create one with New App from a React, Svelte or TypeScript template,
           or push one with wmi apps push. Apps are served at /apps/&lt;path&gt;
           in a sandbox.
@@ -1007,7 +1014,14 @@ export default function Apps({
               }}
             />
           ) : (
-            <Empty title="Choose or Create an App">
+            <Empty
+              title="Choose or Create an App"
+              action={
+                <button type="button" onClick={() => setCreating(true)}>
+                  New App
+                </button>
+              }
+            >
               Apps are served at /apps/&lt;path&gt; in a sandbox; their
               frontends call backends and tables through the wmi module.
             </Empty>

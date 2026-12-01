@@ -86,7 +86,7 @@ export function Deliveries() {
         times; then it gives up until you retry it.
       </p>
       {list && list.deliveries.length === 0 ? (
-        <Empty title="Nothing here">No deliveries in this state.</Empty>
+        <Empty title="Nothing Here">No deliveries in this state.</Empty>
       ) : (
         <TableWrap>
           <table aria-label="Alert deliveries">

@@ -99,7 +99,20 @@ export default function Hardware() {
       </div>
       <ErrorBox error={error} />
       {rows && rows.length === 0 ? (
-        <Empty title="No Hardware Yet">
+        <Empty
+          title="No Hardware Yet"
+          action={
+            lifecycle ? (
+              <button type="button" onClick={() => setLifecycle("")}>
+                Clear Filters
+              </button>
+            ) : (
+              <button type="button" onClick={() => setImporting(true)}>
+                Import CSV
+              </button>
+            )
+          }
+        >
           Servers with host management report their vendor, model and serial;
           add other equipment by hand or import a CSV.
         </Empty>

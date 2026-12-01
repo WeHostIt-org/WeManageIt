@@ -135,7 +135,7 @@ export default function RecoveryPage({
         >
           {items && items.length === 0 ? (
             <div className="quiet-state">
-              <Empty title="Nothing to restore whole yet">
+              <Empty title="Nothing to Restore Whole Yet">
                 Add a <strong>container</strong> or{" "}
                 <strong>whole machine</strong> source to a backup policy under
                 Policies. Files and volumes restore from Snapshots.

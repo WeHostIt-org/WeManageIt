@@ -390,7 +390,7 @@ export default function ServiceMap() {
         </p>
       )}
       {graph && graph.nodes.length === 0 && groupNodes.length === 0 ? (
-        <Empty title="Nothing to map">
+        <Empty title="Nothing to Map">
           Assets appear as WeManageIt collects them; filters may hide them.
         </Empty>
       ) : (

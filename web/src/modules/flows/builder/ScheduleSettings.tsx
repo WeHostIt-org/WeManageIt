@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
+import { StateIcon } from "../../../components/ui";
 import type { GraphNode } from "./graph";
 import { INTERVALS, WEEKDAYS, WEEKDAY_LABELS, scheduleCron } from "./schedule";
 
@@ -204,8 +205,25 @@ export function ScheduleSettings({
   return (
     <>
       {flowId && loaded && (
-        <div className={"nd-schedule-state " + state.tone} role="status">
-          <strong>{state.title}</strong>
+        <div
+          className={"nd-schedule-state state-surface " + state.tone}
+          role="status"
+        >
+          <strong>
+            {state.tone !== "off" && (
+              <StateIcon
+                state={
+                  state.tone === "ok"
+                    ? "good"
+                    : state.tone === "bad"
+                      ? "bad"
+                      : "warn"
+                }
+                size={14}
+              />
+            )}
+            {state.title}
+          </strong>
           {state.detail && <span className="muted">{state.detail}</span>}
         </div>
       )}

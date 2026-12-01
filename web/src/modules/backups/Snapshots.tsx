@@ -229,7 +229,28 @@ export default function Snapshots({
         </div>
       ))}
       {page?.items.length === 0 && (
-        <Empty title="No Snapshots">
+        <Empty
+          title="No Snapshots"
+          action={
+            Object.values(filter).some(Boolean) ? (
+              <button
+                type="button"
+                onClick={() =>
+                  setFilter({
+                    policy: "",
+                    repository: "",
+                    host: "",
+                    provenance: "",
+                    from: "",
+                    to: "",
+                  })
+                }
+              >
+                Clear Filters
+              </button>
+            ) : undefined
+          }
+        >
           Snapshots appear here after backups, and when a repository's catalog
           is synchronized or imported.
         </Empty>

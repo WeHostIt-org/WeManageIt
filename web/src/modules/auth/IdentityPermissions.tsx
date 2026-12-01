@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2, Users } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status, Tabs } from "../../components/workspace";
 
 // Groups, resource permissions, rights and role templates (see
@@ -284,7 +285,14 @@ function GroupForm({
     }
   }
   async function remove() {
-    if (!confirm(`Remove ${group.name}? Its members lose what it gives them.`))
+    if (
+      !(await confirmAction({
+        title: `Remove Group “${group.name}”?`,
+        body: "Its members lose what it gives them.",
+        confirmLabel: "Remove Group",
+        danger: true,
+      }))
+    )
       return;
     try {
       await api(`/iam/groups/${group.id}`, "DELETE");
@@ -851,13 +859,19 @@ function Templates({
             {!t.builtin && (
               <button
                 className="danger"
-                onClick={() =>
-                  confirm(`Remove ${t.name}?`) &&
-                  void act(
-                    () => api(`/iam/roles/${t.id}`, "DELETE"),
-                    `${t.name} removed.`,
+                onClick={async () => {
+                  if (
+                    await confirmAction({
+                      title: `Remove Role “${t.name}”?`,
+                      confirmLabel: "Remove Role",
+                      danger: true,
+                    })
                   )
-                }
+                    void act(
+                      () => api(`/iam/roles/${t.id}`, "DELETE"),
+                      `${t.name} removed.`,
+                    );
+                }}
               >
                 Remove
               </button>

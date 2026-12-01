@@ -2,6 +2,7 @@
 // and its controls, a metric strip of what runs, waits and failed, one
 // search line of filter tokens with quick filters, the runs grouped by
 // day, and the run itself beside the list (over it on narrow screens).
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useCallback,
   useEffect,
@@ -660,9 +661,10 @@ export default function Executions({
           )}
           <ErrorBox error={error} />
           {!loaded ? (
-            <div className="quiet-state" aria-busy="true">
-              <strong>Loading executions…</strong>
-            </div>
+            <LoadingPlaceholder
+              label="Loading executions…"
+              headers={["Run", "Status", "Started by", "Queued", "Duration"]}
+            />
           ) : items.length === 0 ? (
             error ? (
               <div className="quiet-state">

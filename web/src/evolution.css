@@ -719,9 +719,8 @@ td {
   gap: 2px;
 }
 .stack-settings-index strong {
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--text-detail);
   margin: 12px 0 4px;
 }
@@ -3171,4 +3170,32 @@ input[type="file"]::file-selector-button:hover {
     flex: 1 1 100%;
     margin: 0.5rem 0 0.25rem;
   }
+}
+
+/* State surfaces: a notice or card that carries a state shows it with a 1px
+   border in the state colour mixed toward --edge and a light tint of it over
+   the panel, never with a coloured left bar alone. A notice also leads with
+   StateIcon (components/ui.tsx) or states its state in words. Each element
+   sets --state to its state colour. :root lifts the rule over a component's
+   own plain border and background. File-sharing callouts (.fs-callout)
+   take the same rule without the class: they are plain paragraphs in many
+   places. */
+:root :is(.state-surface, .fs-callout) {
+  border: 1px solid
+    color-mix(in srgb, var(--state, var(--edge)) 55%, var(--edge));
+  background: color-mix(in srgb, var(--state, var(--panel)) 9%, var(--panel));
+  color: var(--foreground);
+}
+.state-surface.state-good {
+  --state: var(--status-good);
+}
+.state-surface.state-warn {
+  --state: var(--status-warn);
+}
+.state-surface.state-bad {
+  --state: var(--status-bad);
+}
+.state-surface .state-icon {
+  flex: none;
+  color: var(--state);
 }

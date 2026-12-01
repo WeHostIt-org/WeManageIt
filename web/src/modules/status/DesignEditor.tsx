@@ -21,6 +21,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { ErrorBox, Modal } from "../../components/ui";
 import { Ago, ResourceHeader, Status, Tabs } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
@@ -377,12 +378,15 @@ export default function DesignEditor({
     }));
   }
 
-  function chooseStarter(s: Starter) {
+  async function chooseStarter(s: Starter) {
     if (
       hasContent &&
-      !confirm(
-        `Replace the draft's template and CSS with ${s.name}? What you have now is lost unless it was published, when History can bring it back.`,
-      )
+      !(await confirmAction({
+        title: `Replace the Draft’s Template and CSS With “${s.name}”?`,
+        body: "What you have now is lost unless it was published, when History can bring it back.",
+        confirmLabel: "Replace Draft",
+        danger: true,
+      }))
     )
       return;
     setDialog(null);
@@ -396,11 +400,14 @@ export default function DesignEditor({
 
   async function discard() {
     if (
-      !confirm(
-        published
-          ? `Discard the draft? The editor goes back to published version ${published.version ?? ""}.`
-          : "Discard the draft? The editor goes back to an empty design, which uses the built-in layout.",
-      )
+      !(await confirmAction({
+        title: "Discard the Draft?",
+        body: published
+          ? `The editor goes back to published version ${published.version ?? ""}.`
+          : "The editor goes back to an empty design, which uses the built-in layout.",
+        confirmLabel: "Discard Draft",
+        danger: true,
+      }))
     )
       return;
     setBusy(true);
@@ -459,9 +466,12 @@ export default function DesignEditor({
 
   async function restore(v: DesignVersion) {
     if (
-      !confirm(
-        `Restore version ${v.version} into the draft? The current draft is replaced; visitors keep seeing the published version until you publish.`,
-      )
+      !(await confirmAction({
+        title: `Restore Version ${v.version} Into the Draft?`,
+        body: "The current draft is replaced; visitors keep seeing the published version until you publish.",
+        confirmLabel: "Restore Version",
+        danger: true,
+      }))
     )
       return;
     setActionError("");

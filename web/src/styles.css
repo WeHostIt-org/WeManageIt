@@ -754,7 +754,16 @@ main {
   max-width: 335px;
   margin: 0 auto 22px;
 }
-.empty > button {
+/* The next step: the page's own action, then any quieter extra (a docs
+   link), centred and wrapping on a narrow screen. */
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+.empty-actions > :is(button, a) {
   font-size: 0.875rem;
 }
 /* The text's bottom margin sets off a button below it; when the text ends
@@ -2373,10 +2382,12 @@ td.mono {
   gap: 1.2rem;
   margin: 1.5rem 0;
 }
+/* A stage is a neutral state surface (evolution.css): a 1px border and a
+   light grey tint. */
 .procedure-stage {
-  border-left: 3px solid var(--accent, var(--border-789468));
+  --state: var(--secondary);
   padding: 1rem;
-  background: var(--bg, var(--surface-f5f6f2));
+  border-radius: 8px;
   min-width: 0;
 }
 .procedure-stage-heading .field {
@@ -2639,9 +2650,7 @@ td.mono {
 }
 .host-facts dt,
 .host-list dt {
-  font-size: 0.875rem;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
   color: var(--muted);
   font-weight: 600;
 }
@@ -3056,18 +3065,6 @@ button.host-entry:hover:not(:disabled) {
   color: var(--muted);
   font-size: 0.875rem;
 }
-.infra-skeleton {
-  min-height: 220px;
-}
-.infra-skeleton i {
-  display: block;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--surface-eef2ec);
-}
-.infra-skeleton i:first-child {
-  width: 45%;
-}
 @media (max-width: 800px) {
   .monitor-alert {
     align-items: flex-start;
@@ -3464,9 +3461,8 @@ dialog .form-actions {
 .search-group {
   display: block;
   margin: 6px 0 4px 8px;
-  font-size: 0.875rem;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-size: 0.78125rem;
+  font-weight: 600;
   color: var(--muted);
 }
 .search-option strong {
@@ -3503,7 +3499,6 @@ dialog .form-actions {
   gap: 6px 10px;
   text-align: left;
   border: 1px solid var(--line);
-  border-left: 4px solid var(--border-a0b3a6);
   border-radius: 9px;
   background: var(--surface-ffffff);
   padding: 15px 17px;
@@ -3511,14 +3506,15 @@ dialog .form-actions {
   height: auto;
   justify-content: stretch;
 }
+/* The state tints the card (graphite.css); .status-tone names it. */
 .status-card.good {
-  border-left-color: var(--border-3b8652);
+  --state: var(--status-good);
 }
 .status-card.warn {
-  border-left-color: var(--border-c98500);
+  --state: var(--status-warn);
 }
 .status-card.bad {
-  border-left-color: var(--border-a63935);
+  --state: var(--status-bad);
 }
 .status-card .status-label {
   grid-column: 1 / -1;
@@ -4605,14 +4601,10 @@ pre.draft {
   border-color: var(--green);
   box-shadow: 0 0 0 2px var(--green);
 }
-.flow-node.state-good {
-  border-left: 4px solid var(--text-3b8652);
-}
-.flow-node.state-bad {
-  border-left: 4px solid var(--text-a55143);
-}
-.flow-node.state-warn {
-  border-left: 4px solid var(--status-warn);
+/* A step's last state tints it (.state-surface in evolution.css); its
+   label also names the state. Selection keeps its own border. */
+.flow-node.state-surface.selected {
+  border-color: var(--green);
 }
 .flow-node-main {
   display: grid;

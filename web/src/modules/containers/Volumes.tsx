@@ -453,7 +453,16 @@ export default function Volumes({
           (loading ? (
             <LoadingPlaceholder label="Loading volumes…" inset />
           ) : (
-            <Empty title="No Volumes">
+            <Empty
+              title="No Volumes"
+              action={
+                admin ? (
+                  <button type="button" onClick={() => setCreating(true)}>
+                    Create Volume
+                  </button>
+                ) : undefined
+              }
+            >
               Create a volume, or deploy a container with a named volume.
             </Empty>
           ))}

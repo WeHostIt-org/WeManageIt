@@ -147,6 +147,24 @@ export default function ShareUsers() {
                 ? "No Share User Matches"
                 : "No Share Users Yet"
             }
+            action={
+              query || source || state !== "active" ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setSource("");
+                    setState("active");
+                  }}
+                >
+                  Clear Filters
+                </button>
+              ) : (
+                <button type="button" onClick={() => setCreating(true)}>
+                  New Share User
+                </button>
+              )
+            }
           >
             Share Users are people outside your organisation who reach only the
             shares you grant them, on the File Share page and over file

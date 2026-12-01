@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status } from "../../components/workspace";
 
 // Service accounts, their keys, and the token issuers whose JWTs and CI
@@ -555,14 +556,19 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
                   <button onClick={() => setEditing(i)}>Edit</button>
                   <button
                     className="danger"
-                    onClick={() =>
-                      confirm(
-                        `Stop trusting ${i.name}? Keys exchanged from its tokens end too.`,
-                      ) &&
-                      void api(`/iam/jwt-issuers/${i.id}`, "DELETE")
-                        .then(load)
-                        .catch((e) => setError(message(e)))
-                    }
+                    onClick={async () => {
+                      if (
+                        await confirmAction({
+                          title: `Stop Trusting “${i.name}”?`,
+                          body: "Keys exchanged from its tokens end too.",
+                          confirmLabel: "Stop Trusting",
+                          danger: true,
+                        })
+                      )
+                        void api(`/iam/jwt-issuers/${i.id}`, "DELETE")
+                          .then(load)
+                          .catch((e) => setError(message(e)));
+                    }}
                   >
                     Remove
                   </button>

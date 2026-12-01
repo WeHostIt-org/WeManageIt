@@ -26,6 +26,7 @@ import { installLoadingSignals } from "./lib/loading";
 import { installErrorReporting } from "./lib/report";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { RouteLoading } from "./components/TopProgress";
+import { ConfirmHost } from "./components/ConfirmDialog";
 import { rememberDesktopRequest } from "./modules/desktop/handoff";
 import { embedded } from "./lib/embed";
 // Pages opened by their own link load on first use, so they stay out of the
@@ -72,6 +73,8 @@ createRoot(document.getElementById("root")!).render(
           <App />
         )}
       </Suspense>
+      {/* The one confirm dialog (confirmAction) for every page. */}
+      <ConfirmHost />
     </ErrorBoundary>
   </React.StrictMode>,
 );

@@ -95,7 +95,7 @@ export default function StatusOverview({
       <ErrorBox error={error} />
       {!v ? (
         <Empty
-          title="Nothing is monitored yet"
+          title="Nothing Is Monitored Yet"
           action={
             allows(role, "admin") && (
               <button type="button" className="primary" onClick={onNew}>

@@ -1,7 +1,8 @@
 import type { CSSProperties, ReactNode } from "react";
 
-/** Skeleton is one grey rounded placeholder shape with a gentle pulse
- * (still with reduced motion). Size it with width and height. */
+/** Skeleton is one grey rounded placeholder shape (--panel-raised) with a
+ * subtle sweep, still with reduced motion (the system setting or Appearance
+ * & Reading). Size it with width and height. */
 export function Skeleton({
   width,
   height,
@@ -28,16 +29,26 @@ const widths = ["72%", "54%", "64%", "46%", "68%", "58%"];
 const at = (i: number) => widths[i % widths.length];
 
 export type SkeletonKind =
-  "table" | "card" | "cards" | "stats" | "overview" | "detail" | "dialog";
+  | "table"
+  | "list"
+  | "card"
+  | "cards"
+  | "stats"
+  | "overview"
+  | "detail"
+  | "dialog";
 
 /** LoadingPlaceholder stands where content is still loading: the matching
- * skeleton, announced once to screen readers as label. Never show an empty
- * state ("No … Yet") until the data has arrived; show this instead. */
+ * skeleton, a status named label for screen readers. Never show an empty
+ * state ("No … Yet") until the data has arrived; show this instead. A table
+ * shows its real header (headers), or none when it sits under a table that
+ * has one (headers={false}), so the page does not jump when rows arrive. */
 export function LoadingPlaceholder({
   label = "Loading…",
   kind = "table",
   rows,
   columns,
+  headers,
   inset = false,
   className = "",
 }: {
@@ -46,14 +57,20 @@ export function LoadingPlaceholder({
   /** inset suits a placeholder inside a panel: no frame of its own, the
    * panel's padding. */
   inset?: boolean;
-  /** rows is the table's rows, the card's facts or the stat tiles. */
+  /** rows is the table's or list's rows, the card's facts or the stat
+   * tiles. */
   rows?: number;
-  /** columns is the table's columns. */
+  /** columns is the table's columns (headers sets it when given). */
   columns?: number;
+  /** headers are the table's column labels, shown as they will be. */
+  headers?: readonly string[] | false;
   className?: string;
 }) {
   let body: ReactNode;
   switch (kind) {
+    case "list":
+      body = <SkeletonList rows={rows} />;
+      break;
     case "card":
       body = <SkeletonCard facts={rows} />;
       break;
@@ -78,7 +95,7 @@ export function LoadingPlaceholder({
       body = <SkeletonDialog fields={rows} />;
       break;
     default:
-      body = <SkeletonTable rows={rows} columns={columns} />;
+      body = <SkeletonTable rows={rows} columns={columns} headers={headers} />;
   }
   return (
     <div
@@ -87,6 +104,7 @@ export function LoadingPlaceholder({
       }
       role="status"
       aria-busy="true"
+      aria-label={label}
     >
       <span className="sr-only">{label}</span>
       {body}
@@ -94,23 +112,33 @@ export function LoadingPlaceholder({
   );
 }
 
-/** SkeletonTable looks like a list's table: a header and rows. */
+/** SkeletonTable looks like a list's table: a header and rows of bars at
+ * varied widths. headers shows the real column labels; false leaves the
+ * header out. */
 export function SkeletonTable({
   rows = 5,
   columns = 4,
+  headers,
 }: {
   rows?: number;
   columns?: number;
+  headers?: readonly string[] | false;
 }) {
-  const cols = Array.from({ length: columns }, (_, c) => c);
+  const count = headers ? headers.length : columns;
+  const cols = Array.from({ length: count }, (_, c) => c);
   return (
     <div
       className="skeleton-table"
-      style={{ gridTemplateColumns: `2fr repeat(${columns - 1}, 1fr)` }}
+      style={{ gridTemplateColumns: `2fr repeat(${count - 1}, 1fr)` }}
     >
-      {cols.map((c) => (
-        <Skeleton key={"h" + c} width="40%" height={10} />
-      ))}
+      {headers
+        ? headers.map((h, c) => (
+            <span key={"h" + c} className="skeleton-th" aria-hidden="true">
+              {h}
+            </span>
+          ))
+        : headers !== false &&
+          cols.map((c) => <Skeleton key={"h" + c} width="40%" height={10} />)}
       {Array.from({ length: rows }, (_, r) =>
         cols.map((c) => (
           <Skeleton
@@ -121,6 +149,24 @@ export function SkeletonTable({
         )),
       )}
     </div>
+  );
+}
+
+/** SkeletonList looks like a list of rows or small cards: a round mark, a
+ * title and a shorter line under it. */
+export function SkeletonList({ rows = 4 }: { rows?: number }) {
+  return (
+    <ul className="skeleton-list" aria-hidden="true">
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i}>
+          <Skeleton round width={28} height={28} />
+          <span>
+            <Skeleton width={at(i)} height={14} />
+            <Skeleton width={at(i + 3)} height={10} className="short" />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

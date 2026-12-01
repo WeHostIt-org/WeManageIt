@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Status, type Tone } from "../../components/workspace";
 import { api, message } from "../../lib/api";
@@ -156,9 +157,11 @@ export default function PageDomains({
         // server asks for a confirmation.
         if (
           !message(e).includes("under WeManageIt's own domain") ||
-          !confirm(
-            `${name} is under WeManageIt's own domain. Its page would be same-site with WeManageIt, which a script on it (such as analytics) could use against signed-in users. Add it anyway?`,
-          )
+          !(await confirmAction({
+            title: `Add “${name}” Anyway?`,
+            body: "It is under WeManageIt’s own domain, so its page would be same-site with WeManageIt, which a script on it (such as analytics) could use against signed-in users.",
+            confirmLabel: "Add Domain Anyway",
+          }))
         )
           throw e;
         d = await api<Domain>(base, "POST", {
@@ -206,9 +209,12 @@ export default function PageDomains({
 
   async function remove(d: Domain) {
     if (
-      !confirm(
-        `Remove ${d.hostname}? The page stops answering at that name and its certificate is no longer renewed.`,
-      )
+      !(await confirmAction({
+        title: `Remove Domain “${d.hostname}”?`,
+        body: "The page stops answering at that name and its certificate is no longer renewed.",
+        confirmLabel: "Remove Domain",
+        danger: true,
+      }))
     )
       return;
     setError("");

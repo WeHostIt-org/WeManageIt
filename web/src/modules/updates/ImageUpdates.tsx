@@ -304,7 +304,22 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
             </p>
           )}
           {data.images.length === 0 ? (
-            <Empty title="Nothing checked yet">
+            <Empty
+              title="Nothing Checked Yet"
+              action={
+                admin ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void queue("/image-updates/check", { apply: true })
+                    }
+                  >
+                    Check Now
+                  </button>
+                ) : undefined
+              }
+            >
               The scheduled check compares the images your containers run with
               their registries. Run a check now to see the result.
             </Empty>

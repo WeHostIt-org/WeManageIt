@@ -430,7 +430,20 @@ export function clearAuthOutcome() {
   );
 }
 
+// pageFromLocation reads the page the address names; an address that names
+// no page opens Overview underneath (App shows Page Not Found over it, see
+// unknownHash).
 export function pageFromLocation(): Page {
+  return routeFromLocation() ?? "Overview";
+}
+
+// unknownHash is the address's fragment when it names no page, else null.
+// Detail, Wiki and shared-run links are read elsewhere: check them first.
+export function unknownHash(): string | null {
+  return routeFromLocation() === null ? location.hash : null;
+}
+
+function routeFromLocation(): Page | null {
   if (isLinkOutcome(new URLSearchParams(location.search).get("auth")))
     return "Security";
   if (location.hash.startsWith("#plugin/")) return "Plugin";
@@ -477,9 +490,11 @@ export function pageFromLocation(): Page {
     if (value === "Settings" || Object.hasOwn(pageAreas, value))
       return value as Page;
   } catch {
-    /* Invalid fragments fall back to Overview. */
+    /* An invalid fragment names no page. */
+    return null;
   }
-  return "Overview";
+  // No fragment opens Overview; any other names no page.
+  return /^#?$/.test(location.hash) ? "Overview" : null;
 }
 
 // pluginFromLocation reads an installed plugin's page link,

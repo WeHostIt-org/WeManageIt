@@ -3,6 +3,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Copy, RefreshCw } from "lucide-react";
 import RowMenu from "../../components/RowMenu";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
@@ -112,7 +113,14 @@ export default function DockerSockets({ role }: { role: Role }) {
     }
   }
   async function remove(h: DockerHost) {
-    if (!confirm(`Delete the Docker host ${h.name}?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete Docker Host “${h.name}”?`,
+        confirmLabel: "Delete Host",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api("/uptime/docker-hosts/" + h.id, "DELETE");
       load();
@@ -147,7 +155,15 @@ export default function DockerSockets({ role }: { role: Role }) {
         {announce}
       </p>
       {hosts && hosts.length === 0 ? (
-        <Empty title="No Docker Socket Hosts" action={addButton}>
+        <Empty
+          title="No Docker Socket Hosts"
+          action={addButton}
+          secondary={
+            <a href={wikiHash("status", "docker-socket-proxy")}>
+              How the proxy is set up
+            </a>
+          }
+        >
           Add a NAS, a customer's server or any Docker host you cannot install
           an agent on. WeManageIt only reads its containers' state; container
           monitors can then pick it. For hosts you control, an agent is the

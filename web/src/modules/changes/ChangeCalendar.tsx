@@ -240,10 +240,11 @@ function CalendarView({ names }: { names: Record<string, string> }) {
 function Legend() {
   return (
     <p className="change-legend muted">
-      <span className="change-band freeze block" /> Freeze: block{" "}
-      <span className="change-band freeze approval" /> Freeze: approval{" "}
-      <span className="change-band freeze warn" /> Freeze: warn{" "}
-      <span className="change-band window" /> Maintenance or allow window
+      <span className="change-band freeze block state-surface" /> Freeze: block{" "}
+      <span className="change-band freeze approval state-surface" /> Freeze:
+      approval <span className="change-band freeze warn state-surface" />{" "}
+      Freeze: warn <span className="change-band window state-surface" />{" "}
+      Maintenance or allow window
     </p>
   );
 }
@@ -277,7 +278,7 @@ function DayCell({
       {freezes.map((f) => (
         <div
           key={f.freezeId + f.from}
-          className={"change-band freeze " + f.mode}
+          className={"change-band freeze state-surface " + f.mode}
           title={`${f.title}: ${modeLabel(f.mode)}, ${new Date(f.from).toLocaleString()} – ${new Date(f.to).toLocaleString()}`}
         >
           {f.title}
@@ -287,7 +288,7 @@ function DayCell({
         <a
           key={b.id}
           href={b.link || undefined}
-          className="change-band window"
+          className="change-band window state-surface"
           title={`${b.title} (${b.source}), ${new Date(b.from).toLocaleString()} – ${new Date(b.to).toLocaleString()}`}
         >
           {b.title}
@@ -344,7 +345,7 @@ function Agenda({
   );
   if (!active.length)
     return (
-      <Empty title="Nothing in these two weeks">
+      <Empty title="Nothing in These Two Weeks">
         No changes, planned changes or freezes.
       </Empty>
     );
@@ -513,7 +514,16 @@ function Freezes({
     >
       <ErrorBox error={error} />
       {list && !list.length && (
-        <Empty title={archived ? "No archived freezes" : "No freeze windows"}>
+        <Empty
+          title={archived ? "No Archived Freezes" : "No Freeze Windows"}
+          action={
+            admin && !archived ? (
+              <button type="button" onClick={() => setEditing(blankFreeze())}>
+                New Freeze Window
+              </button>
+            ) : undefined
+          }
+        >
           {archived
             ? "Archived freezes are kept so the ledger keeps naming them."
             : "A freeze window blocks changes, holds them for an approval or warns, for Servers, Stacks, tags or environments."}
@@ -991,7 +1001,7 @@ function Requests() {
     <Panel title="Change Requests">
       <ErrorBox error={error} />
       {list && !list.length && (
-        <Empty title="No change requests">
+        <Empty title="No Change Requests">
           When a freeze needs an approval, a refused change can ask for one;
           once approved it is let through once.
         </Empty>
@@ -1107,7 +1117,7 @@ function Overrides({
     >
       <ErrorBox error={error} />
       {list && !list.length && (
-        <Empty title="No overrides">
+        <Empty title="No Overrides">
           An emergency override lifts freezes for a while, with a reason; each
           one is audited and sent to Alerters.
         </Empty>

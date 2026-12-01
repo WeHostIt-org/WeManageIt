@@ -481,7 +481,14 @@ export default function ResourceSyncs() {
           );
         })}
         {syncs.length === 0 && (
-          <Empty title="Manage Infrastructure From Git">
+          <Empty
+            title="Manage Infrastructure From Git"
+            action={
+              <button type="button" onClick={() => setForm("new")}>
+                Add Sync
+              </button>
+            }
+          >
             Declare repositories, Compose Stacks and container deployments in
             TOML files, commit them, then add a resource sync. Every change is
             planned and reviewed before it is applied. Export TOML to start from

@@ -567,7 +567,16 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
       />
       <ErrorBox error={error} />
       {list?.length === 0 && (
-        <Empty title="No Pipelines Yet">
+        <Empty
+          title="No Pipelines Yet"
+          action={
+            develop ? (
+              <button type="button" onClick={() => setModal("new")}>
+                New Pipeline
+              </button>
+            ) : undefined
+          }
+        >
           {develop
             ? "Put SQL Actions with an @model header in a folder, then create a pipeline for that folder."
             : "Developers create pipelines from folders of SQL models."}
@@ -906,7 +915,22 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
           )}
           <Panel title="Runs" flush className="cn-storage-files">
             {detail.runs.length === 0 ? (
-              <Empty title="No Runs Yet">
+              <Empty
+                title="No Runs Yet"
+                action={
+                  canRun ? (
+                    <button
+                      type="button"
+                      onClick={() => void start({})}
+                      disabled={
+                        run?.state === "pending" || run?.state === "running"
+                      }
+                    >
+                      Run Pipeline
+                    </button>
+                  ) : undefined
+                }
+              >
                 Run the pipeline to build its models.
               </Empty>
             ) : (

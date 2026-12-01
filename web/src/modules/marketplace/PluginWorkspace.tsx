@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { PluginChart } from "./Chart";
 import { EventsPanel } from "./Events";
 import {
@@ -580,9 +581,12 @@ function NamedSetup({
   async function remove() {
     if (!connection) return;
     if (
-      !confirm(
-        `Remove ${connection.name}? Nothing changes in the service it reaches.`,
-      )
+      !(await confirmAction({
+        title: `Remove Connection “${connection.name}”?`,
+        body: "Nothing changes in the service it reaches.",
+        confirmLabel: "Remove Connection",
+        danger: true,
+      }))
     )
       return;
     try {

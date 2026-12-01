@@ -352,7 +352,16 @@ export function Exceptions({
       </div>
       <ErrorBox error={error} />
       {items?.length === 0 && (
-        <Empty title="No Exceptions">
+        <Empty
+          title="No Exceptions"
+          action={
+            role !== "viewer" ? (
+              <button type="button" onClick={() => setAsking(true)}>
+                Ask for an Exception
+              </button>
+            ) : undefined
+          }
+        >
           Ask for one from a finding, or here for gate exceptions.
         </Empty>
       )}

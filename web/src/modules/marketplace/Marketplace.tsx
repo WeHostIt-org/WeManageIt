@@ -611,13 +611,20 @@ function Listing({
 
   if (view.kind === "installed" && !query && !scoped.length)
     return (
-      <Empty title="No Plugins Installed">
+      <Empty
+        title="No Plugins Installed"
+        action={
+          <button type="button" onClick={() => onView({ kind: "discover" })}>
+            Discover
+          </button>
+        }
+      >
         Plugins you install appear here and as their own pages in Integrations.
       </Empty>
     );
   if (view.kind === "updates" && !query && !scoped.length)
     return (
-      <Empty title="Everything is up to date">
+      <Empty title="Everything Is Up to Date">
         Newer versions of installed plugins appear here. Each update is reviewed
         again before it installs.
       </Empty>

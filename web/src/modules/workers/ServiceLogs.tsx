@@ -198,8 +198,26 @@ export default function ServiceLogs() {
           </tbody>
         </table>
         {lines.length === 0 && (
-          <Empty title="No Log Lines">
-            Nothing matches, or nothing was logged in the retention period.
+          <Empty
+            title="No Log Lines"
+            action={
+              Object.values(filters).some(Boolean) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBefore(0);
+                    setDraft(none);
+                    setFilters(none);
+                  }}
+                >
+                  Clear Filters
+                </button>
+              ) : undefined
+            }
+          >
+            {Object.values(filters).some(Boolean)
+              ? "Nothing matches these filters."
+              : "Nothing was logged in the retention period."}
           </Empty>
         )}
       </TableWrap>

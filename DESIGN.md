@@ -155,6 +155,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 ### Status
 - **Good / Warning / Bad** (`status-good`, `status-warn`, `status-bad`): status text, inline errors, destructive menu items, trend bars and their keys, the admin-grant warning in role mappings.
+- **State surface** (`.state-surface` in evolution.css, setting `--state`): a notice or card that carries a state has a 1px border in the state colour mixed 55% toward `edge` and a 9% tint of it over the panel, never a coloured left bar. A notice leads with `StateIcon` (warning triangle, blocked circle or check, in the state colour); dense repeated items (Flow steps, add-on cards) take the border and tint alone and name the state in words.
 
 ### Named Rules
 **The One Cyan Primary Rule.** A view has at most one cyan-filled primary action. Everything else is a secondary button, a text button or a menu item.
@@ -178,6 +179,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 - **Body** (1rem, `--text-body`): prose and controls.
 - **Data** (0.9375rem, `--text-data`): table cells, status text, resource meta line, facts values, row headers.
 - **Detail** (0.875rem, `--text-detail`): breadcrumbs, metric and fact labels, panel meta, tab badges, kind tags.
+- **Small label** (600, 0.78125rem / 12.5px, its own colour): group headings in palettes and lists, facet headings, column heads in the Flow builder, the timeline's Now. Never uppercase or tracked; the words are Title Case in source.
 
 Reading preferences live in Settings and are linked from the account menu. Comfortable (16px at the browser default) is the default; Compact and Larger presets set the same eight-step text scale (14–28px equivalent). Use rem for typography, with body/control, data and detail roles in reading.css. Preserve browser font defaults and zoom. Theme, standard/high/device contrast, extra reading spacing, underlined links and reduced motion are browser-local choices. Code editors and terminals follow text size without reconnecting sessions. OS reduced motion always takes precedence. Avoid fixed text-container heights and keep tables scrollable at larger sizes.
 
@@ -242,11 +244,17 @@ One system, three pieces, in `web/src/components` and `web/src/lib/loading.ts`:
   - A button that opens a dialog is not marked when the dialog then loads; the dialog shows its own skeleton, and buttons inside it are marked as usual.
   - The busy state ends when the request answers or fails, or after 30 seconds at most (the top bar too), so a request that never settles cannot leave either stuck.
   - Busy never disables a button: `Button` keeps focus while busy. A plain button the page disables itself (`disabled={busy}`) still shows the spinner at full strength, but loses focus as any disabled button does; prefer `Button` there.
-- **Skeleton** (`Skeleton`, `LoadingPlaceholder` in `components/Skeleton.tsx`): grey rounded shapes on the raised panel surface with a gentle 2s pulse, in ready-made shapes: `table` (rows), `card` (a title and facts), `cards` (a grid of cards), `stats` (tiles), `overview` (tiles over a table), `detail` (a detail pane) and `dialog` (form fields); `inset` drops the frame inside a panel. It is announced once to screen readers by its label ("Loading Webhooks…"). Use it wherever content is still loading, never bare "Loading…" text, and never show an empty state ("No … Yet", "All Clear") before the data has arrived.
+- **Skeleton** (`Skeleton`, `LoadingPlaceholder` in `components/Skeleton.tsx`): grey rounded shapes on the raised panel surface with a subtle sweep, in ready-made shapes: `table` (rows of bars at varied widths; `headers` shows the table's real column labels, `headers={false}` none when it sits under a table that already has its header), `list` (rows of a round mark and two lines, for lists and small cards), `card` (a title and facts), `cards` (a grid of cards), `stats` (tiles), `overview` (tiles over a table), `detail` (a detail pane) and `dialog` (form fields); `inset` drops the frame inside a panel. It is a `role="status"` region named by its label ("Loading Webhooks…"), announced once to screen readers. Use it wherever content is still loading, never bare "Loading…" text, and never show an empty state ("No … Yet", "All Clear") before the data has arrived.
 
-With reduced motion (the system setting or the app's Reduce motion preference) nothing moves: the bar is a still full-width line, the spinner a still ring, the skeleton still shapes.
+With reduced motion (the system setting or the app's Reduce motion preference) nothing moves: the bar is a still full-width line, the spinner a still ring, the skeleton still grey shapes with no sweep. Short inline waits (a select's options, a small inline panel, a header's count) may say "Loading…" in words.
 
 The desktop app draws the same three pieces (`desktop/app/ui/components/loading.slint`, decided in `desktop/app/src/loading.rs`): every task the app spawns counts for the top bar unless it was started as background work (the live connection, its refreshes, polling, followed runs and logs), with the same 150 ms, 300 ms and 30 s timings; its `Button` takes `busy` and `busy-text`; a table still loading shows skeleton rows under its headings and a form still loading shows the `dialog` shape. It has no reduced-motion setting yet, so these always move.
+
+### Confirm Dialog
+Never the browser's `confirm()`. `await confirmAction({ title, body, confirmLabel, danger })` (components/ConfirmDialog.tsx; `ConfirmHost` is mounted once in main.tsx) resolves true or false. It is a `role="alertdialog"` on `Modal`, labelled by its title and described by its body. The title names the thing (`Delete Rule “cpu-high”?`); the body states the consequence in one sentence, only where it is known; the confirm button names the action in Title Case (never "OK"), with the danger style when destructive. Focus starts on Cancel; Escape, Close and a backdrop click cancel; Tab is trapped; focus returns to the opener.
+
+### Empty States
+`Empty` (components/ui.tsx) says why nothing shows and offers the next step: `action` is the page's own create, add or connect control (same handler, same Title Case label, same permission check, as a plain button so the header keeps the one cyan primary), or **Clear Filters** when a filter or search emptied the list; `secondary` holds the page's own docs link where it has one. No action is offered to someone who may not use it. The body says in one sentence what the thing is for.
 
 ### Resource Header
 Title (headline) with a kind tag beside it, an optional secondary meta line (environment, connection, data age, using relative times that stay current and show the exact time on hover), and wrapping actions at the right.

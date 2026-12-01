@@ -304,7 +304,21 @@ export default function Registries({
           ))}
         </aside>
         {!draft || !preset ? (
-          <Empty title="Add a Registry">
+          <Empty
+            title="Add a Registry"
+            action={
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(blank());
+                  setError("");
+                  setNotice("");
+                }}
+              >
+                Add Registry
+              </button>
+            }
+          >
             Store credentials for Docker Hub, GitHub, GitLab, Quay, Google,
             Azure, Amazon ECR or your own registry. Pulls of matching images use
             them automatically.

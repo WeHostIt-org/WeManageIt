@@ -129,6 +129,7 @@ import {
   pageTitle,
   navTitle,
   pageFromLocation,
+  unknownHash,
   workspaceAreas,
   detailFromLocation,
   detailHash,
@@ -201,10 +202,24 @@ function named<M extends Record<K, ComponentType<any>>, K extends keyof M>(
   return lazy(() => load().then((m) => ({ default: m[key] })));
 }
 
+// missingRoute is the address, as text, when it names no page, resource,
+// Wiki page or plugin page; else null.
+function missingRoute(): string | null {
+  if (wikiFromLocation() || detailFromLocation()) return null;
+  const hash = unknownHash();
+  if (!hash) return null;
+  try {
+    return decodeURIComponent(hash);
+  } catch {
+    return hash;
+  }
+}
+
 // Every page loads on first use, so the first load carries the shell and
 // the landing page only. A page's code that cannot be fetched (a new
 // version was deployed meanwhile) shows New Version Available with Reload
 // Page, from the page's ErrorBoundary.
+const NotFound = lazy(() => import("./modules/notfound/NotFound"));
 const ServerWorkspace = lazy(
   () => import("./modules/infrastructure/ServerWorkspace"),
 );
@@ -480,6 +495,8 @@ export default function App() {
     [detail, setDetail] = useState<Detail | null>(detailFromLocation),
     // The Wiki opens over the current page, which stays as it was.
     [wiki, setWiki] = useState<WikiRoute | null>(wikiFromLocation),
+    // The address when it names no page: Page Not Found shows instead.
+    [missing, setMissing] = useState<string | null>(missingRoute),
     [page, setPage] = useState<Page>(() => {
       const d = detailFromLocation();
       return d ? detailParents[d.kind] : pageFromLocation();
@@ -611,6 +628,7 @@ export default function App() {
         return;
       }
       const next = pageFromLocation();
+      setMissing(missingRoute());
       setDetail((open) => {
         if (open && next === pageRef.current) {
           const y = scrolls.current[next] ?? 0;
@@ -705,15 +723,43 @@ export default function App() {
             : detail.kind === "pod"
               ? detail.pod
               : undefined;
+  // Page Not Found offers the person's start page: Overview, or their
+  // dashboard when they chose it (Dashboard preferences).
+  const [startPage, setStartPage] = useState<"Overview" | "Dashboard">(
+    "Overview",
+  );
+  useEffect(() => {
+    if (!user || !missing) return;
+    loadDashboardPreferences()
+      .then((p) =>
+        setStartPage(p.startPage === "dashboard" ? "Dashboard" : "Overview"),
+      )
+      .catch(() => undefined);
+  }, [user?.id, missing]);
+  // Every other move (a link in the app, the sidebar, a detail) writes the
+  // address first, so it is read again once the route changes.
+  useEffect(() => {
+    setMissing(missingRoute());
+  }, [page, detail, wiki, pluginRoute]);
   useEffect(() => {
     if (!user || wiki) return;
-    const parts = [
-      detailName,
-      pluginTitle ?? pageTitle(page),
-      settings.instanceName || "WeManageIt",
-    ].filter(Boolean);
+    const parts = missing
+      ? ["Page Not Found", settings.instanceName || "WeManageIt"]
+      : [
+          detailName,
+          pluginTitle ?? pageTitle(page),
+          settings.instanceName || "WeManageIt",
+        ].filter(Boolean);
     document.title = parts.join(" · ");
-  }, [user, wiki, page, detailName, pluginTitle, settings.instanceName]);
+  }, [
+    user,
+    wiki,
+    missing,
+    page,
+    detailName,
+    pluginTitle,
+    settings.instanceName,
+  ]);
   // The mobile navigation drawer: opening it moves focus to its first item,
   // Escape closes it, and closing it returns focus to the menu button.
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -1124,6 +1170,7 @@ export default function App() {
   function goNow(p: Exclude<Page, "Settings">) {
     setWiki(null);
     setDetail(null);
+    setMissing(null);
     setPage(p);
     // #Search alone is an empty search; openSearch carries a query.
     if (p === "Search") setSearchRoute({ q: "", from: "", to: "" });
@@ -2056,7 +2103,25 @@ export default function App() {
                 </Suspense>
               </div>
             )}
-            <div className="page-layer" hidden={!!detail || !!wiki}>
+            {missing && !detail && !wiki && (
+              <div className="page-layer">
+                <Suspense
+                  fallback={
+                    <RouteLoading label="Opening…" kind="detail" delayed />
+                  }
+                >
+                  <NotFound
+                    path={missing}
+                    homeLabel={`Go To ${pageTitle(startPage)}`}
+                    onHome={() => go(startPage)}
+                  />
+                </Suspense>
+              </div>
+            )}
+            <div
+              className="page-layer"
+              hidden={!!detail || !!wiki || !!missing}
+            >
               {/* Pages load on first use (see named above). */}
               <Suspense
                 fallback={

@@ -162,7 +162,16 @@ export default function Folders({
       />
       <ErrorBox error={error} />
       {folders?.length === 0 && (
-        <Empty title="No Folders Yet">
+        <Empty
+          title="No Folders Yet"
+          action={
+            canManage(workspace) ? (
+              <button type="button" onClick={() => setEditing(null)}>
+                New Folder
+              </button>
+            ) : undefined
+          }
+        >
           {canManage(workspace)
             ? "Create a folder, then file items in it from their details."
             : "Workspace admins create folders."}

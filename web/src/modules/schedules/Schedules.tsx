@@ -1241,6 +1241,13 @@ export default function Schedules({
               ? "Give Your Workflows a Timetable"
               : "Create a Procedure, Flow or Action First"
           }
+          action={
+            canEdit && s.targets.length ? (
+              <button type="button" onClick={() => setEditing(null)}>
+                New Schedule
+              </button>
+            ) : undefined
+          }
         >
           {s.targets.length
             ? "Schedule a Procedure, Flow or Action, choose its timezone and preview when it will run."

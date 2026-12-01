@@ -220,7 +220,7 @@ function Editor({
         <div className="procedure-stages">
           {stages.map((stage, index) => (
             <section
-              className="procedure-stage"
+              className="procedure-stage state-surface"
               key={index}
               aria-label={`Stage ${index + 1}`}
             >
@@ -571,7 +571,14 @@ export default function Procedures({ workspace }: { workspace?: string }) {
       {loading ? (
         <LoadingPlaceholder label="Loading Procedures…" />
       ) : items.length === 0 ? (
-        <Empty title="Give Repeatable Work a Routine">
+        <Empty
+          title="Give Repeatable Work a Routine"
+          action={
+            <button type="button" onClick={() => setEditing(null)}>
+              Create Procedure
+            </button>
+          }
+        >
           Start with a Git sync, validate your Stacks, then deploy. Add stages
           to define what happens next.
         </Empty>

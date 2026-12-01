@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Sparkles, Square, X } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { CredentialPicker } from "../../connections/Credentials";
+import { StateIcon } from "../../../components/ui";
 import {
   AGENT,
   parseGraph,
@@ -149,8 +150,11 @@ const badgeOf = (k: BuildChange["kind"]) =>
 function Problems({ problems }: { problems: string[] }) {
   if (!problems.length) return null;
   return (
-    <div className="ab-problems" role="alert">
-      <strong>Save will refuse this until these are fixed:</strong>
+    <div className="ab-problems state-surface state-warn" role="alert">
+      <strong>
+        <StateIcon state="warn" />
+        Save will refuse this until these are fixed:
+      </strong>
       <ul>
         {problems.map((p) => (
           <li key={p}>{p}</li>

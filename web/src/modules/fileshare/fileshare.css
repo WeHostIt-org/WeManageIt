@@ -36,20 +36,37 @@
 .fs-meter.warn i {
   background: var(--status-warn);
 }
+/* A state surface (evolution.css): warn by default, bad or info. Warn and
+   bad lead with lucide's warning triangle or blocked circle, drawn as a
+   mask in the state colour, since callouts are plain paragraphs in many
+   places. */
 .fs-callout {
-  border: 1px solid var(--edge);
-  border-left: 3px solid var(--status-warn);
+  --state: var(--status-warn);
   border-radius: 7px;
   padding: 0.7rem 0.9rem;
   font-size: 0.9375rem;
-  background: var(--panel);
   margin: 0;
 }
 .fs-callout.info {
-  border-left-color: var(--cyan);
+  --state: var(--cyan);
 }
 .fs-callout.bad {
-  border-left-color: var(--status-bad);
+  --state: var(--status-bad);
+}
+.fs-callout:not(.info)::before {
+  --fs-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.5em;
+  vertical-align: -0.15em;
+  background: var(--state);
+  -webkit-mask: var(--fs-callout-icon) center / contain no-repeat;
+  mask: var(--fs-callout-icon) center / contain no-repeat;
+}
+.fs-callout.bad::before {
+  --fs-callout-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m4.9 4.9 14.2 14.2'/%3E%3C/svg%3E");
 }
 .fs-choices {
   display: grid;

@@ -1,3 +1,4 @@
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Code2,
@@ -290,7 +291,17 @@ export default function Images({
                 {visible.length === 0 && (
                   <tr>
                     <td colSpan={5} className="muted">
-                      {loading ? "Loading…" : "No images match."}
+                      {loading ? (
+                        <LoadingPlaceholder
+                          label="Loading images…"
+                          headers={false}
+                          columns={5}
+                          rows={4}
+                          inset
+                        />
+                      ) : (
+                        "No images match."
+                      )}
                     </td>
                   </tr>
                 )}

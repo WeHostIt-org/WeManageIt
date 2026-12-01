@@ -70,7 +70,14 @@ export function SSHLogins({ onClose }: { onClose: () => void }) {
       {rules === null ? (
         <LoadingPlaceholder label="Loading…" />
       ) : rules.length === 0 ? (
-        <Empty title="No SSH Logins">
+        <Empty
+          title="No SSH Logins"
+          action={
+            <button type="button" onClick={() => setEditing("new")}>
+              Add Rule
+            </button>
+          }
+        >
           Add a rule to let a user, a group or a role log in to Servers.
         </Empty>
       ) : (

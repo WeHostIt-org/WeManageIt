@@ -12,6 +12,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import FilterBar from "../../components/FilterBar";
+import { confirmAction } from "../../components/ConfirmDialog";
 import RowMenu from "../../components/RowMenu";
 import {
   Ago,
@@ -230,7 +231,13 @@ export default function Proxmox({
               className="icon-button"
               aria-label={"Delete " + current.name}
               onClick={async () => {
-                if (!confirm("Remove " + current.name + " from WeManageIt?"))
+                if (
+                  !(await confirmAction({
+                    title: `Remove Cluster “${current.name}” From WeManageIt?`,
+                    confirmLabel: "Remove Cluster",
+                    danger: true,
+                  }))
+                )
                   return;
                 await api(`/proxmox/${current.id}`, "DELETE");
                 setSelected("");
@@ -248,7 +255,14 @@ export default function Proxmox({
       </div>
       <ErrorBox error={error || ops.error} />
       {items?.length === 0 && (
-        <Empty title="No Proxmox Clusters Yet">
+        <Empty
+          title="No Proxmox Clusters Yet"
+          action={
+            <button type="button" onClick={() => setEditing(null)}>
+              Add Cluster
+            </button>
+          }
+        >
           Add a cluster with an API token. The PVEAuditor role reads everything;
           the operator privileges in the documentation let WeManageIt start,
           stop, migrate and snapshot Guests.
