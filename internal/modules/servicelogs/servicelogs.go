@@ -75,16 +75,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 
 // Level guesses a line's level from its words.
 func Level(message string) string {
-	lower := strings.ToLower(message)
-	switch {
-	case strings.Contains(lower, "panic") || strings.Contains(lower, "fatal"):
-		return "error"
-	case strings.Contains(lower, "failed") || strings.Contains(lower, "error") || strings.Contains(lower, "could not"):
-		return "error"
-	case strings.Contains(lower, "warn") || strings.Contains(lower, "retry"):
-		return "warn"
-	}
-	return "info"
+	return platform.LevelName(platform.GuessLevel(message))
 }
 
 // Add queues lines for the next batch.
