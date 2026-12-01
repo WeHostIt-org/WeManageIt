@@ -494,8 +494,15 @@ desktop-windows:
   dependencies: []
   stage: build
   script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 msitools wixl zip file >/dev/null
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc-mingw-w64-x86-64 lld-16 msitools wixl zip file >/dev/null
     - rustup target add x86_64-pc-windows-gnu
+    # Link with lld: the image's MinGW ld (binutils 2.40) misreads the
+    # section names in the UI crate's largest object file and fails with
+    # "multiple definition of .refptr...". gcc looks for the linker under
+    # either of these names.
+    - ln -sf "$(command -v ld.lld-16)" /usr/local/bin/x86_64-w64-mingw32-ld.lld
+    - ln -sf "$(command -v ld.lld-16)" /usr/x86_64-w64-mingw32/bin/ld.lld
+    - export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
     - cargo build --release -p wemanageit-desktop --target x86_64-pc-windows-gnu
     # The GNU build loads WebView2Loader.dll at start; it ships beside the exe.
     - wv=$(grep -A1 'name = "webview2-com-sys"' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')

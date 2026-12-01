@@ -69,5 +69,6 @@ libXcursor = "*"
 libXi = "*"
 libXrandr = "*"
 dbus-libs = "*"
-webkit2gtk4.1 = ">= 2.40"
+# Quoted: a bare key with a dot is a nested table in TOML.
+"webkit2gtk4.1" = ">= 2.40"
 gtk3 = "*"
