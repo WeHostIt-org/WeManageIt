@@ -89,6 +89,12 @@ func TestSummaryAndStates(t *testing.T) {
 	// Debounced work names when it may start. A run holding the only
 	// shared slot is set up while paused, so the dispatcher never claims it.
 	busy := enqueue(t, m, u, "busy")
+	// Marked live first: a dispatcher that restarts during the test runs the
+	// watchdog, which fails a running execution nothing is running.
+	d := m.state()
+	d.mu.Lock()
+	d.live[busy.ID] = true
+	d.mu.Unlock()
 	if _, err := m.DB.Exec(ctx, `UPDATE jobs SET state='running',started_at=now() WHERE id=$1`, busy.ID); err != nil {
 		t.Fatal(err)
 	}

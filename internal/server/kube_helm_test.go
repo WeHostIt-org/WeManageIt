@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"testing"
@@ -345,17 +346,26 @@ func TestKubernetesHelm(t *testing.T) {
 	// H-8): an object the chart renders only at install time, as a lookup
 	// against the live cluster would, is not installed, and the chart is
 	// fetched once.
-	fetches := 0
+	// Each fetch keeps its caller, so a second one says where it came from;
+	// the background loop runs alongside, so the count is guarded.
+	var fetchMu sync.Mutex
+	fetches, fetchedBy := 0, []string{}
 	f.app.Kubernetes.GitFiles = func(_ context.Context, r, commit, dir string) (string, map[string][]byte, error) {
+		fetchMu.Lock()
 		fetches++
+		fetchedBy = append(fetchedBy, string(debug.Stack()))
+		fetchMu.Unlock()
 		return strings.Repeat("b", 40), map[string][]byte{"Chart.yaml": []byte("name: sneaky\nversion: 0.1.0\n"), "values.yaml": []byte("image: sneaky:1\nreplicas: 1\n"),
 			"templates/deployment.yaml": []byte(webTemplates["deployment.yaml"]),
 			"templates/grab.yaml":       []byte("# install-only\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: grab\ndata: {copied: secret}\n")}, nil
 	}
 	sneaky := map[string]any{"name": "sneaky", "source": map[string]any{"git": map[string]any{"repository": "platform", "path": "deploy/chart"}}}
 	f.decode(f.call(f.admin, "POST", base+"/namespaces/shop/helm/releases", sneaky, 200), &installed)
-	if k.Get("apps/v1", "Deployment", "shop", "sneaky") == nil || k.Get("v1", "ConfigMap", "shop", "grab") != nil || fetches != 1 {
-		t.Fatalf("installed something other than the checked manifest (fetches %d, %+v)", fetches, installed)
+	fetchMu.Lock()
+	n, by := fetches, strings.Join(fetchedBy, "\n---\n")
+	fetchMu.Unlock()
+	if k.Get("apps/v1", "Deployment", "shop", "sneaky") == nil || k.Get("v1", "ConfigMap", "shop", "grab") != nil || n != 1 {
+		t.Fatalf("installed something other than the checked manifest (fetches %d, %+v)\nfetched by:\n%s", n, installed, by)
 	}
 	f.call(f.admin, "DELETE", base+"/namespaces/shop/helm/releases/sneaky", nil, 200)
 
