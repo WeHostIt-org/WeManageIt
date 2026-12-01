@@ -84,8 +84,8 @@ func TestKernelPackages(t *testing.T) {
 	}
 	packages := []agentprotocol.PackageCandidate{pc("linux-headers-6.12.69+deb13-common"), pc("linux-kbuild-6.12.69+deb13"), pc("linux-headers-6.12.69+deb13-cloud-amd64")}
 	status, detail := unchangedPackages(packages, packages)
-	want := "The fix ships as a newer kernel package under a new name, so upgrading linux-headers-6.12.69+deb13-common 6.12.69-1 (fixed in 6.12.73-1), linux-kbuild-6.12.69+deb13 6.12.69-1 (fixed in 6.12.73-1), " +
-		"linux-headers-6.12.69+deb13-cloud-amd64 6.12.69-1 (fixed in 6.12.73-1) cannot install it: upgrade the kernel metapackage (apt-get dist-upgrade, or apt-get install linux-image-cloud-amd64 linux-headers-cloud-amd64), restart the server, then remove the old kernel packages"
+	want := "The fix ships as a newer kernel package under a new name, so upgrading linux-headers-6.12.69+deb13-cloud-amd64 6.12.69-1 (fixed in 6.12.73-1), linux-headers-6.12.69+deb13-common 6.12.69-1 (fixed in 6.12.73-1), " +
+		"linux-kbuild-6.12.69+deb13 6.12.69-1 (fixed in 6.12.73-1) cannot install it: upgrade the kernel metapackage (apt-get dist-upgrade, or apt-get install linux-image-cloud-amd64 linux-headers-cloud-amd64), restart the server, then remove the old kernel packages"
 	if status != "manual" || !strings.Contains(detail, want) || strings.Contains(detail, "no newer version") {
 		t.Fatalf("%s: %s", status, detail)
 	}

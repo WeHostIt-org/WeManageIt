@@ -275,7 +275,7 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 	advise(advisories)
 	state, s, output := remediate("Kernel")
 	if state != "succeeded" || s.Status != "manual" ||
-		!strings.Contains(s.Detail, "The fix ships as a newer kernel package under a new name, so upgrading linux-headers-6.12.69+deb13-common 6.12.69-1 (fixed in 6.12.73-1)") ||
+		!strings.Contains(s.Detail, "The fix ships as a newer kernel package under a new name, so upgrading linux-headers-6.12.69+deb13-cloud-amd64 6.12.69-1 (fixed in 6.12.73-1), linux-headers-6.12.69+deb13-common 6.12.69-1 (fixed in 6.12.73-1), linux-kbuild-6.12.69+deb13 6.12.69-1 (fixed in 6.12.73-1) cannot install it") ||
 		!strings.Contains(s.Detail, "upgrade the kernel metapackage (apt-get dist-upgrade, or apt-get install linux-image-cloud-amd64 linux-headers-cloud-amd64), restart the server, then remove the old kernel packages") ||
 		!strings.Contains(output, "Step 1 changed nothing, so the next step is the canary.") || !strings.Contains(output, already) ||
 		strings.Contains(output, "Unhealthy") || strings.Contains(output, "restore the server from its backup") || installs != 1 {
