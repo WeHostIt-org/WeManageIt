@@ -472,7 +472,8 @@ func (c *ftpClient) Rename(from, to string) error {
 	if src == nil || dst == nil || a == "/" || b == "/" {
 		return ftpError(errRootReadOnly)
 	}
-	if src != dst {
+	// By share, not by pointer: each resolve may hand back its own copy.
+	if src.Access.Share.ID != dst.Access.Share.ID {
 		return errors.New("moving between shares is not supported; copy the file instead")
 	}
 	return ftpError(src.Rename(c.ctx, a, b, true))
