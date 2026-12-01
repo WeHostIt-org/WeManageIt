@@ -75,7 +75,7 @@ The themes are generated rather than hand-written:
 - Rows of tabs take one Tab stop: the arrow keys, **Home** and **End** move between tabs and select them.
 - A table that can scroll sideways takes a Tab stop of its own, named after the table or its section, so the arrow keys scroll it.
 - A field that must be filled in says **Required** beside its label (fields whose label already says "optional" or "required" do not repeat it).
-- Status colours are never the only signal: inbox items say **Critical** or **Warning**, and run states are named for screen readers.
+- Status colours are never the only signal: inbox items say **Critical** or **Warning**, run states are named for screen readers, and a warning, blocked or success notice starts with its own icon.
 - The window title names the open page, then the instance, so browser tabs and history are told apart.
 - **Reduce motion** in **Appearance & Reading** (or the system setting) also stops smooth scrolling and spinner animation.
 

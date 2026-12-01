@@ -220,7 +220,7 @@ function Editor({
         <div className="procedure-stages">
           {stages.map((stage, index) => (
             <section
-              className="procedure-stage"
+              className="procedure-stage state-surface"
               key={index}
               aria-label={`Stage ${index + 1}`}
             >

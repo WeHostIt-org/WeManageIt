@@ -2373,10 +2373,12 @@ td.mono {
   gap: 1.2rem;
   margin: 1.5rem 0;
 }
+/* A stage is a neutral state surface (evolution.css): a 1px border and a
+   light grey tint. */
 .procedure-stage {
-  border-left: 3px solid var(--accent, var(--border-789468));
+  --state: var(--secondary);
   padding: 1rem;
-  background: var(--bg, var(--surface-f5f6f2));
+  border-radius: 8px;
   min-width: 0;
 }
 .procedure-stage-heading .field {
@@ -3499,7 +3501,6 @@ dialog .form-actions {
   gap: 6px 10px;
   text-align: left;
   border: 1px solid var(--line);
-  border-left: 4px solid var(--border-a0b3a6);
   border-radius: 9px;
   background: var(--surface-ffffff);
   padding: 15px 17px;
@@ -3507,14 +3508,15 @@ dialog .form-actions {
   height: auto;
   justify-content: stretch;
 }
+/* The state tints the card (graphite.css); .status-tone names it. */
 .status-card.good {
-  border-left-color: var(--border-3b8652);
+  --state: var(--status-good);
 }
 .status-card.warn {
-  border-left-color: var(--border-c98500);
+  --state: var(--status-warn);
 }
 .status-card.bad {
-  border-left-color: var(--border-a63935);
+  --state: var(--status-bad);
 }
 .status-card .status-label {
   grid-column: 1 / -1;
@@ -4601,14 +4603,10 @@ pre.draft {
   border-color: var(--green);
   box-shadow: 0 0 0 2px var(--green);
 }
-.flow-node.state-good {
-  border-left: 4px solid var(--text-3b8652);
-}
-.flow-node.state-bad {
-  border-left: 4px solid var(--text-a55143);
-}
-.flow-node.state-warn {
-  border-left: 4px solid var(--status-warn);
+/* A step's last state tints it (.state-surface in evolution.css); its
+   label also names the state. Selection keeps its own border. */
+.flow-node.state-surface.selected {
+  border-color: var(--green);
 }
 .flow-node-main {
   display: grid;

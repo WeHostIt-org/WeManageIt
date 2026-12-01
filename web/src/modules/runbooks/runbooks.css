@@ -152,23 +152,24 @@
 }
 .rb-step {
   border: 1px solid var(--divider);
-  border-left-width: 4px;
   border-radius: 8px;
   padding: 10px 14px;
   margin: 0 0 8px;
 }
+/* A run's steps are state surfaces (evolution.css); each step's status
+   line names its state. The current step has the control edge. */
 .rb-step.current {
-  border-left-color: var(--control-edge);
+  border-color: var(--control-edge);
 }
 .rb-step.done {
-  border-left-color: var(--status-good);
+  --state: var(--status-good);
 }
 .rb-step.failed {
-  border-left-color: var(--status-bad);
+  --state: var(--status-bad);
 }
 .rb-step.running,
 .rb-step.waiting {
-  border-left-color: var(--status-warn);
+  --state: var(--status-warn);
 }
 .rb-step.skipped {
   opacity: 0.75;

@@ -219,7 +219,7 @@ function AddonCard({
   onOpen: (id: string) => void;
 }) {
   return (
-    <article className="plugin-card addon-card">
+    <article className="plugin-card addon-card state-surface">
       <div className="plugin-card-top">
         <span className="plugin-icon addon-icon" aria-hidden="true">
           <Boxes size={20} />
@@ -323,7 +323,7 @@ export function AddonDetail({
           </>
         }
       />
-      <p className="addon-not-plugin">
+      <p className="addon-not-plugin state-surface">
         <Boxes size={16} aria-hidden="true" />
         <span>
           <strong>This is a Core add-on, not a plugin.</strong> {addonExplainer}

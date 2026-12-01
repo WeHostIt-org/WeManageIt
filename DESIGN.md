@@ -155,6 +155,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 ### Status
 - **Good / Warning / Bad** (`status-good`, `status-warn`, `status-bad`): status text, inline errors, destructive menu items, trend bars and their keys, the admin-grant warning in role mappings.
+- **State surface** (`.state-surface` in evolution.css, setting `--state`): a notice or card that carries a state has a 1px border in the state colour mixed 55% toward `edge` and a 9% tint of it over the panel, never a coloured left bar. A notice leads with `StateIcon` (warning triangle, blocked circle or check, in the state colour); dense repeated items (Flow steps, add-on cards) take the border and tint alone and name the state in words.
 
 ### Named Rules
 **The One Cyan Primary Rule.** A view has at most one cyan-filled primary action. Everything else is a secondary button, a text button or a menu item.

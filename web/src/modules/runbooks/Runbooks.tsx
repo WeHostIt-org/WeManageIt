@@ -1858,7 +1858,11 @@ function RunStepCard({
     </Status>
   );
   return (
-    <div className={"rb-step " + s.state + (current ? " current" : "")}>
+    <div
+      className={
+        "rb-step state-surface " + s.state + (current ? " current" : "")
+      }
+    >
       <div className="rb-step-head">
         <span className="rb-number">{index + 1}</span>
         <button

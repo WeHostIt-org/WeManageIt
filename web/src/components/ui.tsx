@@ -10,7 +10,14 @@ import {
   type ReactElement,
   type HTMLAttributes,
 } from "react";
-import { X, ArrowUpRight, Layers3 } from "lucide-react";
+import {
+  X,
+  ArrowUpRight,
+  Layers3,
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+} from "lucide-react";
 import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
 import { parseBlock } from "../modules/agents/agentOptions";
@@ -38,6 +45,21 @@ export function Badge({
       {children}
     </span>
   );
+}
+export type NoticeState = "good" | "warn" | "bad";
+const stateIcons = { good: CheckCircle2, warn: AlertTriangle, bad: Ban };
+// StateIcon leads a notice on a .state-surface (evolution.css) so its state
+// is never told by colour alone: a check, a warning triangle or a blocked
+// circle, in the state's colour. Decorative: the notice's words say it too.
+export function StateIcon({
+  state,
+  size = 16,
+}: {
+  state: NoticeState;
+  size?: number;
+}) {
+  const Icon = stateIcons[state];
+  return <Icon className="state-icon" size={size} aria-hidden="true" />;
 }
 export function Empty({
   title,

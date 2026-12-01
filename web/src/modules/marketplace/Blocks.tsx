@@ -453,7 +453,7 @@ function BlockView({
     case "callout":
       return (
         <div
-          className={`plugin-callout tone-${b.tone ?? "neutral"}`}
+          className={`plugin-callout state-surface tone-${b.tone ?? "neutral"}`}
           role="note"
         >
           {b.title && <Status tone={b.tone ?? "neutral"}>{b.title}</Status>}

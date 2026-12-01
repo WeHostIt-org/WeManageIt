@@ -1637,13 +1637,12 @@ fieldset.nd-readonly {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+/* A state surface (evolution.css) in the accent colour. */
 .tpl-notice {
+  --state: var(--pink);
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid var(--edge);
-  border-left: 3px solid var(--pink);
   border-radius: 6px;
-  background: var(--panel-raised);
 }
 .tpl-spacer {
   flex: 1;
@@ -2230,9 +2229,14 @@ fieldset.nd-readonly {
   text-decoration: line-through;
 }
 .ab-problems {
-  border-left: 3px solid var(--status-warn);
-  padding: 4px 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
   font-size: 0.875rem;
+}
+.ab-problems > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .ab-problems ul {
   margin: 4px 0 0;
@@ -2484,19 +2488,26 @@ fieldset.nd-readonly {
   flex-direction: column;
   gap: 2px;
   padding: 7px 10px;
-  border: 1px solid var(--edge);
-  border-left: 3px solid var(--status-good);
   border-radius: 7px;
   font-size: 13px;
 }
+/* A state surface (evolution.css); the title leads with StateIcon. */
+.nd-schedule-state.ok {
+  --state: var(--status-good);
+}
 .nd-schedule-state.wait {
-  border-left-color: var(--status-warn);
+  --state: var(--status-warn);
 }
 .nd-schedule-state.bad {
-  border-left-color: var(--status-bad);
+  --state: var(--status-bad);
 }
 .nd-schedule-state.off {
-  border-left-color: var(--secondary);
+  --state: var(--secondary);
+}
+.nd-schedule-state strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .nd-schedule-state.ok strong {
   color: var(--status-good);

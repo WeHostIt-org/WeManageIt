@@ -333,7 +333,11 @@ function StepNode(props: GraphProps & { step: Step; path: string }) {
         className={
           "flow-node" +
           (isSelected ? " selected" : "") +
-          (last ? " state-" + tone(last.state) : "")
+          (last
+            ? " state-" +
+              tone(last.state) +
+              (tone(last.state) !== "neutral" ? " state-surface" : "")
+            : "")
         }
       >
         <button
