@@ -28,6 +28,16 @@ WeManageIt is an administration tool, so Core keeps every page it serves out of 
 
 There is nothing to set. A reverse proxy in front of Core should pass these through rather than serve a `robots.txt` of its own.
 
+## Compression and caching
+
+Core compresses and caches the web app's own files, so pages load quickly without a proxy's help:
+
+- **Compression.** Text files (HTML, JavaScript, CSS, JSON, SVG and the like) of 1 KB or more are sent compressed to browsers that accept it: zstd when the browser accepts it, otherwise gzip. Images, fonts in compressed formats and other already-compressed files are sent as they are, and so are range requests. Responses carry `Vary: Accept-Encoding`, so caches keep the versions apart.
+- **Caching.** The build's files under `/assets/` are named after a hash of their contents, so they are sent with `Cache-Control: public, max-age=31536000, immutable` and browsers keep them for a year. Everything else, `index.html` included, is sent with `Cache-Control: no-cache`: browsers check for a newer copy each time (usually a quick 304), so a new release reaches them as soon as Core restarts.
+- **API answers are neither compressed nor cached.** They are sent with `Cache-Control: no-store`. Not compressing them is deliberate: an answer that holds a secret beside text someone else chose could leak it through its compressed size (the BREACH attack).
+
+A reverse proxy that compresses on its own leaves Core's compressed files as they are; do not configure it to cache or compress `/api/`.
+
 ## Docker Swarm
 
 ```sh

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -2056,9 +2057,11 @@ const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=
 	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
 
 // webFiles serves the web app from webDir: index.html for any path that
-// is not a file, so the app's own routes load it.
+// is not a file, so the app's own routes load it. Files are compressed and
+// cached as static.go says: Vite's hashed /assets/ files for a year, the
+// rest (index.html included) revalidated on every use.
 func webFiles(webDir string) http.HandlerFunc {
-	files := http.FileServer(http.Dir(webDir))
+	files := compressStatic(http.FileServer(http.Dir(webDir)))
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "HEAD" {
 			platform.Error(w, 405, "Method not allowed")
@@ -2068,29 +2071,34 @@ func webFiles(webDir string) http.HandlerFunc {
 			platform.Error(w, 404, "Route not found")
 			return
 		}
+		// clean finds the file (with Windows separators on Windows); urlPath
+		// is the same path with URL slashes, for deciding what it is.
+		// (filepath.Clean reads "//s/…" as a Windows network share, so its
+		// result cannot be matched against URL prefixes there.)
 		clean := filepath.Clean("/" + r.URL.Path)
+		urlPath := path.Clean("/" + r.URL.Path)
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil || clean == "/files" {
+		if _, err := os.Stat(p); err != nil || urlPath == "/files" {
 			// The File Share page (/files/…) is its own small app.
-			page := "index.html"
-			if clean == "/files" || strings.HasPrefix(clean, "/files/") || strings.HasPrefix(clean, `\files`) {
+			page, cache := "index.html", revalidate
+			if urlPath == "/files" || strings.HasPrefix(urlPath, "/files/") {
 				page = "files.html"
-				w.Header().Set("Cache-Control", "no-cache")
 			}
 			// A public link's page (/s/<token>) is the File Share app too,
 			// never kept or indexed.
-			if strings.HasPrefix(clean, "/s/") || strings.HasPrefix(clean, `\s\`) {
-				page = "files.html"
-				w.Header().Set("Cache-Control", "no-store")
+			if strings.HasPrefix(urlPath, "/s/") {
+				page, cache = "files.html", "no-store"
 				w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 			}
-			http.ServeFile(w, r, filepath.Join(webDir, page))
+			w.Header().Set("Cache-Control", cache)
+			compressStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.ServeFile(w, r, filepath.Join(webDir, page))
+			})).ServeHTTP(w, r)
 			return
 		}
-		// The service worker and manifest are checked for updates each time.
-		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
+		// Hashed build files are kept; everything else, such as the
+		// service worker and manifest, is checked for updates each time.
+		w.Header().Set("Cache-Control", staticCacheControl(urlPath))
 		files.ServeHTTP(w, r)
 	}
 }
