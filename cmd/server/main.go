@@ -16,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/flows"
 	"wemanageit/internal/modules/kubernetes"
@@ -195,7 +196,17 @@ func main() {
 		slog.Warn("TLS=off and SECURE_COOKIES is not set, so session cookies are sent without Secure. " +
 			"Behind an HTTPS reverse proxy set SECURE_COOKIES=true; set SECURE_COOKIES=false to silence this on plain HTTP.")
 	}
-	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha})
+	// WMI_EDITION chooses which modules serve routes and run work (full
+	// unless the image says otherwise); WMI_MODULES adds modules to a
+	// standalone edition. See docs/EDITIONS.md.
+	ed, err := edition.FromEnv()
+	if err != nil {
+		log.Fatal("WMI_EDITION: ", err)
+	}
+	if !ed.IsFull() {
+		slog.Info("Edition", "edition", ed.ID, "product", ed.Product)
+	}
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -242,7 +253,9 @@ func main() {
 	platform.SetupLogging(logOptions, os.Stderr, app.ServiceLogs.Handler("core"))
 	logsDone := make(chan struct{})
 	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
-	go app.Observability.Run(workerCtx)
+	if app.Has("observability") {
+		go app.Observability.Run(workerCtx)
+	}
 	// Traces and logs go out in batches; settings changed on another Core
 	// apply within 30 seconds.
 	exportDone, otelDone := make(chan struct{}), make(chan struct{})
@@ -251,14 +264,20 @@ func main() {
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
 	// Every Core, active or standby, connects to the Valkey add-on when an
-	// administrator turned it on.
+	// administrator turned it on. Jobs, live updates and sign-in limits share
+	// state through it, so it runs in every edition, with or without the
+	// add-on catalog.
 	valkeyDone := make(chan struct{})
 	go func() { defer close(valkeyDone); app.Addons.RunValkey(workerCtx) }()
 	// Agent trust anchors added on another Core load within a minute.
-	go app.Agents.RunAnchors(workerCtx)
+	if app.Has("agents") {
+		go app.Agents.RunAnchors(workerCtx)
+	}
 	// File Sharing's protocol listeners (SFTP and SCP) run on every Core:
 	// a standby forwards connections to the active Core.
-	go app.FileShare.RunListeners(workerCtx)
+	if app.Has("fileshare") {
+		go app.FileShare.RunListeners(workerCtx)
+	}
 	// A starved connection pool is logged before Core stops answering.
 	go platform.WatchPool(workerCtx, db)
 	// Event triggers; WMI_SMTP_ADDR (such as :2525) receives their email.
@@ -385,73 +404,29 @@ func leaderWork(ctx context.Context, app *server.App, tlsOn bool, stop func()) {
 		wg.Add(1)
 		go func() { defer wg.Done(); f(ctx) }()
 	}
-	run(app.Workers.Run)
-	// Critical failures of Core and its workers raise Instance health alerts.
-	run(app.Health.Run)
-	// Queue and concurrency samples, each minute, for Workers → Queue.
-	run(app.Workers.RunSamples)
-	run(app.Jobs.RunRetention)
-	// The bundled runner (compose.yaml's wmi-runner service) enrolls with the
-	// token it shares with Core and trusts the authority Core writes for it.
-	if f := os.Getenv("RUNNER_TOKEN_FILE"); f != "" {
-		trust := os.Getenv("RUNNER_TRUST_DIR")
-		run(func(ctx context.Context) { app.Workers.RunRunner(ctx, f, trust, app.Agents.CoreCA) })
-	}
-	run(app.Triggers.Run)
-	// Workspaces that pull their definitions from Git.
-	run(app.Delivery.Run)
-	if tlsOn {
-		run(app.Certificates.Run)
-	}
-	run(app.Auth.RunDirectorySync)
-	run(app.Schedules.Run)
-	// Durable workflows resume when their tasks finish or sleeps end.
-	run(app.Actions.RunWorkflows)
-	// Flows waiting for approvals resume on new executions.
-	run(app.Flows.RunResumes)
-	// Plugin poll triggers, and webhook triggers' subscriptions.
-	run(app.Flows.RunPolls)
-	// Listener triggers: Redis, Postgres, Kafka, RabbitMQ and MQTT.
-	run(app.Flows.RunListeners)
-	// Listener triggers: Redis, Postgres, Kafka, RabbitMQ and MQTT.
-	run(app.Flows.RunListeners)
-	// Ended Flow runs count into the Flow insights rollup.
-	run(app.Flows.RunInsights)
-	run(app.Monitoring.Run)
-	run(app.Uptime.Run)
-	run(func(ctx context.Context) { app.Automation.Run(ctx, 30*time.Second) })
-	run(app.Terminals.Run)
-	run(func(ctx context.Context) { app.Alerts.Run(ctx, time.Minute) })
-	// Incidents: signals become incidents, escalations page people.
-	run(app.Incidents.Run)
-	run(app.Backups.Run)
-	run(app.Policies.Run)
-	run(func(ctx context.Context) { app.Updates.Run(ctx, time.Minute) })
-	run(app.Versions.Run)
-	go app.Versions.RunUpgrades(ctx)
-	run(func(ctx context.Context) { app.Hosts.Run(ctx, time.Minute) })
-	run(app.Vulns.Run)
-	run(app.Software.Run)
-	run(func(ctx context.Context) { app.Swarm.Run(ctx, time.Minute) })
-	run(app.Plugins.RunBackground)
-	// Builders terminate temporary instances left by ended executions.
-	run(app.Builders.Run)
-	app.Workspaces.Start(ctx)
-	// Workspace error handlers run for failed Actions and Flows.
-	run(func(ctx context.Context) { app.Workspaces.RunErrorHandlers(ctx, 5*time.Second) })
-	// The audit trail is sealed, forwarded and pruned in the background.
-	run(app.Audit.Run)
-	run(func(ctx context.Context) {
-		if err := app.Jobs.Run(ctx); err != nil {
-			log.Printf("Background worker stopped: %v", err)
-			stop()
+	// The loops (and their order) are listed in server.LeaderLoops, which
+	// leaves out those of modules the edition does not serve.
+	for _, l := range app.LeaderLoops(tlsOn, stop) {
+		switch l.Mode {
+		case server.Inline:
+			l.Run(ctx)
+		case server.Detached:
+			go l.Run(ctx)
+		default:
+			run(l.Run)
 		}
-	})
+	}
 	<-ctx.Done()
-	app.Terminals.Shutdown()
+	if app.Has("terminals") {
+		app.Terminals.Shutdown()
+	}
 	wg.Wait()
-	app.Fleets.Wait()
-	app.Kubernetes.Wait()
+	if app.Has("fleets") {
+		app.Fleets.Wait()
+	}
+	if app.Has("kubernetes") {
+		app.Kubernetes.Wait()
+	}
 }
 
 func fileExists(p string) bool {
