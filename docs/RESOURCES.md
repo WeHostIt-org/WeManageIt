@@ -54,7 +54,7 @@ Below it, **Needs Attention** lists the items, critical first and then newest (a
 
 **Appearance & Reading** (in Settings, and in the account menu) chooses the theme (System, Light or Dark) and contrast (Device, Standard or High) for this browser, with text size and spacing. **Use Dark Theme** or **Use Light Theme** in the account menu switches between light and dark. **System** and **Device** follow `prefers-color-scheme` and `prefers-contrast`.
 
-The chosen theme, contrast, text size and density apply before the page first draws, so it no longer opens briefly in the wrong theme, and the browser's own bar (and an installed app's title bar) takes the page's background colour.
+The chosen theme, contrast, text size and density apply before the page first draws, so it no longer opens briefly in the wrong theme. The browser's own bar (and an installed app's title bar) takes the chosen theme's background colour from that first draw too, not the operating system's.
 
 The themes are generated rather than hand-written:
 

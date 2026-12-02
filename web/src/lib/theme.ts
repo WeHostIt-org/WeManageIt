@@ -6,6 +6,7 @@ import {
   parseAppearance,
   resolveAppearance,
   setAppearance,
+  setThemeColor,
 } from "./appearance";
 
 // The preference itself (its type, defaults, parsing and the attributes it
@@ -38,23 +39,13 @@ export function resolved(a = appearance()) {
 
 // themeColor keeps the browser's own colour (the address bar, the installed
 // app's title bar) on the page's canvas, read from the stylesheet so it
-// follows every theme and contrast.
+// follows every theme and contrast. The pre-paint script set it from
+// themeCanvas (./appearance) before the stylesheet loaded.
 function themeColor() {
   const canvas = getComputedStyle(document.documentElement)
     .getPropertyValue("--canvas")
     .trim();
-  if (!canvas) return;
-  const metas = document.querySelectorAll<HTMLMetaElement>(
-    'meta[name="theme-color"]',
-  );
-  metas.forEach((meta, i) => {
-    // One tag for the theme in effect; the media pair in index.html only
-    // covers the first paint.
-    if (i === 0) {
-      meta.removeAttribute("media");
-      meta.content = canvas;
-    } else meta.remove();
-  });
+  if (canvas) setThemeColor(document, canvas);
 }
 
 export function applyAppearance() {

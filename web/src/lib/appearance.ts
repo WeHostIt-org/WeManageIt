@@ -80,6 +80,45 @@ export function resolveAppearance(
   };
 }
 
+// themeCanvas is each theme's --canvas in graphite.css (appearance.test.ts
+// checks they match), and the theme-color pair in index.html and
+// files.html. The pre-paint script gives it to the browser's own colour
+// (the address bar, an installed app's title bar) before any stylesheet
+// has loaded; once the app runs, lib/theme.ts reads --canvas itself.
+export const themeCanvas = {
+  light: "#f3f5f7",
+  dark: "#0f1215",
+  darkMore: "#080b0d",
+};
+
+// canvasColour is the page colour of the resolved theme and contrast.
+export function canvasColour(r: Resolved) {
+  if (r.theme === "light") return themeCanvas.light;
+  return r.contrast === "more" ? themeCanvas.darkMore : themeCanvas.dark;
+}
+
+// setThemeColor leaves one theme-color tag, without a media query, on the
+// colour of the theme in effect. The media pair in the page's <head> only
+// follows the operating system; before the pair is parsed (the pre-paint
+// script runs first in <head>) it adds its own tag, which comes first and
+// so wins over the pair.
+export function setThemeColor(doc: Document, colour: string) {
+  const metas = doc.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  );
+  let meta = metas[0];
+  if (!meta) {
+    meta = doc.createElement("meta");
+    meta.name = "theme-color";
+    doc.head.appendChild(meta);
+  }
+  meta.removeAttribute("media");
+  meta.content = colour;
+  metas.forEach((m, i) => {
+    if (i > 0) m.remove();
+  });
+}
+
 // setAppearance writes the preference onto <html>: text size, the data-*
 // attributes the stylesheets key on, and the colour scheme, so the browser's
 // own canvas and controls match before any stylesheet has loaded.
