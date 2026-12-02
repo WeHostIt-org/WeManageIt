@@ -21,13 +21,24 @@ after(() => fs.rmSync(out, { recursive: true, force: true }));
 const vite = await createServer({
   root: web,
   logLevel: "error",
-  // No file watcher: the module is loaded once, and a shared CI runner
-  // can be out of watch handles (EMFILE).
-  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
+  server: { middlewareMode: true, hmr: false, ws: false },
   appType: "custom",
   // Only catalog.ts is loaded; nothing needs pre-bundling.
   optimizeDeps: { noDiscovery: true, entries: [] },
+  plugins: [
+    {
+      // No file watcher: the module is loaded once, and a shared CI runner
+      // can be out of watch handles (EMFILE). `server.watch: null` given
+      // above would be dropped, since merging with vite.config.ts skips
+      // null values; the resolved config is where it sticks.
+      name: "docs-bundle-no-watch",
+      configResolved(config) {
+        config.server.watch = null;
+      },
+    },
+  ],
 });
+assert.equal(vite.config.server.watch, null, "Vite's file watcher is off");
 const catalog = await vite.ssrLoadModule("/src/modules/wiki/catalog.ts");
 await vite.close();
 
