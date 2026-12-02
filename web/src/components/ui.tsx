@@ -19,6 +19,7 @@ import {
   AlertTriangle,
   Ban,
   CheckCircle2,
+  Plus,
 } from "lucide-react";
 import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
@@ -92,6 +93,30 @@ export function Empty({
         </div>
       )}
     </div>
+  );
+}
+/** AddEnvironment is an empty state's action that opens the top bar's Add
+ * Environment form (label names it on pages about one kind, such as
+ * clusters). Pass it only to those who may add one. It is the primary
+ * button only when the page header has no primary of its own. */
+export function AddEnvironment({
+  onClick,
+  primary = false,
+  label = "Add Environment",
+}: {
+  onClick: () => void;
+  primary?: boolean;
+  label?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={primary ? "primary" : undefined}
+      onClick={onClick}
+    >
+      <Plus size={18} aria-hidden="true" />
+      {label}
+    </button>
   );
 }
 // Field labels its control. A required control (the single child's

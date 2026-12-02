@@ -15,6 +15,7 @@ import {
   type PCIDevice,
 } from "../../lib/api";
 import {
+  AddEnvironment,
   Badge,
   Empty,
   ErrorBox,
@@ -56,11 +57,14 @@ export default function Hosts({
   selected,
   onSelect,
   admin,
+  onConnect,
 }: {
   environments: Environment[];
   selected: string;
   onSelect: (id: string) => void;
   admin: boolean;
+  // onConnect opens Add Environment, for those who may add one.
+  onConnect?: () => void;
 }) {
   const [details, setDetails] = useState<HostDetails | null>(null),
     [error, setError] = useState(""),
@@ -183,7 +187,10 @@ export default function Hosts({
         description="What each engine runs on, and the hardware underneath it."
       />
       {environments.length === 0 ? (
-        <Empty title="Connect an Environment First">
+        <Empty
+          title="Connect an Environment First"
+          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
+        >
           Host details appear here once an engine is connected.
         </Empty>
       ) : (

@@ -306,7 +306,7 @@ export default function Compliance({
         ))}
       </div>
       {tab === "overview" && overview && (
-        <OverviewTab o={overview} onTab={setTab} />
+        <OverviewTab o={overview} onTab={setTab} admin={admin} />
       )}
       {tab === "findings" && <Findings operator={operator} userId={userId} />}
       {tab === "frameworks" && <Frameworks operator={operator} />}
@@ -335,7 +335,16 @@ export default function Compliance({
   );
 }
 
-function OverviewTab({ o, onTab }: { o: Overview; onTab: (t: Tab) => void }) {
+function OverviewTab({
+  o,
+  onTab,
+  admin,
+}: {
+  o: Overview;
+  onTab: (t: Tab) => void;
+  // admin may start a scan (Benchmarks → Scan Now).
+  admin: boolean;
+}) {
   const open = ["critical", "high", "medium", "low"];
   return (
     <>
@@ -401,7 +410,20 @@ function OverviewTab({ o, onTab }: { o: Overview; onTab: (t: Tab) => void }) {
       </Table>
       <h3>Lowest Scores</h3>
       {o.lowestAssets.length === 0 ? (
-        <Empty title="Nothing Scanned Yet">
+        <Empty
+          title="Nothing Scanned Yet"
+          action={
+            admin && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => onTab("benchmarks")}
+              >
+                Open Benchmarks
+              </button>
+            )
+          }
+        >
           Scans run daily; start one from Benchmarks.
         </Empty>
       ) : (

@@ -20,6 +20,7 @@ import {
 } from "../../lib/api";
 import { Pager, SortHeader } from "../resources/Resources";
 import {
+  AddEnvironment,
   Modal,
   Field,
   ErrorBox,
@@ -42,6 +43,7 @@ export default function Containers({
   search,
   onSearch,
   onOpen,
+  onConnect,
   scoped = false,
 }: {
   environments: Environment[];
@@ -55,6 +57,8 @@ export default function Containers({
   onSearch: (search: string) => void;
   // onOpen opens a container's own page.
   onOpen?: (environment: string, name: string) => void;
+  // onConnect opens Add Environment, for those who may add one.
+  onConnect?: () => void;
   // scoped hides the page title and environment picker inside a server page.
   scoped?: boolean;
 }) {
@@ -184,7 +188,10 @@ export default function Containers({
         />
       )}
       {environments.length === 0 ? (
-        <Empty title="Connect an Environment First">
+        <Empty
+          title="Connect an Environment First"
+          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
+        >
           Your container inventory will appear here once an engine is connected.
         </Empty>
       ) : (

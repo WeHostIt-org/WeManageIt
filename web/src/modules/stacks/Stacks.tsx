@@ -74,6 +74,7 @@ import {
   normalizeConfiguration,
 } from "./StackConfiguration";
 import {
+  AddEnvironment,
   SectionTitle,
   Empty,
   Field,
@@ -120,8 +121,11 @@ export default function Stacks({
   focus: requested,
   only,
   onOpen,
+  onConnect,
 }: {
   environments: Environment[];
+  // onConnect opens Add Environment (the page is for administrators).
+  onConnect?: () => void;
   onTerminal: (request: TerminalRequest) => void;
   // focus opens a stack (from search), optionally filtering to a service.
   focus?: { stack: string; service?: string };
@@ -549,7 +553,13 @@ export default function Stacks({
         />
       )}
       {environments.length === 0 ? (
-        <Empty title="An Environment Comes First">
+        <Empty
+          title="An Environment Comes First"
+          action={
+            // The header has New Stack as its primary.
+            onConnect && <AddEnvironment onClick={onConnect} />
+          }
+        >
           Connect a Docker engine before creating a Stack.
         </Empty>
       ) : (

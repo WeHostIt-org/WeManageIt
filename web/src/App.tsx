@@ -522,7 +522,9 @@ export default function App() {
       allowContainerRemoval: false,
     }),
     [error, setError] = useState(""),
-    [connect, setConnect] = useState(false),
+    // The Add Environment form: true, or "kubernetes" to open it on a
+    // cluster's choice.
+    [connect, setConnect] = useState<boolean | "kubernetes">(false),
     [mobile, setMobile] = useState(false),
     [narrow, setNarrow] = useState(
       () => window.matchMedia("(max-width: 800px)").matches,
@@ -2218,6 +2220,7 @@ export default function App() {
                     onTerminal={openTerminal}
                     search={containerQuery}
                     onSearch={setContainerQuery}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                     onOpen={(environment, container) =>
                       openDetail({
                         kind: "container",
@@ -2234,11 +2237,13 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     user={user}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Compose stacks" && admin && (
                   <Stacks
                     environments={docker}
+                    onConnect={() => setConnect(true)}
                     onTerminal={openTerminal}
                     focus={stackFocus}
                     onOpen={(id) =>
@@ -2456,6 +2461,9 @@ export default function App() {
                     selected={cluster}
                     onSelect={setCluster}
                     onOpen={openDetail}
+                    onConnect={
+                      admin ? () => setConnect("kubernetes") : undefined
+                    }
                   />
                 )}
                 {page === "Docker Swarm" && (
@@ -2694,6 +2702,7 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     admin={admin}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Git repositories" && admin && (
@@ -2750,6 +2759,7 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     user={user}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Volumes" && (
@@ -2758,6 +2768,7 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     user={user}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Resource syncs" && admin && <ResourceSyncs />}
@@ -2823,6 +2834,7 @@ export default function App() {
         <ErrorBoundary label="Dialog" compact>
           <Suspense fallback={null}>
             <EnvironmentForm
+              kind={connect === "kubernetes" ? "kubernetes" : undefined}
               onClose={() => setConnect(false)}
               onSaved={refresh}
             />
