@@ -2,7 +2,11 @@
 // (the palette cancels the previous request as the person types) and keeps
 // the position a 400 reports ({error, at}), so the query bar can underline
 // the bad part.
+import { requestIdOf } from "../../lib/api";
+
 export class SearchError extends Error {
+  /** requestId names the failed request, when Core sent one. */
+  requestId?: string;
   constructor(
     message: string,
     readonly status: number,
@@ -24,10 +28,13 @@ export async function searchGet<T>(path: string, signal?: AbortSignal) {
     .catch(() => ({ error: "The server returned an unreadable response" }));
   if (!res.ok) {
     if (res.status === 401) window.dispatchEvent(new Event("session-expired"));
-    throw new SearchError(
-      data?.error || "Search failed",
-      res.status,
-      typeof data?.at === "number" ? data.at : undefined,
+    throw Object.assign(
+      new SearchError(
+        data?.error || "Search failed",
+        res.status,
+        typeof data?.at === "number" ? data.at : undefined,
+      ),
+      { requestId: requestIdOf(data, res.headers) },
     );
   }
   return data as T;

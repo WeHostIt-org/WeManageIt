@@ -3,6 +3,7 @@
 // use it, query variables with "on time range change" reload when the
 // range changes, and the values follow the link (var-<name>=…).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { message } from "../../lib/api";
 import type { AdHocFilter, Variable } from "./model";
 import { hashParams, setHashParams } from "./model";
 import {
@@ -70,7 +71,7 @@ export function useVariables(
             return next;
           });
         } catch (e) {
-          setErrors((x) => ({ ...x, [n]: (e as Error).message }));
+          setErrors((x) => ({ ...x, [n]: message(e) }));
           // Keep the saved choice so the panels still run.
           cur = cur.map((x) =>
             x.name === n

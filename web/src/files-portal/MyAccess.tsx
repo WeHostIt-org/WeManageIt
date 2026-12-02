@@ -3,6 +3,7 @@
 // SSH keys, and how to connect each file program.
 import { useCallback, useEffect, useState } from "react";
 import { ErrorBox, Field, Modal, TableWrap } from "../components/ui";
+import { message } from "../lib/api";
 import { tabKeys, Status } from "../components/workspace";
 import {
   expiryText,
@@ -58,7 +59,7 @@ export default function MyAccess({ me }: { me: Me }) {
       setAccess(await call<Access>("/access"));
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      setError(message(e));
     }
   }, []);
   useEffect(() => {
@@ -69,7 +70,7 @@ export default function MyAccess({ me }: { me: Me }) {
   function failed(e: unknown) {
     const f = e as Failure;
     if (f.status === 403 && f.body?.stepUp) setFresh(true);
-    else setError(f.message);
+    else setError(message(f));
   }
   async function add(body: Record<string, unknown>) {
     setError("");

@@ -44,6 +44,7 @@ import {
   type Page,
   type WorkspaceArea,
 } from "../../lib/workspaces";
+import { message } from "../../lib/api";
 import { recentVisits } from "../../lib/recent";
 import { settingsCategories } from "../../lib/settings-catalog";
 import { searchGet, remember } from "../search/client";
@@ -188,7 +189,7 @@ export default function GlobalSearch({
       } catch (e) {
         if (ctl.signal.aborted) return;
         setFound(null);
-        setError(e instanceof Error ? e.message : "Search failed");
+        setError(e instanceof Error ? message(e) : "Search failed");
       } finally {
         if (!ctl.signal.aborted) setLoading(false);
       }
@@ -237,7 +238,9 @@ export default function GlobalSearch({
     if (c.confirm !== "none") return setConfirm(c);
     void runCommand(c)
       .then(() => say(c.title + ": done."))
-      .catch((e) => say(e instanceof Error ? e.message : "The command failed"));
+      .catch((e) =>
+        say(e instanceof Error ? message(e) : "The command failed"),
+      );
   }
   function say(text: string) {
     setNotice(text);

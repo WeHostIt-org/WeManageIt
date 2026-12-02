@@ -3498,65 +3498,10 @@ dialog .form-actions {
 .search-status:not(:empty) {
   padding: 8px 16px 12px;
 }
-.status-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 14px;
-  margin-bottom: 29px;
-}
-.status-card {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 6px 10px;
-  text-align: left;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-ffffff);
-  padding: 15px 17px;
-  color: var(--ink);
-  height: auto;
-  justify-content: stretch;
-}
-/* The state tints the card (graphite.css); .status-tone names it. */
-.status-card.good {
-  --state: var(--status-good);
-}
-.status-card.warn {
-  --state: var(--status-warn);
-}
-.status-card.bad {
-  --state: var(--status-bad);
-}
-.status-card .status-label {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-.status-card strong {
-  font-size: 1.625rem;
-  font-weight: 550;
-  letter-spacing: -0.5px;
-}
-.status-card small {
-  grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-.status-card .status-tone {
-  grid-row: 2;
-  grid-column: 2;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-3b8652);
-}
-.status-card.warn .status-tone {
-  color: var(--status-warn);
-}
-.status-card.bad .status-tone {
+/* Files' delete buttons (modules/files). Kept here rather than in
+   files.css so scripts/themes.mjs names this colour for every theme. */
+.file-manager .icon-button.destructive,
+.file-actions .icon-button.destructive {
   color: var(--text-a63935);
 }
 .pager {

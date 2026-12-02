@@ -20,6 +20,8 @@ import {
   Radio,
   type LucideIcon,
 } from "lucide-react";
+import { ErrorBox } from "../../components/ui";
+import { message } from "../../lib/api";
 import {
   durationMs,
   relativeMs,
@@ -161,7 +163,7 @@ export default function TextResults({
       })
       .catch((e) => {
         if (ctl.signal.aborted) return;
-        setError(e instanceof Error ? e.message : "Search failed");
+        setError(e instanceof Error ? message(e) : "Search failed");
         if (e instanceof SearchError && e.status === 400) onError(e);
       })
       .finally(() => !ctl.signal.aborted && setLoading(false));
@@ -180,7 +182,7 @@ export default function TextResults({
         notes: [...new Set([...page.notes, ...next.notes])],
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Search failed");
+      setError(e instanceof Error ? message(e) : "Search failed");
     } finally {
       setOlder(false);
     }
@@ -312,11 +314,7 @@ export default function TextResults({
           onZoom={(a, b) => onRange(a, b)}
         />
       )}
-      {error && (
-        <div className="error" role="alert">
-          {error}
-        </div>
-      )}
+      <ErrorBox error={error} />
       {page?.notes.map((n) => (
         <p className="notice" key={n}>
           {n}

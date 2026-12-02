@@ -225,9 +225,7 @@ function RefusalDialog({
         return;
       }
     } catch (err) {
-      if (err instanceof ChangeRefused) {
-        setError(err.message);
-      } else setError(message(err));
+      setError(message(err));
     } finally {
       setBusy(false);
     }

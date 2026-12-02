@@ -5,7 +5,8 @@
 // (#Search?q=…&from=…&to=…), so a link reproduces the search for anyone,
 // in their own scope.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { SectionTitle } from "../../components/ui";
+import { ErrorBox, SectionTitle } from "../../components/ui";
+import { message } from "../../lib/api";
 import {
   byteToIndex,
   clauses,
@@ -207,7 +208,7 @@ function Resources({
       })
       .catch((e) => {
         if (ctl.signal.aborted) return;
-        setError(e instanceof Error ? e.message : "Search failed");
+        setError(e instanceof Error ? message(e) : "Search failed");
         if (e instanceof SearchError && e.status === 400) onError(e);
       })
       .finally(() => !ctl.signal.aborted && setLoading(false));
@@ -229,7 +230,7 @@ function Resources({
         nextCursor: next.nextCursor,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Search failed");
+      setError(e instanceof Error ? message(e) : "Search failed");
     } finally {
       setMore(false);
     }
@@ -294,11 +295,7 @@ function Resources({
         {page?.rebuilding && (
           <p className="notice">Index rebuilding: results may be incomplete</p>
         )}
-        {error && (
-          <div className="error" role="alert">
-            {error}
-          </div>
-        )}
+        <ErrorBox error={error} />
         <p className="search-status" role="status">
           {loading
             ? "Searching…"

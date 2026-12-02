@@ -1,6 +1,6 @@
 // Requests the dashboard makes to the Observe API: the batched panel
 // query (Apache Arrow with a JSON fallback), data sources and metadata.
-import { api } from "../../lib/api";
+import { api, failure } from "../../lib/api";
 import type { Frame, QueryResponse } from "../observe/lib/frames";
 
 export type { Frame, QueryResponse };
@@ -112,7 +112,7 @@ export async function postQuery(
     const data = await res
       .json()
       .catch(() => ({ error: "The server returned an unreadable response" }));
-    throw new Error(data.error || "The query failed");
+    throw failure(data.error || "The query failed", data, res.headers);
   }
   const buf = await res.arrayBuffer();
   const { decodeResponse } = await import("../observe/lib/arrow");

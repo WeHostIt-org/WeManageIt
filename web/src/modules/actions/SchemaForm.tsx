@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { api, type ResourcePage } from "../../lib/api";
+import { api, failure, message, type ResourcePage } from "../../lib/api";
 import { isReference, ReferenceButton } from "../connections/SecretReference";
 
 // InputSchema is the subset of JSON Schema an Action's inputs use.
@@ -211,11 +211,12 @@ function FileInput({
           )
             .then(async (res) => {
               const out = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(out.error || res.statusText);
+              if (!res.ok)
+                throw failure(out.error || res.statusText, out, res.headers);
               onChange(out);
               setState("");
             })
-            .catch((err: Error) => setState(err.message));
+            .catch((err) => setState(message(err)));
         }}
       />
       <small className="muted">

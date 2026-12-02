@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, BadgeCheck, ExternalLink, Pencil } from "lucide-react";
-import type { Summary, User } from "../../lib/api";
+import { message, type Summary, type User } from "../../lib/api";
 import { recentVisits } from "../../lib/recent";
 import {
   Ago,
@@ -678,7 +678,7 @@ function Notes(ctx: Context) {
           ctx
             .setConfig({ ...ctx.config, text: draft })
             .then(() => setDraft(null))
-            .catch((err) => setError(String(err?.message ?? err)))
+            .catch((err) => setError(message(err)))
             .finally(() => setSaving(false));
         }}
       >
