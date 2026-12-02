@@ -2059,6 +2059,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	versionModule.Jobs, versionModule.Environments, versionModule.RegistryAuth, versionModule.Vault = queue, env, registryModule.EngineAuth, vault
 	// Agents that run as the system service upgrade their own binary.
 	versionModule.NativeUpgrade = agentModule.NativeUpgrade
+	// The in-app upgrade pulls the edition's own image ("server" in full).
+	versionModule.ImageKey = opts.Edition.Normalize().ImageKey
 	// install.sh checks the agent it downloads against the signed manifest of
 	// the release Core runs, which Core serves next to the binaries.
 	agentModule.ReleaseManifest = versionModule.OwnRelease

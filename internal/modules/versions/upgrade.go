@@ -299,7 +299,7 @@ func (m *Module) upgradeCoreNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, eligible.Reason)
 		return
 	}
-	want, err := m.signedImage(r.Context(), "server", o.Latest.Version)
+	want, err := m.signedImage(r.Context(), m.serverImage(), o.Latest.Version)
 	if err != nil {
 		platform.Error(w, 409, err.Error())
 		return

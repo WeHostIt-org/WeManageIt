@@ -97,8 +97,17 @@ func (m *Module) signedRelease(ctx context.Context, version string) (man Manifes
 	return man, manifest, signature, nil
 }
 
+// serverImage is Core's own image in the signed manifest: its edition's
+// (ImageKey), or "server", the full edition's.
+func (m *Module) serverImage() string {
+	if m.ImageKey != "" {
+		return m.ImageKey
+	}
+	return "server"
+}
+
 // signedImage returns the digest the latest release's signed manifest gives
-// for image (server or agent), which must be for version.
+// for image (Core's, see serverImage, or agent), which must be for version.
 func (m *Module) signedImage(ctx context.Context, image, version string) (ManifestImage, error) {
 	man, _, _, err := m.signedRelease(ctx, version)
 	if err != nil {
