@@ -308,11 +308,7 @@ export default function AlertRules({ user }: { user: User }) {
           title="No Alert Rules Yet"
           action={
             canWrite ? (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => setEditing("new")}
-              >
+              <button type="button" onClick={() => setEditing("new")}>
                 New Rule
               </button>
             ) : undefined
