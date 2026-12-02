@@ -19,7 +19,7 @@ func TestShellHeaders(t *testing.T) {
 			t.Errorf("%s: Cross-Origin-Opener-Policy %q, want %q", path, got, coop)
 		}
 		pp := rec.Header().Get("Permissions-Policy")
-		if !strings.Contains(pp, "camera=()") || !strings.Contains(pp, "geolocation=()") || strings.Contains(pp, "publickey-credentials") {
+		if !strings.Contains(pp, "camera=()") || !strings.Contains(pp, "geolocation=()") || strings.Contains(pp, "publickey-credentials") || strings.Contains(pp, "ambient-light-sensor") {
 			t.Errorf("%s: Permissions-Policy %q", path, pp)
 		}
 	}
