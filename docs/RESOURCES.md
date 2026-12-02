@@ -54,6 +54,8 @@ Below it, **Needs Attention** lists the items, critical first and then newest (a
 
 **Appearance & Reading** (in Settings, and in the account menu) chooses the theme (System, Light or Dark) and contrast (Device, Standard or High) for this browser, with text size and spacing. **Use Dark Theme** or **Use Light Theme** in the account menu switches between light and dark. **System** and **Device** follow `prefers-color-scheme` and `prefers-contrast`.
 
+The chosen theme, contrast, text size and density apply before the page first draws, so it no longer opens briefly in the wrong theme, and the browser's own bar (and an installed app's title bar) takes the page's background colour.
+
 The themes are generated rather than hand-written:
 
 - **How they are generated:** `styles.css` names every colour by its role and light value, such as `var(--text-243633)`. `npm run themes` (`web/scripts/themes.mjs`) derives the dark, high-contrast and high-contrast dark value of each colour in OKLCH and writes `src/theme.css`:
