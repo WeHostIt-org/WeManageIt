@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
 )
 
@@ -26,6 +27,9 @@ type Module struct {
 	total        int
 	PollInterval time.Duration
 	Secure       bool
+	// Edition limits the served contract and scopes to its modules; the
+	// zero value is the full edition.
+	Edition edition.Edition
 }
 
 type Message struct {
@@ -44,8 +48,10 @@ type Reply struct {
 }
 
 func (m *Module) Register(private *http.ServeMux) {
-	private.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) { platform.JSON(w, 200, Specification()) })
-	private.HandleFunc("GET /api/auth/scopes", scopesHandler)
+	// The contract and scopes are the edition's (the whole catalog in the
+	// full edition).
+	private.HandleFunc("GET /api/openapi.json", func(w http.ResponseWriter, r *http.Request) { platform.JSON(w, 200, SpecificationFor(m.Edition)) })
+	private.HandleFunc("GET /api/auth/scopes", func(w http.ResponseWriter, r *http.Request) { platform.JSON(w, 200, ScopesFor(m.Edition)) })
 	private.HandleFunc("GET /api/ws", m.socket)
 }
 

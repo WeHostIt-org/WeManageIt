@@ -287,7 +287,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	auditModule.Operations = func() []audit.Operation {
 		out := []audit.Operation{}
-		for _, op := range apimodule.AuthOperations() {
+		for _, op := range apimodule.AuthOperationsFor(opts.Edition) {
 			out = append(out, audit.Operation{Method: op.Method, Path: op.Path, Title: op.Title})
 		}
 		return out
@@ -1209,7 +1209,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.APIBase = func() string { return actionModule.APIBase }
 	pluginModule.Operations = sync.OnceValue(func() []plugins.Operation {
 		var out []plugins.Operation
-		for _, op := range apimodule.Operations() {
+		for _, op := range apimodule.OperationsFor(opts.Edition) {
 			out = append(out, plugins.Operation{Name: op.Name, Method: op.Method, Path: op.Path, Title: op.Title, Access: op.Access})
 		}
 		return out
@@ -1236,9 +1236,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	actionModule.PrepareFlow = flowModule.PrepareCall
 	a.RunTokens, a.RunTokenCaps = actionModule.VerifyToken, actionModule.TokenCaps
-	a.Operations = apimodule.AuthOperations
+	// Operations and API key scopes are the edition's part of the catalog
+	// (the whole catalog in the full edition).
+	a.Operations = func() []auth.Operation { return apimodule.AuthOperationsFor(opts.Edition) }
 	// API key scopes come from the catalog (one model for every module).
-	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScope
+	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScopeFor(opts.Edition)
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits
@@ -1853,7 +1855,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		watched = searchModule.Watch(watched)
 	}
 	recorded := auditModule.Inner(watched)
-	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure}).Register(private)
+	(&apimodule.Module{Handler: Security(a.Protect(recorded)), Secure: secure, Edition: opts.Edition}).Register(private)
 	// Dashboards read their widgets' data in process, through the same
 	// authentication, authorization and filtering as the API.
 	dashboardModule, err := dashboards.New(migrationCtx, db)
