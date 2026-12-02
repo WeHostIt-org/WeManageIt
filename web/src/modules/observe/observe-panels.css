@@ -180,10 +180,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-height: 3rem;
   height: 100%;
-  padding: 0.75rem;
+  padding: var(--space-12);
   color: var(--secondary);
   font-size: var(--text-data);
   text-align: center;
@@ -196,13 +196,13 @@
 }
 .obs-notices {
   list-style: none;
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--space-4);
   padding: 0;
   font-size: var(--text-detail);
 }
 .obs-notices > li {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
   min-height: 1.75rem;
   color: var(--secondary);
@@ -215,7 +215,7 @@
 }
 .obs-empty {
   margin: 0;
-  padding: 1rem;
+  padding: var(--space-16);
   color: var(--secondary);
   text-align: center;
 }
@@ -224,11 +224,11 @@
   font-size: var(--text-detail);
 }
 .obs-data {
-  margin-top: 0.25rem;
+  margin-top: var(--space-4);
 }
 .obs-data-body {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   max-height: 22rem;
   overflow: auto;
 }
@@ -240,7 +240,7 @@
 .obs-threshold {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail);
   color: var(--foreground);
 }
@@ -263,7 +263,7 @@ svg.tone-bad {
 .obs-state-icon {
   flex: none;
   vertical-align: -0.15em;
-  margin-right: 0.25rem;
+  margin-right: var(--space-4);
 }
 .obs-swatch {
   flex: none;
@@ -272,17 +272,22 @@ svg.tone-bad {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.125rem;
+  padding: var(--space-2);
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--secondary);
   cursor: pointer;
 }
-.obs-icon-button:hover,
 .obs-icon-button.active {
   border-color: var(--control-edge);
   color: var(--foreground);
+}
+@media (hover: hover) {
+  .obs-icon-button:hover {
+    border-color: var(--control-edge);
+    color: var(--foreground);
+  }
 }
 .obs-icon-spacer {
   display: inline-block;
@@ -290,9 +295,9 @@ svg.tone-bad {
 }
 .obs-label-pill {
   display: inline-block;
-  padding: 0 0.375rem;
-  margin: 0 0.25rem 0.125rem 0;
-  border-radius: 999px;
+  padding: 0 var(--space-6);
+  margin: 0 var(--space-4) var(--space-2) 0;
+  border-radius: var(--radius-pill);
   background: var(--panel-raised);
   font-size: var(--text-detail);
   font-family: "Cascadia Code", Consolas, monospace;
@@ -380,9 +385,9 @@ svg.tone-bad {
   position: absolute;
   z-index: 5;
   max-width: min(22rem, 90%);
-  padding: 0.5rem 0.625rem;
+  padding: var(--space-8) var(--space-10);
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel);
   color: var(--foreground);
   font-size: var(--text-detail);
@@ -390,10 +395,10 @@ svg.tone-bad {
   pointer-events: none;
 }
 .obs-tooltip p {
-  margin: 0.125rem 0;
+  margin: var(--space-2) 0;
 }
 .obs-tooltip-head {
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-4);
   color: var(--secondary);
 }
 .obs-tooltip table {
@@ -402,8 +407,8 @@ svg.tone-bad {
 .obs-tooltip th {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.0625rem 0.75rem 0.0625rem 0;
+  gap: var(--space-6);
+  padding: 0.0625rem var(--space-12) 0.0625rem 0;
   font-weight: 500;
   text-align: left;
 }
@@ -413,7 +418,7 @@ svg.tone-bad {
 .obs-state-line {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .obs-annotation {
   position: absolute;
@@ -447,9 +452,13 @@ svg.tone-bad {
   background: none;
   cursor: pointer;
 }
-.obs-exemplar:hover,
 .obs-exemplar:focus-visible {
   outline: 2px solid var(--cyan);
+}
+@media (hover: hover) {
+  .obs-exemplar:hover {
+    outline: 2px solid var(--cyan);
+  }
 }
 
 /* ---- legend ---------------------------------------------------------- */
@@ -461,25 +470,25 @@ svg.tone-bad {
 .obs-legend-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: var(--space-4) var(--space-16);
   list-style: none;
-  margin: 0.375rem 0 0;
+  margin: var(--space-6) 0 0;
   padding: 0;
 }
 .obs-legend-list.right {
   flex-direction: column;
   flex-wrap: nowrap;
-  margin: 0 0 0 0.75rem;
+  margin: 0 0 0 var(--space-12);
 }
 .obs-legend-list li {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .obs-legend-key {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   padding: 0;
   border: 0;
   background: none;
@@ -490,8 +499,10 @@ svg.tone-bad {
 button.obs-legend-key {
   cursor: pointer;
 }
-button.obs-legend-key:hover span {
-  text-decoration: underline;
+@media (hover: hover) {
+  button.obs-legend-key:hover span {
+    text-decoration: underline;
+  }
 }
 .obs-legend-hidden {
   color: var(--secondary);
@@ -501,10 +512,10 @@ button.obs-legend-key:hover span {
   color: var(--secondary);
 }
 .obs-legend-table {
-  margin-top: 0.375rem;
+  margin-top: var(--space-6);
 }
 .obs-legend-table.right {
-  margin: 0 0 0 0.75rem;
+  margin: 0 0 0 var(--space-12);
 }
 .obs-legend-table table {
   border-collapse: collapse;
@@ -512,7 +523,7 @@ button.obs-legend-key:hover span {
 }
 .obs-legend-table th,
 .obs-legend-table td {
-  padding: 0.125rem 0.5rem;
+  padding: var(--space-2) var(--space-8);
   text-align: right;
   border-bottom: 1px solid var(--divider);
 }
@@ -529,8 +540,8 @@ button.obs-legend-key:hover span {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.375rem 0.5rem;
-  margin-top: 0.375rem;
+  gap: var(--space-6) var(--space-8);
+  margin-top: var(--space-6);
   font-size: var(--text-detail);
 }
 .obs-ramp {
@@ -555,7 +566,7 @@ button.obs-legend-key:hover span {
   justify-content: center;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   text-align: center;
 }
 .obs-stat-item.toned {
@@ -636,18 +647,18 @@ button.obs-legend-key:hover span {
 .obs-gauge-name {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: var(--text-detail);
   color: var(--secondary);
 }
 .obs-meter-list {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .obs-meter-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-4) var(--space-12);
   align-items: baseline;
   font-size: var(--text-data);
 }
@@ -687,7 +698,7 @@ button.obs-legend-key:hover span {
 .obs-bargauge-list {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
+  gap: var(--space-6);
   height: 100%;
 }
 .obs-bargauge-list.vertical {
@@ -697,14 +708,14 @@ button.obs-legend-key:hover span {
 .obs-bargauge-item {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
+  gap: var(--space-2);
   min-width: 0;
   flex: 1;
 }
 .obs-bargauge-item.name-left {
   flex-direction: row;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .obs-bargauge-name {
   font-size: var(--text-detail);
@@ -716,7 +727,7 @@ button.obs-legend-key:hover span {
 .obs-bargauge-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   flex: 1;
   min-height: 0.75rem;
 }
@@ -764,23 +775,23 @@ button.obs-legend-key:hover span {
 }
 .obs-table.cell-md td,
 .obs-table.cell-md th {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-8);
 }
 .obs-table.cell-lg td,
 .obs-table.cell-lg th {
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
+  padding-top: var(--space-12);
+  padding-bottom: var(--space-12);
 }
 .obs-th {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .obs-sort {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   padding: 0;
   border: 0;
   background: none;
@@ -788,8 +799,10 @@ button.obs-legend-key:hover span {
   font: inherit;
   cursor: pointer;
 }
-.obs-sort:hover {
-  color: var(--foreground);
+@media (hover: hover) {
+  .obs-sort:hover {
+    color: var(--foreground);
+  }
 }
 .obs-filter {
   position: relative;
@@ -801,9 +814,9 @@ button.obs-legend-key:hover span {
   left: 0;
   min-width: 14rem;
   max-width: 20rem;
-  padding: 0.5rem;
+  padding: var(--space-8);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   background: var(--panel);
   color: var(--foreground);
   text-align: left;
@@ -814,44 +827,44 @@ button.obs-legend-key:hover span {
 }
 .obs-filter-pop ul {
   list-style: none;
-  margin: 0.375rem 0;
+  margin: var(--space-6) 0;
   padding: 0;
   max-height: 12rem;
   overflow: auto;
 }
 .obs-filter-pop label {
   display: flex;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
 }
 .obs-filter-actions {
   display: flex;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .obs-cell-colour,
 .obs-cell-gauge,
 .obs-cell-spark {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .obs-cell-tone {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.0625rem 0.5rem;
+  gap: var(--space-4);
+  padding: 0.0625rem var(--space-8);
   border: 1px solid;
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   color: var(--foreground);
 }
 .obs-cell-tone-name {
   color: var(--secondary);
   font-size: var(--text-detail);
-  margin-left: 0.25rem;
+  margin-left: var(--space-4);
 }
 .obs-cell-json pre {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   max-height: 12rem;
   overflow: auto;
 }
@@ -860,22 +873,22 @@ button.obs-legend-key:hover span {
   max-width: 10rem;
 }
 .obs-cell-extra-link {
-  margin-left: 0.5rem;
+  margin-left: var(--space-8);
   font-size: var(--text-detail);
 }
 .obs-pager {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem;
-  padding-top: 0.25rem;
+  gap: var(--space-8);
+  padding-top: var(--space-4);
   font-size: var(--text-detail);
 }
 .obs-frame-pick {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.375rem;
+  gap: var(--space-8);
+  margin-bottom: var(--space-6);
   font-size: var(--text-detail);
 }
 
@@ -900,18 +913,18 @@ button.obs-legend-key:hover span {
 .obs-logs-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: var(--space-4) var(--space-16);
   align-items: center;
-  margin-bottom: 0.375rem;
+  margin-bottom: var(--space-6);
   font-size: var(--text-detail);
 }
 .obs-logs-bar label {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .obs-logs-common {
-  margin: 0 0 0.375rem;
+  margin: 0 0 var(--space-6);
   font-size: var(--text-detail);
 }
 .obs-logs-list {
@@ -928,8 +941,8 @@ button.obs-legend-key:hover span {
 .obs-log-line {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
-  padding: 0.125rem 0;
+  gap: var(--space-8);
+  padding: var(--space-2) 0;
   white-space: nowrap;
 }
 .obs-logs-list.wrap .obs-log-line {
@@ -953,7 +966,7 @@ button.obs-legend-key:hover span {
 .obs-log-level {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   flex: none;
   min-width: 5.5rem;
   font-family: inherit;
@@ -980,19 +993,19 @@ button.obs-legend-key:hover span {
 }
 .obs-log-dup {
   flex: none;
-  padding: 0 0.375rem;
-  border-radius: 999px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
   background: var(--panel-raised);
 }
 .obs-log-details {
-  padding: 0.25rem 0 0.5rem 1.75rem;
+  padding: var(--space-4) 0 var(--space-8) 1.75rem;
   font-family: initial;
   font-size: var(--text-data);
 }
 .obs-log-actions {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.375rem;
+  gap: var(--space-8);
+  margin-top: var(--space-6);
 }
 
 /* ---- traces ---------------------------------------------------------- */
@@ -1001,14 +1014,14 @@ button.obs-legend-key:hover span {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1rem;
-  margin-bottom: 0.375rem;
+  gap: var(--space-4) var(--space-16);
+  margin-bottom: var(--space-6);
   font-size: var(--text-detail);
 }
 .obs-trace-cp-key {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   color: var(--secondary);
 }
 .obs-waterfall {
@@ -1042,7 +1055,7 @@ button.obs-legend-key:hover span {
 .obs-span-name {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   min-width: 0;
   padding: 0;
   border: 0;
@@ -1088,23 +1101,23 @@ button.obs-legend-key:hover span {
   font-variant-numeric: tabular-nums;
 }
 .obs-span-detail {
-  margin-top: 0.5rem;
-  padding-top: 0.5rem;
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
   border-top: 1px solid var(--divider);
   overflow: auto;
 }
 .obs-span-detail h3 {
-  margin: 0 0 0.375rem;
+  margin: 0 0 var(--space-6);
   font-size: var(--text-data);
 }
 .obs-span-detail h4 {
-  margin: 0.625rem 0 0.25rem;
+  margin: var(--space-10) 0 var(--space-4);
   font-size: var(--text-detail);
   color: var(--secondary);
 }
 .obs-span-events {
   margin: 0;
-  padding-left: 1.25rem;
+  padding-left: var(--space-20);
 }
 
 /* ---- node graph and geomap ------------------------------------------ */
@@ -1199,7 +1212,7 @@ button.obs-legend-key:hover span {
 }
 .obs-text-body th,
 .obs-text-body td {
-  padding: 0.25rem 0.5rem;
+  padding: var(--space-4) var(--space-8);
   border-bottom: 1px solid var(--divider);
 }
 .obs-text-code {
@@ -1216,8 +1229,8 @@ button.obs-legend-key:hover span {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  padding: 0.375rem 0;
+  gap: var(--space-4) var(--space-12);
+  padding: var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
   font-size: var(--text-data);
 }
@@ -1229,13 +1242,13 @@ button.obs-legend-key:hover span {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.5rem;
+  gap: var(--space-4) var(--space-8);
   color: var(--secondary);
   font-size: var(--text-detail);
 }
 .obs-list-labels {
   display: block;
-  margin-top: 0.125rem;
+  margin-top: var(--space-2);
 }
 .obs-list-time {
   color: var(--secondary);
@@ -1249,9 +1262,9 @@ button.obs-legend-key:hover span {
 }
 .obs-placeholder-body {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   justify-items: start;
-  padding: 0.75rem;
+  padding: var(--space-12);
 }
 .obs-placeholder-body p {
   margin: 0;
@@ -1260,8 +1273,8 @@ button.obs-legend-key:hover span {
   width: 100%;
   margin: 0;
   overflow: auto;
-  padding: 0.5rem;
-  border-radius: 8px;
+  padding: var(--space-8);
+  border-radius: var(--radius-inset);
   background: var(--canvas);
   font-size: var(--text-detail);
 }

@@ -4,9 +4,9 @@
 .bn-stage {
   display: flex;
   flex-direction: column;
-  height: clamp(460px, calc(100vh - 330px), 960px);
+  height: clamp(460px, calc(100dvh - 330px), 960px);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   overflow: hidden;
   background: var(--canvas);
   min-width: 0;
@@ -35,8 +35,10 @@
   font-size: 0.875rem;
   flex: none;
 }
-.fx-collapsed:hover:not(:disabled) {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .fx-collapsed:hover:not(:disabled) {
+    background: var(--panel-raised);
+  }
 }
 .fx-end {
   margin-left: auto;
@@ -76,7 +78,7 @@
   font-size: 0.75rem;
   font-weight: 600;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   border: 1px solid currentColor;
   white-space: nowrap;
   color: var(--secondary);
@@ -140,7 +142,7 @@
   padding: 3px 10px;
   font-size: 0.8125rem;
   font-weight: 600;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -152,8 +154,10 @@ a.fx-btn {
   color: var(--foreground);
   text-decoration: none;
 }
-a.fx-btn:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  a.fx-btn:hover {
+    background: var(--panel-raised);
+  }
 }
 .fx-btn.ghost {
   background: transparent;
@@ -173,9 +177,9 @@ a.fx-btn:hover {
 }
 .fx-tab .fx-body {
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   background: var(--panel);
-  height: clamp(460px, calc(100vh - 330px), 960px);
+  height: clamp(460px, calc(100dvh - 330px), 960px);
 }
 
 .fx-runs {
@@ -197,7 +201,7 @@ a.fx-btn:hover {
   align-items: center;
   gap: 6px;
   border: 1px solid var(--control-edge);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   padding: 0 8px;
   background: var(--canvas);
   color: var(--secondary);
@@ -243,8 +247,10 @@ a.fx-btn:hover {
   font-size: 0.875rem;
   justify-content: stretch;
 }
-.fx-run:hover:not(:disabled) {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .fx-run:hover:not(:disabled) {
+    background: var(--panel-raised);
+  }
 }
 .fx-run.on {
   background: var(--selected);
@@ -389,8 +395,10 @@ a.fx-btn:hover {
   border-bottom: 1px solid color-mix(in srgb, var(--edge) 55%, transparent);
   cursor: pointer;
 }
-.fx-row:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .fx-row:hover {
+    background: var(--panel-raised);
+  }
 }
 .fx-row.on {
   background: var(--selected);
@@ -410,10 +418,15 @@ a.fx-btn:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fx-name-button:hover:not(:disabled),
 .fx-name-button:active:not(:disabled) {
   background: none;
   transform: none;
+}
+@media (hover: hover) {
+  .fx-name-button:hover:not(:disabled) {
+    background: none;
+    transform: none;
+  }
 }
 .fx-name {
   display: flex;
@@ -539,7 +552,7 @@ a.fx-btn:hover {
 .fx-inspect {
   margin: 4px 12px 10px 40px;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
@@ -563,7 +576,7 @@ a.fx-btn:hover {
 .fx-error {
   border: 1px solid var(--status-bad);
   background: color-mix(in srgb, var(--status-bad) 8%, transparent);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   padding: 6px 9px;
   overflow-wrap: anywhere;
 }
@@ -605,7 +618,7 @@ a.fx-btn:hover {
 .fx-warn {
   border: 1px solid var(--status-warn);
   background: color-mix(in srgb, var(--status-warn) 8%, transparent);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   padding: 6px 10px;
   font-size: 0.875rem;
 }
@@ -690,6 +703,6 @@ a.fx-btn:hover {
 }
 .fx-nodes-tab .fx-timeline {
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel);
 }

@@ -77,7 +77,7 @@ input,
 select,
 textarea,
 summary {
-  border-radius: 7px;
+  border-radius: var(--radius-control);
 }
 input,
 select,
@@ -94,7 +94,7 @@ textarea {
    background shorthand drops the chevron. */
 select {
   appearance: none;
-  padding: 0 2rem 0 0.75rem;
+  padding: 0 var(--space-32) 0 var(--space-12);
   line-height: 1.25;
   background-image: var(--select-chevron);
   background-repeat: no-repeat;
@@ -131,7 +131,7 @@ textarea:disabled {
   cursor: not-allowed;
 }
 select:is([multiple], [size]:not([size="1"])) {
-  padding: 0.25rem;
+  padding: var(--space-4);
   background-image: none;
 }
 /* Chromium pads a date or time input's fields by 1px top and bottom, which
@@ -143,7 +143,7 @@ select:is([multiple], [size]:not([size="1"])) {
 @media (forced-colors: active) {
   select {
     appearance: auto;
-    padding-inline-end: 0.25rem;
+    padding-inline-end: var(--space-4);
     background-image: none;
   }
 }
@@ -166,9 +166,11 @@ button.primary,
   border: 1px solid transparent;
   font-weight: 650;
 }
-button.primary:hover:not(:disabled) {
-  background: #52def2;
-  color: #07181d;
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    background: #52def2;
+    color: #07181d;
+  }
 }
 button:disabled {
   opacity: 0.5;
@@ -232,9 +234,11 @@ button:disabled {
   color: #00d4f3;
   background: #12303a;
 }
-.sidebar nav button:hover:not(:disabled) {
-  color: #f3f5f7;
-  background: #242c33;
+@media (hover: hover) {
+  .sidebar nav button:hover:not(:disabled) {
+    color: #f3f5f7;
+    background: #242c33;
+  }
 }
 .sidebar .nav-label {
   color: #aab4bf;
@@ -255,8 +259,8 @@ button:disabled {
   box-sizing: border-box;
   min-width: 1.375rem;
   height: 1.375rem;
-  padding: 0 0.375rem;
-  border-radius: 999px;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -307,8 +311,10 @@ button:disabled {
   background: var(--panel-raised);
   color: var(--foreground);
 }
-.wiki-button:hover {
-  border-color: var(--control-edge);
+@media (hover: hover) {
+  .wiki-button:hover {
+    border-color: var(--control-edge);
+  }
 }
 .wiki-button[aria-current="page"] {
   border-color: var(--cyan);
@@ -330,7 +336,7 @@ button:disabled {
   min-width: 1.25rem;
   height: 1.25rem;
   padding: 0 0.3125rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   outline: 2px solid var(--canvas);
   font-size: 0.75rem;
   font-weight: 650;
@@ -363,7 +369,7 @@ button:disabled {
   width: 248px;
   padding: 8px;
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--panel);
 }
 .account-identity {
@@ -390,8 +396,10 @@ button:disabled {
   color: var(--foreground);
   gap: 10px;
 }
-.account-popover button:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .account-popover button:hover {
+    background: var(--panel-raised);
+  }
 }
 main {
   max-width: 1800px;
@@ -429,7 +437,7 @@ h1 {
 .stats-grid .accent-stat {
   background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   padding: 24px;
 }
 .stats-grid article > span {
@@ -458,7 +466,7 @@ h1 {
 .auth-card {
   background: var(--panel);
   border-color: var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 .getting-started h2,
 .getting-started button > span,
@@ -478,8 +486,10 @@ h1 {
   background: var(--panel);
   border-color: var(--edge);
 }
-.fleet-row:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .fleet-row:hover {
+    background: var(--panel-raised);
+  }
 }
 table {
   font-variant-numeric: tabular-nums;
@@ -554,7 +564,7 @@ td {
 @media (max-width: 800px) {
   .auth-mobile-brand {
     display: block;
-    margin-bottom: 2rem;
+    margin-bottom: var(--space-32);
   }
   .auth-mobile-brand .brand {
     font-family: "Press Start 2P", monospace;
@@ -596,8 +606,8 @@ td {
   background: #3a424a;
 }
 .auth-form > .text-button {
-  margin-top: 0.75rem;
-  margin-right: 1.25rem;
+  margin-top: var(--space-12);
+  margin-right: var(--space-20);
 }
 @media (max-width: 1100px) {
   .sidebar {
@@ -667,8 +677,8 @@ td {
   button,
   summary {
     transition:
-      background-color 140ms ease-out,
-      border-color 140ms ease-out;
+      background-color var(--duration-140) ease-out,
+      border-color var(--duration-140) ease-out;
   }
 }
 /* Health retains semantic green; brand accents never stand in for status. */
@@ -686,7 +696,7 @@ td {
   background: color-mix(in srgb, var(--state, var(--panel)) 9%, var(--panel));
   border: 1px solid
     color-mix(in srgb, var(--state, var(--edge)) 55%, var(--edge));
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 .status-card.good .status-tone {
   color: #79dfa0;
@@ -831,5 +841,5 @@ td {
   display: block;
   margin: 8px auto 12px;
   background: #fff;
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }

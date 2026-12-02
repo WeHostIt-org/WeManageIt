@@ -179,12 +179,12 @@
 .change-fieldset {
   border: 0;
   padding: 0;
-  margin: 1rem 0 0;
+  margin: var(--space-16) 0 0;
   min-width: 0;
 }
 .change-fieldset legend {
   padding: 0;
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-8);
   font-weight: 600;
 }
 

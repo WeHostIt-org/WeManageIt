@@ -13,7 +13,7 @@
   padding: 8px 10px 8px 11px;
   background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   color: var(--muted);
   font: inherit;
   font-size: 0.875rem;
@@ -33,7 +33,7 @@
   padding: 8px 12px;
   background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   color: var(--ink);
   font-size: 0.875rem;
 }
@@ -45,7 +45,7 @@
   margin: 10vh auto auto;
   padding: 0;
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--panel);
   color: var(--ink);
   overflow: hidden;
@@ -82,7 +82,7 @@
 .palette-mode {
   font-size: 0.8125rem;
   border: 1px solid var(--edge);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 2px 8px;
   color: var(--ink);
   white-space: nowrap;
@@ -223,7 +223,7 @@
   width: 100%;
   background: transparent;
   border-color: var(--control-edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   color: transparent;
   caret-color: var(--ink);
 }
@@ -236,7 +236,7 @@
 }
 .query-field {
   background: var(--panel);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }
 .q-field {
   color: var(--cyan);
@@ -278,14 +278,14 @@
   list-style: none;
   background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }
 .query-suggestions li {
   display: flex;
   gap: 10px;
   align-items: baseline;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   cursor: pointer;
   color: var(--ink);
 }
@@ -382,8 +382,10 @@
   color: var(--ink);
   text-align: left;
 }
-.hit-row:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .hit-row:hover {
+    background: var(--panel-raised);
+  }
 }
 .hit-icon {
   display: inline-flex;
@@ -425,7 +427,7 @@
   padding: 14px;
   background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -473,7 +475,7 @@
 }
 .saved-form fieldset {
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   padding: 8px 10px;
 }
 .saved-query {
@@ -492,7 +494,7 @@
 .segmented {
   display: inline-flex;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   overflow: hidden;
 }
 .segmented button {
@@ -553,7 +555,7 @@
   height: min(60vh, 520px);
   overflow: auto;
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel);
   font:
     0.8125rem/26px "Cascadia Code",
@@ -587,8 +589,10 @@
   font: inherit;
   text-align: left;
 }
-.text-open:hover .text-line {
-  text-decoration: underline;
+@media (hover: hover) {
+  .text-open:hover .text-line {
+    text-decoration: underline;
+  }
 }
 .text-row time {
   color: var(--muted);

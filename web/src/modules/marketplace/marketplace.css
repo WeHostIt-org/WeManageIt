@@ -11,7 +11,7 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 1rem 2rem;
+  gap: var(--space-16) var(--space-32);
 }
 .market-head h1 {
   margin: 0;
@@ -20,7 +20,7 @@
   letter-spacing: -0.02em;
 }
 .market-head p {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--secondary);
 }
 .market-search {
@@ -39,7 +39,7 @@
 .market-search input {
   width: 100%;
   min-height: 2.75rem;
-  padding: 0.625rem 0.875rem 0.625rem 2.625rem;
+  padding: var(--space-10) var(--space-14) var(--space-10) 2.625rem;
   border: 1px solid var(--control-edge);
   background: var(--panel);
 }
@@ -49,12 +49,12 @@
 
 .market-note {
   display: flex;
-  gap: 0.625rem;
+  gap: var(--space-10);
   align-items: flex-start;
-  margin: 1rem 0 0;
-  padding: 0.75rem 1rem;
+  margin: var(--space-16) 0 0;
+  padding: var(--space-12) var(--space-16);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel);
   color: var(--secondary);
   font-size: var(--text-data);
@@ -71,9 +71,9 @@
 .market-body {
   display: grid;
   grid-template-columns: 13.5rem minmax(0, 1fr);
-  gap: 2rem;
+  gap: var(--space-32);
   align-items: start;
-  margin-top: 1.5rem;
+  margin-top: var(--space-24);
 }
 
 /* Page rail */
@@ -89,7 +89,7 @@
   gap: 2px;
 }
 .market-rail h2 {
-  margin: 1.375rem 0.625rem 0.375rem;
+  margin: 1.375rem var(--space-10) var(--space-6);
   color: var(--secondary);
   font-size: var(--text-detail);
   font-weight: 600;
@@ -98,17 +98,19 @@
   width: 100%;
   min-height: 2.375rem;
   justify-content: flex-start;
-  gap: 0.625rem;
-  padding: 0.5rem 0.625rem;
+  gap: var(--space-10);
+  padding: var(--space-8) var(--space-10);
   border: 0;
   background: none;
   color: var(--secondary);
   font-size: var(--text-data);
   text-align: left;
 }
-.market-rail button:hover:not(:disabled) {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .market-rail button:hover:not(:disabled) {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
 .market-rail button[aria-current] {
   background: var(--selected);
@@ -122,7 +124,7 @@
   flex: none;
   min-width: 1.5rem;
   padding: 0 0.4rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--panel-raised);
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -158,7 +160,7 @@
   width: 2.75rem;
   height: 2.75rem;
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   background: var(--panel-raised);
   color: var(--cyan);
   font-size: 1rem;
@@ -176,8 +178,8 @@
   flex-wrap: wrap;
   min-width: 0;
   align-items: center;
-  gap: 0.25rem 0.75rem;
-  margin: 0.25rem 0 0;
+  gap: var(--space-4) var(--space-12);
+  margin: var(--space-4) 0 0;
   color: var(--secondary);
   font-size: var(--text-detail);
 }
@@ -187,19 +189,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--panel);
   overflow: hidden;
 }
 .spotlight-text {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-16);
   padding: 1.75rem;
 }
 .spotlight-id {
   display: flex;
-  gap: 1rem;
+  gap: var(--space-16);
   align-items: center;
 }
 .spotlight h2 {
@@ -217,15 +219,15 @@
 .adds-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .adds-list li {
-  padding: 0.125rem 0.5rem;
+  padding: var(--space-2) var(--space-8);
   border: 1px solid var(--edge);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   background: var(--panel-raised);
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -233,27 +235,27 @@
 .spotlight-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-12);
   margin-top: auto;
-  padding-top: 0.5rem;
+  padding-top: var(--space-8);
 }
 .spotlight-actions button,
 .resource-actions .primary {
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .spotlight .lands-in {
   margin: 0;
   border-left: 1px solid var(--divider);
   border-radius: 0;
   background: var(--canvas);
-  padding: 1.25rem 1.5rem 1.5rem;
+  padding: var(--space-20) var(--space-24) var(--space-24);
 }
 
 /* Lands in: a miniature of the Integrations page a plugin adds */
 .lands-in {
   margin: 0;
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-content: start;
 }
 .lands-in figcaption {
@@ -265,17 +267,17 @@
   font-weight: 600;
 }
 .lands-in.none figcaption {
-  padding: 1rem;
+  padding: var(--space-16);
   border: 1px dashed var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   font-size: var(--text-data);
 }
 .lands-frame {
   display: grid;
   align-content: start;
-  padding: 1rem 1.125rem 0.5rem;
+  padding: var(--space-16) 1.125rem var(--space-8);
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   background: var(--panel);
   font-size: 0.8125rem;
   overflow: hidden;
@@ -285,7 +287,7 @@
   font-size: 0.75rem;
 }
 .lands-title {
-  margin: 0.25rem 0 0.75rem;
+  margin: var(--space-4) 0 var(--space-12);
   font-size: 1.0625rem;
   font-weight: 650;
 }
@@ -295,13 +297,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .lands-sample {
   flex: none;
-  padding: 0.0625rem 0.5rem;
+  padding: 0.0625rem var(--space-8);
   border: 1px dashed var(--control-edge);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--secondary);
   font-size: 0.6875rem;
   font-weight: 600;
@@ -309,7 +311,7 @@
 }
 .lands-tabs {
   display: flex;
-  gap: 0.25rem 1rem;
+  gap: var(--space-4) var(--space-16);
   border-bottom: 1px solid var(--divider);
   white-space: nowrap;
   overflow: hidden;
@@ -319,16 +321,18 @@
 }
 .lands-tabs > button {
   min-height: 2rem;
-  padding: 0 0 0.375rem;
+  padding: 0 0 var(--space-6);
   border: 0;
   border-radius: 0;
   background: none;
   color: var(--secondary);
   font: inherit;
 }
-.lands-tabs > button:hover:not(:disabled) {
-  background: none;
-  color: var(--foreground);
+@media (hover: hover) {
+  .lands-tabs > button:hover:not(:disabled) {
+    background: none;
+    color: var(--foreground);
+  }
 }
 .lands-tabs > button:active:not(:disabled) {
   transform: none;
@@ -349,9 +353,9 @@
 }
 .lands-panel {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   max-height: 22rem;
-  padding: 0.75rem 0 0.5rem;
+  padding: var(--space-12) 0 var(--space-8);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -363,10 +367,10 @@
 }
 .lands-section {
   display: grid;
-  gap: 0.5rem;
-  padding: 0.625rem 0.75rem;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel-raised);
 }
 .lands-section.danger {
@@ -377,7 +381,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.375rem 0.75rem;
+  gap: var(--space-6) var(--space-12);
 }
 .lands-section-title {
   color: var(--foreground);
@@ -386,15 +390,15 @@
 .lands-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .lands-button {
   display: inline-flex;
   align-items: center;
   min-height: 1.625rem;
-  padding: 0 0.625rem;
+  padding: 0 var(--space-10);
   border: 1px solid var(--control-edge);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   color: var(--secondary);
   font-size: 0.75rem;
   font-weight: 600;
@@ -417,9 +421,9 @@
   line-height: 1.45;
 }
 .lands-drawn {
-  padding: 0.75rem;
+  padding: var(--space-12);
   border: 1px dashed var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
 }
 .lands-note code,
 .lands-drawn code {
@@ -428,16 +432,16 @@
 .lands-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .lands-input {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   min-height: 1.75rem;
-  padding: 0 0.5rem;
+  padding: 0 var(--space-8);
   border: 1px solid var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   background: var(--canvas);
   color: var(--secondary);
   font-size: 0.75rem;
@@ -446,7 +450,7 @@
 .lands-input.tall {
   min-height: 3rem;
   align-items: flex-start;
-  padding-top: 0.375rem;
+  padding-top: var(--space-6);
 }
 .lands-table {
   overflow-x: auto;
@@ -459,7 +463,7 @@
 }
 .lands-table th,
 .lands-table td {
-  padding: 0.375rem 0.5rem 0.375rem 0;
+  padding: var(--space-6) var(--space-8) var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
   text-align: left;
   white-space: nowrap;
@@ -477,7 +481,7 @@
 .lands-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
-  gap: 0.375rem 1rem;
+  gap: var(--space-6) var(--space-16);
   margin: 0;
   font-size: 0.75rem;
 }
@@ -489,11 +493,11 @@
 }
 .lands-form {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .lands-field {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   font-size: 0.75rem;
 }
 .lands-label {
@@ -502,7 +506,7 @@
 .lands-check {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .lands-box {
   width: 0.875rem;
@@ -512,7 +516,7 @@
 }
 .lands-chart {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .lands-chart svg {
   width: 100%;
@@ -539,7 +543,7 @@
 .lands-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-12);
   font-size: 0.75rem;
   color: var(--secondary);
 }
@@ -549,7 +553,7 @@
   display: inline-block;
   width: 0.75rem;
   height: 2px;
-  margin: 0 0.375rem 0.2rem 0;
+  margin: 0 var(--space-6) 0.2rem 0;
   vertical-align: middle;
   background: var(--cyan);
 }
@@ -567,7 +571,7 @@
   padding: 0;
   list-style: none;
   border: 1px solid var(--edge);
-  border-radius: 10px;
+  border-radius: var(--radius-menu);
   background: var(--panel);
   font-size: 0.8125rem;
   overflow: hidden;
@@ -578,10 +582,10 @@
 .lands-row {
   display: grid;
   grid-template-columns: minmax(5.5rem, 0.6fr) 1fr;
-  gap: 0.75rem;
+  gap: var(--space-12);
   width: 100%;
   min-height: 0;
-  padding: 0.625rem 1.125rem;
+  padding: var(--space-10) 1.125rem;
   border: 0;
   border-radius: 0;
   background: none;
@@ -589,10 +593,12 @@
   font: inherit;
   text-align: left;
   font-variant-numeric: tabular-nums;
-  transition: background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color var(--duration-160) var(--ease-out-expo);
 }
-.lands-row:hover:not(:disabled) {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .lands-row:hover:not(:disabled) {
+    background: var(--panel-raised);
+  }
 }
 .lands-row:active:not(:disabled) {
   transform: none;
@@ -620,7 +626,7 @@
 /* Shelves and cards */
 .shelf {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
   min-width: 0;
 }
 .shelf > header {
@@ -628,7 +634,7 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
 }
 .shelf h2 {
   margin: 0;
@@ -636,7 +642,7 @@
   font-weight: 650;
 }
 .shelf > header p {
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--secondary);
   font-size: var(--text-data);
 }
@@ -644,7 +650,7 @@
   display: inline-flex;
   white-space: nowrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   color: var(--secondary);
   font-size: var(--text-data);
 }
@@ -652,7 +658,7 @@
 .plugin-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .shelf-row {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -661,19 +667,21 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-height: 9.875rem;
-  padding: 1rem;
+  padding: var(--space-16);
   border: 1px solid var(--edge);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--panel);
   transition:
-    border-color 160ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    border-color var(--duration-160) var(--ease-out-expo),
+    background-color var(--duration-160) var(--ease-out-expo);
 }
-.plugin-card:hover {
-  border-color: var(--control-edge);
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .plugin-card:hover {
+    border-color: var(--control-edge);
+    background: var(--panel-raised);
+  }
 }
 /* Pressing anywhere on the card presses the card, not only its name. */
 .plugin-card:has(.plugin-card-open:active) {
@@ -687,7 +695,7 @@
 }
 .plugin-card-top {
   display: flex;
-  gap: 0.875rem;
+  gap: var(--space-14);
   align-items: center;
   min-width: 0;
 }
@@ -708,8 +716,10 @@
   font-weight: inherit;
   text-align: left;
 }
-.plugin-card h3 button:hover:not(:disabled) {
-  background: none;
+@media (hover: hover) {
+  .plugin-card h3 button:hover:not(:disabled) {
+    background: none;
+  }
 }
 /* Buttons move down 1px while pressed; a transform here would shrink the
    overlay below to the name mid-press, so the click would land outside it
@@ -722,7 +732,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 .plugin-card h3 button:focus-visible {
   outline: none;
@@ -734,18 +744,20 @@
   z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   min-height: 2rem;
-  padding: 0.125rem 0.625rem;
+  padding: var(--space-2) var(--space-10);
   border-color: color-mix(in srgb, var(--status-warn) 55%, var(--control-edge));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--foreground);
   font-size: var(--text-detail);
   font-weight: 600;
   white-space: nowrap;
 }
-.plugin-card-update:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--status-warn) 12%, var(--panel-raised));
+@media (hover: hover) {
+  .plugin-card-update:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--status-warn) 12%, var(--panel-raised));
+  }
 }
 .plugin-card-update:focus-visible {
   outline: 2px solid var(--cyan);
@@ -759,7 +771,7 @@
 }
 .plugin-adds {
   margin: auto 0 0;
-  padding-top: 0.75rem;
+  padding-top: var(--space-12);
   border-top: 1px solid var(--divider);
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -781,7 +793,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .plugin-overview {
   display: grid;
@@ -791,7 +803,7 @@
 }
 .plugin-overview-main {
   display: grid;
-  gap: 1.5rem;
+  gap: var(--space-24);
   min-width: 0;
 }
 .plugin-description {
@@ -809,7 +821,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 0.375rem 1.5rem;
+  gap: var(--space-6) var(--space-24);
   padding: var(--row-pad) 0;
   border-bottom: 1px solid var(--divider);
 }
@@ -822,7 +834,7 @@
 }
 .access-list li > div {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--space-2);
   flex: 1 1 18rem;
 }
 .access-list span {
@@ -835,15 +847,15 @@
 /* The operations a plugin may call, nested in its WeManageIt row. */
 .access-list .access-op-list {
   list-style: none;
-  margin: 0.375rem 0 0;
+  margin: var(--space-6) 0 0;
   padding: 0;
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .access-list .access-op-list li {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-4) var(--space-12);
   align-items: baseline;
   padding: 0;
   border: 0;
@@ -866,28 +878,28 @@
   margin: 0;
   padding-left: 1.125rem;
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   font-size: var(--text-data);
 }
 
 /* Review dialog */
 .review {
   display: grid;
-  gap: 1.25rem;
+  gap: var(--space-20);
 }
 .review-id {
   display: flex;
-  gap: 0.875rem;
+  gap: var(--space-14);
   align-items: center;
-  padding-bottom: 1.25rem;
+  padding-bottom: var(--space-20);
   border-bottom: 1px solid var(--divider);
 }
 .review h3 {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  margin: 0 0 0.5rem;
+  gap: var(--space-4) var(--space-12);
+  margin: 0 0 var(--space-8);
   font-size: 1rem;
   font-weight: 650;
 }
@@ -906,20 +918,20 @@
   position: sticky;
   bottom: -27px;
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
   margin: 0 -27px -27px;
-  padding: 1rem 27px 27px;
+  padding: var(--space-16) 27px 27px;
   border-top: 1px solid var(--divider);
   background: var(--panel);
 }
 .review-blocked {
   display: flex;
-  gap: 0.625rem;
+  gap: var(--space-10);
   align-items: flex-start;
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: var(--space-12) var(--space-16);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--canvas);
   color: var(--secondary);
   font-size: var(--text-data);
@@ -928,7 +940,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 
 .lands-row .lands-tab {
@@ -938,7 +950,7 @@
   content: " · ";
 }
 .plugin-page .resource-meta {
-  column-gap: 0.75rem;
+  column-gap: var(--space-12);
 }
 /* Row actions stay reachable when a wide table scrolls. */
 .plugin-row-actions {
@@ -958,7 +970,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0.25rem 0.75rem;
+  gap: var(--space-4) var(--space-12);
 }
 .plugin-adds .status-text {
   font-size: var(--text-detail);
@@ -968,14 +980,14 @@
 }
 .review-job {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .review-log {
   margin: 0;
   max-height: 9rem;
   overflow: auto;
-  padding: 0.75rem;
-  border-radius: 8px;
+  padding: var(--space-12);
+  border-radius: var(--radius-inset);
   background: var(--canvas);
   font:
     var(--text-detail) / 1.5 "Cascadia Code",
@@ -988,23 +1000,23 @@
 .catalog-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .catalog-tools button,
 .plugin-table-tools button,
 .plugin-output-tools button,
 .plugin-table-filters button,
 .plugin-failure button {
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .catalog-form {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
   max-width: 44rem;
 }
 .catalog-url {
   display: block;
-  margin-top: 0.125rem;
+  margin-top: var(--space-2);
   color: var(--secondary);
   font-size: var(--text-detail);
   font-weight: 400;
@@ -1022,7 +1034,7 @@
 }
 .plugin-setup form {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
   max-width: 44rem;
 }
 .plugin-setup-intro {
@@ -1033,17 +1045,17 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
+  gap: var(--space-12) var(--space-16);
 }
 .plugin-fields {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .plugin-fields.inline {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .plugin-fields.inline .field {
   min-width: 10rem;
@@ -1054,29 +1066,29 @@
 }
 .plugin-check label {
   display: inline-flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: center;
 }
 .plugin-table-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .plugin-table-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 0.75rem 1.5rem;
-  padding: var(--row-pad) 1.25rem;
+  gap: var(--space-12) var(--space-24);
+  padding: var(--row-pad) var(--space-20);
   border-bottom: 1px solid var(--divider);
 }
 .plugin-filter-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .plugin-search {
   position: relative;
@@ -1099,7 +1111,7 @@
 .plugin-notice,
 .plugin-empty {
   margin: 0;
-  padding: var(--row-pad) 1.25rem;
+  padding: var(--row-pad) var(--space-20);
 }
 .plugin-notice {
   border-bottom: 1px solid var(--divider);
@@ -1119,12 +1131,12 @@
 }
 .plugin-more {
   margin: 0;
-  padding: var(--row-pad) 1.25rem;
+  padding: var(--row-pad) var(--space-20);
   border-top: 1px solid var(--divider);
 }
 .plugin-failure {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   justify-items: start;
 }
 .plugin-failure pre,
@@ -1132,8 +1144,8 @@
   margin: 0;
   max-height: 18rem;
   overflow: auto;
-  padding: 0.75rem;
-  border-radius: 8px;
+  padding: var(--space-12);
+  border-radius: var(--radius-inset);
   background: var(--canvas);
   font:
     var(--text-detail) / 1.5 "Cascadia Code",
@@ -1145,7 +1157,7 @@
 .plugin-action,
 .plugin-form {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .plugin-form {
   max-width: 44rem;
@@ -1157,11 +1169,11 @@
 .plugin-dialog-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .plugin-result {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .plugin-result p {
   margin: 0;
@@ -1170,11 +1182,11 @@
 }
 .plugin-output {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .plugin-output-tools {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 td code,
 th code,
@@ -1200,15 +1212,15 @@ th code,
 @media (max-width: 900px) {
   .market-body {
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    gap: var(--space-24);
   }
   /* The rail becomes one row of filter chips that scrolls on its own. */
   .market-rail {
     position: static;
     display: flex;
-    gap: 0.5rem;
+    gap: var(--space-8);
     margin: 0 -0.25rem;
-    padding: 0.25rem 0.25rem 0.625rem;
+    padding: var(--space-4) var(--space-4) var(--space-10);
     overflow-x: auto;
     scrollbar-width: thin;
   }
@@ -1218,7 +1230,7 @@ th code,
   .market-rail ul {
     display: flex;
     flex: none;
-    gap: 0.5rem;
+    gap: var(--space-8);
   }
   .market-rail li {
     flex: none;
@@ -1227,8 +1239,8 @@ th code,
     width: auto;
     min-height: 2.25rem;
     border: 1px solid var(--control-edge);
-    border-radius: 999px;
-    padding: 0.25rem 0.75rem;
+    border-radius: var(--radius-pill);
+    padding: var(--space-4) var(--space-12);
     white-space: nowrap;
   }
   .market-rail button[aria-current] {
@@ -1237,10 +1249,10 @@ th code,
 }
 @media (max-width: 560px) {
   .spotlight-text {
-    padding: 1.25rem;
+    padding: var(--space-20);
   }
   .spotlight .lands-in {
-    padding: 1rem;
+    padding: var(--space-16);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1253,7 +1265,7 @@ th code,
    their pages (Blocks.tsx, Contributions.tsx). */
 .plugin-blocks {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
   min-width: 0;
 }
 .plugin-blocks > p {
@@ -1266,9 +1278,9 @@ th code,
 }
 .plugin-callout {
   display: grid;
-  gap: 0.25rem;
-  padding: 0.75rem 1rem;
-  border-radius: 6px;
+  gap: var(--space-4);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-tag);
 }
 .plugin-callout p {
   margin: 0;
@@ -1289,12 +1301,12 @@ th code,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .plugin-list ul,
 .plugin-steps {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1302,10 +1314,10 @@ th code,
 .plugin-list li,
 .plugin-steps li {
   display: grid;
-  gap: 0.25rem;
-  padding: 0.625rem 0.75rem;
+  gap: var(--space-4);
+  padding: var(--space-10) var(--space-12);
   border: 1px solid var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
 }
 .plugin-list li p,
 .plugin-steps li p {
@@ -1316,7 +1328,7 @@ th code,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
 }
 .plugin-steps {
   counter-reset: step;
@@ -1333,16 +1345,16 @@ th code,
   margin: 0;
 }
 .plugin-code figcaption {
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-4);
   color: var(--secondary);
 }
 .plugin-code pre {
   max-height: 24rem;
   margin: 0;
   overflow: auto;
-  padding: 0.75rem;
+  padding: var(--space-12);
   border: 1px solid var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   background: var(--canvas);
   font-size: var(--text-data);
   white-space: pre-wrap;
@@ -1350,22 +1362,22 @@ th code,
 }
 .plugin-group {
   border: 1px solid var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
 }
 .plugin-group > summary {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.625rem 0.75rem;
+  gap: var(--space-16);
+  padding: var(--space-10) var(--space-12);
   cursor: pointer;
   font-weight: 600;
 }
 .plugin-group > .plugin-blocks {
-  padding: 0 0.75rem 0.75rem;
+  padding: 0 var(--space-12) var(--space-12);
 }
 .plugin-table-block {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-width: 0;
 }
 .plugin-table-block-head {
@@ -1373,12 +1385,12 @@ th code,
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
 }
 .plugin-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   color: var(--cyan);
 }
 .plugin-pem {
@@ -1387,14 +1399,14 @@ th code,
 }
 .plugin-containment {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   margin: 0;
-  padding: 0.75rem 1rem;
+  padding: var(--space-12) var(--space-16);
   border: 1px solid var(--divider);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
 }
 .plugin-containment legend {
-  padding: 0 0.25rem;
+  padding: 0 var(--space-4);
   font-weight: 600;
 }
 .plugin-contributed {
@@ -1411,20 +1423,20 @@ th code,
 /* Plugin API 4: chart blocks, row details, events and webhook secrets. */
 .plugin-chart-block {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .plugin-detail {
   min-width: 0;
 }
 .plugin-events-intro {
   margin: 0;
-  padding: var(--row-pad) 1.25rem;
+  padding: var(--row-pad) var(--space-20);
   border-bottom: 1px solid var(--divider);
   color: var(--secondary);
 }
 .plugin-webhook {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
   justify-items: start;
 }
 .plugin-webhook code,
@@ -1434,20 +1446,20 @@ th code,
 }
 .plugin-secret {
   display: grid;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .plugin-secret label {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   font-weight: 600;
 }
 .plugin-secret-value {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--canvas);
   font-weight: 400;
 }
@@ -1455,7 +1467,7 @@ th code,
   flex: 1;
 }
 .plugin-secret-value button {
-  gap: 0.5rem;
+  gap: var(--space-8);
   flex: none;
 }
 
@@ -1468,7 +1480,7 @@ th code,
   border: 0;
 }
 .plugin-fields fieldset.field > legend {
-  margin-bottom: 0.5rem;
+  margin-bottom: var(--space-8);
   padding: 0;
   font-size: 0.875rem;
   font-weight: 600;
@@ -1485,12 +1497,12 @@ th code,
 .plugin-multi-box {
   display: grid;
   border: 1px solid var(--control-edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel-raised);
   overflow: hidden;
 }
 .plugin-multi-box > .plugin-search {
-  padding: 0.5rem;
+  padding: var(--space-8);
   border-bottom: 1px solid var(--divider);
 }
 .plugin-multi-box > .plugin-search svg {
@@ -1500,7 +1512,7 @@ th code,
   display: grid;
   max-height: 13.5rem;
   margin: 0;
-  padding: 0.25rem;
+  padding: var(--space-4);
   overflow-y: auto;
   overscroll-behavior: contain;
   list-style: none;
@@ -1510,15 +1522,17 @@ th code,
 .plugin-multi-list label {
   display: flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: var(--space-10);
   min-height: 2.25rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: 6px;
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-tag);
   font-weight: 400;
   cursor: pointer;
 }
-.plugin-multi-list label:hover {
-  background: color-mix(in srgb, var(--cyan) 8%, transparent);
+@media (hover: hover) {
+  .plugin-multi-list label:hover {
+    background: color-mix(in srgb, var(--cyan) 8%, transparent);
+  }
 }
 .plugin-multi-list label:has(input:checked) {
   background: color-mix(in srgb, var(--cyan) 13%, transparent);
@@ -1533,16 +1547,16 @@ th code,
 }
 .plugin-multi-empty {
   margin: 0;
-  padding: 0.75rem;
+  padding: var(--space-12);
   color: var(--secondary);
 }
 .plugin-multi-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: var(--space-12);
   min-height: 2.25rem;
-  padding: 0.25rem 0.75rem;
+  padding: var(--space-4) var(--space-12);
   border-top: 1px solid var(--divider);
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -1555,24 +1569,24 @@ th code,
 /* A list of field groups: numbered items, each with its own fields. */
 .plugin-list-items {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .plugin-list-items > li {
   display: grid;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem 1rem;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16) var(--space-16);
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel-raised);
 }
 .plugin-list-item-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--space-16);
   font-size: var(--text-detail);
   font-weight: 600;
 }
@@ -1581,9 +1595,9 @@ th code,
   place-items: center;
   min-width: 1.5rem;
   height: 1.5rem;
-  margin-left: 0.25rem;
-  padding: 0 0.375rem;
-  border-radius: 999px;
+  margin-left: var(--space-4);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-pill);
   background: var(--canvas);
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
@@ -1592,11 +1606,11 @@ th code,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
-  margin-top: 0.75rem;
+  gap: var(--space-8) var(--space-16);
+  margin-top: var(--space-12);
 }
 .plugin-list-add button {
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .plugin-list-add .muted {
   font-size: var(--text-detail);
@@ -1605,10 +1619,10 @@ th code,
 
 /* A code field: line numbers beside an unwrapped monospace text area. */
 .plugin-code-language {
-  margin-left: 0.5rem;
-  padding: 0.0625rem 0.5rem;
+  margin-left: var(--space-8);
+  padding: 0.0625rem var(--space-8);
   border: 1px solid var(--divider);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--secondary);
   font-size: var(--text-detail);
   font-weight: 400;
@@ -1617,7 +1631,7 @@ th code,
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   border: 1px solid var(--control-edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--canvas);
   overflow: hidden;
   font:
@@ -1635,7 +1649,7 @@ th code,
 .plugin-code-gutter {
   display: grid;
   align-content: start;
-  padding: 0.625rem 0.5rem 0.625rem 0.75rem;
+  padding: var(--space-10) var(--space-8) var(--space-10) var(--space-12);
   border-right: 1px solid var(--divider);
   color: var(--secondary);
   text-align: right;
@@ -1646,7 +1660,7 @@ th code,
 .plugin-code-editor textarea {
   min-height: 0;
   margin: 0;
-  padding: 0.625rem 0.75rem;
+  padding: var(--space-10) var(--space-12);
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1663,7 +1677,7 @@ th code,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
 }
 .plugin-file input[type="file"] {
   max-width: 100%;
@@ -1672,10 +1686,10 @@ th code,
 }
 .plugin-file input[type="file"]::file-selector-button {
   min-height: 2.5rem;
-  margin-right: 0.75rem;
-  padding: 0 1rem;
+  margin-right: var(--space-12);
+  padding: 0 var(--space-16);
   border: 1px solid var(--control-edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--panel-raised);
   color: inherit;
   font: inherit;
@@ -1685,7 +1699,7 @@ th code,
 .plugin-file-chosen {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   overflow-wrap: anywhere;
 }
 .plugin-file-chosen .muted {
@@ -1698,9 +1712,9 @@ th code,
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
   margin: 0;
-  padding: var(--row-pad) 1.25rem;
+  padding: var(--row-pad) var(--space-20);
   border-top: 1px solid var(--divider);
   font-variant-numeric: tabular-nums;
 }
@@ -1708,11 +1722,11 @@ div.plugin-pager {
   justify-content: space-between;
 }
 .plugin-pager button {
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .table-scroll[aria-busy="true"] {
   opacity: 0.6;
-  transition: opacity 160ms ease-out;
+  transition: opacity var(--duration-160) ease-out;
 }
 
 /* A form that cannot be undone, such as deleting an account. */
@@ -1729,7 +1743,7 @@ div.plugin-pager {
     justify-content: space-between;
   }
   .plugin-list-items > li {
-    padding: 0.75rem;
+    padding: var(--space-12);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1742,15 +1756,15 @@ div.plugin-pager {
    from plugins: their own shelf with an explanation, pink where plugins are
    cyan, an accent edge and the "Core add-on" badge. */
 .addons-shelf {
-  margin-top: 2rem;
-  padding-top: 1.5rem;
+  margin-top: var(--space-32);
+  padding-top: var(--space-24);
   border-top: 1px solid var(--divider);
 }
 .addons-shelf h1,
 .addons-shelf h2 {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .addons-shelf h1 svg,
 .addons-shelf h2 svg {
@@ -1758,7 +1772,7 @@ div.plugin-pager {
 }
 .addons-explainer {
   max-width: 46rem;
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
   color: var(--secondary);
   font-size: var(--text-data);
 }
@@ -1766,8 +1780,10 @@ div.plugin-pager {
 .addon-card {
   --state: var(--pink);
 }
-.addon-card:hover {
-  border-color: color-mix(in srgb, var(--pink) 80%, var(--edge));
+@media (hover: hover) {
+  .addon-card:hover {
+    border-color: color-mix(in srgb, var(--pink) 80%, var(--edge));
+  }
 }
 .addon-card:has(.plugin-card-open:active) {
   border-color: color-mix(in srgb, var(--pink) 55%, var(--control-edge));
@@ -1784,9 +1800,9 @@ div.plugin-pager {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.0625rem 0.5rem;
+  padding: 0.0625rem var(--space-8);
   border: 1px solid color-mix(in srgb, var(--pink) 45%, var(--edge));
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--foreground);
   font-size: var(--text-detail);
   font-weight: 600;
@@ -1804,7 +1820,7 @@ div.plugin-pager {
 .addon-footprint {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   margin: 0;
   color: var(--secondary);
   font-size: var(--text-detail);
@@ -1824,34 +1840,34 @@ div.plugin-pager {
 }
 .addon-not-plugin {
   display: flex;
-  gap: 0.625rem;
+  gap: var(--space-10);
   align-items: flex-start;
   margin: 0 0 var(--gap);
   --state: var(--pink);
-  padding: 0.75rem 1rem;
-  border-radius: 10px;
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-menu);
   font-size: var(--text-data);
 }
 .addon-not-plugin svg {
   flex: none;
-  margin-top: 0.125rem;
+  margin-top: var(--space-2);
   color: var(--pink);
 }
 .addon-integration-summary {
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--space-12);
 }
 .addon-uses,
 .addon-installs,
 .addon-images {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .addon-uses li {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: baseline;
 }
 .addon-uses li > :first-child {
@@ -1861,17 +1877,17 @@ div.plugin-pager {
 .addon-design {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
-  margin: 0.75rem 0 0;
+  gap: var(--space-6);
+  margin: var(--space-12) 0 0;
   color: var(--secondary);
   font-size: var(--text-detail);
 }
 .addon-installs li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: center;
-  padding: var(--row-pad) 1rem;
+  padding: var(--row-pad) var(--space-16);
   border-bottom: 1px solid var(--divider);
 }
 .addon-installs li:last-child {
@@ -1879,19 +1895,19 @@ div.plugin-pager {
 }
 .addon-installs li > div {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--space-2);
   min-width: 0;
 }
 .addon-installs strong {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .addon-connect {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   margin: 0;
-  padding-left: 1.25rem;
+  padding-left: var(--space-20);
   overflow-wrap: anywhere;
 }
 .addon-images code {
@@ -1900,11 +1916,11 @@ div.plugin-pager {
 }
 .addon-definition {
   max-height: 24rem;
-  margin: 0.75rem 0 0;
-  padding: 0.75rem;
+  margin: var(--space-12) 0 0;
+  padding: var(--space-12);
   overflow: auto;
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   background: var(--canvas);
   font-size: var(--text-detail);
 }
@@ -1917,16 +1933,16 @@ div.plugin-pager {
   }
 }
 .addon-note {
-  margin: 0.75rem 0 0;
+  margin: var(--space-12) 0 0;
 }
 /* Core's use of the Valkey add-on. */
 .valkey-core .facts {
-  margin-bottom: 1rem;
+  margin-bottom: var(--space-16);
 }
 .valkey-memory {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: center;
 }
 .valkey-memory meter {
@@ -1934,20 +1950,20 @@ div.plugin-pager {
   max-width: 100%;
 }
 .valkey-cores-title {
-  margin: 0 0 0.5rem;
+  margin: 0 0 var(--space-8);
   font-size: var(--text-sm, 0.875rem);
 }
 .valkey-cores {
   display: grid;
-  gap: 0.375rem;
-  margin: 0 0 1rem;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-16);
   padding: 0;
   list-style: none;
 }
 .valkey-cores li {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: baseline;
   min-width: 0;
 }
@@ -1956,26 +1972,26 @@ div.plugin-pager {
 }
 .valkey-form {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   max-width: 32rem;
 }
 .valkey-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: center;
 }
 .bao-kit {
   display: grid;
-  gap: 0.375rem;
-  margin: 0.75rem 0;
+  gap: var(--space-6);
+  margin: var(--space-12) 0;
   padding: 0;
   list-style: none;
 }
 .bao-kit li {
   display: grid;
   grid-template-columns: 8rem minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: var(--space-12);
   align-items: baseline;
 }
 .bao-kit code {
@@ -1986,7 +2002,7 @@ div.plugin-pager {
   justify-content: flex-start;
 }
 .bao-manual {
-  margin: 0.75rem 0;
+  margin: var(--space-12) 0;
 }
 .bao-manual summary {
   cursor: pointer;
@@ -1995,8 +2011,8 @@ div.plugin-pager {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 0.75rem;
-  margin-top: 0.5rem;
+  gap: var(--space-12);
+  margin-top: var(--space-8);
 }
 .bao-share .field {
   flex: 1 1 16rem;
@@ -2004,6 +2020,6 @@ div.plugin-pager {
 @media (max-width: 40rem) {
   .bao-kit li {
     grid-template-columns: 1fr;
-    gap: 0.125rem;
+    gap: var(--space-2);
   }
 }

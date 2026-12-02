@@ -7,13 +7,13 @@
 /* ---- Toolbar ---- */
 .dg-toolbar {
   display: grid;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
 }
 .dg-toolbar-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
   align-items: flex-end;
   justify-content: space-between;
 }
@@ -22,7 +22,7 @@
 .dg-refresh {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
 }
 .dg-toolbar button,
@@ -35,7 +35,7 @@
 .dg-pop > button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .dg-pop-body {
   position: absolute;
@@ -48,8 +48,8 @@
   overflow: auto;
   background: var(--panel-raised, var(--panel));
   border: 1px solid var(--edge);
-  border-radius: 10px;
-  padding: 0.75rem;
+  border-radius: var(--radius-menu);
+  padding: var(--space-12);
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.18);
 }
 .dg-vars .dg-pop-body {
@@ -59,20 +59,20 @@
 .dg-time-body {
   display: grid;
   grid-template-columns: minmax(14rem, 1fr) minmax(11rem, 14rem);
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .dg-time-body h3 {
   font-size: 0.9375rem;
-  margin: 0 0 0.375rem;
+  margin: 0 0 var(--space-6);
 }
 .dg-time-absolute {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-content: start;
 }
 .dg-time-absolute label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .dg-time-absolute small {
   color: var(--secondary);
@@ -89,12 +89,16 @@
   text-align: left;
   border: 0;
   background: transparent;
-  padding: 0.375rem 0.5rem;
-  border-radius: 6px;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-tag);
 }
-.dg-time-list button:hover,
 .dg-time-list button[aria-pressed="true"] {
   background: var(--selected, var(--panel));
+}
+@media (hover: hover) {
+  .dg-time-list button:hover {
+    background: var(--selected, var(--panel));
+  }
 }
 .dg-time-list button[aria-pressed="true"]::after {
   content: " ✓";
@@ -102,16 +106,16 @@
 .dg-vars {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
   align-items: flex-end;
 }
 .dg-var-wrap {
   display: grid;
-  gap: 0.125rem;
+  gap: var(--space-2);
 }
 .dg-var {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .dg-var label,
 .dg-var-label {
@@ -125,7 +129,7 @@
 }
 .dg-var-multi {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-width: 14rem;
 }
 .dg-var-multi fieldset {
@@ -135,7 +139,7 @@
   max-height: 18rem;
   overflow: auto;
   display: grid;
-  gap: 0.125rem;
+  gap: var(--space-2);
 }
 .dg-var-error {
   color: var(--secondary);
@@ -147,28 +151,28 @@
 .dg-adhoc {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
 }
 .dg-pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.125rem 0.25rem 0.125rem 0.5rem;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-8);
   border: 1px solid var(--edge);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--panel);
 }
 .dg-adhoc-form {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
 }
 .dg-annos {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: var(--space-4) var(--space-16);
   border: 0;
   padding: 0;
   margin: 0;
@@ -176,25 +180,25 @@
 }
 .dg-annos legend {
   float: left;
-  margin-right: 0.75rem;
+  margin-right: var(--space-12);
   color: var(--secondary);
   font-size: var(--text-detail, 0.875rem);
 }
 .dg-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: var(--space-4) var(--space-16);
   align-items: center;
 }
 .dg-links a {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--space-4);
   color: var(--cyan);
 }
 .dg-links-group {
   display: inline-flex;
-  gap: 1rem;
+  gap: var(--space-16);
 }
 .dg-links-menu {
   position: relative;
@@ -203,11 +207,11 @@
   position: absolute;
   z-index: 30;
   display: grid;
-  gap: 0.25rem;
-  padding: 0.5rem;
+  gap: var(--space-4);
+  padding: var(--space-8);
   background: var(--panel-raised, var(--panel));
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   min-width: 12rem;
 }
 .spin {
@@ -231,7 +235,7 @@
 .dg-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   height: 100%;
   border-bottom: 1px solid var(--divider);
 }
@@ -243,10 +247,10 @@
 .dg-row h2 button {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   border: 0;
   background: transparent;
-  padding: 0.25rem 0.25rem;
+  padding: var(--space-4) var(--space-4);
   font: inherit;
   font-weight: 650;
   color: var(--foreground);
@@ -254,7 +258,7 @@
 .dg-row h2 small {
   font-weight: 400;
   color: var(--secondary);
-  margin-left: 0.5rem;
+  margin-left: var(--space-8);
 }
 .dg-widget.obs:focus-visible {
   outline: 2px solid var(--cyan);
@@ -283,7 +287,7 @@
   list-style: none;
   cursor: pointer;
   display: inline-flex;
-  padding: 0.25rem;
+  padding: var(--space-4);
 }
 .dg-info summary::-webkit-details-marker {
   display: none;
@@ -293,23 +297,23 @@
   z-index: 30;
   right: 0;
   width: min(22rem, 80vw);
-  margin: 0.25rem 0 0;
-  padding: 0.5rem 0.75rem;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-8) var(--space-12);
   background: var(--panel-raised, var(--panel));
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.18);
   white-space: pre-wrap;
 }
 .dg-view-panel {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .dg-view-panel > button {
   justify-self: start;
 }
 .dg-view-body {
-  height: calc(100vh - 16rem);
+  height: calc(100dvh - 16rem);
   min-height: 20rem;
   display: grid;
 }
@@ -318,9 +322,9 @@
 }
 .dg-tag {
   border: 1px solid var(--edge);
-  border-radius: 999px;
-  padding: 0 0.5rem;
-  margin: 0 0.25rem 0.25rem 0;
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-8);
+  margin: 0 var(--space-4) var(--space-4) 0;
   background: var(--panel);
   font-size: var(--text-detail, 0.875rem);
 }
@@ -329,16 +333,16 @@
 .oe-editor {
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
-  gap: 0.5rem;
-  min-height: calc(100vh - 8rem);
+  gap: var(--space-8);
+  min-height: calc(100dvh - 8rem);
 }
 .oe-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
   align-items: center;
   border-bottom: 1px solid var(--divider);
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--space-8);
 }
 .oe-head h2 {
   margin: 0;
@@ -348,31 +352,31 @@
   margin-left: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
 }
 .oe-head-actions label.check {
   display: inline-flex;
-  gap: 0.25rem;
+  gap: var(--space-4);
   align-items: center;
 }
 .oe-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
-  gap: 0.75rem;
+  gap: var(--space-12);
   min-height: 0;
 }
 .oe-main {
   display: grid;
   grid-template-rows: minmax(16rem, 45vh) minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: var(--space-12);
   min-width: 0;
 }
 .oe-preview {
   background: var(--panel);
   border: 1px solid var(--edge);
-  border-radius: 12px;
-  padding: 0.5rem;
+  border-radius: var(--radius-panel);
+  padding: var(--space-8);
   min-height: 0;
   overflow: hidden;
   display: grid;
@@ -389,26 +393,26 @@
 }
 .oe-queries {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .oe-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 0.75rem;
+  gap: var(--space-8) var(--space-12);
   align-items: flex-end;
 }
 .oe-row label,
 .oe-query-options label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .oe-query-options {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
   align-items: flex-end;
   border: 1px solid var(--divider);
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }
 .oe-query-options input {
   width: 9rem;
@@ -420,12 +424,12 @@
 .oe-side {
   display: grid;
   align-content: start;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-width: 0;
-  max-height: calc(100vh - 10rem);
+  max-height: calc(100svh - 10rem);
   overflow: auto;
   border-left: 1px solid var(--divider);
-  padding-left: 0.75rem;
+  padding-left: var(--space-12);
 }
 .oe-viz > button {
   width: 100%;
@@ -433,15 +437,15 @@
 }
 .oe-viz-list {
   border: 1px solid var(--edge);
-  border-radius: 8px;
-  padding: 0.5rem;
-  margin-top: 0.375rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-8);
+  margin-top: var(--space-6);
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
 }
 .oe-viz-list h3 {
   font-size: 0.9375rem;
-  margin: 0.25rem 0 0;
+  margin: var(--space-4) 0 0;
 }
 .oe-viz-list ul,
 .oe-add ul {
@@ -449,7 +453,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .oe-viz-list ul button,
 .oe-add ul button,
@@ -457,7 +461,7 @@
   width: 100%;
   text-align: left;
   display: grid;
-  gap: 0.125rem;
+  gap: var(--space-2);
 }
 .oe-viz-list ul button span,
 .oe-add ul button span,
@@ -478,7 +482,7 @@
 }
 .oe-options {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .oe-section {
   border-bottom: 1px solid var(--divider);
@@ -491,10 +495,10 @@
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   border: 0;
   background: transparent;
-  padding: 0.5rem 0;
+  padding: var(--space-8) 0;
   font: inherit;
   font-weight: 650;
   color: var(--foreground);
@@ -502,12 +506,12 @@
 }
 .oe-section-body {
   display: grid;
-  gap: 0.5rem;
-  padding: 0 0 0.75rem;
+  gap: var(--space-8);
+  padding: 0 0 var(--space-12);
 }
 .oe-opt {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .oe-opt > small,
 .oe-opt small {
@@ -520,30 +524,30 @@
 }
 .oe-opt.check label {
   display: inline-flex;
-  gap: 0.375rem;
+  gap: var(--space-6);
   align-items: center;
 }
 .oe-group {
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-8) var(--space-12);
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .oe-group legend {
   font-weight: 600;
-  padding: 0 0.25rem;
+  padding: 0 var(--space-4);
 }
 .oe-multi {
   border: 0;
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-  gap: 0.125rem 0.5rem;
+  gap: var(--space-2) var(--space-8);
 }
 .oe-multi legend {
   font-size: var(--text-detail, 0.875rem);
-  margin-bottom: 0.25rem;
+  margin-bottom: var(--space-4);
 }
 .oe-json {
   font-family: var(--mono, ui-monospace, monospace);
@@ -562,7 +566,7 @@
 }
 .oe-table td,
 .oe-table th {
-  padding: 0.25rem;
+  padding: var(--space-4);
   text-align: left;
 }
 .oe-table input,
@@ -571,30 +575,30 @@
 }
 .oe-unit {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .oe-unit button {
   justify-self: start;
 }
 .oe-property {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   border-top: 1px solid var(--divider);
-  padding-top: 0.5rem;
+  padding-top: var(--space-8);
 }
 .oe-transforms ol {
   list-style: none;
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--space-12);
   padding: 0;
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .oe-transforms li {
   border: 1px solid var(--edge);
-  border-radius: 10px;
-  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-menu);
+  padding: var(--space-8) var(--space-12);
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   background: var(--panel);
 }
 .oe-transforms li.off {
@@ -603,27 +607,27 @@
 .oe-transforms header {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: center;
 }
 .oe-actions {
   margin-left: auto;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: var(--space-4);
   align-items: center;
 }
 .oe-debug {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .oe-debug h4 {
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--space-4);
 }
 .oe-add {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   max-width: 34rem;
 }
 .oe-frame {
@@ -636,13 +640,13 @@
 }
 .oe-frames {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-height: 0;
   overflow: auto;
 }
 .oe-inspect {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .oe-pre {
   max-height: 26rem;
@@ -651,14 +655,14 @@
   word-break: break-word;
   background: var(--panel);
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.5rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-8);
   font-size: 0.8125rem;
 }
 .oe-stats {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.25rem 1rem;
+  gap: var(--space-4) var(--space-16);
 }
 .oe-stats dt {
   color: var(--secondary);
@@ -673,31 +677,31 @@
 /* ---- Settings, share, import, folders ---- */
 .dg-settings-page {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .dg-settings-head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-8);
   border-bottom: 1px solid var(--divider);
-  padding-bottom: 0.5rem;
+  padding-bottom: var(--space-8);
 }
 .dg-settings-head h2 {
   margin: 0;
 }
 .dg-form-grid {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
   max-width: 44rem;
 }
 .dg-form-grid h3 {
-  margin: 0.75rem 0 0;
+  margin: var(--space-12) 0 0;
 }
 .dg-settings-list {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .dg-settings-list table,
 .dg-share table {
@@ -706,18 +710,18 @@
 .dg-row-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .dg-group {
   border: 1px solid var(--divider);
-  border-radius: 10px;
-  padding: 0.75rem;
+  border-radius: var(--radius-menu);
+  padding: var(--space-12);
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .dg-group legend {
   font-weight: 600;
-  padding: 0 0.25rem;
+  padding: 0 var(--space-4);
 }
 .dg-type-list {
   list-style: none;
@@ -725,11 +729,11 @@
   margin: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .dg-var-form {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .dg-var-form h3 {
   margin: 0;
@@ -739,13 +743,13 @@
 }
 .dg-preview {
   display: grid;
-  gap: 0.375rem;
+  gap: var(--space-6);
   justify-items: start;
 }
 .dg-values {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: var(--space-4);
   list-style: none;
   padding: 0;
   margin: 0;
@@ -754,15 +758,15 @@
 }
 .dg-values li {
   border: 1px solid var(--divider);
-  border-radius: 6px;
-  padding: 0 0.375rem;
+  border-radius: var(--radius-tag);
+  padding: 0 var(--space-6);
 }
 .dg-diff pre {
   max-height: 32rem;
   overflow: auto;
   border: 1px solid var(--divider);
-  border-radius: 8px;
-  padding: 0.5rem;
+  border-radius: var(--radius-inset);
+  padding: var(--space-8);
   font-size: 0.8125rem;
   background: var(--panel);
 }
@@ -786,7 +790,7 @@
 }
 .dg-json {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
 }
 .dg-json textarea {
   font-family: var(--mono, ui-monospace, monospace);
@@ -796,22 +800,22 @@
 .dg-add-perm {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: flex-end;
-  margin: 0.5rem 0;
+  margin: var(--space-8) 0;
 }
 .dg-add-perm label {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-4);
 }
 .dg-share {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .dg-copy {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: flex-end;
 }
 .dg-copy .field {
@@ -822,17 +826,17 @@
 }
 .dg-ack {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-8);
   align-items: flex-start;
   font-weight: 600;
 }
 .dg-steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
+  gap: var(--space-8) var(--space-24);
   list-style: none;
   padding: 0;
-  margin: 0 0 1rem;
+  margin: 0 0 var(--space-16);
   color: var(--secondary);
 }
 .dg-steps [aria-current="step"] {
@@ -842,7 +846,7 @@
 }
 .dg-import-map {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--space-12);
 }
 .dg-import textarea {
   font-family: var(--mono, ui-monospace, monospace);
@@ -850,21 +854,21 @@
 }
 .dg-report td ul {
   margin: 0;
-  padding-left: 1rem;
+  padding-left: var(--space-16);
 }
 .dg-warnings {
   margin: 0;
-  padding-left: 1.25rem;
+  padding-left: var(--space-20);
 }
 .dg-manage {
   display: grid;
   grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
-  gap: 1rem;
+  gap: var(--space-16);
   align-items: start;
 }
 .dg-folders {
   border-right: 1px solid var(--divider);
-  padding-right: 0.75rem;
+  padding-right: var(--space-12);
 }
 .dg-tree,
 .dg-tree-sub {
@@ -873,18 +877,18 @@
   padding: 0;
 }
 .dg-tree-sub {
-  padding-left: 1rem;
+  padding-left: var(--space-16);
 }
 .dg-tree button {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   border: 0;
   background: transparent;
   text-align: left;
-  padding: 0.375rem 0.5rem;
-  border-radius: 6px;
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-tag);
   color: var(--foreground);
 }
 .dg-tree button small {
@@ -897,19 +901,19 @@
 }
 .dg-manage-main {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-8);
   min-width: 0;
 }
 .dg-manage-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  gap: var(--space-8) var(--space-16);
   align-items: center;
 }
 .dg-search {
   display: inline-flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--space-6);
   margin-left: auto;
 }
 .dg-search input {

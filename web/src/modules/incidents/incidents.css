@@ -165,7 +165,7 @@
 }
 .inc-people {
   border: 1px solid var(--edge);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   padding: 8px 12px;
   display: grid;
   gap: 4px;

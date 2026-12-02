@@ -168,7 +168,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 **Interface Font:** the shared sans stack set in styles.css (Segoe UI, sans-serif)
 **Mono Font:** Cascadia Code (with Consolas, monospace) for code, logs, digests and identifiers
-**Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License)
+**Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License). It loads with `font-display: swap`, and the pre-paint script (src/boot/appearance.ts) preloads it only on pages that draw the wordmark (not /apps/, /approve/, /form/, /chat/, /files/ or /s/). The full font file ships as is: a subset would need a renamed font under the licence's Reserved Font Name rule, and a subsetting tool.
 
 **Character:** one plain sans at three reading sizes; weight and colour, not new families, carry hierarchy.
 
@@ -182,6 +182,8 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 - **Small label** (600, 0.78125rem / 12.5px, its own colour): group headings in palettes and lists, facet headings, column heads in the Flow builder, the timeline's Now. Never uppercase or tracked; the words are Title Case in source.
 
 Reading preferences live in Settings and are linked from the account menu. Comfortable (16px at the browser default) is the default; Compact and Larger presets set the same eight-step text scale (14–28px equivalent). Use rem for typography, with body/control, data and detail roles in reading.css. Preserve browser font defaults and zoom. Theme, standard/high/device contrast, extra reading spacing, underlined links and reduced motion are browser-local choices. Code editors and terminals follow text size without reconnecting sessions. OS reduced motion always takes precedence. Avoid fixed text-container heights and keep tables scrollable at larger sizes.
+
+**First paint and the browser's colour.** The preference is parsed in one place (web/src/lib/appearance.ts). A small classic script built from web/src/boot/appearance.ts loads first in each page's head (Core's Content-Security-Policy allows no inline script) and sets `data-theme`, `data-contrast`, text size, density, reading options, reduced motion and `color-scheme` on `<html>` before the first paint; the app applies the same preference again when it starts. `<meta name="theme-color">` starts as a light/dark pair on the two canvas colours and then follows the theme in effect, read from the computed `--canvas`.
 
 ### Named Rules
 **The Wordmark-Only Pixel Rule.** The sidebar wordmark uses Press Start 2P, retaining white/cyan/magenta lettering, and fits its container at enlarged reading sizes (`min(1.125rem, 10cqi)`). The sign-in page's story panel uses the same face and the sidebar's fixed white/cyan/magenta (the panel stays charcoal in every theme). Loading and sign-in error gates use the same face with semantic foreground/cyan/magenta colours; do not override the It segment with the legacy green/cyan token. Pixel type appears nowhere else.
@@ -204,6 +206,8 @@ The header workspace-area switcher groups pages into Dashboard, Overview, Infras
 
 **Density.** `--row-pad`, `--panel-pad` and `--gap` set row, panel and page rhythm; Compact (`data-density="compact"`) tightens all three without touching text size. Comfortable is the default.
 
+**Spacing scale.** Fixed gaps, paddings and margins use `--space-2` … `--space-32` (evolution.css), rem steps named by their pixel size at the default text size: 2 (0.125rem), 4, 6, 8, 10, 12, 14, 16, 20, 24 and 32 (2rem). They grow with text size, as rem does; density uses the three tokens above instead. A value off the scale (any px spacing, which does not grow with text size, and odd rem steps) stays written out; never round a value to a step.
+
 ### Named Rules
 **The List Stays Mounted Rule.** Detail pages open over their list, which stays mounted but hidden underneath, so browser Back restores filters, sort and scroll. Detail pages carry breadcrumbs back to the list.
 
@@ -223,6 +227,12 @@ Graphite is flat. Depth is tonal: canvas, panel and raised surfaces, separated b
 
 Outer panels have gently rounded 12px corners; insets inside a panel (log output, language summary, promotion stages, simulation results, inline errors) use 8px; controls 7px; kind tags 6px; floating menus 10px; tab badges are pills; step markers are circles. Borders are 1px throughout; the selected tab is the only 2px line.
 
+The radii are tokens in evolution.css: `--radius-tag` (6px), `--radius-control` (7px), `--radius-inset` (8px), `--radius-menu` (10px), `--radius-panel` (12px) and `--radius-pill` (999px). A rule whose radius is exactly one of these uses the token; other radii (circles at 50%, one 99px pill, and older 2–5px, 9px, 11px and 13–16px corners) stay written out.
+
+## Motion
+
+Motion is brief and functional: colour and border fades on hover, a sheet sliding in, loading indicators. Transition timings use `--duration-140`, `--duration-150` and `--duration-160` and the easing `--ease-out-expo` (`cubic-bezier(0.16, 1, 0.3, 1)`), in evolution.css; other timings (loading loops, one-off durations, the plain CSS easing keywords) stay written out. Reduced motion (the system setting, or Reduce motion in Appearance & Reading, `data-reduce-motion="true"`) shortens every animation and transition to 0.01ms in reading.css with `!important`, so durations set from these tokens stop too.
+
 ## Components
 
 ### Buttons
@@ -231,6 +241,7 @@ Outer panels have gently rounded 12px corners; insets inside a panel (log output
 - **Text buttons, breadcrumb links, row links:** no fill or border, cyan text; hover underlines.
 - **Disabled:** 50% opacity, not-allowed cursor.
 - **Focus:** 2px cyan outline, 3px offset, on every focusable element.
+- **Hover on touch:** decorative hover styles (fill, colour, border, shadow, transform) sit inside `@media (hover: hover)`, so a tap on a touch screen does not leave them stuck on. Focus styles (`:focus-visible`, `:focus-within`) stay outside it. Hover that reveals a control (row actions in the inbox, heading anchors in the Wiki, a web view tile's resize handle) is not wrapped; where one exists, a `@media (hover: none)` rule shows the control on touch screens.
 - **Busy:** while the work a button started runs, a 14px spinner (a ring in the button's ink) comes before the label, or takes the place of its leading icon; the label changes to its in-progress wording where one is given ("Deploy Changes" → "Deploying…"), otherwise it stays. A busy button always says what it is doing: never a spinner alone, except on an icon-only button, where the spinner replaces the icon. It never gets narrower than at rest (its resting width becomes its minimum) and may grow to fit, to the right where the row allows; it keeps full strength (even when the page disables its siblings), ignores further clicks and sets `aria-busy="true"`.
 
 ### Loading States

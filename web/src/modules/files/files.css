@@ -29,15 +29,17 @@ button.file-route {
   padding: 0;
   min-height: 0;
 }
-button.file-route:hover:not(:disabled) {
-  background: transparent;
+@media (hover: hover) {
+  button.file-route:hover:not(:disabled) {
+    background: transparent;
+  }
 }
 button.file-route[aria-pressed="false"] .badge {
   cursor: pointer;
 }
 .file-changes {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   padding: 10px 12px;
   background: var(--panel-raised);
 }
@@ -81,19 +83,21 @@ button.file-route[aria-pressed="false"] .badge {
   color: var(--ink);
   font-weight: 600;
 }
-.file-crumbs button:hover:not(:disabled) {
-  background: transparent;
-  text-decoration: underline;
+@media (hover: hover) {
+  .file-crumbs button:hover:not(:disabled) {
+    background: transparent;
+    text-decoration: underline;
+  }
 }
 .file-selection {
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-tag);
   padding: 8px 12px;
   background: var(--selected);
 }
 .file-drop {
   border: 2px dashed transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-inset);
 }
 .file-drop.dragging {
   border-color: var(--green);

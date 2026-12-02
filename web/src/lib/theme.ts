@@ -1,87 +1,66 @@
 import { useEffect, useState } from "react";
 import { embedHost } from "./embed";
+import {
+  type Appearance,
+  appearanceKey as key,
+  parseAppearance,
+  resolveAppearance,
+  setAppearance,
+} from "./appearance";
 
-// Appearance is a per-browser preference. "system" follows the operating
-// system's colour scheme and contrast settings.
-export type Appearance = {
-  theme: "system" | "light" | "dark";
-  contrast: "system" | "standard" | "more";
-  textSize: number;
-  readingSpacing: boolean;
-  underlineLinks: boolean;
-  reduceMotion: boolean;
-  // Density changes padding and row height, never text size.
-  density: "comfortable" | "compact";
-};
-export const textSizes = [14, 16, 18, 20, 22, 24, 26, 28];
-export const defaultAppearance: Appearance = {
-  theme: "dark",
-  contrast: "system",
-  textSize: 16,
-  readingSpacing: false,
-  underlineLinks: true,
-  reduceMotion: false,
-  density: "comfortable",
-};
+// The preference itself (its type, defaults, parsing and the attributes it
+// sets) lives in ./appearance, shared with the pre-paint script.
+export type { Appearance } from "./appearance";
+export { defaultAppearance, textSizes } from "./appearance";
+
 let sessionAppearance: Appearance | undefined;
-const key = "wmi.appearance";
 const dark = window.matchMedia("(prefers-color-scheme: dark)"),
   more = window.matchMedia("(prefers-contrast: more)");
 
 export function appearance(): Appearance {
   if (sessionAppearance) return sessionAppearance;
+  let stored: string | null = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(key) || "{}");
-    return {
-      ...defaultAppearance,
-      textSize: textSizes.includes(saved.textSize) ? saved.textSize : 16,
-      readingSpacing: saved.readingSpacing === true,
-      underlineLinks: saved.underlineLinks !== false,
-      reduceMotion: saved.reduceMotion === true,
-      density: saved.density === "compact" ? "compact" : "comfortable",
-      theme: ["system", "light", "dark"].includes(saved.theme)
-        ? saved.theme
-        : "dark",
-      contrast: ["standard", "more"].includes(saved.contrast)
-        ? saved.contrast
-        : "system",
-    };
+    stored = localStorage.getItem(key);
   } catch {
-    return { ...defaultAppearance };
+    // Storage refused: the default applies.
   }
+  return parseAppearance(stored);
 }
 
 export function resolved(a = appearance()) {
-  // Inside WeManageIt Desktop the page takes the desktop's theme.
-  const host = embedHost();
-  if (host?.theme)
-    return {
-      theme: host.theme,
-      contrast: host.contrast === "more" ? "more" : "standard",
-    } as { theme: "light" | "dark"; contrast: "standard" | "more" };
-  return {
-    theme: a.theme === "system" ? (dark.matches ? "dark" : "light") : a.theme,
-    contrast:
-      a.contrast === "system"
-        ? more.matches
-          ? "more"
-          : "standard"
-        : a.contrast,
-  } as { theme: "light" | "dark"; contrast: "standard" | "more" };
+  return resolveAppearance(
+    a,
+    { dark: dark.matches, more: more.matches },
+    embedHost(),
+  );
+}
+
+// themeColor keeps the browser's own colour (the address bar, the installed
+// app's title bar) on the page's canvas, read from the stylesheet so it
+// follows every theme and contrast.
+function themeColor() {
+  const canvas = getComputedStyle(document.documentElement)
+    .getPropertyValue("--canvas")
+    .trim();
+  if (!canvas) return;
+  const metas = document.querySelectorAll<HTMLMetaElement>(
+    'meta[name="theme-color"]',
+  );
+  metas.forEach((meta, i) => {
+    // One tag for the theme in effect; the media pair in index.html only
+    // covers the first paint.
+    if (i === 0) {
+      meta.removeAttribute("media");
+      meta.content = canvas;
+    } else meta.remove();
+  });
 }
 
 export function applyAppearance() {
   const a = appearance();
-  const r = resolved(a);
-  const root = document.documentElement;
-  root.style.fontSize = `${(a.textSize / 16) * 100}%`;
-  root.dataset.readingSpacing = String(a.readingSpacing);
-  root.dataset.underlineLinks = String(a.underlineLinks);
-  root.dataset.reduceMotion = String(a.reduceMotion);
-  root.dataset.density = a.density;
-  document.documentElement.dataset.theme = r.theme;
-  document.documentElement.dataset.contrast = r.contrast;
-  root.dataset.embedded = String(!!embedHost());
+  setAppearance(document.documentElement, a, resolved(a), !!embedHost());
+  themeColor();
   window.dispatchEvent(new Event("wmi-appearance"));
 }
 
