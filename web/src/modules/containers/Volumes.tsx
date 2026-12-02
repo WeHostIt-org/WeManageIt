@@ -11,6 +11,7 @@ import {
   type User,
 } from "../../lib/api";
 import {
+  AddEnvironment,
   Badge,
   Empty,
   ErrorBox,
@@ -233,11 +234,14 @@ export default function Volumes({
   selected,
   onSelect,
   user,
+  onConnect,
 }: {
   environments: Environment[];
   selected: string;
   onSelect: (id: string) => void;
   user: User;
+  // onConnect opens Add Environment, for those who may add one.
+  onConnect?: () => void;
 }) {
   const admin = user.role === "admin";
   const base = `/environments/${selected}/volumes`;
@@ -331,7 +335,10 @@ export default function Volumes({
           title="Volumes"
           description="Data your containers keep between restarts and replacements."
         />
-        <Empty title="Connect an Environment First">
+        <Empty
+          title="Connect an Environment First"
+          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
+        >
           Volumes appear here once a Docker engine is connected.
         </Empty>
       </>

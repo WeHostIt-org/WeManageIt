@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import type { Detail } from "../../lib/workspaces";
-import { Empty } from "../../components/ui";
+import { AddEnvironment, Empty } from "../../components/ui";
 import {
   Ago,
   MetricStrip,
@@ -139,12 +139,16 @@ export default function Kubernetes({
   selected,
   onSelect,
   onOpen,
+  onConnect,
 }: {
   clusters: Environment[];
   selected: string;
   onSelect: (id: string) => void;
   onOpen: (detail: Detail) => void;
   user?: User;
+  // onConnect opens Add Environment on a cluster's choice, for those who
+  // may add one.
+  onConnect?: () => void;
 }) {
   const current = clusters.find((c) => c.id === selected) ?? clusters[0];
   const [overview, setOverview] = useState<Overview | null>(null),
@@ -188,11 +192,29 @@ export default function Kubernetes({
 
   if (!current)
     return (
-      <Empty title="No Clusters Connected">
-        Connect a cluster from Environments with its API address and a token, by
-        importing a kubeconfig, or by running the WeManageIt agent inside the
-        cluster.
-      </Empty>
+      <div className="workspace-page">
+        <ResourceHeader
+          crumbs={[{ label: "Infrastructure" }, { label: "Kubernetes" }]}
+          title="Kubernetes"
+          meta="Clusters reached through their API or the WeManageIt agent"
+        />
+        <Empty
+          title="No Clusters Connected"
+          action={
+            onConnect && (
+              <AddEnvironment
+                onClick={onConnect}
+                label="Connect Cluster"
+                primary
+              />
+            )
+          }
+        >
+          Connect a cluster from Environments with its API address and a token,
+          by importing a kubeconfig, or by running the WeManageIt agent inside
+          the cluster.
+        </Empty>
+      </div>
     );
   const ready = overview?.nodes.filter((n) => n.ready).length ?? 0;
   const agent = current.endpoint.startsWith("agent://");

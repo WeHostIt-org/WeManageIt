@@ -450,6 +450,8 @@ td {
 .tab-strip {
   /* The surface the strip sits on, so the chevrons cover tabs cleanly. */
   --tab-strip-surface: var(--canvas);
+  /* The chevron buttons' width, which a row's scroll padding clears. */
+  --tab-scroll-size: 2.25rem;
   position: relative;
   min-width: 0;
 }
@@ -482,7 +484,7 @@ td {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 2.25rem;
+  width: var(--tab-scroll-size);
   min-height: 0;
   padding: 0;
   border: 0;
@@ -3073,6 +3075,14 @@ input[type="file"]::file-selector-button {
 }
 .settings-bar .tab-list {
   border-bottom: 0;
+  /* When the categories overflow, a scrolled row comes to rest on a whole
+     tab clear of the chevron at either end, never on a label cut in
+     half. */
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--tab-scroll-size);
+}
+.settings-bar .tab-list [role="tab"] {
+  scroll-snap-align: start;
 }
 .settings-unsaved {
   display: inline-block;

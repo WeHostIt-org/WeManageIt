@@ -181,9 +181,10 @@ export default function Monitors({
         <ResourceHeader
           title="Monitors"
           meta={
+            // While loading, the table's placeholder says so (role status).
             monitors
               ? `${monitors.length} monitors · ${counts.down ?? 0} down · ${counts.pending ?? 0} pending`
-              : "Loading…"
+              : undefined
           }
           actions={
             admin && (

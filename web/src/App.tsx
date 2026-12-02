@@ -187,6 +187,7 @@ import {
 } from "./modules/notify/Notifications";
 import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { keepTabWithin } from "./components/ConfirmDialog";
 import {
   editors,
   type Invitation,
@@ -521,7 +522,9 @@ export default function App() {
       allowContainerRemoval: false,
     }),
     [error, setError] = useState(""),
-    [connect, setConnect] = useState(false),
+    // The Add Environment form: true, or "kubernetes" to open it on a
+    // cluster's choice.
+    [connect, setConnect] = useState<boolean | "kubernetes">(false),
     [mobile, setMobile] = useState(false),
     [narrow, setNarrow] = useState(
       () => window.matchMedia("(max-width: 800px)").matches,
@@ -761,7 +764,8 @@ export default function App() {
     settings.instanceName,
   ]);
   // The mobile navigation drawer: opening it moves focus to its first item,
-  // Escape closes it, and closing it returns focus to the menu button.
+  // Tab and Shift+Tab stay inside it, Escape or the backdrop closes it, and
+  // closing it returns focus to the menu button.
   const menuButton = useRef<HTMLButtonElement>(null);
   const navDrawer = useRef<HTMLElement>(null);
   const drawerWasOpen = useRef(false);
@@ -770,7 +774,17 @@ export default function App() {
       drawerWasOpen.current = true;
       navDrawer.current?.querySelector<HTMLElement>("nav button")?.focus();
       const onKey = (e: KeyboardEvent) => {
-        if (e.key !== "Escape" || e.defaultPrevented) return;
+        if (e.defaultPrevented) return;
+        if (e.key === "Tab") {
+          // Only the drawer, while the rest of the page is inert under it.
+          if (
+            navDrawer.current &&
+            window.matchMedia("(max-width: 800px)").matches
+          )
+            keepTabWithin(navDrawer.current, e);
+          return;
+        }
+        if (e.key !== "Escape") return;
         e.preventDefault();
         setMobile(false);
       };
@@ -2026,6 +2040,15 @@ export default function App() {
           </button>
         </nav>
       </aside>
+      {narrow && mobile && (
+        // The dimmed page behind the open drawer: a click on it closes the
+        // drawer. Keyboard users have Escape and the close button.
+        <div
+          className="nav-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobile(false)}
+        />
+      )}
       <div className="main-shell" inert={narrow && mobile}>
         <header className="topbar">
           <button
@@ -2197,6 +2220,7 @@ export default function App() {
                     onTerminal={openTerminal}
                     search={containerQuery}
                     onSearch={setContainerQuery}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                     onOpen={(environment, container) =>
                       openDetail({
                         kind: "container",
@@ -2213,11 +2237,13 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     user={user}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Compose stacks" && admin && (
                   <Stacks
                     environments={docker}
+                    onConnect={() => setConnect(true)}
                     onTerminal={openTerminal}
                     focus={stackFocus}
                     onOpen={(id) =>
@@ -2435,6 +2461,9 @@ export default function App() {
                     selected={cluster}
                     onSelect={setCluster}
                     onOpen={openDetail}
+                    onConnect={
+                      admin ? () => setConnect("kubernetes") : undefined
+                    }
                   />
                 )}
                 {page === "Docker Swarm" && (
@@ -2673,6 +2702,7 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     admin={admin}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Git repositories" && admin && (
@@ -2729,6 +2759,7 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     user={user}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Volumes" && (
@@ -2737,6 +2768,7 @@ export default function App() {
                     selected={selected}
                     onSelect={setSelected}
                     user={user}
+                    onConnect={admin ? () => setConnect(true) : undefined}
                   />
                 )}
                 {page === "Resource syncs" && admin && <ResourceSyncs />}
@@ -2802,6 +2834,7 @@ export default function App() {
         <ErrorBoundary label="Dialog" compact>
           <Suspense fallback={null}>
             <EnvironmentForm
+              kind={connect === "kubernetes" ? "kubernetes" : undefined}
               onClose={() => setConnect(false)}
               onSaved={refresh}
             />

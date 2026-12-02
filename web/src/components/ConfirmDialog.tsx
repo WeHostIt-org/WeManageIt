@@ -88,6 +88,26 @@ export function trapTab(index: number, count: number, back: boolean) {
 const focusable =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** keepTabWithin keeps Tab and Shift+Tab among root's focusable controls,
+ * wrapping at either end: a dialog, or the open navigation drawer. Other
+ * keys pass through. */
+export function keepTabWithin(
+  root: ParentNode,
+  e: { key: string; shiftKey: boolean; preventDefault: () => void },
+  active: Element | null = document.activeElement,
+) {
+  if (e.key !== "Tab") return;
+  const list = Array.from(root.querySelectorAll<HTMLElement>(focusable));
+  const next = trapTab(
+    list.indexOf(active as HTMLElement),
+    list.length,
+    e.shiftKey,
+  );
+  if (next < 0) return;
+  e.preventDefault();
+  list[next].focus();
+}
+
 /** ConfirmView is the dialog for one question. */
 export function ConfirmView({
   title,
@@ -98,20 +118,8 @@ export function ConfirmView({
 }: ConfirmOptions & { onAnswer: (ok: boolean) => void }) {
   const describedBy = useId();
   const cancel = useRef<HTMLButtonElement>(null);
-  const keys = (e: KeyboardEvent<HTMLDialogElement>) => {
-    if (e.key !== "Tab") return;
-    const list = Array.from(
-      e.currentTarget.querySelectorAll<HTMLElement>(focusable),
-    );
-    const next = trapTab(
-      list.indexOf(document.activeElement as HTMLElement),
-      list.length,
-      e.shiftKey,
-    );
-    if (next < 0) return;
-    e.preventDefault();
-    list[next].focus();
-  };
+  const keys = (e: KeyboardEvent<HTMLDialogElement>) =>
+    keepTabWithin(e.currentTarget, e);
   return (
     <Modal
       title={title}

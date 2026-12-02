@@ -2153,7 +2153,7 @@ func (a *App) StartLeader(ctx context.Context) error {
 
 // permissionsPolicy turns off the powerful browser features WeManageIt
 // does not use.
-const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), " +
+const permissionsPolicy = "accelerometer=(), bluetooth=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), " +
 	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
 
 // webFiles serves the web app from webDir: index.html for any path that

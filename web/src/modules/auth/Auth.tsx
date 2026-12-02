@@ -344,14 +344,14 @@ export default function Auth({
         <NetworkBackground />
         <Brand />
         <div>
-          <div className="eyebrow">A LITTLE ORDER. A LOT OF POSSIBILITY.</div>
+          <div className="eyebrow">A Little Order. A Lot of Possibility.</div>
           <h1>
             Everything running.
             <br />
             <em>Everyone in control.</em>
           </h1>
           <p>
-            One thoughtful home for your containers, Servers, and the work that
+            One thoughtful home for your containers, servers, and the work that
             connects them.
           </p>
           <div className="auth-diagram">
@@ -372,8 +372,8 @@ export default function Auth({
           </div>
         </div>
         <footer>
-          SELF-HOSTED <span>•</span> AGPL-3.0 LICENSE <span>•</span> BUILT TO BE
-          YOURS
+          Self-Hosted <span>•</span> AGPL-3.0 License <span>•</span> Built to Be
+          Yours
         </footer>
       </section>
       <section className="auth-form">
@@ -381,7 +381,7 @@ export default function Auth({
           <Brand />
         </div>
         <span className="step">
-          {setup ? "01 / MAKE IT YOURS" : "WELCOME BACK"}
+          {setup ? "01 / Make It Yours" : "Welcome Back"}
         </span>
         <h2>
           {setup ? "Let’s get you set up." : "Your infrastructure awaits."}
@@ -744,7 +744,7 @@ export default function Auth({
         )}
         <p className="privacy">
           <ShieldCheck size={16} />
-          Your Servers. Your data. Your control.
+          Your servers. Your data. Your control.
         </p>
       </section>
     </div>

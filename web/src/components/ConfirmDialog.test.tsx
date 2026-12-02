@@ -1,6 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../modules/observe/lib/testing";
-import { ConfirmView, createConfirmQueue, trapTab } from "./ConfirmDialog";
+import {
+  ConfirmView,
+  createConfirmQueue,
+  keepTabWithin,
+  trapTab,
+} from "./ConfirmDialog";
 import { outsideBox } from "./ui";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -44,6 +49,38 @@ test("Tab and Shift+Tab wrap inside the dialog", () => {
   assert.equal(trapTab(-1, 3, false), 0);
   assert.equal(trapTab(-1, 3, true), 2);
   assert.equal(trapTab(0, 0, false), -1);
+});
+
+test("keepTabWithin cycles focus inside a drawer and leaves other keys", () => {
+  const focused: string[] = [];
+  const el = (name: string) =>
+    ({ focus: () => focused.push(name) }) as unknown as HTMLElement;
+  const [close, overview, settings] = [
+    el("Close navigation"),
+    el("Overview"),
+    el("Settings"),
+  ];
+  const root = {
+    querySelectorAll: () => [close, overview, settings],
+  } as unknown as ParentNode;
+  const press = (key: string, shiftKey: boolean, active: HTMLElement) => {
+    let prevented = false;
+    keepTabWithin(
+      root,
+      { key, shiftKey, preventDefault: () => (prevented = true) },
+      active,
+    );
+    return prevented;
+  };
+  // Tab on the last item goes back to the first, not out of the drawer.
+  assert.equal(press("Tab", false, settings), true);
+  // Shift+Tab on the first item goes to the last.
+  assert.equal(press("Tab", true, close), true);
+  assert.equal(press("Tab", false, overview), true);
+  assert.deepEqual(focused, ["Close navigation", "Settings", "Settings"]);
+  // Escape and other keys are left to their own handlers.
+  assert.equal(press("Escape", false, settings), false);
+  assert.equal(focused.length, 3);
 });
 
 test("a click outside the dialog's box is on the backdrop", () => {

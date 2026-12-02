@@ -1,12 +1,112 @@
 import { assert, test } from "../modules/observe/lib/testing";
 import {
+  canvasColour,
   defaultAppearance,
   parseAppearance,
   resolveAppearance,
   setAppearance,
+  setThemeColor,
+  themeCanvas,
 } from "./appearance";
 
+declare const require: (id: string) => any;
+
 const light = { dark: false, more: false };
+
+test("the pre-paint colours are the stylesheet's --canvas", () => {
+  const fs = require("node:fs"),
+    path = require("node:path"),
+    cwd: string = require("node:process").cwd();
+  const file = [
+    path.join(cwd, "src", "graphite.css"),
+    path.join(cwd, "web", "src", "graphite.css"),
+  ].find((f: string) => fs.existsSync(f));
+  assert.ok(file, "src/graphite.css");
+  const css: string = fs.readFileSync(file, "utf8");
+  const canvasIn = (selector: string) => {
+    const at = css.indexOf(selector + " {");
+    assert.ok(at >= 0, selector);
+    return css.slice(at).match(/--canvas:\s*(#[0-9a-f]+);/i)?.[1];
+  };
+  assert.equal(canvasIn(":root"), themeCanvas.light);
+  assert.equal(canvasIn(':root[data-theme="dark"]'), themeCanvas.dark);
+  assert.equal(
+    canvasIn(':root[data-theme="dark"][data-contrast="more"]'),
+    themeCanvas.darkMore,
+  );
+  // index.html's first-paint pair names the same colours.
+  const html: string = fs.readFileSync(
+    path.join(path.dirname(path.dirname(file)), "index.html"),
+    "utf8",
+  );
+  assert.ok(html.includes(`content="${themeCanvas.light}"`));
+  assert.ok(html.includes(`content="${themeCanvas.dark}"`));
+});
+
+test("the stored theme, not the system, picks the browser's colour", () => {
+  const dark = parseAppearance(null);
+  // The default is dark, also on a light system.
+  assert.equal(canvasColour(resolveAppearance(dark, light)), "#0f1215");
+  const chosenLight = parseAppearance(JSON.stringify({ theme: "light" }));
+  assert.equal(
+    canvasColour(resolveAppearance(chosenLight, { dark: true, more: true })),
+    "#f3f5f7",
+  );
+  assert.equal(
+    canvasColour(resolveAppearance(dark, { dark: false, more: true })),
+    "#080b0d",
+  );
+});
+
+type FakeMeta = {
+  name?: string;
+  content: string;
+  media?: string;
+  removed?: boolean;
+  removeAttribute: (n: string) => void;
+  remove: () => void;
+};
+const fakeMeta = (content: string, media?: string): FakeMeta => {
+  const m: FakeMeta = {
+    content,
+    media,
+    removeAttribute: () => (m.media = undefined),
+    remove: () => (m.removed = true),
+  };
+  return m;
+};
+const fakeDoc = (metas: FakeMeta[]) => {
+  const added: FakeMeta[] = [];
+  const doc = {
+    querySelectorAll: () => metas,
+    createElement: () => fakeMeta(""),
+    head: { appendChild: (m: FakeMeta) => added.push(m) },
+  } as unknown as Document;
+  return { doc, added };
+};
+
+test("before the page's pair is parsed, the script adds its own tag", () => {
+  const { doc, added } = fakeDoc([]);
+  setThemeColor(doc, "#0f1215");
+  assert.equal(added.length, 1);
+  assert.equal(added[0].name, "theme-color");
+  assert.equal(added[0].content, "#0f1215");
+  assert.equal(added[0].media, undefined);
+});
+
+test("with the pair present, one tag stays on the theme in effect", () => {
+  const pair = [
+    fakeMeta("#f3f5f7", "(prefers-color-scheme: light)"),
+    fakeMeta("#0f1215", "(prefers-color-scheme: dark)"),
+  ];
+  const { doc, added } = fakeDoc(pair);
+  setThemeColor(doc, "#f3f5f7");
+  assert.equal(added.length, 0);
+  assert.equal(pair[0].content, "#f3f5f7");
+  assert.equal(pair[0].media, undefined);
+  assert.equal(pair[0].removed, undefined);
+  assert.equal(pair[1].removed, true);
+});
 
 test("nothing stored, or something unreadable, gives the default", () => {
   assert.deepEqual(parseAppearance(null), defaultAppearance);

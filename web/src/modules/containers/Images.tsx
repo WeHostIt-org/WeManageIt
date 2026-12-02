@@ -12,6 +12,7 @@ import {
 import { every } from "../environments/Environments";
 import { api, message, type Environment, type User } from "../../lib/api";
 import {
+  AddEnvironment,
   Badge,
   Empty,
   ErrorBox,
@@ -74,11 +75,14 @@ export default function Images({
   selected,
   onSelect,
   user,
+  onConnect,
 }: {
   environments: Environment[];
   selected: string;
   onSelect: (id: string) => void;
   user: User;
+  // onConnect opens Add Environment, for those who may add one.
+  onConnect?: () => void;
 }) {
   const admin = user.role === "admin",
     operator = user.role !== "viewer";
@@ -211,7 +215,10 @@ export default function Images({
         }
       />
       {environments.length === 0 ? (
-        <Empty title="Connect an Environment First">
+        <Empty
+          title="Connect an Environment First"
+          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
+        >
           Images appear here once an engine is connected.
         </Empty>
       ) : (

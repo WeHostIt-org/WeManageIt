@@ -54,7 +54,7 @@ Below it, **Needs Attention** lists the items, critical first and then newest (a
 
 **Appearance & Reading** (in Settings, and in the account menu) chooses the theme (System, Light or Dark) and contrast (Device, Standard or High) for this browser, with text size and spacing. **Use Dark Theme** or **Use Light Theme** in the account menu switches between light and dark. **System** and **Device** follow `prefers-color-scheme` and `prefers-contrast`.
 
-The chosen theme, contrast, text size and density apply before the page first draws, so it no longer opens briefly in the wrong theme, and the browser's own bar (and an installed app's title bar) takes the page's background colour.
+The chosen theme, contrast, text size and density apply before the page first draws, so it no longer opens briefly in the wrong theme. The browser's own bar (and an installed app's title bar) takes the chosen theme's background colour from that first draw too, not the operating system's.
 
 The themes are generated rather than hand-written:
 
@@ -73,13 +73,13 @@ The themes are generated rather than hand-written:
 ## Keyboard and screen readers
 
 - **Skip To Content** is the first thing Tab reaches on every page. It appears while focused; Enter moves focus to the page, past the sidebar and top bar.
-- On a narrow screen the menu button opens the sidebar and puts focus on its first item. The page behind it cannot be reached until it closes; **Escape** closes it and returns focus to the menu button.
+- On a narrow screen the menu button opens the sidebar and puts focus on its first item. The page behind it is dimmed and cannot be reached until it closes: **Tab** and **Shift+Tab** go round the sidebar's own items. **Escape**, or a click on the dimmed page, closes it and returns focus to the menu button.
 - Rows of tabs take one Tab stop: the arrow keys, **Home** and **End** move between tabs and select them.
 - A table that can scroll sideways takes a Tab stop of its own, named after the table or its section, so the arrow keys scroll it.
 - A field that must be filled in says **Required** beside its label (fields whose label already says "optional" or "required" do not repeat it).
 - Status colours are never the only signal: inbox items say **Critical** or **Warning**, run states are named for screen readers, and a warning, blocked or success notice starts with its own icon.
 - The window title names the open page, then the instance, so browser tabs and history are told apart.
-- A link to an address that names no page shows **Page Not Found** inside the usual sidebar and top bar, with the address it was given, **Go To Overview** (or **Go To Dashboard** when your dashboard is your start page) and **Search**; the window title reads "Page Not Found".
+- A link to an address that names no page shows **Page Not Found** inside the usual sidebar and top bar, with the address it was given in the sentence (a very long one shortened, the whole address in its tooltip), **Go To Overview** (or **Go To Dashboard** when your dashboard is your start page) and **Search**; the window title reads "Page Not Found".
 - **Reduce motion** in **Appearance & Reading** (or the system setting) also stops smooth scrolling, spinner animation and the sweep over loading placeholders.
 - Before a delete, remove or other action that needs a second thought, the app asks in its own dialog: its title names the thing, the confirm button names the action (**Delete Rule**, **Remove Group**), and focus starts on **Cancel**. **Escape**, **Cancel**, **Close** or a click outside the dialog cancels; Tab stays inside the dialog, and focus returns to the button you pressed.
 - A list or table still loading is a status named **Loading**, with grey placeholder rows under the real column headings.

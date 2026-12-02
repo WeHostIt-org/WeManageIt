@@ -1,16 +1,18 @@
 // The pre-paint script. index.html and files.html load it, built on its own
 // as a small classic script (vite.config.ts, bootScripts), in <head> before
 // any stylesheet: it sets the stored theme, contrast, text size, density and
-// motion on <html> before the first paint, so the page never shows the wrong
-// theme while the app's bundle loads. lib/theme.ts applies the same
+// motion on <html>, and the browser's theme-color, before the first paint, so
+// the page never shows the wrong theme while the app's bundle loads. lib/theme.ts applies the same
 // preference again once the app runs. Core's Content-Security-Policy allows
 // no inline script, so this is a file of its own.
 import type { EmbedHost } from "../lib/embed";
 import {
   appearanceKey,
+  canvasColour,
   parseAppearance,
   resolveAppearance,
   setAppearance,
+  setThemeColor,
 } from "../lib/appearance";
 
 try {
@@ -33,6 +35,9 @@ try {
     host,
   );
   setAppearance(document.documentElement, a, r, !!host);
+  // The browser's own colour follows the stored theme too, not the
+  // operating system's, from the first paint.
+  setThemeColor(document, canvasColour(r));
 } catch {
   // The app applies the preference when it starts.
 }

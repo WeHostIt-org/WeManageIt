@@ -17,7 +17,7 @@ WeManageIt reaches environments in several ways. Source product names identify r
 
 Hosts behind a read-only socket proxy can be watched but not managed, so they are not environments and appear in no Infrastructure page: only Status container monitors read them.
 
-Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registries pulls) only list Docker environments. Clusters appear under **Environments** and the **Kubernetes** page.
+Docker pages (Containers, Images, Compose Stacks, Hosts, Terminals and Registries pulls) only list Docker environments. Clusters appear under **Environments** and the **Kubernetes** page. Until one is connected, Containers, Images, Networks, Volumes, Hosts and Compose Stacks say so and offer administrators **Add Environment**, the same form as the top bar's; the Kubernetes page offers **Connect Cluster**.
 
 ## Standard and asynchronous agents
 

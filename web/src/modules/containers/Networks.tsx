@@ -10,6 +10,7 @@ import {
   type User,
 } from "../../lib/api";
 import {
+  AddEnvironment,
   Badge,
   Empty,
   ErrorBox,
@@ -213,11 +214,14 @@ export default function Networks({
   selected,
   onSelect,
   user,
+  onConnect,
 }: {
   environments: Environment[];
   selected: string;
   onSelect: (id: string) => void;
   user: User;
+  // onConnect opens Add Environment, for those who may add one.
+  onConnect?: () => void;
 }) {
   const admin = user.role === "admin";
   const base = `/environments/${selected}/networks`;
@@ -294,7 +298,10 @@ export default function Networks({
           title="Networks"
           description="How your containers reach each other and the outside world."
         />
-        <Empty title="Connect an Environment First">
+        <Empty
+          title="Connect an Environment First"
+          action={onConnect && <AddEnvironment onClick={onConnect} primary />}
+        >
           Networks appear here once a Docker engine is connected.
         </Empty>
       </>

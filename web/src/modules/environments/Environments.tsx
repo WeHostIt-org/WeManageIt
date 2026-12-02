@@ -46,17 +46,21 @@ type ContextInfo = {
 
 export function EnvironmentForm({
   existing,
+  kind,
   onClose,
   onSaved,
 }: {
   existing?: Environment;
+  /** kind opens a new environment's form on the Kubernetes API choice, as
+   * the Kubernetes page's Connect Cluster does. */
+  kind?: "kubernetes";
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [type, setType] = useState<
       "agent" | "docker" | "kubernetes" | "kubeconfig" | "cloud" | "socket"
     >(
-      existing?.kind === "kubernetes"
+      existing?.kind === "kubernetes" || (!existing && kind === "kubernetes")
         ? "kubernetes"
         : existing
           ? "docker"
