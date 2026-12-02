@@ -273,8 +273,33 @@ pub(crate) fn strings(items: &[&str]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(items.iter().map(|s| SharedString::from(*s)).collect::<Vec<_>>()))
 }
 
-/// A friendly sentence for a failed call.
+/// The line a failed call's sentence ends with when the server gave the
+/// request an ID, for support (the web's Request ID under an error).
+pub const REQUEST_ID: &str = "Request ID: ";
+
+/// A friendly sentence for a failed call, then the request's ID on a line
+/// of its own when the server sent one. An unexpected failure (a server
+/// error or an answer the app could not read) is also reported to the
+/// server (src/reports.rs).
 pub fn explain(e: &Error) -> String {
+    crate::reports::unexpected(e);
+    let text = sentence(e);
+    match e.request_id() {
+        Some(id) => format!("{text}\n{REQUEST_ID}{id}"),
+        None => text,
+    }
+}
+
+/// Splits [`explain`]'s text into the sentence and the request's ID
+/// (empty when there is none).
+pub fn split_request_id(text: &str) -> (&str, &str) {
+    match text.rfind(&format!("\n{REQUEST_ID}")) {
+        Some(i) => (&text[..i], text[i + 1 + REQUEST_ID.len()..].trim()),
+        None => (text, ""),
+    }
+}
+
+fn sentence(e: &Error) -> String {
     if e.needs_step_up() {
         return "Confirm it's you: sign in again in the browser, then try again.".into();
     }
@@ -542,7 +567,14 @@ impl App {
 
     pub(crate) fn summary(&self, text: impl Into<SharedString>) {
         if let Some(ui) = self.state() {
-            ui.global::<AppState>().set_list_summary(text.into());
+            let text: SharedString = text.into();
+            let (said, id) = split_request_id(&text);
+            let s = ui.global::<AppState>();
+            s.set_list_summary(said.into());
+            // Shown only while this summary is (other code sets the
+            // summary directly).
+            s.set_list_summary_request_id(id.into());
+            s.set_list_summary_request_for(said.into());
         }
     }
 
@@ -620,6 +652,8 @@ impl App {
         self.close_pane();
         let s = ui.global::<AppState>();
         s.set_section(section);
+        // An error report names the area, never a record.
+        crate::reports::set_area(&format!("{section:?}"));
         s.set_list_text_only(false);
         clear_side(&s);
         self.drop_forms();
@@ -1613,8 +1647,8 @@ impl App {
                     }
                     Err(e) => {
                         let text = explain(&e);
-                        s.set_list_empty(text.clone().into());
-                        s.set_list_summary(text.into());
+                        s.set_list_empty(split_request_id(&text).0.into());
+                        app.summary(text);
                     }
                 }
             });
@@ -4173,6 +4207,16 @@ async fn fetch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_shows_its_request_id_on_a_line_of_its_own() {
+        let e = Error::Api { status: 409, message: "busy".into(), body: serde_json::Value::Null, request_id: Some("req-7".into()) };
+        let text = explain(&e);
+        assert!(text.ends_with("\nRequest ID: req-7"), "{text}");
+        assert_eq!(split_request_id(&text), ("Not possible right now: WeManageIt returned 409: busy", "req-7"));
+        let none = Error::Api { status: 403, message: "no".into(), body: serde_json::Value::Null, request_id: None };
+        assert_eq!(split_request_id(&explain(&none)), ("Your role cannot do this on this server.", ""));
+    }
 
     #[test]
     fn follows_the_right_live_key() {

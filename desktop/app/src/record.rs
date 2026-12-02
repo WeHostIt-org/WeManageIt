@@ -119,6 +119,7 @@ pub async fn write(client: &Client, read: &str, fields: &[&str], put: &str, patc
         status: 404,
         message: "That record is no longer there; reload the page.".into(),
         body: Value::Null,
+        request_id: None,
     })?;
     let mut full = project(found, fields);
     merge(&mut full, patch);

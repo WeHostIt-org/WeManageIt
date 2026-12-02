@@ -5,7 +5,7 @@ import { TextEdit } from "std-widgets.slint";
 import { LineEdit, ComboBox } from "../components/inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing, Press, StateInk } from "../components/basics.slint";
+import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing, Press, StateInk, RequestId } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
@@ -1026,8 +1026,21 @@ export component ListPage inherits VerticalLayout {
         Rectangle {
             horizontal-stretch: 1;
         }
-        Small {
-            text: AppState.list-summary;
+        VerticalLayout {
+            spacing: 2px;
+            Small {
+                text: AppState.list-summary;
+                horizontal-alignment: right;
+            }
+            if AppState.list-summary-request-id != "" && AppState.list-summary-request-for == AppState.list-summary: HorizontalLayout {
+                alignment: end;
+                RequestId {
+                    id: AppState.list-summary-request-id;
+                    copy(t) => {
+                        AppState.copy-text(t);
+                    }
+                }
+            }
         }
     }
     // The web's section cards, one under the other.

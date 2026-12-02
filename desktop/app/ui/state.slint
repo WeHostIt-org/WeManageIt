@@ -1288,6 +1288,12 @@ export global AppState {
     in property <[TableRow]> list-rows;
     in property <string> list-empty: "Nothing to show.";
     in property <string> list-summary;
+    // The failed request's ID under the summary, shown only while the
+    // summary is still list-summary-request-for (src/pages.rs summary).
+    in property <string> list-summary-request-id;
+    in property <string> list-summary-request-for;
+    // Puts text on the clipboard (a Request ID's Copy).
+    callback copy-text(string);
     in property <string> list-hint;
     in property <[string]> list-tabs;
     in-out property <int> list-tab;
@@ -1565,6 +1571,8 @@ export global AppState {
     // When form-error is a refusal because an agent option is off: the
     // key of its Change Agent Options button (agent-block).
     in property <string> form-error-key;
+    // The failed request's ID, under form-error.
+    in property <string> form-error-request-id;
     in property <string> form-notice;
     in property <string> form-submit-label: "Save";
     // An icon before the submit button's words, as the web's (a path).

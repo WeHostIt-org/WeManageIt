@@ -299,7 +299,12 @@ mod tests {
 
     #[test]
     fn reads_the_operation_and_says_what_it_is_for() {
-        let e = Error::Api { status: 403, message: "Confirm it's you".into(), body: json!({"stepUp": true, "operation": "POST /api/stacks/s1/deploy"}) };
+        let e = Error::Api {
+            status: 403,
+            message: "Confirm it's you".into(),
+            body: json!({"stepUp": true, "operation": "POST /api/stacks/s1/deploy"}),
+            request_id: None,
+        };
         assert!(e.needs_step_up());
         assert_eq!(operation_of(&e), "POST /api/stacks/s1/deploy");
         let retry = Retry::Stack { path: "/api/stacks/s1/deploy".into(), name: "authentik".into(), body: json!({}), label: "Pull and Redeploy".into() };

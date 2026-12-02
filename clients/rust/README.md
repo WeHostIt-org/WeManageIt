@@ -19,7 +19,7 @@ async fn main() -> wemanageit::Result<()> {
 
 - **Methods:** every operation an API key may call is a method, named as in `wmi call` in snake case (`listEnvironments` is `list_environments`). Path parameters come first, then the body (anything `Serialize`), then query pairs for reads.
 - **Responses:** methods return `serde_json::Value`. `call_as::<T>(…)` deserializes into your own types, using the [OpenAPI contract](../../docs/openapi.json) for their shapes.
-- **Errors:** `Error::Api { status, message, body }` for rejected requests, plus `Http`, `Json`, `Config` and `Timeout`.
+- **Errors:** `Error::Api { status, message, body, request_id }` for rejected requests (`request_id` is the server's ID for the request, from the body's `request_id` or the `X-Request-ID` header, for support), plus `Http`, `Json`, `Config` and `Timeout`.
 - **Executions:** `wait_for_job` follows a queued execution to its end.
 - **Custom HTTP clients:** `Client::with_http_client` takes your own `reqwest::Client`, for proxies or a private CA.
 

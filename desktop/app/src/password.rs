@@ -147,7 +147,7 @@ mod tests {
     use super::*;
 
     fn api(status: u16, message: &str) -> SignInError {
-        SignInError::Api(wemanageit::Error::Api { status, message: message.into(), body: serde_json::Value::Null })
+        SignInError::Api(wemanageit::Error::Api { status, message: message.into(), body: serde_json::Value::Null, request_id: None })
     }
 
     #[test]

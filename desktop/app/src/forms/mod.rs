@@ -1370,8 +1370,10 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_busy(f.busy);
     // A refusal because an agent option is off reads as the web's
     // explanation, with Change Agent Options.
-    let (error, key) = crate::agentopts::shown(&f.error, &f.server.0, &f.server.1);
+    let (said, request_id) = crate::pages::split_request_id(&f.error);
+    let (error, key) = crate::agentopts::shown(said, &f.server.0, &f.server.1);
     s.set_form_error(error.as_str().into());
+    s.set_form_error_request_id(request_id.into());
     s.set_form_error_key(key.as_str().into());
     s.set_form_notice(f.notice.as_str().into());
     // The web's editors beside a list have no Cancel: another row or Add
