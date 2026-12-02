@@ -21,7 +21,7 @@
   top: 1rem;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100svh - 2rem);
   min-width: 0;
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -253,7 +253,7 @@
 .wiki-toc {
   position: sticky;
   top: 1rem;
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100svh - 2rem);
   overflow-y: auto;
   padding: var(--space-8) 0 var(--space-16) var(--space-20);
   border-left: 1px solid var(--divider);

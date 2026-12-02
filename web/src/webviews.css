@@ -435,6 +435,12 @@ body.wv-busy {
 .wv-resize:focus-visible {
   opacity: 1;
 }
+/* No hover on touch screens: the handle shows at full strength there. */
+@media (hover: none) {
+  .wv-resize {
+    opacity: 1;
+  }
+}
 @media (hover: hover) {
   .wv-resize:hover:not(:disabled) {
     background: none;

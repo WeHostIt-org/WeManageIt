@@ -700,7 +700,7 @@
 .code-files {
   position: sticky;
   top: 1rem;
-  max-height: calc(100vh - 8rem);
+  max-height: calc(100svh - 8rem);
   overflow-y: auto;
   padding: var(--space-12);
 }

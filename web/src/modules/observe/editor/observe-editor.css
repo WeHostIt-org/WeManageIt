@@ -426,7 +426,7 @@
   align-content: start;
   gap: var(--space-8);
   min-width: 0;
-  max-height: calc(100vh - 10rem);
+  max-height: calc(100svh - 10rem);
   overflow: auto;
   border-left: 1px solid var(--divider);
   padding-left: var(--space-12);
