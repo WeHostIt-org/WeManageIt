@@ -92,21 +92,75 @@ button[data-auto-busy]::before {
 button[data-auto-busy="icon"] > svg:first-child {
   display: none;
 } /* ---- skeleton --------------------------------------------------------- */
+/* Grey bars with a subtle sweep: a band of the panel colour passes over
+   --panel-raised. Reduced motion leaves plain bars (below). */
 .skeleton {
   display: block;
+  flex: none;
   height: 14px;
   max-width: 100%;
   border-radius: 7px;
-  background: var(--panel-raised);
-  animation: skeleton-pulse 2s ease-in-out infinite;
+  background: linear-gradient(
+      90deg,
+      transparent 30%,
+      color-mix(in srgb, var(--panel) 45%, transparent) 50%,
+      transparent 70%
+    )
+    var(--panel-raised);
+  background-size: 250% 100%;
+  animation: skeleton-sweep 1.8s ease-in-out infinite;
 }
 .skeleton.round {
   border-radius: 50%;
 }
-@keyframes skeleton-pulse {
-  50% {
-    opacity: 0.55;
+@keyframes skeleton-sweep {
+  from {
+    background-position: 100% 0;
   }
+  to {
+    background-position: 0 0;
+  }
+}
+/* A table placeholder's real column labels, set like the table's header. */
+.skeleton-th {
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skeleton-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.skeleton-list li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: var(--row-pad, 0.875rem) 18px;
+}
+.skeleton-list li + li {
+  border-top: 1px solid var(--divider, var(--edge));
+}
+.skeleton-list li > span {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.loading-placeholder.inset .skeleton-list {
+  border: 0;
+  background: none;
+}
+.loading-placeholder.inset .skeleton-list li {
+  padding-inline: 0;
 }
 .loading-placeholder {
   padding: 4px 0;
@@ -197,6 +251,9 @@ button[data-auto-busy="icon"] > svg:first-child {
   .skeleton {
     animation: none !important;
   }
+  .skeleton {
+    background: var(--panel-raised);
+  }
   .top-progress span {
     animation: none !important;
     width: 100%;
@@ -206,6 +263,9 @@ button[data-auto-busy="icon"] > svg:first-child {
 :root[data-reduce-motion="true"] :is(.top-progress, .spinner, .skeleton),
 :root[data-reduce-motion="true"] button[data-auto-busy]::before {
   animation: none !important;
+}
+:root[data-reduce-motion="true"] .skeleton {
+  background: var(--panel-raised);
 }
 :root[data-reduce-motion="true"] .top-progress span {
   animation: none !important;

@@ -75,20 +75,31 @@ export function TopProgress() {
 
 /** RouteLoading is the fallback while a page's code loads: it shows the
  * page's skeleton and keeps the top bar up. When it goes, the page's own
- * first requests still count as foreground. */
+ * first requests still count as foreground. delayed holds the skeleton back
+ * for SHOW_DELAY, as the top bar is, so a page whose code is already cached
+ * does not flash one. */
 export function RouteLoading({
   label,
   kind = "table",
+  delayed = false,
 }: {
   label: string;
   kind?: SkeletonKind;
+  delayed?: boolean;
 }) {
+  const [show, setShow] = useState(!delayed);
   useEffect(() => {
     const end = beginForeground();
+    const timer = show
+      ? undefined
+      : setTimeout(() => setShow(true), SHOW_DELAY);
     return () => {
+      clearTimeout(timer);
       end();
       markUserAction();
     };
+    // Runs once: the timer only ever turns the skeleton on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return <LoadingPlaceholder label={label} kind={kind} />;
+  return show ? <LoadingPlaceholder label={label} kind={kind} /> : null;
 }

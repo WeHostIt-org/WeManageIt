@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pause, Play, Plus, Trash2, Upload } from "lucide-react";
 import { allows, api, message, type User } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import {
   Ago,
   Facts,
@@ -171,10 +172,15 @@ export default function AlertRules({ user }: { user: User }) {
     }
     return m;
   }, [filtered]);
-  const act = (r: Rule, what: "pause" | "resume" | "delete") => {
+  const act = async (r: Rule, what: "pause" | "resume" | "delete") => {
     if (
       what === "delete" &&
-      !confirm(`Delete the rule ${r.title}? Its state and history are removed.`)
+      !(await confirmAction({
+        title: `Delete Rule “${r.title}”?`,
+        body: "Its state and history are removed.",
+        confirmLabel: "Delete Rule",
+        danger: true,
+      }))
     )
       return;
     const p =

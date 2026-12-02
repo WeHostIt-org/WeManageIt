@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from "react";
 import { AlertTriangle, Info, Pin, Plus, Search, XCircle } from "lucide-react";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
@@ -26,6 +27,7 @@ import {
   type Monitor,
   type StatusPage,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 const markdownHint =
   "Markdown: **bold**, *italic*, `code`, links and lists. Visitors of the chosen pages see it.";
@@ -67,14 +69,14 @@ export default function Incidents({ role }: { role: Role }) {
   }, []);
   useEffect(() => {
     load();
-    const t = setInterval(load, 30000);
+    const stopT = poll(load, 30000);
     api<StatusPage[]>("/uptime/pages")
       .then(setPages)
       .catch(() => {});
     api<Monitor[]>("/uptime/monitors")
       .then(setMonitors)
       .catch(() => {});
-    return () => clearInterval(t);
+    return () => stopT();
   }, [load]);
 
   const pageNames = pages.map((p) => ({ id: p.id, name: p.title }));
@@ -408,7 +410,14 @@ function IncidentDetail({
     await put({ ...saved, title, style, pinned, pageIds, monitorIds });
   }
   async function remove() {
-    if (!confirm(`Delete the incident ${i.title} and its timeline?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete Incident “${i.title}” and Its Timeline?`,
+        confirmLabel: "Delete Incident",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api("/uptime/incidents/" + i.id, "DELETE");
       onChanged(null);

@@ -95,6 +95,36 @@ test("the placeholder is announced once, with the matching skeleton", () => {
   );
 });
 
+test("the placeholder is a status named Loading", () => {
+  const out = html(<LoadingPlaceholder />);
+  assert.match(out, /role="status" aria-busy="true" aria-label="Loading…"/);
+});
+
+test("a table placeholder can show its real header, or none", () => {
+  const out = html(
+    <LoadingPlaceholder headers={["Name", "State", "Created"]} rows={2} />,
+  );
+  assert.match(
+    out,
+    /<span class="skeleton-th" aria-hidden="true">Name<\/span><span class="skeleton-th" aria-hidden="true">State<\/span>/,
+  );
+  assert.match(out, /grid-template-columns:2fr repeat\(2, 1fr\)/);
+  // Two rows of three bars; the header is text, not bars.
+  assert.equal(out.match(/class="skeleton /g)?.length, 6);
+  const bare = html(
+    <LoadingPlaceholder headers={false} columns={5} rows={3} />,
+  );
+  assert.doesNotMatch(bare, /skeleton-th/);
+  assert.equal(bare.match(/class="skeleton /g)?.length, 15);
+});
+
+test("a list placeholder has rows of a mark and two lines", () => {
+  const out = html(<LoadingPlaceholder kind="list" rows={3} />);
+  assert.match(out, /<ul class="skeleton-list" aria-hidden="true">/);
+  assert.equal(out.match(/<li>/g)?.length, 3);
+  assert.equal(out.match(/class="skeleton round /g)?.length, 3);
+});
+
 test("the top bar waits before showing and stays a moment once shown", () => {
   assert.deepEqual(nextVisibility(true, false, 0, 0), {
     show: false,

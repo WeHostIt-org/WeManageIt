@@ -70,12 +70,16 @@ async function entryPoints(hash, name, want) {
       "aria-selected",
       "true",
     );
-    await expect(page.getByRole("heading", { name: "Recent Deploys" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Recent Deploys" }),
+    ).toBeVisible();
     await page
       .getByRole("link", { name: `Open ${name} ${signal} in Explore` })
       .click();
     await page.waitForURL(/#observe\/explore\?/);
-    await expect(page.getByRole("heading", { name: "Explore", level: 1 })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Explore", level: 1 }),
+    ).toBeVisible();
     const q = exploreQuery();
     assert.equal(q.ds, ds, `${name} ${signal} data source`);
     assert.match(q.text, re, `${name} ${signal} query`);
@@ -127,12 +131,13 @@ try {
         Authorization: "Bearer " + ingest.token,
         "Content-Type": "text/plain",
       },
-      data: [0, 1, 2, 3]
-        .map((i) => {
-          const t = ms - (3 - i) * 60000;
-          return `container_cpu_usage_seconds_total{${series}} ${10 + i * 6} ${t}\ncontainer_memory_working_set_bytes{${series}} ${50e6 + i * 1e6} ${t}`;
-        })
-        .join("\n") + "\n",
+      data:
+        [0, 1, 2, 3]
+          .map((i) => {
+            const t = ms - (3 - i) * 60000;
+            return `container_cpu_usage_seconds_total{${series}} ${10 + i * 6} ${t}\ncontainer_memory_working_set_bytes{${series}} ${50e6 + i * 1e6} ${t}`;
+          })
+          .join("\n") + "\n",
     },
   );
   assert.ok(
@@ -169,11 +174,16 @@ try {
       ],
     },
   });
-  assert.ok(sent.ok(), "OTLP logs: " + sent.status() + " " + (await sent.text()));
+  assert.ok(
+    sent.ok(),
+    "OTLP logs: " + sent.status() + " " + (await sent.text()),
+  );
 
   const id = env.id.replace(/[-]/g, "\\-");
   await entryPoints(`#server/${env.id}/observe`, "Edge One", {
-    metrics: new RegExp(`node_cpu_seconds_total\\{mode="idle", wmi_environment="${id}"\\}`),
+    metrics: new RegExp(
+      `node_cpu_seconds_total\\{mode="idle", wmi_environment="${id}"\\}`,
+    ),
     logs: new RegExp(`^\\{wmi_environment="${id}"\\}$`),
     traces: new RegExp(`^\\{ resource\\.wmi_environment = "${id}" \\}$`),
   });
@@ -196,12 +206,16 @@ try {
   ).toBeVisible({ timeout: 40000 });
   await expect(page.getByText(/No container metrics/)).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: /^Annotation at .*shop · Edge One/ }).first(),
+    page
+      .getByRole("button", { name: /^Annotation at .*shop · Edge One/ })
+      .first(),
   ).toBeVisible({ timeout: 40000 });
   await shot("stack");
   // A Server without an agent has no host metrics, and says so.
   await open(`/#server/${env.id}/observe`);
-  await expect(page.getByText(/No host metrics in this time range/)).toBeVisible({
+  await expect(
+    page.getByText(/No host metrics in this time range/),
+  ).toBeVisible({
     timeout: 15000,
   });
 
@@ -214,11 +228,12 @@ try {
   await page.getByRole("button", { name: "Related", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Related" });
   await expect(dialog.getByText("Edge One")).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Open Server" })).toHaveAttribute(
-    "href",
-    `#server/${env.id}/observe`,
-  );
-  await expect(dialog.getByRole("link", { name: "Open Container" })).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: "Open Server" }),
+  ).toHaveAttribute("href", `#server/${env.id}/observe`);
+  await expect(
+    dialog.getByRole("link", { name: "Open Container" }),
+  ).toBeVisible();
   await shot("related");
   // Logs of the container from Related open Explore scoped to it.
   await dialog.getByRole("link", { name: "Logs" }).last().click();

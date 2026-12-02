@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import type { Layouts, Limits } from "../../components/grid/layout";
+import { poll } from "../../lib/poll";
 
 export type Widget = {
   id: string;
@@ -429,13 +430,11 @@ export function useData(
         .finally(() => alive && setLoading(false));
     };
     load();
-    const timer = setInterval(load, Math.max(5, refreshSeconds) * 1000);
-    const visible = () => document.visibilityState === "visible" && load();
-    document.addEventListener("visibilitychange", visible);
+    // Rests while the tab is hidden and reads once when it is shown.
+    const stopTimer = poll(load, Math.max(5, refreshSeconds) * 1000);
     return () => {
       alive = false;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", visible);
+      stopTimer();
     };
   }, [id, version, refreshSeconds, tick]);
   return { data, error, loading, setData, reload: () => setTick((t) => t + 1) };

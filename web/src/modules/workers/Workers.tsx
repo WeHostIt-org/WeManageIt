@@ -10,7 +10,9 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { QueuePanel } from "./Queue";
+import { poll } from "../../lib/poll";
 
 type Worker = {
   id: string;
@@ -90,8 +92,7 @@ export default function Workers() {
     void api<Action[]>("/actions")
       .then(setActions)
       .catch(() => {});
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return poll(load, 5000);
   }, []);
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -129,9 +130,12 @@ export default function Workers() {
   }
   async function remove(g: Group) {
     if (
-      !confirm(
-        `Delete the worker group ${g.name}? Its workers stop claiming work.`,
-      )
+      !(await confirmAction({
+        title: `Delete Worker Group “${g.name}”?`,
+        body: "Its workers stop claiming work.",
+        confirmLabel: "Delete Worker Group",
+        danger: true,
+      }))
     )
       return;
     try {
@@ -177,7 +181,14 @@ export default function Workers() {
       <ErrorBox error={error} />
       <QueuePanel />
       {groups.length === 0 && (
-        <Empty title="No Worker Groups">
+        <Empty
+          title="No Worker Groups"
+          action={
+            <button type="button" onClick={() => setEdit({ ...blank })}>
+              New Worker Group
+            </button>
+          }
+        >
           Core runs untagged work itself. Create a group, give Actions or Flow
           steps its tag, and start <code>wmi-worker</code> with the group's
           token on the machines that should run them.

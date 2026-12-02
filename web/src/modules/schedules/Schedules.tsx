@@ -17,6 +17,7 @@ import SchemaForm, {
   type InputSchema,
   type Values,
 } from "../actions/SchemaForm";
+import { poll } from "../../lib/poll";
 
 type Named = { id: string; name: string; access?: string };
 // A Schedule runs a Procedure, a Flow or an Action; targets name them as
@@ -675,10 +676,10 @@ function History({
         });
     };
     refresh();
-    const timer = setInterval(refresh, 5000);
+    const stopTimer = poll(refresh, 5000);
     return () => {
       current = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [schedule.id]);
   if (job) return <JobDialog id={job} onClose={() => setJob("")} />;
@@ -752,10 +753,10 @@ function Timeline({ workspace }: { workspace?: string }) {
         .then((e) => current && (setEntries(e), setError("")))
         .catch((e) => current && setError(message(e)));
     void refresh();
-    const timer = setInterval(refresh, 15000);
+    const stopTimer = poll(refresh, 15000);
     return () => {
       current = false;
-      clearInterval(timer);
+      stopTimer();
     };
   }, [hours, workspace]);
   const days = useMemo(() => {
@@ -1004,8 +1005,7 @@ function useSchedules(
       void load().catch((e) => setError(message(e)));
     };
     refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => clearInterval(timer);
+    return poll(refresh, 15000);
   }, [workspace, target]);
   // Saving a Flow changes its Schedule nodes' Schedules.
   useLive(["api:/schedules*", "api:/flows*"], () =>
@@ -1240,6 +1240,13 @@ export default function Schedules({
             s.targets.length
               ? "Give Your Workflows a Timetable"
               : "Create a Procedure, Flow or Action First"
+          }
+          action={
+            canEdit && s.targets.length ? (
+              <button type="button" onClick={() => setEditing(null)}>
+                New Schedule
+              </button>
+            ) : undefined
           }
         >
           {s.targets.length

@@ -11,6 +11,8 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { poll } from "../../lib/poll";
+import { confirmAction } from "../../components/ConfirmDialog";
 
 type Trigger = {
   id: string;
@@ -323,8 +325,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
     void api<Contribution[]>("/plugins/contributions")
       .then((c) => setEvents(c.filter((x) => x.kind === "event")))
       .catch(() => {});
-    const t = setInterval(load, 5000);
-    return () => clearInterval(t);
+    return poll(load, 5000);
   }, [workspaceId]);
   function blank(): Trigger {
     return {
@@ -363,7 +364,14 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
     }
   }
   async function remove(t: Trigger) {
-    if (!confirm(`Delete the trigger ${t.name}?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete Trigger “${t.name}”?`,
+        confirmLabel: "Delete Trigger",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api("/triggers/" + t.id, "DELETE", { version: t.version });
       await load();
@@ -467,7 +475,14 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
           </tbody>
         </table>
         {list.length === 0 && (
-          <Empty title="No Triggers in This Workspace">
+          <Empty
+            title="No Triggers in This Workspace"
+            action={
+              <button type="button" onClick={() => setEdit(blank())}>
+                New Trigger
+              </button>
+            }
+          >
             A trigger listens to a source and starts its Action or Flow with
             each event.
           </Empty>

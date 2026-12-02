@@ -163,6 +163,22 @@ const (
 	wellKnownACME   = "/.well-known/acme-challenge/"
 )
 
+// StatusSurface reports whether a request is for a public status page:
+// any request on a status domain, or a page's own address on Core's. Core
+// leaves these out of its blanket noindex, since a page carries its own.
+// Badges and the page's JSON are not pages and stay unlisted.
+func (m *Module) StatusSurface(r *http.Request) bool {
+	if p := r.URL.Path; strings.HasPrefix(p, "/status/") {
+		return true
+	}
+	host := requestHost(r.Host)
+	if host == "" || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+		return false
+	}
+	_, ok := m.lookupHost(r.Context(), host)
+	return ok
+}
+
 // StatusHosts sends requests for status domains to their pages. On a
 // status host only the page, its files and feeds, its JSON, badges,
 // robots.txt and the two well-known paths answer; everything else

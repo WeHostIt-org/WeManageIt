@@ -1388,6 +1388,10 @@ export default function Policies({
           action={
             repositories.length === 0 ? (
               <button onClick={onRepositories}>Add a Repository</button>
+            ) : servers.length > 0 ? (
+              <button type="button" onClick={() => setEditing(null)}>
+                New Policy
+              </button>
             ) : undefined
           }
         >

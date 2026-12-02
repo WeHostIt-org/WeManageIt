@@ -660,7 +660,7 @@ export function ImportDialog({
             </span>
           </p>
           {counts.unconverted > 0 && (
-            <p className="tpl-notice" role="status">
+            <p className="tpl-notice state-surface" role="status">
               {counts.unconverted === 1
                 ? "1 node has"
                 : `${counts.unconverted} nodes have`}{" "}

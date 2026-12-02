@@ -16,6 +16,7 @@ import {
   DetailsEditor,
   useResourceDetails,
 } from "../resources/Resources";
+import { poll } from "../../lib/poll";
 
 export type AWSConfig = {
   region: string;
@@ -549,8 +550,7 @@ export default function Builders({
   }
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 15000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 15000);
   }, []);
   async function check(b: Builder) {
     setBusy(true);
@@ -578,6 +578,18 @@ export default function Builders({
       setBusy(false);
     }
   }
+  function newRunner() {
+    setEditing({
+      id: "",
+      name: "",
+      kind: "servers",
+      environmentIds: [],
+      slots: 1,
+      version: 0,
+      updatedAt: "",
+      updatedBy: "",
+    });
+  }
   return (
     <>
       <SectionTitle
@@ -585,21 +597,7 @@ export default function Builders({
         title="Build Runners"
         description="Run image builds and checkouts on a pool of your Servers, or on temporary AWS instances that are removed afterwards."
         action={
-          <button
-            className="primary"
-            onClick={() =>
-              setEditing({
-                id: "",
-                name: "",
-                kind: "servers",
-                environmentIds: [],
-                slots: 1,
-                version: 0,
-                updatedAt: "",
-                updatedBy: "",
-              })
-            }
-          >
+          <button className="primary" onClick={newRunner}>
             <Plus size={18} />
             New Build Runner
           </button>
@@ -609,7 +607,14 @@ export default function Builders({
       {!loaded ? (
         <LoadingPlaceholder label="Loading Build Runners…" />
       ) : builders.length === 0 ? (
-        <Empty title="No Build Runners Yet">
+        <Empty
+          title="No Build Runners Yet"
+          action={
+            <button type="button" onClick={newRunner}>
+              New Build Runner
+            </button>
+          }
+        >
           A Build Runner spreads builds and checkouts across several Servers, or
           launches a temporary AWS instance for each run. Choose it as the place
           to run in Image builds and Checkouts.

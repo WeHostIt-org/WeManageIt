@@ -555,7 +555,16 @@ export default function Sites({
       />
       <ErrorBox error={error} />
       {sites.length === 0 ? (
-        <Empty title="No Websites Yet">
+        <Empty
+          title="No Websites Yet"
+          action={
+            admin ? (
+              <button type="button" onClick={() => setEditing(blank())}>
+                Connect a Website
+              </button>
+            ) : undefined
+          }
+        >
           {admin
             ? "Connect a site from its Git repository. Editors then change its content in forms, preview it and publish reviewed changes."
             : "An administrator adds you to a site when there is one for you to work on."}

@@ -8,6 +8,7 @@ import { Plus } from "lucide-react";
 import { api, message, type Environment, type User } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import {
   Ago,
   MetricStrip,
@@ -28,6 +29,7 @@ import {
 import { fromPairs } from "./api";
 import { CollectorsTab, OwnCollector } from "./Collectors";
 import { ProfilesTab } from "../profiles/ProfilesIngestion";
+import { poll } from "../../../lib/poll";
 
 type LogSource = {
   kind: "journald" | "file" | "containers";
@@ -519,14 +521,17 @@ function Tokens({ environments }: { environments: Environment[] }) {
   const [creating, setCreating] = useState(false);
   const [shown, setShown] = useState<string>("");
   const [error, setError] = useState("");
-  const revoke = (t: Token) => {
+  const revoke = async (t: Token) => {
     const warning = t.managedBy
       ? " The Core add-on that uses it stops sending its own data until it is installed again."
       : "";
     if (
-      !confirm(
-        `Revoke ${t.name}? Senders using it are refused within seconds.${warning}`,
-      )
+      !(await confirmAction({
+        title: `Revoke Token “${t.name}”?`,
+        body: `Senders using it are refused within seconds.${warning}`,
+        confirmLabel: "Revoke Token",
+        danger: true,
+      }))
     )
       return;
     api(`/observe/ingest-tokens/${t.id}`, "DELETE")
@@ -891,8 +896,14 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (confirm(`Delete the scrape job ${j.name}?`))
+                        onClick={async () => {
+                          if (
+                            await confirmAction({
+                              title: `Delete Scrape Job “${j.name}”?`,
+                              confirmLabel: "Delete Scrape Job",
+                              danger: true,
+                            })
+                          )
                             api(`/observe/scrape-jobs/${j.id}`, "DELETE")
                               .then(() => list.reload())
                               .catch((e) => setError(message(e)));
@@ -1315,11 +1326,7 @@ function IngestStats() {
   const s = useLoad(() => api<Stats>("/observe/ingest/stats"));
   // Counters move with every write, so they are read again on a timer.
   useEffect(() => {
-    const t = setInterval(
-      () => document.visibilityState === "visible" && void s.reload(),
-      15_000,
-    );
-    return () => clearInterval(t);
+    return poll(() => void s.reload(), 15_000);
     // s.reload is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

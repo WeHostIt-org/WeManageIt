@@ -411,7 +411,14 @@ export default function SecretBackends() {
     >
       <ErrorBox error={error} />
       {list?.length === 0 && (
-        <Empty title="No Secret Backends">
+        <Empty
+          title="No Secret Backends"
+          action={
+            <button type="button" onClick={() => setEditing(null)}>
+              Add Backend
+            </button>
+          }
+        >
           Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager
           to keep secrets where they already live; connection resources read
           them for each run and never store them.

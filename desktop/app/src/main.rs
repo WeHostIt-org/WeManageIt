@@ -399,6 +399,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
         state.set_more_contrast_choice(settings.more_contrast);
         state.set_compact_choice(settings.compact);
     }
+    state.set_reduce_motion(wmi_desktop_platform::reduce_motion());
     let a = app.clone();
     state.on_appearance_changed(move || {
         let Some(ui) = a.ui.upgrade() else { return };

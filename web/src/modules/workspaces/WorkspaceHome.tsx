@@ -200,7 +200,7 @@ export default function WorkspaceHome({
           description="Workspaces organize Actions, Procedures and Schedules with their own members."
         />
         <Invitations invitations={invitations} onAnswered={onAnswered} />
-        <Empty title="You are not a member of a workspace">
+        <Empty title="You Are Not a Member of a Workspace">
           An administrator or workspace admin can invite you. Invitations appear
           here.
         </Empty>
@@ -336,7 +336,7 @@ export default function WorkspaceHome({
       {items === null ? (
         !error && <LoadingPlaceholder label="Loading…" />
       ) : items.length === 0 ? (
-        <Empty title="This workspace is empty">
+        <Empty title="This Workspace Is Empty">
           {workspace.role === "owner"
             ? "Create Actions, Procedures and Schedules while this workspace is selected, or move items here."
             : "Administrators add Actions, Procedures and Schedules to it."}

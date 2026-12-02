@@ -36,6 +36,7 @@ import {
   type KubePodRow,
   type KubeWorkload,
 } from "./Kubernetes";
+import { poll } from "../../lib/poll";
 
 type Event = {
   type: string;
@@ -120,8 +121,7 @@ export function WorkloadWorkspace({
       .catch((e) => setError(message(e)));
   useEffect(() => {
     void load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    return poll(load, 15000);
   }, [environment.id, namespace, kind, name]);
   const w = data?.workload;
   const batch = kind === "Job" || kind === "CronJob";
@@ -480,8 +480,7 @@ export function PodWorkspace({
       .catch((e) => setError(message(e)));
   useEffect(() => {
     void load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    return poll(load, 15000);
   }, [base]);
   const selected = data?.containers.find((c) => c.name === container);
   const tabs = [

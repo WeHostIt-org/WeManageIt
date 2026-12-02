@@ -139,7 +139,16 @@ export default function Silences({ user }: { user: User }) {
         Show expired silences
       </label>
       {silences.data && list.length === 0 && (
-        <Empty title="No Silences">
+        <Empty
+          title="No Silences"
+          action={
+            canWrite ? (
+              <button type="button" onClick={() => setEditing("new")}>
+                New Silence
+              </button>
+            ) : undefined
+          }
+        >
           Create one to quiet alerts during planned work. Maintenance windows on
           rules do this on a schedule.
         </Empty>

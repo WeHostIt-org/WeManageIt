@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Snowflake } from "lucide-react";
 import { api, ChangeRefused, changeRefusedEvent, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, StateIcon } from "../../components/ui";
 import { Status } from "../../components/workspace";
 import {
   classLabel,
@@ -45,8 +44,11 @@ export function FreezeBanner() {
     list.find((f) => f.mode === "approval") ??
     list[0];
   return (
-    <div className={"notice change-banner " + strictest.mode} role="status">
-      <Snowflake size={16} aria-hidden="true" />
+    <div
+      className={`notice change-banner state-surface state-${strictest.mode === "block" ? "bad" : "warn"} ${strictest.mode}`}
+      role="status"
+    >
+      <StateIcon state={strictest.mode === "block" ? "bad" : "warn"} />
       <span>
         <strong>
           {list.length === 1
@@ -100,12 +102,13 @@ export function ChangeGateNotice({
 }) {
   const d = useChangeGate(kind, servers, stacks);
   if (!d || d.outcome === "allow") return null;
+  const state = d.outcome === "warn" ? "warn" : "bad";
   return (
     <div
-      className={"notice change-gate " + (d.outcome === "warn" ? "warn" : "")}
+      className={`notice change-gate state-surface state-${state} ${d.outcome === "warn" ? "warn" : ""}`}
       role="note"
     >
-      <Snowflake size={16} aria-hidden="true" />
+      <StateIcon state={state} />
       <span>
         {d.reason}.{" "}
         {d.outcome === "block" &&

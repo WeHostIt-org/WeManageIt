@@ -23,6 +23,7 @@ import { Deliveries } from "./Deliveries";
 import { InstanceHealth } from "./HealthBanner";
 import { useContributions } from "../marketplace/Contributions";
 import { KindFields, KindSelect, type Kind } from "./KindFields";
+import { poll } from "../../lib/poll";
 
 type Delivery = {
   alerter: string;
@@ -247,8 +248,7 @@ function AlertsView({
   }
   useEffect(() => {
     void load();
-    const timer = setInterval(load, 15000);
-    return () => clearInterval(timer);
+    return poll(load, 15000);
   }, [state, tab]);
   useEffect(() => {
     if (admin && tab === "channels") {
@@ -274,6 +274,25 @@ function AlertsView({
       setBusy(false);
     }
   }
+  function addChannel() {
+    setEditing({
+      id: "",
+      name: "",
+      kind: "slack",
+      enabled: true,
+      destination: { ...emptyDestination },
+      configured: [],
+      types: [],
+      minLevel: "warning",
+      allow: [],
+      block: [],
+      sendResolved: true,
+      uptimeDefault: false,
+      version: 0,
+      lastSent: null,
+      lastError: "",
+    });
+  }
   const open = alerts.filter((a) => !a.resolvedAt);
   return (
     <>
@@ -288,28 +307,7 @@ function AlertsView({
         action={
           admin &&
           tab === "channels" && (
-            <button
-              className="primary"
-              onClick={() => {
-                setEditing({
-                  id: "",
-                  name: "",
-                  kind: "slack",
-                  enabled: true,
-                  destination: { ...emptyDestination },
-                  configured: [],
-                  types: [],
-                  minLevel: "warning",
-                  allow: [],
-                  block: [],
-                  sendResolved: true,
-                  uptimeDefault: false,
-                  version: 0,
-                  lastSent: null,
-                  lastError: "",
-                });
-              }}
-            >
+            <button className="primary" onClick={addChannel}>
               <BellPlus size={17} />
               Add Channel
             </button>
@@ -456,7 +454,14 @@ function AlertsView({
       ) : !loaded ? (
         <LoadingPlaceholder label="Loading Channels…" />
       ) : alerters.length === 0 ? (
-        <Empty title="No Channels Yet">
+        <Empty
+          title="No Channels Yet"
+          action={
+            <button type="button" onClick={addChannel}>
+              Add Channel
+            </button>
+          }
+        >
           Add a Channel to send alerts to Slack, Discord, Telegram, ntfy,
           Gotify, Apprise, email, your own webhook and many more services.
         </Empty>

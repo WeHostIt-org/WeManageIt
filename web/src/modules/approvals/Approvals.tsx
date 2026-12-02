@@ -18,6 +18,7 @@ import SchemaForm, {
 } from "../actions/SchemaForm";
 import { Markdown } from "../actions/ResultView";
 import { ApprovalTeleport } from "../teleport/ApprovalTeleport";
+import { poll } from "../../lib/poll";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
@@ -261,8 +262,7 @@ export default function Approvals({ workspace }: { workspace?: string }) {
   }
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 10000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 10000);
   }, [workspace, all]);
   return (
     <>
@@ -295,7 +295,7 @@ export default function Approvals({ workspace }: { workspace?: string }) {
         </button>
       </div>
       {!loading && list.length === 0 ? (
-        <Empty title={all ? "No Approvals Yet" : "Nothing waits for you"}>
+        <Empty title={all ? "No Approvals Yet" : "Nothing Waits for You"}>
           Workflows wait with approval() and Flows with approval steps; what
           they wait for appears here.
         </Empty>

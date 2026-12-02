@@ -13,6 +13,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { settingsHash } from "../../lib/settings-catalog";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { useSettingsCard } from "./shell";
 
 type Event = {
@@ -313,7 +314,16 @@ export default function Audit() {
           </tbody>
         </table>
         {events.length === 0 && (
-          <Empty title="Nothing matches">
+          <Empty
+            title="Nothing Matches"
+            action={
+              query(applied).toString() ? (
+                <button type="button" onClick={clear}>
+                  Clear Filters
+                </button>
+              ) : undefined
+            }
+          >
             Recorded changes and operations will appear here.
           </Empty>
         )}
@@ -648,13 +658,19 @@ export function AuditForwarding() {
                     </button>
                     <button
                       className="danger"
-                      onClick={() =>
-                        confirm("Stop forwarding to " + d.name + "?") &&
-                        void act(
-                          () => api(`/audit/destinations/${d.id}`, "DELETE"),
-                          d.name + " removed.",
+                      onClick={async () => {
+                        if (
+                          await confirmAction({
+                            title: `Stop Forwarding to “${d.name}”?`,
+                            confirmLabel: "Stop Forwarding",
+                            danger: true,
+                          })
                         )
-                      }
+                          void act(
+                            () => api(`/audit/destinations/${d.id}`, "DELETE"),
+                            d.name + " removed.",
+                          );
+                      }}
                     >
                       Remove
                     </button>

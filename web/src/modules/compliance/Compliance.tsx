@@ -401,7 +401,7 @@ function OverviewTab({ o, onTab }: { o: Overview; onTab: (t: Tab) => void }) {
       </Table>
       <h3>Lowest Scores</h3>
       {o.lowestAssets.length === 0 ? (
-        <Empty title="Nothing scanned yet">
+        <Empty title="Nothing Scanned Yet">
           Scans run daily; start one from Benchmarks.
         </Empty>
       ) : (
@@ -514,7 +514,23 @@ function Findings({ operator, userId }: { operator: boolean; userId: string }) {
         )}
       </form>
       {items.length === 0 ? (
-        <Empty title="No Findings">
+        <Empty
+          title="No Findings"
+          action={
+            state !== "open" || severity ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setState("open");
+                  setSeverity("");
+                  setQ("");
+                }}
+              >
+                Clear Filters
+              </button>
+            ) : undefined
+          }
+        >
           Nothing matches, or nothing has been scanned yet.
         </Empty>
       ) : (
@@ -1395,7 +1411,7 @@ function Remediation({
       <ErrorBox error={error} />
       {list.length === 0 ? (
         <Empty title="No Plans">
-          Select findings and choose Fix selected to build a plan.
+          Select findings and choose Fix Selected to build a plan.
         </Empty>
       ) : (
         list.map((p) => (

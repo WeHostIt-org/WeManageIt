@@ -54,6 +54,7 @@ import {
   type Pair,
   type ProfilesState,
 } from "../profiles/state";
+import { poll } from "../../../lib/poll";
 
 // How often a relative range refreshes, as the Observe tab does.
 const refreshMs = 30_000;
@@ -92,8 +93,7 @@ export default function Profiles(_props: { user: User }) {
   // or has zoomed into the flame graph.
   useEffect(() => {
     if (!isRelative(s.range) || paused) return;
-    const t = window.setInterval(() => setTick((n) => n + 1), refreshMs);
-    return () => window.clearInterval(t);
+    return poll(() => setTick((n) => n + 1), refreshMs);
   }, [s.range.from, s.range.to, paused]);
   // The store changing (installed, switched) reads everything again.
   useLive(liveKeys, () => !pausedRef.current && setTick((n) => n + 1));

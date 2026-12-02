@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { api, message, type Environment } from "../../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
+import { confirmAction } from "../../../components/ConfirmDialog";
 import { Ago, Panel, Status, type Tone } from "../../../components/workspace";
 import { LiveForm, Note, useLiveForm, useLoad } from "../pages/common";
 import {
@@ -173,7 +174,14 @@ function ProfileTargets({ environments }: { environments: Environment[] }) {
       <ErrorBox error={error || list.error} />
       {list.data && list.data.length === 0 && (
         <div className="ox-pad">
-          <Empty title="No Profile Targets">
+          <Empty
+            title="No Profile Targets"
+            action={
+              <button type="button" onClick={() => setEditing("new")}>
+                New Profile Target
+              </button>
+            }
+          >
             Add a Go application's address (http://host:port) to have the Alloy
             Gateway scrape its CPU, memory, goroutine, mutex and block profiles.
           </Empty>
@@ -233,11 +241,14 @@ function ProfileTargets({ environments }: { environments: Environment[] }) {
                       <button
                         type="button"
                         aria-label={`Delete ${t.service}`}
-                        onClick={() => {
+                        onClick={async () => {
                           if (
-                            confirm(
-                              `Delete the Profile Target ${t.service} (${t.url})? The Gateway stops scraping it.`,
-                            )
+                            await confirmAction({
+                              title: `Delete Profile Target “${t.service}” (${t.url})?`,
+                              body: "The Gateway stops scraping it.",
+                              confirmLabel: "Delete Profile Target",
+                              danger: true,
+                            })
                           )
                             api(
                               `/observe/profiles/targets/${encodeURIComponent(t.id)}`,

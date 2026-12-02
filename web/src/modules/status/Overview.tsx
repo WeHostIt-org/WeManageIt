@@ -9,6 +9,7 @@ import {
 } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
 import { monitorHash, percent, type Overview } from "./model";
+import { poll } from "../../lib/poll";
 
 // verdict says in words how the estate stands, worst first.
 function verdict(o: Overview) {
@@ -59,8 +60,7 @@ export default function StatusOverview({
         })
         .catch((e) => setError(message(e)));
     load();
-    const t = setInterval(load, 20000);
-    return () => clearInterval(t);
+    return poll(load, 20000);
   }, []);
   const open = (id: string) => {
     history.pushState(null, "", monitorHash(id));
@@ -95,7 +95,7 @@ export default function StatusOverview({
       <ErrorBox error={error} />
       {!v ? (
         <Empty
-          title="Nothing is monitored yet"
+          title="Nothing Is Monitored Yet"
           action={
             allows(role, "admin") && (
               <button type="button" className="primary" onClick={onNew}>

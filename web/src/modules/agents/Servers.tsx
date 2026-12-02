@@ -15,6 +15,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { poll } from "../../lib/poll";
 type Host = {
   id: string;
   name: string;
@@ -122,8 +123,7 @@ export default function Servers({
   }
   useEffect(() => {
     void refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => clearInterval(timer);
+    return poll(refresh, 15000);
   }, [admin]);
   async function createKey(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -292,13 +292,37 @@ export default function Servers({
       {loading ? (
         <LoadingPlaceholder label="Loading Servers…" kind="cards" />
       ) : hosts.length === 0 ? (
-        <Empty title="Connect Your First Server">
+        <Empty
+          title="Connect Your First Server"
+          action={
+            admin ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setCreate(true);
+                }}
+              >
+                Create Onboarding Key
+              </button>
+            ) : undefined
+          }
+        >
           Use Add Environment to get a one-line install command for a Linux
           Server, or create an onboarding key and install the agent yourself.
           Enrolled Servers appear here automatically.
         </Empty>
       ) : visible.length === 0 ? (
-        <Empty title="No Matching Servers">Try another name or tag.</Empty>
+        <Empty
+          title="No Matching Servers"
+          action={
+            <button type="button" onClick={() => setFilter("")}>
+              Clear Filters
+            </button>
+          }
+        >
+          Try another name or tag.
+        </Empty>
       ) : (
         <div className="card-grid">
           {visible.map((h) => (

@@ -217,7 +217,7 @@ release-tool:
     - for i in $(seq 60); do (echo > /dev/tcp/postgres/5432) 2>/dev/null && break; sleep 1; done
     # restic for the backup policy tests, checked against its release checksum.
     - apt-get update -qq && apt-get install -y -qq bzip2 > /dev/null
-    - curl -fsSL -o /tmp/restic.bz2 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
+    - curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o /tmp/restic.bz2 https://github.com/restic/restic/releases/download/v0.18.1/restic_0.18.1_linux_amd64.bz2
     - echo "680838f19d67151adba227e1570cdd8af12c19cf1735783ed1ba928bc41f363d  /tmp/restic.bz2" | sha256sum -c -
     - bunzip2 -c /tmp/restic.bz2 > /usr/local/bin/restic && chmod +x /usr/local/bin/restic
 
@@ -239,6 +239,27 @@ go-test-server:
   timeout: 40m
   script:
     - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m
+
+# The web app's checks that its build does not run: formatting (Prettier,
+# with web/.prettierignore), the unit tests (src/**/*.test.ts, run by
+# scripts/test-unit.mjs) and the search and docs bundle tests. web-build's
+# npm run build already checks the theme's colours and contrast
+# (scripts/themes.mjs --check) and the types (tsc -b). The web app has no
+# linter of its own; tsc and Prettier stand in for one.
+web-checks:
+  stage: test
+  # Uses no other job's artifacts.
+  dependencies: []
+  # Starts at once, without waiting for the build stage.
+  needs: []
+  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+  script:
+    - cd web
+    - npm ci --ignore-scripts
+    - npx prettier --check src tests scripts vite.config.ts
+    - npm run test:unit
+    - npm run test:search
+    - npm run test:docs-bundle
 
 # Client libraries and integrations (clients/, integrations/).
 typescript-client:

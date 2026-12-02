@@ -720,7 +720,7 @@ function Plan({
         flush
       >
         {plan.items.length === 0 ? (
-          <Empty title="Nothing to import">
+          <Empty title="Nothing to Import">
             Kuma returned no monitors, notifications or pages.
           </Empty>
         ) : (

@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from "react";
 import { Pause, Play, Plus, Search, Trash2 } from "lucide-react";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Empty, ErrorBox } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import {
@@ -32,6 +33,7 @@ import {
   type MonitorStatus,
   type Tag,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 // useMonitorRoute follows #monitor/<id>/<tab> links; the list stays
 // mounted underneath so Back returns to it as it was.
@@ -89,8 +91,7 @@ export default function Monitors({
   }, []);
   useEffect(() => {
     load();
-    const t = setInterval(load, 20000);
-    return () => clearInterval(t);
+    return poll(load, 20000);
   }, [load]);
 
   // Groups first, each followed by its members, so the list reads as a
@@ -136,9 +137,12 @@ export default function Monitors({
   async function bulk(action: "pause" | "resume" | "delete") {
     if (
       action === "delete" &&
-      !confirm(
-        `Delete ${picked.size} monitors and their history? This cannot be undone.`,
-      )
+      !(await confirmAction({
+        title: `Delete ${picked.size} Monitors and Their History?`,
+        body: "This cannot be undone.",
+        confirmLabel: "Delete Monitors",
+        danger: true,
+      }))
     )
       return;
     setBusy(true);
@@ -196,7 +200,7 @@ export default function Monitors({
         <ErrorBox error={error} />
         {monitors && monitors.length === 0 ? (
           <Empty
-            title="Nothing is monitored yet"
+            title="Nothing Is Monitored Yet"
             action={
               admin && (
                 <button

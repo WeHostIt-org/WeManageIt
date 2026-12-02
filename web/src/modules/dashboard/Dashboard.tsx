@@ -113,6 +113,7 @@ import {
   type RowConfig,
 } from "./panels";
 import "../observe/editor/observe-editor.css";
+import { poll } from "../../lib/poll";
 
 const PanelView = lazy(() => import("../observe/panels/PanelView"));
 const PanelEditor = lazy(() => import("../observe/editor/PanelEditor"));
@@ -427,11 +428,10 @@ function DashboardView({
   useEffect(() => {
     const ms = durationMs(refresh);
     if (!Number.isFinite(ms) || ms <= 0) return;
-    const timer = setInterval(
-      () => document.visibilityState === "visible" && setTick((t) => t + 1),
+    return poll(
+      () => setTick((t) => t + 1),
       Math.max(MIN_REFRESH_SECONDS * 1000, ms),
     );
-    return () => clearInterval(timer);
   }, [refresh]);
 
   const timeOpts = {

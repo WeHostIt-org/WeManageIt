@@ -429,7 +429,14 @@ export default function Webhooks() {
       {loading ? (
         <LoadingPlaceholder label="Loading webhooks…" />
       ) : !triggers.length ? (
-        <Empty title="Connect a Push to an Action">
+        <Empty
+          title="Connect a Push to an Action"
+          action={
+            <button type="button" onClick={() => setEditing(null)}>
+              New Webhook
+            </button>
+          }
+        >
           Save a repository, then create a webhook for its branch. Image builds
           and scripting Actions will become available when those modules are
           implemented.

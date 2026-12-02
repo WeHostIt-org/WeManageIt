@@ -2,6 +2,7 @@
 // and its controls, a metric strip of what runs, waits and failed, one
 // search line of filter tokens with quick filters, the runs grouped by
 // day, and the run itself beside the list (over it on narrow screens).
+import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useCallback,
   useEffect,
@@ -61,6 +62,7 @@ import {
 import { RunInspector } from "./RunInspector";
 import { QueueSettings } from "./QueueSettings";
 import "./executions.css";
+import { poll } from "../../lib/poll";
 
 export { JobDialog } from "./JobDialog";
 export { memory } from "./model";
@@ -257,8 +259,7 @@ export default function Executions({
   const running = first.some((j) => j.state === "running");
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return poll(() => setNow(Date.now()), 1000);
   }, [running]);
 
   const items = useMemo(() => {
@@ -660,9 +661,10 @@ export default function Executions({
           )}
           <ErrorBox error={error} />
           {!loaded ? (
-            <div className="quiet-state" aria-busy="true">
-              <strong>Loading executions…</strong>
-            </div>
+            <LoadingPlaceholder
+              label="Loading executions…"
+              headers={["Run", "Status", "Started by", "Queued", "Duration"]}
+            />
           ) : items.length === 0 ? (
             error ? (
               <div className="quiet-state">

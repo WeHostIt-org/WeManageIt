@@ -670,7 +670,39 @@ function Findings({
       </div>
       <ErrorBox error={error} />
       {items?.length === 0 && (
-        <Empty title="No Findings">
+        <Empty
+          title="No Findings"
+          action={
+            priority ||
+            severity ||
+            environment ||
+            owner ||
+            workflow ||
+            fixable ||
+            fix ||
+            kev ||
+            ingress ||
+            query.trim() ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setPriority("");
+                  setSeverity("");
+                  setEnvironment("");
+                  setOwner("");
+                  setWorkflow("");
+                  setFixable(false);
+                  setFix("");
+                  setKev(false);
+                  setIngress("");
+                  setQuery("");
+                }}
+              >
+                Clear Filters
+              </button>
+            ) : undefined
+          }
+        >
           {state === "open"
             ? "Nothing open matches. A finding shows here once a scan matches an advisory."
             : "Nothing matches these filters."}

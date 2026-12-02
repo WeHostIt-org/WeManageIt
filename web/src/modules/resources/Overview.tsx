@@ -32,6 +32,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import { Empty } from "../../components/ui";
+import { poll } from "../../lib/poll";
 
 export type AttentionItem = {
   source: string;
@@ -122,8 +123,7 @@ export default function Overview({
     });
   useEffect(() => {
     void load();
-    const timer = setInterval(load, refreshSeconds * 1000);
-    return () => clearInterval(timer);
+    return poll(load, refreshSeconds * 1000);
   }, [refreshSeconds]);
 
   // Engines the browser could not reach are attention items too: the

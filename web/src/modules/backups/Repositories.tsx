@@ -750,7 +750,14 @@ export default function Repositories({
         </p>
       )}
       {items?.length === 0 && (
-        <Empty title="No Repositories Yet">
+        <Empty
+          title="No Repositories Yet"
+          action={
+            <button type="button" onClick={() => setEditing(null)}>
+              Add Repository
+            </button>
+          }
+        >
           Add a repository for backup policies to save to: a directory on the
           Server, S3-compatible storage, SFTP, a REST server or rclone.
         </Empty>

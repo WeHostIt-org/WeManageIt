@@ -9,6 +9,7 @@ import {
   optionById,
   withImplied,
 } from "./agentOptions";
+import { poll } from "../../lib/poll";
 
 // Server is a server as GET /api/agents lists it, with what the agent
 // reports about its options (null from agents that do not report them).
@@ -126,12 +127,11 @@ export default function AgentOptionsDialog({
     );
   useEffect(() => {
     if (!host || !current || unchanged || done) return;
-    const timer = setInterval(() => {
+    return poll(() => {
       api<Server[]>("/agents")
         .then((list) => setReported(list.find((s) => s.id === host.id) ?? null))
         .catch(() => {});
     }, 3000);
-    return () => clearInterval(timer);
   }, [host?.id, unchanged, done, wanted.join(",")]);
   async function copy(text: string) {
     try {

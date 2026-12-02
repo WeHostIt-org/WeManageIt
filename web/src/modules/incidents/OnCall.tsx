@@ -90,7 +90,14 @@ export function OnCall({ role }: { role: Role }) {
       />
       <ErrorBox error={error} />
       {list && list.length === 0 ? (
-        <Empty title="No Schedules">
+        <Empty
+          title="No Schedules"
+          action={
+            <button type="button" onClick={() => setCreating(true)}>
+              New Schedule
+            </button>
+          }
+        >
           A schedule says who is on call when: one or more rotations, with
           overrides for swaps and holidays. Escalation policies page whoever it
           puts on call.

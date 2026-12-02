@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Megaphone, Pause, Play, RefreshCw } from "lucide-react";
 import LineChart from "../../components/LineChart";
 import RowMenu from "../../components/RowMenu";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { ErrorBox } from "../../components/ui";
 import {
   Ago,
@@ -38,6 +39,7 @@ import {
   type Monitor,
   type Tag,
 } from "./model";
+import { poll } from "../../lib/poll";
 
 const ranges = ["1h", "6h", "24h", "7d", "30d", "1y"] as const;
 const rangeWords: Record<string, string> = {
@@ -118,8 +120,7 @@ export default function MonitorPage({
   }, [id, creating]);
   useEffect(() => {
     load();
-    const t = setInterval(load, 15000);
-    return () => clearInterval(t);
+    return poll(load, 15000);
   }, [load]);
   useEffect(() => {
     if (creating || tab !== "overview") return;
@@ -190,7 +191,14 @@ export default function MonitorPage({
     }
   }
   async function remove() {
-    if (!confirm(`Delete ${m!.name} and its history? This cannot be undone.`))
+    if (
+      !(await confirmAction({
+        title: `Delete Monitor “${m!.name}” and Its History?`,
+        body: "This cannot be undone.",
+        confirmLabel: "Delete Monitor",
+        danger: true,
+      }))
+    )
       return;
     try {
       await api("/uptime/monitors/" + id, "DELETE");

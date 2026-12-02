@@ -7843,6 +7843,24 @@ pub struct CheckoutRun {
     pub command: ::std::option::Option<::std::string::String>,
 }
 
+/// `ClientError` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ClientError {
+    #[serde(rename = "app_version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub app_version: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "component_stack", skip_serializing_if = "::std::option::Option::is_none")]
+    pub component_stack: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "stack", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stack: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "user_agent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_agent: ::std::option::Option<::std::string::String>,
+}
+
 /// `Code` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -13986,6 +14004,8 @@ pub struct EnvironmentSecurity2 {
 pub struct Error {
     #[serde(rename = "error")]
     pub error: ::std::string::String,
+    #[serde(rename = "request_id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub request_id: ::std::option::Option<::std::string::String>,
 }
 
 /// `EscalationPolicy` in the OpenAPI contract.

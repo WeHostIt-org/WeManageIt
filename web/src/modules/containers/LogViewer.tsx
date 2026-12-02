@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
+import { poll } from "../../lib/poll";
 
 type Logs = { logs: string; lines: number; matched: number; limited: boolean };
 
@@ -117,8 +118,7 @@ export default function LogViewer({
   useEffect(() => {
     void load();
     if (!follow) return;
-    const timer = setInterval(load, 3000);
-    return () => clearInterval(timer);
+    return poll(load, 3000);
   }, [query, follow]);
   // Searching waits for a pause in typing.
   useEffect(() => {

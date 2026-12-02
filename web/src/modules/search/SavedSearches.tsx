@@ -5,6 +5,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Bookmark, ChevronDown, Pin, PinOff, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { confirmAction } from "../../components/ConfirmDialog";
 import type { SavedSearch, SavedSearchList } from "../../lib/search";
 
 type Audience = { key: string; label: string };
@@ -117,7 +118,14 @@ export default function SavedSearches({
     }
   }
   async function remove(s: SavedSearch) {
-    if (!confirm(`Delete the saved search “${s.name}”?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete Saved Search “${s.name}”?`,
+        confirmLabel: "Delete Saved Search",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api("/search/saved/" + s.id, "DELETE");
       setNotice("Deleted.");

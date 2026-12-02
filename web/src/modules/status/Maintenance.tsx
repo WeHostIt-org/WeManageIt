@@ -6,6 +6,7 @@ import {
   describeSchedule,
   ScheduleEditor,
 } from "../../components/ScheduleEditor";
+import { confirmAction } from "../../components/ConfirmDialog";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
@@ -39,7 +40,14 @@ export default function Maintenance({ role }: { role: Role }) {
       .catch(() => {});
   }, []);
   async function remove(w: Window) {
-    if (!confirm(`Delete the window ${w.title}?`)) return;
+    if (
+      !(await confirmAction({
+        title: `Delete Window “${w.title}”?`,
+        confirmLabel: "Delete Window",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await api("/uptime/maintenance/" + w.id, "DELETE");
       load();

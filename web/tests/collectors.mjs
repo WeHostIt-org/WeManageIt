@@ -22,14 +22,19 @@ const server = spawn(process.env.WMI_SERVER_EXECUTABLE, [], {
 });
 const token = await new Promise((resolve, reject) => {
   let output = "";
-  const timeout = setTimeout(() => reject(new Error("Server startup timed out")), 30000);
+  const timeout = setTimeout(
+    () => reject(new Error("Server startup timed out")),
+    30000,
+  );
   server.on("exit", (code) => {
     clearTimeout(timeout);
     reject(new Error(`Server exited ${code}: ${output.slice(-2000)}`));
   });
   server.stderr.on("data", (data) => {
     output += data;
-    const match = output.match(/setup token \(required only once\): ([a-f0-9]+)/);
+    const match = output.match(
+      /setup token \(required only once\): ([a-f0-9]+)/,
+    );
     if (match && output.includes("listening")) {
       clearTimeout(timeout);
       resolve(match[1]);
@@ -65,14 +70,24 @@ function grpc(pathname, bearer) {
 
 const browser = await chromium.launch({
   headless: true,
-  ...(process.env.WMI_BROWSER_EXECUTABLE ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE } : {}),
+  ...(process.env.WMI_BROWSER_EXECUTABLE
+    ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
+    : {}),
 });
-const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 1000 },
+  serviceWorkers: "block",
+});
 const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 const checks = [];
-const shot = async (name) => shots && (await page.screenshot({ path: path.join(shots, name + ".png"), fullPage: true }));
+const shot = async (name) =>
+  shots &&
+  (await page.screenshot({
+    path: path.join(shots, name + ".png"),
+    fullPage: true,
+  }));
 const call = (method, url, body) =>
   page.evaluate(
     async ([method, url, body]) => {
@@ -89,18 +104,33 @@ try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel("Username", { exact: true }).fill("collector-admin");
-  await page.getByLabel("Password", { exact: true }).fill("browser-collector-password-2026");
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("browser-collector-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await page.getByRole("heading", { name: "Operations Overview", exact: true }).waitFor();
-  const created = await call("POST", "/api/environments", { name: "core-host", endpoint: "unix:///var/run/docker.sock" });
+  await page
+    .getByRole("heading", { name: "Operations Overview", exact: true })
+    .waitFor();
+  const created = await call("POST", "/api/environments", {
+    name: "core-host",
+    endpoint: "unix:///var/run/docker.sock",
+  });
   assert.equal(created.status, 200);
 
   // The catalog entry shows its limits, not what WeManageIt provides.
   const entry = await call("GET", "/api/addons/alloy-gateway");
   assert.equal(entry.status, 200);
   const names = entry.body.parameters.map((p) => p.name);
-  for (const n of ["BIND_ADDRESS", "OTLP_GRPC_PORT", "SYSLOG", "MEMORY_LIMIT", "CPU_LIMIT"]) assert.ok(names.includes(n), n);
-  for (const n of ["ALLOY_CONFIG", "WMI_INGEST_TOKEN", "CORE_CA"]) assert.ok(!names.includes(n), n);
+  for (const n of [
+    "BIND_ADDRESS",
+    "OTLP_GRPC_PORT",
+    "SYSLOG",
+    "MEMORY_LIMIT",
+    "CPU_LIMIT",
+  ])
+    assert.ok(names.includes(n), n);
+  for (const n of ["ALLOY_CONFIG", "WMI_INGEST_TOKEN", "CORE_CA"])
+    assert.ok(!names.includes(n), n);
   assert.match(entry.body.definition, /mem_limit: \$\{MEMORY_LIMIT\}/);
   checks.push("catalog entry");
 
@@ -109,7 +139,9 @@ try {
   await page.goto(base + "/#observe/ingestion");
   await page.getByRole("tab", { name: "Collectors" }).click();
   await expect(page.getByText("No Collectors")).toBeVisible();
-  await expect(page.getByText(/OTLP over gRPC needs a running Alloy Gateway/)).toBeVisible();
+  await expect(
+    page.getByText(/OTLP over gRPC needs a running Alloy Gateway/),
+  ).toBeVisible();
   const own = page.getByRole("region", { name: "Your Own Collector" });
   await expect(own.locator("pre")).toContainText("otelcol.receiver.otlp");
   await expect(own.locator("pre")).toContainText(base + "/otlp");
@@ -126,18 +158,30 @@ try {
   // gateway.
   const traces = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
   assert.equal(await grpc(traces, "wmi_ingest_wrong"), "16");
-  const tok = await call("POST", "/api/observe/ingest-tokens", { name: "app", signals: ["traces"] });
+  const tok = await call("POST", "/api/observe/ingest-tokens", {
+    name: "app",
+    signals: ["traces"],
+  });
   if (tok.status === 201) {
     assert.equal(await grpc(traces, tok.body.token), "14");
-    assert.equal(await grpc("/opentelemetry.proto.collector.logs.v1.LogsService/Export", tok.body.token), "7");
+    assert.equal(
+      await grpc(
+        "/opentelemetry.proto.collector.logs.v1.LogsService/Export",
+        tok.body.token,
+      ),
+      "7",
+    );
     checks.push("gRPC at Core's address");
   } else {
-    checks.push(`gRPC at Core's address (token check only: creating a token answered ${tok.status})`);
+    checks.push(
+      `gRPC at Core's address (token check only: creating a token answered ${tok.status})`,
+    );
   }
 
   // Install the gateway: WeManageIt provides its configuration and token.
   const install = await call("POST", "/api/addons/alloy-gateway/install", {
-    environmentId: created.body?.id ?? (await call("GET", "/api/environments")).body[0].id,
+    environmentId:
+      created.body?.id ?? (await call("GET", "/api/environments")).body[0].id,
     values: { SYSLOG: "rfc5424", MEMORY_LIMIT: "256m" },
   });
   assert.equal(install.status, 202, JSON.stringify(install.body));
@@ -150,38 +194,59 @@ try {
 
   // The Collectors tab follows it, with the configuration WeManageIt wrote.
   await page.getByRole("tab", { name: "Collectors" }).click();
-  const panel = page.getByRole("region", { name: "wmi-alloy-gateway", exact: true });
+  const panel = page.getByRole("region", {
+    name: "wmi-alloy-gateway",
+    exact: true,
+  });
   // The open tab picks it up by itself: a live event, or its 30-second refresh.
   await expect(panel).toBeVisible({ timeout: 40000 });
   await expect(panel.getByText("core-host", { exact: true })).toBeVisible();
   await expect(panel.getByText(/RFC5424 on port 1514/)).toBeVisible();
   await panel.getByRole("button", { name: "View Configuration" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.locator("pre")).toContainText('syslog_format = "rfc5424"');
-  await expect(dialog.locator("pre")).toContainText('from_context = "authorization"');
+  await expect(dialog.locator("pre")).toContainText(
+    'syslog_format = "rfc5424"',
+  );
+  await expect(dialog.locator("pre")).toContainText(
+    'from_context = "authorization"',
+  );
   await expect(dialog.locator("pre")).not.toContainText("wmi_ingest_");
   await shot("collectors-config");
   await dialog.getByRole("button", { name: "Close" }).click();
   checks.push("collectors tab");
   await page.getByRole("tab", { name: "Tokens" }).click();
-  await expect(page.getByText(/managed by WeManageIt for a Core add-on/)).toBeVisible();
+  await expect(
+    page.getByText(/managed by WeManageIt for a Core add-on/),
+  ).toBeVisible();
 
   // Narrow screens: no sideways scrolling.
   await page.getByRole("tab", { name: "Collectors" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
   assert.ok(overflow <= 1, `page scrolls sideways by ${overflow}px`);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   // Uninstall revokes its token.
-  const removed = await call("DELETE", `/api/addons/alloy-gateway/installations/${install.body.id}`);
+  const removed = await call(
+    "DELETE",
+    `/api/addons/alloy-gateway/installations/${install.body.id}`,
+  );
   assert.equal(removed.status, 200, JSON.stringify(removed.body));
   const after = await call("GET", "/api/observe/ingest-tokens");
-  assert.ok(after.body.find((t) => t.managedBy === "addon:" + install.body.id).revokedAt);
+  assert.ok(
+    after.body.find((t) => t.managedBy === "addon:" + install.body.id)
+      .revokedAt,
+  );
   checks.push("uninstall revokes");
 
   assert.deepEqual(errors, []);
-  console.log("Collector browser checks passed: " + checks.join(", ") + ", mobile layout.");
+  console.log(
+    "Collector browser checks passed: " +
+      checks.join(", ") +
+      ", mobile layout.",
+  );
 } catch (e) {
   await shot("failure").catch(() => {});
   throw e;

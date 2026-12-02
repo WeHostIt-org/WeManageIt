@@ -6,7 +6,7 @@
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Icons, Tag } from "basics.slint";
+import { Button, Icons, Tag, TabKeys, TabRing } from "basics.slint";
 import { Icon, InfraIcons, LinkButton, Rule } from "infra.slint";
 import { DetailTable } from "detail.slint";
 import { FormBody } from "form.slint";
@@ -727,7 +727,8 @@ component Management inherits VerticalLayout {
     }
     if AppState.host-mgmt-on: VerticalLayout {
         spacing: 16px;
-        HorizontalLayout {
+        host-tabs := HorizontalLayout {
+            property <bool> ring;
             spacing: 4px;
             for t[i] in ["Files", "PCI Devices", "Physical Disks"]: Rectangle {
                 width: tl.preferred-width + 24px;
@@ -737,6 +738,17 @@ component Management inherits VerticalLayout {
                 accessible-action-default => {
                     AppState.host-tab-pick(i);
                 }
+                if i == 0: TabKeys {
+                    count: 3;
+                    current: AppState.host-tab;
+                    chosen(n) => {
+                        AppState.host-tab-pick(n);
+                    }
+                    ring(on) => {
+                        host-tabs.ring = on;
+                    }
+                }
+                if host-tabs.ring && AppState.host-tab == i: TabRing { }
                 tl := Text {
                     text: t;
                     color: AppState.host-tab == i ? Graphite.cyan : Graphite.foreground;

@@ -139,7 +139,16 @@ export default function Assets({ site }: { site: Site }) {
         <LoadingPlaceholder label="Reading the site's images…" kind="detail" />
       )}
       {assets && assets.assets.length === 0 && (
-        <Empty title="No Images Yet">
+        <Empty
+          title="No Images Yet"
+          action={
+            site.assetDirs.length ? (
+              <button type="button" onClick={() => setAdding(true)}>
+                Add Image
+              </button>
+            ) : undefined
+          }
+        >
           {site.assetDirs.length
             ? `No images in ${site.assetDirs.join(", ")} on the site's branch.`
             : "The site's connection names no asset directory."}

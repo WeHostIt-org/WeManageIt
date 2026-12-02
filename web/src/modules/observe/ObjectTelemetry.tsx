@@ -4,7 +4,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 // and its top functions by CPU while a profile store is in use.
 // The queries come from the object itself (see inventory.ts), so nothing
 // needs setting up.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Compass } from "lucide-react";
 import { message } from "../../lib/api";
 import { Panel } from "../../components/workspace";
@@ -32,6 +32,7 @@ import {
 } from "./inventory";
 import { DeployList, RelatedDialog, useDeploys } from "./Related";
 import ProfilesCard from "./profiles/ProfilesCard";
+import { poll } from "../../lib/poll";
 
 // useSignal runs one object's queries, again on every tick.
 function useSignal(queries: Target[], range: Range, tick: number) {
@@ -94,13 +95,11 @@ export default function ObjectTelemetry({
   const [range, setRange] = useState<Range>({ from: "now-1h", to: "now" });
   const [tick, setTick] = useState(0);
   const [related, setRelated] = useState<Record<string, string> | null>(null);
-  const timer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    timer.current = window.setInterval(
+    return poll(
       () => setTick((t) => t + 1),
       Math.max(10, refreshSeconds) * 1000,
     );
-    return () => window.clearInterval(timer.current);
   }, [refreshSeconds]);
   const m = useMemo(() => metricQueries(object), [refKey(object)]);
   const logs = useMemo(

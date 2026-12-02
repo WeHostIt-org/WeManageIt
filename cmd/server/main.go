@@ -4,8 +4,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"io"
+	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -79,6 +80,12 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	defer asService(quit)()
+	// Core's log: WMI_LOG_LEVEL and WMI_LOG_FORMAT (docs/LOGS.md).
+	logOptions, err := platform.LogOptionsFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
+	platform.SetupLogging(logOptions, os.Stderr)
 	// A native installation keeps the web app beside the binary.
 	if os.Getenv("WEB_DIR") == "" {
 		if exe, err := os.Executable(); err == nil {
@@ -127,7 +134,14 @@ func main() {
 		log.Fatal(err)
 	}
 	if count == 0 {
-		log.Printf("First-run setup token (required only once): %s", token)
+		// The first administrator needs it whatever the log level. It stays in
+		// the message (an attribute named like a token would be redacted).
+		msg := "First-run setup token (required only once): " + token
+		if slog.Default().Enabled(context.Background(), slog.LevelWarn) {
+			slog.Warn(msg)
+		} else {
+			fmt.Fprintln(os.Stderr, msg)
+		}
 	}
 	// Core serves HTTPS unless TLS=off, which is meant for running behind
 	// an HTTPS reverse proxy; see docs/TLS.md.
@@ -178,7 +192,7 @@ func main() {
 	// without it they lack Secure and the __Host- prefix (audit 2026-11
 	// L-22). Core cannot tell a proxy from plain HTTP, so it says so.
 	if !tlsOn && os.Getenv("SECURE_COOKIES") == "" {
-		log.Print("WARNING: TLS=off and SECURE_COOKIES is not set, so session cookies are sent without Secure. " +
+		slog.Warn("TLS=off and SECURE_COOKIES is not set, so session cookies are sent without Secure. " +
 			"Behind an HTTPS reverse proxy set SECURE_COOKIES=true; set SECURE_COOKIES=false to silence this on plain HTTP.")
 	}
 	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha})
@@ -225,7 +239,7 @@ func main() {
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	// Core's log lines also go to the service logs, for the UI.
-	log.SetOutput(io.MultiWriter(os.Stderr, app.ServiceLogs.Writer("core")))
+	platform.SetupLogging(logOptions, os.Stderr, app.ServiceLogs.Handler("core"))
 	logsDone := make(chan struct{})
 	go func() { defer close(logsDone); app.ServiceLogs.Run(workerCtx) }()
 	go app.Observability.Run(workerCtx)
@@ -275,9 +289,9 @@ func main() {
 	}
 	for _, s := range extra {
 		go func() {
-			log.Printf("Also listening on %s (plain HTTP)", s.Addr)
+			slog.Info("Also listening (plain HTTP)", "addr", s.Addr)
 			if err := s.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-				log.Printf("HTTP listener %s stopped: %v", s.Addr, err)
+				slog.Error("HTTP listener stopped", "addr", s.Addr, "error", err)
 			}
 		}()
 	}
@@ -340,15 +354,15 @@ func main() {
 	if tlsOn {
 		var l net.Listener
 		if l, err = net.Listen("tcp", srv.Addr); err == nil {
-			log.Printf("WeManageIt %s listening on %s (HTTPS; plain HTTP is redirected)", version.Version, srv.Addr)
+			slog.Info("WeManageIt listening (HTTPS; plain HTTP is redirected)", "version", version.Version, "addr", srv.Addr)
 			err = srv.Serve(server.Sniff(l, srv.TLSConfig))
 		}
 	} else {
-		log.Printf("WeManageIt %s listening on %s (plain HTTP: TLS=off)", version.Version, srv.Addr)
+		slog.Info("WeManageIt listening (plain HTTP: TLS=off)", "version", version.Version, "addr", srv.Addr)
 		err = srv.ListenAndServe()
 	}
 	if err != nil && err != http.ErrServerClosed {
-		log.Printf("HTTP server stopped: %v", err)
+		slog.Error("HTTP server stopped", "error", err)
 	}
 	stopWorker()
 	<-leaderDone

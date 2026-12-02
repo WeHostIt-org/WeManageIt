@@ -10,6 +10,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { LogArchive } from "./LogArchive";
+import { poll } from "../../lib/poll";
 
 type Line = {
   id: number;
@@ -54,8 +55,7 @@ export default function ServiceLogs() {
   useEffect(() => {
     void load();
     if (!live || before) return;
-    const t = setInterval(load, 3000);
-    return () => clearInterval(t);
+    return poll(load, 3000);
   }, [filters, before, live]);
   useEffect(() => {
     void api<string[]>("/service-logs/sources")
@@ -198,8 +198,26 @@ export default function ServiceLogs() {
           </tbody>
         </table>
         {lines.length === 0 && (
-          <Empty title="No Log Lines">
-            Nothing matches, or nothing was logged in the retention period.
+          <Empty
+            title="No Log Lines"
+            action={
+              Object.values(filters).some(Boolean) ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBefore(0);
+                    setDraft(none);
+                    setFilters(none);
+                  }}
+                >
+                  Clear Filters
+                </button>
+              ) : undefined
+            }
+          >
+            {Object.values(filters).some(Boolean)
+              ? "Nothing matches these filters."
+              : "Nothing was logged in the retention period."}
           </Empty>
         )}
       </TableWrap>

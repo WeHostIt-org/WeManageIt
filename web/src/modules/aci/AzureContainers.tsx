@@ -603,7 +603,19 @@ export default function AzureContainers({ user }: { user: User }) {
         </p>
       )}
       {connections.length === 0 ? (
-        <Empty title="No Azure Subscription Connected">
+        <Empty
+          title="No Azure Subscription Connected"
+          action={
+            admin ? (
+              <button
+                type="button"
+                onClick={() => setEditing(blankConnection())}
+              >
+                Connect Azure
+              </button>
+            ) : undefined
+          }
+        >
           Connect a subscription with a service principal to list, create,
           start, stop and delete container groups and read their logs.
         </Empty>

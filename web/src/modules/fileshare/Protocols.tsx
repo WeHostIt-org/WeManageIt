@@ -20,6 +20,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { Panel, Status } from "../../components/workspace";
+import { confirmAction } from "../../components/ConfirmDialog";
 import {
   cidrList,
   connectorOptionText,
@@ -50,6 +51,7 @@ import {
   type HostKey,
 } from "./model";
 import "./fileshare.css";
+import { poll } from "../../lib/poll";
 
 function CopyRow({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -111,10 +113,7 @@ export default function Protocols() {
   useEffect(() => {
     void load();
     // Listener state (sessions, errors) changes without an event.
-    const t = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 15000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 15000);
   }, [load]);
   const { stale } = useLive(
     [
@@ -284,9 +283,11 @@ function SFTPPanel({
   }
   async function rotate() {
     if (
-      !confirm(
-        "Rotate the SSH host key? The current key keeps answering for 7 days while clients learn the new one; after that, clients that did not learn it warn about a changed key.",
-      )
+      !(await confirmAction({
+        title: "Rotate the SSH Host Key?",
+        body: "The current key keeps answering for 7 days while clients learn the new one; after that, clients that did not learn it warn about a changed key.",
+        confirmLabel: "Rotate Key",
+      }))
     )
       return;
     setBusy(true);

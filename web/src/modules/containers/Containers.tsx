@@ -28,6 +28,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { poll } from "../../lib/poll";
 type SortField = "name" | "image" | "state" | "created";
 const pageSize = 50;
 export default function Containers({
@@ -115,10 +116,10 @@ export default function Containers({
   });
   useEffect(() => {
     const first = setTimeout(load, search ? 250 : 0);
-    const timer = setInterval(load, refreshSeconds * 1000);
+    const stopTimer = poll(load, refreshSeconds * 1000);
     return () => {
       clearTimeout(first);
-      clearInterval(timer);
+      stopTimer();
     };
   }, [selected, refreshSeconds, search, filter, sort, offset]);
   const nameOf = (row: Container) =>
@@ -416,6 +417,24 @@ export default function Containers({
                     : search || filter !== "all"
                       ? "No Matching Containers"
                       : "Room for Something New"
+                }
+                action={
+                  error ? undefined : search || filter !== "all" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSearch("");
+                        setFilter("all");
+                        setOffset(0);
+                      }}
+                    >
+                      Clear Filters
+                    </button>
+                  ) : !scoped && admin && selected ? (
+                    <button type="button" onClick={() => setCreate(true)}>
+                      Create Container
+                    </button>
+                  ) : undefined
                 }
               >
                 {error

@@ -59,6 +59,7 @@ import {
   type Version,
 } from "./model";
 import "./runbooks.css";
+import { poll } from "../../lib/poll";
 
 function go(hash: string) {
   history.pushState(null, "", hash);
@@ -185,6 +186,13 @@ function RunbookList({
               <Empty
                 title={
                   deleted ? "No Deleted Runbooks" : "Write Your First Runbook"
+                }
+                action={
+                  deleted ? undefined : (
+                    <button type="button" onClick={() => setCreating(true)}>
+                      New Runbook
+                    </button>
+                  )
                 }
               >
                 {deleted
@@ -810,7 +818,26 @@ function Editor({
           />
         </div>
       ) : (
-        <Empty title="No Steps">Add a step to begin.</Empty>
+        <Empty
+          title="No Steps"
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                set([
+                  ...steps.slice(0, index + 1),
+                  newStep(steps, adding),
+                  ...steps.slice(index + 1),
+                ]);
+                setSelected(index + 1);
+              }}
+            >
+              Add Step
+            </button>
+          }
+        >
+          Add a step to begin.
+        </Empty>
       )}
     </div>
   );
@@ -1857,7 +1884,11 @@ function RunStepCard({
     </Status>
   );
   return (
-    <div className={"rb-step " + s.state + (current ? " current" : "")}>
+    <div
+      className={
+        "rb-step state-surface " + s.state + (current ? " current" : "")
+      }
+    >
       <div className="rb-step-head">
         <span className="rb-number">{index + 1}</span>
         <button
@@ -2024,8 +2055,7 @@ function StepOutput({ run, step }: { run: Run; step: RunStep }) {
   // While it runs, its output grows: read it again every few seconds.
   useEffect(() => {
     if (step.state !== "running") return;
-    const t = setInterval(() => void load(), 3000);
-    return () => clearInterval(t);
+    return poll(() => void load(), 3000);
   }, [step.state, load]);
   return (
     <div className="rb-output">

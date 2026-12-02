@@ -62,11 +62,21 @@ With [high availability](HIGH-AVAILABILITY.md), standbys forward the stream to t
 
 `reload` is debounced and runs one at a time. While the stream is down (refused, buffered by a proxy, or still connecting after 10 seconds), views poll every 15 seconds instead.
 
+Pages that refresh on a timer (the refresh interval in **Settings → General → Workspace**, a running execution's progress, clocks and "updated 4s ago" labels) pause while their browser tab is hidden, so a tab left open in the background sends no requests. When you come back to the tab, anything that fell due while it was hidden refreshes at once, then the usual interval carries on. In code, use `poll(fn, ms)` (inside an effect) or `usePoll(fn, ms)` from `web/src/lib/poll.ts` rather than `setInterval`. Two screens keep polling in the background on purpose: the database maintenance screen and the Core upgrade screen, which wait for Core to restart and reload the tab into the new version as soon as it answers.
+
 These refreshes are quiet: they do not show the loading bar under the header or a spinner in a button. The bar is for pages you open and actions you start (see [Loading States](../DESIGN.md#loading-states)).
 
 When a view holds unsaved input, `dirty` returns true. A change then does not overwrite the input; `LiveNotice` says the view was updated elsewhere and offers **Reload**.
 
-When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**. Errors are logged to the browser console only.
+Each page's code loads the first time the page is opened, so the first visit is quick: the sign-in page, the workspace's frame and Overview come first, and other pages follow when you go to them. While a page's code loads, its skeleton shows (after a short pause, so a page that loads at once does not flash one). A list or table still loading its data shows grey placeholder rows, under the table's real column headings where it has them, so the page does not jump when the rows arrive. The placeholders sweep gently and stand still with **Reduce motion**; screen readers hear "Loading".
+
+When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**.
+
+## Errors and request IDs
+
+When Core refuses or fails a request, the error message on the page ends with a smaller **Request ID** line and **Copy**. Core names every request it answers (the `X-Request-ID` response header, and `request_id` in its JSON error body) and writes the same ID in its log, so quoting it in a bug report, or searching Core's log for it, finds exactly that request. A Core older than this web app sends no ID, and the message shows without one.
+
+The web app also reports errors it did not handle itself to Core, which logs them: errors no code caught, promises nobody waited for, and the render errors that show **Something Went Wrong**. A report holds the error's message and stack, the components it happened in, the page (its path and the page's name only; never what follows `?`, record IDs or a shared link's token), the browser's user agent and the web app's build. Reports are sent only while someone is signed in, each distinct error once, and at most five per page load; a Core without the endpoint turns reporting off until the page is loaded again. They are also logged to the browser console. In code: `web/src/lib/report.ts`, whose `CLIENT_ERRORS_PATH` (`POST /api/client-errors`) is the endpoint.
 
 ## What follows changes
 

@@ -478,7 +478,7 @@ function NewPromotion({
           </Field>
         </div>
         {preview && preview.items.length === 0 && (
-          <Empty title="Nothing to promote">
+          <Empty title="Nothing to Promote">
             The target already has what this workspace has.
           </Empty>
         )}
@@ -745,7 +745,14 @@ export default function Promotions({
         </table>
         {!loaded && <LoadingPlaceholder label="Loading promotions…" inset />}
         {loaded && list.length === 0 && (
-          <Empty title="No Promotions Yet">
+          <Empty
+            title="No Promotions Yet"
+            action={
+              <button type="button" onClick={() => setCreating(true)}>
+                Promote Changes
+              </button>
+            }
+          >
             Promote changes to send this workspace's items to another workspace
             or instance.
           </Empty>

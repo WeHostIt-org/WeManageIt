@@ -41,6 +41,7 @@ import {
 } from "./shared";
 import AssetPage from "./Asset";
 import { tabKeys } from "../../components/workspace";
+import { confirmAction } from "../../components/ConfirmDialog";
 
 type Sort = {
   field: "name" | "kind" | "criticality" | "health" | "location";
@@ -210,6 +211,16 @@ function AssetList({
       )
     : [];
   const a = page?.attention;
+  const filtered = !!(
+    query ||
+    kind.length ||
+    health ||
+    owner ||
+    project ||
+    stage ||
+    critical ||
+    state !== "present"
+  );
   return (
     <>
       {a && (
@@ -425,14 +436,35 @@ function AssetList({
         </ul>
       )}
       {page && page.total === 0 ? (
-        <Empty title="Nothing matches">
-          {query ||
-          kind.length ||
-          health ||
-          owner ||
-          project ||
-          stage ||
-          critical
+        <Empty
+          title="Nothing Matches"
+          action={
+            filtered ? (
+              <button
+                type="button"
+                onClick={() =>
+                  filter(() => {
+                    setQuery("");
+                    setKind([]);
+                    setHealth("");
+                    setOwner("");
+                    setProject("");
+                    setStage("");
+                    setCritical("");
+                    setState("present");
+                  })
+                }
+              >
+                Clear Filters
+              </button>
+            ) : (
+              <button type="button" onClick={() => setCreating(true)}>
+                New Asset
+              </button>
+            )
+          }
+        >
+          {filtered
             ? "Try other filters."
             : "Assets appear as WeManageIt collects Servers, Stacks, containers, clusters and the rest; collection runs every few minutes."}
         </Empty>
@@ -941,9 +973,12 @@ function Projects() {
   }
   async function remove(p: Project) {
     if (
-      !confirm(
-        `Delete the project ${p.name}? Its ${p.assets} assets keep everything else.`,
-      )
+      !(await confirmAction({
+        title: `Delete Project “${p.name}”?`,
+        body: `Its ${p.assets} assets keep everything else.`,
+        confirmLabel: "Delete Project",
+        danger: true,
+      }))
     )
       return;
     try {
@@ -968,7 +1003,14 @@ function Projects() {
       </div>
       <ErrorBox error={error} />
       {projects.length === 0 ? (
-        <Empty title="No Projects">
+        <Empty
+          title="No Projects"
+          action={
+            <button type="button" onClick={() => setEditing({})}>
+              New Project
+            </button>
+          }
+        >
           Create one, then set it on assets or groups of assets.
         </Empty>
       ) : (
@@ -1120,7 +1162,7 @@ function Matches() {
       </div>
       <ErrorBox error={error} />
       {list && list.length === 0 && !error ? (
-        <Empty title="Nothing to review">
+        <Empty title="Nothing to Review">
           Suggested matches and conflicts appear here.
         </Empty>
       ) : (

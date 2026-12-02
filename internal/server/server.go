@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -32,6 +33,7 @@ import (
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/clienterrors"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
@@ -1982,6 +1984,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// the release Core runs, which Core serves next to the binaries.
 	agentModule.ReleaseManifest = versionModule.OwnRelease
 	versionModule.Register(private)
+	// The web app and WeManageIt Desktop report errors they catch to Core's log.
+	clienterrors.New().Register(private)
 	// The health check needs no sign-in, so it says only whether Core is
 	// up: the version (which tells what to attack) is for signed-in users.
 	public.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -2016,7 +2020,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// and preview hosts only their previews (websites.PreviewHosts).
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(websiteModule.PreviewHosts(fileshareModule.FileHosts(uptimeModule.StatusHosts(auditModule.Outer(Security(public))))))), pattern)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: tracing.Middleware(handler, route), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: Requests(NoIndex(tracing.Middleware(handler, route), uptimeModule.StatusSurface), pattern), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop
@@ -2053,9 +2057,11 @@ const permissionsPolicy = "accelerometer=(), ambient-light-sensor=(), bluetooth=
 	"magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
 
 // webFiles serves the web app from webDir: index.html for any path that
-// is not a file, so the app's own routes load it.
+// is not a file, so the app's own routes load it. Files are compressed and
+// cached as static.go says: Vite's hashed /assets/ files for a year, the
+// rest (index.html included) revalidated on every use.
 func webFiles(webDir string) http.HandlerFunc {
-	files := http.FileServer(http.Dir(webDir))
+	files := compressStatic(http.FileServer(http.Dir(webDir)))
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "HEAD" {
 			platform.Error(w, 405, "Method not allowed")
@@ -2065,29 +2071,34 @@ func webFiles(webDir string) http.HandlerFunc {
 			platform.Error(w, 404, "Route not found")
 			return
 		}
+		// clean finds the file (with Windows separators on Windows); urlPath
+		// is the same path with URL slashes, for deciding what it is.
+		// (filepath.Clean reads "//s/…" as a Windows network share, so its
+		// result cannot be matched against URL prefixes there.)
 		clean := filepath.Clean("/" + r.URL.Path)
+		urlPath := path.Clean("/" + r.URL.Path)
 		p := filepath.Join(webDir, clean)
-		if _, err := os.Stat(p); err != nil || clean == "/files" {
+		if _, err := os.Stat(p); err != nil || urlPath == "/files" {
 			// The File Share page (/files/…) is its own small app.
-			page := "index.html"
-			if clean == "/files" || strings.HasPrefix(clean, "/files/") || strings.HasPrefix(clean, `\files`) {
+			page, cache := "index.html", revalidate
+			if urlPath == "/files" || strings.HasPrefix(urlPath, "/files/") {
 				page = "files.html"
-				w.Header().Set("Cache-Control", "no-cache")
 			}
 			// A public link's page (/s/<token>) is the File Share app too,
 			// never kept or indexed.
-			if strings.HasPrefix(clean, "/s/") || strings.HasPrefix(clean, `\s\`) {
-				page = "files.html"
-				w.Header().Set("Cache-Control", "no-store")
+			if strings.HasPrefix(urlPath, "/s/") {
+				page, cache = "files.html", "no-store"
 				w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 			}
-			http.ServeFile(w, r, filepath.Join(webDir, page))
+			w.Header().Set("Cache-Control", cache)
+			compressStatic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.ServeFile(w, r, filepath.Join(webDir, page))
+			})).ServeHTTP(w, r)
 			return
 		}
-		// The service worker and manifest are checked for updates each time.
-		if clean == "/sw.js" || clean == "/manifest.webmanifest" {
-			w.Header().Set("Cache-Control", "no-cache")
-		}
+		// Hashed build files are kept; everything else, such as the
+		// service worker and manifest, is checked for updates each time.
+		w.Header().Set("Cache-Control", staticCacheControl(urlPath))
 		files.ServeHTTP(w, r)
 	}
 }

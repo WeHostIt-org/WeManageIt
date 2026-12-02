@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import type { Site } from "./Sites";
 import { languageOf } from "./Code";
+import { poll } from "../../lib/poll";
 
 const DiffView = lazy(() => import("../actions/DiffView"));
 
@@ -68,8 +69,7 @@ export function ExtractionPanel({
   // A proposal takes minutes; check on it while it is written.
   useEffect(() => {
     if (latest?.state !== "running") return;
-    const timer = window.setInterval(() => void load(), 3000);
-    return () => window.clearInterval(timer);
+    return poll(() => void load(), 3000);
   }, [latest?.id, latest?.state]);
   async function propose() {
     setBusy(true);

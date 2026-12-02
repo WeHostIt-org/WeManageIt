@@ -70,7 +70,16 @@ export function Artifacts({
       </div>
       <ErrorBox error={error} />
       {data.artifacts.length === 0 ? (
-        <Empty title="No SBOMs Yet">
+        <Empty
+          title="No SBOMs Yet"
+          action={
+            admin ? (
+              <button type="button" onClick={() => setImporting(true)}>
+                Import SBOM
+              </button>
+            ) : undefined
+          }
+        >
           Scan a Server to make SBOMs of its images and packages, or import one.
         </Empty>
       ) : (

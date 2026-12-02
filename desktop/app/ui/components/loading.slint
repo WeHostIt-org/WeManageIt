@@ -13,11 +13,13 @@ export component TopProgress inherits Rectangle {
     accessible-role: AccessibleRole.progress-indicator;
     accessible-label: "Loading";
     // 1.2s a pass, eased in and out, from -100% to 250% of its own width.
-    property <float> t: Math.mod(animation-tick() / 1ms, 1200) / 1200;
+    property <float> t: Tokens.reduce-motion ? 0 : Math.mod(animation-tick() / 1ms, 1200) / 1200;
     property <float> e: self.t < 0.5 ? 2 * self.t * self.t : 1 - Math.pow(-2 * self.t + 2, 2) / 2;
+    // With less motion, the whole width, still and lighter, as the web's.
     Rectangle {
-        width: parent.width * 0.4;
-        x: self.width * (-1 + 3.5 * parent.e);
+        width: Tokens.reduce-motion ? parent.width : parent.width * 0.4;
+        x: Tokens.reduce-motion ? 0px : self.width * (-1 + 3.5 * parent.e);
+        opacity: Tokens.reduce-motion ? 0.7 : 1;
         border-radius: 2px;
         background: Graphite.cyan;
     }
@@ -27,7 +29,7 @@ export component TopProgress inherits Rectangle {
 // button's ink, turning once every 0.8s.
 export component Spinner inherits Path {
     in property <color> ink;
-    property <angle> a: Math.mod(animation-tick() / 1ms, 800) / 800 * 360deg;
+    property <angle> a: Tokens.reduce-motion ? 0deg : Math.mod(animation-tick() / 1ms, 800) / 800 * 360deg;
     width: 14px;
     height: 14px;
     viewbox-width: 14;
@@ -51,7 +53,7 @@ export component Spinner inherits Path {
 
 // One grey rounded placeholder shape with a gentle pulse.
 export component Skeleton inherits Rectangle {
-    property <float> t: Math.mod(animation-tick() / 1ms, 2000) / 2000;
+    property <float> t: Tokens.reduce-motion ? 0 : Math.mod(animation-tick() / 1ms, 2000) / 2000;
     height: 14px;
     border-radius: 7px;
     background: Graphite.panel-raised;

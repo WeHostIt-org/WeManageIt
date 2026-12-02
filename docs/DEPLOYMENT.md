@@ -19,6 +19,26 @@ WeManageIt Core is one server process plus PostgreSQL 18. The same image runs ev
 - **Probes:** `/readyz` for readiness and startup (database, dispatcher and schedules), `/livez` for liveness. See [Health probes](API.md#health-probes).
 - **Secrets** (the database password or `DATABASE_URL`, registry credentials) come from the platform's secret store, never inline.
 
+## Search engines
+
+WeManageIt is an administration tool, so Core keeps what it serves out of search engines, whatever the address or domain (website previews included). Public status pages are the exception:
+
+- `/robots.txt` answers `User-agent: *`, `Allow: /status/` and `Disallow: /`, turning crawlers away from everything but status pages.
+- Every other response carries `X-Robots-Tag: noindex, nofollow`, so a page a search engine reaches through a link elsewhere is not listed either.
+- A status page, at its address on Core or on its own domain, may be listed unless its **Hide from search engines** option is on ([Status pages](STATUS-PAGES.md)).
+
+There is nothing else to set. A reverse proxy in front of Core should pass these through rather than serve a `robots.txt` of its own.
+
+## Compression and caching
+
+Core compresses and caches the web app's own files, so pages load quickly without a proxy's help:
+
+- **Compression.** Text files (HTML, JavaScript, CSS, JSON, SVG and the like) of 1 KB or more are sent compressed to browsers that accept it: zstd when the browser accepts it, otherwise gzip. Images, fonts in compressed formats and other already-compressed files are sent as they are, and so are range requests. Responses carry `Vary: Accept-Encoding`, so caches keep the versions apart.
+- **Caching.** The build's files under `/assets/` are named after a hash of their contents, so they are sent with `Cache-Control: public, max-age=31536000, immutable` and browsers keep them for a year. Everything else, `index.html` included, is sent with `Cache-Control: no-cache`: browsers check for a newer copy each time (usually a quick 304), so a new release reaches them as soon as Core restarts.
+- **API answers are neither compressed nor cached.** They are sent with `Cache-Control: no-store`. Not compressing them is deliberate: an answer that holds a secret beside text someone else chose could leak it through its compressed size (the BREACH attack).
+
+A reverse proxy that compresses on its own leaves Core's compressed files as they are; do not configure it to cache or compress `/api/`.
+
 ## Docker Swarm
 
 ```sh

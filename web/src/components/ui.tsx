@@ -9,11 +9,21 @@ import {
   type ReactNode,
   type ReactElement,
   type HTMLAttributes,
+  type KeyboardEvent,
+  type RefObject,
 } from "react";
-import { X, ArrowUpRight, Layers3 } from "lucide-react";
+import {
+  X,
+  ArrowUpRight,
+  Layers3,
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+} from "lucide-react";
 import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
 import { parseBlock } from "../modules/agents/agentOptions";
+import { splitRequestId } from "../lib/api";
 export function Brand() {
   return (
     <div className="brand">
@@ -38,23 +48,49 @@ export function Badge({
     </span>
   );
 }
+export type NoticeState = "good" | "warn" | "bad";
+const stateIcons = { good: CheckCircle2, warn: AlertTriangle, bad: Ban };
+// StateIcon leads a notice on a .state-surface (evolution.css) so its state
+// is never told by colour alone: a check, a warning triangle or a blocked
+// circle, in the state's colour. Decorative: the notice's words say it too.
+export function StateIcon({
+  state,
+  size = 16,
+}: {
+  state: NoticeState;
+  size?: number;
+}) {
+  const Icon = stateIcons[state];
+  return <Icon className="state-icon" size={size} aria-hidden="true" />;
+}
+// Empty says why a list or page has nothing to show and offers the next
+// step: action is the page's own create, add or connect action (or Clear
+// Filters when a filter emptied it), shown only where the person may use
+// it; secondary is a quieter extra, such as the page's docs link.
 export function Empty({
   title,
   children,
   action,
+  secondary,
 }: {
   title: string;
   children: ReactNode;
   action?: ReactNode;
+  secondary?: ReactNode;
 }) {
   return (
     <div className="empty">
-      <div className="empty-icon">
+      <div className="empty-icon" aria-hidden="true">
         <Layers3 size={28} />
       </div>
       <h3>{title}</h3>
       <p>{children}</p>
-      {action}
+      {(action || secondary) && (
+        <div className="empty-actions">
+          {action}
+          {secondary}
+        </div>
+      )}
     </div>
   );
 }
@@ -162,12 +198,26 @@ export function TableWrap({
     </div>
   );
 }
+// outsideBox tells whether a point lies outside a box (a click on a modal
+// dialog's backdrop).
+export function outsideBox(
+  r: { left: number; right: number; top: number; bottom: number },
+  x: number,
+  y: number,
+) {
+  return x < r.left || x > r.right || y < r.top || y > r.bottom;
+}
 export function Modal({
   title,
   children,
   onClose,
   wide = false,
   medium = false,
+  role,
+  describedBy,
+  initialFocus,
+  closeOnBackdrop = false,
+  onKeyDown,
 }: {
   title: string;
   children: ReactNode;
@@ -175,6 +225,16 @@ export function Modal({
   wide?: boolean;
   // medium suits pick-lists: wider than a form, and its .pick-list scrolls.
   medium?: boolean;
+  // role "alertdialog" suits a question that needs an answer (ConfirmDialog).
+  role?: "dialog" | "alertdialog";
+  // describedBy is the id of the text that says what the dialog is about.
+  describedBy?: string;
+  // initialFocus takes focus when the dialog opens, instead of the first
+  // control.
+  initialFocus?: RefObject<HTMLElement | null>;
+  // closeOnBackdrop closes the dialog on a click outside its box.
+  closeOnBackdrop?: boolean;
+  onKeyDown?: (e: KeyboardEvent<HTMLDialogElement>) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const heading = useId();
@@ -182,18 +242,42 @@ export function Modal({
     // Focus returns to whatever opened the dialog.
     const opener = document.activeElement as HTMLElement | null;
     ref.current?.showModal();
+    initialFocus?.current?.focus();
     const d = ref.current;
     return () => {
       d?.close();
       if (opener?.isConnected) opener.focus();
     };
+    // Runs once, when the dialog opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <dialog
       ref={ref}
       className={wide ? "modal wide" : medium ? "modal medium" : "modal"}
+      role={role}
       aria-labelledby={heading}
+      aria-describedby={describedBy}
+      aria-modal={role === "alertdialog" ? true : undefined}
       onCancel={onClose}
+      onKeyDown={onKeyDown}
+      onClick={
+        closeOnBackdrop
+          ? (e) => {
+              // The backdrop belongs to the dialog element: a click on it
+              // lands outside the dialog's box.
+              if (
+                e.target === e.currentTarget &&
+                outsideBox(
+                  e.currentTarget.getBoundingClientRect(),
+                  e.clientX,
+                  e.clientY,
+                )
+              )
+                onClose();
+            }
+          : undefined
+      }
     >
       <div className="modal-head">
         <h2 id={heading}>{title}</h2>
@@ -253,14 +337,42 @@ export function LiveNotice({
 // ErrorBox shows an error; a refusal because an agent option is off on the
 // server (such as "Restart the agent with -backups") becomes an
 // explanation with Change Agent Options (AgentOptionBlock).
+// An API error's request ID (message() in lib/api.ts adds it) shows under
+// the message, quieter, with Copy, for a bug report or Core's log.
 export function ErrorBox({ error }: { error: string }) {
   const block = parseBlock(error);
   if (block) return <AgentOptionBlock block={block} />;
-  return error ? (
+  if (!error) return null;
+  const { text, requestId } = splitRequestId(error);
+  return (
     <div className="error" role="alert">
-      {error}
+      {text}
+      {requestId && <RequestId id={requestId} />}
     </div>
-  ) : null;
+  );
+}
+function RequestId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="request-id">
+      <span>
+        Request ID: <code className="mono">{id}</code>
+      </span>
+      <button
+        type="button"
+        className="text-button"
+        aria-label={copied ? "Request ID copied" : "Copy request ID"}
+        onClick={() => {
+          void navigator.clipboard
+            ?.writeText(id)
+            .then(() => setCopied(true))
+            .catch(() => {});
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+    </span>
+  );
 }
 export function SectionTitle({
   title,

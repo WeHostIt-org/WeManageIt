@@ -1171,6 +1171,8 @@ export global AppState {
     in-out property <int> theme-choice: 2;
     in-out property <bool> more-contrast-choice;
     in-out property <bool> compact-choice;
+    // The computer asks for less motion (platform::reduce_motion).
+    in property <bool> reduce-motion;
     callback appearance-changed();
     // The account menu under the avatar.
     in-out property <bool> account-open;

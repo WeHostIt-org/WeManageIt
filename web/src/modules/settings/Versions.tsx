@@ -1,16 +1,18 @@
 import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowUpCircle,
-  Copy,
-  PackageCheck,
-  X,
-} from "lucide-react";
+import { ArrowUpCircle, Copy, PackageCheck, X } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { Badge, ErrorBox, Field, LiveNotice, Modal } from "../../components/ui";
+import {
+  Badge,
+  ErrorBox,
+  Field,
+  LiveNotice,
+  Modal,
+  StateIcon,
+} from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
+import { poll } from "../../lib/poll";
 
 type Eligibility = {
   eligible: boolean;
@@ -140,8 +142,7 @@ export function Versions() {
   );
   useEffect(() => {
     if (!agentsRunning) return;
-    const t = setInterval(() => void load().catch(() => {}), 3000);
-    return () => clearInterval(t);
+    return poll(() => void load().catch(() => {}), 3000);
   }, [agentsRunning]);
   async function act(
     fn: () => Promise<Overview>,
@@ -303,11 +304,11 @@ export function Versions() {
       )}
       {o.database?.notice && (
         <div
-          className="notice database-image-notice"
+          className="notice database-image-notice state-surface state-warn"
           role="note"
           aria-label="Database image"
         >
-          <AlertTriangle size={18} aria-hidden="true" />
+          <StateIcon state="warn" size={18} />
           <div>
             <strong>Update compose.yaml&apos;s Database Image</strong>
             <p className="small">
@@ -604,8 +605,7 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
     const load = () =>
       void api<Overview>("/versions").then(setO, () => setO(null));
     load();
-    const t = setInterval(load, 60 * 60 * 1000);
-    return () => clearInterval(t);
+    return poll(load, 60 * 60 * 1000);
   }, []);
   if (!o) return null;
   if (o.upgrade?.status === "running")

@@ -514,7 +514,18 @@ export default function Builds({
       {!loaded ? (
         <LoadingPlaceholder label="Loading Builds…" />
       ) : builds.length === 0 ? (
-        <Empty title="No Builds Yet">
+        <Empty
+          title="No Builds Yet"
+          action={
+            <button
+              type="button"
+              disabled={environments.length === 0}
+              onClick={() => setEditing(blank())}
+            >
+              New Build
+            </button>
+          }
+        >
           Build an image from a Git repository, a Dockerfile written here or a
           context on a Server. Builds run on a Docker engine or on a Server
           whose agent runs with -builds, and can push to your registries.

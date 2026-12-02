@@ -33,6 +33,7 @@ import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
 import { ContainerPanels } from "../marketplace/Contributions";
 import { exploreFor } from "../observe/inventory";
 import ObserveTab from "./ObserveTab";
+import { poll } from "../../lib/poll";
 
 export type ContainerSummary = {
   id: string;
@@ -185,8 +186,7 @@ export default function ContainerWorkspace({
     instance.current = "";
     opened.current = Date.now();
     void load();
-    const timer = setInterval(load, refreshSeconds * 1000);
-    return () => clearInterval(timer);
+    return poll(load, refreshSeconds * 1000);
   }, [environment.id, name, refreshSeconds]);
   // API changes to this Server's containers, such as a removal, reload it.
   useLive(["api:" + list], load, { poll: refreshSeconds * 1000 });

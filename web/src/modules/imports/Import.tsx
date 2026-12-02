@@ -500,7 +500,7 @@ export default function Import({
             </table>
           </TableWrap>
           {plan.items.length === 0 && (
-            <Empty title="Nothing to import">
+            <Empty title="Nothing to Import">
               The source has no resources WeManageIt can import.
             </Empty>
           )}
