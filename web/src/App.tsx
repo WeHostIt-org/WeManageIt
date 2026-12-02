@@ -187,6 +187,7 @@ import {
 } from "./modules/notify/Notifications";
 import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { keepTabWithin } from "./components/ConfirmDialog";
 import {
   editors,
   type Invitation,
@@ -761,7 +762,8 @@ export default function App() {
     settings.instanceName,
   ]);
   // The mobile navigation drawer: opening it moves focus to its first item,
-  // Escape closes it, and closing it returns focus to the menu button.
+  // Tab and Shift+Tab stay inside it, Escape or the backdrop closes it, and
+  // closing it returns focus to the menu button.
   const menuButton = useRef<HTMLButtonElement>(null);
   const navDrawer = useRef<HTMLElement>(null);
   const drawerWasOpen = useRef(false);
@@ -770,7 +772,17 @@ export default function App() {
       drawerWasOpen.current = true;
       navDrawer.current?.querySelector<HTMLElement>("nav button")?.focus();
       const onKey = (e: KeyboardEvent) => {
-        if (e.key !== "Escape" || e.defaultPrevented) return;
+        if (e.defaultPrevented) return;
+        if (e.key === "Tab") {
+          // Only the drawer, while the rest of the page is inert under it.
+          if (
+            navDrawer.current &&
+            window.matchMedia("(max-width: 800px)").matches
+          )
+            keepTabWithin(navDrawer.current, e);
+          return;
+        }
+        if (e.key !== "Escape") return;
         e.preventDefault();
         setMobile(false);
       };
@@ -2026,6 +2038,15 @@ export default function App() {
           </button>
         </nav>
       </aside>
+      {narrow && mobile && (
+        // The dimmed page behind the open drawer: a click on it closes the
+        // drawer. Keyboard users have Escape and the close button.
+        <div
+          className="nav-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobile(false)}
+        />
+      )}
       <div className="main-shell" inert={narrow && mobile}>
         <header className="topbar">
           <button
