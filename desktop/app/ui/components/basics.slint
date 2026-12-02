@@ -407,6 +407,46 @@ export component Small inherits Text {
     wrap: word-wrap;
 }
 
+// The web's Request ID under an error: the server's ID for the failed
+// request, muted, with Copy for a support ticket. Empty id shows nothing.
+export component RequestId inherits HorizontalLayout {
+    in property <string> id;
+    callback copy(string);
+    property <bool> copied;
+    changed id => {
+        root.copied = false;
+    }
+    spacing: 8px;
+    alignment: start;
+    visible: root.id != "";
+    height: root.id != "" ? self.preferred-height : 0px;
+    Text {
+        text: "Request ID: " + root.id;
+        color: Graphite.muted;
+        font-size: 12.5px;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.text;
+    }
+    cp := Press {
+        label: root.copied ? "Copied" : "Copy Request ID";
+        width: ct.preferred-width + 8px;
+        ring-radius: 4px;
+        clicked => {
+            root.copy(root.id);
+            root.copied = true;
+        }
+        ct := Text {
+            x: 4px;
+            height: parent.height;
+            text: root.copied ? "Copied" : "Copy";
+            color: Graphite.cyan;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
 // A labelled text field. The label is also the field's accessible name.
 export component Field inherits VerticalLayout {
     in property <string> label;

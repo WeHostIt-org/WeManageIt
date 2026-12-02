@@ -67,6 +67,10 @@ pub enum Error {
         status: u16,
         message: String,
         body: Value,
+        /// The server's ID for the request, for support: the body's
+        /// `request_id`, else the `X-Request-ID` header; `None` when it
+        /// sent neither.
+        request_id: Option<String>,
     },
     /// A body could not be encoded or a response decoded.
     Json(serde_json::Error),
@@ -93,6 +97,25 @@ impl Error {
     pub fn needs_step_up(&self) -> bool {
         matches!(self, Error::Api { status: 403, body, .. } if body.get("stepUp").is_some())
     }
+
+    /// The server's ID for a rejected request, when it sent one.
+    pub fn request_id(&self) -> Option<&str> {
+        match self {
+            Error::Api { request_id, .. } => request_id.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+/// A rejected request's ID: the body's `request_id`, else the
+/// `X-Request-ID` header, else `None`. Blank values count as absent.
+pub fn request_id_of(body: &Value, header: Option<&str>) -> Option<String> {
+    body.get("request_id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .or_else(|| header.map(str::trim).filter(|x| !x.is_empty()))
+        .map(str::to_string)
 }
 
 impl fmt::Display for Error {
@@ -314,6 +337,7 @@ impl Client {
         if status.is_success() {
             return Ok(response);
         }
+        let header = response.headers().get("x-request-id").and_then(|v| v.to_str().ok()).map(str::to_string);
         let text = response.text().await?;
         let data: Value = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::String(text)) };
         let message = data
@@ -321,7 +345,8 @@ impl Client {
             .and_then(Value::as_str)
             .map(str::to_string)
             .unwrap_or_else(|| status.canonical_reason().unwrap_or("request failed").to_string());
-        Err(Error::Api { status: status.as_u16(), message, body: data })
+        let request_id = request_id_of(&data, header.as_deref());
+        Err(Error::Api { status: status.as_u16(), message, body: data, request_id })
     }
 
     /// Takes a rotated session token from Set-Cookie.
@@ -510,8 +535,26 @@ mod tests {
 
     #[test]
     fn spots_step_up() {
-        let e = Error::Api { status: 403, message: "Confirm it's you".into(), body: serde_json::json!({"error": "x", "stepUp": {"methods": ["totp"]}}) };
+        let e = Error::Api {
+            status: 403,
+            message: "Confirm it's you".into(),
+            body: serde_json::json!({"error": "x", "stepUp": {"methods": ["totp"]}}),
+            request_id: None,
+        };
         assert!(e.needs_step_up());
-        assert!(!Error::Api { status: 403, message: "no".into(), body: Value::Null }.needs_step_up());
+        assert!(!Error::Api { status: 403, message: "no".into(), body: Value::Null, request_id: None }.needs_step_up());
+    }
+
+    #[test]
+    fn request_id_prefers_the_body_then_the_header() {
+        let body = serde_json::json!({"error": "x", "request_id": "body-1"});
+        assert_eq!(request_id_of(&body, Some("head-1")).as_deref(), Some("body-1"));
+        assert_eq!(request_id_of(&serde_json::json!({"error": "x"}), Some("head-1")).as_deref(), Some("head-1"));
+        assert_eq!(request_id_of(&serde_json::json!({"request_id": "  "}), Some(" head-2 ")).as_deref(), Some("head-2"));
+        assert_eq!(request_id_of(&Value::Null, None), None);
+        assert_eq!(request_id_of(&Value::String("not json".into()), Some("")), None);
+        let e = Error::Api { status: 500, message: "x".into(), body: Value::Null, request_id: Some("r1".into()) };
+        assert_eq!(e.request_id(), Some("r1"));
+        assert_eq!(Error::Config("x".into()).request_id(), None);
     }
 }

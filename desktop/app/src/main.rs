@@ -38,6 +38,7 @@ mod panels;
 mod password;
 mod platforms;
 mod record;
+mod reports;
 mod rows;
 mod search;
 mod servers;
@@ -191,6 +192,8 @@ fn main() {
         println!("WeManageIt Desktop {}", wmi_desktop_core::APP_VERSION);
         return;
     }
+    // Panics go to the signed-in server too (src/reports.rs).
+    reports::install();
     let ui = AppWindow::new().expect("create the window");
     let state = ui.global::<AppState>();
     state.set_app_version(wmi_desktop_core::APP_VERSION.into());
@@ -449,6 +452,11 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             if let Ok(mut clip) = arboard::Clipboard::new() {
                 let _ = clip.set_text(p.url.clone());
             }
+        }
+    });
+    state.on_copy_text(|text| {
+        if let Ok(mut clip) = arboard::Clipboard::new() {
+            let _ = clip.set_text(text.to_string());
         }
     });
     let a = app.clone();
@@ -774,6 +782,7 @@ impl App {
         if let Some(old) = self.conn.borrow_mut().take() {
             let _ = old.stop.send(true);
         }
+        reports::signed_in(&client, self.rt.handle());
         self.web_forget();
         let (stop, stop_rx) = watch::channel(false);
         let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
@@ -881,6 +890,7 @@ impl App {
     }
 
     fn sign_out(&self) {
+        reports::signed_out();
         let Some(ui) = self.ui.upgrade() else { return };
         self.web_forget();
         self.nav_forget();

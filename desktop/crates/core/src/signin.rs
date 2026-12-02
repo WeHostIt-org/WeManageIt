@@ -227,6 +227,7 @@ async fn post_auth(
     if status.is_success() {
         return Ok(response);
     }
+    let header = response.headers().get("x-request-id").and_then(|v| v.to_str().ok()).map(str::to_string);
     let text = response.text().await.unwrap_or_default();
     let data: serde_json::Value = serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
     let message = data
@@ -234,7 +235,8 @@ async fn post_auth(
         .and_then(serde_json::Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| status.canonical_reason().unwrap_or("request failed").to_string());
-    Err(SignInError::Api(wemanageit::Error::Api { status: status.as_u16(), message, body: data }))
+    let request_id = wemanageit::request_id_of(&data, header.as_deref());
+    Err(SignInError::Api(wemanageit::Error::Api { status: status.as_u16(), message, body: data, request_id }))
 }
 
 /// The session cookie a sign-in set becomes the client's session; `/api/me`

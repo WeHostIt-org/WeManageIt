@@ -4,7 +4,7 @@
 // one-time secret dialog shows a token or key Core returns once.
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
-import { Button, Tag, Press, PressArea, StateSurface, StateIcon } from "basics.slint";
+import { Button, Tag, Press, PressArea, StateSurface, StateIcon, RequestId } from "basics.slint";
 import { SkeletonDialog } from "loading.slint";
 import { Icon, Status } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
@@ -2092,6 +2092,12 @@ export component FormBody inherits VerticalLayout {
             font-size: Tokens.small-font;
             wrap: word-wrap;
             accessible-role: AccessibleRole.text;
+        }
+    }
+    if AppState.form-error != "" && AppState.form-error-request-id != "": RequestId {
+        id: AppState.form-error-request-id;
+        copy(t) => {
+            AppState.copy-text(t);
         }
     }
     if AppState.form-notice != "": Text {

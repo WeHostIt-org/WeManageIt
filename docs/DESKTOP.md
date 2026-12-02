@@ -206,6 +206,11 @@ Choosing a stack opens its page, laid out as in the browser. Breadcrumbs lead to
 - **Logs** follows every service of the stack in the log viewer.
 - **Info** (Git stacks), **Configuration**, **Software**, **Observe** and **Cost** show the browser's own tabs inside the window. **Review and Deploy** opens Configuration, where the Compose editor reviews and deploys a change.
 
+## When something goes wrong
+
+- **Request ID.** When your server refuses or fails a request and gives it an ID, the error under a form, and the note at the right above a list, end with a muted **Request ID** and **Copy**: give that ID to your administrator, who can find the request in the server's log. The app takes the ID from the server's answer, or from its `X-Request-ID` header, and shows nothing when there is neither. Other messages show it as a last line of their text.
+- **Error reports.** As the web app does, the desktop app tells the signed-in server when it crashes or gets an answer it cannot use (a server error, or an answer it cannot read), through `POST /api/client-errors`. A report has the error's message and, for a crash, where in the app it happened; the area of the app as a page name; the app's name, version and operating system; and nothing about you or your computer: web and IP addresses, e-mail addresses, the user name in folder paths and anything that looks like a key or token are removed first. Identical errors are sent once, and at most five reports go per run, only while you are signed in with a session (not with an API key). A server without the endpoint turns reporting off until the app restarts, and a report that cannot be sent is dropped without a message; reporting never stops or slows the app.
+
 ## Notifications
 
 New items in your notification inbox also appear as notifications from your operating system. On Linux, click one to open what it is about. The server decides what reaches your inbox, under **Settings › Notifications** in the web app.
