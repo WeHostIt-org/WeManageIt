@@ -304,9 +304,15 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 	if len(fixes.Candidates) != 1 || fixes.Candidates[0].Source != "os-package" || !strings.Contains(fmt.Sprint(fixes.Candidates[0].Verdicts), "apt offers libssl3 3.0.15-1~deb12u1 from bookworm-security/main, at or above the fix 3.0.15-1~deb12u1 (dpkg --compare-versions 3.0.15-1~deb12u1 eq 3.0.15-1~deb12u1)") {
 		t.Fatalf("libssl fixes %+v", fixes)
 	}
-	// Checking changed nothing on the server.
-	for _, r := range ran {
-		if strings.HasPrefix(r, "apt-get") || strings.HasPrefix(r, "systemctl") {
+	// Checking changed nothing on the server. systemctl's questions are not
+	// changes, and Core asks them on its own schedule (the agent's facts list
+	// the enabled units), so only the commands that act count.
+	asks := regexp.MustCompile(`^systemctl (list-unit-files|list-units|is-active|is-enabled|show)\b`)
+	mu.Lock()
+	checked := slices.Clone(ran)
+	mu.Unlock()
+	for _, r := range checked {
+		if strings.HasPrefix(r, "apt-get") || (strings.HasPrefix(r, "systemctl") && !asks.MatchString(r)) {
 			t.Fatalf("the check ran %s", r)
 		}
 	}
