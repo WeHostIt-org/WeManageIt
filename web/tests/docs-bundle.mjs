@@ -21,7 +21,9 @@ after(() => fs.rmSync(out, { recursive: true, force: true }));
 const vite = await createServer({
   root: web,
   logLevel: "error",
-  server: { middlewareMode: true, hmr: false, ws: false },
+  // No file watcher: the module is loaded once, and a shared CI runner
+  // can be out of watch handles (EMFILE).
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
   appType: "custom",
   // Only catalog.ts is loaded; nothing needs pre-bundling.
   optimizeDeps: { noDiscovery: true, entries: [] },
