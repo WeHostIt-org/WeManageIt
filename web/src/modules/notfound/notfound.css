@@ -1,16 +1,10 @@
-/* Page Not Found (NotFound.tsx): a long or odd address wraps anywhere and
-   is cut after a few lines rather than stretching the page. */
+/* Page Not Found (NotFound.tsx): the address sits inside the sentence and
+   wraps anywhere, so a long one never stretches the page; NotFound shortens
+   a very long one. */
 .not-found .empty p {
   max-width: 28rem;
 }
 .not-found-path {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  max-width: 100%;
-  margin: var(--space-4) 0;
-  overflow: hidden;
   overflow-wrap: anywhere;
   word-break: break-all;
   color: var(--foreground);
