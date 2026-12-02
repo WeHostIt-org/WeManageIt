@@ -36,3 +36,20 @@ try {
 } catch {
   // The app applies the preference when it starts.
 }
+
+// The pixel wordmark font (graphite.css) is wanted by the sidebar, the boot
+// screen, sign-in and the upgrade page. Ask for it now on those pages so the
+// wordmark swaps in sooner; pages without the wordmark skip it.
+try {
+  if (!/^\/(apps|approve|form|chat|files|s)\//.test(location.pathname)) {
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "font";
+    link.type = "font/ttf";
+    link.crossOrigin = "anonymous";
+    link.href = "/fonts/press-start-2p/PressStart2P-Regular.ttf";
+    document.head.appendChild(link);
+  }
+} catch {
+  // The stylesheet still loads the font when the wordmark is drawn.
+}

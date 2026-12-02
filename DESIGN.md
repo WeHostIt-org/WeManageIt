@@ -168,7 +168,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 **Interface Font:** the shared sans stack set in styles.css (Segoe UI, sans-serif)
 **Mono Font:** Cascadia Code (with Consolas, monospace) for code, logs, digests and identifiers
-**Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License)
+**Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License). It loads with `font-display: swap`, and the pre-paint script (src/boot/appearance.ts) preloads it only on pages that draw the wordmark (not /apps/, /approve/, /form/, /chat/, /files/ or /s/). The full font file ships as is: a subset would need a renamed font under the licence's Reserved Font Name rule, and a subsetting tool.
 
 **Character:** one plain sans at three reading sizes; weight and colour, not new families, carry hierarchy.
 
