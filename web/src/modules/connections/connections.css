@@ -292,8 +292,10 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.cn-tree-item:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .cn-tree-item:hover {
+    background: var(--panel-raised);
+  }
 }
 .cn-tree-item.selected {
   background: var(--selected);

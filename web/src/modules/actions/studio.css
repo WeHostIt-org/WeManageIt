@@ -73,9 +73,11 @@
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
-.studio-header .crumb-link:hover:not(:disabled) {
-  background: none;
-  color: var(--foreground);
+@media (hover: hover) {
+  .studio-header .crumb-link:hover:not(:disabled) {
+    background: none;
+    color: var(--foreground);
+  }
 }
 .studio-title {
   display: flex;
@@ -136,8 +138,10 @@ button.studio-test {
   color: var(--cyan);
   background: transparent;
 }
-.studio button.studio-test:hover:not(:disabled) {
-  background: var(--selected);
+@media (hover: hover) {
+  .studio button.studio-test:hover:not(:disabled) {
+    background: var(--selected);
+  }
 }
 .studio-more {
   position: relative;
@@ -180,8 +184,10 @@ button.studio-test {
   background: transparent;
   font-weight: 500;
 }
-.studio .studio-menu button:hover:not(:disabled) {
-  background: var(--selected);
+@media (hover: hover) {
+  .studio .studio-menu button:hover:not(:disabled) {
+    background: var(--selected);
+  }
 }
 .studio-menu button.danger {
   color: var(--st-bad);
@@ -279,9 +285,13 @@ button.studio-test {
   height: 2px;
   width: 2.5rem;
 }
-.studio-splitter:hover::after,
 .studio-splitter:focus-visible::after {
   background: var(--cyan);
+}
+@media (hover: hover) {
+  .studio-splitter:hover::after {
+    background: var(--cyan);
+  }
 }
 .studio-splitter:focus-visible {
   outline: 2px solid var(--cyan);
@@ -378,15 +388,23 @@ button.studio-test {
 .explorer-folder-toggle {
   color: var(--secondary);
 }
-.studio .explorer-item:hover:not(:disabled),
-.studio .explorer-folder-toggle:hover:not(:disabled) {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .studio .explorer-item:hover:not(:disabled),
+  .studio .explorer-folder-toggle:hover:not(:disabled) {
+    background: var(--panel-raised);
+  }
 }
-.studio .explorer-item.active,
-.studio .explorer-item.active:hover:not(:disabled) {
+.studio .explorer-item.active {
   background: var(--selected);
   color: var(--foreground);
   font-weight: 600;
+}
+@media (hover: hover) {
+  .studio .explorer-item.active:hover:not(:disabled) {
+    background: var(--selected);
+    color: var(--foreground);
+    font-weight: 600;
+  }
 }
 .explorer-item.active .explorer-mark {
   background: var(--panel);
@@ -497,9 +515,11 @@ div.explorer-empty p {
   font-weight: 500;
   font-size: var(--text-data, 0.9375rem);
 }
-.studio .studio-tabs button:hover:not(:disabled) {
-  background: transparent;
-  color: var(--foreground);
+@media (hover: hover) {
+  .studio .studio-tabs button:hover:not(:disabled) {
+    background: transparent;
+    color: var(--foreground);
+  }
 }
 .studio-tabs button.active {
   color: var(--foreground);
@@ -975,11 +995,17 @@ button.inspector-test kbd:first-of-type {
     color: var(--secondary);
     font-weight: 500;
   }
-  .studio .studio-views button.active,
-  .studio .studio-views button.active:hover:not(:disabled) {
+  .studio .studio-views button.active {
     background: var(--selected);
     color: var(--foreground);
     font-weight: 600;
+  }
+  @media (hover: hover) {
+    .studio .studio-views button.active:hover:not(:disabled) {
+      background: var(--selected);
+      color: var(--foreground);
+      font-weight: 600;
+    }
   }
   .studio-frame,
   .studio-frame[data-empty],

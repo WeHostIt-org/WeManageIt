@@ -55,9 +55,11 @@
   font-weight: 600;
   margin-bottom: -1px;
 }
-.wv-boards button:hover:not(:disabled) {
-  background: none;
-  color: var(--foreground);
+@media (hover: hover) {
+  .wv-boards button:hover:not(:disabled) {
+    background: none;
+    color: var(--foreground);
+  }
 }
 .wv-boards button[aria-current="page"] {
   color: var(--cyan);
@@ -191,9 +193,11 @@
   border: 0;
   background: none;
 }
-.wv-status-link:hover:not(:disabled) {
-  background: none;
-  text-decoration: underline;
+@media (hover: hover) {
+  .wv-status-link:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
+  }
 }
 .wv-tile-actions,
 .wv-tabs-tools {
@@ -210,12 +214,14 @@
   min-height: 2rem;
   color: var(--secondary);
 }
-.wv-tile-actions .icon-button:hover:not(:disabled),
-.wv-tile-actions .icon-link:hover,
-.wv-tabs-tools .icon-button:hover:not(:disabled),
-.wv-tabs-tools .icon-link:hover {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .wv-tile-actions .icon-button:hover:not(:disabled),
+  .wv-tile-actions .icon-link:hover,
+  .wv-tabs-tools .icon-button:hover:not(:disabled),
+  .wv-tabs-tools .icon-link:hover {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
 @container (max-width: 20rem) {
   .wv-host {
@@ -392,8 +398,10 @@ body.wv-busy {
   font-weight: 600;
   text-decoration: none;
 }
-.wv-open:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .wv-open:hover {
+    background: var(--panel-raised);
+  }
 }
 
 /* Resizing: a corner handle that snaps to columns and rows. */
@@ -427,12 +435,18 @@ body.wv-busy {
 .wv-resize:focus-visible {
   opacity: 1;
 }
-.wv-resize:hover:not(:disabled) {
-  background: none;
+@media (hover: hover) {
+  .wv-resize:hover:not(:disabled) {
+    background: none;
+  }
 }
-.wv-resize:hover::after,
 .wv-resize:focus-visible::after {
   border-color: var(--cyan);
+}
+@media (hover: hover) {
+  .wv-resize:hover::after {
+    border-color: var(--cyan);
+  }
 }
 .wv-size {
   position: absolute;
@@ -487,9 +501,11 @@ body.wv-busy {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.wv-tabs-list [role="tab"]:hover:not(:disabled) {
-  background: none;
-  color: var(--foreground);
+@media (hover: hover) {
+  .wv-tabs-list [role="tab"]:hover:not(:disabled) {
+    background: none;
+    color: var(--foreground);
+  }
 }
 .wv-tabs-list [role="tab"][aria-selected="true"] {
   color: var(--cyan);

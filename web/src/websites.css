@@ -50,8 +50,10 @@
   color: var(--secondary);
   font-size: var(--text-detail);
 }
-.row-link:hover strong {
-  color: var(--cyan);
+@media (hover: hover) {
+  .row-link:hover strong {
+    color: var(--cyan);
+  }
 }
 .cell-actions {
   width: 1%;
@@ -146,9 +148,11 @@
   text-align: left;
   min-height: 2.75rem;
 }
-.content-files button:hover {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .content-files button:hover {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
 .content-files button[aria-current] {
   background: var(--selected);
@@ -325,8 +329,10 @@
   color: var(--foreground);
   text-align: left;
 }
-.content-record-toggle:hover strong {
-  color: var(--cyan);
+@media (hover: hover) {
+  .content-record-toggle:hover strong {
+    color: var(--cyan);
+  }
 }
 .content-record-toggle .muted {
   font-size: var(--text-detail);
@@ -552,8 +558,10 @@
   color: var(--foreground);
   text-align: left;
 }
-.asset-card:hover {
-  border-color: var(--secondary);
+@media (hover: hover) {
+  .asset-card:hover {
+    border-color: var(--secondary);
+  }
 }
 .asset-card[aria-pressed="true"] {
   border-color: var(--cyan);
@@ -732,9 +740,11 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.code-files li button:hover {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .code-files li button:hover {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
 .code-files li button[aria-current] {
   background: var(--selected);
@@ -1035,8 +1045,10 @@
   border-color: transparent;
   font-weight: 650;
 }
-.pv-actions a.button.primary:hover {
-  background: #52def2;
+@media (hover: hover) {
+  .pv-actions a.button.primary:hover {
+    background: #52def2;
+  }
 }
 .pv-history {
   margin-bottom: var(--gap, var(--space-16));

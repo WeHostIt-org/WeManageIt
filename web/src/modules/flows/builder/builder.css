@@ -169,10 +169,14 @@
   cursor: grab;
   color: var(--foreground);
 }
-.bn-palette-item:hover,
 .bn-palette-item.first,
 .bn-palette-item:focus-visible {
   background: var(--panel-raised);
+}
+@media (hover: hover) {
+  .bn-palette-item:hover {
+    background: var(--panel-raised);
+  }
 }
 .bn-palette-item.first {
   border-color: var(--edge);
@@ -344,10 +348,15 @@
 .bn-node .react-flow__handle.error {
   border-color: var(--status-bad);
 }
-.bn-node .react-flow__handle:hover,
 .bn-node .react-flow__handle.connectingto {
   background: var(--cyan);
   border-color: var(--cyan);
+}
+@media (hover: hover) {
+  .bn-node .react-flow__handle:hover {
+    background: var(--cyan);
+    border-color: var(--cyan);
+  }
 }
 .bn-handle-label {
   position: absolute;
@@ -928,9 +937,13 @@ input.bn-group-name {
 .nd-tree li[draggable="true"] {
   cursor: grab;
 }
-.nd-tree li:hover,
 .nd-tree li:focus-visible {
   background: var(--panel-raised);
+}
+@media (hover: hover) {
+  .nd-tree li:hover {
+    background: var(--panel-raised);
+  }
 }
 .nd-tree .k {
   color: var(--cyan);
@@ -1316,9 +1329,13 @@ textarea.nd-expr {
   padding: 8px 10px;
   border-radius: var(--radius-tag);
 }
-.split-menu button:hover,
 .split-menu button:focus-visible {
   background: var(--panel-raised);
+}
+@media (hover: hover) {
+  .split-menu button:hover {
+    background: var(--panel-raised);
+  }
 }
 .split-menu small {
   color: var(--secondary);
@@ -1885,8 +1902,10 @@ fieldset.nd-readonly {
   font: inherit;
   cursor: pointer;
 }
-.bn-changes button:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .bn-changes button:hover {
+    background: var(--panel-raised);
+  }
 }
 .bn-changes button.on {
   background: var(--selected);

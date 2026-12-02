@@ -111,9 +111,11 @@ td {
   font-weight: 500;
   font-size: inherit;
 }
-.crumb-link:hover:not(:disabled) {
-  background: none;
-  text-decoration: underline;
+@media (hover: hover) {
+  .crumb-link:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
+  }
 }
 .resource-head-row {
   display: flex;
@@ -355,8 +357,10 @@ td {
   background: none;
   text-align: left;
 }
-.recent-list button:hover:not(:disabled) {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .recent-list button:hover:not(:disabled) {
+    background: var(--panel-raised);
+  }
 }
 .recent-list strong,
 .recent-list span {
@@ -422,9 +426,11 @@ td {
   font-weight: 600;
   text-align: left;
 }
-.row-link:hover:not(:disabled) {
-  background: none;
-  text-decoration: underline;
+@media (hover: hover) {
+  .row-link:hover:not(:disabled) {
+    background: none;
+    text-decoration: underline;
+  }
 }
 .row-detail {
   display: block;
@@ -479,9 +485,11 @@ td {
   background: var(--tab-strip-surface);
   color: var(--secondary);
 }
-.tab-scroll:hover:not(:disabled) {
-  background: var(--tab-strip-surface);
-  color: var(--cyan);
+@media (hover: hover) {
+  .tab-scroll:hover:not(:disabled) {
+    background: var(--tab-strip-surface);
+    color: var(--cyan);
+  }
 }
 .tab-scroll.before {
   left: 0;
@@ -502,9 +510,11 @@ td {
   color: var(--secondary);
   font-weight: 550;
 }
-.tab-list [role="tab"]:hover:not(:disabled) {
-  background: none;
-  color: var(--foreground);
+@media (hover: hover) {
+  .tab-list [role="tab"]:hover:not(:disabled) {
+    background: none;
+    color: var(--foreground);
+  }
 }
 .tab-list [role="tab"][aria-selected="true"] {
   color: var(--cyan);
@@ -759,8 +769,10 @@ td {
   min-height: 0;
   color: var(--text-body);
 }
-.stack-settings-index button:hover {
-  background: var(--selected);
+@media (hover: hover) {
+  .stack-settings-index button:hover {
+    background: var(--selected);
+  }
 }
 .stack-card {
   border: 1px solid var(--divider);
@@ -908,8 +920,10 @@ td {
   font-weight: 500;
   text-align: left;
 }
-.action-menu-list button:hover:not(:disabled) {
-  background: var(--panel);
+@media (hover: hover) {
+  .action-menu-list button:hover:not(:disabled) {
+    background: var(--panel);
+  }
 }
 .action-menu-list button.destructive {
   color: var(--status-bad);
@@ -1127,9 +1141,11 @@ td {
   color: var(--secondary);
   text-decoration: none;
 }
-.section-index a:hover {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .section-index a:hover {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
 .sectioned-form {
   display: grid;
@@ -2293,8 +2309,10 @@ a.button {
   font-weight: 600;
   text-decoration: none;
 }
-a.button:hover {
-  background: var(--surface-edf3ec);
+@media (hover: hover) {
+  a.button:hover {
+    background: var(--surface-edf3ec);
+  }
 }
 .audit-detail {
   display: grid;
@@ -2377,8 +2395,10 @@ a.button:hover {
 .template-card small {
   font-size: var(--text-detail);
 }
-.template-card:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .template-card:hover {
+    background: var(--panel-raised);
+  }
 }
 .template-card.selected {
   border-color: var(--cyan);
@@ -2563,8 +2583,10 @@ input[type="file"]::file-selector-button {
   font: inherit;
   cursor: pointer;
 }
-input[type="file"]::file-selector-button:hover {
-  background: var(--selected);
+@media (hover: hover) {
+  input[type="file"]::file-selector-button:hover {
+    background: var(--selected);
+  }
 }
 
 /* Rename from last sign-in: note, plan, skipped accounts and actions

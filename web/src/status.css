@@ -656,8 +656,10 @@
   text-align: left;
   font-weight: 400;
 }
-.st-add-option:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .st-add-option:hover {
+    background: var(--panel-raised);
+  }
 }
 .st-add-option svg {
   flex: none;

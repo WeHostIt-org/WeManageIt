@@ -166,9 +166,11 @@ button.primary,
   border: 1px solid transparent;
   font-weight: 650;
 }
-button.primary:hover:not(:disabled) {
-  background: #52def2;
-  color: #07181d;
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    background: #52def2;
+    color: #07181d;
+  }
 }
 button:disabled {
   opacity: 0.5;
@@ -232,9 +234,11 @@ button:disabled {
   color: #00d4f3;
   background: #12303a;
 }
-.sidebar nav button:hover:not(:disabled) {
-  color: #f3f5f7;
-  background: #242c33;
+@media (hover: hover) {
+  .sidebar nav button:hover:not(:disabled) {
+    color: #f3f5f7;
+    background: #242c33;
+  }
 }
 .sidebar .nav-label {
   color: #aab4bf;
@@ -307,8 +311,10 @@ button:disabled {
   background: var(--panel-raised);
   color: var(--foreground);
 }
-.wiki-button:hover {
-  border-color: var(--control-edge);
+@media (hover: hover) {
+  .wiki-button:hover {
+    border-color: var(--control-edge);
+  }
 }
 .wiki-button[aria-current="page"] {
   border-color: var(--cyan);
@@ -390,8 +396,10 @@ button:disabled {
   color: var(--foreground);
   gap: 10px;
 }
-.account-popover button:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .account-popover button:hover {
+    background: var(--panel-raised);
+  }
 }
 main {
   max-width: 1800px;
@@ -478,8 +486,10 @@ h1 {
   background: var(--panel);
   border-color: var(--edge);
 }
-.fleet-row:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .fleet-row:hover {
+    background: var(--panel-raised);
+  }
 }
 table {
   font-variant-numeric: tabular-nums;

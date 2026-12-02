@@ -183,9 +183,13 @@
   font-size: var(--text-detail);
   text-align: right;
 }
-.ex-suggest li[aria-selected="true"],
-.ex-suggest li:hover {
+.ex-suggest li[aria-selected="true"] {
   background: var(--selected);
+}
+@media (hover: hover) {
+  .ex-suggest li:hover {
+    background: var(--selected);
+  }
 }
 .ex-chips {
   display: flex;
@@ -211,15 +215,23 @@
   font-weight: 550;
   font-size: var(--text-detail);
 }
-.ex-chip:hover:not(:disabled) {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .ex-chip:hover:not(:disabled) {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
-.ex-chip[aria-pressed="true"],
-.ex-chip[aria-pressed="true"]:hover:not(:disabled) {
+.ex-chip[aria-pressed="true"] {
   border-color: var(--cyan);
   background: var(--selected);
   color: var(--cyan);
+}
+@media (hover: hover) {
+  .ex-chip[aria-pressed="true"]:hover:not(:disabled) {
+    border-color: var(--cyan);
+    background: var(--selected);
+    color: var(--cyan);
+  }
 }
 .ex-filter-tools {
   display: flex;
@@ -387,8 +399,10 @@
 .ex-table tbody:first-of-type tr.ex-day > th {
   padding-top: var(--space-12);
 }
-.ex-table tbody tr:not(.ex-day):hover > * {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .ex-table tbody tr:not(.ex-day):hover > * {
+    background: var(--panel-raised);
+  }
 }
 .ex-table tbody tr.picked > * {
   background: color-mix(in srgb, var(--selected) 60%, transparent);
@@ -538,17 +552,25 @@
   .ex-list .ex-table tbody td.ex-who {
     display: none;
   }
-  .ex-table tbody tr:not(.ex-day):hover,
   .ex-table tbody tr.picked {
     background: var(--panel-raised);
+  }
+  @media (hover: hover) {
+    .ex-table tbody tr:not(.ex-day):hover {
+      background: var(--panel-raised);
+    }
   }
   .ex-table tbody tr.open {
     background: var(--selected);
   }
-  .ex-table tbody tr:not(.ex-day):hover > *,
   .ex-table tbody tr.picked > *,
   .ex-table tbody tr.open > * {
     background: none;
+  }
+  @media (hover: hover) {
+    .ex-table tbody tr:not(.ex-day):hover > * {
+      background: none;
+    }
   }
   .ex-table tr.ex-day {
     padding: var(--space-14) var(--space-16) var(--space-6);
@@ -901,11 +923,17 @@
   font-size: var(--text-detail);
   font-weight: 550;
 }
-.ex-toggle[aria-pressed="true"],
-.ex-toggle[aria-pressed="true"]:hover:not(:disabled) {
+.ex-toggle[aria-pressed="true"] {
   background: var(--selected);
   border-color: var(--cyan);
   color: var(--cyan);
+}
+@media (hover: hover) {
+  .ex-toggle[aria-pressed="true"]:hover:not(:disabled) {
+    background: var(--selected);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
 }
 .ex-log-frame {
   position: relative;

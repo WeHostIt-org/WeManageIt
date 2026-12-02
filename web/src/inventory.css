@@ -316,8 +316,10 @@
   font-weight: 600;
   text-decoration: none;
 }
-.related-target:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .related-target:hover {
+    text-decoration: underline;
+  }
 }
 .related-target svg {
   flex: none;

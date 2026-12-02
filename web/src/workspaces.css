@@ -65,10 +65,15 @@
   font-size: 0.875rem;
   margin-top: 0.15rem;
 }
-.workspace-options button:hover:not(:disabled),
 .workspace-options button[aria-current="true"] {
   background: var(--selected);
   color: var(--cyan);
+}
+@media (hover: hover) {
+  .workspace-options button:hover:not(:disabled) {
+    background: var(--selected);
+    color: var(--cyan);
+  }
 }
 .workspace-options button:disabled {
   opacity: 0.65;

@@ -475,8 +475,10 @@
   font-size: var(--text-detail, 0.875rem);
   overflow-wrap: anywhere;
 }
-.ox-namelist button:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .ox-namelist button:hover {
+    background: var(--panel-raised);
+  }
 }
 .ox-namelist button[aria-current="true"] {
   color: var(--cyan);

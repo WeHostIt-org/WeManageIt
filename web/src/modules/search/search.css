@@ -382,8 +382,10 @@
   color: var(--ink);
   text-align: left;
 }
-.hit-row:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .hit-row:hover {
+    background: var(--panel-raised);
+  }
 }
 .hit-icon {
   display: inline-flex;
@@ -587,8 +589,10 @@
   font: inherit;
   text-align: left;
 }
-.text-open:hover .text-line {
-  text-decoration: underline;
+@media (hover: hover) {
+  .text-open:hover .text-line {
+    text-decoration: underline;
+  }
 }
 .text-row time {
   color: var(--muted);

@@ -106,9 +106,11 @@
   font-size: var(--text-data);
   text-align: left;
 }
-.market-rail button:hover:not(:disabled) {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .market-rail button:hover:not(:disabled) {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
 .market-rail button[aria-current] {
   background: var(--selected);
@@ -326,9 +328,11 @@
   color: var(--secondary);
   font: inherit;
 }
-.lands-tabs > button:hover:not(:disabled) {
-  background: none;
-  color: var(--foreground);
+@media (hover: hover) {
+  .lands-tabs > button:hover:not(:disabled) {
+    background: none;
+    color: var(--foreground);
+  }
 }
 .lands-tabs > button:active:not(:disabled) {
   transform: none;
@@ -591,8 +595,10 @@
   font-variant-numeric: tabular-nums;
   transition: background-color var(--duration-160) var(--ease-out-expo);
 }
-.lands-row:hover:not(:disabled) {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .lands-row:hover:not(:disabled) {
+    background: var(--panel-raised);
+  }
 }
 .lands-row:active:not(:disabled) {
   transform: none;
@@ -671,9 +677,11 @@
     border-color var(--duration-160) var(--ease-out-expo),
     background-color var(--duration-160) var(--ease-out-expo);
 }
-.plugin-card:hover {
-  border-color: var(--control-edge);
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .plugin-card:hover {
+    border-color: var(--control-edge);
+    background: var(--panel-raised);
+  }
 }
 /* Pressing anywhere on the card presses the card, not only its name. */
 .plugin-card:has(.plugin-card-open:active) {
@@ -708,8 +716,10 @@
   font-weight: inherit;
   text-align: left;
 }
-.plugin-card h3 button:hover:not(:disabled) {
-  background: none;
+@media (hover: hover) {
+  .plugin-card h3 button:hover:not(:disabled) {
+    background: none;
+  }
 }
 /* Buttons move down 1px while pressed; a transform here would shrink the
    overlay below to the name mid-press, so the click would land outside it
@@ -744,8 +754,10 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.plugin-card-update:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--status-warn) 12%, var(--panel-raised));
+@media (hover: hover) {
+  .plugin-card-update:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--status-warn) 12%, var(--panel-raised));
+  }
 }
 .plugin-card-update:focus-visible {
   outline: 2px solid var(--cyan);
@@ -1517,8 +1529,10 @@ th code,
   font-weight: 400;
   cursor: pointer;
 }
-.plugin-multi-list label:hover {
-  background: color-mix(in srgb, var(--cyan) 8%, transparent);
+@media (hover: hover) {
+  .plugin-multi-list label:hover {
+    background: color-mix(in srgb, var(--cyan) 8%, transparent);
+  }
 }
 .plugin-multi-list label:has(input:checked) {
   background: color-mix(in srgb, var(--cyan) 13%, transparent);
@@ -1766,8 +1780,10 @@ div.plugin-pager {
 .addon-card {
   --state: var(--pink);
 }
-.addon-card:hover {
-  border-color: color-mix(in srgb, var(--pink) 80%, var(--edge));
+@media (hover: hover) {
+  .addon-card:hover {
+    border-color: color-mix(in srgb, var(--pink) 80%, var(--edge));
+  }
 }
 .addon-card:has(.plugin-card-open:active) {
   border-color: color-mix(in srgb, var(--pink) 55%, var(--control-edge));

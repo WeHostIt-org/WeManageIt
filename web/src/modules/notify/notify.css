@@ -425,9 +425,13 @@
   background: transparent;
   white-space: normal;
 }
-.notify-menu > button:hover,
 .notify-menu > button:focus-visible {
   background: var(--selected);
+}
+@media (hover: hover) {
+  .notify-menu > button:hover {
+    background: var(--selected);
+  }
 }
 .notify-menu > button span {
   font-size: 0.8125rem;
@@ -468,9 +472,13 @@
   border: 0;
   background: transparent;
 }
-.notify-audience-group > button:hover:not(:disabled),
 .notify-audience-group > button:focus-visible {
   background: var(--selected);
+}
+@media (hover: hover) {
+  .notify-audience-group > button:hover:not(:disabled) {
+    background: var(--selected);
+  }
 }
 .notify-audience-group > button span {
   font-size: 0.8125rem;
@@ -743,8 +751,10 @@
 a.kind-tag {
   text-decoration: none;
 }
-a.kind-tag:hover {
-  color: var(--action);
+@media (hover: hover) {
+  a.kind-tag:hover {
+    color: var(--action);
+  }
 }
 .notify-markdown > :first-child {
   margin-top: 0;

@@ -228,8 +228,10 @@
 .rc-point:last-of-type {
   border-bottom: 0;
 }
-.rc-point:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .rc-point:hover {
+    background: var(--panel-raised);
+  }
 }
 .rc-point.selected {
   background: var(--selected);

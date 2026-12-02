@@ -175,10 +175,14 @@
   font: inherit;
   cursor: pointer;
 }
-.fs-picker button:hover,
 .fs-picker button:focus-visible,
 .fs-picker button[aria-selected="true"] {
   background: var(--selected);
+}
+@media (hover: hover) {
+  .fs-picker button:hover {
+    background: var(--selected);
+  }
 }
 .fs-numeric {
   text-align: right;

@@ -30,8 +30,10 @@
   margin-bottom: -1px;
   font-size: var(--text-data, 0.9375rem);
 }
-.dg-strip a:hover {
-  color: var(--foreground);
+@media (hover: hover) {
+  .dg-strip a:hover {
+    color: var(--foreground);
+  }
 }
 .dg-strip a[aria-current="page"] {
   color: var(--cyan);
@@ -159,9 +161,11 @@
   cursor: grab;
   touch-action: none;
 }
-.dg-grip:hover {
-  color: var(--foreground);
-  border-color: var(--control-edge);
+@media (hover: hover) {
+  .dg-grip:hover {
+    color: var(--foreground);
+    border-color: var(--control-edge);
+  }
 }
 .dg-grip[aria-pressed="true"] {
   color: var(--cyan);
@@ -369,9 +373,11 @@
 .dg-bookmarks li:last-child a {
   border-bottom: 0;
 }
-.dg-bookmarks a:hover strong {
-  color: var(--cyan);
-  text-decoration: underline;
+@media (hover: hover) {
+  .dg-bookmarks a:hover strong {
+    color: var(--cyan);
+    text-decoration: underline;
+  }
 }
 .dg-bookmarks a > span:nth-child(2) {
   display: grid;

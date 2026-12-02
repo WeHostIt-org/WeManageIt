@@ -261,8 +261,10 @@ button {
     background var(--duration-150),
     transform var(--duration-150);
 }
-button:hover:not(:disabled) {
-  background: var(--surface-edf3ec);
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--surface-edf3ec);
+  }
 }
 button:active:not(:disabled) {
   transform: translateY(1px);
@@ -276,8 +278,10 @@ button.primary {
   border-color: var(--border-217260);
   color: var(--text-ffffff);
 }
-button.primary:hover:not(:disabled) {
-  background: var(--surface-195b4d);
+@media (hover: hover) {
+  button.primary:hover:not(:disabled) {
+    background: var(--surface-195b4d);
+  }
 }
 button.danger {
   background: var(--surface-a63935);
@@ -300,8 +304,10 @@ a.icon-link {
   border-radius: var(--radius-tag);
   color: var(--ink);
 }
-a.icon-link:hover {
-  background: var(--surface-edf3ec);
+@media (hover: hover) {
+  a.icon-link:hover {
+    background: var(--surface-edf3ec);
+  }
 }
 button.text-button {
   border: 0;
@@ -493,9 +499,11 @@ nav button.active {
   background: var(--surface-314c44);
   color: var(--text-e4f4dd);
 }
-nav button:hover:not(:disabled) {
-  background: var(--surface-263e39);
-  color: var(--text-ffffff);
+@media (hover: hover) {
+  nav button:hover:not(:disabled) {
+    background: var(--surface-263e39);
+    color: var(--text-ffffff);
+  }
 }
 .nav-count {
   margin-left: auto;
@@ -2761,9 +2769,11 @@ button.host-entry {
   color: var(--green);
   font-weight: 600;
 }
-button.host-entry:hover:not(:disabled) {
-  background: transparent;
-  text-decoration: underline;
+@media (hover: hover) {
+  button.host-entry:hover:not(:disabled) {
+    background: transparent;
+    text-decoration: underline;
+  }
 }
 .host-entry small {
   color: var(--muted);
@@ -3051,8 +3061,10 @@ button.host-entry:hover:not(:disabled) {
   color: inherit;
   text-decoration: none;
 }
-.infra-server h3 a:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .infra-server h3 a:hover {
+    text-decoration: underline;
+  }
 }
 .infra-server.offline .monitor-meter {
   opacity: 0.5;
@@ -3576,8 +3588,10 @@ dialog .form-actions {
   text-align: left;
   cursor: pointer;
 }
-.link-cell:hover strong {
-  text-decoration: underline;
+@media (hover: hover) {
+  .link-cell:hover strong {
+    text-decoration: underline;
+  }
 }
 .context-cell {
   max-width: 280px;
@@ -3628,8 +3642,10 @@ td .resource-details {
   color: var(--green);
   text-decoration: none;
 }
-.quick-link:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .quick-link:hover {
+    text-decoration: underline;
+  }
 }
 .details-form textarea {
   width: 100%;
@@ -3949,8 +3965,10 @@ td .resource-details {
   text-align: left;
   cursor: pointer;
 }
-.link-button:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .link-button:hover {
+    text-decoration: underline;
+  }
 }
 .severity-counts {
   display: flex;
@@ -4574,10 +4592,15 @@ pre.draft {
   background: var(--surface-ffffff);
   color: var(--muted);
 }
-.flow-insert:hover,
 .flow-insert:focus-visible {
   color: var(--green);
   border-color: var(--green);
+}
+@media (hover: hover) {
+  .flow-insert:hover {
+    color: var(--green);
+    border-color: var(--green);
+  }
 }
 .flow-step {
   display: flex;

@@ -117,8 +117,10 @@
   line-height: 1.35;
   text-decoration: none;
 }
-.wiki-nav a:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .wiki-nav a:hover {
+    background: var(--panel-raised);
+  }
 }
 .wiki-nav a[aria-current="page"] {
   background: var(--selected);
@@ -170,8 +172,10 @@
   color: var(--foreground);
   font-size: var(--text-data);
 }
-.wiki-close:hover:not(:disabled) {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .wiki-close:hover:not(:disabled) {
+    background: var(--panel-raised);
+  }
 }
 
 /* Reader: the page and its outline */
@@ -281,9 +285,11 @@
 .wiki-toc-inline li.sub a {
   padding-left: var(--space-14);
 }
-.wiki-toc a:hover,
-.wiki-toc-inline a:hover {
-  color: var(--foreground);
+@media (hover: hover) {
+  .wiki-toc a:hover,
+  .wiki-toc-inline a:hover {
+    color: var(--foreground);
+  }
 }
 .wiki-toc a[aria-current="location"] {
   color: var(--cyan);
@@ -383,9 +389,11 @@
 .wiki-anchor:focus-visible {
   opacity: 1;
 }
-.wiki-anchor:hover {
-  color: var(--cyan);
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .wiki-anchor:hover {
+    color: var(--cyan);
+    background: var(--panel-raised);
+  }
 }
 @media (hover: none) {
   .wiki-anchor {
@@ -399,8 +407,10 @@
   text-decoration-color: color-mix(in srgb, var(--cyan) 45%, transparent);
   text-underline-offset: 3px;
 }
-.wiki-prose a:hover {
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .wiki-prose a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 .wiki-prose a.wiki-anchor {
   text-decoration: none;
@@ -521,9 +531,11 @@
   font-size: var(--text-detail);
   font-weight: 600;
 }
-.wiki-copy:hover:not(:disabled) {
-  background: var(--panel-raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  .wiki-copy:hover:not(:disabled) {
+    background: var(--panel-raised);
+    color: var(--foreground);
+  }
 }
 .wiki-code pre {
   margin: 0;
@@ -619,11 +631,15 @@
   color: var(--foreground);
   text-decoration: none;
 }
-.wiki-article-foot nav a:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .wiki-article-foot nav a:hover {
+    background: var(--panel-raised);
+  }
 }
-.wiki-article-foot nav a:hover strong {
-  color: var(--cyan);
+@media (hover: hover) {
+  .wiki-article-foot nav a:hover strong {
+    color: var(--cyan);
+  }
 }
 .wiki-article-foot nav .next {
   text-align: right;
@@ -683,8 +699,10 @@
 .wiki-related strong {
   font-weight: 650;
 }
-.wiki-related:hover strong {
-  color: var(--cyan);
+@media (hover: hover) {
+  .wiki-related:hover strong {
+    color: var(--cyan);
+  }
 }
 .wiki-home-section {
   margin-top: 2.5rem;
@@ -723,9 +741,11 @@
   font-weight: 650;
   text-decoration: none;
 }
-.wiki-home-section li a:hover {
-  color: var(--cyan);
-  text-decoration: underline;
+@media (hover: hover) {
+  .wiki-home-section li a:hover {
+    color: var(--cyan);
+    text-decoration: underline;
+  }
 }
 .wiki-home-section li p {
   display: -webkit-box;
@@ -757,8 +777,10 @@
   color: var(--foreground);
   text-decoration: none;
 }
-.wiki-results li a:hover {
-  background: var(--panel-raised);
+@media (hover: hover) {
+  .wiki-results li a:hover {
+    background: var(--panel-raised);
+  }
 }
 .wiki-result-where {
   font-size: var(--text-data);
@@ -768,8 +790,10 @@
   color: var(--foreground);
   font-weight: 650;
 }
-.wiki-results li a:hover .wiki-result-where strong {
-  color: var(--cyan);
+@media (hover: hover) {
+  .wiki-results li a:hover .wiki-result-where strong {
+    color: var(--cyan);
+  }
 }
 .wiki-result-text {
   color: var(--secondary);

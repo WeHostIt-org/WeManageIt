@@ -279,10 +279,15 @@ svg.tone-bad {
   color: var(--secondary);
   cursor: pointer;
 }
-.obs-icon-button:hover,
 .obs-icon-button.active {
   border-color: var(--control-edge);
   color: var(--foreground);
+}
+@media (hover: hover) {
+  .obs-icon-button:hover {
+    border-color: var(--control-edge);
+    color: var(--foreground);
+  }
 }
 .obs-icon-spacer {
   display: inline-block;
@@ -447,9 +452,13 @@ svg.tone-bad {
   background: none;
   cursor: pointer;
 }
-.obs-exemplar:hover,
 .obs-exemplar:focus-visible {
   outline: 2px solid var(--cyan);
+}
+@media (hover: hover) {
+  .obs-exemplar:hover {
+    outline: 2px solid var(--cyan);
+  }
 }
 
 /* ---- legend ---------------------------------------------------------- */
@@ -490,8 +499,10 @@ svg.tone-bad {
 button.obs-legend-key {
   cursor: pointer;
 }
-button.obs-legend-key:hover span {
-  text-decoration: underline;
+@media (hover: hover) {
+  button.obs-legend-key:hover span {
+    text-decoration: underline;
+  }
 }
 .obs-legend-hidden {
   color: var(--secondary);
@@ -788,8 +799,10 @@ button.obs-legend-key:hover span {
   font: inherit;
   cursor: pointer;
 }
-.obs-sort:hover {
-  color: var(--foreground);
+@media (hover: hover) {
+  .obs-sort:hover {
+    color: var(--foreground);
+  }
 }
 .obs-filter {
   position: relative;

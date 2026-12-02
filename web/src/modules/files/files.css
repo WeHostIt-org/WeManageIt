@@ -29,8 +29,10 @@ button.file-route {
   padding: 0;
   min-height: 0;
 }
-button.file-route:hover:not(:disabled) {
-  background: transparent;
+@media (hover: hover) {
+  button.file-route:hover:not(:disabled) {
+    background: transparent;
+  }
 }
 button.file-route[aria-pressed="false"] .badge {
   cursor: pointer;
@@ -81,9 +83,11 @@ button.file-route[aria-pressed="false"] .badge {
   color: var(--ink);
   font-weight: 600;
 }
-.file-crumbs button:hover:not(:disabled) {
-  background: transparent;
-  text-decoration: underline;
+@media (hover: hover) {
+  .file-crumbs button:hover:not(:disabled) {
+    background: transparent;
+    text-decoration: underline;
+  }
 }
 .file-selection {
   border: 1px solid var(--line);
