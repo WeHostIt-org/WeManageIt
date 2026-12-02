@@ -3,7 +3,7 @@ package search
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strconv"
@@ -117,7 +117,7 @@ func queryError(w http.ResponseWriter, err error) {
 		platform.Error(w, 503, "The search took too long; narrow it down")
 		return
 	}
-	log.Printf("Search: %v", err)
+	slog.Error("Search failed", "error", err)
 	platform.Error(w, 500, "Search failed")
 }
 
@@ -469,7 +469,7 @@ func (m *Module) verify(ctx context.Context, s *Scope, hits []Hit) []Hit {
 // not, and re-reads the document so the index catches up.
 func (m *Module) mismatch(ctx context.Context, typ, id string) {
 	m.mismatches.Add(1)
-	log.Printf("Search: search.acl_mismatch type=%s id=%s", typ, id)
+	slog.WarnContext(ctx, "Search: search.acl_mismatch", "type", typ, "id", id)
 	m.Touch(context.WithoutCancel(ctx), nil, typ, id)
 }
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -80,7 +80,7 @@ func (m *Module) processOne(ctx context.Context) (bool, error) {
 	}
 	if herr != nil {
 		p.reset()
-		log.Printf("Incidents: signal %s %s %s: %v", kind, ref, event, herr)
+		slog.WarnContext(ctx, "Incidents: signal failed, retrying later", "kind", kind, "ref", ref, "event", event, "attempts", attempts, "error", herr)
 		if attempts >= 7 {
 			_, err = tx.Exec(ctx, `DELETE FROM incident_signal_queue WHERE id=$1`, id)
 		} else {

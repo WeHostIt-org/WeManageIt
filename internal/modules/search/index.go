@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -24,7 +24,7 @@ func (m *Module) Touch(ctx context.Context, tx pgx.Tx, typ, id string) {
 		_, err = m.DB.Exec(ctx, `INSERT INTO search_outbox(type,id) VALUES($1,$2)`, typ, id)
 	}
 	if err != nil {
-		log.Printf("Search: could not queue %s %s: %v", typ, id, err)
+		slog.ErrorContext(ctx, "Search: could not queue", "type", typ, "id", id, "error", err)
 	}
 	m.nudge()
 }
@@ -313,7 +313,7 @@ func (m *Module) Run(ctx context.Context) {
 	m.mu.Unlock()
 	if rebuilding || gen == 0 {
 		if err := m.Rebuild(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Search: rebuilding the index: %v", err)
+			slog.ErrorContext(ctx, "Search: rebuilding the index failed", "error", err)
 		}
 	}
 	tick := time.NewTicker(2 * time.Second)
@@ -348,7 +348,7 @@ func (m *Module) Run(ctx context.Context) {
 			}
 			if err := m.drain(ctx); err != nil {
 				if ctx.Err() == nil {
-					log.Printf("Search: indexing: %v", err)
+					slog.ErrorContext(ctx, "Search: indexing failed", "error", err)
 				}
 				break
 			}

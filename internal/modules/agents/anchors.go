@@ -9,7 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -474,10 +474,10 @@ func (m *Module) issue(ctx context.Context, id, csr string) (issued, error) {
 			return out, nil
 		}
 		if !set.builtIn {
-			log.Printf("Agent certificate for %s: step-ca failed and the built-in authority is retired: %v", id, err)
+			slog.ErrorContext(ctx, "Agent certificate: step-ca failed and the built-in authority is retired", "agent_id", id, "error", err)
 			return issued{}, ErrIssuerUnavailable
 		}
-		log.Printf("Agent certificate for %s: step-ca failed, issued by the built-in authority: %v", id, err)
+		slog.WarnContext(ctx, "Agent certificate: step-ca failed, issued by the built-in authority", "agent_id", id, "error", err)
 		_, _ = m.DB.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES('Core','agent.certificate.fallback',$1,'success')`, id)
 	}
 	if !set.builtIn {

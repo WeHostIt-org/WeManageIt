@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -130,7 +130,7 @@ func mayRun(ctx context.Context, q querier, u platform.User, flowID string) bool
 
 // blocked records that a run could not start or continue.
 func (m *Module) blocked(ctx context.Context, owner platform.User, flowID, run, why string) {
-	log.Printf("Flow %s run %s blocked: %s", flowID, run, why)
+	slog.WarnContext(ctx, "Flow run blocked", "flow_id", flowID, "run_id", run, "reason", why)
 	_ = platform.WriteAudit(context.WithoutCancel(ctx), m.DB, platform.AuditEntry{Actor: owner.Username, ActorID: owner.ID, Action: "flow.run.blocked", Resource: flowID, Outcome: "denied",
 		Details: map[string]any{"run": run, "reason": why}})
 }

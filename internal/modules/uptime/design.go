@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -374,7 +374,7 @@ func (m *Module) inlineAssets(ctx context.Context, p Page) (*strings.Replacer, e
 func (m *Module) draftFindings(ctx context.Context, p Page, src, css string, findings []Finding) []Finding {
 	_, all, err := m.renderDesign(ctx, p, src, css, "")
 	if err != nil {
-		log.Printf("uptime: status page %s: checking a design: %v", p.Slug, err)
+		slog.ErrorContext(ctx, "Uptime: checking a status page design failed", "page", p.Slug, "error", err)
 		_, more := cssFindings(css, cssOptions{external: p.Options.ExternalImages, slug: p.Slug})
 		all = append(slices.Clone(findings), more...)
 	}
@@ -607,7 +607,7 @@ func (m *Module) previewDesign(w http.ResponseWriter, r *http.Request) {
 	}
 	body, findings, err := m.renderDesign(r.Context(), p, in.Template, in.CSS, in.Theme)
 	if err != nil {
-		log.Printf("uptime: status page %s: preview: %v", p.Slug, err)
+		slog.ErrorContext(r.Context(), "Uptime: status page preview failed", "page", p.Slug, "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not render the preview")
 		return
 	}

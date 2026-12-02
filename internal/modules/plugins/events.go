@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -258,7 +258,7 @@ func (m *Module) poll(ctx context.Context, running *sync.Map, p *Installed, conn
 			}
 		}
 		if msg != "" && ctx.Err() == nil {
-			log.Printf("Plugin %s: source %s failed: %s", p.ID, s.ID, msg)
+			slog.ErrorContext(ctx, "Plugin: event source failed", "plugin", p.ID, "source", s.ID, "error", msg)
 		}
 		if len(msg) > 500 {
 			msg = msg[:500]

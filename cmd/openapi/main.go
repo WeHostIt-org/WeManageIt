@@ -6,7 +6,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
-	"log"
+	"log/slog"
 	"os"
 	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/api"
@@ -18,11 +18,13 @@ func main() {
 	flag.Parse()
 	e, err := edition.Get(*id)
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("Unknown edition", "error", err)
+		os.Exit(1)
 	}
 	b, err := json.MarshalIndent(api.SpecificationFor(e), "", "  ")
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("Encoding the contract failed", "error", err)
+		os.Exit(1)
 	}
 	b = append(b, '\n')
 	if *out == "" {
@@ -31,6 +33,7 @@ func main() {
 		err = os.WriteFile(*out, b, 0644)
 	}
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("Writing the contract failed", "error", err)
+		os.Exit(1)
 	}
 }

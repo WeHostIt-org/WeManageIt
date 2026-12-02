@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,7 +114,7 @@ func (r *Run) planSwitch(ctx context.Context) {
 	}
 	e, err := Engine(ctx, r.o.Socket)
 	if err != nil {
-		log.Printf("Database: PostgreSQL has no pgvector, and Docker cannot be reached to move it to %s: %v", r.target, err)
+		slog.ErrorContext(ctx, "Database: PostgreSQL has no pgvector, and Docker cannot be reached to move it to the pgvector image", "target", r.target, "error", err)
 		return
 	}
 	d, reason, err := FindDatabase(ctx, e, self, r.db.Config().ConnConfig.Host)
@@ -127,14 +127,14 @@ func (r *Run) planSwitch(ctx context.Context) {
 	}
 	if d == nil {
 		e.Close()
-		log.Printf("Database: PostgreSQL has no pgvector and Core leaves its container as it is: %s", reason)
+		slog.InfoContext(ctx, "Database: PostgreSQL has no pgvector and Core leaves its container as it is", "reason", reason)
 		return
 	}
 	last, err := readSwitch(ctx, r.db)
 	if err != nil || (last != nil && last.Status == "failed" && last.Version == r.o.Version) {
 		e.Close()
 		if err == nil {
-			log.Printf("Database: not moving %s to %s again with this version; the last attempt failed: %s", d.Name, r.target, last.Detail)
+			slog.WarnContext(ctx, "Database: not moving the container to the pgvector image again with this version; the last attempt failed", "container", d.Name, "target", r.target, "detail", last.Detail)
 		}
 		return
 	}
@@ -187,7 +187,7 @@ func (r *Run) Do(ctx context.Context) error {
 		}
 		// Put the previous image back; its order matches the indexes not
 		// yet rebuilt, and the rebuilt ones are rebuilt again.
-		log.Printf("Database: %v; putting %s back", err, r.database.Image)
+		slog.ErrorContext(ctx, "Database: an index could not be rebuilt; putting the previous image back", "image", r.database.Image, "error", err)
 		st.Set(StepRebuild, Failed, "An index could not be rebuilt in the new order. The previous database was put back.")
 		if rerr := selfupgrade.Replace(ctx, r.engine, r.database.Name, r.database.Image, logWriter("Database: ")); rerr != nil {
 			return r.fail(StepRebuild, fmt.Errorf("%v, and the previous image could not be put back: %w", err, rerr))
@@ -213,7 +213,7 @@ func (r *Run) Do(ctx context.Context) error {
 			err = r.db.QueryRow(ctx, `SELECT extversion FROM pg_extension WHERE extname='vector'`).Scan(&v)
 		}
 		if err != nil {
-			log.Printf("Database: pgvector could not be turned on: %v", err)
+			slog.ErrorContext(ctx, "Database: pgvector could not be turned on", "error", err)
 			st.Set(StepVector, Failed, "pgvector could not be turned on; vector stores use exact search. Core's log says why.")
 		} else {
 			st.Set(StepVector, Done, "pgvector "+v+".")
@@ -229,7 +229,7 @@ func (r *Run) Do(ctx context.Context) error {
 func (r *Run) switchImage(ctx context.Context) string {
 	st, d := r.st, r.database
 	keep := func(step, detail string, err error) string {
-		log.Printf("Database: %s was not moved to %s: %v", d.Name, r.target, err)
+		slog.ErrorContext(ctx, "Database: the container was not moved to the pgvector image", "container", d.Name, "target", r.target, "error", err)
 		st.Set(step, Failed, detail)
 		_ = writeSwitch(ctx, r.db, r.o.Version, d, r.target, "failed", err.Error(), "")
 		return detail + " Nothing was lost. WeManageIt is starting without pgvector; vector stores still work, with exact search. Settings → Versions says why, and it is tried again with the next version."
@@ -289,9 +289,9 @@ func (r *Run) switchImage(ctx context.Context) string {
 	}
 	st.Set(StepRestart, Done, fmt.Sprintf("Running the new image; took %s.", time.Since(start).Round(time.Second)))
 	if err := writeSwitch(ctx, r.db, r.o.Version, d, r.target, "switched", "", d.ConfigHash); err != nil {
-		log.Printf("Database: the switch could not be recorded: %v", err)
+		slog.ErrorContext(ctx, "Database: the switch could not be recorded", "error", err)
 	}
-	log.Printf("Database: %s now runs %s", d.Name, r.target)
+	slog.InfoContext(ctx, "Database: the container now runs the pgvector image", "container", d.Name, "image", r.target)
 	return ""
 }
 
@@ -316,7 +316,7 @@ func (r *Run) rebuildIndexes(ctx context.Context) error {
 }
 
 func (r *Run) fail(step string, err error) error {
-	log.Printf("Database: %v", err)
+	slog.Error("Database maintenance failed", "step", step, "error", err)
 	r.st.Set(step, Failed, "Core's log says why.")
 	r.st.Finish(OutcomeFailed, "WeManageIt cannot start until this is fixed; Core's log says why. It tries again when it restarts.")
 	return err
@@ -405,7 +405,7 @@ func logWriter(prefix string) io.Writer {
 	go func() {
 		s := bufio.NewScanner(pr)
 		for s.Scan() {
-			log.Print(prefix + s.Text())
+			slog.Info(strings.TrimSuffix(prefix, ": ")+" container replacement", "line", s.Text())
 		}
 	}()
 	return pw
@@ -433,7 +433,7 @@ func Watch(ctx context.Context, db *pgxpool.Pool, every time.Duration, stop func
 		c, err := ReadCollation(qctx, db)
 		cancel()
 		if err == nil && c.Fingerprint() != want {
-			log.Printf("Database: PostgreSQL now orders text differently (%s, was %s), so Core restarts to rebuild its text indexes", c.Fingerprint(), want)
+			slog.WarnContext(ctx, "Database: PostgreSQL now orders text differently, so Core restarts to rebuild its text indexes", "collation", c.Fingerprint(), "was", want)
 			stop()
 			return
 		}

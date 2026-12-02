@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -66,7 +66,7 @@ func (m *Module) syncPlugins(ctx context.Context) {
 	}
 	rows, err := m.DB.Query(ctx, `SELECT id,COALESCE(manifest->>'name',id),COALESCE(manifest->'contributes'->'search','[]'::jsonb) FROM plugins`)
 	if err != nil {
-		log.Printf("Search: plugin types: %v", err)
+		slog.ErrorContext(ctx, "Search: reading plugin types failed", "error", err)
 		return
 	}
 	found := map[string]pluginType{}

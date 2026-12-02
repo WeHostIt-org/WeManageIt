@@ -10,7 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"path"
@@ -722,7 +722,7 @@ func (m *Module) notifyCreator(ctx context.Context, l Link, subject, body string
 		return
 	}
 	if err := m.Accounts.MailUser(ctx, l.CreatedBy, subject, body); err != nil {
-		log.Printf("File Sharing: link notification for %s not sent: %v", l.ID, err)
+		slog.ErrorContext(ctx, "File Sharing: link notification not sent", "link_id", l.ID, "error", err)
 	}
 }
 

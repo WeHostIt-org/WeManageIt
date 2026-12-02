@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -302,7 +302,7 @@ func (m *Module) record(ctx context.Context, s stored, written int, failure erro
 	_, err := m.DB.Exec(c, `UPDATE settings SET value=value||jsonb_build_object('through',$1::timestamptz,'lastRun',$2::timestamptz,'error',$3::text,
  'objects',COALESCE((value->>'objects')::int,0)+$4) WHERE key='service_log_archive'`, s.Through, now, msg, written)
 	if failure != nil {
-		log.Printf("Service log archive: %v", failure)
+		slog.ErrorContext(ctx, "Service log archive failed", "error", failure)
 		return failure
 	}
 	return err

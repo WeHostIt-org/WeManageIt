@@ -2,7 +2,7 @@ package server
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"os"
 	"time"
 )
@@ -99,7 +99,7 @@ func (a *App) LeaderLoops(tlsOn bool, stop func()) []Loop {
 	run("audit", "audit", func(ctx context.Context) { a.Audit.Run(ctx) })
 	run("jobs", "dispatcher", func(ctx context.Context) {
 		if err := a.Jobs.Run(ctx); err != nil {
-			log.Printf("Background worker stopped: %v", err)
+			slog.ErrorContext(ctx, "Background worker stopped", "error", err)
 			stop()
 		}
 	})

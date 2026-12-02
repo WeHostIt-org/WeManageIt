@@ -3,7 +3,6 @@ package incidents
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -14,8 +13,6 @@ import (
 
 	"wemanageit/internal/platform"
 )
-
-func logf(format string, args ...any) { log.Printf("Incidents: "+format, args...) }
 
 // responder adds or changes a person on an incident. The person must be
 // able to read what the incident names, so adding them never grants sight.

@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -256,7 +256,7 @@ func (m *Module) background(ctx context.Context, running *sync.Map, p *Installed
 			msg = res.Error
 		}
 		if msg != "" && ctx.Err() == nil {
-			log.Printf("Plugin %s: %s failed: %s", p.ID, handler, msg)
+			slog.ErrorContext(ctx, "Plugin: scheduled handler failed", "plugin", p.ID, "handler", handler, "error", msg)
 		}
 		if s != nil {
 			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE plugin_schedule_runs SET ok=$4,error=$5 WHERE plugin=$1 AND connection=$2 AND handler=$3`, p.ID, conn, handler, msg == "", msg)
@@ -387,14 +387,14 @@ func (m *Module) hook(w http.ResponseWriter, r *http.Request) {
 	ctx := withInvocation(r.Context(), invocation{Connection: conn, Hook: hook})
 	res, err := m.Run(ctx, p.ID, hook.Handler, map[string]any{"body": string(body), "headers": headers, "address": platform.ClientAddress(r)})
 	if err != nil {
-		log.Printf("Plugin %s: hook %s could not run: %v", p.ID, hook.ID, err)
+		slog.ErrorContext(ctx, "Plugin: hook could not run", "plugin", p.ID, "hook", hook.ID, "request_id", platform.RequestID(r.Context()), "error", err)
 		platform.Error(w, 503, "The hook cannot take this request now")
 		return
 	}
 	if res.Error != "" {
 		// The handler's error stays in Core's log: it may describe more
 		// than the caller should learn.
-		log.Printf("Plugin %s: hook %s failed: %s", p.ID, hook.ID, res.Error)
+		slog.ErrorContext(ctx, "Plugin: hook failed", "plugin", p.ID, "hook", hook.ID, "request_id", platform.RequestID(r.Context()), "error", res.Error)
 		platform.Error(w, 400, "The hook could not process this request")
 		return
 	}

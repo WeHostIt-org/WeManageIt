@@ -2,7 +2,7 @@ package workers
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -148,7 +148,7 @@ func (m *Module) Sample(ctx context.Context, prune bool) {
 	q, err := m.Pools(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Printf("Could not sample the execution queue: %v", err)
+			slog.ErrorContext(ctx, "Could not sample the execution queue", "error", err)
 		}
 		return
 	}

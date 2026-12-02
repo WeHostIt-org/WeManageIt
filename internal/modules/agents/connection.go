@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -212,7 +212,7 @@ func (m *Module) checkin(w http.ResponseWriter, r *http.Request, id string, body
 	if raw, ok := in.Snapshot[agentprotocol.TelemetrySnapshot]; ok {
 		delete(in.Snapshot, agentprotocol.TelemetrySnapshot)
 		if err := m.handleTelemetry(r.Context(), id, raw); err != nil {
-			log.Printf("Agent %s: check-in telemetry: %v", id, err)
+			slog.ErrorContext(r.Context(), "Agent check-in telemetry failed", "agent_id", id, "request_id", platform.RequestID(r.Context()), "error", err)
 		}
 	}
 	kept := map[string]json.RawMessage{}

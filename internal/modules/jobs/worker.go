@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
-	"log"
+	"log/slog"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -425,7 +425,7 @@ wait:
 	if err != nil {
 		// Left running, it would hold its slot until Core restarts; the
 		// watchdog saves it instead.
-		log.Printf("Execution %s final state could not be saved (%v); the jobs watchdog will record it", id, err)
+		slog.ErrorContext(ctx, "Execution final state could not be saved; the jobs watchdog will record it", "job_id", id, "error", err)
 		fmt.Fprintln(&output, "\nExecution "+state+".")
 		m.unsave(id, final{state: state, output: m.MaskText(context.Background(), id, output.String()), interrupted: interrupted})
 		return

@@ -5,7 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -84,7 +84,7 @@ func (m *Module) reindexBlind(ctx context.Context, full bool) {
 		for i := 0; i < 50 && ctx.Err() == nil; i++ {
 			n, err := m.blindJobs(ctx)
 			if err != nil {
-				log.Printf("Search: indexing executions: %v", err)
+				slog.ErrorContext(ctx, "Search: indexing executions failed", "error", err)
 				break
 			}
 			if n == 0 {

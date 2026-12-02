@@ -16,7 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -340,7 +340,7 @@ func New(config Config) (*Client, error) {
 			if err := c.writeState(c.identity); err != nil {
 				return nil, err
 			}
-			log.Print("Trusting the system's certificate authorities for Core as well as its own, as the previous version of the agent did; Settings → HTTPS → Agent Trust in Core changes this")
+			slog.Info("Trusting the system's certificate authorities for Core as well as its own, as the previous version of the agent did; Settings → HTTPS → Agent Trust in Core changes this")
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, err
@@ -498,7 +498,7 @@ func (c *Client) save(identity agentprotocol.Identity) error {
 	// later answer says.
 	if pinned := c.identity.TaskKey; pinned != "" {
 		if identity.TaskKey != pinned && identity.TaskKey != "" {
-			log.Print("Core sent a different task key; keeping the pinned one (re-enrol the server to change it)")
+			slog.Warn("Core sent a different task key; keeping the pinned one (re-enrol the server to change it)")
 		}
 		identity.TaskKey = pinned
 	}
@@ -608,14 +608,14 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 	c.signedTasks = c.signedTasks || verified
 	c.taskMu.Unlock()
 	if err := c.saveSeen(); err != nil {
-		log.Printf("Could not record task %s as run: %v", task.ID, err)
+		slog.Error("Could not record task as run", "task_id", task.ID, "error", err)
 	}
 	if verified && !wasSigned {
 		c.mu.RLock()
 		identity := c.identity
 		c.mu.RUnlock()
 		if err := c.writeState(identity); err != nil {
-			log.Printf("Could not record that Core signs tasks: %v", err)
+			slog.Error("Could not record that Core signs tasks", "error", err)
 		}
 	}
 	return nil
@@ -623,7 +623,7 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 
 // refuse tells Core a task was not run.
 func (c *Client) refuse(ctx context.Context, task agentprotocol.Task, err error) {
-	log.Printf("Refused %s task %s: %v", task.Kind, task.ID, err)
+	slog.WarnContext(ctx, "Refused task", "kind", task.Kind, "task_id", task.ID, "error", err)
 	out := &resultWriter{c: c, ctx: ctx, id: task.ID, status: 403, header: http.Header{}}
 	_ = out.send(nil, true, fmt.Errorf("The agent refused this task: %w", err))
 }
@@ -656,7 +656,7 @@ func (c *Client) refreshTrust(ctx context.Context) {
 	identity := c.identity
 	c.mu.RUnlock()
 	if err := c.answerTrusted(identity, answer, got); err != nil {
-		log.Printf("Ignoring Core's trust answer: %v; keeping the current trust", err)
+		slog.WarnContext(ctx, "Ignoring Core's trust answer; keeping the current trust", "error", err)
 		return
 	}
 	changed := false
@@ -669,7 +669,7 @@ func (c *Client) refreshTrust(ctx context.Context) {
 	if agentprotocol.ValidTrust(answer.CoreTrust) && answer.CoreTrust != identity.CoreTrust {
 		if mode := c.adoptTrust(answer.CoreTrust, identity); mode != identity.CoreTrust {
 			identity.CoreTrust, changed = mode, true
-			log.Printf("Core set how this agent trusts its certificate: %s", mode)
+			slog.InfoContext(ctx, "Core set how this agent trusts its certificate", "mode", mode)
 		}
 	}
 	if answer.RenewBy != nil {
@@ -681,7 +681,7 @@ func (c *Client) refreshTrust(ctx context.Context) {
 		return
 	}
 	if err := c.writeState(identity); err != nil {
-		log.Printf("Could not save Core's trust: %v", err)
+		slog.ErrorContext(ctx, "Could not save Core's trust", "error", err)
 		return
 	}
 	c.mu.Lock()
@@ -806,7 +806,7 @@ func (c *Client) enroll(ctx context.Context) error {
 	// The administrator compares this with the fingerprint Core shows
 	// before approving the server.
 	sum := sha256.Sum256(key.Public().(ed25519.PublicKey))
-	log.Printf("Identity fingerprint: %s (Core shows it while the server waits for approval)", hex.EncodeToString(sum[:]))
+	slog.InfoContext(ctx, "Identity fingerprint (Core shows it while the server waits for approval)", "fingerprint", hex.EncodeToString(sum[:]))
 	return nil
 }
 func (c *Client) renew(ctx context.Context) error {
@@ -840,7 +840,7 @@ func (c *Client) renew(ctx context.Context) error {
 	current := c.identity
 	c.mu.RUnlock()
 	if err := c.answerTrusted(current, identity, got); err != nil {
-		log.Printf("Keeping Core's authority and task key from before the renewal: %v", err)
+		slog.WarnContext(ctx, "Keeping Core's authority and task key from before the renewal", "error", err)
 		identity.CoreCA, identity.TaskKey = "", ""
 	}
 	identity.PrivateKey = base64.StdEncoding.EncodeToString(key)
@@ -851,7 +851,7 @@ func (c *Client) Run(ctx context.Context) error {
 		if err := c.enroll(ctx); err != nil {
 			return err
 		}
-		log.Print("Server enrolled; identity saved")
+		slog.InfoContext(ctx, "Server enrolled; identity saved")
 	}
 	if c.uptime != nil {
 		uctx, stop := context.WithCancel(ctx)
@@ -875,7 +875,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 	retry := time.Second
 	for ctx.Err() == nil {
 		if err := c.renew(ctx); err != nil {
-			log.Printf("Certificate renewal: %v", err)
+			slog.ErrorContext(ctx, "Certificate renewal failed", "error", err)
 		}
 		c.refreshTrust(ctx)
 		select {
@@ -890,7 +890,7 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			log.Printf("Agent connection: %v", err)
+			slog.WarnContext(ctx, "Agent connection failed; retrying", "retry_in", retry, "error", err)
 			select {
 			case <-time.After(retry):
 			case <-ctx.Done():
@@ -1209,7 +1209,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	out.mu.Lock()
 	defer out.mu.Unlock()
 	if sendErr := out.send(nil, true, err); sendErr != nil && ctx.Err() == nil {
-		log.Printf("Operation response interrupted: %v", sendErr)
+		slog.WarnContext(ctx, "Operation response interrupted", "error", sendErr)
 	}
 }
 
@@ -1229,7 +1229,7 @@ func hostResult(root, action, path string) (int, []byte) {
 		return fail(hostErr.Status, hostErr.Message)
 	}
 	if err != nil {
-		log.Printf("Host %s: %v", action, err)
+		slog.Error("Host action failed", "action", action, "error", err)
 		return fail(500, "The agent could not read host information")
 	}
 	b, err := json.Marshal(result)
@@ -1297,7 +1297,7 @@ func (c *Client) hostChange(ctx context.Context, task agentprotocol.Task) (int, 
 		}
 		body, err := c.download(ctx, task.ID)
 		if err != nil {
-			log.Printf("Host write: %v", err)
+			slog.ErrorContext(ctx, "Host write failed", "error", err)
 			return fail(502, "The agent could not fetch the file from Core")
 		}
 		defer body.Close()
@@ -1309,7 +1309,7 @@ func (c *Client) hostChange(ctx context.Context, task agentprotocol.Task) (int, 
 		return fail(hostErr.Status, hostErr.Message)
 	}
 	if err != nil {
-		log.Printf("Host %s: %v", task.Action, err)
+		slog.ErrorContext(ctx, "Host action failed", "action", task.Action, "error", err)
 		return fail(500, "The agent could not change the file: "+err.Error())
 	}
 	b, _ := json.Marshal(map[string]any{"entry": entry})

@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,7 +67,7 @@ func newRunnerToken(file string) (string, error) {
 		_ = os.Rename(file, file+".broken")
 		return "", err
 	}
-	log.Printf("Wrote a new enrollment token for the bundled runner to %s", file)
+	slog.Info("Wrote a new enrollment token for the bundled runner", "path", file)
 	return token, nil
 }
 
@@ -126,19 +126,19 @@ func (m *Module) RunRunner(ctx context.Context, tokenFile, trustDir string, ca f
 		// A rotated token file is read again each time round.
 		if token, err := runnerToken(tokenFile); err != nil {
 			if last != err.Error() {
-				log.Printf("The bundled runner cannot be enrolled: %v", err)
+				slog.ErrorContext(ctx, "The bundled runner cannot be enrolled", "error", err)
 			}
 			last = err.Error()
 		} else if err = m.EnsureRunner(ctx, token); err != nil {
-			log.Printf("Enrolling the bundled runner failed: %v", err)
+			slog.ErrorContext(ctx, "Enrolling the bundled runner failed", "error", err)
 			last = ""
 		} else if last != "ok" {
-			log.Printf("The bundled runner's worker group %s is ready", RunnerGroup)
+			slog.InfoContext(ctx, "The bundled runner's worker group is ready", "group", RunnerGroup)
 			last = "ok"
 		}
 		if trustDir != "" && ca != nil {
 			if err := writeTrust(trustDir, ca(ctx)); err != nil {
-				log.Printf("Could not write Core's authority for the bundled runner: %v", err)
+				slog.ErrorContext(ctx, "Could not write Core's authority for the bundled runner", "error", err)
 			}
 		}
 		select {

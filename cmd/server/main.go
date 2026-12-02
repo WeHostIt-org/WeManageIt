@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -49,6 +48,12 @@ func protectFromSandboxes() {
 	sandbox.Protect(list...)
 }
 
+// fatal logs an error and stops Core, as log.Fatal did.
+func fatal(msg string, args ...any) {
+	slog.Error(msg, args...)
+	os.Exit(1)
+}
+
 func get(k, d string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
@@ -73,7 +78,7 @@ func main() {
 	// (--env-file or WMI_ENV_FILE); see docs/NATIVE.md.
 	if file := platform.EnvFileArg(os.Args[1:]); file != "" {
 		if _, err := platform.LoadEnvFile(file); err != nil {
-			log.Fatal(err)
+			fatal("Reading the settings file failed", "error", err)
 		}
 	}
 	// Signals stop Core, and so does the Windows service manager when it
@@ -84,7 +89,7 @@ func main() {
 	// Core's log: WMI_LOG_LEVEL and WMI_LOG_FORMAT (docs/LOGS.md).
 	logOptions, err := platform.LogOptionsFromEnv()
 	if err != nil {
-		log.Fatal(err)
+		fatal("Invalid log settings", "error", err)
 	}
 	platform.SetupLogging(logOptions, os.Stderr)
 	// A native installation keeps the web app beside the binary.
@@ -96,17 +101,17 @@ func main() {
 		}
 	}
 	// Outbound HTTP through Go's default transport is traced while
-	// OpenTelemetry export is on (Settings → OpenTelemetry).
+	// OpenTelemetry export is on (Settings â†’ OpenTelemetry).
 	tracing.Install()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	databaseURL, err := platform.DatabaseURL()
 	if err != nil {
-		log.Fatal(err)
+		fatal("Invalid database settings", "error", err)
 	}
 	db, err := platform.OpenDatabase(ctx, databaseURL)
 	cancel()
 	if err != nil {
-		log.Fatal("Database startup failed: ", err)
+		fatal("Database startup failed", "error", err)
 	}
 	defer db.Close()
 	// No sandboxed script may see Core's data directory (the master key
@@ -114,15 +119,15 @@ func main() {
 	protectFromSandboxes()
 	key, err := platform.MasterKey(get("DATA_DIR", "data"))
 	if err != nil {
-		log.Fatal(err)
+		fatal("Reading the master key failed", "error", err)
 	}
 	vault, err := platform.NewVault(key)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Opening the vault failed", "error", err)
 	}
 	b := make([]byte, 24)
 	if _, err = rand.Read(b); err != nil {
-		log.Fatal(err)
+		fatal("Generating the setup token failed", "error", err)
 	}
 	token := hex.EncodeToString(b)
 	if strings.ToLower(get("WMI_HA", "off")) == "on" {
@@ -132,7 +137,7 @@ func main() {
 	}
 	var count int
 	if err = db.QueryRow(context.Background(), "SELECT count(*) FROM users").Scan(&count); err != nil {
-		log.Fatal(err)
+		fatal("Counting users failed", "error", err)
 	}
 	if count == 0 {
 		// The first administrator needs it whatever the log level. It stays in
@@ -148,7 +153,7 @@ func main() {
 	// an HTTPS reverse proxy; see docs/TLS.md.
 	tlsMode := strings.ToLower(get("TLS", "on"))
 	if tlsMode != "on" && tlsMode != "off" && tlsMode != "auto" {
-		log.Fatal("TLS must be on or off")
+		fatal("TLS must be on or off", "tls", tlsMode)
 	}
 	tlsOn := tlsMode != "off" || os.Getenv("TLS_CERT_FILE") != ""
 	// WMI_HA=on lets several Cores share the database; see docs/HIGH-AVAILABILITY.md.
@@ -160,7 +165,7 @@ func main() {
 		var names []string
 		if raw := os.Getenv("TLS_HOSTNAMES"); raw != "" {
 			if names, err = certificates.Hostnames(strings.Split(raw, ",")); err != nil {
-				log.Fatal("TLS_HOSTNAMES: ", err)
+				fatal("Invalid TLS_HOSTNAMES", "error", err)
 			}
 		}
 		var acmeDomains []string
@@ -168,7 +173,7 @@ func main() {
 			for _, d := range strings.Split(raw, ",") {
 				if d = strings.ToLower(strings.TrimSpace(d)); d != "" {
 					if !certificates.PublicName(d) {
-						log.Fatal("TLS_ACME_DOMAINS: ", d, " is not a public DNS name")
+						fatal("TLS_ACME_DOMAINS has a name that is not a public DNS name", "domain", d)
 					}
 					acmeDomains = append(acmeDomains, d)
 				}
@@ -180,14 +185,14 @@ func main() {
 		// listener that only accepts loopback connections.
 		local = get("LOCAL_ADDR", "127.0.0.1:8081")
 		if h, _, err := net.SplitHostPort(local); err != nil || !net.ParseIP(h).IsLoopback() {
-			log.Fatal("LOCAL_ADDR must be a loopback address and port, such as 127.0.0.1:8081")
+			fatal("LOCAL_ADDR must be a loopback address and port, such as 127.0.0.1:8081", "local_addr", local)
 		}
 	}
 	// Core moves its bundled database to the pgvector image and rebuilds
 	// text indexes when text is ordered differently, before anything
 	// writes; meanwhile it serves only a progress page (internal/pgmaint).
 	if err := maintainDatabase(db, vault, tlsOn, certOptions, listen, local, ha); err != nil {
-		log.Fatal("Database maintenance failed: ", err)
+		fatal("Database maintenance failed", "error", err)
 	}
 	// Behind an HTTPS reverse proxy, cookies need SECURE_COOKIES=true;
 	// without it they lack Secure and the __Host- prefix (audit 2026-11
@@ -201,14 +206,14 @@ func main() {
 	// standalone edition. See docs/EDITIONS.md.
 	ed, err := edition.FromEnv()
 	if err != nil {
-		log.Fatal("WMI_EDITION: ", err)
+		fatal("Invalid WMI_EDITION", "error", err)
 	}
 	if !ed.IsFull() {
 		slog.Info("Edition", "edition", ed.ID, "product", ed.Product)
 	}
 	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed})
 	if err != nil {
-		log.Fatal(err)
+		fatal("Core startup failed", "error", err)
 	}
 	// The official plugin catalog; overridden to test a catalog or until
 	// this build carries the official key.
@@ -221,7 +226,7 @@ func main() {
 		err = app.Certificates.Start(ctx)
 		cancel()
 		if err != nil {
-			log.Fatal("TLS: ", err)
+			fatal("TLS startup failed", "error", err)
 		}
 		app.Certificates.Serving = true
 	}
@@ -236,7 +241,7 @@ func main() {
 	}
 	app.Actions.APIBase = get("ACTIONS_API_URL", base)
 	if err := server.CheckCallback(app.Actions.APIBase, listen, local, tlsOn); err != nil {
-		log.Fatal("ACTIONS_API_URL: ", err)
+		fatal("Invalid ACTIONS_API_URL", "error", err)
 	}
 	app.Actions.Deno = get("DENO_BIN", "deno")
 	if dir, err := filepath.Abs(filepath.Join(get("DATA_DIR", "data"), "deno")); err == nil {
@@ -244,7 +249,7 @@ func main() {
 	}
 	if ha {
 		if app.Replicas.URL, err = replicas.AdvertiseURL(os.Getenv("WMI_ADVERTISE_URL"), listen, tlsOn); err != nil {
-			log.Fatal(err)
+			fatal("Invalid WMI_ADVERTISE_URL", "error", err)
 		}
 	}
 	workerCtx, stopWorker := context.WithCancel(context.Background())
@@ -331,7 +336,7 @@ func main() {
 	if ha {
 		// Cores sharing the database elect one active Core; the others
 		// wait as standbys, forwarding requests to it (docs/HIGH-AVAILABILITY.md).
-		log.Printf("High availability: this Core is %s, waiting to become the active Core or serving as a standby", app.Replicas.URL)
+		slog.Info("High availability: waiting to become the active Core or serving as a standby", "url", app.Replicas.URL)
 		leaderDone = make(chan struct{})
 		standbyCtx, stopStandby := context.WithCancel(workerCtx)
 		if tlsOn {
@@ -344,7 +349,7 @@ func main() {
 				app.Audit.TakeOver(time.Now())
 				app.Replicas.Beat(ctx)
 				if err := app.StartLeader(ctx); err != nil {
-					log.Printf("The active Core could not start: %v", err)
+					slog.ErrorContext(ctx, "The active Core could not start", "error", err)
 				} else {
 					leaderWork(ctx, app, tlsOn, stop)
 				}

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -242,7 +242,7 @@ func (m *Module) readKuma(w http.ResponseWriter, r *http.Request) {
 	inv, err := m.readSource(ctx, in)
 	if err != nil {
 		platform.Audit(m.DB, r, "uptime.import.read", in.Source, "failed")
-		log.Printf("Uptime import: reading %s %s: %v", in.Source, in.Address+in.Host, err)
+		slog.ErrorContext(r.Context(), "Uptime import: reading the source failed", "source", in.Source, "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 400, err.Error())
 		return
 	}

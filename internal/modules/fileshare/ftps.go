@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net"
 	"net/netip"
 	"os"
@@ -73,7 +73,7 @@ func (m *Module) applyFTPS(ctx context.Context, l *listener, run *ftpServers) {
 		l.mu.Lock()
 		l.ln, l.addr = nil, ""
 		l.mu.Unlock()
-		log.Printf("File Sharing FTPS: stopped")
+		slog.InfoContext(ctx, "File Sharing FTPS: stopped")
 	}
 	if want == "" {
 		l.mu.Lock()
@@ -117,12 +117,12 @@ func (m *Module) applyFTPS(ctx context.Context, l *listener, run *ftpServers) {
 	if err != nil {
 		run.stop()
 		l.err = err.Error()
-		log.Printf("File Sharing FTPS: %s", l.err)
+		slog.ErrorContext(ctx, "File Sharing FTPS: could not start", "error", err)
 		return
 	}
 	run.key, l.addr, l.err = want, p.Listen, ""
 	l.ln = first
-	log.Printf("File Sharing FTPS: listening on %s", p.Listen)
+	slog.InfoContext(ctx, "File Sharing FTPS: listening", "addr", p.Listen)
 }
 
 // cappedListener applies the connection caps to accepted connections.

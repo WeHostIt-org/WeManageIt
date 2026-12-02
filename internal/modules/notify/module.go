@@ -12,7 +12,7 @@ package notify
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -181,7 +181,7 @@ func (m *Module) Start(ctx context.Context) {
 		defer t.Stop()
 		for {
 			if err := m.work(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("Notifications: routes: %v", err)
+				slog.ErrorContext(ctx, "Notifications: routing failed", "error", err)
 			}
 			select {
 			case <-ctx.Done():
@@ -196,7 +196,7 @@ func (m *Module) Start(ctx context.Context) {
 		defer t.Stop()
 		for {
 			if err := m.prune(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("Notifications: prune: %v", err)
+				slog.ErrorContext(ctx, "Notifications: pruning failed", "error", err)
 			}
 			select {
 			case <-ctx.Done():

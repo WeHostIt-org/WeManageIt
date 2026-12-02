@@ -12,7 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"regexp"
@@ -417,7 +417,7 @@ func (m *Module) Supervise(ctx context.Context, scaled map[string]time.Time) {
 		}
 		rows.Close()
 		if n := m.Jobs.FailLost(ctx, lost); n > 0 {
-			log.Printf("Workers stopped responding; %d remote executions failed", n)
+			slog.WarnContext(ctx, "Workers stopped responding; their remote executions failed", "executions", n)
 		}
 	}
 	m.Jobs.Timeouts(ctx)

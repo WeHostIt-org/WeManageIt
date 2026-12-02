@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -42,7 +42,7 @@ func (c *Client) runAsync(ctx context.Context) error {
 	for ctx.Err() == nil {
 		started := time.Now()
 		if err := c.renew(ctx); err != nil {
-			log.Printf("Certificate renewal: %v", err)
+			slog.ErrorContext(ctx, "Certificate renewal failed", "error", err)
 		}
 		var reply agentprotocol.CheckinReply
 		snapshot := c.snapshot(ctx)
@@ -54,7 +54,7 @@ func (c *Client) runAsync(ctx context.Context) error {
 		if err != nil {
 			restore()
 			if ctx.Err() == nil {
-				log.Printf("Check-in: %v", err)
+				slog.WarnContext(ctx, "Check-in failed", "error", err)
 			}
 		}
 		if err == nil && reply.Wake {

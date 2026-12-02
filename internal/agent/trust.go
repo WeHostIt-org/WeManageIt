@@ -8,7 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -159,11 +159,11 @@ func (c *Client) adoptTrust(want string, identity agentprotocol.Identity) string
 	if want == agentprotocol.TrustPublic {
 		candidate.CoreTrust = agentprotocol.TrustBoth
 		if pool, _ := c.rootsFor(agentprotocol.TrustBoth, candidate); c.verifiesUnder(chain, pool) {
-			log.Print("Core says it now uses a publicly trusted certificate, but the one it presents is not publicly trusted here; trusting both Core's authority and the system's until it is")
+			slog.Warn("Core says it now uses a publicly trusted certificate, but the one it presents is not publicly trusted here; trusting both Core's authority and the system's until it is")
 			return agentprotocol.TrustBoth
 		}
 	}
-	log.Printf("Core asked this agent to trust its certificate as %q, but the certificate it presents would not verify then; keeping the current trust", want)
+	slog.Warn("Core asked this agent to trust its certificate in a mode under which the certificate it presents would not verify; keeping the current trust", "mode", want)
 	return identity.CoreTrust
 }
 
@@ -263,7 +263,7 @@ func (c *Client) reportTrustProblem(issuer string) {
 		}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		defer client.CloseIdleConnections()
 		if err := c.postWith(ctx, client, "trust-problem", agentprotocol.TrustProblem{Issuer: issuer}); err != nil {
-			log.Printf("Could not tell Core that its certificate cannot be verified: %v", err)
+			slog.ErrorContext(ctx, "Could not tell Core that its certificate cannot be verified", "error", err)
 		}
 	}()
 }

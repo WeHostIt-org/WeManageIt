@@ -13,7 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -228,7 +228,7 @@ func (m *Module) scan(w http.ResponseWriter, r *http.Request) {
 	inv, err := m.read(ctx, in)
 	if err != nil {
 		platform.Audit(m.DB, r, "import.scan", in.Source, "failed")
-		log.Printf("Import: reading %s %s: %v", in.Source, in.Address, err)
+		slog.ErrorContext(r.Context(), "Import: reading the source failed", "source", in.Source, "error", err, "request_id", platform.RequestID(r.Context()))
 		// 400, not 502: proxies such as Cloudflare replace 502 responses with
 		// their own page, hiding why the source could not be read.
 		platform.Error(w, 400, err.Error())

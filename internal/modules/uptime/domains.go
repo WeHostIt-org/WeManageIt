@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -924,7 +924,7 @@ func (m *Module) syncAutoDomains(ctx context.Context) (bool, error) {
 // are kept, and the host map and certificates follow.
 func (m *Module) domainsChanged(ctx context.Context) {
 	if _, err := m.syncAutoDomains(ctx); err != nil {
-		log.Printf("uptime: status base domain: %v", err)
+		slog.ErrorContext(ctx, "Uptime: syncing the status base domain failed", "error", err)
 	}
 	m.refreshHosts(ctx)
 }
@@ -933,7 +933,7 @@ func (m *Module) domainsChanged(ctx context.Context) {
 // verified ones daily.
 func (m *Module) checkDueDomains(ctx context.Context) {
 	if _, err := m.syncAutoDomains(ctx); err != nil && ctx.Err() == nil {
-		log.Printf("uptime: status base domain: %v", err)
+		slog.ErrorContext(ctx, "Uptime: syncing the status base domain failed", "error", err)
 	}
 	rows, err := m.DB.Query(ctx, `SELECT `+domainColumns+` FROM uptime_domains WHERE checked_at IS NULL
  OR (state<>'verified' AND checked_at<now()-interval '10 minutes') OR checked_at<now()-interval '24 hours' ORDER BY checked_at NULLS FIRST LIMIT 20`)
@@ -953,7 +953,7 @@ func (m *Module) checkDueDomains(ctx context.Context) {
 		}
 		cctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 		if _, err := m.checkDomain(cctx, d); err != nil && ctx.Err() == nil {
-			log.Printf("uptime: checking status domain %s: %v", d.host, err)
+			slog.ErrorContext(ctx, "Uptime: checking a status domain failed", "host", d.host, "error", err)
 		}
 		cancel()
 	}

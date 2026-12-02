@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -527,7 +527,7 @@ func (m *Module) Run(ctx context.Context) {
 		var checked *time.Time
 		if m.DB.QueryRow(ctx, `SELECT auto_check,checked_at FROM version_settings`).Scan(&auto, &checked) == nil && auto && (checked == nil || m.now().Sub(*checked) > 24*time.Hour) {
 			if err := m.Check(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("Release check: %v", err)
+				slog.ErrorContext(ctx, "Release check failed", "error", err)
 			}
 		}
 		// Weekly, when an administrator turned telemetry on.

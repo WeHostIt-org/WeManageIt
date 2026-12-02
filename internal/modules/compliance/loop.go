@@ -3,7 +3,7 @@ package compliance
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -71,7 +71,7 @@ func (m *Module) JobFinished(kind, resource, state string) {
 // it returns at once, as the other leader loops do.
 func (m *Module) Start(ctx context.Context) {
 	if err := m.seedAssignments(ctx); err != nil {
-		log.Printf("compliance: %v", err)
+		slog.ErrorContext(ctx, "Compliance: seeding assignments failed", "error", err)
 	}
 	go func() {
 		ticker := time.NewTicker(time.Minute)
@@ -121,7 +121,7 @@ func (m *Module) tick(ctx context.Context) {
 				continue
 			}
 			if _, err := m.Jobs.Enqueue(ctx, u, "compliance.scan", "compliance-scan:"+a.ID, "Scheduled compliance scan", ScanRequest{Assignment: a.ID}); err != nil && !errors.Is(err, jobs.ErrBusy) {
-				log.Printf("compliance: scheduling %s: %v", a.ID, err)
+				slog.ErrorContext(ctx, "Compliance: scheduling failed", "assignment_id", a.ID, "error", err)
 				continue
 			}
 			_, _ = m.DB.Exec(ctx, `UPDATE compliance_assignments SET last_run=now() WHERE id::text=$1`, a.ID)
@@ -161,7 +161,7 @@ func (m *Module) tick(ctx context.Context) {
 		if err := m.snapshot(ctx); err == nil {
 			last.snapshot = now
 		} else {
-			log.Printf("compliance: scores: %v", err)
+			slog.ErrorContext(ctx, "Compliance: scores snapshot failed", "error", err)
 		}
 	}
 	if now.Sub(last.retention) >= 24*time.Hour {
@@ -197,7 +197,7 @@ func (m *Module) retain(ctx context.Context, s Settings) {
 		{s.ScoreDays, `DELETE FROM compliance_findings WHERE state='resolved' AND resolved_at<$1`},
 	} {
 		if _, err := m.DB.Exec(ctx, q.sql, now.AddDate(0, 0, -q.days)); err != nil {
-			log.Printf("compliance retention: %v", err)
+			slog.ErrorContext(ctx, "Compliance retention failed", "error", err)
 		}
 	}
 }

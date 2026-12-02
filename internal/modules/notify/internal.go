@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -79,7 +79,7 @@ func (m *Module) RecordInternal(ctx context.Context, e Mapped) {
 		return err
 	})
 	if err != nil {
-		log.Printf("Notifications: record %s: %v", e.Type, err)
+		slog.ErrorContext(ctx, "Notifications: recording an internal event failed", "type", e.Type, "error", err)
 		return
 	}
 	m.signal()

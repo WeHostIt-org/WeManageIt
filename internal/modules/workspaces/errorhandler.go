@@ -3,7 +3,7 @@ package workspaces
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -288,7 +288,7 @@ func (m *Module) handle(ctx context.Context, f failed) (bool, error) {
 		return false, err
 	}
 	if problem != "" {
-		log.Printf("Workspace %s error handler for %s %s: %s", f.workspaceName, f.kind, f.name, problem)
+		slog.WarnContext(ctx, "Workspace error handler did not run", "workspace", f.workspaceName, "kind", f.kind, "item", f.name, "problem", problem)
 	}
 	return job != "", nil
 }
@@ -300,7 +300,7 @@ func (m *Module) RunErrorHandlers(ctx context.Context, every time.Duration) {
 	defer t.Stop()
 	for n := 0; ; n++ {
 		if _, err := m.HandleFailures(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Workspace error handlers: %v", err)
+			slog.ErrorContext(ctx, "Workspace error handlers failed", "error", err)
 		}
 		if n%720 == 0 {
 			c, cancel := context.WithTimeout(ctx, 30*time.Second)

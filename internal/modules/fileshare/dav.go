@@ -8,7 +8,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"os"
@@ -219,7 +219,7 @@ func (m *Module) serveDAV(w http.ResponseWriter, r *http.Request) {
 		LockSystem: cache.locks,
 		Logger: func(r *http.Request, err error) {
 			if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, os.ErrPermission) {
-				log.Printf("File Sharing WebDAV %s %s: %v", r.Method, r.URL.Path, err)
+				slog.ErrorContext(r.Context(), "File Sharing WebDAV request failed", "method", r.Method, "path", r.URL.Path, "request_id", platform.RequestID(r.Context()), "error", err)
 			}
 		},
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -42,7 +42,7 @@ func (m *Module) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if err := m.Check(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Vulnerabilities: %v", err)
+			slog.ErrorContext(ctx, "Vulnerabilities: check failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -133,7 +133,7 @@ func (m *Module) Check(ctx context.Context) error {
 		return err
 	}
 	if err = m.weekly(ctx, g); err != nil {
-		log.Printf("Vulnerabilities: weekly report: %v", err)
+		slog.ErrorContext(ctx, "Vulnerabilities: weekly report failed", "error", err)
 	}
 	if err = m.prune(ctx, g); err != nil {
 		return err

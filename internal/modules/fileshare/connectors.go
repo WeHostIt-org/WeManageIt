@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -517,7 +517,7 @@ func (m *Module) superviseConnectors(ctx context.Context) {
 	list, err := m.connectors(ctx, "")
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Printf("File Sharing: connectors: %v", err)
+			slog.ErrorContext(ctx, "File Sharing: listing connectors failed", "error", err)
 		}
 		return
 	}

@@ -2,7 +2,7 @@ package platform
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -34,7 +34,7 @@ func Lead(ctx context.Context, db *pgxpool.Pool, retry time.Duration, role func(
 	for ctx.Err() == nil {
 		conn, err := LockConn(ctx, db, LeaderLock, false)
 		if err != nil && ctx.Err() == nil {
-			log.Printf("Standby: could not reach the database to take over: %v", err)
+			slog.ErrorContext(ctx, "Standby: could not reach the database to take over", "error", err)
 		}
 		if conn == nil {
 			select {
@@ -44,7 +44,7 @@ func Lead(ctx context.Context, db *pgxpool.Pool, retry time.Duration, role func(
 			}
 			continue
 		}
-		log.Printf("This Core is now the active Core")
+		slog.InfoContext(ctx, "This Core is now the active Core")
 		role(RoleActive)
 		lctx, cancel := context.WithCancel(ctx)
 		watched := make(chan struct{})
@@ -62,7 +62,7 @@ func Lead(ctx context.Context, db *pgxpool.Pool, retry time.Duration, role func(
 				err := conn.Ping(pctx)
 				pcancel()
 				if err != nil && lctx.Err() == nil {
-					log.Printf("The active Core lost its database connection (%v); stepping down", err)
+					slog.ErrorContext(lctx, "The active Core lost its database connection; stepping down", "error", err)
 					cancel()
 					return
 				}
@@ -78,6 +78,6 @@ func Lead(ctx context.Context, db *pgxpool.Pool, retry time.Duration, role func(
 			return
 		}
 		role(RoleStandby)
-		log.Printf("This Core is a standby again")
+		slog.InfoContext(ctx, "This Core is a standby again")
 	}
 }

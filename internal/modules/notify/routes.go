@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"regexp"
@@ -491,7 +491,7 @@ func (m *Module) createRoute(w http.ResponseWriter, r *http.Request) {
 		return platform.AuditTx(ctx, tx, r, "notify.route.create", id, "success", nil, in)
 	})
 	if err != nil {
-		log.Printf("Notifications: create route: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: creating a route failed", "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not save the route")
 		return
 	}
@@ -551,7 +551,7 @@ func (m *Module) updateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("Notifications: update route: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: updating a route failed", "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not save the route")
 		return
 	}
@@ -627,7 +627,7 @@ func (m *Module) orderRoutes(w http.ResponseWriter, r *http.Request) {
 		list = []Route{}
 	}
 	if err := m.annotateRoutes(ctx, list); err != nil {
-		log.Printf("Notifications: route counts: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: route counts failed", "error", err, "request_id", platform.RequestID(r.Context()))
 	}
 	platform.JSON(w, 200, list)
 }

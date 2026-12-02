@@ -43,7 +43,9 @@ Any other value stops Core at startup with a message naming the setting. Service
 
 **Errors in the app.** When the web app or WeManageIt Desktop catches an error, it can report it to Core (`POST /api/client-errors`), which logs a `warn` line named `Client error` with `user_id`, `request_id`, `message`, `stack`, `component_stack`, `url` (without its query string), `user_agent` and `app_version`. Reports are cut to size, cleaned of line breaks, limited per person and not stored anywhere but the log ([API](API.md)). They are not audit entries: the [audit trail](AUDIT.md) records what people did, so an accepted report is not in **Overview → Activity**. To find one, search the log for its `request_id` or for `Client error`. A report refused for permission is still recorded as `access.denied`.
 
-Lines from parts of Core not yet written for levelled logging get the level their words suggest: `error` for failures and errors, `warn` for warnings and retries, otherwise `info`.
+**How lines are structured.** Every line Core writes has a fixed message, such as `Backup failed`, and the details as named fields: snake_case names such as `server_id`, `job_id` and `addr`, the error in `error`, and `request_id` when the line belongs to a request. Search or filter on a field rather than on the message's wording. Levels follow meaning: `error` for failures, `warn` for recoverable or unusual events and retries, `info` for routine events such as startup, and `debug` for detail. The agent writes the same kind of lines to its own standard error.
+
+Lines from libraries Core uses that write plain log lines get the level their words suggest: `error` for failures and errors, `warn` for warnings and retries, otherwise `info`.
 
 ## Inspection
 

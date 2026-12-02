@@ -3,7 +3,7 @@ package search
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -71,7 +71,7 @@ func trigram(ctx context.Context, db *pgxpool.Pool) string {
 	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
-		log.Printf("Search: pg_trgm is not available (%s); names are matched with tsvector and ILIKE instead", pgErr.Message)
+		slog.WarnContext(ctx, "Search: pg_trgm is not available; names are matched with tsvector and ILIKE instead", "reason", pgErr.Message)
 	}
 	return ""
 }
@@ -124,7 +124,7 @@ func (m *Module) trigramIndexes(ctx context.Context) {
 		`CREATE INDEX IF NOT EXISTS search_docs_words_wmi_trgm ON search_docs USING gin(words ` + ops + `)`,
 	} {
 		if _, err := m.DB.Exec(ctx, stmt); err != nil {
-			log.Printf("Search: %v", err)
+			slog.ErrorContext(ctx, "Search: creating trigram index failed", "error", err)
 		}
 	}
 }

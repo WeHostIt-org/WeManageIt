@@ -2,7 +2,7 @@ package observability
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -57,7 +57,7 @@ func (m *Module) publishNow(paths ...string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := publish(ctx, m.DB, paths...); err != nil {
-		log.Printf("Observe: could not publish a live update: %v", err)
+		slog.ErrorContext(ctx, "Observe: could not publish a live update", "paths", paths, "error", err)
 	}
 }
 

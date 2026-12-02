@@ -13,7 +13,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -131,7 +131,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, strict bo
 		if strict {
 			return nil, errors.New(msg)
 		}
-		log.Print(msg)
+		slog.ErrorContext(ctx, "This Core's master key is not the one that sealed this database's secrets. Every Core sharing a database needs the same DATA_DIR/master.key; copy it from the first Core", "fingerprint", mine, "database_fingerprint", stored)
 	}
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, strict bo
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: true, VerifyConnection: m.verify},
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			log.Printf("Forwarding %s %s to the active Core failed: %v", r.Method, r.URL.Path, err)
+			slog.ErrorContext(r.Context(), "Forwarding to the active Core failed", "method", r.Method, "path", r.URL.Path, "request_id", platform.RequestID(r.Context()), "error", err)
 			m.forget()
 			unavailable(w)
 		},

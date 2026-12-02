@@ -14,7 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -71,7 +71,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 // scan's.
 func (m *Module) Saved(ctx context.Context, id string) {
 	if err := m.Index(ctx, id); err != nil && ctx.Err() == nil {
-		log.Printf("Software inventory: could not index SBOM %s: %v", id, err)
+		slog.ErrorContext(ctx, "Software inventory: could not index SBOM", "sbom_id", id, "error", err)
 	}
 }
 
@@ -204,9 +204,9 @@ func (m *Module) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if n, err := m.Backfill(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Software inventory: %v", err)
+			slog.ErrorContext(ctx, "Software inventory: backfill failed", "error", err)
 		} else if n > 0 {
-			log.Printf("Software inventory: indexed %d SBOMs", n)
+			slog.InfoContext(ctx, "Software inventory: indexed SBOMs", "count", n)
 		}
 		select {
 		case <-ctx.Done():

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"path"
 	"strings"
 	"sync"
@@ -465,7 +465,7 @@ func (m *Module) record(ctx context.Context, t Transfer) {
 	}
 	if _, err := m.DB.Exec(ctx, `INSERT INTO file_transfers(share_id,user_id,link_id,protocol,action,path,bytes,outcome,client_ip,session,who,detail) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
 		nullable(t.ShareID), nullable(t.UserID), nullable(t.LinkID), t.Protocol, t.Action, t.Path, t.Bytes, t.Outcome, addr, t.Session, t.Who, t.Detail); err != nil {
-		log.Printf("File Sharing activity: %v", err)
+		slog.ErrorContext(ctx, "File Sharing activity: recording failed", "error", err)
 	}
 	if !auditActions[t.Action] || strings.HasPrefix(t.Outcome, "refused") {
 		return
@@ -481,7 +481,7 @@ func (m *Module) record(ctx context.Context, t Transfer) {
 	if err := platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: t.Who, ActorID: t.UserID, Action: "fileshare." + t.Action, Resource: t.ShareID + ":" + t.Path,
 		Outcome: result, Category: category, Address: t.Addr,
 		Details: map[string]any{"bytes": t.Bytes, "protocol": t.Protocol, "session": t.Session, "link": t.LinkID, "result": t.Outcome}}); err != nil {
-		log.Printf("File Sharing audit: %v", err)
+		slog.ErrorContext(ctx, "File Sharing audit: writing failed", "error", err)
 	}
 }
 
@@ -538,7 +538,7 @@ func (m *Module) scanAll(ctx context.Context) {
 			return
 		}
 		if err := m.rescan(ctx, id); err != nil && !errors.Is(err, context.Canceled) {
-			log.Printf("File Sharing usage scan of %s: %v", id, err)
+			slog.ErrorContext(ctx, "File Sharing usage scan failed", "share_id", id, "error", err)
 		}
 	}
 }

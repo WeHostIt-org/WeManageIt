@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -119,7 +119,7 @@ func (m *Module) hook(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.ingest(context.WithoutCancel(ctx), s, d)
 	if err != nil {
-		log.Printf("Notifications: source %s: %v", s.Slug, err)
+		slog.ErrorContext(r.Context(), "Notifications: source ingest failed", "source", s.Slug, "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 503, "Try again later")
 		return
 	}
@@ -243,7 +243,7 @@ func (m *Module) ingest(ctx context.Context, s Source, d delivery) (HookResult, 
 	}
 	if res.Status != "duplicate" && m.Alerts != nil {
 		if err := m.Alerts.Resolve(ctx, failureKey(s.ID), "The source accepted a request again"); err != nil {
-			log.Printf("Notifications: resolve source alert: %v", err)
+			slog.ErrorContext(ctx, "Notifications: resolving the source alert failed", "source", s.Slug, "error", err)
 		}
 	}
 	return res, nil
@@ -314,7 +314,7 @@ func (m *Module) reject(ctx context.Context, s Source, addr, reason string, coun
 		return tx.QueryRow(ctx, `SELECT count(*) FROM notify_source_rejects WHERE source_id=$1 AND at>$2`, s.ID, m.now().Add(-failureWindow)).Scan(&recent)
 	})
 	if err != nil {
-		log.Printf("Notifications: record rejected request: %v", err)
+		slog.ErrorContext(ctx, "Notifications: recording a rejected request failed", "source", s.Slug, "error", err)
 		return
 	}
 	if counts && recent >= failureCount && m.Alerts != nil {
@@ -323,7 +323,7 @@ func (m *Module) reject(ctx context.Context, s Source, addr, reason string, coun
 			Message: fmt.Sprintf("%d requests to %s were rejected in the last 15 minutes. The latest: %s.", recent, s.Name, reason),
 			Details: map[string]string{"source": s.Name, "slug": s.Slug, "reason": reason, "address": addr}})
 		if err != nil {
-			log.Printf("Notifications: raise source alert: %v", err)
+			slog.ErrorContext(ctx, "Notifications: raising the source alert failed", "source", s.Slug, "error", err)
 		}
 	}
 }

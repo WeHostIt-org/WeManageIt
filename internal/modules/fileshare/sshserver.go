@@ -5,7 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
-	"log"
+	"log/slog"
 	"net"
 	"net/netip"
 	"strings"
@@ -293,7 +293,7 @@ func (m *Module) startSession(ctx context.Context, sc *ssh.ServerConn, ch ssh.Ch
 		s, err = m.NewSession(ctx, c, ext[extMethod], ext[extSecret])
 	}
 	if err != nil {
-		log.Printf("File Sharing %s: session for %s: %v", protocol, c.Username, err)
+		slog.ErrorContext(ctx, "File Sharing: session could not start", "protocol", protocol, "username", c.Username, "error", err)
 		return nil, false
 	}
 	if list, _ := s.Shares(ctx); len(list) == 0 && protocol == "scp" {

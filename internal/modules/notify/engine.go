@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -200,7 +200,7 @@ func (m *Module) signal() {
 // until none has work.
 func (m *Module) work(ctx context.Context) error {
 	if err := m.syncPlugins(ctx); err != nil {
-		log.Printf("Notifications: plugin catalog: %v", err)
+		slog.ErrorContext(ctx, "Notifications: plugin catalog sync failed", "error", err)
 	}
 	m.pollPlugins(ctx)
 	for {
@@ -917,7 +917,7 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("Notifications: cancel run: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: cancelling a run failed", "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not cancel the run")
 		return
 	}

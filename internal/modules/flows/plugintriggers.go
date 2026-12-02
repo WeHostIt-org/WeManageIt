@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -292,7 +292,7 @@ func (m *Module) pollNode(ctx context.Context, f Flow, n Node) {
 		items = items[:maxNodeItems]
 	}
 	if err := m.startPluginRun(ctx, f, n, "poll", jsonOf(items)); err != nil {
-		log.Printf("Flows: %s did not start Flow %s: %v", n.Name, f.Name, err)
+		slog.ErrorContext(ctx, "Flows: trigger did not start Flow", "node", n.Name, "flow", f.Name, "flow_id", f.ID, "error", err)
 	}
 }
 
@@ -303,7 +303,7 @@ func (m *Module) pollFailed(ctx context.Context, f Flow, n Node, err error) {
 		msg = msg[:500]
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE flow_plugin_polls SET error=$3,last_at=now() WHERE flow_id=$1 AND node_id=$2`, f.ID, n.ID, msg)
-	log.Printf("Flows: polling %s in Flow %s: %s", n.Name, f.Name, msg)
+	slog.WarnContext(ctx, "Flows: polling failed", "node", n.Name, "flow", f.Name, "flow_id", f.ID, "error", msg)
 }
 
 // startPluginRun starts a run of f at a plugin trigger node with items, as
@@ -356,7 +356,7 @@ func (m *Module) FirePlugin(ctx context.Context, plugin, connection, event strin
 	ctx = context.WithoutCancel(ctx)
 	flows, err := m.eventFlows(ctx)
 	if err != nil {
-		log.Printf("Flows: reading plugin event triggers: %v", err)
+		slog.ErrorContext(ctx, "Flows: reading plugin event triggers failed", "error", err)
 		return 0
 	}
 	item := Item{JSON: data}
@@ -373,7 +373,7 @@ func (m *Module) FirePlugin(ctx context.Context, plugin, connection, event strin
 				break
 			}
 			if err := m.startPluginRun(withChain(ctx, chain), ef.flow, n, "event", []any{data}); err != nil {
-				log.Printf("Flows: %s.%s did not start Flow %s: %v", plugin, event, ef.flow.Name, err)
+				slog.ErrorContext(ctx, "Flows: plugin event did not start Flow", "plugin", plugin, "event", event, "flow", ef.flow.Name, "flow_id", ef.flow.ID, "error", err)
 				continue
 			}
 			started++
@@ -684,7 +684,7 @@ func (m *Module) pluginHook(w http.ResponseWriter, r *http.Request) {
 		got, err := m.hookItems(r.Context(), f, n, t, h.Handler, payload)
 		if err != nil {
 			platform.Error(w, http.StatusBadGateway, "The plugin could not read the call")
-			log.Printf("Flows: %s in Flow %s: %v", n.Name, f.Name, err)
+			slog.ErrorContext(r.Context(), "Flows: plugin could not read the webhook call", "node", n.Name, "flow", f.Name, "flow_id", f.ID, "request_id", platform.RequestID(r.Context()), "error", err)
 			return
 		}
 		items = got
@@ -700,7 +700,7 @@ func (m *Module) pluginHook(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := m.startPluginRun(context.WithoutCancel(r.Context()), f, *n, "webhook", items); err != nil {
 		platform.Error(w, http.StatusConflict, "The Flow could not start")
-		log.Printf("Flows: %s did not start Flow %s: %v", n.Name, f.Name, err)
+		slog.ErrorContext(r.Context(), "Flows: trigger did not start Flow", "node", n.Name, "flow", f.Name, "flow_id", f.ID, "request_id", platform.RequestID(r.Context()), "error", err)
 		return
 	}
 	platform.JSON(w, http.StatusAccepted, map[string]any{"started": true})

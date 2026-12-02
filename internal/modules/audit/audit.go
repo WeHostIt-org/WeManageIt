@@ -13,7 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -141,7 +141,7 @@ func (m *Module) TakeOver(at time.Time) { m.started = at }
 func (m *Module) Run(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `UPDATE audit SET outcome='interrupted' WHERE outcome='started' AND created_at<$1`, m.started)
 	if _, err := m.Reredact(ctx); err != nil {
-		log.Printf("Audit: stored entries were not re-redacted: %v", err)
+		slog.ErrorContext(ctx, "Audit: stored entries were not re-redacted", "error", err)
 	}
 	seal := time.NewTicker(2 * time.Second)
 	defer seal.Stop()
@@ -163,7 +163,7 @@ func (m *Module) Run(ctx context.Context) {
 			_, _ = m.Prune(ctx)
 			_, _ = m.Interrupt(ctx)
 			if _, err := m.Checkpoint(ctx); err != nil {
-				log.Printf("Audit: the chain head was not exported: %v", err)
+				slog.ErrorContext(ctx, "Audit: the chain head was not exported", "error", err)
 			}
 		}
 	}

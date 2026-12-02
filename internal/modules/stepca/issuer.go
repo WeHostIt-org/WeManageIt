@@ -5,7 +5,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	ca "wemanageit/internal/stepca"
@@ -68,7 +68,7 @@ func (m *Module) Revoked(ctx context.Context, serials []string) {
 		return
 	}
 	if _, err := m.DB.Exec(ctx, `INSERT INTO stepca_revocations(serial) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING`, serials); err != nil {
-		log.Printf("step-ca: could not queue revocations: %v", err)
+		slog.ErrorContext(ctx, "step-ca: could not queue revocations", "error", err)
 		return
 	}
 	m.wake()
@@ -196,7 +196,7 @@ func (m *Module) raise(ctx context.Context, key, level, title, message string) {
 		return
 	}
 	if err := m.Raise(ctx, key, level, title, message); err != nil {
-		log.Printf("step-ca: could not raise %s: %v", key, err)
+		slog.ErrorContext(ctx, "step-ca: could not raise an alert", "alert", key, "error", err)
 	}
 }
 

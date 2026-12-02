@@ -4,7 +4,7 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"os"
 
 	"wemanageit/internal/definitions"
@@ -23,11 +23,13 @@ func main() {
 		files["clients/vscode/schemas/"+name] = string(body)
 	}
 	if err := os.MkdirAll("clients/vscode/schemas", 0755); err != nil {
-		log.Fatal(err)
+		slog.Error("Creating the schemas directory failed", "error", err)
+		os.Exit(1)
 	}
 	for path, content := range files {
 		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
-			log.Fatal(err)
+			slog.Error("Writing a client file failed", "path", path, "error", err)
+			os.Exit(1)
 		}
 	}
 }

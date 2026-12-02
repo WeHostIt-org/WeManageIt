@@ -3,7 +3,7 @@ package notify
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -242,7 +242,7 @@ func (m *Module) saveTemplate(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The template changed, was moved to Trash or does not exist; reload it and try again")
 		return
 	case err != nil:
-		log.Printf("Notifications: save template: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: saving a template failed", "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not save the template")
 		return
 	}

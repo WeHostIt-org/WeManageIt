@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -132,7 +132,7 @@ func (w *watcher) deliver(ctx context.Context, plan *agentprotocol.UptimePlan, e
 	for _, a := range plan.Watcher.Alerters {
 		sctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		if err := w.send(sctx, a, n); err != nil {
-			log.Printf("Uptime watcher: sending through %s: %v", a.Name, err)
+			slog.ErrorContext(ctx, "Uptime watcher: sending through an Alerter failed", "alerter", a.Name, "error", err)
 		}
 		cancel()
 	}

@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"maps"
 	"net/http"
 	"os"
@@ -386,7 +386,7 @@ func (c *Client) cleanHostScripts() {
 	}
 	if hostScriptSystemd() != "" {
 		if err := systemctlStop("wemanageit-host-script-*.service"); err != nil {
-			log.Printf("Could not stop leftover Host Scripts: %v", err)
+			slog.Error("Could not stop leftover Host Scripts", "error", err)
 		}
 	}
 }

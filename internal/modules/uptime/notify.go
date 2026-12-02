@@ -3,7 +3,7 @@ package uptime
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"slices"
@@ -117,7 +117,7 @@ func (m *Module) notify(ctx context.Context, c Change) {
 		err = n.Resolve(ctx, a.Key, msg)
 	}
 	if err != nil {
-		log.Printf("uptime: notifying about %s: %v", c.MonitorID, err)
+		slog.ErrorContext(ctx, "Uptime: notifying about a monitor failed", "monitor_id", c.MonitorID, "error", err)
 	}
 }
 
@@ -135,7 +135,7 @@ func (m *Module) expiry(ctx context.Context, key, what, monitorID, name string, 
 	if left > slices.Max(days) {
 		if notified != 0 {
 			if err := n.Resolve(ctx, key, what+" renewed: valid until "+notAfter.UTC().Format("2006-01-02")); err != nil {
-				log.Printf("uptime: %v", err)
+				slog.ErrorContext(ctx, "Uptime: resolving an expiry alert failed", "alert_key", key, "error", err)
 			}
 		}
 		return 0
@@ -174,7 +174,7 @@ func (m *Module) expiry(ctx context.Context, key, what, monitorID, name string, 
 		err = n.Notify(ctx, a)
 	}
 	if err != nil {
-		log.Printf("uptime: %v", err)
+		slog.ErrorContext(ctx, "Uptime: sending an expiry alert failed", "alert_key", key, "error", err)
 		return notified
 	}
 	return crossed
@@ -203,7 +203,7 @@ func (s *scheduler) checkCert(ctx context.Context, id string, cert *probe.Cert) 
 	}
 	s.mu.Unlock()
 	if _, err := s.m.DB.Exec(ctx, `UPDATE uptime_state SET cert_notified=$2 WHERE monitor_id::text=$1`, id, next); err != nil {
-		log.Printf("uptime: %v", err)
+		slog.ErrorContext(ctx, "Uptime: saving the certificate notification state failed", "monitor_id", id, "error", err)
 	}
 }
 

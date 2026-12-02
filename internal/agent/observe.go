@@ -10,7 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -319,7 +319,7 @@ func (o *observer) sendLoop(ctx context.Context) {
 				}
 				backoff = min(max(2*backoff, telemetryFlush), 5*time.Minute)
 				next = o.now().Add(backoff)
-				log.Printf("Telemetry: %v (retrying in %s)", err, backoff)
+				slog.WarnContext(ctx, "Telemetry upload failed; retrying", "retry_in", backoff, "error", err)
 				break
 			}
 			backoff = 0

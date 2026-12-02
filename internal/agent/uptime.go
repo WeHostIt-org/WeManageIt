@@ -12,7 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -212,7 +212,7 @@ func (u *uptimeRunner) reseal() {
 		return
 	}
 	if err := u.persist(p); err != nil {
-		log.Printf("Uptime: could not store the check plan again after renewal: %v", err)
+		slog.Error("Uptime: could not store the check plan again after renewal", "error", err)
 	}
 }
 
@@ -397,7 +397,7 @@ func (u *uptimeRunner) flush(ctx context.Context) {
 // run checks and posts until ctx ends.
 func (u *uptimeRunner) run(ctx context.Context) {
 	if err := u.load(); err != nil {
-		log.Printf("Uptime: %v", err)
+		slog.ErrorContext(ctx, "Uptime: could not load the check plan", "error", err)
 	}
 	var running sync.WaitGroup
 	defer running.Wait()

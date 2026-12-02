@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
-	"log"
+	"log/slog"
 	"path"
 	"sort"
 	"strings"
@@ -611,7 +611,7 @@ func (m *Module) finishTransfer(ctx context.Context, s flows.TransferSpec, usern
 	if err := platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: username, ActorID: s.UserID, Action: "fileshare.transfer.run", Resource: s.FlowID,
 		Outcome: outcome, Category: "access", Details: map[string]any{"run": s.RunID, "mode": s.Mode, "source": s.Source, "target": s.Target,
 			"copied": res.Copied, "bytes": res.Bytes, "skipped": res.Skipped, "moved": res.Moved, "trashed": res.Trashed, "failed": res.Failed}}); err != nil {
-		log.Printf("File Sharing audit: %v", err)
+		slog.ErrorContext(ctx, "File Sharing audit: writing failed", "error", err)
 	}
 	if s.FlowID == "" {
 		return
@@ -624,6 +624,6 @@ func (m *Module) finishTransfer(ctx context.Context, s flows.TransferSpec, usern
 		"moved": res.Moved, "trashed": res.Trashed, "failed": res.Failed, "firstFailure": first}
 	if _, err := m.DB.Exec(ctx, `UPDATE file_transfer_jobs SET runs=(SELECT coalesce(jsonb_agg(x),'[]') FROM (SELECT x FROM jsonb_array_elements(jsonb_build_array($2::jsonb)||runs) x LIMIT 20) y)
  WHERE flow_id::text=$1`, s.FlowID, summary); err != nil {
-		log.Printf("File Sharing transfer job: %v", err)
+		slog.ErrorContext(ctx, "File Sharing transfer job: saving the run summary failed", "flow_id", s.FlowID, "error", err)
 	}
 }

@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sort"
 	"strings"
 )
@@ -76,7 +76,7 @@ func (m *Module) BuildIndexes(ctx context.Context) {
 func (m *Module) explain(ctx context.Context, sql string, args []any) {
 	rows, err := m.DB.Query(context.WithoutCancel(ctx), "EXPLAIN (ANALYZE, BUFFERS) "+sql, args...)
 	if err != nil {
-		log.Printf("explain: %v", err)
+		slog.ErrorContext(ctx, "Search: explain failed", "error", err)
 		return
 	}
 	defer rows.Close()
@@ -87,7 +87,7 @@ func (m *Module) explain(ctx context.Context, sql string, args []any) {
 			plan = append(plan, line)
 		}
 	}
-	log.Printf("plan:\n%s", strings.Join(plan, "\n"))
+	slog.InfoContext(ctx, "Search: query plan", "plan", strings.Join(plan, "\n"))
 }
 
 // flag reports a registered flag.

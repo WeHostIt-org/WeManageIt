@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -607,9 +607,9 @@ func (m *Module) RunBinarySweep(ctx context.Context) {
 		case <-t.C:
 		}
 		if files, blobs, err := m.SweepBinary(ctx, time.Now().Add(-binaryGrace)); err != nil && ctx.Err() == nil {
-			log.Printf("Flow binary data sweep failed: %v", err)
+			slog.ErrorContext(ctx, "Flow binary data sweep failed", "error", err)
 		} else if files+blobs > 0 {
-			log.Printf("Flow binary data sweep removed %d files and %d stored blobs", files, blobs)
+			slog.InfoContext(ctx, "Flow binary data sweep removed files and stored blobs", "files", files, "blobs", blobs)
 		}
 	}
 }

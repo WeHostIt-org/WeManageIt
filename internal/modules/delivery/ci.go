@@ -2,7 +2,7 @@ package delivery
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"time"
@@ -238,7 +238,7 @@ func (m *Module) startTests(ctx context.Context, u platform.User, v *recorded) {
 			}
 		}
 		if err != nil {
-			log.Printf("Could not start the test %s of %s/%s: %v", id, v.item.Kind, v.item.Name, err)
+			slog.ErrorContext(ctx, "Could not start the test", "action_id", id, "kind", v.item.Kind, "name", v.item.Name, "error", err)
 		}
 	}
 }
