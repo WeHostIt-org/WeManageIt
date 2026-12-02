@@ -1241,6 +1241,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.Operations = func() []auth.Operation { return apimodule.AuthOperationsFor(opts.Edition) }
 	// API key scopes come from the catalog (one model for every module).
 	a.ScopeOf, a.ExplicitScopes, a.ValidScope = apimodule.ScopeOf, apimodule.ExplicitScopes, apimodule.ValidScopeFor(opts.Edition)
+	// GET /api/auth/status names the edition before sign-in.
+	a.Edition = opts.Edition
 	// Executions queued through a permission or right are checked again
 	// when they start.
 	queue.Delegated = a.Permits

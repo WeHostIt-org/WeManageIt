@@ -8170,8 +8170,34 @@
             "additionalProperties": true,
             "type": "object"
           },
+          "edition": {
+            "description": "The edition's ID (WMI_EDITION).",
+            "enum": [
+              "full",
+              "status",
+              "observe",
+              "vulnerabilities",
+              "backup"
+            ],
+            "type": "string"
+          },
+          "family": {
+            "description": "The product family: WeManageIt for every edition.",
+            "type": "string"
+          },
+          "modules": {
+            "description": "The IDs of the modules the edition serves, sorted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "passwordless": {
             "type": "boolean"
+          },
+          "product": {
+            "description": "The edition's product name, such as WeManageIt or WeMonitorIt.",
+            "type": "string"
           },
           "providers": {
             "items": {

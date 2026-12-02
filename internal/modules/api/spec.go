@@ -10,6 +10,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/definitions"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
@@ -2617,6 +2618,11 @@ func schemas() schema {
 	set("DeliveryPage", "items", array(ref("Delivery")))
 	set("StackServices", "services", array(ref("ComposeService")))
 	set("AuthStatus", "providers", array(fields("id name kind icon default:bool")))
+	// The edition Core runs (docs/EDITIONS.md), named before sign-in.
+	set("AuthStatus", "edition", schema{"type": "string", "enum": edition.IDs(), "description": "The edition's ID (WMI_EDITION)."})
+	set("AuthStatus", "product", schema{"type": "string", "description": "The edition's product name, such as WeManageIt or WeMonitorIt."})
+	set("AuthStatus", "family", schema{"type": "string", "description": "The product family: WeManageIt for every edition."})
+	set("AuthStatus", "modules", schema{"type": "array", "items": schema{"type": "string"}, "description": "The IDs of the modules the edition serves, sorted."})
 	set("SecurityInfo", "passkeys", array(fields("id name")))
 	set("SecurityInfo", "identities", array(fields("id name kind")))
 	set("SecurityInfo", "providers", array(fields("id name kind")))
