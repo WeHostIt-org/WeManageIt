@@ -4,7 +4,7 @@
 // src/terminals.rs fills it.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Tag } from "basics.slint";
+import { Button, Tag, PressArea } from "basics.slint";
 import { TerminalView } from "terminal-view.slint";
 import { Refusal } from "refusal.slint";
 import { AppState, TermItem } from "../state.slint";
@@ -23,7 +23,8 @@ component SessionButton inherits Rectangle {
     accessible-action-default => {
         root.chosen();
     }
-    touch := TouchArea {
+    touch := PressArea {
+        ring-radius: root.border-radius;
         mouse-cursor: pointer;
         clicked => {
             root.chosen();

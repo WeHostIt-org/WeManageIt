@@ -4,7 +4,7 @@
 // one-time secret dialog shows a token or key Core returns once.
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
-import { Button, Tag } from "basics.slint";
+import { Button, Tag, Press, PressArea } from "basics.slint";
 import { SkeletonDialog } from "loading.slint";
 import { Icon, Status } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
@@ -492,7 +492,8 @@ component FieldRow inherits VerticalLayout {
                         font-size: 14px;
                     }
                 }
-                ta := TouchArea {
+                ta := PressArea {
+                    ring-radius: parent.border-radius;
                     mouse-cursor: pointer;
                     clicked => {
                         AppState.form-chosen(step, oi);
@@ -582,7 +583,8 @@ component FieldRow inherits VerticalLayout {
             padding: 16px;
             padding-bottom: f.on ? 16px : 36px;
             spacing: 12px;
-            TouchArea {
+            Press {
+                label: f.label + " " + f.hint;
                 height: chd.preferred-height;
                 mouse-cursor: pointer;
                 clicked => {
@@ -1132,7 +1134,9 @@ component FieldRow inherits VerticalLayout {
                 font-weight: st == 1 || st == 5 || st == 20 ? 700 : st >= 10 && st < 20 ? 600 : 400;
                 vertical-alignment: center;
             }
-            if (st >= 20 && st < 23) || st == 24 || st == 25: TouchArea {
+            if (st >= 20 && st < 23) || st == 24 || st == 25: Press {
+                label: c;
+                ring-radius: parent.border-radius;
                 mouse-cursor: pointer;
                 clicked => {
                     AppState.form-field-button(step, ci);
@@ -1225,7 +1229,8 @@ component FieldRow inherits VerticalLayout {
                                 color: Math.mod(mark, 2) == 1 ? Tokens.link : Graphite.foreground;
                                 font-size: 14px;
                                 vertical-alignment: center;
-                                TouchArea {
+                                Press {
+                                    label: c;
                                     enabled: Math.mod(mark, 2) == 1;
                                     mouse-cursor: Math.mod(mark, 2) == 1 ? pointer : default;
                                     clicked => {
@@ -1239,7 +1244,8 @@ component FieldRow inherits VerticalLayout {
                             color: Tokens.link;
                             font-size: 14px;
                             wrap: word-wrap;
-                            TouchArea {
+                            Press {
+                                label: c;
                                 mouse-cursor: pointer;
                                 clicked => {
                                     AppState.form-field-button(step, 200 + ri);
@@ -1481,7 +1487,7 @@ component FieldRow inherits VerticalLayout {
                         font-size: 15px;
                         font-weight: 600;
                     }
-                    TouchArea {
+                    PressArea {
                         enabled: !f.disabled;
                         mouse-cursor: pointer;
                         clicked => {
@@ -1548,7 +1554,7 @@ component FieldRow inherits VerticalLayout {
                             }
                         }
                     }
-                    TouchArea {
+                    PressArea {
                         enabled: !f.disabled && !parent.shut;
                         mouse-cursor: parent.shut ? default : pointer;
                         clicked => {
@@ -1624,7 +1630,7 @@ component FieldRow inherits VerticalLayout {
                             vertical-alignment: center;
                         }
                     }
-                    TouchArea {
+                    PressArea {
                         enabled: !f.disabled;
                         mouse-cursor: pointer;
                         clicked => {
@@ -1690,7 +1696,8 @@ component FieldRow inherits VerticalLayout {
                         }
                     }
                 }
-                TouchArea {
+                PressArea {
+                    ring-radius: parent.border-radius;
                     enabled: card.real && !f.disabled && !card.shut;
                     mouse-cursor: card.real && !card.shut ? pointer : default;
                     clicked => {
@@ -1744,7 +1751,7 @@ component FieldRow inherits VerticalLayout {
                 font-size: Tokens.small-font;
                 wrap: word-wrap;
             }
-            TouchArea {
+            PressArea {
                 enabled: !f.disabled && !opt.shut;
                 mouse-cursor: pointer;
                 clicked => {
@@ -1782,7 +1789,7 @@ component FieldRow inherits VerticalLayout {
                     vertical-alignment: center;
                 }
             }
-            TouchArea {
+            PressArea {
                 enabled: !f.disabled;
                 mouse-cursor: pointer;
                 clicked => {
@@ -1860,7 +1867,7 @@ export component FormBody inherits VerticalLayout {
                     font-size: 13px;
                     font-weight: 600;
                     accessible-role: AccessibleRole.button;
-                    jt := TouchArea {
+                    jt := PressArea {
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.form-jump = it;
@@ -2370,7 +2377,8 @@ export component FormDialog inherits Rectangle {
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
-                            pt := TouchArea {
+                            pt := PressArea {
+                                ring-radius: parent.border-radius;
                                 mouse-cursor: pointer;
                                 clicked => {
                                     AppState.form-chosen(0, oi);
@@ -2448,7 +2456,8 @@ export component FormDialog inherits Rectangle {
                                 stroke-width: 2px;
                                 fill: transparent;
                             }
-                            close := TouchArea {
+                            close := PressArea {
+                                ring-radius: parent.border-radius;
                                 mouse-cursor: pointer;
                                 clicked => {
                                     AppState.form-cancel();

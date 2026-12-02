@@ -1,6 +1,6 @@
 // Confirm It's You (mockup 09): a fresh check before an operation the
 // security policy guards. Esc or Cancel leaves it undone.
-import { Button, Field } from "../components/basics.slint";
+import { Button, Field, PressArea } from "../components/basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState } from "../state.slint";
@@ -21,7 +21,7 @@ component Link inherits Rectangle {
         font-size: 13px;
         accessible-role: AccessibleRole.none;
     }
-    TouchArea {
+    PressArea {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();

@@ -219,6 +219,77 @@ export component Button inherits Rectangle {
     }
 }
 
+// A hand-built control (a clickable row, link, card or icon), used in
+// place of a TouchArea so the keyboard reaches it too: Tab stops on it,
+// Enter and Space press it, and a cyan ring shows while focus came from
+// the keyboard. A pointer click does not move the focus, as before.
+// PressArea has no role of its own: use it where the element around it
+// already has its role and name. Press (below) is a button named `label`.
+export component PressArea inherits FocusScope {
+    in property <MouseCursor> mouse-cursor: MouseCursor.pointer;
+    in property <length> ring-radius: Tokens.radius;
+    out property <bool> has-hover: touch.has-hover;
+    out property <bool> pressed: touch.pressed;
+    out property <bool> ringed: root.keyboard && root.has-focus;
+    // Whether the last press came from Enter or Space, so a menu it opens
+    // can take the focus.
+    out property <bool> by-key;
+    callback clicked;
+    // Any other key, for a list that moves between its items (the sidebar).
+    callback other-key(KeyEvent) -> EventResult;
+    callback got-focus;
+    property <bool> keyboard;
+    // Focus from the keyboard, ring and all (arrow keys in a list).
+    public function key-focus() {
+        root.keyboard = true;
+        root.focus();
+    }
+    focus-on-click: false;
+    focus-gained(reason) => {
+        if (reason != FocusReason.programmatic) {
+            root.keyboard = reason == FocusReason.tab-navigation;
+        }
+        root.got-focus();
+    }
+    focus-lost => {
+        root.keyboard = false;
+    }
+    key-pressed(event) => {
+        if (root.enabled && (event.text == Key.Return || event.text == " ")) {
+            root.by-key = true;
+            root.clicked();
+            return accept;
+        }
+        root.other-key(event)
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.mouse-cursor;
+        clicked => {
+            root.by-key = false;
+            root.clicked();
+        }
+    }
+    if root.ringed: Rectangle {
+        border-width: 2px;
+        border-color: Graphite.cyan;
+        border-radius: root.ring-radius;
+    }
+}
+
+// A PressArea that is a button named `label`, for a clickable element that
+// has no role of its own.
+export component Press inherits PressArea {
+    in property <string> label;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+}
+
 // Tone: 0 neutral, 1 good, 2 warning, 3 bad, 4 accent.
 export component Tag inherits Rectangle {
     in property <string> text;
@@ -371,7 +442,18 @@ export component NavItem inherits Rectangle {
     // A mark at the right: a plugin's other area (nav.rs).
     in property <image> tag;
     in property <string> tag-label;
+    // The sidebar's arrow keys: true moves the focus here; `focused` says
+    // it arrived, and `step` asks for the next (1), previous (-1), first
+    // (-2) or last (2) item.
+    in property <bool> wanted;
+    callback focused;
+    callback step(int);
     callback clicked;
+    changed wanted => {
+        if (root.wanted) {
+            touch.key-focus();
+        }
+    }
     height: Tokens.nav-height;
     border-radius: Tokens.radius;
     background: root.active ? Tokens.sidebar-active-bg : (touch.has-hover ? Tokens.sidebar-hover-bg : transparent);
@@ -433,10 +515,32 @@ export component NavItem inherits Rectangle {
             }
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
+    touch := PressArea {
+        ring-radius: root.border-radius;
         clicked => {
             root.clicked();
+        }
+        got-focus => {
+            root.focused();
+        }
+        other-key(event) => {
+            if (event.text == Key.DownArrow) {
+                root.step(1);
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.step(-1);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.step(-2);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.step(2);
+                return accept;
+            }
+            reject
         }
     }
 }
@@ -494,8 +598,8 @@ export component NavGroup inherits Rectangle {
             accessible-role: AccessibleRole.none;
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
+    touch := PressArea {
+        ring-radius: root.border-radius;
         clicked => {
             root.open = !root.open;
         }

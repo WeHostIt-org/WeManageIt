@@ -3,7 +3,7 @@
 import { ListView } from "std-widgets.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Tag, Button, Icons } from "basics.slint";
+import { Tag, Button, Icons, Press, PressArea } from "basics.slint";
 import { SkeletonTable } from "loading.slint";
 
 export struct TableColumn {
@@ -170,7 +170,8 @@ export component DataTable inherits Rectangle {
                         height: parent.height;
                         overflow: elide;
                         text: col.title + (ci == root.sort-column ? (root.sort-desc ? " ↓" : " ↑") : "");
-                        TouchArea {
+                        Press {
+                            label: "Sort by " + col.title;
                             enabled: ci < root.sortable;
                             mouse-cursor: ci < root.sortable ? pointer : default;
                             clicked => {
@@ -213,7 +214,8 @@ export component DataTable inherits Rectangle {
                             stroke: Graphite.canvas;
                             stroke-width: 2px;
                         }
-                        TouchArea {
+                        PressArea {
+                            ring-radius: parent.border-radius;
                             enabled: col.title != "@check-off";
                             mouse-cursor: col.title != "@check-off" ? pointer : default;
                             clicked => {
@@ -412,7 +414,8 @@ export component DataTable inherits Rectangle {
                                 stroke: Graphite.canvas;
                                 stroke-width: 2px;
                             }
-                            TouchArea {
+                            PressArea {
+                                ring-radius: parent.border-radius;
                                 enabled: cell.tone != 22;
                                 mouse-cursor: cell.tone != 22 ? pointer : default;
                                 clicked => {
@@ -537,7 +540,7 @@ export component DataTable inherits Rectangle {
                                                 vertical-alignment: center;
                                                 accessible-role: AccessibleRole.none;
                                             }
-                                            more-touch := TouchArea {
+                                            more-touch := PressArea {
                                                 mouse-cursor: pointer;
                                                 clicked => {
                                                     root.row-action(i, item.id);
@@ -565,7 +568,7 @@ export component DataTable inherits Rectangle {
                             border-radius: 2px;
                             background: dots.has-hover ? Graphite.foreground : Graphite.muted;
                         }
-                        dots := TouchArea {
+                        dots := PressArea {
                             mouse-cursor: pointer;
                             clicked => {
                                 root.selected = i;
@@ -604,7 +607,7 @@ export component DataTable inherits Rectangle {
                                             vertical-alignment: center;
                                             accessible-role: AccessibleRole.none;
                                         }
-                                        item-touch := TouchArea {
+                                        item-touch := PressArea {
                                             mouse-cursor: pointer;
                                             clicked => {
                                                 root.menu-chosen(i, item.id);

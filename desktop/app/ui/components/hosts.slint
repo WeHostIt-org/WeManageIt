@@ -6,7 +6,7 @@
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Icons, Tag, TabKeys, TabRing } from "basics.slint";
+import { Button, Icons, Tag, TabKeys, TabRing, PressArea } from "basics.slint";
 import { Icon, InfraIcons, LinkButton, Rule } from "infra.slint";
 import { DetailTable } from "detail.slint";
 import { FormBody } from "form.slint";
@@ -270,7 +270,7 @@ component Disclosure inherits HorizontalLayout {
         accessible-action-default => {
             root.clicked();
         }
-        TouchArea {
+        PressArea {
             mouse-cursor: pointer;
             clicked => {
                 root.clicked();
@@ -785,7 +785,7 @@ component Management inherits VerticalLayout {
                     size: 16px;
                     d: InfraIcons.refresh;
                 }
-                TouchArea {
+                PressArea {
                     mouse-cursor: pointer;
                     clicked => {
                         AppState.host-reload();

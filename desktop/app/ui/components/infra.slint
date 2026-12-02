@@ -4,7 +4,7 @@
 // and a card per Server with its CPU, memory and disk meters.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Tag } from "basics.slint";
+import { Button, Press, PressArea, Tag } from "basics.slint";
 import { AppState, MeterRow, ServerCardRow } from "../state.slint";
 
 // Lucide's circle-x, triangle-alert, info, arrow-right, gauge and
@@ -127,8 +127,9 @@ export component LinkButton inherits Rectangle {
         font-size: 14px;
         font-weight: 600;
     }
-    touch := TouchArea {
+    touch := PressArea {
         mouse-cursor: pointer;
+        ring-radius: root.border-radius;
         clicked => {
             root.clicked();
         }
@@ -205,7 +206,8 @@ export component ServerCard inherits Rectangle {
                     color: Graphite.foreground;
                     font-size: 15px;
                     font-weight: 700;
-                    if root.link: TouchArea {
+                    if root.link: Press {
+                        label: root.card.name;
                         mouse-cursor: pointer;
                         clicked => {
                             root.open();
@@ -370,7 +372,8 @@ export component InfraBody inherits VerticalLayout {
                                 font-size: 13px;
                                 font-weight: 600;
                                 vertical-alignment: center;
-                                TouchArea {
+                                Press {
+                                    label: item.incident;
                                     mouse-cursor: pointer;
                                     clicked => {
                                         AppState.infra-incident(i);
@@ -456,7 +459,7 @@ export component InfraBody inherits VerticalLayout {
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
-                    TouchArea {
+                    PressArea {
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.infra-filter-chosen(i);

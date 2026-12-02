@@ -1,7 +1,7 @@
 // Shared page layouts from the token file, as the web app draws them: the
 // empty-state panel, a stat row, a card grid and a filter form.
 import { LineEdit, ComboBox } from "inputs.slint";
-import { Icons, Button, Tag, TabKeys, TabRing } from "basics.slint";
+import { Icons, Button, Tag, TabKeys, TabRing, PressArea } from "basics.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { ActionItem, Stat, CardButtons } from "../state.slint";
@@ -146,8 +146,8 @@ export component CardGrid inherits Flickable {
             root.selected = i;
             root.chosen(i);
         }
-        touch := TouchArea {
-            mouse-cursor: pointer;
+        touch := PressArea {
+            ring-radius: parent.border-radius;
             clicked => {
                 root.selected = i;
                 root.chosen(i);
@@ -351,8 +351,8 @@ component RichCard inherits Rectangle {
     accessible-action-default => {
         root.picked();
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
+    touch := PressArea {
+        ring-radius: root.border-radius;
         clicked => {
             root.picked();
         }

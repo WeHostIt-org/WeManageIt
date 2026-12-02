@@ -5,7 +5,7 @@
 import { Graphite } from "../theme/graphite.slint";
 import { ComboBox } from "inputs.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, TabKeys, TabRing } from "basics.slint";
+import { Button, TabKeys, TabRing, Press, PressArea } from "basics.slint";
 import { Icon, InfraIcons } from "infra.slint";
 import { AppState, MkRail, MkCard, MkRow, MkShelf } from "../state.slint";
 
@@ -21,6 +21,25 @@ export component MarketRail inherits VerticalLayout {
     width: 216px;
     spacing: 2px;
     alignment: start;
+    // Up and Down move the focus between the rows, past the headings (one
+    // at most between two rows), Home and End to the first and last;
+    // nothing opens until Enter or Space, as the sidebar.
+    property <int> cursor: -1;
+    property <int> rows: AppState.mk-rail.length;
+    function move(from: int, how: int) {
+        if rows <= 0 {
+            return;
+        }
+        if how == 1 {
+            cursor = AppState.mk-rail[Math.mod(from + 1, rows)].heading ? Math.mod(from + 2, rows) : Math.mod(from + 1, rows);
+        } else if how == -1 {
+            cursor = AppState.mk-rail[Math.mod(from - 1 + rows, rows)].heading ? Math.mod(from - 2 + 2 * rows, rows) : Math.mod(from - 1 + rows, rows);
+        } else if how == -2 {
+            cursor = AppState.mk-rail[0].heading ? 1 : 0;
+        } else {
+            cursor = rows - 1;
+        }
+    }
     for r[i] in AppState.mk-rail: VerticalLayout {
         // A heading; Other sits under none, as the web's.
         if r.heading: Rectangle {
@@ -82,10 +101,38 @@ export component MarketRail inherits VerticalLayout {
                     }
                 }
             }
-            ta := TouchArea {
-                mouse-cursor: pointer;
+            property <bool> wanted: root.cursor == i;
+            changed wanted => {
+                if (self.wanted) {
+                    ta.key-focus();
+                }
+            }
+            ta := PressArea {
+                ring-radius: parent.border-radius;
                 clicked => {
                     AppState.mk-rail-chosen(i);
+                }
+                got-focus => {
+                    root.cursor = i;
+                }
+                other-key(event) => {
+                    if (event.text == Key.DownArrow) {
+                        root.move(i, 1);
+                        return accept;
+                    }
+                    if (event.text == Key.UpArrow) {
+                        root.move(i, -1);
+                        return accept;
+                    }
+                    if (event.text == Key.Home) {
+                        root.move(i, -2);
+                        return accept;
+                    }
+                    if (event.text == Key.End) {
+                        root.move(i, 2);
+                        return accept;
+                    }
+                    reject
                 }
             }
         }
@@ -227,8 +274,8 @@ component MkCardView inherits Rectangle {
     accessible-action-default => {
         AppState.mk-open(c.id);
     }
-    ta := TouchArea {
-        mouse-cursor: pointer;
+    ta := PressArea {
+        ring-radius: root.border-radius;
         clicked => {
             AppState.mk-open(c.id);
         }

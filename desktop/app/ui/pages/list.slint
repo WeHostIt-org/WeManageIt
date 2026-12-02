@@ -5,7 +5,7 @@ import { TextEdit } from "std-widgets.slint";
 import { LineEdit, ComboBox } from "../components/inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing } from "../components/basics.slint";
+import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing, Press } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
@@ -427,8 +427,9 @@ component Calendar inherits Rectangle {
                         font-size: 12.5px;
                         wrap: word-wrap;
                     }
-                    TouchArea {
-                        mouse-cursor: pointer;
+                    Press {
+                        label: ev.text;
+                        ring-radius: parent.border-radius;
                         clicked => {
                             AppState.cal-chosen(d, e);
                         }
@@ -462,7 +463,8 @@ export component ListPage inherits VerticalLayout {
                         color: i > 0 && i < AppState.list-crumbs.length - 1 ? Tokens.link : Graphite.secondary;
                         font-size: 13px;
                         font-weight: i > 0 && i < AppState.list-crumbs.length - 1 ? 600 : 400;
-                        TouchArea {
+                        Press {
+                            label: c;
                             enabled: i > 0 && i < AppState.list-crumbs.length - 1;
                             mouse-cursor: self.enabled ? pointer : default;
                             clicked => {
@@ -522,8 +524,8 @@ export component ListPage inherits VerticalLayout {
                             height: 1px;
                             background: Tokens.link;
                         }
-                        TouchArea {
-                            mouse-cursor: pointer;
+                        Press {
+                            label: m.text;
                             clicked => {
                                 AppState.list-action(AppState.list-meta-link, -1);
                             }
@@ -648,7 +650,9 @@ export component ListPage inherits VerticalLayout {
                                 color: Graphite.foreground;
                                 font-size: 15px;
                             }
-                            hta := TouchArea {
+                            hta := Press {
+                                label: m;
+                                ring-radius: parent.border-radius;
                                 clicked => {
                                     AppState.list-action(action.id + ":" + mi, -1);
                                 }
@@ -823,8 +827,8 @@ export component ListPage inherits VerticalLayout {
                 stroke-width: 2px;
                 fill: transparent;
             }
-            TouchArea {
-                mouse-cursor: pointer;
+            Press {
+                label: "Scroll Tabs Left";
                 clicked => {
                     tf.content-x = min(0px, tf.content-x + 240px);
                 }
@@ -845,8 +849,8 @@ export component ListPage inherits VerticalLayout {
                 stroke-width: 2px;
                 fill: transparent;
             }
-            TouchArea {
-                mouse-cursor: pointer;
+            Press {
+                label: "Scroll Tabs Right";
                 clicked => {
                     tf.content-x = max(tf.width - tf.content-width, tf.content-x - 240px);
                 }
