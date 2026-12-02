@@ -114,10 +114,6 @@ button.file-route[aria-pressed="false"] .badge {
   white-space: nowrap;
   text-align: right;
 }
-.file-manager .icon-button.destructive,
-.file-actions .icon-button.destructive {
-  color: var(--text-a63935);
-}
 .file-hint {
   margin: 0;
 }

@@ -691,34 +691,9 @@ td {
   color: var(--cyan);
   background: var(--selected);
 }
-/* Same border and tint as .state-surface (evolution.css). */
-.status-card {
-  background: color-mix(in srgb, var(--state, var(--panel)) 9%, var(--panel));
-  border: 1px solid
-    color-mix(in srgb, var(--state, var(--edge)) 55%, var(--edge));
-  border-radius: var(--radius-panel);
-}
-.status-card.good .status-tone {
-  color: #79dfa0;
-}
-.status-card.warn .status-tone {
-  color: #ffd17d;
-}
-.status-card.bad .status-tone {
-  color: #ff9b98;
-}
 :root:not([data-theme="dark"]) .badge.good {
   color: #196534;
   background: #e2f5e9;
-}
-:root:not([data-theme="dark"]) .status-card.good .status-tone {
-  color: #196534;
-}
-:root:not([data-theme="dark"]) .status-card.warn .status-tone {
-  color: #795000;
-}
-:root:not([data-theme="dark"]) .status-card.bad .status-tone {
-  color: #a42d28;
 }
 :root[data-contrast="more"] {
   --cyan: #00596b;

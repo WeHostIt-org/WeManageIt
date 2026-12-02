@@ -1,0 +1,96 @@
+/* CSS removed from the web app in December 2026, kept here rather than
+   deleted. Nothing imports this folder, so the build never bundles it.
+   Each block names the file it came from and why it went. */
+
+/* ---- From web/src/styles.css --------------------------------------------
+   .status-summary and .status-card: no TSX, TS or Go template renders
+   either class any more (searched web/src, internal/ and desktop/). */
+.status-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  margin-bottom: 29px;
+}
+.status-card {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 6px 10px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-ffffff);
+  padding: 15px 17px;
+  color: var(--ink);
+  height: auto;
+  justify-content: stretch;
+}
+/* The state tints the card (graphite.css); .status-tone names it. */
+.status-card.good {
+  --state: var(--status-good);
+}
+.status-card.warn {
+  --state: var(--status-warn);
+}
+.status-card.bad {
+  --state: var(--status-bad);
+}
+.status-card .status-label {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.status-card strong {
+  font-size: 1.625rem;
+  font-weight: 550;
+  letter-spacing: -0.5px;
+}
+.status-card small {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.status-card .status-tone {
+  grid-row: 2;
+  grid-column: 2;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-3b8652);
+}
+.status-card.warn .status-tone {
+  color: var(--status-warn);
+}
+.status-card.bad .status-tone {
+  color: var(--text-a63935);
+}
+
+/* ---- From web/src/graphite.css ------------------------------------------
+   The Graphite overrides for the same .status-card. */
+/* Same border and tint as .state-surface (evolution.css). */
+.status-card {
+  background: color-mix(in srgb, var(--state, var(--panel)) 9%, var(--panel));
+  border: 1px solid
+    color-mix(in srgb, var(--state, var(--edge)) 55%, var(--edge));
+  border-radius: var(--radius-panel);
+}
+.status-card.good .status-tone {
+  color: #79dfa0;
+}
+.status-card.warn .status-tone {
+  color: #ffd17d;
+}
+.status-card.bad .status-tone {
+  color: #ff9b98;
+}
+:root:not([data-theme="dark"]) .status-card.good .status-tone {
+  color: #196534;
+}
+:root:not([data-theme="dark"]) .status-card.warn .status-tone {
+  color: #795000;
+}
+:root:not([data-theme="dark"]) .status-card.bad .status-tone {
+  color: #a42d28;
+}
