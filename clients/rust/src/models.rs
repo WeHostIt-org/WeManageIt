@@ -4002,8 +4002,16 @@ pub struct AuthStatus {
     pub approval: bool,
     #[serde(rename = "desktop")]
     pub desktop: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[serde(rename = "edition")]
+    pub edition: ::std::string::String,
+    #[serde(rename = "family")]
+    pub family: ::std::string::String,
+    #[serde(rename = "modules")]
+    pub modules: ::std::vec::Vec<::std::string::String>,
     #[serde(rename = "passwordless")]
     pub passwordless: bool,
+    #[serde(rename = "product")]
+    pub product: ::std::string::String,
     #[serde(rename = "providers")]
     pub providers: ::std::vec::Vec<AuthStatusProvidersItem>,
     #[serde(rename = "registration")]

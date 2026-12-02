@@ -74,6 +74,7 @@ TestDelivery 65.40
 TestDeploymentManifests 0.04
 TestDisasterRecoveryDrill 54.82
 TestDisplayName 8.34
+TestEditions 45.00
 TestEnvironmentRestrictions 10.48
 TestEventTriggers 14.73
 TestExecutionQueue 10.25

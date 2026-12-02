@@ -1,0 +1,290 @@
+package api
+
+import (
+	"strings"
+
+	"wemanageit/internal/edition"
+	"wemanageit/internal/modules/auth"
+)
+
+// moduleRules map catalog routes to the module that serves them (an
+// edition.Modules ID; see internal/edition). A key is a path prefix in
+// whole segments, where {} stands for any parameter, optionally preceded by
+// a method; the longest matching key wins, and a key with a method wins
+// over the same prefix without one. TestEveryRouteHasAModule checks every
+// catalog route against the package that registers its handler.
+var moduleRules = map[string]string{
+	"/api/aci":                                    "aci",
+	"/api/action-codebases":                       "actions",
+	"/api/action-dependencies":                    "actions",
+	"/api/action-dependency-sets":                 "actions",
+	"/api/action-items":                           "incidents",
+	"/api/actions":                                "actions",
+	"/api/actions/{}/collaborate":                 "workspaces",
+	"/api/addons":                                 "addons",
+	"/api/addons/step-ca":                         "stepca",
+	"/api/agent-keys":                             "agents",
+	"/api/agents":                                 "agents",
+	"/api/alert-deliveries":                       "alerts",
+	"/api/alerters":                               "alerts",
+	"/api/alerts":                                 "alerts",
+	"/api/approvals":                              "approvals",
+	"/api/apps":                                   "apps",
+	"/api/attention":                              "resources",
+	"/api/audit":                                  "audit",
+	"/api/auth":                                   "auth",
+	"/api/auth/scopes":                            "api",
+	"/api/authentication":                         "auth",
+	"/api/backup-coverage":                        "backuppolicies",
+	"/api/backup-dashboard":                       "backuppolicies",
+	"/api/backup-downloads":                       "backuppolicies",
+	"/api/backup-gate":                            "backuppolicies",
+	"/api/backup-holds":                           "backuppolicies",
+	"/api/backup-limits":                          "backuppolicies",
+	"/api/backup-policies":                        "backuppolicies",
+	"/api/backup-recovery":                        "backuppolicies",
+	"/api/backup-recovery-points":                 "backuppolicies",
+	"/api/backup-repositories":                    "backuppolicies",
+	"/api/backup-restores":                        "backuppolicies",
+	"/api/backup-restore-tests":                   "backuppolicies",
+	"/api/backup-snapshots":                       "backuppolicies",
+	"/api/backups":                                "backups",
+	"/api/badge":                                  "uptime",
+	"/api/builders":                               "builders",
+	"/api/builds":                                 "builds",
+	"/api/changes":                                "changes",
+	"/api/checkouts":                              "checkouts",
+	"/api/ci-results":                             "delivery",
+	"/api/ci-tests":                               "delivery",
+	"/api/client-errors":                          "clienterrors",
+	"/api/compliance":                             "compliance",
+	"/api/connection-resources":                   "connresources",
+	"/api/costs":                                  "costs",
+	"/api/credentials":                            "connresources",
+	"/api/dashboard-folders":                      "dashboards",
+	"/api/dashboard-import":                       "dashboards",
+	"/api/dashboard-library-panels":               "dashboards",
+	"/api/dashboards":                             "dashboards",
+	"/api/desktop":                                "versions",
+	"/api/environments":                           "environments",
+	"/api/environments/{}/compose-projects":       "stacks",
+	"/api/environments/{}/containers":             "containers",
+	"/api/environments/{}/fail2ban":               "fail2ban",
+	"/api/environments/{}/health":                 "containers",
+	"/api/environments/{}/host":                   "hosts",
+	"/api/environments/{}/host/files/settings":    "files",
+	"/api/environments/{}/host/files/change":      "files",
+	"/api/environments/{}/host/files/download":    "files",
+	"/api/environments/{}/host/files/uploads":     "files",
+	"PUT /api/environments/{}/host/files/content": "files",
+	"/api/environments/{}/images":                 "containers",
+	"/api/environments/{}/kubernetes":             "kubernetes",
+	"/api/environments/{}/networks":               "containers",
+	"/api/environments/{}/plugin-panels":          "plugins",
+	"/api/environments/{}/stats":                  "containers",
+	"/api/environments/{}/volumes":                "containers",
+	"/api/environments/{}/web-address":            "webviews",
+	"/api/environments/{}/web-apps":               "webviews",
+	"/api/escalation-policies":                    "incidents",
+	"/api/events":                                 "live",
+	"/api/fail2ban":                               "fail2ban",
+	"/api/file-connections":                       "fileshare",
+	"/api/file-connectors":                        "fileshare",
+	"/api/file-page":                              "fileshare",
+	"/api/file-protocols":                         "fileshare",
+	"/api/file-shares":                            "fileshare",
+	"/api/file-sharing":                           "fileshare",
+	"/api/fleets":                                 "fleets",
+	"/api/flow-runs":                              "flows",
+	"/api/flow-runs/{}/events":                    "routes",
+	"/api/flows":                                  "flows",
+	"/api/flows/{}/collaborate":                   "workspaces",
+	"/api/flows/{}/nodes/{}/listen":               "routes",
+	"/api/flows/{}/nodes/{}/chat":                 "routes",
+	"/api/flows/{}/nodes/{}/chat-token":           "routes",
+	"/api/flows/{}/nodes/{}/test-chat":            "routes",
+	"/api/flow-templates":                         "flows",
+	"/api/git":                                    "git",
+	"/api/gitops":                                 "gitops",
+	"/api/gitops/automations":                     "automation",
+	"/api/health":                                 "health",
+	"/api/host-runs":                              "actions",
+	"/api/host-update-plans":                      "hosts",
+	"/api/host-update-runs":                       "hosts",
+	"/api/host-updates":                           "hosts",
+	"/api/http-routes":                            "routes",
+	"/api/iam":                                    "auth",
+	"/api/image-updates":                          "updates",
+	"/api/imports":                                "imports",
+	"/api/incident-assets":                        "incidents",
+	"/api/incident-integrations":                  "incidents",
+	"/api/incident-pages":                         "incidents",
+	"/api/incident-providers":                     "incidents",
+	"/api/incident-rules":                         "incidents",
+	"/api/incidents":                              "incidents",
+	"/api/infrastructure":                         "monitoring",
+	"/api/instance/config":                        "instanceconfig",
+	"/api/instance/replicas":                      "replicas",
+	"/api/instance/workspaces":                    "workspaces",
+	"/api/instance/workspace-defaults":            "workspaces",
+	"/api/inventory":                              "inventory",
+	"/api/invitations":                            "workspaces",
+	"/api/item-versions":                          "delivery",
+	"/api/jobs":                                   "jobs",
+	"/api/jobs/{}/events":                         "routes",
+	"/api/jobs/{}/links":                          "delivery",
+	"/api/kubeconfig":                             "kubernetes",
+	"/api/kubernetes":                             "kubernetes",
+	"/api/kubernetes-protection":                  "kubernetes",
+	"/api/loki":                                   "observability",
+	"/api/marketplace":                            "plugins",
+	"/api/mcp":                                    "mcp",
+	"/api/me":                                     "auth",
+	"/api/me/contact-methods":                     "incidents",
+	"/api/me/file-access":                         "fileshare",
+	"/api/me/notification-rules":                  "incidents",
+	"/api/me/notify":                              "notify",
+	"/api/me/oncall":                              "incidents",
+	"/api/metrics":                                "metrics",
+	"/api/monitoring":                             "monitoring",
+	"/api/moves":                                  "moves",
+	"/api/notifications":                          "alerts",
+	"/api/notify":                                 "notify",
+	"/api/observe":                                "observability",
+	"/api/oncall":                                 "incidents",
+	"/api/openapi.json":                           "api",
+	"/api/opentelemetry":                          "opentelemetry",
+	"/api/pipelines":                              "pipelines",
+	"/api/plugin-runtime":                         "plugins",
+	"/api/plugins":                                "plugins",
+	"/api/procedures":                             "procedures",
+	"/api/prom":                                   "observability",
+	"/api/promotions":                             "delivery",
+	"/api/proxmox":                                "proxmox",
+	"/api/proxmox-update-plans":                   "proxmox",
+	"/api/proxmox-updates":                        "proxmox",
+	"/api/push":                                   "uptime",
+	"/api/queue":                                  "workers",
+	"/api/registries":                             "registries",
+	"/api/remote-instances":                       "delivery",
+	"/api/resources":                              "resources",
+	"/api/resource-types":                         "connresources",
+	"/api/runbook-runs":                           "runbooks",
+	"/api/runbooks":                               "runbooks",
+	"/api/schedules":                              "schedules",
+	"/api/search":                                 "search",
+	"/api/secret-backends":                        "connresources",
+	"/api/secret-references":                      "connresources",
+	"/api/security":                               "encryption",
+	"/api/servers/{}/ssh":                         "stepca",
+	"/api/servers/{}/teleport":                    "teleport",
+	"/api/service-logs":                           "servicelogs",
+	"/api/settings":                               "settings",
+	"/api/shared-values":                          "stacks",
+	"/api/share-users":                            "fileshare",
+	"/api/ssh-logins":                             "stepca",
+	"/api/ssh-servers":                            "files",
+	"/api/stacks":                                 "stacks",
+	"/api/stacks/{}/drift":                        "compliance",
+	"/api/stacks/{}/drift/file":                   "git",
+	"/api/stacks/{}/git":                          "git",
+	"/api/stacks/{}/webhook":                      "git",
+	"/api/stack-values":                           "stacks",
+	"/api/status-page":                            "uptime",
+	"/api/summary":                                "resources",
+	"/api/swarms":                                 "swarm",
+	"/api/telemetry":                              "versions",
+	"/api/teleport":                               "teleport",
+	"/api/templates":                              "templates",
+	"/api/terminals":                              "terminals",
+	"/api/tls":                                    "certificates",
+	"/api/transfer-jobs":                          "fileshare",
+	"/api/triggers":                               "triggers",
+	"/api/uptime":                                 "uptime",
+	"/api/users":                                  "auth",
+	"/api/users/{}/contact-summary":               "incidents",
+	"/api/versions":                               "versions",
+	"/api/vulnerabilities":                        "vulnerabilities",
+	"/api/vulnerabilities/software":               "software",
+	"/api/webhooks":                               "webhooks",
+	"/api/webhook-tokens":                         "routes",
+	"/api/websites":                               "websites",
+	"/api/web-views":                              "webviews",
+	"/api/worker-groups":                          "workers",
+	"/api/workflow-runs":                          "actions",
+	"/api/workspaces":                             "workspaces",
+	"/api/workspaces/{}/datatables":               "datatables",
+	"/api/workspaces/{}/definitions":              "delivery",
+	"/api/workspaces/{}/delivery":                 "delivery",
+	"/api/workspaces/{}/encryption-key":           "connresources",
+	"/api/workspaces/{}/fork":                     "delivery",
+	"/api/workspaces/{}/git":                      "delivery",
+	"/api/workspaces/{}/storage":                  "storage",
+	"/api/ws":                                     "api",
+}
+
+// ModuleOf is the module that serves a catalog route, or "" for a route
+// no rule covers (TestEveryRouteHasAModule keeps that from happening).
+func ModuleOf(method, path string) string {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	for i, p := range parts {
+		if strings.HasPrefix(p, "{") {
+			parts[i] = "{}"
+		}
+	}
+	for n := len(parts); n > 0; n-- {
+		prefix := "/" + strings.Join(parts[:n], "/")
+		if m, ok := moduleRules[method+" "+prefix]; ok {
+			return m
+		}
+		if m, ok := moduleRules[prefix]; ok {
+			return m
+		}
+	}
+	return ""
+}
+
+// inEdition is the catalog the edition serves: the routes of its modules.
+func inEdition(e edition.Edition) []route {
+	if e.IsFull() {
+		return catalog
+	}
+	out := make([]route, 0, len(catalog))
+	for _, r := range catalog {
+		if e.Has(ModuleOf(r.method, r.path)) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// SpecificationFor is the OpenAPI document of what an edition serves; for
+// the full edition it is Specification.
+func SpecificationFor(e edition.Edition) schema { return specification(inEdition(e)) }
+
+// AuthOperationsFor are AuthOperations an edition serves.
+func AuthOperationsFor(e edition.Edition) []auth.Operation { return authOperations(inEdition(e)) }
+
+// OperationsFor are Operations an edition serves, under the same names as
+// in the full edition.
+func OperationsFor(e edition.Edition) []Operation {
+	all := Operations()
+	if e.IsFull() {
+		return all
+	}
+	out := make([]Operation, 0, len(all))
+	for _, op := range all {
+		if e.Has(ModuleOf(op.Method, op.Path)) {
+			out = append(out, op)
+		}
+	}
+	return out
+}
+
+// ScopesFor are the scopes an edition's routes use.
+func ScopesFor(e edition.Edition) []ScopeInfo { return scopes(inEdition(e)) }
+
+// ValidScopeFor is ValidScope against the scopes an edition's routes use.
+func ValidScopeFor(e edition.Edition) func(string) bool {
+	return func(entry string) bool { return validScope(entry, ScopesFor(e)) }
+}

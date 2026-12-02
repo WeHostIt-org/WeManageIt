@@ -44,6 +44,9 @@ type Module struct {
 	Client  *http.Client
 	Now     func() time.Time
 	Current string
+	// ImageKey names Core's image in the signed release manifest: the
+	// edition's image (internal/edition), "server" when empty.
+	ImageKey string
 
 	upgrades
 	// ownMu guards ownTried, Core's last request for its own release

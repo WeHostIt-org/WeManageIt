@@ -10,6 +10,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/definitions"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/modules/aci"
 	"wemanageit/internal/modules/actions"
@@ -2096,10 +2097,12 @@ var catalog = []route{
 	{"GET", "/api/ws", "Open the WebSocket API", "", "", "user", 101, "Requires wmi.v1 subprotocol. JSON request/response and job snapshot subscriptions; same role checks as HTTP. Cookie clients must send matching Origin. Machine clients use Authorization: Bearer. Query-string credentials are rejected. One subscription per connection; four connections per user, 64 per server; 15-minute lifetime, 2 MiB frames. Reconnect and read current state; never automatically retry mutations."},
 }
 
-func Specification() schema {
+func Specification() schema { return specification(catalog) }
+
+func specification(routes []route) schema {
 	s := schemas()
 	paths := schema{}
-	for _, r := range catalog {
+	for _, r := range routes {
 		item, ok := paths[templatePath(r.path)].(schema)
 		if !ok {
 			item = schema{}
@@ -2615,6 +2618,11 @@ func schemas() schema {
 	set("DeliveryPage", "items", array(ref("Delivery")))
 	set("StackServices", "services", array(ref("ComposeService")))
 	set("AuthStatus", "providers", array(fields("id name kind icon default:bool")))
+	// The edition Core runs (docs/EDITIONS.md), named before sign-in.
+	set("AuthStatus", "edition", schema{"type": "string", "enum": edition.IDs(), "description": "The edition's ID (WMI_EDITION)."})
+	set("AuthStatus", "product", schema{"type": "string", "description": "The edition's product name, such as WeManageIt or WeMonitorIt."})
+	set("AuthStatus", "family", schema{"type": "string", "description": "The product family: WeManageIt for every edition."})
+	set("AuthStatus", "modules", schema{"type": "array", "items": schema{"type": "string"}, "description": "The IDs of the modules the edition serves, sorted."})
 	set("SecurityInfo", "passkeys", array(fields("id name")))
 	set("SecurityInfo", "identities", array(fields("id name kind")))
 	set("SecurityInfo", "providers", array(fields("id name kind")))
@@ -2706,9 +2714,11 @@ func schemas() schema {
 
 // AuthOperations lists the catalog's operations and the access each
 // needs, for explaining what a role can do.
-func AuthOperations() []auth.Operation {
-	out := make([]auth.Operation, 0, len(catalog))
-	for _, r := range catalog {
+func AuthOperations() []auth.Operation { return authOperations(catalog) }
+
+func authOperations(routes []route) []auth.Operation {
+	out := make([]auth.Operation, 0, len(routes))
+	for _, r := range routes {
 		out = append(out, auth.Operation{Method: r.method, Path: r.path, Title: r.title, Access: r.access})
 	}
 	return out

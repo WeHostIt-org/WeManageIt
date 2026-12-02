@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-
-	"wemanageit/internal/platform"
 )
 
 // scopeGroups maps a route's first path segment (after /api/) to its
@@ -79,9 +77,11 @@ type ScopeInfo struct {
 }
 
 // Scopes lists every scope the catalog uses, for forms and the CLI.
-func Scopes() []ScopeInfo {
+func Scopes() []ScopeInfo { return scopes(catalog) }
+
+func scopes(routes []route) []ScopeInfo {
 	counts := map[string]int{}
-	for _, r := range catalog {
+	for _, r := range routes {
 		if strings.HasPrefix(r.path, "/api/") {
 			counts[ScopeOf(r.method, r.path)]++
 		}
@@ -105,7 +105,9 @@ func contains(list []string, s string) bool {
 
 // ValidScope reports whether a key may be given an entry: a scope the
 // catalog uses, group:*, *:read, *:write or a finer verb.
-func ValidScope(entry string) bool {
+func ValidScope(entry string) bool { return validScope(entry, Scopes()) }
+
+func validScope(entry string, known []ScopeInfo) bool {
 	group, verb, ok := strings.Cut(entry, ":")
 	if !ok || (!segment.MatchString(group) && group != "*") || (!segment.MatchString(verb) && verb != "*") {
 		return false
@@ -113,15 +115,11 @@ func ValidScope(entry string) bool {
 	if group == "*" {
 		return verb == "read" || verb == "write" || verb == "*"
 	}
-	for _, s := range Scopes() {
+	for _, s := range known {
 		g, v, _ := strings.Cut(s.Scope, ":")
 		if g == group && (verb == "*" || v == verb || verb == "read" || verb == "write") {
 			return true
 		}
 	}
 	return false
-}
-
-func scopesHandler(w http.ResponseWriter, r *http.Request) {
-	platform.JSON(w, 200, Scopes())
 }

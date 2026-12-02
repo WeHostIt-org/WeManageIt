@@ -6,7 +6,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 
 | Method and path | Access | Purpose |
 |---|---|---|
-| GET /auth/status | Public | Whether setup is required |
+| GET /auth/status | Public | Whether setup is required, and the [edition](EDITIONS.md) Core runs: `edition`, `product`, `family` and `modules` |
 | POST /auth/setup | Setup token | First administrator: username, password, setupToken |
 | POST /auth/login | Public, rate limited | Username and password |
 | POST /auth/logout | Session | Revoke current session |

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/version"
 )
@@ -22,6 +23,9 @@ type Module struct {
 	Vault        *platform.Vault
 	SetupToken   string
 	SecureCookie bool
+	// Edition is the edition Core runs, which GET /api/auth/status names
+	// before sign-in (the zero value is the full edition).
+	Edition edition.Edition
 	// RunTokens verifies short-lived "wmia_" bearer tokens issued to running Actions.
 	RunTokens func(ctx context.Context, token string) (platform.User, bool)
 	// RunTokenCaps are the people a run token's requests must also be
@@ -106,8 +110,12 @@ func (m *Module) status(w http.ResponseWriter, r *http.Request) {
 	}
 	// apiLevel and the desktop app's minimum version let a client check it
 	// can talk to this server before signing in; the server's own version
-	// is only for signed-in people (/api/me).
-	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless, "apiLevel": version.APILevel, "desktop": map[string]string{"minVersion": version.DesktopMinVersion}})
+	// is only for signed-in people (/api/me). The edition's ID, product name,
+	// family and modules let the setup screen and clients show the right
+	// product before sign-in; they say nothing else about this server.
+	ed := m.Edition.Manifest()
+	platform.JSON(w, 200, map[string]any{"setupRequired": n == 0, "registration": settings.Registration && n > 0, "providers": providers, "passwordless": n > 0 && m.securityPolicy(r.Context()).Passwordless, "apiLevel": version.APILevel, "desktop": map[string]string{"minVersion": version.DesktopMinVersion},
+		"edition": ed.Edition, "product": ed.Product, "family": ed.Family, "modules": ed.Modules})
 }
 func (m *Module) setup(w http.ResponseWriter, r *http.Request) {
 	var c credentials
