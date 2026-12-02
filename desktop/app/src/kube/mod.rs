@@ -359,6 +359,7 @@ pub fn draw(st: &AppState, v: &View, c: &Choice, now: i64) {
     if overview.is_object() {
         bands.extend(tabs::build(tab, v, c, now));
     }
+    crate::panels::mark_loading(&mut bands);
     st.set_kube_bands(model(bands));
 }
 

@@ -149,6 +149,19 @@ pub enum Kind {
     Note,
 }
 
+/// Whether a form only asks to confirm: a dialog with a submit button and
+/// nothing to fill in (only words). Its Cancel takes the focus first, as
+/// the web's confirm dialog.
+pub fn is_confirm(f: &Form) -> bool {
+    !f.inline && !f.loading && !f.submit.is_empty() && f.fields.iter().all(|x| matches!(x.kind, Kind::Note))
+}
+
+/// Whether a button's words name an action that destroys or takes away
+/// (Delete Rule, Remove Group, Revoke Key, Purge, Force Delete).
+pub fn destructive(label: &str) -> bool {
+    label.split_whitespace().any(|w| matches!(w, "Delete" | "Remove" | "Revoke" | "Purge" | "Destroy" | "Wipe" | "Erase"))
+}
+
 /// The line each choice of a boxed radio group sits on, wrapping as the
 /// web's flex row does in its 540px dialog: about 7.3px a character at
 /// 15px, the 16px circle and 6px gap, 18px between choices, 470px a line.
@@ -1332,7 +1345,10 @@ pub fn paint(s: &AppState, f: &Form, all: bool) {
     s.set_form_submit_label(f.submit.as_str().into());
     s.set_form_submit_lead(f.lead.into());
     s.set_form_submit_plain(f.plain);
-    s.set_form_submit_danger(f.danger);
+    // A confirmation of a destructive action takes the danger style even
+    // where its form did not ask for it, as the web's confirm dialog.
+    s.set_form_submit_danger(f.danger || (is_confirm(f) && destructive(&f.submit)));
+    s.set_form_confirm(is_confirm(f));
     s.set_form_submit_off(!(f.ready)(f));
     s.set_form_inline(f.inline);
     if f.place >= 0 {
@@ -1584,6 +1600,35 @@ mod tests {
                 Field::new("on", "On", Kind::Check),
             ],
         )
+    }
+
+    #[test]
+    fn a_form_with_only_words_is_a_confirmation() {
+        let ask = || {
+            let mut f = Form::new("x-delete", "Delete Rule “cpu-high”?", "DELETE", "/api/x", vec![Field::new("", "It stops alerting.", Kind::Note)]);
+            f.submit = "Delete Rule".into();
+            f
+        };
+        assert!(is_confirm(&ask()));
+        // Something to fill in, an inline form or one still loading is not.
+        assert!(!is_confirm(&sample()));
+        let mut inline = ask();
+        inline.inline = true;
+        assert!(!is_confirm(&inline));
+        let mut loading = ask();
+        loading.loading = true;
+        assert!(!is_confirm(&loading));
+    }
+
+    #[test]
+    fn destructive_words_take_the_danger_style() {
+        assert!(destructive("Delete Rule"));
+        assert!(destructive("Remove Group"));
+        assert!(destructive("Revoke Key"));
+        assert!(!destructive("Run Procedure"));
+        assert!(!destructive("Restore Previous"));
+        // A whole word only.
+        assert!(!destructive("Deleted Items"));
     }
 
     #[test]

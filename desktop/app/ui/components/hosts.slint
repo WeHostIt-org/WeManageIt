@@ -46,6 +46,14 @@ component Label inherits Text {
     letter-spacing: 0.6px;
 }
 
+// A fact's or tag's name, as the web's small label (.host-facts dt): the
+// words as written, never uppercase or tracked.
+component FactLabel inherits Text {
+    color: Graphite.secondary;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
 // The web's tag chip: a bordered word.
 component Chip inherits Rectangle {
     in property <string> text;
@@ -78,7 +86,7 @@ component Heading inherits VerticalLayout {
 component TagLine inherits HorizontalLayout {
     in property <HostTag> t;
     spacing: 16px;
-    Label {
+    FactLabel {
         width: 120px;
         text: root.t.label;
         vertical-alignment: top;
@@ -896,7 +904,7 @@ export component HostsBody inherits VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 8px;
                     alignment: start;
-                    Label {
+                    FactLabel {
                         height: 18px;
                         text: f.label;
                     }

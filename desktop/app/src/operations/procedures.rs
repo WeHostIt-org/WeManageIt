@@ -516,7 +516,14 @@ fn confirm_form(kind: &str, p: &Value) -> Form {
     let mut text = F::new("", "", FK::Note).hint(words);
     text.item = 13;
     let mut f = Form::new("pr-confirm", title, "POST", String::new(), vec![name, text]);
-    f.submit = "Confirm".into();
+    // Named after the action, as the web's confirm dialog; Delete in red.
+    f.submit = match kind {
+        "run" => "Run Procedure",
+        "delete" => "Delete Procedure",
+        _ => "Generate Secret",
+    }
+    .into();
+    f.danger = kind == "delete";
     f.base = json!({ "_kind": kind });
     f.local = Some(|app, body| {
         let p = ASKED.with(|a| a.borrow().clone());

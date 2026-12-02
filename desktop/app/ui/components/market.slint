@@ -258,17 +258,11 @@ component MkState inherits HorizontalLayout {
 component MkCardView inherits Rectangle {
     in property <MkCard> c;
     border-width: 1px;
-    border-color: ta.has-hover ? Tokens.control-edge : Graphite.edge;
+    // A Core add-on is a pink state surface, as the web's addon-card: the
+    // border and tint, never a coloured left edge.
+    border-color: c.addon ? (ta.has-hover ? Graphite.pink : Graphite.pink.mix(Graphite.edge, 0.55)) : ta.has-hover ? Tokens.control-edge : Graphite.edge;
     border-radius: 12px;
-    background: ta.has-hover ? Graphite.panel-raised : c.addon ? Graphite.pink.mix(Graphite.panel, 0.03) : Graphite.panel;
-    // A Core add-on's pink edge on the left.
-    if c.addon: Rectangle {
-        x: 0px;
-        width: 4px;
-        border-top-left-radius: 12px;
-        border-bottom-left-radius: 12px;
-        background: ta.has-hover ? Graphite.pink : Graphite.pink.mix(Graphite.edge, 0.7);
-    }
+    background: c.addon ? Graphite.pink.mix(ta.has-hover ? Graphite.panel-raised : Graphite.panel, 0.09) : ta.has-hover ? Graphite.panel-raised : Graphite.panel;
     accessible-role: AccessibleRole.button;
     accessible-label: c.name + (c.category ? ": " + c.publisher : c.state != "" ? ", " + c.state : "");
     accessible-action-default => {
@@ -825,20 +819,13 @@ export component MarketDetail inherits VerticalLayout {
     // A Core add-on is not a plugin, as the web's note says.
     if AppState.mk-detail-addon: Rectangle {
         border-width: 1px;
-        border-color: Graphite.pink.mix(Graphite.edge, 0.35);
+        border-color: Graphite.pink.mix(Graphite.edge, 0.55);
         border-radius: 10px;
-        background: Graphite.pink.mix(Graphite.panel, 0.04);
+        background: Graphite.pink.mix(Graphite.panel, 0.09);
         height: note.preferred-height + 24px;
-        Rectangle {
-            x: 0px;
-            width: 4px;
-            border-top-left-radius: 10px;
-            border-bottom-left-radius: 10px;
-            background: Graphite.pink;
-        }
         note := HorizontalLayout {
-            x: 18px;
-            width: parent.width - 34px;
+            x: 14px;
+            width: parent.width - 28px;
             spacing: 10px;
             VerticalLayout {
                 alignment: start;

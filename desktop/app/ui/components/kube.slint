@@ -5,7 +5,7 @@
 // by side, as the web's two columns.
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, ComboBox, CheckBox } from "inputs.slint";
-import { Button, Icons, Press, PressArea, TabKeys, TabRing } from "basics.slint";
+import { Button, Icons, Press, PressArea, StateSurface, StateIcon, TabKeys, TabRing } from "basics.slint";
 import { Icon, Status, Rule } from "infra.slint";
 import { EmptyState } from "layout.slint";
 import { Plot } from "monitoring.slint";
@@ -13,7 +13,7 @@ import { LineChart } from "linechart.slint";
 import { Chart, ChartData } from "chart.slint";
 import { AssetGrid, SiteBlocks } from "siteblocks.slint";
 import { FormBody } from "form.slint";
-import { SkeletonDialog } from "loading.slint";
+import { SkeletonDialog, SkeletonTable } from "loading.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, KSec, KCell, KRow, KAct, KLine, KIcon } from "../state.slint";
@@ -1740,24 +1740,20 @@ component SetRow inherits VerticalLayout {
             wrap: word-wrap;
         }
     }
-    // A callout among the rows (56), as the web's fs-callout: the panel
-    // with a 3px left edge, cyan (tone 0) or warn (tone 2).
-    if root.r.kind == 56: Rectangle {
+    // A callout among the rows (56), as the web's fs-callout: a state
+    // surface led by its icon, information (tone 0) or warning (tone 2).
+    if root.r.kind == 56: rc := StateSurface {
+        state: root.r.cells[0].tone == 2 ? 2 : 0;
         min-height: cw.preferred-height + 22px;
-        background: Graphite.panel;
-        border-radius: Tokens.radius;
-        border-width: 1px;
-        border-color: Graphite.edge;
-        clip: true;
-        Rectangle {
-            x: 0px;
-            width: 3px;
-            background: root.r.cells[0].tone == 2 ? Tokens.warn : Graphite.cyan;
+        StateIcon {
+            x: 12px;
+            y: 12px;
+            state: rc.state;
         }
         cw := Text {
-            x: 17px;
+            x: 40px;
             y: 11px;
-            width: parent.width - 31px;
+            width: parent.width - 54px;
             text: root.r.cells[0].text;
             color: Graphite.foreground;
             font-size: 15px;
@@ -3645,27 +3641,27 @@ component Panel inherits Rectangle {
                 }
             }
         }
-        // Boxed: the web's fs-callout, on the panel with a 3px edge in the
-        // tone's colour at the left, its lead (legend) bold, its buttons as
-        // the web's link buttons after the words.
-        if root.s.kind == 4 && root.s.boxed: Rectangle {
-            background: Graphite.panel;
-            border-radius: Tokens.radius;
-            border-width: 1px;
-            border-color: Graphite.edge;
-            clip: true;
-            Rectangle {
-                x: 0px;
-                width: 3px;
-                background: root.s.note-tone == 3 ? Tokens.bad : root.s.note-tone == 2 ? Tokens.warn : root.s.note-tone == 1 ? Tokens.good : Graphite.cyan;
-            }
+        // Boxed: the web's fs-callout, a state surface led by the tone's
+        // icon, its lead (legend) bold, its buttons as the web's link
+        // buttons after the words.
+        if root.s.kind == 4 && root.s.boxed: sc := StateSurface {
+            state: root.s.note-tone >= 1 && root.s.note-tone <= 3 ? root.s.note-tone : 0;
             HorizontalLayout {
                 padding-top: 11px;
                 padding-bottom: 11px;
-                padding-left: 17px;
+                padding-left: 12px;
                 padding-right: 14px;
                 spacing: 4px;
                 alignment: start;
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    padding-top: 1px;
+                    padding-right: 6px;
+                    alignment: start;
+                    StateIcon {
+                        state: sc.state;
+                    }
+                }
                 // Words alone (Transfer Job's Flow note) wrap to the box.
                 if root.s.legend == "" && root.s.buttons.length == 0: Text {
                     horizontal-stretch: 1;
@@ -3728,8 +3724,17 @@ component Panel inherits Rectangle {
                 }
             }
         }
+        // A table still loading: placeholder rows, never the word alone.
+        if root.s.loading: HorizontalLayout {
+            padding: 20px;
+            SkeletonTable {
+                framed: false;
+                rows: 3;
+                columns: max(2, min(5, root.s.columns.length));
+            }
+        }
         // The words before a body, or a table's empty note.
-        if root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 9 && root.s.kind != 12 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 17 && root.s.kind != 20 && root.s.note != "": HorizontalLayout {
+        if !root.s.loading && root.s.kind != 4 && root.s.kind != 11 && root.s.kind != 9 && root.s.kind != 12 && root.s.kind != 13 && root.s.kind != 14 && root.s.kind != 15 && root.s.kind != 17 && root.s.kind != 20 && root.s.note != "": HorizontalLayout {
             padding: 20px;
             padding-bottom: root.s.rows.length > 0 || root.s.kind == 10 ? 0px : 20px;
             Wrapped {

@@ -4,7 +4,7 @@
 // one-time secret dialog shows a token or key Core returns once.
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
-import { Button, Tag, Press, PressArea } from "basics.slint";
+import { Button, Tag, Press, PressArea, StateSurface, StateIcon } from "basics.slint";
 import { SkeletonDialog } from "loading.slint";
 import { Icon, Status } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
@@ -388,29 +388,29 @@ component FieldRow inherits VerticalLayout {
             wrap: word-wrap;
         }
     }
-    // The web's callout (item 26, .fs-callout): words (hint) in a bordered
-    // box with a coloured left edge, its bold start (label) first;
-    // table-tones[0] the edge: 0 warning, 1 cyan (info), 3 bad. A Status
+    // The web's callout (item 26, .fs-callout): words (hint) in a state
+    // surface led by the state's icon, its bold start (label) first;
+    // table-tones[0] the state: 0 warning, 1 cyan (info), 3 bad. A Status
     // line (chips) may come before the words.
-    if f.item == 26: Rectangle {
+    if f.item == 26: callout := StateSurface {
         property <int> edge: f.table-tones.length > 0 ? f.table-tones[0] : 0;
-        background: Graphite.panel;
+        state: self.edge == 1 ? 0 : self.edge == 3 ? 3 : 2;
         border-radius: 7px;
-        border-width: 1px;
-        border-color: Graphite.edge;
         height: cl.preferred-height + 26px;
-        Rectangle {
-            x: 0px;
-            width: 3px;
-            border-radius: 2px;
-            background: parent.edge == 1 ? Graphite.cyan : parent.edge == 3 ? Tokens.bad : Tokens.warn;
-        }
         cl := HorizontalLayout {
             x: 15px;
             y: 13px;
             width: parent.width - 30px;
             height: self.preferred-height;
             spacing: 6px;
+            VerticalLayout {
+                horizontal-stretch: 0;
+                padding-top: 3px;
+                alignment: start;
+                StateIcon {
+                    state: callout.state;
+                }
+            }
             // Chips keep their own width; the words take the rest.
             for c[ci] in f.chips: HorizontalLayout {
                 spacing: 6px;
@@ -1851,11 +1851,12 @@ export component FormBody inherits VerticalLayout {
         for g in AppState.form-index: VerticalLayout {
             spacing: 10px;
             Text {
+                // The web's small label (.stack-settings-index strong): as
+                // written, never uppercase or tracked.
                 text: g.title;
                 color: Graphite.foreground;
-                font-size: 11px;
-                font-weight: 700;
-                letter-spacing: 0.6px;
+                font-size: 12.5px;
+                font-weight: 600;
             }
             HorizontalLayout {
                 spacing: 18px;
@@ -2127,6 +2128,12 @@ export component FormBody inherits VerticalLayout {
         }
         if AppState.form-left && AppState.form-cancel-label != "": Button {
             text: AppState.form-cancel-label;
+            // A confirmation starts on Cancel, as the web's.
+            init => {
+                if AppState.form-confirm {
+                    self.focus();
+                }
+            }
             clicked => {
                 AppState.form-cancel();
             }
@@ -2186,6 +2193,12 @@ export component FormBody inherits VerticalLayout {
         }
         if !AppState.form-left && AppState.form-cancel-label != "": Button {
             text: AppState.form-cancel-label;
+            // A confirmation starts on Cancel, as the web's.
+            init => {
+                if AppState.form-confirm {
+                    self.focus();
+                }
+            }
             clicked => {
                 AppState.form-cancel();
             }
@@ -2305,6 +2318,12 @@ export component FormPage inherits VerticalLayout {
         }
         if AppState.form-cancel-label != "": Button {
             text: AppState.form-cancel-label;
+            // A confirmation starts on Cancel, as the web's.
+            init => {
+                if AppState.form-confirm {
+                    self.focus();
+                }
+            }
             clicked => {
                 AppState.form-cancel();
             }
