@@ -141,9 +141,10 @@ export default function StatusPages({ role }: { role: Role }) {
         <ResourceHeader
           title="Status Pages"
           meta={
+            // While loading, the table's placeholder says so (role status).
             pages
               ? `${pages.length} pages · ${pages.filter((p) => p.published).length} published`
-              : "Loading…"
+              : undefined
           }
           actions={newButton}
         />

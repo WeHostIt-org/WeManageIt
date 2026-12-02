@@ -149,9 +149,10 @@ export default function Incidents({ role }: { role: Role }) {
       <ResourceHeader
         title="Incidents"
         meta={
+          // While loading, the panel's placeholder says so (role status).
           incidents
             ? `${open.length} open · ${resolved.length} resolved in the last 90 days`
-            : "Loading…"
+            : undefined
         }
         actions={newButton}
       />
