@@ -6,7 +6,7 @@
 // every 1.5 s; the item that arrives is handed to whoever pins it.
 
 import { useSyncExternalStore } from "react";
-import { api } from "../../../lib/api";
+import { api, message } from "../../../lib/api";
 
 export const LISTENING_TYPES = ["trigger.webhook", "trigger.form"];
 
@@ -101,7 +101,7 @@ function poll(key: string) {
             {
               ...now,
               state: "failed",
-              error: e instanceof Error ? e.message : String(e),
+              error: e instanceof Error ? message(e) : String(e),
             },
             key,
           );

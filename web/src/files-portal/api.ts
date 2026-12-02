@@ -1,4 +1,5 @@
 // The File Share page's API (/files-api/…) and its uploads.
+import { requestIdOf } from "../lib/api";
 
 export type Caps = {
   list: boolean;
@@ -52,12 +53,16 @@ export type Entry = {
 export type Listing = { path: string; entries: Entry[]; share: PortalShare };
 
 export class Failure extends Error {
+  /** requestId names the refused request, when Core sent one. */
+  requestId?: string;
   constructor(
     message: string,
     readonly status: number,
     readonly body: Record<string, unknown>,
+    headers?: { get(name: string): string | null },
   ) {
     super(message);
+    if (headers) this.requestId = requestIdOf(body, headers);
   }
 }
 
@@ -85,6 +90,7 @@ export async function call<T>(
       (data as { error?: string }).error || "Request failed",
       r.status,
       data,
+      r.headers,
     );
   return data as T;
 }

@@ -1,7 +1,7 @@
 // Types and requests the Observe pages share: data sources, queries, time
 // ranges and links between pages. The shapes follow the handlers in
 // internal/modules/observability (the source of truth).
-import { api } from "../../../lib/api";
+import { api, failure } from "../../../lib/api";
 import type { Frame, QueryResponse } from "../lib/frames";
 
 export type { Frame, QueryResponse };
@@ -137,7 +137,7 @@ export async function runQuery(
     const data = await res
       .json()
       .catch(() => ({ error: "The server returned an unreadable response" }));
-    throw new Error(data.error || "The query failed");
+    throw failure(data.error || "The query failed", data, res.headers);
   }
   const buf = await res.arrayBuffer();
   // Arrow decoding loads apache-arrow only when a query runs.

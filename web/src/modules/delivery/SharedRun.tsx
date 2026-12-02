@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Brand, Badge, ErrorBox } from "../../components/ui";
+import { failure, message } from "../../lib/api";
 
 type Shared = {
   label: string;
@@ -26,14 +27,18 @@ export default function SharedRun({ token }: { token: string }) {
         });
         const data = await res.json();
         if (!res.ok)
-          throw new Error(data.error || "This link expired or was revoked");
+          throw failure(
+            data.error || "This link expired or was revoked",
+            data,
+            res.headers,
+          );
         if (!live) return;
         setRun(data);
         setError("");
         if (data.state === "pending" || data.state === "running")
           timer = setTimeout(load, 2000);
       } catch (e) {
-        if (live) setError(e instanceof Error ? e.message : String(e));
+        if (live) setError(e instanceof Error ? message(e) : String(e));
       }
     }
     void load();

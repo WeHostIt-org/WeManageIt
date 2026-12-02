@@ -503,6 +503,18 @@ export function requestIdOf(
   return id && /^[\w.:-]{1,128}$/.test(id) ? id : undefined;
 }
 
+/** failure is the error for a refused request made with fetch() rather
+ * than api(): it carries the request ID, so message() shows it. */
+export function failure(
+  text: string,
+  body: unknown,
+  headers: { get(name: string): string | null },
+) {
+  return Object.assign(new Error(text), {
+    requestId: requestIdOf(body, headers),
+  });
+}
+
 const requestIdSuffix = / \(Request ID: ([\w.:-]{1,128})\)$/;
 
 /** message is the text to show for an error. An API error's request ID

@@ -5,6 +5,7 @@ import { LoadingPlaceholder } from "../components/Skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { File as FileIcon, Folder } from "lucide-react";
 import { ErrorBox, Field, Modal, TableWrap } from "../components/ui";
+import { failure, message } from "../lib/api";
 import { Status, bytes } from "../components/workspace";
 import {
   crumbs,
@@ -50,7 +51,7 @@ export default function Portal() {
       setSignedOut(false);
     } catch (e) {
       if ((e as Failure).status === 401) setSignedOut(true);
-      else setError((e as Error).message);
+      else setError(message(e));
     }
   }, []);
   useEffect(() => {
@@ -163,10 +164,10 @@ function SignIn({ onDone }: { onDone: () => void }) {
         location.assign("/");
         return;
       }
-      if (!r.ok) throw new Error(data.error || "Sign-in failed");
+      if (!r.ok) throw failure(data.error || "Sign-in failed", data, r.headers);
       onDone();
     } catch (e) {
-      setError((e as Error).message);
+      setError(message(e));
       setBusy(false);
     }
   }
@@ -338,7 +339,7 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
       );
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      setError(message(e));
     }
   }, [share.slug, path]);
   useEffect(() => {
@@ -376,7 +377,7 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
     } catch (e) {
       const f = e as Failure;
       if (f.status === 409 && !replace) update(job.id, { state: "exists" });
-      else update(job.id, { state: "failed", message: f.message });
+      else update(job.id, { state: "failed", message: message(f) });
     }
   }
   function add(files: FileList | File[]) {
@@ -815,7 +816,7 @@ function ChangeDialog({
             });
       onDone();
     } catch (e) {
-      setError((e as Error).message);
+      setError(message(e));
       setBusy(false);
     }
   }

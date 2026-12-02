@@ -4,7 +4,7 @@
 // repeated panels, the one batched query per dashboard view, annotation
 // queries, and the data list panels (alert, dashboard, annotation lists).
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../lib/api";
+import { api, message } from "../../lib/api";
 import { compact, type Layout, type Item } from "../../components/grid/layout";
 import type { Frame } from "../observe/lib/frames";
 import type { Annotation } from "../observe/panels/types";
@@ -133,7 +133,7 @@ export function useLibrary(widgets: Widget[]) {
             alive &&
             setPanels((x) => ({
               ...x,
-              [uid]: { error: (e as Error).message },
+              [uid]: { error: message(e) },
             })),
         );
     return () => {
@@ -475,7 +475,7 @@ export function useObsData(
         })
         .catch((e) => {
           if (ctl.signal.aborted) return;
-          setError((e as Error).message);
+          setError(message(e));
         })
         .finally(() => {
           if (!ctl.signal.aborted) setLoading(false);
@@ -635,7 +635,7 @@ export function useAnnotations(
           if (res?.error) throw new Error(res.error);
           return framesToAnnotations(res?.frames ?? [], q);
         } catch (e) {
-          errs.push(`${q.name}: ${(e as Error).message}`);
+          errs.push(`${q.name}: ${message(e)}`);
           return [];
         }
       }),

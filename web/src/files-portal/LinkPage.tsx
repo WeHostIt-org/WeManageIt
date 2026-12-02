@@ -6,6 +6,7 @@ import { LoadingPlaceholder } from "../components/Skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { File as FileIcon, Folder } from "lucide-react";
 import { ErrorBox, Field, TableWrap } from "../components/ui";
+import { message } from "../lib/api";
 import { Status, bytes } from "../components/workspace";
 import { crumbs, joinPath, parentPath } from "../modules/files/paths";
 import {
@@ -35,7 +36,7 @@ export default function LinkPage({ token }: { token: string }) {
       setError("");
     } catch (e) {
       if ((e as Failure).status === 404) setGone(true);
-      else setError((e as Error).message);
+      else setError(message(e));
     }
   }, [root]);
   useEffect(() => {
@@ -131,7 +132,7 @@ function Password({
       if (f.status === 423) setLocked(true);
       else if (f.status === 403 && typeof f.body.attemptsLeft === "number")
         setError(attemptsText(f.body.attemptsLeft));
-      else setError(f.message);
+      else setError(message(f));
       setBusy(false);
     }
   }
@@ -221,9 +222,7 @@ function useUploads(
           });
           onDone();
         })
-        .catch((e) =>
-          update(job.id, { state: "failed", message: (e as Error).message }),
-        );
+        .catch((e) => update(job.id, { state: "failed", message: message(e) }));
     }
   }
   return { jobs, add };
@@ -380,7 +379,7 @@ function Files({
       const f = e as Failure;
       // The password cookie ran out: ask again.
       if (f.status === 401) void onChange();
-      else setError(f.message);
+      else setError(message(f));
     }
   }, [folder, path, root, onChange]);
   useEffect(() => {

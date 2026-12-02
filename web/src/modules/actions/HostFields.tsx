@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { Field } from "../../components/ui";
-import { api, type Environment } from "../../lib/api";
+import { api, message, type Environment } from "../../lib/api";
 import {
   hostDefaultRunAs,
   hostDefaultTimeout,
@@ -46,7 +46,7 @@ export function HostFields({
     const timer = setTimeout(() => {
       void api<HostTargetsPreview>("/actions/host-targets", "POST", targets)
         .then((p) => live && setPreview(p))
-        .catch((e: Error) => live && setPreviewError(e.message));
+        .catch((e) => live && setPreviewError(message(e)));
     }, 300);
     return () => {
       live = false;

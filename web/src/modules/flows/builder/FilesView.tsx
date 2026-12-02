@@ -2,6 +2,7 @@ import { LoadingPlaceholder } from "../../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { bytes } from "../../../components/workspace";
+import { failure, message } from "../../../lib/api";
 import { delimitedRows, fileURL, previewKind, type ItemFile } from "./items";
 
 // Text previews read at most this much of a file; tables show at most
@@ -106,8 +107,10 @@ function TextPreview({ url, mimeType }: { url: string; mimeType: string }) {
         });
         if (!res.ok || !res.body) {
           const body = await res.json().catch(() => ({}));
-          throw new Error(
+          throw failure(
             body.error || `The file could not be read (HTTP ${res.status}).`,
+            body,
+            res.headers,
           );
         }
         const reader = res.body.getReader();
@@ -136,7 +139,7 @@ function TextPreview({ url, mimeType }: { url: string; mimeType: string }) {
         setCut(more);
       } catch (e) {
         if (!abort.signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
+          setError(e instanceof Error ? message(e) : String(e));
       }
     })();
     return () => abort.abort();
