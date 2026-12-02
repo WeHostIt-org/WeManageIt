@@ -124,6 +124,7 @@ Core reads its settings from its environment (a native installation also from `-
 | `TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` or `Forwarded` header Core believes: CIDRs or addresses, comma or space separated, plus `private` and `cloudflare`. More can be added in the authentication settings. |
 | `WMI_LOG_LEVEL`, `WMI_LOG_FORMAT` | Core's own log: the least severe line written (`debug`, `info`, `warn`, `error`; default `info`) and `text` or `json` (default `text`). See [Core's own log](LOGS.md#cores-own-log). |
 | `WMI_HA`, `WMI_ADVERTISE_URL` | Several Cores on one database ([High availability](HIGH-AVAILABILITY.md)). |
+| `WMI_EDITION`, `WMI_MODULES` | Which edition Core runs: `full` (default), `status`, `observe`, `vulnerabilities` or `backup`, and modules added to a standalone edition ([Editions](EDITIONS.md)). |
 | `ACTIONS_API_URL` | The address Actions and plugin handlers call Core back on (see [Serving HTTPS](#serving-https)). |
 | `WMI_SMTP_ADDR`, `WMI_SMTP_DOMAIN` | Receive email for event triggers, such as `:2525` ([Triggers](TRIGGERS.md)). |
 | `DENO_BIN`, `HELM_BIN`, `KUBECTL_BIN`, `OMNICTL_BIN`, `TRIVY_BINARY`, `UPTIME_CHROMIUM` | Other paths for the tools Core runs. |
