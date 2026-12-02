@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/cel-go/cel"
@@ -41,6 +42,8 @@ var celEnv = func() *cel.Env {
 	return env
 }()
 
+var compiling sync.Mutex
+
 type compiled struct {
 	prg     cel.Program
 	outType string
@@ -56,7 +59,12 @@ func Compile(expr, want string) (cel.Program, error) {
 	if len(expr) > maxExpr {
 		return nil, fmt.Errorf("Expressions are limited to %d characters", maxExpr)
 	}
+	// One at a time: the parser underneath CEL keeps prediction caches that
+	// every parse shares and that two parses at once write without a lock.
+	// Compiling is rare (programs are cached) and quick, so waiting is cheap.
+	compiling.Lock()
 	ast, issues := celEnv.Compile(expr)
+	compiling.Unlock()
 	if issues != nil && issues.Err() != nil {
 		return nil, fmt.Errorf("CEL: %s", strings.TrimSpace(issues.Err().Error()))
 	}
