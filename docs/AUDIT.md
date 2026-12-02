@@ -6,7 +6,7 @@ WeManageIt records who did what in one audit trail: configuration changes, every
 
 | Category | What | Written by |
 | --- | --- | --- |
-| `request` | Every API operation that can change something (any method but GET, HEAD and OPTIONS), by sessions, API keys, run tokens and the CLI alike | The audit trail, **before** the operation runs |
+| `request` | Every API operation that can change something (any method but GET, HEAD and OPTIONS), by sessions, API keys, run tokens and the CLI alike. Error reports from the web app and WeManageIt Desktop (`POST /api/client-errors`) are the one exception: they change nothing, so they go to Core's log ([Logs](LOGS.md)), not the trail | The audit trail, **before** the operation runs |
 | `access` | Reads of logs, inspections, Compose sources and container definitions, host file contents, snapshots, downloads, exports, secret reveals, process lists, and every WebSocket (terminals, co-editing, the WebSocket API) | The audit trail, before the read |
 | `change` | Configuration changes with their own wording (`stack.deploy`, `registry.update`, `settings.update` …) | Each module |
 | `identity` | Sign-ins, account, role, factor and policy changes (`auth.*`, `user.*`, `iam.*`) | The authentication module |

@@ -41,7 +41,7 @@ Any other value stops Core at startup with a message naming the setting. Service
 
 **What is never logged.** Request lines carry no query strings, headers, cookies or bodies, and public link tokens are cut from paths (`/s/…`). Any field whose name says it holds a password, secret, token, cookie, credential or authorization is written as `[redacted]`.
 
-**Errors in the app.** When the web app or WeManageIt Desktop catches an error, it can report it to Core (`POST /api/client-errors`), which logs a `warn` line named `Client error` with `user_id`, `request_id`, `message`, `stack`, `component_stack`, `url` (without its query string), `user_agent` and `app_version`. Reports are cut to size, cleaned of line breaks, limited per person and not stored anywhere but the log ([API](API.md)).
+**Errors in the app.** When the web app or WeManageIt Desktop catches an error, it can report it to Core (`POST /api/client-errors`), which logs a `warn` line named `Client error` with `user_id`, `request_id`, `message`, `stack`, `component_stack`, `url` (without its query string), `user_agent` and `app_version`. Reports are cut to size, cleaned of line breaks, limited per person and not stored anywhere but the log ([API](API.md)). They are not audit entries: the [audit trail](AUDIT.md) records what people did, so an accepted report is not in **Overview → Activity**. To find one, search the log for its `request_id` or for `Client error`. A report refused for permission is still recorded as `access.denied`.
 
 Lines from parts of Core not yet written for levelled logging get the level their words suggest: `error` for failures and errors, `warn` for warnings and retries, otherwise `info`.
 
