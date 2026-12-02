@@ -4,7 +4,7 @@
 // actions bar, the output and its services.
 import { ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
-import { Button, Icons } from "basics.slint";
+import { Button, Icons, Press } from "basics.slint";
 import { FormBody } from "form.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
@@ -89,8 +89,10 @@ component Chip inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    TouchArea {
+    Press {
+        label: "Remove " + root.text;
         mouse-cursor: pointer;
+        ring-radius: root.border-radius;
         clicked => {
             root.clicked();
         }
@@ -256,7 +258,8 @@ component SavedStacks inherits Rectangle {
                     color: Tokens.link;
                     font-size: 13px;
                     vertical-alignment: center;
-                    TouchArea {
+                    Press {
+                        label: "Clear";
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.stk-act("clear");
@@ -341,9 +344,11 @@ component SavedStacks inherits Rectangle {
                     }
                 }
             }
-            rt := TouchArea {
+            rt := Press {
+                label: r.name;
                 enabled: !r.header && !AppState.stk-dirty;
                 mouse-cursor: pointer;
+                ring-radius: parent.border-radius;
                 clicked => {
                     AppState.stk-pick(i);
                 }
@@ -663,7 +668,8 @@ component Workspace inherits Rectangle {
                                 height: 1px;
                                 background: Tokens.link;
                             }
-                            TouchArea {
+                            Press {
+                                label: l;
                                 mouse-cursor: pointer;
                                 clicked => {
                                     AppState.stk-act("link:" + li);
@@ -728,7 +734,8 @@ component Workspace inherits Rectangle {
                 color: Tokens.link;
                 font-size: 14px;
                 vertical-alignment: center;
-                TouchArea {
+                Press {
+                    label: "Pull Images";
                     mouse-cursor: pointer;
                     clicked => {
                         AppState.stk-act("pull");

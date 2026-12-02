@@ -5,6 +5,7 @@
 
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
+import { PressArea } from "basics.slint";
 
 // A grid line (at: its y) or a time label (at: its x), with its words.
 export struct LineTick {
@@ -179,7 +180,7 @@ export component LineChart inherits VerticalLayout {
                 vertical-alignment: center;
             }
         }
-        TouchArea {
+        PressArea {
             mouse-cursor: pointer;
             clicked => {
                 root.open = !root.open;

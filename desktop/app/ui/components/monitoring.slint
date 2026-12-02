@@ -4,7 +4,7 @@
 // Collection and Retention.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Tag, Icons } from "basics.slint";
+import { Button, PressArea, Tag, Icons } from "basics.slint";
 import { LineEdit } from "inputs.slint";
 import { ServerCard } from "infra.slint";
 import { AppState, MonChart } from "../state.slint";
@@ -39,7 +39,7 @@ component Range inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    TouchArea {
+    PressArea {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -153,8 +153,9 @@ component ChartPanel inherits Rectangle {
                     stroke-width: 2px;
                     fill: transparent;
                 }
-                toggle := TouchArea {
+                toggle := PressArea {
                     mouse-cursor: pointer;
+                    ring-radius: parent.border-radius;
                     clicked => {
                         root.table = !root.table;
                     }

@@ -6,7 +6,7 @@
 import { LineEdit, ComboBox } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, TabKeys, TabRing } from "basics.slint";
+import { Button, TabKeys, TabRing, Press, PressArea } from "basics.slint";
 import { Icon } from "infra.slint";
 import { FormBody } from "form.slint";
 import { AppState, InvAsset, InvChip } from "../state.slint";
@@ -87,7 +87,8 @@ component ActionButton inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    touch := TouchArea {
+    touch := PressArea {
+        ring-radius: root.border-radius;
         enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => {
@@ -107,7 +108,7 @@ component TextButton inherits Text {
     accessible-action-default => {
         root.clicked();
     }
-    TouchArea {
+    PressArea {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -131,7 +132,7 @@ component LinkText inherits Text {
         height: 1px;
         background: root.color;
     }
-    TouchArea {
+    PressArea {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -163,7 +164,8 @@ component Tick inherits Rectangle {
         d: Inv.tick;
         ink: Graphite.canvas;
     }
-    TouchArea {
+    PressArea {
+        ring-radius: root.border-radius;
         mouse-cursor: pointer;
         clicked => {
             root.toggled(!root.on);
@@ -207,7 +209,7 @@ component Head inherits Rectangle {
             horizontal-stretch: 1;
         }
     }
-    if root.field != "": TouchArea {
+    if root.field != "": PressArea {
         mouse-cursor: pointer;
         clicked => {
             AppState.inv-sort-by(root.field);
@@ -257,7 +259,8 @@ component ChipLine inherits HorizontalLayout {
             font-size: 16px;
             vertical-alignment: center;
         }
-        if c.link != "": TouchArea {
+        if c.link != "": Press {
+            label: c.lead + " " + c.rest;
             mouse-cursor: pointer;
             clicked => {
                 AppState.inv-attend(c.link);
@@ -670,7 +673,8 @@ component Assets inherits VerticalLayout {
                 size: 17px;
                 d: d;
             }
-            TouchArea {
+            PressArea {
+                ring-radius: parent.border-radius;
                 enabled: i == 0 ? AppState.inv-prev : AppState.inv-next;
                 mouse-cursor: pointer;
                 clicked => {

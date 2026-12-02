@@ -3,16 +3,37 @@
 // outside closes them.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Dot } from "../components/basics.slint";
+import { Dot, PressArea } from "../components/basics.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AppState, Section } from "../state.slint";
+
+// Esc in a menu closes it.
+global MenuKeys {
+    public function close(event: KeyEvent) -> EventResult {
+        if (event.text == Key.Escape) {
+            AppState.switcher-open = false;
+            AppState.inbox-open = false;
+            AppState.account-open = false;
+            AppState.area-open = false;
+            return accept;
+        }
+        reject
+    }
+}
 
 component MenuRow inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <int> tone: -1;
     in property <bool> current;
+    // The row that takes the focus when the menu opens from the keyboard.
+    in property <bool> first;
     callback clicked;
+    init => {
+        if (root.first && AppState.menu-by-key) {
+            touch.key-focus();
+        }
+    }
     height: body.preferred-height;
     background: touch.has-hover ? Graphite.panel-raised : transparent;
     accessible-role: AccessibleRole.button;
@@ -52,13 +73,17 @@ component MenuRow inherits Rectangle {
             accessible-role: AccessibleRole.none;
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
+    touch := PressArea {
         clicked => {
             root.clicked();
         }
+        other-key(event) => {
+            MenuKeys.close(event)
+        }
     }
 }
+
+
 
 component Divider inherits Rectangle {
     height: 1px;
@@ -88,6 +113,7 @@ export component SwitcherMenu inherits MenuCard {
             title: item.name;
             detail: item.detail;
             current: i == AppState.saved-current;
+            first: i == 0;
             clicked => {
                 AppState.switcher-open = false;
                 AppState.switch-server(i);
@@ -96,6 +122,7 @@ export component SwitcherMenu inherits MenuCard {
         Divider { }
         MenuRow {
             title: "Add Server…";
+            first: AppState.saved.length == 0;
             clicked => {
                 AppState.switcher-open = false;
                 AppState.add-server();
@@ -145,10 +172,12 @@ export component InboxPopover inherits MenuCard {
                     vertical-alignment: center;
                     accessible-role: AccessibleRole.none;
                 }
-                TouchArea {
-                    mouse-cursor: pointer;
+                PressArea {
                     clicked => {
                         AppState.inbox-read-all();
+                    }
+                    other-key(event) => {
+                        MenuKeys.close(event)
                     }
                 }
             }
@@ -168,6 +197,7 @@ export component InboxPopover inherits MenuCard {
                 title: item.title;
                 detail: item.detail;
                 tone: item.tone;
+                first: i == 0;
                 clicked => {
                     AppState.inbox-open = false;
                     AppState.inbox-item(i);
@@ -177,6 +207,7 @@ export component InboxPopover inherits MenuCard {
         }
         MenuRow {
             title: "Open the Inbox";
+            first: AppState.inbox-preview.length == 0;
             clicked => {
                 AppState.inbox-open = false;
                 AppState.choose-section(Section.notifications);
@@ -314,6 +345,7 @@ export component AccountMenu inherits MenuCard {
         padding-bottom: 6px;
         MenuRow {
             title: AppState.username;
+            first: true;
             detail: AppState.role-label + " · " + AppState.server-host;
             clicked => {
                 AppState.account-open = false;
@@ -421,7 +453,16 @@ export component AreaMenu inherits MenuCard {
                         }
                     }
                 }
-                touch := TouchArea {
+                init => {
+                    if (i == AppState.area-index && AppState.menu-by-key) {
+                        touch.key-focus();
+                    }
+                }
+                touch := PressArea {
+                    ring-radius: parent.border-radius;
+                    other-key(event) => {
+                        MenuKeys.close(event)
+                    }
                     enabled: a.allowed;
                     mouse-cursor: a.allowed ? pointer : not-allowed;
                     clicked => {

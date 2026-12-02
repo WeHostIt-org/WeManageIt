@@ -5,7 +5,7 @@
 // by side, as the web's two columns.
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, ComboBox, CheckBox } from "inputs.slint";
-import { Button, Icons, TabKeys, TabRing } from "basics.slint";
+import { Button, Icons, Press, PressArea, TabKeys, TabRing } from "basics.slint";
 import { Icon, Status, Rule } from "infra.slint";
 import { EmptyState } from "layout.slint";
 import { Plot } from "monitoring.slint";
@@ -97,7 +97,7 @@ component Lines inherits VerticalLayout {
                     font-size: Tokens.cell-font;
                     vertical-alignment: center;
                     accessible-role: AccessibleRole.button;
-                    TouchArea {
+                    PressArea {
                         mouse-cursor: MouseCursor.pointer;
                         clicked => {
                             root.link(wi);
@@ -315,7 +315,8 @@ component Lines inherits VerticalLayout {
                     color: Tokens.link;
                     font-size: Tokens.cell-sub-font;
                     font-weight: 600;
-                    TouchArea {
+                    Press {
+                        label: "Change Agent Options";
                         mouse-cursor: MouseCursor.pointer;
                         clicked => {
                             AppState.agent-block(l.sub);
@@ -341,7 +342,8 @@ component Lines inherits VerticalLayout {
                 font-size: Tokens.cell-font;
                 font-weight: 600;
                 vertical-alignment: center;
-                TouchArea {
+                Press {
+                    label: l.text;
                     mouse-cursor: MouseCursor.pointer;
                     clicked => {
                         root.clicked();
@@ -411,7 +413,7 @@ component Lines inherits VerticalLayout {
                         size: 13px;
                     }
                 }
-                TouchArea {
+                PressArea {
                     mouse-cursor: MouseCursor.pointer;
                     clicked => {
                         root.link(li);
@@ -717,7 +719,8 @@ component Cell inherits VerticalLayout {
                 font-size: Tokens.cell-font;
                 font-weight: 600;
                 wrap: word-wrap;
-                TouchArea {
+                Press {
+                    label: root.c.text;
                     mouse-cursor: MouseCursor.pointer;
                     clicked => {
                         root.clicked();
@@ -748,7 +751,8 @@ component Cell inherits VerticalLayout {
             font-size: Tokens.cell-font;
             font-weight: root.c.bold || (root.c.link && !root.c.plain2 && !root.c.light) ? 600 : 400;
             vertical-alignment: center;
-            TouchArea {
+            Press {
+                label: root.c.text;
                 enabled: root.c.link;
                 mouse-cursor: root.c.link ? MouseCursor.pointer : MouseCursor.default;
                 clicked => {
@@ -775,7 +779,8 @@ component Cell inherits VerticalLayout {
             height: 1px;
             background: parent.color;
         }
-        TouchArea {
+        Press {
+            label: root.c.text;
             enabled: root.c.link;
             mouse-cursor: root.c.link ? MouseCursor.pointer : MouseCursor.default;
             clicked => {
@@ -939,8 +944,10 @@ component RowMenu inherits Rectangle {
                         color: m.danger ? Tokens.bad : Graphite.foreground;
                         font-size: 15px;
                     }
-                    ta := TouchArea {
+                    ta := Press {
+                        label: m.label;
                         enabled: !m.off;
+                        ring-radius: parent.border-radius;
                         clicked => {
                             root.chose(i);
                         }
@@ -981,8 +988,9 @@ component Tick inherits Rectangle {
         stroke-width: 3px;
         fill: transparent;
     }
-    TouchArea {
+    PressArea {
         enabled: !root.off;
+        ring-radius: root.border-radius;
         clicked => {
             root.toggled();
         }
@@ -1090,7 +1098,8 @@ component Head inherits Rectangle {
                             font-size: 14px;
                             font-weight: oi == a.chosen ? 700 : 500;
                         }
-                        TouchArea {
+                        Press {
+                            label: o;
                             mouse-cursor: pointer;
                             clicked => {
                                 AppState.kube-pick(root.s.id, a.id, oi);
@@ -1528,7 +1537,8 @@ component SetRow inherits VerticalLayout {
             height: 1px;
             background: Graphite.edge;
         }
-        pta := TouchArea {
+        pta := Press {
+            label: root.r.cells[0].text;
             mouse-cursor: pointer;
             clicked => {
                 AppState.kube-act(root.sid, "toggle", root.ri, -1);
@@ -1860,7 +1870,8 @@ component SetRow inherits VerticalLayout {
             font-size: 15px;
             font-weight: 600;
             vertical-alignment: center;
-            TouchArea {
+            Press {
+                label: root.r.cells[0].text;
                 mouse-cursor: pointer;
                 clicked => {
                     AppState.kube-act(root.s.id, "link", root.ri, 0);
@@ -2199,7 +2210,7 @@ component Cards inherits VerticalLayout {
                             vertical-alignment: center;
                             accessible-role: AccessibleRole.button;
                             accessible-label: m.label;
-                            TouchArea {
+                            PressArea {
                                 mouse-cursor: pointer;
                                 enabled: !m.off;
                                 clicked => {
@@ -2840,7 +2851,7 @@ component GitCard inherits VerticalLayout {
                     stroke-width: 2px;
                     fill: transparent;
                 }
-                TouchArea {
+                PressArea {
                     mouse-cursor: pointer;
                     clicked => {
                         AppState.kube-act(root.s.id, "copy", ri, 0);
@@ -3177,8 +3188,10 @@ component Panel inherits Rectangle {
                             weight: 500;
                         }
                     }
-                    TouchArea {
+                    Press {
+                        label: n.text;
                         enabled: n.link;
+                        ring-radius: parent.border-radius;
                         mouse-cursor: n.link ? MouseCursor.pointer : MouseCursor.default;
                         clicked => {
                             AppState.kube-act(root.s.id, "link", ci, ni);
@@ -3215,7 +3228,8 @@ component Panel inherits Rectangle {
                 color: c.link ? Tokens.link : c.bold ? Graphite.foreground : Graphite.secondary;
                 font-size: 14px;
                 font-weight: c.bold ? 700 : 400;
-                TouchArea {
+                Press {
+                    label: c.text;
                     enabled: c.link;
                     mouse-cursor: c.link ? MouseCursor.pointer : MouseCursor.default;
                     clicked => {
@@ -3551,7 +3565,8 @@ component Panel inherits Rectangle {
                             color: Graphite.cyan;
                             font-size: 14px;
                             font-weight: 700;
-                            TouchArea {
+                            Press {
+                                label: k.value;
                                 mouse-cursor: pointer;
                                 clicked => {
                                     AppState.kube-act(root.s.id, "stat", ki, -1);
@@ -3671,7 +3686,8 @@ component Panel inherits Rectangle {
                     color: Graphite.green;
                     font-size: 15px;
                     font-weight: 600;
-                    TouchArea {
+                    Press {
+                        label: b.label;
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.kube-act(root.s.id, b.id, -1, -1);
@@ -3921,7 +3937,8 @@ component Panel inherits Rectangle {
                         font-family: c.mono ? Tokens.mono : Tokens.font;
                         font-weight: c.link ? 600 : 400;
                         wrap: word-wrap;
-                        TouchArea {
+                        Press {
+                            label: c.sub;
                             enabled: c.link;
                             mouse-cursor: c.link ? MouseCursor.pointer : MouseCursor.default;
                             clicked => {
@@ -4007,8 +4024,10 @@ component Panel inherits Rectangle {
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
-                        nla := TouchArea {
+                        nla := Press {
+                            label: r.cells[0].text;
                             mouse-cursor: MouseCursor.pointer;
+                            ring-radius: parent.border-radius;
                             clicked => {
                                 AppState.kube-act(root.s.id, "link", ri, 0);
                             }
@@ -4373,7 +4392,8 @@ component Panel inherits Rectangle {
                                     text: r.cells[1].text;
                                     color: Graphite.foreground;
                                     font-size: 15px;
-                                    TouchArea {
+                                    Press {
+                                        label: r.cells[1].text;
                                         mouse-cursor: MouseCursor.pointer;
                                         clicked => {
                                             AppState.kube-act(root.s.id, "link", ri, 1);
@@ -4522,7 +4542,8 @@ component Panel inherits Rectangle {
                         font-size: Tokens.cell-font;
                         font-weight: 600;
                         vertical-alignment: center;
-                        TouchArea {
+                        Press {
+                            label: r.cells[0].text;
                             mouse-cursor: MouseCursor.pointer;
                             clicked => {
                                 AppState.kube-act(root.s.id, "link", ri, 0);
@@ -4716,7 +4737,8 @@ component Panel inherits Rectangle {
                             }
                         }
                     }
-                    ti := TouchArea {
+                    ti := Press {
+                        label: r.cells[0].text;
                         enabled: r.pick < 4;
                         mouse-cursor: r.pick < 4 ? MouseCursor.pointer : MouseCursor.default;
                         clicked => {
@@ -4979,7 +5001,8 @@ component Panel inherits Rectangle {
                         font-size: 15px;
                         font-weight: 600;
                     }
-                    TouchArea {
+                    Press {
+                        label: o;
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.kube-pick(root.s.id, root.s.actions[0].id, oi);
@@ -4997,7 +5020,8 @@ component Panel inherits Rectangle {
         // widths[i] is the line row i sits on, laid out in Rust.
         // The web's details summary (kind 33): a triangle and the title;
         // boxed is open. A click sends kube-act(id, "toggle-open").
-        if root.s.kind == 33: TouchArea {
+        if root.s.kind == 33: Press {
+            label: root.s.title;
             height: root.s.boxed ? 64px : 84px;
             mouse-cursor: pointer;
             clicked => {
@@ -5082,8 +5106,9 @@ component Panel inherits Rectangle {
                             }
                         }
                     }
-                    TouchArea {
+                    PressArea {
                         mouse-cursor: pointer;
+                        ring-radius: parent.border-radius;
                         clicked => {
                             AppState.kube-act(root.s.id, "link", ri, 0);
                         }

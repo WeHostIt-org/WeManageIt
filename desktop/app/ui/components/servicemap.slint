@@ -7,7 +7,7 @@ import { ScrollView } from "std-widgets.slint";
 import { CheckBox, ComboBox } from "inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button } from "basics.slint";
+import { Button, Press, PressArea } from "basics.slint";
 import { AppState } from "../state.slint";
 
 export global SmIcons {
@@ -195,8 +195,9 @@ component Graph inherits Rectangle {
                 color: Graphite.secondary;
                 font-size: 11px * root.k;
             }
-            TouchArea {
+            PressArea {
                 mouse-cursor: pointer;
+                ring-radius: parent.border-radius;
                 clicked => {
                     AppState.sm-select(i);
                 }
@@ -233,8 +234,9 @@ component Graph inherits Rectangle {
                 stroke: Graphite.foreground;
                 stroke-width: 1.5px;
             }
-            zt := TouchArea {
+            zt := PressArea {
                 mouse-cursor: pointer;
+                ring-radius: parent.border-radius;
                 clicked => {
                     AppState.sm-zoom-by(n == 0 ? 1 : n == 1 ? -1 : 0);
                 }
@@ -338,7 +340,8 @@ component Side inherits Rectangle {
             font-size: 21px;
             font-weight: 700;
             wrap: word-wrap;
-            TouchArea {
+            Press {
+                label: AppState.sm-side-title;
                 mouse-cursor: pointer;
                 clicked => {
                     AppState.sm-act("open");
@@ -400,7 +403,8 @@ component Side inherits Rectangle {
                 color: Tokens.link;
                 font-size: 14px;
                 vertical-alignment: center;
-                TouchArea {
+                Press {
+                    label: "Open";
                     mouse-cursor: pointer;
                     clicked => {
                         AppState.sm-act("open");

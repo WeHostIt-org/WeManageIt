@@ -6,7 +6,7 @@ import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { ScrollView } from "std-widgets.slint";
 import { LineEdit } from "../components/inputs.slint";
-import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot } from "../components/basics.slint";
+import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, Dot, Press, PressArea } from "../components/basics.slint";
 import { ListPage } from "list.slint";
 import { SearchPanel } from "menus.slint";
 import { AppearancePage } from "appearance.slint";
@@ -51,12 +51,14 @@ component Bell inherits Rectangle {
             accessible-role: AccessibleRole.none;
         }
     }
-    touch := TouchArea {
+    touch := PressArea {
+        ring-radius: root.border-radius;
         mouse-cursor: pointer;
         clicked => {
             AppState.switcher-open = false;
             AppState.account-open = false;
             AppState.area-open = false;
+            AppState.menu-by-key = self.by-key;
             AppState.inbox-open = !AppState.inbox-open;
         }
     }
@@ -86,7 +88,8 @@ component IconButton inherits Rectangle {
         colorize: Graphite.secondary;
         accessible-role: AccessibleRole.none;
     }
-    touch := TouchArea {
+    touch := PressArea {
+        ring-radius: root.border-radius;
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -142,12 +145,13 @@ component TopBar inherits Rectangle {
                     accessible-action-default => {
                         AppState.area-open = !AppState.area-open;
                     }
-                    area-touch := TouchArea {
+                    area-touch := PressArea {
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.switcher-open = false;
                             AppState.inbox-open = false;
                             AppState.account-open = false;
+                            AppState.menu-by-key = self.by-key;
                             AppState.area-open = !AppState.area-open;
                         }
                     }
@@ -271,12 +275,13 @@ component TopBar inherits Rectangle {
                 accessible-action-default => {
                     AppState.switcher-open = !AppState.switcher-open;
                 }
-                switcher-touch := TouchArea {
+                switcher-touch := PressArea {
                     mouse-cursor: pointer;
                     clicked => {
                         AppState.inbox-open = false;
                         AppState.account-open = false;
                         AppState.area-open = false;
+                        AppState.menu-by-key = self.by-key;
                         AppState.switcher-open = !AppState.switcher-open;
                     }
                 }
@@ -342,12 +347,14 @@ component TopBar inherits Rectangle {
                     accessible-action-default => {
                         AppState.account-open = !AppState.account-open;
                     }
-                    account-touch := TouchArea {
+                    account-touch := PressArea {
+                        ring-radius: parent.border-radius;
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.switcher-open = false;
                             AppState.inbox-open = false;
                             AppState.area-open = false;
+                            AppState.menu-by-key = self.by-key;
                             AppState.account-open = !AppState.account-open;
                         }
                     }
@@ -417,7 +424,7 @@ component WorkspacePicker inherits VerticalLayout {
             stroke-width: 2px;
             fill: transparent;
         }
-        ta := TouchArea {
+        ta := PressArea {
             mouse-cursor: pointer;
             clicked => {
                 menu.show();
@@ -445,7 +452,9 @@ component WorkspacePicker inherits VerticalLayout {
                             font-size: 14px;
                             vertical-alignment: center;
                         }
-                        wa := TouchArea {
+                        wa := Press {
+                            label: w;
+                            ring-radius: parent.border-radius;
                             mouse-cursor: pointer;
                             clicked => {
                                 AppState.choose-workspace(i);
@@ -475,17 +484,28 @@ component Sidebar inherits Rectangle {
     // The open item stays in view.
     property <int> active: AppState.nav-active;
     property <length> step: Tokens.nav-height + 2px;
-    function reveal() {
-        if active < 0 {
+    function reveal-row(row: int) {
+        if row < 0 || row >= AppState.nav-items.length {
             return;
         }
-        if active * step < -scroll.content-y {
-            scroll.content-y = -active * step;
-        } else if (active + 1) * step > -scroll.content-y + scroll.visible-height {
-            scroll.content-y = -((active + 1) * step - scroll.visible-height);
+        if row * step < -scroll.content-y {
+            scroll.content-y = -row * step;
+        } else if (row + 1) * step > -scroll.content-y + scroll.visible-height {
+            scroll.content-y = -((row + 1) * step - scroll.visible-height);
         }
     }
+    function reveal() {
+        reveal-row(active);
+    }
     changed active => { reveal(); }
+    // The arrow keys move the focus down the whole list (the area's pages,
+    // its Plugins, then Settings) without opening anything; Enter opens.
+    property <int> cursor: -1;
+    property <int> total: AppState.nav-items.length + AppState.plugin-items.length + 1;
+    function move(from: int, how: int) {
+        cursor = how == 1 ? Math.mod(from + 1, total) : how == -1 ? Math.mod(from - 1 + total, total) : how == -2 ? 0 : total - 1;
+        reveal-row(cursor);
+    }
     property <int> items: AppState.nav-items.length;
     changed items => {
         scroll.content-y = 0;
@@ -529,6 +549,9 @@ component Sidebar inherits Rectangle {
                         : e.count-of == 4 && AppState.approvals-count > 0 ? "\{AppState.approvals-count}"
                         : e.count-of == 6 && AppState.invitations-count > 0 ? "\{AppState.invitations-count}"
                         : e.count-of == 5 && AppState.open-alerts > 0 ? "\{AppState.open-alerts}" : "";
+                    wanted: root.cursor == i;
+                    focused => { root.cursor = i; }
+                    step(how) => { root.move(i, how); }
                     clicked => { AppState.choose-nav(i); }
                 }
             }
@@ -542,6 +565,9 @@ component Sidebar inherits Rectangle {
                 text: e.label;
                 icon: e.icon;
                 active: i == AppState.plugin-active;
+                wanted: root.cursor == AppState.nav-items.length + i;
+                focused => { root.cursor = AppState.nav-items.length + i; }
+                step(how) => { root.move(AppState.nav-items.length + i, how); }
                 clicked => { AppState.choose-plugin(i); }
             }
         }
@@ -550,6 +576,9 @@ component Sidebar inherits Rectangle {
             text: "Settings";
             icon: AppState.settings-icon;
             active: AppState.settings-active;
+            wanted: root.cursor == root.total - 1;
+            focused => { root.cursor = root.total - 1; }
+            step(how) => { root.move(root.total - 1, how); }
             clicked => { AppState.choose-settings(); }
         }
     }
@@ -606,7 +635,7 @@ component StatusBar inherits Rectangle {
                 color: version-touch.has-hover || AppState.update-version != "" ? Graphite.cyan : Graphite.muted;
                 accessible-role: AccessibleRole.none;
             }
-            version-touch := TouchArea {
+            version-touch := PressArea {
                 mouse-cursor: pointer;
                 clicked => {
                     AppState.choose-section(Section.about);

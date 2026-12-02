@@ -4,7 +4,7 @@
 // Review and Publish and a release's result. Images come in a cell's img.
 import { TextEdit } from "std-widgets.slint";
 import { LineEdit } from "inputs.slint";
-import { Button } from "basics.slint";
+import { Button, Press, PressArea } from "basics.slint";
 import { Icon } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
@@ -85,7 +85,7 @@ export component AssetGrid inherits VerticalLayout {
                 ink: Graphite.foreground;
                 stroke-width: 2.6px;
             }
-            TouchArea {
+            PressArea {
                 mouse-cursor: pointer;
                 clicked => {
                     find.text = "";
@@ -161,8 +161,9 @@ export component AssetGrid inherits VerticalLayout {
                 border-width: r.on ? 2px : 1px;
                 border-color: r.on ? Graphite.cyan : ta.has-hover ? Graphite.secondary : Graphite.edge;
             }
-            ta := TouchArea {
+            ta := PressArea {
                 mouse-cursor: pointer;
+                ring-radius: parent.border-radius;
                 clicked => {
                     AppState.kube-act(root.s.id, "card", ri, -1);
                 }
@@ -227,8 +228,9 @@ component WideButton inherits Rectangle {
         horizontal-alignment: center;
         wrap: word-wrap;
     }
-    wt := TouchArea {
+    wt := PressArea {
         mouse-cursor: pointer;
+        ring-radius: root.border-radius;
         clicked => {
             if root.enabled {
                 root.clicked();
@@ -425,7 +427,8 @@ export component SiteBlocks inherits VerticalLayout {
                         text: r.cells[0].button;
                         color: Graphite.cyan;
                         font-size: 14px;
-                        TouchArea {
+                        Press {
+                            label: r.cells[0].button;
                             mouse-cursor: pointer;
                             clicked => {
                                 AppState.kube-act(root.s.id, "link", ri, -1);
@@ -892,7 +895,8 @@ export component SiteBlocks inherits VerticalLayout {
                 text: r.cells[0].text;
                 color: Graphite.foreground;
                 font-size: 15px;
-                TouchArea {
+                Press {
+                    label: r.cells[0].text;
                     mouse-cursor: pointer;
                     clicked => {
                         AppState.kube-act(root.s.id, "toggle", ri, -1);

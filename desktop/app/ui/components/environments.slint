@@ -4,7 +4,7 @@
 // fills it; its forms are the shared form layer's dialogs.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Icons, Tag } from "basics.slint";
+import { Button, Icons, PressArea, Tag } from "basics.slint";
 import { Icon, InfraIcons, Rule, Status } from "infra.slint";
 import { AppState, EnvCard } from "../state.slint";
 
@@ -84,9 +84,10 @@ component IconTextButton inherits Rectangle {
             }
         }
     }
-    touch := TouchArea {
+    touch := PressArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
+        ring-radius: root.border-radius;
         clicked => {
             root.clicked();
         }
@@ -114,7 +115,7 @@ component QuickLink inherits HorizontalLayout {
             height: 1px;
             background: Graphite.green;
         }
-        TouchArea {
+        PressArea {
             mouse-cursor: pointer;
             clicked => {
                 root.clicked();
@@ -403,7 +404,7 @@ component RowMenu inherits Rectangle {
                         font-size: 14px;
                         vertical-alignment: center;
                     }
-                    touch := TouchArea {
+                    touch := PressArea {
                         enabled: item.on;
                         mouse-cursor: pointer;
                         clicked => {

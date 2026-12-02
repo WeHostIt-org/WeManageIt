@@ -6,6 +6,7 @@ import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, DetailPanel, DetailCell, DetailItem } from "../state.slint";
 import { Icon, InfraIcons, LinkButton, Rule, Status } from "infra.slint";
+import { Press, PressArea } from "basics.slint";
 
 component Link inherits Text {
     callback clicked;
@@ -16,7 +17,7 @@ component Link inherits Text {
     accessible-action-default => {
         root.clicked();
     }
-    TouchArea {
+    PressArea {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -57,7 +58,8 @@ component ArrowButton inherits Rectangle {
             }
         }
     }
-    touch := TouchArea {
+    touch := PressArea {
+        ring-radius: root.border-radius;
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -72,7 +74,8 @@ component ItemLine inherits Rectangle {
     callback chosen;
     height: line.preferred-height;
     background: root.button == "" && touch.has-hover ? Graphite.panel-raised : transparent;
-    touch := TouchArea {
+    touch := Press {
+        label: root.it.title;
         enabled: root.button == "";
         mouse-cursor: root.button == "" ? pointer : default;
         clicked => {
@@ -350,7 +353,7 @@ component UseChart inherits VerticalLayout {
             color: Tokens.link;
             font-size: 13px;
             accessible-role: AccessibleRole.button;
-            TouchArea {
+            PressArea {
                 mouse-cursor: pointer;
                 clicked => {
                     root.data-open = !root.data-open;

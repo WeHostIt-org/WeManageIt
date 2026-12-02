@@ -3,7 +3,7 @@
 // the settings file on this computer.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Panel, Heading, Body, Small } from "../components/basics.slint";
+import { Panel, Heading, Body, Small, PressArea } from "../components/basics.slint";
 import { AppState } from "../state.slint";
 
 // A row of mutually exclusive choices.
@@ -39,7 +39,7 @@ component Segmented inherits HorizontalLayout {
             vertical-alignment: center;
             accessible-role: AccessibleRole.none;
         }
-        touch := TouchArea {
+        touch := PressArea {
             mouse-cursor: pointer;
             clicked => {
                 root.current = i;

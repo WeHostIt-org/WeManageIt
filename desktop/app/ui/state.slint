@@ -1215,6 +1215,9 @@ export global AppState {
     // Where the server switcher sits in the top bar, for its menu.
     in-out property <length> switcher-x;
     in-out property <bool> inbox-open;
+    // A top bar menu opened with Enter or Space: its first row takes the
+    // focus, as the keyboard has no other way into it.
+    in-out property <bool> menu-by-key;
     in property <[InboxPreview]> inbox-preview;
     callback switch-server(int);
     callback inbox-item(int);
