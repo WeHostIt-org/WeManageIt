@@ -199,8 +199,9 @@ cookies; a name under another domain is safer. Changes and checks are audited (`
 File programs such as `sftp`, `scp`, WinSCP, FileZilla, Cyberduck and rclone reach the same shares over SFTP.
 **File sharing → Protocols** (administrators) turns it on:
 
-- **SFTP And SCP** is off until you switch it on, which asks you to confirm it's you. It listens on **:2222** by
-  default, so it never competes with the server's own SSH; change **Listen Address** to `host:port` or `:port`.
+- **SFTP and SCP** is off until you tick its **Turned On** switch, which asks you to confirm it's you. It listens on
+  **:2222** by default, so it never competes with the server's own SSH; change **Listen Address** to `host:port` or
+  `:port`.
   Changes apply within 5 seconds, without a restart. The heading shows whether it is listening, its sessions, or why it
   could not listen (a port in use, for example).
 - With Docker, publish the port: `compose.yaml` maps `2222:2222` from this version on; add the line to an older
@@ -344,7 +345,7 @@ access, records Activity and audits, as for its other protocols.
 1. Install or update the server's agent with `--file-connector nfs` (systemd only; see
    [AGENT-SETUP.md](AGENT-SETUP.md#lan-connectors-for-file-sharing)). Core cannot turn this on.
 2. Add **NFS** to the protocols of each share to present.
-3. Under File sharing → Protocols → **SMB And NFS: LAN Connectors**, choose **Add Connector**: the server, the
+3. Under File sharing → Protocols → **SMB and NFS: LAN Connectors**, choose **Add Connector**: the server, the
    addresses it listens on (private addresses only: 10/8, 172.16/12, 192.168/16, fc00::/7; never public, loopback or
    `0.0.0.0`), the **Clients Allowed** networks (required, private only), the shares, and the **Identity**: the person or
    Share User whose grants the connector uses. Turning it on asks you to confirm it's you.

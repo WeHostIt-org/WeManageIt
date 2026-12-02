@@ -303,7 +303,7 @@ function SFTPPanel({
   }
   return (
     <Panel
-      title="SFTP And SCP"
+      title="SFTP and SCP"
       meta={
         <Status tone={state.tone === "neutral" ? "unknown" : state.tone}>
           {state.text}
@@ -319,7 +319,7 @@ function SFTPPanel({
             disabled={busy || (!p.enabled && !!problem)}
             onChange={(e) => void save(e.target.checked)}
           />
-          <span>{p.enabled ? "On" : "Off"}</span>
+          <span>Turned On</span>
         </label>
       }
     >
@@ -364,7 +364,7 @@ function SFTPPanel({
               />
             </Field>
           </div>
-          <label className="check">
+          <label className="fs-check">
             <input
               type="checkbox"
               checked={scp}
@@ -378,7 +378,7 @@ function SFTPPanel({
               </small>
             </span>
           </label>
-          <label className="check">
+          <label className="fs-check">
             <input
               type="checkbox"
               checked={rsa}
@@ -494,7 +494,7 @@ function WebDAVPanel({
             disabled={busy}
             onChange={(e) => void save(e.target.checked)}
           />
-          <span>{p.enabled ? "On" : "Off"}</span>
+          <span>Turned On</span>
         </label>
       }
     >
@@ -587,7 +587,7 @@ function FTPSPanel({
             disabled={busy || (!p.enabled && !!problem)}
             onChange={(e) => void save(e.target.checked)}
           />
-          <span>{p.enabled ? "On" : "Off"}</span>
+          <span>Turned On</span>
         </label>
       }
     >
@@ -644,7 +644,7 @@ function FTPSPanel({
         </div>
         <div className="fs-form">
           <h3>Plain FTP</h3>
-          <label className="check">
+          <label className="fs-check">
             <input
               type="checkbox"
               checked={plain}
@@ -940,7 +940,7 @@ function ConnectorsPanel({
 }) {
   return (
     <Panel
-      title="SMB And NFS: LAN Connectors"
+      title="SMB and NFS: LAN Connectors"
       flush
       action={
         <button className="primary" onClick={() => onEdit("new")}>

@@ -423,7 +423,7 @@ Built on branch `claude/file-sharing-f2-11`, not yet released. User documentatio
   (`replicas.Forwarded`), and the active Core hijacks the connection and serves it with the client's address.
 - `/files-api/me` carries `connect` (host, port, fingerprint, command) for My Access; the File Share page's title and
   help text come from `file_page_settings`.
-- Web: **File sharing → Protocols** (administrators) after `protocols.html`: the SFTP And SCP panel and the File
+- Web: **File sharing → Protocols** (administrators) after `protocols.html`: the SFTP and SCP panel and the File
   Share Page panel.
 - Tests: `internal/server` `TestSFTP` against a real agent with the `x/crypto/ssh` client and `pkg/sftp` client
   (and, with `WMI_OPENSSH_TEST=1`, OpenSSH's own `sftp` and `scp -O`); `fileshare` `TestParseSCP`,
