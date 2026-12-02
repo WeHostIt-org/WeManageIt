@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"math"
 	"regexp"
 	"strconv"
@@ -115,7 +115,7 @@ func detectVector(ctx context.Context, db *pgxpool.Pool) VectorSupport {
 	} else {
 		_, err := db.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS `+extensionSchema+`;CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA `+extensionSchema)
 		if s := find(); s.Available {
-			log.Printf("Flows: created pgvector %s in schema %s for vector stores", s.Version, s.Schema)
+			slog.InfoContext(ctx, "Flows: created pgvector for vector stores", "version", s.Version, "schema", s.Schema)
 			return s
 		}
 		reason = "Core may not create the extension"
@@ -124,7 +124,7 @@ func detectVector(ctx context.Context, db *pgxpool.Pool) VectorSupport {
 			reason += " (" + pgErr.Message + ")"
 		}
 	}
-	log.Printf("Flows: pgvector is not available (%s); vector stores search exactly, up to %d chunks each", reason, maxExactChunks)
+	slog.WarnContext(ctx, "Flows: pgvector is not available; vector stores search exactly", "reason", reason, "max_chunks", maxExactChunks)
 	return VectorSupport{Reason: reason}
 }
 
@@ -463,7 +463,7 @@ func (m *Module) ensureIndex(ctx context.Context, s VectorStore) bool {
 	_, err := m.DB.Exec(context.WithoutCancel(ctx), fmt.Sprintf(`CREATE INDEX IF NOT EXISTS %s ON ai_vector_chunks USING hnsw ((embedding::%s) %s)
  WHERE store_id='%s'::uuid AND archived_at IS NULL`, pgx.Identifier{storeIndex(s.ID)}.Sanitize(), typ, ops, s.ID))
 	if err != nil {
-		log.Printf("Flows: could not index the vector store %s (%v); it is searched without the index", s.ID, err)
+		slog.WarnContext(ctx, "Flows: could not index the vector store; it is searched without the index", "store_id", s.ID, "error", err)
 		return false
 	}
 	return true

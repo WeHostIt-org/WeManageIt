@@ -6,7 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"regexp"
@@ -521,7 +521,7 @@ func (m *Module) createSource(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "Another source (perhaps in Trash) uses the slug "+slug)
 			return
 		}
-		log.Printf("Notifications: create source: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: creating a source failed", "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not save the source")
 		return
 	}
@@ -656,7 +656,7 @@ func (m *Module) updateSource(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The source changed since you opened it; reload it and try again")
 		return
 	case err != nil:
-		log.Printf("Notifications: update source: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: updating a source failed", "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not save the source")
 		return
 	}
@@ -897,7 +897,7 @@ func (m *Module) testSource(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := m.ingest(ctx, s, delivery{body: body, headers: headers, query: map[string]any{}, sampleID: sampleID})
 	if err != nil {
-		log.Printf("Notifications: test source: %v", err)
+		slog.ErrorContext(r.Context(), "Notifications: testing a source failed", "source", s.Slug, "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not record the event")
 		return
 	}

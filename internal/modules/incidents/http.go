@@ -3,6 +3,7 @@ package incidents
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -62,7 +63,7 @@ func (m *Module) Run(ctx context.Context) {
 		case <-tick.C:
 		}
 		if err := m.ProcessSignals(ctx); err != nil && ctx.Err() == nil {
-			logf("signals: %v", err)
+			slog.ErrorContext(ctx, "Incidents: processing signals failed", "error", err)
 		}
 		m.background(ctx)
 	}
@@ -463,7 +464,7 @@ func (m *Module) writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, errChanged), errors.Is(err, errState):
 		platform.Error(w, 409, err.Error())
 	default:
-		logf("request: %v", err)
+		slog.Error("Incidents: request failed", "error", err)
 		platform.Error(w, 500, "Could not change the incident")
 	}
 }

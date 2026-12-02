@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 	"wemanageit/internal/modules/jobs"
@@ -31,7 +31,7 @@ func (m *Module) Run(ctx context.Context) {
 			m.ticked.Store(time.Now().UnixNano())
 		}
 		if err != nil && ctx.Err() == nil {
-			log.Printf("Schedule polling failed: %v", err)
+			slog.ErrorContext(ctx, "Schedule polling failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -355,7 +355,7 @@ func (m *Module) followUp(ctx context.Context) error {
 			err = m.afterRuns(ctx, o)
 		}
 		if err != nil && ctx.Err() == nil {
-			log.Printf("Following schedule occurrence %d failed: %v", o.id, err)
+			slog.ErrorContext(ctx, "Following schedule occurrence failed", "occurrence_id", o.id, "error", err)
 		}
 	}
 	return nil
@@ -585,7 +585,7 @@ func withDue(args map[string]any, due time.Time) map[string]any {
 // blockedRun records that an occurrence could not start for its owner;
 // for a Flow it is the Flow run audit Flows record.
 func (m *Module) blockedRun(ctx context.Context, tx pgx.Tx, s Schedule, owner platform.User, why string) {
-	log.Printf("Schedule %s blocked: %s", s.Name, why)
+	slog.WarnContext(ctx, "Schedule blocked", "schedule", s.Name, "reason", why)
 	if s.FlowID == "" {
 		return
 	}
@@ -656,13 +656,13 @@ func (m *Module) record(ctx context.Context, o open, outcome, detail string, run
 	}
 	if handler != "" && m.PrepareAction != nil {
 		if start, _, err := m.PrepareAction(ctx, handler, args, true); err != nil {
-			log.Printf("Schedule %s handler could not be prepared: %v", s.Name, err)
+			slog.ErrorContext(ctx, "Schedule handler could not be prepared", "schedule", s.Name, "error", err)
 		} else if actor, err := m.owner(ctx, tx, s.ID); err == nil {
 			hctx, hactor, err := raise(ctx, tx, actor, "action", handler)
 			if err != nil {
-				log.Printf("Schedule %s handler did not run: %v", s.Name, err)
+				slog.WarnContext(ctx, "Schedule handler did not run", "schedule", s.Name, "error", err)
 			} else if job, _, err := m.begin(hctx, tx, start, hactor, true); unreviewed(err) {
-				log.Printf("Schedule %s handler did not run: %v", s.Name, err)
+				slog.WarnContext(ctx, "Schedule handler did not run", "schedule", s.Name, "error", err)
 			} else if err == nil && job != "" {
 				if _, err = tx.Exec(ctx, `UPDATE schedule_occurrences SET handler_job=$2 WHERE id=$1`, o.id, job); err != nil {
 					return err

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"regexp"
@@ -217,7 +217,7 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, context.DeadlineExceeded):
 		platform.Error(w, 504, "The server did not answer in time")
 	default:
-		log.Printf("File Sharing: %v", err)
+		slog.Error("File Sharing request failed", "error", err)
 		platform.Error(w, 500, "File Sharing could not complete the request")
 	}
 }

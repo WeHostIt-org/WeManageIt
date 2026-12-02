@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -353,7 +353,7 @@ func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sea
 		finish("done", res.Result, "", "")
 	}
 	if err != nil {
-		log.Printf("Plugin %s: approved call %s failed: %v", plugin, q.Handler, err)
+		slog.ErrorContext(ctx, "Plugin: approved call failed", "plugin", plugin, "handler", q.Handler, "error", err)
 	}
 }
 

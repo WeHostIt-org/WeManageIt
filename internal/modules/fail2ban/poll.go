@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/netip"
 	"sort"
 	"strconv"
@@ -39,7 +39,7 @@ func (m *Module) Run(ctx context.Context) {
 		m.pollDue(ctx)
 		if m.now().Sub(pruned) > 24*time.Hour {
 			if err := m.prune(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("Fail2ban: pruning history: %v", err)
+				slog.ErrorContext(ctx, "Fail2ban: pruning history failed", "error", err)
 			}
 			pruned = m.now()
 		}
@@ -73,7 +73,7 @@ func (m *Module) pollDue(ctx context.Context) {
  ORDER BY s.checked_at NULLS FIRST LIMIT 200`, m.now(), pollEvery-30*time.Second, absentEvery)
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Printf("Fail2ban: listing Servers: %v", err)
+			slog.ErrorContext(ctx, "Fail2ban: listing Servers failed", "error", err)
 		}
 		return
 	}
@@ -92,7 +92,7 @@ func (m *Module) pollDue(ctx context.Context) {
 		go func(t target) {
 			defer func() { <-sem; done <- struct{}{} }()
 			if err := m.poll(ctx, t); err != nil && ctx.Err() == nil {
-				log.Printf("Fail2ban: reading %s: %v", t.Name, err)
+				slog.ErrorContext(ctx, "Fail2ban: reading Server failed", "server_id", t.ID, "server", t.Name, "error", err)
 			}
 		}(t)
 	}

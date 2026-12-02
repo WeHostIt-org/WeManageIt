@@ -15,7 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -158,7 +158,7 @@ func (m *Module) Watch(next http.Handler) http.Handler {
 			return
 		}
 		if _, err := m.DB.Exec(context.WithoutCancel(r.Context()), `SELECT pg_notify($1, $2)`, m.channel, string(raw)); err != nil {
-			log.Printf("Live updates: could not publish %s: %v", r.URL.Path, err)
+			slog.ErrorContext(r.Context(), "Live updates: could not publish", "path", r.URL.Path, "request_id", platform.RequestID(r.Context()), "error", err)
 		}
 	})
 }
@@ -201,7 +201,7 @@ func (m *Module) Run(ctx context.Context) {
 		if ctx.Err() != nil || errors.Is(err, puddle.ErrClosedPool) {
 			return
 		}
-		log.Printf("Live updates: listening stopped: %v; retrying in %s", err, backoff)
+		slog.WarnContext(ctx, "Live updates: listening stopped; retrying", "retry_in", backoff, "error", err)
 		select {
 		case <-ctx.Done():
 			return

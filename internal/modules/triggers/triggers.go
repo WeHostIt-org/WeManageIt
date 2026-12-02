@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -651,7 +651,7 @@ func (m *Module) supervise(ctx context.Context, t Trigger, fn listener) {
 			err = errors.New("the source closed the connection")
 		}
 		m.status(ctx, t.ID, "error", err.Error())
-		log.Printf("Trigger %s (%s) failed: %v", t.Name, t.Kind, err)
+		slog.ErrorContext(ctx, "Trigger failed", "trigger", t.Name, "kind", t.Kind, "error", err)
 		if time.Since(started) > time.Minute {
 			delay = time.Second
 		}

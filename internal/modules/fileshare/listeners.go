@@ -4,7 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -163,11 +163,11 @@ func (m *Module) applySFTP(ctx context.Context, l *listener) {
 	ln, err := net.Listen("tcp", want)
 	if err != nil {
 		l.err = "Cannot listen on " + want + ": " + err.Error()
-		log.Printf("File Sharing SFTP: %s", l.err)
+		slog.ErrorContext(ctx, "File Sharing SFTP: cannot listen", "addr", want, "error", err)
 		return
 	}
 	l.ln, l.addr, l.err = ln, want, ""
-	log.Printf("File Sharing SFTP: listening on %s", want)
+	slog.InfoContext(ctx, "File Sharing SFTP: listening", "addr", want)
 	go m.acceptLoop(ctx, l, ln)
 }
 
@@ -238,7 +238,7 @@ func (m *Module) forward(ctx context.Context, protocol string, conn net.Conn, cl
 	up, err := m.Tunnel(tctx, "/files-tunnel/"+protocol, client.String())
 	cancel()
 	if err != nil {
-		log.Printf("File Sharing %s: cannot forward a connection to the active Core: %v", protocol, err)
+		slog.ErrorContext(ctx, "File Sharing: cannot forward a connection to the active Core", "protocol", protocol, "error", err)
 		return
 	}
 	defer up.Close()

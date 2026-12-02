@@ -3,7 +3,7 @@ package teleport
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -105,13 +105,13 @@ func (m *Module) syncNodes(ctx context.Context, c Connection) {
 	}
 	nodes, err := cl.Nodes(cctx)
 	if err != nil {
-		log.Printf("Teleport %s: could not list nodes: %v", c.Name, errorText(err))
+		slog.ErrorContext(ctx, "Teleport: could not list nodes", "connection", c.Name, "error", errorText(err))
 		return
 	}
 	var servers []ServerFacts
 	if m.Servers != nil {
 		if servers, err = m.Servers(cctx); err != nil {
-			log.Printf("Teleport %s: could not list Servers: %v", c.Name, err)
+			slog.ErrorContext(ctx, "Teleport: could not list Servers", "connection", c.Name, "error", err)
 			return
 		}
 	}
@@ -131,7 +131,7 @@ func (m *Module) syncNodes(ctx context.Context, c Connection) {
  match=CASE WHEN teleport_nodes.manual THEN 'manual' ELSE $9 END,candidates=$10
  RETURNING server_id`, c.ID, n.ID, n.Hostname, n.Addr, n.Version, n.SubKind, string(labels), server, match, candidates).Scan(&after)
 		if err != nil {
-			log.Printf("Teleport %s: could not store node %s: %v", c.Name, n.ID, err)
+			slog.ErrorContext(ctx, "Teleport: could not store a node", "connection", c.Name, "node", n.ID, "error", err)
 			continue
 		}
 		if before != after {

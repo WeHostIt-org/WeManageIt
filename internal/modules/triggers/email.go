@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"mime/quotedprintable"
@@ -132,7 +133,7 @@ func (s *stripper) Read(p []byte) (int, error) {
 func (m *Module) serveSMTP(ctx context.Context) {
 	l, err := net.Listen("tcp", m.SMTPAddr)
 	if err != nil {
-		log.Printf("SMTP triggers: %v", err)
+		slog.ErrorContext(ctx, "SMTP triggers: listening failed", "addr", m.SMTPAddr, "error", err)
 		return
 	}
 	s := smtp.NewServer(smtp.BackendFunc(func(c *smtp.Conn) (smtp.Session, error) { return &session{m: m, ctx: ctx}, nil }))
@@ -147,7 +148,7 @@ func (m *Module) serveSMTP(ctx context.Context) {
 		<-ctx.Done()
 		s.Close()
 	}()
-	log.Printf("Receiving email for triggers on %s", l.Addr())
+	slog.InfoContext(ctx, "Receiving email for triggers", "addr", l.Addr().String())
 	_ = s.Serve(l)
 }
 

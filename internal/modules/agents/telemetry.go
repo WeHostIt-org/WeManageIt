@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"strings"
@@ -117,7 +117,7 @@ func (m *Module) pushConfig(id, reported string) {
 	defer cancel()
 	body, err := m.TelemetryConfig(ctx, id)
 	if err != nil {
-		log.Printf("Agent %s: telemetry settings: %v", id, err)
+		slog.ErrorContext(ctx, "Agent telemetry settings could not be prepared", "agent_id", id, "error", err)
 		return
 	}
 	if len(body) == 0 {

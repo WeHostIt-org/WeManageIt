@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"slices"
@@ -201,7 +201,7 @@ func (m *Module) syncRequests(ctx context.Context, c Connection) {
 	}
 	list, err := cl.AccessRequests(cctx)
 	if err != nil {
-		log.Printf("Teleport %s: could not read access requests: %v", c.Name, errorText(err))
+		slog.ErrorContext(ctx, "Teleport: could not read access requests", "connection", c.Name, "error", errorText(err))
 		return
 	}
 	rules, err := m.rules(cctx, c.ID)
@@ -222,7 +222,7 @@ func (m *Module) syncRequests(ctx context.Context, c Connection) {
 			continue
 		}
 		if err := m.openApproval(cctx, c, req, rules, servers); err != nil {
-			log.Printf("Teleport %s: could not open an Approval for request %s: %v", c.Name, req.ID, err)
+			slog.ErrorContext(ctx, "Teleport: could not open an Approval for an access request", "connection", c.Name, "request", req.ID, "error", err)
 			continue
 		}
 		changed = true
@@ -401,7 +401,7 @@ func (m *Module) approvalResolved(ctx context.Context, a approvals.Approval) {
 	}
 	if _, err := m.DB.Exec(ctx, `UPDATE teleport_requests SET apply_state='pending',apply_approve=$3,apply_reason=$4,applied_by=$5,attempts=0,next_at=now(),last_error='',updated_at=now()
  WHERE connection::text=$1 AND request_id=$2`, conn, req, approve, reason, a.Responder); err != nil {
-		log.Printf("Teleport: could not queue the answer to request %s: %v", req, err)
+		slog.ErrorContext(ctx, "Teleport: could not queue the answer to an access request", "request", req, "error", err)
 		return
 	}
 	c, err := m.load(ctx, conn)

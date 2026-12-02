@@ -13,7 +13,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -27,6 +27,12 @@ import (
 	"wemanageit/internal/platform"
 )
 
+// fatal logs an error and exits, as log.Fatal did.
+func fatal(msg string, args ...any) {
+	slog.Error(msg, args...)
+	os.Exit(1)
+}
+
 func main() {
 	dsn := flag.String("db", os.Getenv("TEST_DATABASE_URL"), "PostgreSQL URL")
 	servers := flag.Int("servers", 500, "servers")
@@ -37,16 +43,16 @@ func main() {
 	explain := flag.Bool("explain", false, "log entity search plans")
 	flag.Parse()
 	if *dsn == "" {
-		log.Fatal("-db or TEST_DATABASE_URL is required")
+		fatal("-db or TEST_DATABASE_URL is required")
 	}
 	ctx := context.Background()
 	root, err := platform.OpenDatabase(ctx, *dsn)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Opening the database failed", "error", err)
 	}
 	schema := "searchbench_" + strings.ReplaceAll(platform.ID(), "-", "")[:8]
 	if _, err = root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		log.Fatal(err)
+		fatal("Creating the schema failed", "schema", schema, "error", err)
 	}
 	if !*keep {
 		defer root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
@@ -57,13 +63,13 @@ func main() {
 	u.RawQuery = q.Encode()
 	db, err := platform.OpenDatabase(ctx, u.String())
 	if err != nil {
-		log.Fatal(err)
+		fatal("Opening the scratch schema failed", "error", err)
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(make([]byte, 32))
 	m, err := search.New(ctx, db, vault)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Starting search failed", "error", err)
 	}
 	m.Unlimited, m.Explain = true, *explain
 	for _, t := range []string{"server", "container", "stack", "action"} {
@@ -92,9 +98,9 @@ func main() {
 		docs = append(docs, search.Doc{Type: "action", ID: fmt.Sprint("a", i), Name: name(i) + "-deploy", Body: "Deploys " + name(i), ACLAny: []string{"item/action/a" + fmt.Sprint(i)}})
 	}
 	if err := m.Seed(ctx, docs); err != nil {
-		log.Fatal(err)
+		fatal("Indexing documents failed", "error", err)
 	}
-	log.Printf("indexed %d documents in %s", len(docs), time.Since(start).Round(time.Millisecond))
+	slog.Info("Indexed documents", "documents", len(docs), "took", time.Since(start).Round(time.Millisecond))
 
 	start = time.Now()
 	if _, err := db.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome,created_at,address,details)
@@ -102,15 +108,15 @@ func main() {
  'POST /api/stacks/'||(g%3000)||'/deploy',CASE WHEN g%17=0 THEN 'failure' ELSE 'success' END,now()-make_interval(secs=>g*2.6),'10.0.'||(g%250)||'.'||(g%200),
  jsonb_build_object('query',jsonb_build_object('q',(ARRAY['nginx','postgres','timeout','refused','deploy'])[1+g%5]))
  FROM generate_series(1,$1) g`, *audit); err != nil {
-		log.Fatal(err)
+		fatal("Seeding audit entries failed", "error", err)
 	}
-	log.Printf("seeded %d audit entries in %s", *audit, time.Since(start).Round(time.Millisecond))
+	slog.Info("Seeded audit entries", "entries", *audit, "took", time.Since(start).Round(time.Millisecond))
 	start = time.Now()
 	m.BuildIndexes(ctx)
 	if _, err := db.Exec(ctx, `ANALYZE search_docs; ANALYZE audit`); err != nil {
-		log.Fatal(err)
+		fatal("Analyzing tables failed", "error", err)
 	}
-	log.Printf("built the audit and alert indexes in %s", time.Since(start).Round(time.Millisecond))
+	slog.Info("Built the audit and alert indexes", "took", time.Since(start).Round(time.Millisecond))
 
 	mux := http.NewServeMux()
 	m.RegisterRoutes(mux)
@@ -125,7 +131,7 @@ func main() {
 			mux.ServeHTTP(rec, req)
 			took = append(took, time.Since(t))
 			if rec.Code != 200 {
-				log.Fatalf("%s: %d %s", label, rec.Code, rec.Body.String())
+				fatal("Query failed", "label", label, "status", rec.Code, "body", rec.Body.String())
 			}
 		}
 		slices.Sort(took)

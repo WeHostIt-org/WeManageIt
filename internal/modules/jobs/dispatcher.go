@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -146,11 +146,16 @@ func (m *Module) setHealth(fn func(h *Health)) {
 	if d.health.Error != "" {
 		msg = d.health.State + ": " + d.health.Error
 	}
+	state, errText := d.health.State, d.health.Error
 	logIt := msg != "" && msg != d.logged
 	d.logged = msg
 	d.mu.Unlock()
 	if logIt {
-		log.Printf("Jobs dispatcher %s", msg)
+		level := slog.LevelInfo
+		if state == "failing" {
+			level = slog.LevelError
+		}
+		slog.Log(context.Background(), level, "Jobs dispatcher state changed", "state", state, "error", errText)
 	}
 }
 
@@ -275,7 +280,7 @@ func (m *Module) abandon(id string, done <-chan error) {
 		case <-done:
 		case <-hold.C:
 			release()
-			log.Printf("Execution %s (%s) has not returned %s after it was stopped; it no longer takes an execution slot, but runs on in Core until it returns or Core restarts", id, label, m.stopGrace()+m.stuckHold())
+			slog.Warn("Execution has not returned after it was stopped; it no longer takes an execution slot, but runs on in Core until it returns or Core restarts", "job_id", id, "label", label, "after", m.stopGrace()+m.stuckHold())
 			<-done
 		}
 		release()
@@ -349,7 +354,7 @@ func (m *Module) reconcile(ctx context.Context) error {
 		}
 		d.mu.Unlock()
 		if saved {
-			log.Printf("Jobs watchdog: execution %s was running with nothing running it; recorded it as %s", id, f.state)
+			slog.WarnContext(ctx, "Jobs watchdog: execution was running with nothing running it; recorded its final state", "job_id", id, "state", f.state)
 		}
 	}
 	return nil

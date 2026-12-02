@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 
 	"github.com/coder/websocket"
@@ -34,7 +34,7 @@ func (c *Client) terminal(ctx context.Context, task agentprotocol.Task) {
 	// WebSocket dials need a client without a timeout; reuse Core's TLS trust.
 	conn, _, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: &http.Client{Transport: c.http.Transport}, HTTPHeader: req.Header, Subprotocols: []string{terminal.AgentProtocol}})
 	if err != nil {
-		log.Printf("Terminal connection: %v", err)
+		slog.ErrorContext(ctx, "Terminal connection failed", "error", err)
 		return
 	}
 	var spec terminal.Spec

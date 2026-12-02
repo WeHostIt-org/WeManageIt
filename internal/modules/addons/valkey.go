@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -216,7 +216,7 @@ func (m *Module) valkeySubscribe(ctx context.Context, opts valkey.Options) {
 		m.link.mu.Lock()
 		m.link.subscribed = false
 		m.link.mu.Unlock()
-		log.Printf("Valkey: subscription stopped: %v", describe(err))
+		slog.WarnContext(ctx, "Valkey: subscription stopped", "error", describe(err))
 		m.kickValkey()
 		shared.Resync()
 		if time.Since(started) > time.Minute {

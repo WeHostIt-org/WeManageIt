@@ -3,7 +3,7 @@ package uptime
 import (
 	"context"
 	"crypto/subtle"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"slices"
@@ -49,7 +49,7 @@ func (m *Module) refreshHosts(ctx context.Context) {
 	rows, err := m.DB.Query(ctx, `SELECT d.hostname,d.token,d.tls,d.state='verified',p.slug,COALESCE((p.options->>'noindex')::boolean,false)
  FROM uptime_domains d JOIN uptime_pages p ON p.id=d.page_id`)
 	if err != nil {
-		log.Printf("uptime: loading status domains: %v", err)
+		slog.ErrorContext(ctx, "Uptime: loading status domains failed", "error", err)
 		h.mu.Lock()
 		h.at = time.Now()
 		h.mu.Unlock()

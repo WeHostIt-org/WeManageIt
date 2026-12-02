@@ -3,7 +3,7 @@ package runbooks
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -72,7 +72,7 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		return nil
 	})
 	if err != nil {
-		log.Printf("runbooks: approval %s: %v", a.ID, err)
+		slog.ErrorContext(ctx, "Runbooks: recording an approval failed", "approval_id", a.ID, "error", err)
 	}
 }
 
@@ -117,7 +117,7 @@ func (m *Module) Reconcile(ctx context.Context) {
 			continue
 		}
 		if err := m.finishStep(ctx, i.run, i.step, i.ref, state, message, result); err != nil {
-			log.Printf("runbooks: step %s of run %s: %v", i.step, i.run, err)
+			slog.ErrorContext(ctx, "Runbooks: finishing a step failed", "step_id", i.step, "run_id", i.run, "error", err)
 		}
 	}
 }

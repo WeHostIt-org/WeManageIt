@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path"
@@ -219,7 +219,7 @@ func readLines(r io.Reader, max int, truncate bool, f func([]byte)) {
 func (o *observer) journal(ctx context.Context, src observeSource, redact bool) {
 	bin, err := exec.LookPath("journalctl")
 	if err != nil {
-		log.Print("Logs: journalctl is not available; the journal is not collected")
+		slog.WarnContext(ctx, "Logs: journalctl is not available; the journal is not collected")
 		return
 	}
 	dir := ""
@@ -253,7 +253,7 @@ func (o *observer) journal(ctx context.Context, src observeSource, redact bool) 
 			err = cmd.Wait()
 		}
 		if ctx.Err() == nil && err != nil {
-			log.Printf("Logs: journalctl: %v", err)
+			slog.ErrorContext(ctx, "Logs: journalctl failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():

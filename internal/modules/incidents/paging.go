@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -33,7 +34,7 @@ func (m *Module) background(ctx context.Context) {
 	for n := 0; n < 50; n++ {
 		done, err := m.escalateOne(ctx)
 		if err != nil && ctx.Err() == nil {
-			logf("escalation: %v", err)
+			slog.ErrorContext(ctx, "Incidents: escalation failed", "error", err)
 		}
 		if !done {
 			break
@@ -43,7 +44,7 @@ func (m *Module) background(ctx context.Context) {
 	m.endMaintenance(ctx)
 	m.sweepSources(ctx)
 	if err := m.deliverPages(ctx); err != nil && ctx.Err() == nil {
-		logf("pages: %v", err)
+		slog.ErrorContext(ctx, "Incidents: delivering pages failed", "error", err)
 	}
 }
 

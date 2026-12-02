@@ -7,7 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"regexp"
@@ -257,7 +257,7 @@ func (m *Module) renewHosts(ctx context.Context) {
 	for _, id := range due {
 		if err := m.SetUpHost(ctx, id, "Core"); err != nil {
 			failed++
-			log.Printf("step-ca: SSH host %s: %v", id, err)
+			slog.ErrorContext(ctx, "step-ca: renewing an SSH host certificate failed", "server_id", id, "error", err)
 		}
 	}
 	var n int

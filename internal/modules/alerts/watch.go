@@ -3,7 +3,7 @@ package alerts
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"regexp"
 	"strconv"
 	"strings"
@@ -51,7 +51,7 @@ func (m *Module) Poll(ctx context.Context) {
 	rows, err := m.DB.Query(ctx, `SELECT e.id,e.name,e.endpoint,a.id IS NOT NULL,COALESCE(a.revoked,false),COALESCE(a.mode,'')='async',COALESCE(a.last_seen,now()),COALESCE(a.checkin_seconds,0)
  FROM environments e LEFT JOIN agents a ON a.id=e.id WHERE e.kind='docker' ORDER BY e.name`)
 	if err != nil {
-		log.Printf("Alerts: %v", err)
+		slog.ErrorContext(ctx, "Alerts: could not list environments", "error", err)
 		return
 	}
 	list := []environment{}
@@ -65,7 +65,7 @@ func (m *Module) Poll(ctx context.Context) {
 	rows.Close()
 	open, err := m.openKeys(ctx)
 	if err != nil {
-		log.Printf("Alerts: %v", err)
+		slog.ErrorContext(ctx, "Alerts: could not read open alerts", "error", err)
 		return
 	}
 	slots := make(chan struct{}, 4)
@@ -79,7 +79,7 @@ func (m *Module) Poll(ctx context.Context) {
 			check, cancel := context.WithTimeout(ctx, 30*time.Second)
 			defer cancel()
 			if err := m.check(check, e, open); err != nil && ctx.Err() == nil {
-				log.Printf("Alerts: %s: %v", e.name, err)
+				slog.ErrorContext(ctx, "Alerts: checking an environment failed", "environment", e.name, "error", err)
 			}
 		}()
 	}
@@ -289,7 +289,7 @@ func (m *Module) UsageChange(ctx context.Context, environmentID, resource, level
 			Title: fmt.Sprintf("%s usage on %s is %.0f%%", label, name, value), Message: fmt.Sprintf("Above the %s threshold of %.0f%%.", level, threshold)})
 	}
 	if err != nil {
-		log.Printf("Alerts: %v", err)
+		slog.ErrorContext(ctx, "Alerts: usage alert failed", "environment_id", environmentID, "resource", resource, "error", err)
 	}
 }
 
@@ -298,6 +298,6 @@ func (m *Module) ImageUpdate(ctx context.Context, environmentID, environment, im
 	err := m.Notify(ctx, Event{Key: "image:" + environmentID + "/" + image + "@" + digest, Type: ImageUpdate, Level: "info", EnvironmentID: environmentID, ResourceKind: "environment", ResourceID: environmentID, ResourceName: image,
 		Title: "Update available for " + image + " on " + environment, Message: "Containers on the older image: " + strings.Join(containers, ", ")})
 	if err != nil {
-		log.Printf("Alerts: %v", err)
+		slog.ErrorContext(ctx, "Alerts: image update notification failed", "environment_id", environmentID, "image", image, "error", err)
 	}
 }

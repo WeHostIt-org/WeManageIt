@@ -7,7 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -149,11 +149,11 @@ func (m *Module) Reredact(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	if len(changes) > 0 {
-		log.Printf("Audit: %s", outcome)
+		slog.InfoContext(ctx, "Audit: stored entries redacted", "outcome", outcome)
 		// Export the new head at once, so collectors hold it next to the
 		// audit.redact entry that explains it.
 		if _, err = m.Checkpoint(ctx); err != nil {
-			log.Printf("Audit: the chain head was not exported: %v", err)
+			slog.ErrorContext(ctx, "Audit: the chain head was not exported", "error", err)
 		}
 	}
 	return len(changes), nil
@@ -280,7 +280,7 @@ func (m *Module) Checkpoint(ctx context.Context) (Head, error) {
 	if err = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "audit", Action: "audit.head", Resource: "audit", Outcome: "#" + strconv.FormatInt(h.Seq, 10), Category: "change", Details: h}); err != nil {
 		return Head{}, err
 	}
-	log.Printf("Audit: chain head #%d digest %s at %s signature %s key %s", h.Seq, h.Digest, h.At.Format(time.RFC3339Nano), h.Signature, h.PublicKey)
+	slog.InfoContext(ctx, "Audit: chain head", "seq", h.Seq, "digest", h.Digest, "at", h.At.Format(time.RFC3339Nano), "signature", h.Signature, "public_key", h.PublicKey)
 	m.nudge()
 	return h, nil
 }

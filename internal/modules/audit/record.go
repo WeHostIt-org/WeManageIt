@@ -127,6 +127,9 @@ var sensitiveRead = regexp.MustCompile(`/(logs|inspect|source|definition|snapsho
 // something), access (it reads sensitive data or opens a stream) or not
 // at all.
 func (m *Module) classify(r *http.Request) string {
+	if unaudited[r.Method+" "+r.URL.Path] {
+		return ""
+	}
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 	default:
@@ -178,6 +181,15 @@ var unrecorded = map[string]bool{
 	"POST /api/environments/{id}/kubernetes/apply":                           true,
 	"POST /api/environments/{id}/kubernetes/namespaces/{ns}/secrets":         true,
 	"PATCH /api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}": true,
+}
+
+// unaudited are operations that are not recorded at all, because they are
+// not something a person did to WeManageIt. Error reports from the web app
+// and WeManageIt Desktop arrive whenever a page crashes; they go to Core's
+// log, with the person and request ID, instead of the audit trail. A
+// refused report (401 or 403) is still recorded by Outer.
+var unaudited = map[string]bool{
+	"POST /api/client-errors": true,
 }
 
 // captureBody reads a JSON body of up to 64 KiB for the record and puts it

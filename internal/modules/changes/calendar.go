@@ -3,7 +3,7 @@ package changes
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -186,7 +186,7 @@ func (m *Module) calendar(w http.ResponseWriter, r *http.Request) {
 		for _, source := range m.Planned {
 			list, err := source(ctx, from, to)
 			if err != nil {
-				log.Printf("Change calendar: a planned-change source failed: %v", err)
+				slog.ErrorContext(ctx, "Change calendar: a planned-change source failed", "request_id", platform.RequestID(ctx), "error", err)
 				continue
 			}
 			for _, p := range list {
@@ -213,7 +213,7 @@ func (m *Module) calendar(w http.ResponseWriter, r *http.Request) {
 		for _, source := range m.Bands {
 			list, err := source(ctx, from, to)
 			if err != nil {
-				log.Printf("Change calendar: a window source failed: %v", err)
+				slog.ErrorContext(ctx, "Change calendar: a window source failed", "request_id", platform.RequestID(ctx), "error", err)
 				continue
 			}
 			for _, b := range list {
@@ -365,7 +365,7 @@ func (m *Module) Start(ctx context.Context) {
 	defer t.Stop()
 	for {
 		if err := m.Tick(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Change calendar: %v", err)
+			slog.ErrorContext(ctx, "Change calendar tick failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():

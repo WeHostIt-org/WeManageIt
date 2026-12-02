@@ -9,7 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -362,7 +362,7 @@ func (m *Module) verifyHostname(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if state != "verified" {
-		log.Printf("File Sharing: hostname %s not verified: %s", host, c.Error)
+		slog.WarnContext(ctx, "File Sharing: hostname not verified", "hostname", host, "check_error", c.Error, "request_id", platform.RequestID(r.Context()))
 	}
 	platform.JSON(w, 200, p)
 }

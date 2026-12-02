@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"strings"
@@ -122,7 +122,7 @@ func (s *scheduler) deadman(ctx context.Context) {
 			}
 		}
 		if _, err := s.m.DB.Exec(context.Background(), `UPDATE uptime_settings SET deadman_at=now(),deadman_error=$1 WHERE id=1`, msg); err != nil {
-			log.Printf("uptime: %v", err)
+			slog.ErrorContext(ctx, "Uptime: saving the dead man's switch result failed", "error", err)
 		}
 	}()
 }

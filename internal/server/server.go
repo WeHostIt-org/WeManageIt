@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -757,7 +757,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	softwareModule.Register(route("software", private))
 	pluginModule.Host.ExposureChanged = func(ctx context.Context) {
 		if err := vulnModule.Reprioritize(context.WithoutCancel(ctx)); err != nil {
-			log.Printf("Could not update vulnerability priorities after a plugin's exposure changed: %v", err)
+			slog.ErrorContext(ctx, "Could not update vulnerability priorities after a plugin's exposure changed", "error", err)
 		}
 	}
 	vulnModule.Containment = pluginContainment{pluginModule}
@@ -917,7 +917,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			err = alertModule.Notify(ctx, e)
 		}
 		if err != nil {
-			log.Printf("Backup notification %s: %v", n.Key, err)
+			slog.ErrorContext(ctx, "Backup notification failed", "key", n.Key, "error", err)
 		}
 	}
 	updateModule.BackupGate = func(ctx context.Context, environmentID, kind, target string) (bool, bool, string, error) {

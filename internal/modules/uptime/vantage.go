@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"log"
+	"log/slog"
 	"slices"
 	"sort"
 	"strings"
@@ -524,7 +524,7 @@ func (m *Module) raisePath(ctx context.Context, id, name, coreMsg string, agree 
 	a := Alert{Key: pathKey(id), Type: AlertPath, Level: "critical", Title: "WeManageIt cannot reach " + name, Message: msg, MonitorID: id, Monitor: name,
 		Details: map[string]string{"Monitor": name, "Checks": target, "Core's error": coreMsg, "Confirmed up by": strings.Join(agree, ", ")}, Route: alerters, Tags: tags}
 	if err := m.Notifier.Raise(ctx, a); err != nil {
-		log.Printf("uptime: path alert for %s: %v", id, err)
+		slog.ErrorContext(ctx, "Uptime: raising a path alert failed", "monitor_id", id, "error", err)
 	}
 }
 
@@ -538,7 +538,7 @@ func (m *Module) resolvePath(ctx context.Context, id string) {
 		return
 	}
 	if err := m.Notifier.Resolve(ctx, pathKey(id), "WeManageIt reaches it again"); err != nil {
-		log.Printf("uptime: path alert for %s: %v", id, err)
+		slog.ErrorContext(ctx, "Uptime: resolving a path alert failed", "monitor_id", id, "error", err)
 	}
 }
 
@@ -921,7 +921,7 @@ func (m *Module) vantageTick(ctx context.Context) {
 		if m.vs.dirty.Load() || now.Sub(m.vs.built) >= 5*time.Minute {
 			m.vs.dirty.Store(false)
 			if err := m.buildPlans(ctx); err != nil && ctx.Err() == nil {
-				log.Printf("uptime: building agent plans: %v", err)
+				slog.ErrorContext(ctx, "Uptime: building agent plans failed", "error", err)
 				m.vs.dirty.Store(true)
 			}
 			m.vs.built = now
@@ -989,7 +989,7 @@ func (m *Module) coreAlert(ctx context.Context, entered bool, affected int) {
 		err = n.Resolve(ctx, coreKey, "WeManageIt's network is healthy again")
 	}
 	if err != nil {
-		log.Printf("uptime: network alert: %v", err)
+		slog.ErrorContext(ctx, "Uptime: network alert failed", "error", err)
 	}
 }
 
@@ -1001,7 +1001,7 @@ func (m *Module) coreCapped(ctx context.Context) {
 	}
 	msg := fmt.Sprintf("WeManageIt's canaries have failed for %d minutes and no agent corroborates it, so downs resting only on WeManageIt's own checks count again.", int(canaryCap/time.Minute))
 	if err := m.Notifier.Raise(ctx, Alert{Key: coreKey, Type: AlertCore, Level: "critical", Title: "WeManageIt's canaries still fail: its own downs count again", Message: msg}); err != nil {
-		log.Printf("uptime: network alert: %v", err)
+		slog.ErrorContext(ctx, "Uptime: raising the network alert failed", "error", err)
 	}
 }
 

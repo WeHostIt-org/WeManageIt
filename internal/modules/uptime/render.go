@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
-	"log"
+	"log/slog"
 	"math"
 	"net/url"
 	"regexp"
@@ -486,7 +486,7 @@ func (m *Module) pageDataFor(ctx context.Context, p Page, beats int, layout bool
 	var needs slotNeeds
 	if layout && strings.TrimSpace(p.Template) != "" {
 		if err := d.parseLayout(); err != nil {
-			log.Printf("uptime: status page %s: its template is left out: %v", p.Slug, err)
+			slog.WarnContext(ctx, "Uptime: status page template is left out", "page", p.Slug, "error", err)
 		} else {
 			needs = findNeeds(d.layout)
 			beats = max(beats, needs.beats)
@@ -906,7 +906,7 @@ func (m *Module) renderPage(d *pageData) (*rendered, error) {
 		if len(problems) > 0 {
 			d.findings = append(d.findings, problems...)
 			if !d.preview {
-				log.Printf("uptime: status page %s: its CSS is left out: %s", p.Slug, problems[0].Message)
+				slog.Warn("Uptime: status page CSS is left out", "page", p.Slug, "problem", problems[0].Message)
 			}
 		} else if strings.TrimSpace(css) != "" {
 			if d.inline != nil {
@@ -921,7 +921,7 @@ func (m *Module) renderPage(d *pageData) (*rendered, error) {
 	v.Analytics = template.HTML(snippet)
 	if d.layout == nil && strings.TrimSpace(p.Template) != "" {
 		if err := d.parseLayout(); err != nil && !d.preview {
-			log.Printf("uptime: status page %s: its template is left out: %v", p.Slug, err)
+			slog.Warn("Uptime: status page template is left out", "page", p.Slug, "error", err)
 		}
 	}
 	if d.layout != nil {

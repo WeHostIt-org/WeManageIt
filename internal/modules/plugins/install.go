@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -271,9 +271,9 @@ func (m *Module) expireInstalls(ctx context.Context) {
 		return
 	}
 	if n, err := m.Jobs.ExpirePending(ctx, "plugin.install", installWait); err != nil {
-		log.Printf("Plugin installs waiting to start could not be checked: %v", err)
+		slog.ErrorContext(ctx, "Plugin installs waiting to start could not be checked", "error", err)
 	} else if n > 0 {
-		log.Printf("%d plugin install(s) did not start within %s and were marked failed", n, installWait)
+		slog.WarnContext(ctx, "Plugin installs did not start in time and were marked failed", "count", n, "wait", installWait)
 	}
 }
 

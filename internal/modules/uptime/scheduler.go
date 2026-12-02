@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
-	"log"
+	"log/slog"
 	"net"
 	"net/url"
 	"strings"
@@ -206,7 +206,7 @@ func (s *scheduler) run(ctx context.Context) {
 					return
 				case <-t.C:
 					if _, err := conn.Exec(lctx, `SELECT 1`); err != nil && lctx.Err() == nil {
-						log.Printf("uptime: scheduler lock connection lost: %v", err)
+						slog.ErrorContext(lctx, "Uptime: scheduler lock connection lost", "error", err)
 						cancel()
 						return
 					}
@@ -214,7 +214,7 @@ func (s *scheduler) run(ctx context.Context) {
 			}
 		}()
 		if err := s.loop(lctx); err != nil && lctx.Err() == nil {
-			log.Printf("uptime: scheduler: %v", err)
+			slog.ErrorContext(lctx, "Uptime: scheduler failed", "error", err)
 		}
 		cancel()
 		s.inflight.Wait()
@@ -300,7 +300,7 @@ func (s *scheduler) loadAll(ctx context.Context) error {
 	for _, id := range ids {
 		l, err := s.read(ctx, id)
 		if err != nil {
-			log.Printf("uptime: monitor %s not loaded: %v", id, err)
+			slog.ErrorContext(ctx, "Uptime: monitor not loaded", "monitor_id", id, "error", err)
 			continue
 		}
 		// Spread first checks over the interval so a restart does not
@@ -538,7 +538,7 @@ func (s *scheduler) dispatchDue(ctx context.Context) {
 				s.mu.Unlock()
 			}()
 			if err := s.runOne(ctx, id); err != nil && ctx.Err() == nil {
-				log.Printf("uptime: check %s: %v", id, err)
+				slog.ErrorContext(ctx, "Uptime: check failed", "monitor_id", id, "error", err)
 			}
 		}()
 	}
@@ -819,7 +819,7 @@ func (s *scheduler) applyFull(ctx context.Context, id string, status int, latenc
 	s.addStats(beat)
 	if imp {
 		if err := s.writeNow(ctx, beat, row); err != nil {
-			log.Printf("uptime: record %s: %v", id, err)
+			slog.ErrorContext(ctx, "Uptime: recording a check result failed", "monitor_id", id, "error", err)
 		}
 	} else {
 		s.batchMu.Lock()
@@ -924,7 +924,7 @@ func (s *scheduler) flush(ctx context.Context) {
 	}
 	err := s.write(ctx, beats, states, stats)
 	if err != nil {
-		log.Printf("uptime: writing %d beats: %v", len(beats), err)
+		slog.ErrorContext(ctx, "Uptime: writing beats failed", "count", len(beats), "error", err)
 		// Keep them for the next flush, bounded.
 		s.batchMu.Lock()
 		if len(s.beats)+len(beats) < 200000 {
@@ -1054,7 +1054,7 @@ func (s *scheduler) housekeeping(ctx context.Context) {
 	}
 	s.lastPrune = now
 	if err := s.m.prune(ctx, now); err != nil && !errors.Is(err, context.Canceled) {
-		log.Printf("uptime: pruning: %v", err)
+		slog.ErrorContext(ctx, "Uptime: pruning failed", "error", err)
 	}
 }
 

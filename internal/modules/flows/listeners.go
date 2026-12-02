@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -281,7 +281,7 @@ func (m *Module) reconcileListeners(ctx context.Context) {
 		}()
 	}
 	if full && !s.full {
-		log.Printf("Flows: more than %d listener triggers; the others wait for one to stop", maxListeners)
+		slog.WarnContext(ctx, "Flows: too many listener triggers; the others wait for one to stop", "max", maxListeners)
 	}
 	s.full = full
 }
@@ -309,7 +309,7 @@ func (m *Module) superviseListener(ctx context.Context, f Flow, n Node) {
 			pause = listenFirstPause
 		}
 		m.listenerStatus(ctx, f.ID, n.ID, "retrying", err)
-		log.Printf("Flows: %s in Flow %s: %v; connecting again in %s", n.Name, f.Name, err, pause.Round(time.Second))
+		slog.WarnContext(ctx, "Flows: listener failed; connecting again", "node", n.Name, "flow", f.Name, "flow_id", f.ID, "retry_in", pause.Round(time.Second), "error", err)
 		// Up to a quarter more, so listeners that failed together spread out.
 		if !sleepCtx(ctx, pause+time.Duration(rand.Int64N(int64(pause/4)+1))) {
 			return

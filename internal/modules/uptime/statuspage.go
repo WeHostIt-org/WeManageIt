@@ -7,7 +7,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"html/template"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -140,7 +140,7 @@ func (m *Module) statusPage(w http.ResponseWriter, r *http.Request) {
 		d, err := m.loadStatusPage(r.Context(), slug)
 		if err != nil {
 			if !errors.Is(err, pgx.ErrNoRows) {
-				log.Printf("uptime: status page %s: %v", slug, err)
+				slog.ErrorContext(r.Context(), "Uptime: loading a status page failed", "page", slug, "error", err, "request_id", platform.RequestID(r.Context()))
 				write(w, r, 503, map[string]string{"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "10",
 					"Content-Security-Policy": "default-src 'none'; sandbox"}, []byte("The status page is unavailable for a moment; try again shortly.\n"))
 				return
@@ -149,7 +149,7 @@ func (m *Module) statusPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if out, err = m.renderPage(d); err != nil {
-			log.Printf("uptime: rendering status page %s: %v", slug, err)
+			slog.ErrorContext(r.Context(), "Uptime: rendering a status page failed", "page", slug, "error", err, "request_id", platform.RequestID(r.Context()))
 			http.Error(w, "The status page could not be shown", 500)
 			return
 		}
@@ -415,7 +415,7 @@ func (m *Module) statusJSON(w http.ResponseWriter, r *http.Request, kind string,
 			return
 		}
 		if err != nil {
-			log.Printf("uptime: status page %s: %v", slug, err)
+			slog.ErrorContext(r.Context(), "Uptime: loading status page data failed", "page", slug, "error", err, "request_id", platform.RequestID(r.Context()))
 			jsonError(503, "The status page is unavailable for a moment")
 			return
 		}
@@ -570,7 +570,7 @@ func (m *Module) statusFeed(w http.ResponseWriter, r *http.Request) {
 	days := max(p.Options.IncidentDays, 90)
 	list, err := m.Incidents(ctx, p.ID, m.now().AddDate(0, 0, -days), 50)
 	if err != nil {
-		log.Printf("uptime: status feed %s: %v", slug, err)
+		slog.ErrorContext(ctx, "Uptime: status feed failed", "page", slug, "error", err, "request_id", platform.RequestID(r.Context()))
 		http.Error(w, "The feed is unavailable for a moment", 503)
 		return
 	}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -188,7 +188,7 @@ func (m *Module) IncidentChanged(ctx context.Context, id, event, by string) {
 		return nil
 	})
 	if err != nil {
-		log.Printf("Notifications: incident %s changed: %v", id, err)
+		slog.ErrorContext(ctx, "Notifications: following an incident change failed", "incident_id", id, "error", err)
 		return
 	}
 	m.signal()

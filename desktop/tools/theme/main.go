@@ -10,7 +10,7 @@ package main
 
 import (
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"regexp"
 	"sort"
@@ -25,14 +25,17 @@ const (
 func main() {
 	css, err := os.ReadFile(cssPath)
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("Reading the web tokens failed", "path", cssPath, "error", err)
+		os.Exit(1)
 	}
 	out, err := Generate(string(css))
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("Generating the theme failed", "error", err)
+		os.Exit(1)
 	}
 	if err := os.WriteFile(slintPath, []byte(out), 0o644); err != nil {
-		log.Fatal(err)
+		slog.Error("Writing the theme failed", "path", slintPath, "error", err)
+		os.Exit(1)
 	}
 }
 

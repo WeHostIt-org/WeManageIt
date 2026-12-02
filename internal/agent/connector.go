@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"sync"
 	"time"
@@ -71,7 +71,7 @@ func (c *Client) openConnector(ctx context.Context, spec terminal.Spec) (termina
 		defer close(run.done)
 		defer cancel()
 		if err := l.Serve(runCtx, mine); err != nil {
-			log.Printf("File connector (%s): %v", s.Protocol, err)
+			slog.ErrorContext(ctx, "File connector failed", "protocol", s.Protocol, "error", err)
 		}
 		c.conns.mu.Lock()
 		if c.conns.runs[s.Protocol] == run {
@@ -79,7 +79,7 @@ func (c *Client) openConnector(ctx context.Context, spec terminal.Spec) (termina
 		}
 		c.conns.mu.Unlock()
 	}()
-	log.Printf("File connector (%s) listening on %v for %v", s.Protocol, s.Listen, s.AllowCIDRs)
+	slog.InfoContext(ctx, "File connector listening", "protocol", s.Protocol, "addr", s.Listen, "allow_cidrs", s.AllowCIDRs)
 	return pipeSession{core}, nil
 }
 

@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -157,7 +157,7 @@ func (m *Module) Guard(next http.Handler) http.Handler {
 		defer cancel()
 		v, err := m.record(ctx, u, kind, id, message)
 		if err != nil {
-			log.Printf("Could not keep a version of %s %s: %v", kind, id, err)
+			slog.ErrorContext(ctx, "Could not keep a version", "kind", kind, "id", id, "request_id", platform.RequestID(r.Context()), "error", err)
 			return
 		}
 		if v != nil && v.workspace != "" {

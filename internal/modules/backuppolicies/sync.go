@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"time"
@@ -170,7 +170,7 @@ func (m *Module) Run(ctx context.Context) {
 	defer t.Stop()
 	for {
 		if err := m.periodicSync(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Backup catalog sync: %v", err)
+			slog.ErrorContext(ctx, "Backup catalog sync failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():

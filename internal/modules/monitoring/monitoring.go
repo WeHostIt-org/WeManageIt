@@ -8,7 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -142,7 +142,7 @@ func (m *Module) Run(ctx context.Context) {
 			err = m.Prune(ctx)
 		}
 		if err != nil && ctx.Err() == nil {
-			log.Printf("Monitoring: %v", err)
+			slog.ErrorContext(ctx, "Monitoring failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():

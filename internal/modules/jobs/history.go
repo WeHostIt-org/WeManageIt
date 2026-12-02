@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -209,9 +209,9 @@ func (m *Module) RunRetention(ctx context.Context) {
 	defer t.Stop()
 	for {
 		if n, err := m.Prune(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Execution retention failed: %v", err)
+			slog.ErrorContext(ctx, "Execution retention failed", "error", err)
 		} else if n > 0 {
-			log.Printf("Execution retention removed %d executions", n)
+			slog.InfoContext(ctx, "Execution retention removed executions", "count", n)
 		}
 		select {
 		case <-ctx.Done():

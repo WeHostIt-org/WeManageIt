@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -181,7 +181,7 @@ func (s *scheduler) domains(ctx context.Context) {
 			}
 			if _, err := s.m.DB.Exec(ctx, `UPDATE uptime_state SET domain_checked=now(),domain_expires=COALESCE($2,domain_expires),domain_error=$3,domain_notified=$4 WHERE monitor_id::text=$1`,
 				d.id, exp, msg, notified); err != nil {
-				log.Printf("uptime: %v", err)
+				slog.ErrorContext(ctx, "Uptime: saving the domain check failed", "monitor_id", d.id, "error", err)
 			}
 		}
 	}()

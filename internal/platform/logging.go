@@ -17,7 +17,8 @@ import (
 // or error; default info) chooses the least severe line written, and
 // WMI_LOG_FORMAT (text or json; default text) how lines look. Lines from
 // the log package go through the same handler, at the level GuessLevel
-// reads from their words, so code not yet written for slog keeps working.
+// reads from their words, for libraries that write plain log lines; Core's
+// own code logs through slog.
 
 // LogOptions are the level and format of Core's own log.
 type LogOptions struct {

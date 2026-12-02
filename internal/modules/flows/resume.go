@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -264,7 +264,7 @@ func (m *Module) resumeWaiting(ctx context.Context) {
 			continue
 		}
 		if err := m.resume(ctx, id); err != nil && ctx.Err() == nil {
-			log.Printf("Resuming flow run %s failed: %v", id, err)
+			slog.ErrorContext(ctx, "Resuming flow run failed", "run_id", id, "error", err)
 		}
 	}
 }
@@ -286,7 +286,7 @@ func (m *Module) resume(ctx context.Context, id string) error {
 		if _, err := tx.Exec(ctx, `UPDATE flow_runs SET state='cancelled',updated_at=now() WHERE job_id::text=$1`, id); err != nil {
 			return err
 		}
-		log.Printf("Flow run %s cannot resume: %s", id, why)
+		slog.WarnContext(ctx, "Flow run cannot resume", "run_id", id, "reason", why)
 		if err := tx.Commit(ctx); err != nil {
 			return err
 		}

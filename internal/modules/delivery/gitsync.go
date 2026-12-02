@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"path"
 	"strings"
@@ -77,7 +77,7 @@ func (m *Module) schedulePush(ws string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		if _, err := m.push(ctx, ws); err != nil {
-			log.Printf("Could not commit workspace %s to Git: %v", ws, err)
+			slog.ErrorContext(ctx, "Could not commit workspace to Git", "workspace_id", ws, "error", err)
 		}
 	})
 }
@@ -249,7 +249,7 @@ func (m *Module) Run(ctx context.Context) {
 		for _, ws := range due {
 			c, cancel := context.WithTimeout(ctx, 5*time.Minute)
 			if _, err := m.pull(c, ws, false, false); err != nil {
-				log.Printf("Git pull of workspace %s: %v", ws, err)
+				slog.ErrorContext(c, "Git pull of workspace failed", "workspace_id", ws, "error", err)
 			}
 			cancel()
 		}
@@ -327,7 +327,7 @@ func (m *Module) gitHook(w http.ResponseWriter, r *http.Request) {
 	m.pullSoon(rules.WorkspaceID, func(ctx context.Context, ws string) error {
 		_, err := m.pull(ctx, ws, false, false)
 		if err != nil {
-			log.Printf("Git pull of workspace %s: %v", ws, err)
+			slog.ErrorContext(ctx, "Git pull of workspace failed", "workspace_id", ws, "request_id", platform.RequestID(r.Context()), "error", err)
 		}
 		return err
 	})

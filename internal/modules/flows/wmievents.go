@@ -3,7 +3,7 @@ package flows
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -179,13 +179,13 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 	}
 	chain := chainOf(ctx)
 	if len(chain) >= maxEventChain {
-		log.Printf("Flows: %s not passed on: it comes from a chain of %d Flow runs", e.Type, len(chain))
+		slog.WarnContext(ctx, "Flows: event not passed on: it comes from a chain of Flow runs", "event", e.Type, "chain_length", len(chain))
 		return 0
 	}
 	ctx = context.WithoutCancel(ctx)
 	flows, err := m.eventFlows(ctx)
 	if err != nil {
-		log.Printf("Flows: reading WeManageIt Event triggers: %v", err)
+		slog.ErrorContext(ctx, "Flows: reading WeManageIt Event triggers failed", "error", err)
 		return 0
 	}
 	data := map[string]any{}
@@ -200,7 +200,7 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 			continue
 		}
 		if slices.Contains(chain, ef.flow.ID) {
-			log.Printf("Flows: %s not passed to Flow %s: a run of it caused the event", e.Type, ef.flow.Name)
+			slog.WarnContext(ctx, "Flows: event not passed to Flow: a run of it caused the event", "event", e.Type, "flow", ef.flow.Name, "flow_id", ef.flow.ID)
 			continue
 		}
 		for _, n := range ef.nodes {
@@ -208,11 +208,11 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 				continue
 			}
 			if !m.eventAllowed(ef.flow.ID) {
-				log.Printf("Flows: %s not passed to Flow %s: more than 20 events a second", e.Type, ef.flow.Name)
+				slog.WarnContext(ctx, "Flows: event not passed to Flow: more than 20 events a second", "event", e.Type, "flow", ef.flow.Name, "flow_id", ef.flow.ID)
 				break
 			}
 			if _, err := m.startOnEvent(ctx, ef.flow, n, e, data, chain); err != nil {
-				log.Printf("Flows: %s did not start Flow %s: %v", e.Type, ef.flow.Name, err)
+				slog.ErrorContext(ctx, "Flows: event did not start Flow", "event", e.Type, "flow", ef.flow.Name, "flow_id", ef.flow.ID, "error", err)
 				continue
 			}
 			started++

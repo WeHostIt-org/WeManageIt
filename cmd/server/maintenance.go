@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -82,18 +82,18 @@ func serveMaintenance(db *pgxpool.Pool, vault *platform.Vault, h http.Handler, t
 		if lo, err := net.Listen("tcp", local); err == nil {
 			servers, listeners = append(servers, newServer(local, server.LoopbackOnly(h))), append(listeners, lo)
 		} else {
-			log.Printf("Database maintenance: the loopback listener %s could not start: %v", local, err)
+			slog.Error("Database maintenance: the loopback listener could not start", "addr", local, "error", err)
 		}
 	}
 	servers, listeners = append(servers, srv), append(listeners, l)
 	for i, s := range servers {
 		go func() {
 			if err := s.Serve(listeners[i]); err != nil && err != http.ErrServerClosed {
-				log.Printf("Database maintenance: listener %s stopped: %v", s.Addr, err)
+				slog.Error("Database maintenance: listener stopped", "addr", s.Addr, "error", err)
 			}
 		}()
 	}
-	log.Printf("WeManageIt %s is updating its database; the progress page is on %s", version.Version, listen)
+	slog.Info("WeManageIt is updating its database; the progress page is on its listening address", "version", version.Version, "addr", listen)
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

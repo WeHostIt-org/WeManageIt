@@ -12,7 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"sync"
@@ -266,7 +266,7 @@ func (m *Module) wake() {
 func (m *Module) publish(ctx context.Context, paths ...string) {
 	for _, p := range paths {
 		if err := live.Publish(ctx, m.DB, p); err != nil {
-			log.Printf("Teleport: could not publish %s: %v", p, err)
+			slog.ErrorContext(ctx, "Teleport: could not publish a live update", "path", p, "error", err)
 		}
 	}
 }
@@ -308,7 +308,7 @@ func (m *Module) Step(ctx context.Context) bool {
 	}
 	if err != nil {
 		if ctx.Err() == nil {
-			log.Printf("Teleport: could not list connections: %v", err)
+			slog.ErrorContext(ctx, "Teleport: could not list connections", "error", err)
 		}
 		return true
 	}

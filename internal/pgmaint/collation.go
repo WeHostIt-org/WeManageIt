@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -181,7 +181,7 @@ func Rebuild(ctx context.Context, db *pgxpool.Pool, st *State, step string) (int
 	for _, x := range indexes {
 		total += x.Bytes
 	}
-	log.Printf("Database: text is ordered differently than when the indexes were built (%s, was %s); rebuilding %d indexes (%s)", c.Fingerprint(), orNone(recorded), len(indexes), bytesText(total))
+	slog.InfoContext(ctx, "Database: text is ordered differently than when the indexes were built; rebuilding indexes", "collation", c.Fingerprint(), "was", orNone(recorded), "indexes", len(indexes), "size", bytesText(total))
 	// Until every index is rebuilt, no collation matches them all: a
 	// rebuild cut short, here or under another image, starts over.
 	if _, err = db.Exec(ctx, `INSERT INTO core_collation (id,fingerprint) VALUES (1,'rebuilding') ON CONFLICT (id) DO UPDATE SET fingerprint='rebuilding', updated_at=now()`); err != nil {
@@ -215,13 +215,13 @@ func Rebuild(ctx context.Context, db *pgxpool.Pool, st *State, step string) (int
 		// Only the database's owner may; without it PostgreSQL keeps
 		// warning about the old version, which changes nothing here.
 		if _, err = conn.Exec(ctx, `ALTER DATABASE `+pgx.Identifier{name}.Sanitize()+` REFRESH COLLATION VERSION`); err != nil {
-			log.Printf("Database: the collation version could not be recorded: %v", err)
+			slog.WarnContext(ctx, "Database: the collation version could not be recorded", "error", err)
 		}
 	}
 	if c, err = ReadCollation(ctx, conn); err != nil {
 		return len(indexes), err
 	}
-	log.Printf("Database: rebuilt %d indexes in %s", len(indexes), time.Since(start).Round(time.Second))
+	slog.InfoContext(ctx, "Database: rebuilt indexes", "indexes", len(indexes), "took", time.Since(start).Round(time.Second))
 	return len(indexes), record(ctx, db, c, len(indexes))
 }
 

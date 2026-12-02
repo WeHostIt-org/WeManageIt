@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -604,6 +604,6 @@ func call(ctx context.Context, e *containers.Engine, method, path string, body, 
 // logError records background errors.
 func logError(what string, err error) {
 	if err != nil && !errors.Is(err, context.Canceled) {
-		log.Printf("Swarm: %s: %v", what, err)
+		slog.Error("Swarm background work failed", "task", what, "error", err)
 	}
 }

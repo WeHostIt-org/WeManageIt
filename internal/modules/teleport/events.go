@@ -3,7 +3,7 @@ package teleport
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -95,7 +95,7 @@ func (m *Module) readEvents(ctx context.Context, c Connection) {
 	for len(batch) < eventsPerRun {
 		page, next, err := cl.Events(cctx, from, key, eventPage)
 		if err != nil {
-			log.Printf("Teleport %s: could not read the audit log: %v", c.Name, errorText(err))
+			slog.ErrorContext(ctx, "Teleport: could not read the audit log", "connection", c.Name, "error", errorText(err))
 			break
 		}
 		for _, e := range page {
@@ -162,7 +162,7 @@ func (m *Module) readEvents(ctx context.Context, c Connection) {
 			}
 			if err := platform.WriteAudit(cctx, m.DB, platform.AuditEntry{Actor: actor, ActorID: users[e.User], Action: "teleport." + e.Type, Resource: resource,
 				Outcome: outcome, Category: category, Details: details}); err != nil {
-				log.Printf("Teleport %s: could not record event %s: %v", c.Name, e.UID, err)
+				slog.ErrorContext(ctx, "Teleport: could not record an event", "connection", c.Name, "event", e.UID, "error", err)
 			}
 		}
 		m.trackSession(cctx, c, e, server)
@@ -173,7 +173,7 @@ func (m *Module) readEvents(ctx context.Context, c Connection) {
 	if m.Write != nil {
 		for server, lines := range logs {
 			if err := m.Write(cctx, "teleport:"+c.ID, server, lines); err != nil {
-				log.Printf("Teleport %s: could not write events to Observe: %v", c.Name, err)
+				slog.ErrorContext(ctx, "Teleport: could not write events to Observe", "connection", c.Name, "error", err)
 			}
 		}
 	}

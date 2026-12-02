@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -584,7 +584,7 @@ func (m *Module) createAsset(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "Another asset has that asset tag")
 			return
 		}
-		log.Printf("inventory: create asset: %v", err)
+		slog.ErrorContext(ctx, "Inventory: creating an asset failed", "error", err, "request_id", platform.RequestID(r.Context()))
 		platform.Error(w, 500, "Could not create the asset")
 		return
 	}

@@ -11,7 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -134,7 +134,7 @@ func (m *Module) Run(ctx context.Context) {
 	defer t.Stop()
 	for {
 		if err := m.EnsureDefault(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Backups: %v", err)
+			slog.ErrorContext(ctx, "Backups: could not create the default backup procedure", "error", err)
 		}
 		select {
 		case <-ctx.Done():

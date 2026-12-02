@@ -11,7 +11,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"path"
 	"regexp"
@@ -63,7 +63,7 @@ func dbError(err error) error {
 	if err == nil || errors.As(err, &h) {
 		return err
 	}
-	log.Printf("File uploads: %v", err)
+	slog.Error("File uploads: database error", "error", err)
 	return &hostinfo.Error{Status: 500, Message: "Could not record the upload; try again"}
 }
 
@@ -526,7 +526,7 @@ func (m *Module) Sweep(ctx context.Context) error {
 				return err
 			}
 			if !removed {
-				log.Printf("Forgot upload part %s on server %s: the server was not reachable for a week", p.name, p.env)
+				slog.WarnContext(ctx, "Forgot upload part: the server was not reachable for a week", "part", p.name, "server_id", p.env)
 			}
 		}
 	}

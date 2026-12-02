@@ -2,7 +2,7 @@ package search
 
 import (
 	"context"
-	"log"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -56,7 +56,7 @@ func (m *Module) foreignIndexes(ctx context.Context) {
 			_, _ = m.DB.Exec(ctx, `DROP INDEX CONCURRENTLY IF EXISTS `+pgx.Identifier{ix.name}.Sanitize())
 		}
 		if _, err := m.DB.Exec(ctx, `CREATE INDEX CONCURRENTLY IF NOT EXISTS `+pgx.Identifier{ix.name}.Sanitize()+` ON `+pgx.Identifier{ix.table}.Sanitize()+` USING `+ix.using); err != nil && ctx.Err() == nil {
-			log.Printf("Search: index %s: %v", ix.name, err)
+			slog.ErrorContext(ctx, "Search: creating index failed", "index", ix.name, "error", err)
 		}
 	}
 }

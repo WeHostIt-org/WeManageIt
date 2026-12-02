@@ -9,7 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -212,10 +212,10 @@ func (c *Client) confirmUpgrade() {
 			return
 		}
 		if err = os.WriteFile(filepath.Join(dir, p.ID+".ok"), nil, 0600); err != nil {
-			log.Printf("Could not confirm the upgrade to %s: %v", p.Version, err)
+			slog.Error("Could not confirm the upgrade", "version", p.Version, "error", err)
 			return
 		}
-		log.Printf("Upgraded from %s to %s and reached Core", p.From, p.Version)
+		slog.Info("Upgraded and reached Core", "from", p.From, "version", p.Version)
 	})
 }
 

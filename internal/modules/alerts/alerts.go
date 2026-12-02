@@ -14,7 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -476,7 +476,7 @@ func (m *Module) Run(ctx context.Context, interval time.Duration) {
 			continue
 		}
 		if err := m.Deliver(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("Alerts: %v", err)
+			slog.ErrorContext(ctx, "Alerts: delivering notifications failed", "error", err)
 		}
 	}
 }

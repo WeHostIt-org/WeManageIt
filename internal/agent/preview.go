@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -48,7 +48,7 @@ func (c *Client) joinPreviews(ctx context.Context) {
 	var d *dockerError
 	// Docker answers 403 when the container is on the network already.
 	if joined = err == nil || (errors.As(err, &d) && d.Status == 403); !joined {
-		log.Printf("Joining the preview network: %v", err)
+		slog.ErrorContext(ctx, "Joining the preview network failed", "error", err)
 	}
 }
 

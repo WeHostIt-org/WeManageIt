@@ -2,7 +2,7 @@ package notify
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"strconv"
 	"time"
 )
@@ -160,7 +160,7 @@ func (m *Module) annotated(ctx context.Context, id string) Route {
 	rt, _ := m.route(ctx, id)
 	list := []Route{rt}
 	if err := m.annotateRoutes(ctx, list); err != nil {
-		log.Printf("Notifications: route counts: %v", err)
+		slog.ErrorContext(ctx, "Notifications: route counts failed", "error", err)
 	}
 	return list[0]
 }

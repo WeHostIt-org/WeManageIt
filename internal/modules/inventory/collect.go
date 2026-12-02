@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"slices"
 	"sort"
 	"strings"
@@ -153,7 +153,7 @@ func (m *Module) Collect(ctx context.Context, s Source) error {
 		// Collection is background work the API does not see, so open asset
 		// pages (and their Relationships panels) are told here.
 		if err := live.Publish(ctx, m.DB, "/inventory/assets"); err != nil {
-			log.Printf("Inventory: could not publish a live update: %v", err)
+			slog.ErrorContext(ctx, "Inventory: could not publish a live update", "error", err)
 		}
 	}
 	if s.Name == "import:backstage" {
@@ -590,14 +590,14 @@ func (m *Module) round(ctx context.Context, due map[string]time.Time) {
 		due[s.Name] = time.Now().Add(interval)
 		cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		if err := m.Collect(cctx, s); err != nil && ctx.Err() == nil && !strings.Contains(err.Error(), "closed pool") {
-			log.Printf("inventory: %s: %v", s.Name, err)
+			slog.ErrorContext(ctx, "Inventory: collection failed", "source", s.Name, "error", err)
 		}
 		cancel()
 		ran = true
 	}
 	if ran {
 		if err := m.Correlate(ctx); err != nil && ctx.Err() == nil && !strings.Contains(err.Error(), "closed pool") {
-			log.Printf("inventory: correlate: %v", err)
+			slog.ErrorContext(ctx, "Inventory: correlation failed", "error", err)
 		}
 		m.checkWarranties(ctx)
 	}

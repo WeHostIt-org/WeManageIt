@@ -4,7 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strconv"
@@ -16,6 +16,12 @@ import (
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/version"
 )
+
+// fatal logs an error and stops the agent, as log.Fatal did.
+func fatal(msg string, args ...any) {
+	slog.Error(msg, args...)
+	os.Exit(1)
+}
 
 func main() {
 	// The in-app upgrade's helper container runs this binary from the new image.
@@ -72,10 +78,10 @@ func main() {
 	flag.Parse()
 	var err error
 	if config.FileConnector, err = fileconnector.Enabled(*fileConnector); err != nil {
-		log.Fatal(err)
+		fatal("Invalid -file-connector", "error", err)
 	}
 	if config.HostScriptUsers, err = agent.ParseHostScriptUsers(*hostScriptUsers); err != nil {
-		log.Fatal(err)
+		fatal("Invalid -host-script-users", "error", err)
 	}
 	for _, dir := range strings.Split(*stackDirs, ",") {
 		if dir = strings.TrimSpace(dir); dir != "" {
@@ -88,7 +94,7 @@ func main() {
 		}
 		port, err := strconv.Atoi(p)
 		if err != nil || port < 1 || port > 65535 {
-			log.Fatalf("-tunnel-ports: %q is not a port", p)
+			fatal("-tunnel-ports has a value that is not a port", "port", p)
 		}
 		config.TunnelPorts = append(config.TunnelPorts, port)
 	}
@@ -96,9 +102,9 @@ func main() {
 		fmt.Println(version.Version)
 		return
 	}
-	log.Printf("WeManageIt agent %s", version.Version)
+	slog.Info("WeManageIt agent", "version", version.Version)
 	if config.Async && (config.CheckinInterval < 30*time.Second || config.CheckinInterval > 24*time.Hour) {
-		log.Fatal("Use a check-in interval between 30s and 24h")
+		fatal("Use a check-in interval between 30s and 24h", "checkin", config.CheckinInterval)
 	}
 	if config.Recovery {
 		// A recovery agent restores; it reads repositories like a backup agent.
@@ -106,11 +112,11 @@ func main() {
 	}
 	client, err := agent.New(config)
 	if err != nil {
-		log.Fatal(err)
+		fatal("Agent startup failed", "error", err)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err = client.Run(ctx); err != nil {
-		log.Fatal(err)
+		fatal("Agent stopped", "error", err)
 	}
 }

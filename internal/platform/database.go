@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -90,8 +90,8 @@ func WatchPool(ctx context.Context, db *pgxpool.Pool) {
 		}
 		if time.Since(since) >= 15*time.Second && time.Since(warned) >= time.Minute {
 			warned = time.Now()
-			log.Printf("Database pool: all %d connections have been in use for %s; work waiting for one will time out (raise DATABASE_MAX_CONNS or pool_max_conns if the database is only busy)",
-				s.MaxConns(), time.Since(since).Round(time.Second))
+			slog.WarnContext(ctx, "Database pool: all connections are in use; work waiting for one will time out (raise DATABASE_MAX_CONNS or pool_max_conns if the database is only busy)",
+				"max_conns", s.MaxConns(), "busy_for", time.Since(since).Round(time.Second))
 		}
 	}
 }

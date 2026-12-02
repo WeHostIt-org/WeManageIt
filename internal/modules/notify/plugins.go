@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strconv"
@@ -84,7 +84,7 @@ func (m *Module) plugins(ctx context.Context) []Plugin {
 	if m.pcache.at.IsZero() || time.Since(m.pcache.at) > pluginsFor {
 		list, err := m.Plugins.NotifyPlugins(ctx)
 		if err != nil {
-			log.Printf("Notifications: plugins: %v", err)
+			slog.ErrorContext(ctx, "Notifications: listing plugins failed", "error", err)
 		} else {
 			m.pcache.list = list
 		}
@@ -427,7 +427,7 @@ func (m *Module) pollPlugins(ctx context.Context) {
 	}
 	rows, err := m.DB.Query(ctx, `SELECT id::text,kind,last_error FROM notify_sources WHERE mode='poll' AND enabled AND deleted_at IS NULL`)
 	if err != nil {
-		log.Printf("Notifications: poll sources: %v", err)
+		slog.ErrorContext(ctx, "Notifications: listing poll sources failed", "error", err)
 		return
 	}
 	type due struct{ id, kind, lastError string }
@@ -499,7 +499,7 @@ func (m *Module) poll(ctx context.Context, id string, p Preset) {
 		return err
 	})
 	if err != nil {
-		log.Printf("Notifications: poll %s: %v", s.Slug, err)
+		slog.ErrorContext(ctx, "Notifications: polling a source failed", "source", s.Slug, "error", err)
 		return
 	}
 	if recorded > 0 {

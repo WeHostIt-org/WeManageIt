@@ -8,7 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"sync"
@@ -498,7 +498,7 @@ func (m *Module) Start(ctx context.Context) {
 					go func() {
 						defer sweeping.Store(false)
 						if err := m.Sweep(ctx); err != nil && ctx.Err() == nil {
-							log.Printf("File upload sweep: %v", err)
+							slog.ErrorContext(ctx, "File upload sweep failed", "error", err)
 						}
 					}()
 				}

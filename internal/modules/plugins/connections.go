@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -361,7 +361,7 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 		}
 		go func(ctx context.Context) {
 			if _, err := m.RefreshScopes(withInvocation(ctx, inv), &p, id); err != nil {
-				log.Printf("Plugin %s: reading the scopes of connection %s: %v", p.ID, id, err)
+				slog.ErrorContext(ctx, "Plugin: reading the scopes of connection failed", "plugin", p.ID, "connection_id", id, "request_id", platform.RequestID(ctx), "error", err)
 			}
 		}(platform.WithUser(context.WithoutCancel(ctx), platform.ContextUser(ctx)))
 	}
