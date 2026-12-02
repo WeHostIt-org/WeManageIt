@@ -433,7 +433,7 @@ fn adjust(f: &mut Form) {
         advanced.push("Working Directory");
     }
     advanced.extend(["Extra Args", "Ignore Services", "Image Registry", "Deploy Steps"]);
-    f.index = vec![("GENERAL".into(), general.into_iter().map(String::from).collect()), ("ADVANCED".into(), advanced.into_iter().map(String::from).collect())];
+    f.index = vec![("General".into(), general.into_iter().map(String::from).collect()), ("Advanced".into(), advanced.into_iter().map(String::from).collect())];
     // Override and link numbering follows their order.
     renumber(f);
 }

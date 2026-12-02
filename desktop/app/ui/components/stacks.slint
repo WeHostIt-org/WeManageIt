@@ -6,6 +6,7 @@ import { ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
 import { Button, Icons, Press } from "basics.slint";
 import { FormBody } from "form.slint";
+import { SkeletonTable } from "loading.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, StkRow, StkSvc, StkCtr } from "../state.slint";
@@ -115,11 +116,11 @@ component SavedStacks inherits Rectangle {
             padding-left: 6px;
             padding-right: 6px;
             Text {
-                text: "SAVED STACKS";
+                // The web's small label: as written, never uppercase.
+                text: "Saved Stacks";
                 color: Graphite.foreground;
-                font-size: 13px;
-                font-weight: 700;
-                letter-spacing: 1.4px;
+                font-size: 12.5px;
+                font-weight: 600;
             }
             Rectangle {
                 horizontal-stretch: 1;
@@ -486,10 +487,10 @@ component Services inherits VerticalLayout {
         font-size: 13px;
         wrap: word-wrap;
     }
-    if AppState.stk-services-loading: Text {
-        text: "Loading…";
-        color: Graphite.secondary;
-        font-size: 13px;
+    // Still loading: placeholder rows, never the word alone.
+    if AppState.stk-services-loading: SkeletonTable {
+        rows: 3;
+        columns: 4;
     }
     if !AppState.stk-services-loading && AppState.stk-svcs.length == 0: Text {
         text: "No service containers discovered.";

@@ -47,6 +47,10 @@ export component DataTable inherits Rectangle {
     in property <[TableColumn]> columns;
     in property <[TableRow]> rows;
     in property <string> empty-text: "Nothing to show.";
+    // A filter emptied the list: the empty words offer Clear Filters, as the
+    // web's empty state.
+    in property <bool> filtered;
+    callback clear-filters();
     in-out property <int> selected: -1;
     callback activated(int);
     // Called whenever the selection moves, by keyboard or pointer.
@@ -76,7 +80,7 @@ export component DataTable inherits Rectangle {
     callback sort-clicked(int);
     property <length> row-h: root.tall-rows > 0 ? root.tall-rows : Tokens.row-height;
     // The height that shows every row without scrolling.
-    out property <length> natural-height: (root.columns.length > 0 && root.columns[0].title == "" ? 0px : Tokens.table-head-height) + (root.rows.length == 0 ? 64px : root.rows.length * root.row-h);
+    out property <length> natural-height: (root.columns.length > 0 && root.columns[0].title == "" ? 0px : Tokens.table-head-height) + (root.rows.length == 0 ? (root.filtered ? 64px + Tokens.control-height + 12px : 64px) : root.rows.length * root.row-h);
     property <length> menu-width: root.menu.length > 0 ? 36px : 0px;
     background: root.flat ? transparent : Tokens.table-bg;
     border-radius: root.flat ? 0px : Tokens.table-radius;
@@ -255,6 +259,17 @@ export component DataTable inherits Rectangle {
             color: Graphite.muted;
             horizontal-alignment: center;
             vertical-alignment: center;
+        }
+        // The next step when a filter emptied it: a plain button.
+        if root.rows.length == 0 && root.filtered && root.empty-text != "Loading…": HorizontalLayout {
+            alignment: center;
+            padding-bottom: 12px;
+            Button {
+                text: "Clear Filters";
+                clicked => {
+                    root.clear-filters();
+                }
+            }
         }
         rows-view := ListView {
             vertical-stretch: 1;

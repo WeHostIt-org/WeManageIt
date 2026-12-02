@@ -5,7 +5,7 @@ import { TextEdit } from "std-widgets.slint";
 import { LineEdit, ComboBox } from "../components/inputs.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing, Press } from "../components/basics.slint";
+import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing, Press, StateInk } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
@@ -403,20 +403,19 @@ component Calendar inherits Rectangle {
                     font-weight: 600;
                     font-size: 12.5px;
                 }
+                // An event with a state takes the web's state surface (a
+                // tinted fill and border), never a coloured left bar.
                 for ev[e] in day.events: Rectangle {
+                    property <bool> stated: ev.tone >= 1 && ev.tone <= 3;
                     height: label.preferred-height + 8px;
                     border-radius: 5px;
-                    background: ev.tone == 4 ? Graphite.selected : Graphite.panel-raised;
+                    background: self.stated ? StateInk.of(ev.tone).mix(Graphite.panel, 0.09) : ev.tone == 4 ? Graphite.selected : Graphite.panel-raised;
+                    border-width: self.stated ? 1px : 0px;
+                    border-color: StateInk.of(ev.tone).mix(Graphite.edge, 0.55);
                     accessible-role: AccessibleRole.button;
                     accessible-label: day.label + ": " + ev.text;
                     accessible-action-default => {
                         AppState.cal-chosen(d, e);
-                    }
-                    Rectangle {
-                        x: 0;
-                        width: 3px;
-                        border-radius: 2px;
-                        background: ev.tone == 1 ? Tokens.good : ev.tone == 3 ? Tokens.bad : ev.tone == 2 ? Tokens.warn : ev.tone == 4 ? Graphite.cyan : Graphite.muted;
                     }
                     label := Text {
                         x: 8px;
@@ -1052,6 +1051,11 @@ export component ListPage inherits VerticalLayout {
                     columns: AppState.list-columns;
                     rows: AppState.list-rows;
                     empty-text: AppState.list-empty;
+                    filtered: AppState.list-filter != "";
+                    clear-filters => {
+                        AppState.list-filter = "";
+                        AppState.list-filter-edited("");
+                    }
                     selected <=> AppState.list-selected;
                     button-width: AppState.list-button-width;
                     menu: AppState.list-menu;
@@ -1429,6 +1433,11 @@ export component ListPage inherits VerticalLayout {
                 columns: AppState.list-columns;
                 rows: AppState.list-rows;
                 empty-text: AppState.list-empty;
+                filtered: AppState.list-filter != "";
+                clear-filters => {
+                    AppState.list-filter = "";
+                    AppState.list-filter-edited("");
+                }
                 selected <=> AppState.list-selected;
                 button-width: AppState.list-button-width;
                 menu: AppState.list-menu;

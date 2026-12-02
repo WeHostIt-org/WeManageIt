@@ -12,6 +12,7 @@ import { ShellPage } from "pages/shell.slint";
 import { StepUpDialog } from "pages/step-up.slint";
 import { SwitcherMenu, InboxPopover, AccountMenu, AreaMenu } from "pages/menus.slint";
 import { FormDialog, SecretDialog } from "components/form.slint";
+import { Opener } from "components/basics.slint";
 import { Palette } from "std-widgets.slint";
 import { Tokens } from "theme/tokens.slint";
 import { LineFig, LinePath, LineRow, LineTick } from "components/linechart.slint";
@@ -50,6 +51,15 @@ export component AppWindow inherits Window {
     changed dense => { apply-appearance(); }
     changed os-dark => { apply-appearance(); }
     init => { apply-appearance(); }
+    // A dialog that closes gives the focus back to the control that opened
+    // it from the keyboard (Opener), as the web's Modal.
+    property <bool> dialog: AppState.form-open && !AppState.form-inline;
+    changed dialog => {
+        Opener.held = dialog;
+        if (!dialog) {
+            Opener.restore();
+        }
+    }
 
     if AppState.page == Page.connect: ConnectPage {
         width: parent.width;

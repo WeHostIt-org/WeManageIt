@@ -371,11 +371,7 @@ pub fn when(t: &str, offset: i64) -> String {
 }
 
 pub fn facts(h: &Host, offset: i64) -> Vec<DetailFact> {
-    let fact = |l: &str, v: String| DetailFact {
-        label: l.to_uppercase().into(),
-        value: if v.is_empty() { "—".into() } else { v.into() },
-        mono: l == "Root directory",
-    };
+    let fact = |l: &str, v: String| DetailFact { label: l.into(), value: if v.is_empty() { "—".into() } else { v.into() }, mono: l == "Root Directory" };
     let cgroup = [h.cgroup_driver.clone(), if h.cgroup_version.is_empty() { String::new() } else { format!("v{}", h.cgroup_version) }]
         .into_iter()
         .filter(|x| !x.is_empty())
@@ -383,20 +379,20 @@ pub fn facts(h: &Host, offset: i64) -> Vec<DetailFact> {
         .join(" · ");
     let mut f = vec![
         fact("Hostname", h.hostname.clone()),
-        fact("Operating system", h.operating_system.clone()),
+        fact("Operating System", h.operating_system.clone()),
         fact("Kernel", h.kernel.clone()),
         fact("Architecture", h.architecture.clone()),
         fact("CPUs", h.cpus.to_string()),
         fact("Memory", bytes(h.memory)),
         fact("Engine", format!("{} {}", h.engine, h.engine_version)),
-        fact("API version", h.api_version.clone()),
-        fact("Storage driver", h.storage_driver.clone()),
-        fact("Logging driver", h.logging_driver.clone()),
+        fact("API Version", h.api_version.clone()),
+        fact("Storage Driver", h.storage_driver.clone()),
+        fact("Logging Driver", h.logging_driver.clone()),
         fact("Cgroup", cgroup),
-        fact("Root directory", h.root_dir.clone()),
+        fact("Root Directory", h.root_dir.clone()),
     ];
     if let Some(s) = &h.status {
-        f.push(fact("Up for", format!("{} · since {}", uptime(s.uptime_seconds), when(&s.boot_time, offset))));
+        f.push(fact("Up For", format!("{} · since {}", uptime(s.uptime_seconds), when(&s.boot_time, offset))));
         f.push(fact("Restart", if s.reboot_required { "Needed" } else { "Not needed" }.into()));
     }
     f
@@ -437,7 +433,7 @@ pub fn first_line(chips: &[String]) -> usize {
 fn tag(label: &str, chips: &[String]) -> HostTag {
     let n = first_line(chips);
     HostTag {
-        label: label.to_uppercase().into(),
+        label: label.into(),
         chips: strs(&chips[..n]),
         more: strs(&chips[n..]),
         none: if chips.is_empty() { "None reported".into() } else { SharedString::new() },
@@ -448,7 +444,7 @@ fn tag(label: &str, chips: &[String]) -> HostTag {
 /// The Plugins panel's lines.
 pub fn plugins(h: &Host) -> Vec<HostTag> {
     let p = &h.plugins;
-    let mut installed = HostTag { label: "INSTALLED".into(), ..Default::default() };
+    let mut installed = HostTag { label: "Installed".into(), ..Default::default() };
     if p.managed.is_empty() {
         installed.none = "No managed plugins".into();
     }
@@ -464,7 +460,7 @@ pub fn engine(h: &Host) -> Vec<HostTag> {
     if !h.default_runtime.is_empty() {
         runtimes.extra = format!("Default: {}", h.default_runtime).into();
     }
-    let mut storage = HostTag { label: "STORAGE".into(), ..Default::default() };
+    let mut storage = HostTag { label: "Storage".into(), ..Default::default() };
     if h.driver_status.is_empty() {
         storage.none = "No driver status".into();
     }
@@ -472,7 +468,7 @@ pub fn engine(h: &Host) -> Vec<HostTag> {
         h.driver_status.iter().map(|(k, v)| DetailFact { label: format!("{k}:").into(), value: v.as_str().into(), mono: true }).collect::<Vec<_>>(),
     ));
     let security: Vec<String> = h.security_options.iter().map(|s| s.strip_prefix("name=").unwrap_or(s).to_string()).collect();
-    let inventory = HostTag { label: "INVENTORY".into(), text: format!("{} containers · {} images", h.containers, h.images).into(), ..Default::default() };
+    let inventory = HostTag { label: "Inventory".into(), text: format!("{} containers · {} images", h.containers, h.images).into(), ..Default::default() };
     vec![runtimes, storage, tag("Security", &security), inventory]
 }
 

@@ -51,13 +51,23 @@ export component Spinner inherits Path {
     }
 }
 
-// One grey rounded placeholder shape with a gentle pulse.
+// One grey rounded placeholder shape with a subtle sweep, as the web's
+// .skeleton: a band of the panel colour passes over the raised panel every
+// 1.8s, eased in and out. With less motion, a plain still shape.
 export component Skeleton inherits Rectangle {
-    property <float> t: Tokens.reduce-motion ? 0 : Math.mod(animation-tick() / 1ms, 2000) / 2000;
+    property <float> t: Math.mod(animation-tick() / 1ms, 1800) / 1800;
+    property <float> e: self.t < 0.5 ? 2 * self.t * self.t : 1 - Math.pow(-2 * self.t + 2, 2) / 2;
     height: 14px;
     border-radius: 7px;
     background: Graphite.panel-raised;
-    opacity: 1 - 0.45 * (1 - Math.abs(self.t * 2 - 1));
+    clip: true;
+    // The gradient is 2.5 times the shape's width, moving from its right
+    // edge at the shape's right to its left edge at the shape's left.
+    if !Tokens.reduce-motion: Rectangle {
+        width: parent.width * 2.5;
+        x: (parent.width - self.width) * (1 - parent.e);
+        background: @linear-gradient(90deg, Graphite.panel.transparentize(100%) 30%, Graphite.panel.transparentize(55%) 50%, Graphite.panel.transparentize(100%) 70%);
+    }
 }
 
 // A list's table still loading: a header and rows in a framed panel,
@@ -73,8 +83,9 @@ export component SkeletonTable inherits Rectangle {
     border-radius: Tokens.panel-radius;
     border-width: root.framed ? 1px : 0px;
     border-color: Graphite.edge;
-    accessible-role: AccessibleRole.text;
-    accessible-label: "Loading…";
+    // The web's role="status" named Loading; Slint's nearest role.
+    accessible-role: AccessibleRole.progress-indicator;
+    accessible-label: "Loading";
     VerticalLayout {
         padding-left: 18px;
         padding-right: 18px;
@@ -113,8 +124,8 @@ export component SkeletonDialog inherits VerticalLayout {
     padding-top: 4px;
     padding-bottom: 8px;
     spacing: 18px;
-    accessible-role: AccessibleRole.text;
-    accessible-label: "Loading…";
+    accessible-role: AccessibleRole.progress-indicator;
+    accessible-label: "Loading";
     for f in root.fields: VerticalLayout {
         spacing: 8px;
         Rectangle {

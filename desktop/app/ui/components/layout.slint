@@ -68,11 +68,11 @@ export component EmptyState inherits Rectangle {
         }
         if root.action.id != "": HorizontalLayout {
             alignment: center;
-            // Filled, but outlined on a bare page unless the button is
-            // primary (the web's Edit Content on an empty Changes).
+            // The page's own create or connect action as a plain button, so
+            // the header keeps the one cyan primary (the web's Empty).
             Button {
                 text: root.action.label;
-                primary: !root.bare || root.action.primary;
+                primary: false;
                 clicked => {
                     root.clicked(root.action.id);
                 }

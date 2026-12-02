@@ -11,7 +11,8 @@ use crate::{ActionItem, App, AppState, KBand, KRow, KSec};
 
 /// Shows a page's panels: `meta` is the line under the title (the web's
 /// ResourceHeader meta), `actions` the header's buttons.
-pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, bands: Vec<KBand>) {
+pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, mut bands: Vec<KBand>) {
+    mark_loading(&mut bands);
     // The same page drawn again keeps its panels (and the box being typed
     // in), changing them in place.
     let same = st.get_kube_on() && st.get_kube_owner() == owner && st.get_kube_bands().row_count() == bands.len();
@@ -43,6 +44,35 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, ba
         }
     } else {
         st.set_kube_bands(ModelRc::new(VecModel::from(bands)));
+    }
+}
+
+/// Whether a panel is a table still waiting for its rows: no rows yet and
+/// a note that says it is loading ("Loading…", "Loading grants…").
+pub fn is_loading(kind: i32, rows: usize, note: &str) -> bool {
+    kind == 0 && rows == 0 && note.starts_with("Loading") && note.ends_with('…')
+}
+
+/// Marks the tables still loading, which then show placeholder rows in
+/// place of their "Loading…" words, as the web's skeleton.
+pub fn mark_loading(bands: &mut [KBand]) {
+    fn mark(k: &mut KSec) {
+        k.loading = is_loading(k.kind, k.rows.row_count(), &k.note);
+    }
+    for b in bands {
+        mark(&mut b.a);
+        mark(&mut b.b);
+        if b.parts.row_count() > 0 {
+            let parts: Vec<KSec> = b
+                .parts
+                .iter()
+                .map(|mut k| {
+                    mark(&mut k);
+                    k
+                })
+                .collect();
+            b.parts = ModelRc::new(VecModel::from(parts));
+        }
     }
 }
 
@@ -1013,5 +1043,23 @@ pub fn edit(app: &App, sid: &str, row: i32, text: &str) -> bool {
             true
         }
         _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_loading;
+
+    #[test]
+    fn only_an_empty_table_saying_loading_shows_placeholders() {
+        assert!(is_loading(0, 0, "Loading…"));
+        assert!(is_loading(0, 0, "Loading grants…"));
+        // Rows have arrived, or the words say something else.
+        assert!(!is_loading(0, 3, "Loading…"));
+        assert!(!is_loading(0, 0, "No grants yet."));
+        assert!(!is_loading(0, 0, ""));
+        // Not a table (a notice or a form), or not a wait.
+        assert!(!is_loading(4, 0, "Loading…"));
+        assert!(!is_loading(0, 0, "Loading failed: try again"));
     }
 }
