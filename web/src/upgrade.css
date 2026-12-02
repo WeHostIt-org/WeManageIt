@@ -1,6 +1,6 @@
 /* In-app upgrades: the full-window progress page and the header notice. */
 .upgrade-page {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: var(--space-32) var(--space-16);

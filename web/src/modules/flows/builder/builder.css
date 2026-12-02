@@ -68,7 +68,7 @@
 .bn-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  height: clamp(460px, calc(100vh - 330px), 960px);
+  height: clamp(460px, calc(100dvh - 330px), 960px);
   border: 1px solid var(--edge);
   border-radius: var(--radius-menu);
   overflow: hidden;
@@ -1394,7 +1394,7 @@ textarea.nd-expr {
 /* ---- phone width ---- */
 @media (max-width: 760px) {
   .bn-body {
-    height: calc(100vh - 260px);
+    height: calc(100dvh - 260px);
     min-height: 420px;
   }
   .bn-body.with-panel {
@@ -1837,7 +1837,7 @@ fieldset.nd-readonly {
 .bn-compare-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  height: clamp(460px, calc(100vh - 330px), 960px);
+  height: clamp(460px, calc(100dvh - 330px), 960px);
   border: 1px solid var(--edge);
   border-radius: var(--radius-menu);
   overflow: hidden;
@@ -1979,7 +1979,7 @@ fieldset.nd-readonly {
   background: color-mix(in srgb, var(--status-good) 12%, transparent);
 }
 .bn-json-compare {
-  max-height: clamp(460px, calc(100vh - 330px), 960px);
+  max-height: clamp(460px, calc(100dvh - 330px), 960px);
   overflow: auto;
 }
 .bn-node.diff-added {

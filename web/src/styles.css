@@ -398,7 +398,7 @@ pre,
 }
 .app-shell {
   display: flex;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 .sidebar {
   width: 242px;
@@ -1602,7 +1602,7 @@ td.mono {
 .auth-layout {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 .auth-story {
   background: var(--dark);
@@ -1611,7 +1611,7 @@ td.mono {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 100vh;
+  min-height: 100dvh;
 }
 .auth-story > .brand {
   font-size: 1.75rem;
@@ -1718,7 +1718,7 @@ td.mono {
   color: var(--text-95a18b);
 }
 .boot {
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
