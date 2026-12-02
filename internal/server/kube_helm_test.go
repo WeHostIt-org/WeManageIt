@@ -346,15 +346,20 @@ func TestKubernetesHelm(t *testing.T) {
 	// H-8): an object the chart renders only at install time, as a lookup
 	// against the live cluster would, is not installed, and the chart is
 	// fetched once.
-	// Each fetch keeps its caller, so a second one says where it came from;
-	// the background loop runs alongside, so the count is guarded.
+	// Only the install's own fetch counts: it asks for the latest commit,
+	// while a background drift check (compliance, enforcement) re-reads an
+	// installed release's chart at its deployed commit and may run alongside.
+	// Each counted fetch keeps its caller, so a second one says where it
+	// came from.
 	var fetchMu sync.Mutex
 	fetches, fetchedBy := 0, []string{}
 	f.app.Kubernetes.GitFiles = func(_ context.Context, r, commit, dir string) (string, map[string][]byte, error) {
-		fetchMu.Lock()
-		fetches++
-		fetchedBy = append(fetchedBy, string(debug.Stack()))
-		fetchMu.Unlock()
+		if commit == "" {
+			fetchMu.Lock()
+			fetches++
+			fetchedBy = append(fetchedBy, string(debug.Stack()))
+			fetchMu.Unlock()
+		}
 		return strings.Repeat("b", 40), map[string][]byte{"Chart.yaml": []byte("name: sneaky\nversion: 0.1.0\n"), "values.yaml": []byte("image: sneaky:1\nreplicas: 1\n"),
 			"templates/deployment.yaml": []byte(webTemplates["deployment.yaml"]),
 			"templates/grab.yaml":       []byte("# install-only\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: grab\ndata: {copied: secret}\n")}, nil
