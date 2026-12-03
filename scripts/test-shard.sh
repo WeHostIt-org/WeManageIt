@@ -53,4 +53,22 @@ if [ -z "$mine" ]; then
 	exit 0
 fi
 echo "shard $index of $total: $(echo "$mine" | tr '|' ' ')"
-go test "$@" -run "^($mine)\$" "$pkg"
+
+# The failures are repeated after the run: Core's own log lines bury them,
+# and the end of the job's log is what people read first.
+log=$(mktemp)
+result=$(mktemp)
+echo 1 >"$result"
+{
+	status=0
+	go test "$@" -run "^($mine)\$" "$pkg" 2>&1 || status=$?
+	echo "$status" >"$result"
+} | tee "$log"
+status=$(cat "$result")
+if [ "$status" != 0 ]; then
+	echo
+	echo "==== What failed in shard $index of $total (go test exit $status) ===="
+	grep -E '^ *--- FAIL|_test\.go:[0-9]+: |WARNING: DATA RACE|^panic: |^fatal error: |panic: test timed out|^FAIL' "$log" | tail -n 80
+fi
+rm -f "$log" "$result"
+exit "$status"
