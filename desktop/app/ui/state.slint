@@ -1170,10 +1170,12 @@ export global AppState {
     in property <bool> platform-mac;
 
     // Appearance (saved in the settings file): theme 0 System, 1 Light,
-    // 2 Dark; more contrast; compact density.
+    // 2 Dark; more contrast; compact density; motion Reduced (false is
+    // System, which follows the computer).
     in-out property <int> theme-choice: 2;
     in-out property <bool> more-contrast-choice;
     in-out property <bool> compact-choice;
+    in-out property <bool> reduce-motion-choice;
     // The computer asks for less motion (platform::reduce_motion).
     in property <bool> reduce-motion;
     callback appearance-changed();

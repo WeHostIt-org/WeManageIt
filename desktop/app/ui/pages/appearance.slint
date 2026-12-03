@@ -148,6 +148,19 @@ export component AppearancePage inherits VerticalLayout {
                     }
                 }
             }
+            Setting {
+                label: "Motion";
+                description: "Reduced stops loading animations and transitions. System follows your computer's setting.";
+                Segmented {
+                    label: "Motion";
+                    options: ["System", "Reduced"];
+                    current: AppState.reduce-motion-choice ? 1 : 0;
+                    chosen(i) => {
+                        AppState.reduce-motion-choice = i == 1;
+                        AppState.appearance-changed();
+                    }
+                }
+            }
         }
     }
     Small {

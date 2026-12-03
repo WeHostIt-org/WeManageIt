@@ -450,6 +450,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
         });
         state.set_more_contrast_choice(settings.more_contrast);
         state.set_compact_choice(settings.compact);
+        state.set_reduce_motion_choice(settings.reduce_motion);
     }
     state.set_reduce_motion(wmi_desktop_platform::reduce_motion());
     let a = app.clone();
@@ -465,6 +466,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             };
             settings.more_contrast = s.get_more_contrast_choice();
             settings.compact = s.get_compact_choice();
+            settings.reduce_motion = s.get_reduce_motion_choice();
         }
         a.save_settings();
         a.web_theme();
