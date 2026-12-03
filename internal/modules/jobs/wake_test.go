@@ -36,9 +36,18 @@ func TestWakeThroughSharedStore(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	first := m.beat.Load()
 	shared.Set(relay{})
 	j := enqueue(t, m, actor, "woken")
 	waitJob(t, m, j.ID, "succeeded")
+	// The poll that started it keeps looking for more work; an execution
+	// queued before it ends would start without being woken.
+	for m.beat.Load() == first {
+		if time.Now().After(deadline) {
+			t.Fatal("the dispatcher did not finish the woken poll")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	shared.Set(nil)
 	j = enqueue(t, m, actor, "unwoken")

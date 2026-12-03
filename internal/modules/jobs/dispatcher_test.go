@@ -45,7 +45,8 @@ func TestHandlersThatNeverReturnDoNotStarveTheQueue(t *testing.T) {
 	m.StuckHold = 5 * time.Second
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	m.Handle("hang", func(context.Context, json.RawMessage, io.Writer) error { <-release; return nil })
+	started := make(chan struct{})
+	m.Handle("hang", func(context.Context, json.RawMessage, io.Writer) error { close(started); <-release; return nil })
 	m.Handle("test", func(context.Context, json.RawMessage, io.Writer) error { return nil })
 	ctx := context.Background()
 	if _, err := m.DB.Exec(ctx, `UPDATE settings SET value='{"concurrency":1,"timeoutMinutes":30,"paused":false}' WHERE key='jobs'`); err != nil {
@@ -60,7 +61,19 @@ func TestHandlersThatNeverReturnDoNotStarveTheQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.execute(ctx, owner, id, kind, payload, 50*time.Millisecond)
+	// The execution is stopped once its handler runs. A short time limit
+	// instead could end before the handler started on a busy database, and
+	// then nothing would be left holding the slot.
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() {
+		select {
+		case <-started:
+			stop()
+		case <-runCtx.Done():
+		}
+	}()
+	m.execute(runCtx, owner, id, kind, payload, time.Minute)
 	waitJob(t, m, hung.ID, "failed")
 	// While the handler holds the slot, the pending execution says so.
 	blocked := enqueue(t, m, u, "blocked")
