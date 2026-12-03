@@ -287,11 +287,22 @@ func (m *Module) resume(ctx context.Context, id string) error {
 			return err
 		}
 		slog.WarnContext(ctx, "Flow run cannot resume", "run_id", id, "reason", why)
-		if err := tx.Commit(ctx); err != nil {
-			return err
+		// The audit entry is written with the cancellation, so nobody sees a
+		// cancelled run that has no record of why. It sits behind a savepoint:
+		// a failed entry does not keep the run waiting.
+		if sp, err := tx.Begin(ctx); err == nil {
+			if platform.WriteAudit(ctx, sp, platform.AuditEntry{Actor: actor, ActorID: actorID, Action: "flow.run.blocked", Resource: p.FlowID, Outcome: "denied",
+				Details: map[string]any{"run": id, "reason": "cannot resume: " + why}}) == nil {
+				err = sp.Commit(ctx)
+			} else {
+				err = sp.Rollback(ctx)
+			}
+			if err != nil {
+				return err
+			}
 		}
-		m.blocked(ctx, platform.User{ID: actorID, Username: actor}, p.FlowID, id, "cannot resume: "+why)
-		return nil
+		slog.WarnContext(ctx, "Flow run blocked", "flow_id", p.FlowID, "run_id", id, "reason", "cannot resume: "+why)
+		return tx.Commit(ctx)
 	}
 	raw, err := m.Vault.Open(sealed)
 	if err != nil || json.Unmarshal([]byte(raw), &p) != nil {
