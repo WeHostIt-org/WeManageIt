@@ -958,12 +958,17 @@ component RowMenu inherits Rectangle {
     }
 }
 
-// A ticked box, as the web's check boxes and switches.
+// A ticked box, as the web's check boxes and switches: a check box (or a
+// radio button) named `label`, one Tab stop, Space or Enter toggles it.
+// `decor` draws it only, for a row whose own Press already toggles it, so
+// the row stays one Tab stop.
 component Tick inherits Rectangle {
     in property <bool> on;
     in property <bool> off;
     // A radio button (a ring with a dot) rather than a check box.
     in property <bool> round;
+    in property <string> label;
+    in property <bool> decor;
     callback toggled;
     width: 18px;
     height: 18px;
@@ -988,11 +993,42 @@ component Tick inherits Rectangle {
         stroke-width: 3px;
         fill: transparent;
     }
-    PressArea {
-        enabled: !root.off;
-        ring-radius: root.border-radius;
-        clicked => {
-            root.toggled();
+    // The role is fixed per element, so the check box and the radio button
+    // are each their own press over the drawing.
+    if !root.decor && !root.round: Rectangle {
+        accessible-role: AccessibleRole.checkbox;
+        accessible-label: root.label;
+        accessible-checked: root.on;
+        accessible-enabled: !root.off;
+        accessible-action-default => {
+            if !root.off {
+                root.toggled();
+            }
+        }
+        PressArea {
+            enabled: !root.off;
+            ring-radius: root.border-radius;
+            clicked => {
+                root.toggled();
+            }
+        }
+    }
+    if !root.decor && root.round: Rectangle {
+        accessible-role: AccessibleRole.radio-button;
+        accessible-label: root.label;
+        accessible-checked: root.on;
+        accessible-enabled: !root.off;
+        accessible-action-default => {
+            if !root.off {
+                root.toggled();
+            }
+        }
+        PressArea {
+            enabled: !root.off;
+            ring-radius: root.border-radius;
+            clicked => {
+                root.toggled();
+            }
         }
     }
 }
@@ -1076,17 +1112,35 @@ component Head inherits Rectangle {
             alignment: center;
             horizontal-stretch: 0;
             // The web's segmented range (trail "seg"): the chosen one shaded.
-            if a.options.length > 0 && a.trail == "seg": Rectangle {
+            // One Tab stop; Left and Right choose (TabKeys).
+            if a.options.length > 0 && a.trail == "seg": range := Rectangle {
+                property <bool> ring;
                 height: 34px;
-                border-width: 1px;
+                border-width: self.ring ? 2px : 1px;
                 border-radius: 7px;
-                border-color: Graphite.edge;
+                border-color: self.ring ? Graphite.cyan : Graphite.edge;
                 clip: true;
                 HorizontalLayout {
                     for o[oi] in a.options: Rectangle {
                         width: sl.preferred-width + 22px;
                         background: oi == a.chosen ? Graphite.mint : transparent;
                         border-width: 0px;
+                        accessible-role: AccessibleRole.radio-button;
+                        accessible-label: o;
+                        accessible-checked: oi == a.chosen;
+                        accessible-action-default => {
+                            AppState.kube-pick(root.s.id, a.id, oi);
+                        }
+                        if oi == 0: TabKeys {
+                            count: a.options.length;
+                            current: a.chosen;
+                            chosen(n) => {
+                                AppState.kube-pick(root.s.id, a.id, n);
+                            }
+                            ring(on) => {
+                                range.ring = on;
+                            }
+                        }
                         Rectangle {
                             x: 0px;
                             width: oi > 0 ? 1px : 0px;
@@ -1097,9 +1151,9 @@ component Head inherits Rectangle {
                             color: oi == a.chosen ? Graphite.cyan : Graphite.secondary;
                             font-size: 14px;
                             font-weight: oi == a.chosen ? 700 : 500;
+                            accessible-role: AccessibleRole.none;
                         }
-                        Press {
-                            label: o;
+                        TouchArea {
                             mouse-cursor: pointer;
                             clicked => {
                                 AppState.kube-pick(root.s.id, a.id, oi);
@@ -1140,6 +1194,7 @@ component Head inherits Rectangle {
                     Tick {
                         on: a.chosen == 1;
                         off: a.off;
+                        label: a.label;
                         toggled => {
                             AppState.kube-act(root.s.id, a.id, -1, -1);
                         }
@@ -1372,6 +1427,7 @@ component SetRow inherits VerticalLayout {
             Tick {
                 on: root.r.on;
                 off: root.r.off;
+                label: root.r.cells[0].text + (root.r.cells[0].sub != "" ? ", " + root.r.cells[0].sub : "");
                 // pick 1 on a tick row: one of several choices (a radio).
                 round: root.r.pick == 1;
                 toggled => {
@@ -1551,9 +1607,11 @@ component SetRow inherits VerticalLayout {
                 VerticalLayout {
                     alignment: start;
                     padding-top: 2px;
+                    // The row's Press above toggles it: one Tab stop.
                     Tick {
                         on: root.r.on;
                         round: true;
+                        decor: true;
                         toggled => {
                             AppState.kube-act(root.sid, "toggle", root.ri, -1);
                         }
@@ -2415,6 +2473,7 @@ component Shell inherits VerticalLayout {
                     alignment: center;
                     Tick {
                         on: root.with-input;
+                        label: "Input for -f -";
                         toggled => {
                             AppState.kube-act(root.s.id, "toggle", -1, -1);
                         }
@@ -4499,6 +4558,7 @@ component Panel inherits Rectangle {
                         alignment: center;
                         Tick {
                             on: r.on;
+                            label: r.cells.length > 0 ? r.cells[0].text : "";
                             toggled => {
                                 AppState.kube-act(root.s.id, "toggle", ri, -1);
                             }
@@ -4985,16 +5045,36 @@ component Panel inherits Rectangle {
         }
         // The web's segmented view switch over a page (Schedules |
         // Timeline): its options in a white strip, the chosen one shaded.
-        if root.s.kind == 27 && root.s.actions.length > 0: Rectangle {
+        // One Tab stop; Left and Right choose (TabKeys).
+        if root.s.kind == 27 && root.s.actions.length > 0: view := Rectangle {
+            property <bool> ring;
             height: 40px;
             background: Graphite.panel;
             border-radius: 8px;
+            border-width: self.ring ? 2px : 0px;
+            border-color: Graphite.cyan;
             clip: true;
             HorizontalLayout {
                 alignment: start;
                 for o[oi] in root.s.actions[0].options: Rectangle {
                     width: segt.preferred-width + 26px;
                     background: oi == root.s.actions[0].chosen ? Graphite.mint : transparent;
+                    accessible-role: AccessibleRole.radio-button;
+                    accessible-label: o;
+                    accessible-checked: oi == root.s.actions[0].chosen;
+                    accessible-action-default => {
+                        AppState.kube-pick(root.s.id, root.s.actions[0].id, oi);
+                    }
+                    if oi == 0: TabKeys {
+                        count: root.s.actions[0].options.length;
+                        current: root.s.actions[0].chosen;
+                        chosen(n) => {
+                            AppState.kube-pick(root.s.id, root.s.actions[0].id, n);
+                        }
+                        ring(on) => {
+                            view.ring = on;
+                        }
+                    }
                     Rectangle {
                         x: 0px;
                         width: oi > 0 ? 1px : 0px;
@@ -5005,9 +5085,9 @@ component Panel inherits Rectangle {
                         color: oi == root.s.actions[0].chosen ? Graphite.cyan : Graphite.secondary;
                         font-size: 15px;
                         font-weight: 600;
+                        accessible-role: AccessibleRole.none;
                     }
-                    Press {
-                        label: o;
+                    TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
                             AppState.kube-pick(root.s.id, root.s.actions[0].id, oi);
@@ -5027,6 +5107,12 @@ component Panel inherits Rectangle {
         // boxed is open. A click sends kube-act(id, "toggle-open").
         if root.s.kind == 33: Press {
             label: root.s.title;
+            // Says whether it is open, as the web's <details>.
+            accessible-expandable: true;
+            accessible-expanded: root.s.boxed;
+            accessible-action-expand => {
+                AppState.kube-act(root.s.id, "toggle-open", -1, 0);
+            }
             height: root.s.boxed ? 64px : 84px;
             mouse-cursor: pointer;
             clicked => {

@@ -4,7 +4,7 @@
 // one-time secret dialog shows a token or key Core returns once.
 import { TextEdit, ScrollView } from "std-widgets.slint";
 import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
-import { Button, Tag, Press, PressArea, StateSurface, StateIcon, RequestId } from "basics.slint";
+import { Button, Tag, Press, PressArea, StateSurface, StateIcon, RequestId, TabKeys } from "basics.slint";
 import { SkeletonDialog } from "loading.slint";
 import { Icon, Status } from "infra.slint";
 import { Graphite } from "../theme/graphite.slint";
@@ -1138,6 +1138,9 @@ component FieldRow inherits VerticalLayout {
                 label: c;
                 ring-radius: parent.border-radius;
                 mouse-cursor: pointer;
+                // 24 and 25 are a closed and an open disclosure.
+                accessible-expandable: st == 24 || st == 25;
+                accessible-expanded: st == 25;
                 clicked => {
                     AppState.form-field-button(step, ci);
                 }
@@ -1461,12 +1464,16 @@ component FieldRow inherits VerticalLayout {
     // choices side by side and wrapping, as the web's fieldset.
     // A choice as the web's segmented tabs (item 19): the choices in one
     // strip, ruled between, the chosen one tinted; no label.
-    if f.kind == 9 && f.item == 19: HorizontalLayout {
+    // One Tab stop; Left and Right choose (TabKeys).
+    if f.kind == 9 && f.item == 19: seg19 := HorizontalLayout {
+        property <bool> ring;
         alignment: start;
         Rectangle {
             height: 40px;
             background: Graphite.panel;
             border-radius: 8px;
+            border-width: seg19.ring ? 2px : 0px;
+            border-color: Graphite.cyan;
             clip: true;
             HorizontalLayout {
                 alignment: start;
@@ -1476,6 +1483,21 @@ component FieldRow inherits VerticalLayout {
                     accessible-role: AccessibleRole.radio-button;
                     accessible-label: o;
                     accessible-checked: oi == f.chosen;
+                    accessible-action-default => {
+                        if !f.disabled {
+                            AppState.form-chosen(step, oi);
+                        }
+                    }
+                    if oi == 0 && !f.disabled: TabKeys {
+                        count: f.options.length;
+                        current: f.chosen;
+                        chosen(n) => {
+                            AppState.form-chosen(step, n);
+                        }
+                        ring(on) => {
+                            seg19.ring = on;
+                        }
+                    }
                     Rectangle {
                         x: 0px;
                         width: oi > 0 ? 1px : 0px;
@@ -1487,7 +1509,7 @@ component FieldRow inherits VerticalLayout {
                         font-size: 15px;
                         font-weight: 600;
                     }
-                    PressArea {
+                    TouchArea {
                         enabled: !f.disabled;
                         mouse-cursor: pointer;
                         clicked => {

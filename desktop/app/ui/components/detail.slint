@@ -353,6 +353,15 @@ component UseChart inherits VerticalLayout {
             color: Tokens.link;
             font-size: 13px;
             accessible-role: AccessibleRole.button;
+            accessible-label: "Show Data";
+            accessible-expandable: true;
+            accessible-expanded: root.data-open;
+            accessible-action-default => {
+                root.data-open = !root.data-open;
+            }
+            accessible-action-expand => {
+                root.data-open = !root.data-open;
+            }
             PressArea {
                 mouse-cursor: pointer;
                 clicked => {

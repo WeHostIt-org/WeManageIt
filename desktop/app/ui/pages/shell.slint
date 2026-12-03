@@ -821,11 +821,18 @@ export component ShellPage inherits Rectangle {
             reject
         }
         VerticalLayout {
-            HorizontalLayout {
+            // The page column comes before the sidebar in the tree, so Tab
+            // reaches the top bar first, as on the web; each is placed by
+            // hand to keep the sidebar on the left.
+            Rectangle {
                 vertical-stretch: 1;
-                Sidebar {}
-                VerticalLayout {
-                horizontal-stretch: 1;
+                min-width: Tokens.sidebar-width + main.min-width;
+                min-height: max(main.min-height, side.min-height);
+                main := VerticalLayout {
+                x: Tokens.sidebar-width;
+                y: 0px;
+                width: parent.width - Tokens.sidebar-width;
+                height: parent.height;
                 top := TopBar {}
                 VerticalLayout {
                     vertical-stretch: 1;
@@ -848,6 +855,11 @@ export component ShellPage inherits Rectangle {
                         text: "This part of WeManageIt comes to the desktop app in a later phase. It is open in your browser.";
                     }
                 }
+                }
+                side := Sidebar {
+                    x: 0px;
+                    y: 0px;
+                    height: parent.height;
                 }
             }
             StatusBar {}

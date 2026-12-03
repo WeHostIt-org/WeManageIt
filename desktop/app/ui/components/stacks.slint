@@ -159,6 +159,8 @@ component SavedStacks inherits Rectangle {
                     text: "Filters";
                     lead: StkIcons.filter;
                     pressed: AppState.stk-filters-open;
+                    accessible-expandable: true;
+                    accessible-expanded: AppState.stk-filters-open;
                     count: AppState.stk-chips.length > 0 ? "" + AppState.stk-chips.length : "";
                     clicked => {
                         AppState.stk-act("filters");

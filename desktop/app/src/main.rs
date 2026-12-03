@@ -204,6 +204,7 @@ fn main() {
     if let Some(which) = arg(&args, "--demo") {
         nav::wire_demo(&ui);
         demo::show(&ui, &which);
+        let _keys = demo_keys(&ui, &args);
         // --light shows any demo page in the light theme.
         if args.iter().any(|a| a == "--light") {
             state.set_theme_choice(1);
@@ -358,6 +359,54 @@ fn exit_after(ui: &AppWindow, args: &[String]) -> slint::Timer {
             let _ = slint::quit_event_loop();
         });
     }
+    timer
+}
+
+/// `--keys tab,enter,esc` (demo only): presses those keys in the window, one
+/// every half second from `--keys-after` seconds (default 20), so a keyboard
+/// check needs nothing outside the app.
+fn demo_keys(ui: &AppWindow, args: &[String]) -> slint::Timer {
+    use slint::platform::{Key, WindowEvent};
+    let timer = slint::Timer::default();
+    let Some(list) = arg(args, "--keys") else { return timer };
+    let after: u64 = arg(args, "--keys-after").and_then(|s| s.parse().ok()).unwrap_or(20);
+    let keys: Vec<slint::SharedString> = list
+        .split(',')
+        .filter_map(|k| {
+            Some(match k.trim() {
+                "tab" => Key::Tab.into(),
+                "backtab" => Key::Backtab.into(),
+                "enter" => Key::Return.into(),
+                "esc" => Key::Escape.into(),
+                "space" => " ".into(),
+                "left" => Key::LeftArrow.into(),
+                "right" => Key::RightArrow.into(),
+                "up" => Key::UpArrow.into(),
+                "down" => Key::DownArrow.into(),
+                _ => return None,
+            })
+        })
+        .collect();
+    let weak = ui.as_weak();
+    let next = Cell::new(0usize);
+    // The pacing timer lives in the first timer's callback.
+    let p = Rc::new(slint::Timer::default());
+    timer.start(slint::TimerMode::SingleShot, Duration::from_secs(after), move || {
+        let weak = weak.clone();
+        let keys = keys.clone();
+        let next = next.clone();
+        let p2 = p.clone();
+        p.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+            let (Some(ui), Some(text)) = (weak.upgrade(), keys.get(next.get()).cloned()) else {
+                p2.stop();
+                return;
+            };
+            next.set(next.get() + 1);
+            println!("key: {text:?}");
+            ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+        });
+    });
     timer
 }
 

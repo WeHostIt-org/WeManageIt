@@ -646,6 +646,14 @@ pub fn show(ui: &AppWindow, which: &str) {
     // sidebar's Workspace Home count shows everywhere (the live app polls
     // it every minute).
     s.set_invitations_count(1);
+    // A demo dialog closes on Cancel and Esc, as the app's, so a keyboard
+    // check can see it go and the focus come back.
+    let w = ui.as_weak();
+    s.on_form_cancel(move || {
+        if let Some(ui) = w.upgrade() {
+            ui.global::<AppState>().set_form_open(false);
+        }
+    });
     show_page(ui, base);
     if which == "loading" {
         s.set_list_rows(ModelRc::default());

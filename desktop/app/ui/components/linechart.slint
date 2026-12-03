@@ -156,7 +156,12 @@ export component LineChart inherits VerticalLayout {
         height: 32px;
         accessible-role: AccessibleRole.button;
         accessible-label: "Show Data";
+        accessible-expandable: true;
+        accessible-expanded: root.open;
         accessible-action-default => {
+            root.open = !root.open;
+        }
+        accessible-action-expand => {
             root.open = !root.open;
         }
         HorizontalLayout {

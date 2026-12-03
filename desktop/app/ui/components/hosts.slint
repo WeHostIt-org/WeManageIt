@@ -275,7 +275,14 @@ component Disclosure inherits HorizontalLayout {
         color: Graphite.foreground;
         font-size: 15px;
         accessible-role: AccessibleRole.button;
+        accessible-label: root.text;
+        // Says whether it is open, as the web's <details>.
+        accessible-expandable: true;
+        accessible-expanded: root.open;
         accessible-action-default => {
+            root.clicked();
+        }
+        accessible-action-expand => {
             root.clicked();
         }
         PressArea {

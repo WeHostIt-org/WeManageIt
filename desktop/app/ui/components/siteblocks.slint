@@ -898,6 +898,12 @@ export component SiteBlocks inherits VerticalLayout {
                 Press {
                     label: r.cells[0].text;
                     mouse-cursor: pointer;
+                    // Says whether it is open, as the web's <details>.
+                    accessible-expandable: true;
+                    accessible-expanded: r.on;
+                    accessible-action-expand => {
+                        AppState.kube-act(root.s.id, "toggle", ri, -1);
+                    }
                     clicked => {
                         AppState.kube-act(root.s.id, "toggle", ri, -1);
                     }
