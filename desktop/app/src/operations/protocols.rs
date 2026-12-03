@@ -635,8 +635,9 @@ fn grid3(rows: &mut Vec<KRow>, left: &[(i32, i32)], right: &[i32]) -> Vec<f32> {
 fn head_state(k: &mut crate::KSec, (tone, text): (i32, String), id: &str, on: bool, off: bool) {
     k.meta = text.into();
     k.note_tone = if tone == 0 { 9 } else { tone };
-    // The web's switch: a box saying On or Off.
-    let mut sw = act(id, if on { "On" } else { "Off" }, false);
+    // The web's switch: a box labelled Turned On, so the state beside it is
+    // not said twice (Off, Off).
+    let mut sw = act(id, "Turned On", false);
     sw.trail = "check".into();
     sw.chosen = i32::from(on);
     sw.off = off;
@@ -706,7 +707,7 @@ fn sftp_sec(p: &Value) -> crate::KSec {
         rows.push(status_row(&problem, 2));
         widths.extend([rows.len() as f32 - 1.0, -2.0, -1.0]);
     }
-    let mut k = sec("pr-sftp", 7, "SFTP And SCP");
+    let mut k = sec("pr-sftp", 7, "SFTP and SCP");
     k.rows = super::model(rows);
     k.widths = super::model(widths);
     k.cols = 3;
@@ -813,7 +814,7 @@ fn connectors_sec(x: &Value) -> crate::KSec {
         rows.push(row(vec![t("No connectors yet.").tone(23)]));
     }
     let mut k = crate::kube::table(
-        sec("pr-conn", 0, "SMB And NFS: LAN Connectors"),
+        sec("pr-conn", 0, "SMB and NFS: LAN Connectors"),
         &["Server", "Protocol", "Listens On", "Clients Allowed", "Shares Presented", "State", ""],
         &[0.07, 0.08, 0.15, 0.18, 0.26, 0.17, 0.09],
         rows,

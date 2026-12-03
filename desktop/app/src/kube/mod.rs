@@ -316,13 +316,20 @@ pub fn draw(st: &AppState, v: &View, c: &Choice, now: i64) {
         st.set_kube_on(false);
         st.set_stats(ModelRc::default());
         st.set_list_tabs(ModelRc::default());
-        st.set_list_crumbs(ModelRc::default());
+        // A header like a cluster's page, as the web's.
+        st.set_list_crumbs(strings(&["Infrastructure".to_string(), "Kubernetes".to_string()]));
         st.set_list_title("Kubernetes".into());
         st.set_list_tag(SharedString::new());
-        st.set_list_meta(ModelRc::default());
+        st.set_list_meta(model(vec![MetaPart { text: "Clusters reached through their API or the WeManageIt agent".into(), tone: -1 }]));
         st.set_list_header_actions(ModelRc::default());
         st.set_empty_title("No Clusters Connected".into());
         st.set_empty_text("Connect a cluster from Environments with its API address and a token, by importing a kubeconfig, or by running the WeManageIt agent inside the cluster.".into());
+        // Administrators alone may add one; the header has no primary.
+        st.set_empty_action(if crate::operations::is_admin(st) {
+            crate::pages::action("kube-connect", "+  Connect Cluster", true, false)
+        } else {
+            Default::default()
+        });
         return;
     }
     st.set_empty_title(SharedString::new());

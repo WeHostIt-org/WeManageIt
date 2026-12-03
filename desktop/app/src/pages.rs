@@ -1916,7 +1916,12 @@ impl App {
             let (title, text, button) = platforms::empty(kind);
             s.set_empty_title(title.into());
             s.set_empty_text(text.into());
-            s.set_empty_action(if button.is_empty() { ActionItem::default() } else { action("swarm-connect", button, true, false) });
+            // Connect Cluster is for administrators, as the web's.
+            s.set_empty_action(if button.is_empty() || (kind == Kind::Kubernetes && !crate::operations::is_admin(&s)) {
+                ActionItem::default()
+            } else {
+                action(if kind == Kind::Kubernetes { "kube-connect" } else { "swarm-connect" }, button, true, false)
+            });
         }
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
@@ -3042,6 +3047,10 @@ impl App {
         }
         match id {
             "env-connect" => return self.env_connect(),
+            "kube-connect" => {
+                let origin = self.client().map(|c| c.base_url().trim_end_matches('/').to_string()).unwrap_or_default();
+                return self.open_form(crate::environments::connect_cluster_form(&origin));
+            }
             "term-new" => return self.term_new(),
             "term-settings" => return self.term_settings(),
             "term-ssh" => return self.term_ssh(),

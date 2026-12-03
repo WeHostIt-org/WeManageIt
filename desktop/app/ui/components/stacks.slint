@@ -789,6 +789,18 @@ export component StacksBody inherits VerticalLayout {
                 font-size: 14px;
                 horizontal-alignment: center;
             }
+            // Plain, as the web's: the header's New Stack is the primary. The
+            // page is for administrators, who alone may add an environment.
+            if AppState.role-label == "Administrator": HorizontalLayout {
+                alignment: center;
+                padding-top: 8px;
+                Button {
+                    text: "+  Connect Environment";
+                    clicked => {
+                        AppState.env-connect();
+                    }
+                }
+            }
         }
     }
     if !AppState.stk-no-env: HorizontalLayout {

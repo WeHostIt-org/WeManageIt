@@ -655,7 +655,11 @@ impl App {
         setup(&s, section, tab);
         self.start_form(section, tab);
         *self.data.borrow_mut() = Data::None;
-        s.set_list_summary("Loading…".into());
+        // Status and Incidents say nothing above the table while its
+        // placeholder rows show, as the web's; the placeholder is the busy
+        // status.
+        let quiet = matches!(section, Section::Status | Section::Incidents);
+        s.set_list_summary(if quiet { SharedString::new() } else { "Loading…".into() });
         s.set_list_empty("Loading…".into());
         self.load();
     }

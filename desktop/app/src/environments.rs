@@ -446,6 +446,14 @@ pub fn connect_form(origin: &str) -> Form {
     f
 }
 
+/// Connect an Environment opened on the Kubernetes API choice, as the
+/// Kubernetes page's Connect Cluster.
+pub fn connect_cluster_form(origin: &str) -> Form {
+    let mut f = connect_form(origin);
+    f.fields[0].chosen = CONNECTIONS.iter().position(|c| c.0 == "kubernetes").unwrap_or(0);
+    f
+}
+
 /// Edit Environment: its name, endpoint, tags and, when asked, new
 /// credentials (the saved ones are never shown).
 pub fn edit_form(e: &Value) -> Form {
@@ -905,6 +913,15 @@ mod tests {
         assert_eq!(every(300), "5m");
         assert_eq!(every(7200), "2h");
         assert_eq!(lines("one two three", 7), 2);
+    }
+
+    #[test]
+    fn connect_cluster_opens_on_the_kubernetes_api() {
+        let mut f = connect_cluster_form("https://core.example");
+        (f.adjust)(&mut f);
+        assert_eq!(CONNECTIONS[f.fields[0].chosen].0, "kubernetes");
+        assert!(f.fields.iter().any(|x| !x.hidden && x.key == "tls.ca"));
+        assert!(f.fields.iter().all(|x| x.hidden || x.label != "Install as"));
     }
 
     #[test]

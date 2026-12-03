@@ -332,7 +332,8 @@ fn platform_empty(s: &AppState, which: &str) {
     let (title, text, button) = platforms::empty(kind);
     s.set_empty_title(title.into());
     s.set_empty_text(text.into());
-    s.set_empty_action(if button.is_empty() { ActionItem::default() } else { crate::pages::action("swarm-connect", button, true, false) });
+    let id = if kind == Kind::Kubernetes { "kube-connect" } else { "swarm-connect" };
+    s.set_empty_action(if button.is_empty() { ActionItem::default() } else { crate::pages::action(id, button, true, false) });
     if kind == Kind::Swarm {
         s.set_list_crumbs(ModelRc::new(VecModel::from(vec![slint::SharedString::from("Infrastructure"), slint::SharedString::from("Docker Swarm")])));
     }

@@ -854,8 +854,11 @@ component Management inherits VerticalLayout {
 export component HostsBody inherits VerticalLayout {
     spacing: 20px;
     alignment: start;
-    if AppState.host-none: Box {
-        height: 120px;
+    if AppState.host-none: none := Box {
+        // Administrators get the way out, as the web's: Connect Environment,
+        // the primary here since the page header has none.
+        property <bool> admin: AppState.role-label == "Administrator";
+        height: self.admin ? 120px + Tokens.control-height + 16px : 120px;
         VerticalLayout {
             padding: 24px;
             spacing: 8px;
@@ -864,6 +867,17 @@ export component HostsBody inherits VerticalLayout {
             }
             Muted {
                 text: "Host details appear here once an engine is connected.";
+            }
+            if none.admin: HorizontalLayout {
+                alignment: start;
+                padding-top: 8px;
+                Button {
+                    text: "+  Connect Environment";
+                    primary: true;
+                    clicked => {
+                        AppState.env-connect();
+                    }
+                }
             }
         }
     }
