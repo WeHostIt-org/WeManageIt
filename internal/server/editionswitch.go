@@ -67,9 +67,12 @@ var editionData = map[string][2]string{
 	"templates":      {"app_deployments", "template_id NOT LIKE 'addon:%'"},
 	"triggers":       {"event_triggers", ""},
 	"uptime":         {"uptime_monitors", ""},
-	"webviews":       {"webview_boards", ""},
-	"websites":       {"website_releases", ""},
-	"workspaces":     {"workspaces", ""},
+	// Risk acceptances, suppressions and mitigations people recorded on
+	// findings (WeSecureIt and the full WeManageIt).
+	"vulnerabilities": {"vuln_exceptions", ""},
+	"webviews":        {"webview_boards", ""},
+	"websites":        {"website_releases", ""},
+	"workspaces":      {"workspaces", ""},
 }
 
 // editionRecord is what the settings key "edition" holds.

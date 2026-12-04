@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
 )
 
@@ -67,7 +68,7 @@ func CycloneDX(inv Inventory, now time.Time) ([]byte, error) {
 		"version":      1,
 		"metadata": map[string]any{
 			"timestamp": now.UTC().Format(time.RFC3339),
-			"tools":     map[string]any{"components": []map[string]string{{"type": "application", "name": "WeManageIt"}}},
+			"tools":     map[string]any{"components": []map[string]string{{"type": "application", "name": edition.Product()}}},
 			"component": target,
 		},
 		"components":   components,
@@ -145,7 +146,7 @@ func SPDX(inv Inventory, now time.Time) ([]byte, error) {
 		"SPDXID":            "SPDXRef-DOCUMENT",
 		"name":              inv.Name,
 		"documentNamespace": "https://spdx.wemanageit.invalid/" + inv.Kind + "/" + inv.ID + "/" + platform.ID(),
-		"creationInfo":      map[string]any{"created": now.UTC().Format(time.RFC3339), "creators": []string{"Tool: WeManageIt"}},
+		"creationInfo":      map[string]any{"created": now.UTC().Format(time.RFC3339), "creators": []string{"Tool: " + edition.Product()}},
 		"packages":          packages,
 		"relationships":     rels,
 	}

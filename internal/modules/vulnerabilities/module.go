@@ -114,9 +114,14 @@ type Module struct {
 	// Dir holds temporary image archives and SBOMs while they are made.
 	// StepTime, when set, replaces the policy's step time (tests).
 	StepTime time.Duration
-	Dir      string
-	Now      func() time.Time
-	wake     chan struct{}
+	// Serves reports whether Core's edition serves a module; nil (the full
+	// edition) serves every one. A standalone edition fixes findings only by
+	// replacing containers' images and installing host packages
+	// (edition.go).
+	Serves func(module string) bool
+	Dir    string
+	Now    func() time.Time
+	wake   chan struct{}
 }
 
 // Settings controls automatic scans and advisory data.

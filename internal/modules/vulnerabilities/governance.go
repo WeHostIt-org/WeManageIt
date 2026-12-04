@@ -356,6 +356,13 @@ func (m *Module) saveGovernance(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The policy changed; reload it")
 		return
 	}
+	// Without backup policies a backup before each step can be turned off,
+	// or kept as the full WeManageIt set it, but not turned on or changed.
+	if !m.backupsIncluded() && in.Remediation.BackupMaxAgeHours > 0 &&
+		(in.Remediation.BackupMaxAgeHours != current.Remediation.BackupMaxAgeHours || (in.Remediation.BackupFirst && !current.Remediation.BackupFirst)) {
+		platform.Error(w, 400, backupNotIncluded())
+		return
+	}
 	if aiKeyKeptForNewHost(current.AI.BaseURL, in.AI.BaseURL, current.AI.HasKey, key, clear) {
 		platform.Error(w, 400, "The AI API address moved to another host: re-enter the API key for it, or clear the saved key")
 		return

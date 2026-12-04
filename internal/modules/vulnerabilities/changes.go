@@ -83,7 +83,7 @@ func (m *Module) stackChange(ctx context.Context, environmentID, project string,
 	sf, err := m.Stack(ctx, environmentID, project)
 	switch {
 	case err != nil:
-		c.Detail = fmt.Sprintf("%s is not a saved stack, so WeManageIt cannot change it: change %s where it is defined", project, describe())
+		c.Detail = fmt.Sprintf("%s is not a saved stack, so %s cannot change it: change %s where it is defined", project, product(), describe())
 		return c
 	case sf.HostFiles:
 		c.Detail = fmt.Sprintf("%s uses files on the server: change %s there", project, describe())

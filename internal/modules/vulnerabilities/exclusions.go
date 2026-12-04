@@ -44,7 +44,7 @@ type ExcludeRequest struct {
 
 // unmanagedReason is what an automatic exclusion says.
 func unmanagedReason(project string) string {
-	return "Managed outside WeManageIt (Compose project " + project + ")"
+	return "Managed outside " + product() + " (Compose project " + project + ")"
 }
 
 // excludes says whether an exclusion covers a container (or, for "", the
@@ -109,8 +109,12 @@ func splitPlaces(places []PlanPlace, exclusions []Exclusion) (run []PlanPlace, e
 }
 
 // savedStack is the ID of the saved Stack for a Compose project on a
-// server, or "".
+// server, or "". Without Stacks in the edition no project is one: their
+// containers are left to a person.
 func (m *Module) savedStack(ctx context.Context, environmentID, project string) string {
+	if !m.stacksIncluded() {
+		return ""
+	}
 	var id string
 	_ = m.DB.QueryRow(ctx, `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, environmentID, project).Scan(&id)
 	return id
@@ -275,7 +279,11 @@ func (m *Module) includePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if plan.Exclusions[n].Auto {
-		platform.Error(w, 409, "WeManageIt does not manage this Compose project; save it as a Stack and make the plan again, or substitute a Procedure for the step")
+		if !m.stacksIncluded() {
+			platform.Error(w, 409, product()+" does not redeploy Compose projects; update this one where it is managed, then scan again")
+			return
+		}
+		platform.Error(w, 409, product()+" does not manage this Compose project; save it as a Stack and make the plan again, or substitute a Procedure for the step")
 		return
 	}
 	if plan.Status == "stale" || plan.Auto != "" {

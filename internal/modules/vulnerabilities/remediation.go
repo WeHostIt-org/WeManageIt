@@ -795,7 +795,11 @@ func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, 
 		if t == nil {
 			id := m.savedStack(ctx, env, project)
 			if id == "" {
-				unmanaged = append(unmanaged, name+": "+unmanagedReason(project)+"; update it there, or save it as a Stack")
+				how := "; update it there, or save it as a Stack"
+				if !m.stacksIncluded() {
+					how = "; update it there"
+				}
+				unmanaged = append(unmanaged, name+": "+unmanagedReason(project)+how)
 				continue
 			}
 			t = &Target{Kind: "stack", Name: project, StackID: id, Services: []string{}}
@@ -914,6 +918,13 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}
+	// A standalone edition replaces images and installs host packages only:
+	// other steps (from a plan the full WeManageIt made) are left to a person.
+	if why := m.fixNotIncluded(item, run.Procedures[strconv.Itoa(res.Index)]); why != "" {
+		res.Status, res.Detail, res.Manual = "manual", "Not run: "+why, []string{why}
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	// Which server, and for images which containers: those it was approved
 	// for that still run them.
 	type place struct {
@@ -1007,13 +1018,17 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			}
 			res.Manual = append(res.Manual, unmanaged...)
 			if len(targets) == 0 {
-				fmt.Fprintf(out, "  %s: WeManageIt redeploys nothing here: %s\n", p.env.Name, strings.Join(unmanaged, "; "))
+				fmt.Fprintf(out, "  %s: %s redeploys nothing here: %s\n", p.env.Name, product(), strings.Join(unmanaged, "; "))
 				continue
 			}
 		}
 		// Backup gate.
 		if g.Remediation.BackupMaxAgeHours > 0 {
 			if m.Backup == nil {
+				if !m.backupsIncluded() {
+					fail("%s", backupNotIncluded())
+					return
+				}
 				fail("The backup gate is on but backups are unavailable")
 				return
 			}
