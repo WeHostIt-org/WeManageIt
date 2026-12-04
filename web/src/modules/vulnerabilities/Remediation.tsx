@@ -4,6 +4,7 @@ import { CalendarClock, Play, Plus, X } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useLive } from "../../lib/live";
+import { isStandalone, serves, useEdition } from "../../lib/edition";
 import type { Job } from "../jobs/Executions";
 import {
   date,
@@ -97,6 +98,11 @@ export function PlanAmendment({
     [procedures, setProcedures] = useState(saved.procedures),
     [base, setBase] = useState(saved),
     [error, setError] = useState("");
+  // Standalone apps (WeSecureIt) fix findings by replacing images and
+  // installing host packages only: substitutions a plan of the full
+  // WeManageIt has can be cleared there, and none added.
+  const edition = useEdition();
+  const substitutions = !isStandalone(edition) || saved.procedures !== "";
   // When the plan changes elsewhere, untouched fields follow it; edited
   // ones are kept, with an offer to reload.
   const edited = override !== base.override || procedures !== base.procedures;
@@ -140,7 +146,9 @@ export function PlanAmendment({
   }
   return (
     <details className="plan-amendment">
-      <summary>Override and Procedure Substitutions</summary>
+      <summary>
+        {substitutions ? "Override and Procedure Substitutions" : "Override"}
+      </summary>
       <p className="muted">
         Part of what is approved: saving returns the plan to draft, to be
         reviewed or approved again
@@ -155,13 +163,22 @@ export function PlanAmendment({
           onChange={(e) => setOverride(e.target.value)}
         />
       </Field>
-      <Field label="Procedures instead of steps (step=Procedure ID, comma-separated)">
-        <input
-          className="mono"
-          value={procedures}
-          onChange={(e) => setProcedures(e.target.value)}
-        />
-      </Field>
+      {substitutions && (
+        <Field
+          label="Procedures instead of steps (step=Procedure ID, comma-separated)"
+          hint={
+            isStandalone(edition)
+              ? `Procedure substitutions are not included in ${edition.product}: clear them to run the plan here.`
+              : undefined
+          }
+        >
+          <input
+            className="mono"
+            value={procedures}
+            onChange={(e) => setProcedures(e.target.value)}
+          />
+        </Field>
+      )}
       <div className="form-actions">
         <Button busyLabel="Saving…" onClick={() => save()}>
           Save and Ask for Approval Again
@@ -352,6 +369,12 @@ export function PolicyMore({
   const r = policy.remediation;
   const setRemediation = (change: Partial<Policy["remediation"]>) =>
     setPolicy({ ...policy, remediation: { ...r, ...change } });
+  // A backup before each step needs backup policies. Where the edition has
+  // none (WeSecureIt), one the full WeManageIt set shows, to be turned off.
+  const edition = useEdition();
+  const withBackups = serves(edition, "backuppolicies");
+  const [backupSet] = useState(r.backupMaxAgeHours > 0);
+  const backups = withBackups || backupSet;
   const setWindow = (i: number, change: Partial<Window>) =>
     setPolicy({
       ...policy,
@@ -487,12 +510,15 @@ export function PolicyMore({
         Run only in maintenance windows, unless overridden with a reason
       </label>
       <div className="form-grid">
-        {number(
-          "Backup no older than (hours)",
-          r.backupMaxAgeHours,
-          (n) => setRemediation({ backupMaxAgeHours: n }),
-          "0 turns the backup gate off.",
-        )}
+        {backups &&
+          number(
+            "Backup no older than (hours)",
+            r.backupMaxAgeHours,
+            (n) => setRemediation({ backupMaxAgeHours: n }),
+            withBackups
+              ? "0 turns the backup gate off."
+              : `Backups are not included in ${edition.product}: set 0 to run fixes here.`,
+          )}
         {number(
           "Batch size",
           r.batchSize,
@@ -512,15 +538,17 @@ export function PolicyMore({
           "How long one change may take, such as a Compose up waiting for health checks, before the step fails and rolls back. 5–240.",
         )}
       </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          disabled={!admin}
-          checked={r.backupFirst}
-          onChange={(e) => setRemediation({ backupFirst: e.target.checked })}
-        />
-        Back the Server up first when it has no recent backup
-      </label>
+      {withBackups && (
+        <label className="check">
+          <input
+            type="checkbox"
+            disabled={!admin}
+            checked={r.backupFirst}
+            onChange={(e) => setRemediation({ backupFirst: e.target.checked })}
+          />
+          Back the Server up first when it has no recent backup
+        </label>
+      )}
       <h4>Weekly Report</h4>
       <label className="check">
         <input
@@ -701,14 +729,16 @@ export function PolicyMore({
             ["planArchiveDays", "Idle remediation plans, then archived"],
             ["planDeleteDays", "Archived remediation plans"],
           ] as [keyof Policy["retention"], string][]
-        ).map(([k, label]) =>
-          number(label, policy.retention[k], (n) =>
-            setPolicy({
-              ...policy,
-              retention: { ...policy.retention, [k]: n },
-            }),
-          ),
-        )}
+        )
+          .filter(([k]) => withBackups || k !== "backupRunDays")
+          .map(([k, label]) =>
+            number(label, policy.retention[k], (n) =>
+              setPolicy({
+                ...policy,
+                retention: { ...policy.retention, [k]: n },
+              }),
+            ),
+          )}
       </div>
     </>
   );

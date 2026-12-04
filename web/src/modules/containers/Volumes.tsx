@@ -21,6 +21,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
+import { serves, useEdition } from "../../lib/edition";
 
 type Volume = {
   name: string;
@@ -244,6 +245,7 @@ export default function Volumes({
   onConnect?: () => void;
 }) {
   const admin = user.role === "admin";
+  const withHosts = serves(useEdition(), "hosts");
   const base = `/environments/${selected}/volumes`;
   const [volumes, setVolumes] = useState<Volume[]>([]),
     [sizes, setSizes] = useState(false),
@@ -286,8 +288,9 @@ export default function Volumes({
     setSizes(false);
     setHostFiles(false);
     void load(false);
-    // Host management is admin-only; it lets admins browse local volumes.
-    if (admin && selected)
+    // Host management is admin-only; it lets admins browse local volumes,
+    // where the edition runs it (not in WeSecureIt).
+    if (admin && selected && withHosts)
       api<HostDetails>(`/environments/${selected}/host`)
         .then((d) =>
           setHostFiles(d.management.enabled && d.management.available),
