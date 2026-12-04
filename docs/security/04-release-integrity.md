@@ -32,6 +32,12 @@ checksums.
   app checks the signature and each file's SHA-256 itself. A release with no installers
   has no `desktop` section.
 
+  The standalone apps' images ([Editions](../EDITIONS.md)), such as `wemonitorit`, are
+  signed the same way and named in the same manifest under their image name
+  (`"wemonitorit":{"repository":"…/wemonitorit","digest":"sha256:…"}`). The release job
+  lists them in `release/edition-images.txt`, one checked index per line. A standalone
+  app's in-app upgrade installs only the digest under its own name.
+
   It signs the manifest with the same key (`cosign sign-blob`) and appends the digests, the
   manifest and its signature to the release notes. The manifest and signature go in two
   HTML comments, `wemanageit-release-manifest:` and `wemanageit-release-signature:`, both

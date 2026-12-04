@@ -12,19 +12,36 @@ WeManageIt runs as the full product or as one of four standalone apps. Each is a
 | `vulnerabilities` | WeSecureIt, the Vulnerabilities edition of WeManageIt | Vulnerability scans of servers, containers and registries, the software inventory and remediation |
 | `backup` | WeRecoverIt, the Backup edition of WeManageIt | Backup policies, repositories and restores of your servers' data |
 
-Every edition also includes what any of them needs to run: sign-in, users and security, the audit trail, settings, executions with their procedures and schedules, live updates, alerts and notification channels, Core's own metrics, logs, traces, certificates, health and replicas, upgrades, the API, and Core's own database snapshots. The standalone apps that work with servers also include server enrollment through the agent.
+Every edition also includes what any of them needs to run: sign-in, users and security (with the report of how each network path is encrypted), the audit trail, settings, executions with their procedures and schedules, live updates, alerts and notification channels, Core's own metrics, logs, traces, certificates, health and replicas, upgrades, the API, and Core's own database snapshots. The standalone apps that work with servers also include server enrollment through the agent.
 
 ## Choosing an Edition
 
-Set `WMI_EDITION` in Core's environment to one of the IDs above. When it is not set, Core runs the edition its image was built for, which is `full` for every image published today. An unknown value stops Core at startup with an error that lists the valid IDs.
+Set `WMI_EDITION` in Core's environment to one of the IDs above. When it is not set (or empty), Core runs the edition its image was built for: `full` for the `server` image, `status` for the `wemonitorit` image. An unknown value stops Core at startup with an error that lists the valid IDs.
 
-Advanced: `WMI_MODULES` adds modules to a standalone edition, as a comma-separated list of module IDs (such as `containers,hosts`); unknown IDs stop Core at startup.
+Each standalone app has its own image and Compose file, released with the server under the same version and the same signed manifest:
+
+| App | Image | Compose file | Guide |
+|---|---|---|---|
+| WeMonitorIt | `wemonitorit` | `compose.status.yaml` | [Installing WeMonitorIt](WEMONITORIT.md) |
+
+An app's image is the server's, built for its edition: the same Core, without the tools only the full WeManageIt uses (Trivy, Helm, kubectl and omnictl). The in-app upgrade of a standalone app installs the newest signed image of the same app. WeObserveIt, WeSecureIt and WeRecoverIt are not published yet.
+
+Advanced: `WMI_MODULES` adds modules to a standalone edition, as a comma-separated list of module IDs (such as `containers,hosts`); unknown IDs stop Core at startup. A module that needs one of the left-out tools, such as `vulnerabilities` (Trivy) or `kubernetes` (Helm and kubectl), needs the `server` image. Only the four apps as published are documented and tested.
 
 ## Switching Editions
 
 All editions share one database schema: every edition runs every database migration. You can therefore switch an installation from one edition to another on the same database, for example from WeMonitorIt to full WeManageIt, by changing `WMI_EDITION` (or the image) and restarting Core.
 
 Data that belongs to parts an edition does not run stays in the database, untouched but inactive: its API routes are not served and its background work does not run. For example, change-calendar freeze windows do not hold up executions in an edition without the change calendar. Switching back to an edition that includes those parts makes the data active again.
+
+**Moving up** (from a standalone app to the full WeManageIt) needs nothing more: switch the image to `server` (or set `WMI_EDITION=full`) and restart. Everything the app kept works as before, and the full WeManageIt's other parts start empty. [Installing WeMonitorIt](WEMONITORIT.md#move-to-the-full-wemanageit) walks through it with Compose.
+
+**Moving down** (from the full WeManageIt, or from an app with more parts, to a standalone app) is allowed, but warns. Core records the edition it runs in the database (the `edition` setting). When a standalone app starts on a database that holds data of parts it does not run, such as Compose stacks, Kubernetes clusters, Flows or workspaces, Core:
+
+- logs a warning at start-up that names those parts and the edition the database last ran;
+- keeps an **Inactive data** warning open in Instance health, which administrators see in the health banner and through their alerters, until they acknowledge it, the data is gone, or Core runs an edition that serves it.
+
+Nothing is deleted or changed: moving back up makes the data active again. Monitors of a type the app leaves out (stack, Kubernetes and Swarm monitors in WeMonitorIt) keep running as before, but cannot be created or edited there.
 
 ## What Clients See
 
@@ -37,10 +54,15 @@ The web app reads the edition from `GET /api/auth/status` and shows a standalone
 - **Name.** The sidebar, the loading screen and the window title show the app's name, such as WeMonitorIt, with "Part Of WeManageIt" under it.
 - **Sign-in and first-run setup.** The sign-in page shows the app's name. First-run setup reads "Set Up WeRecoverIt" (for example) and asks for the setup token from the server's log to create the first administrator.
 - **Navigation.** The sidebar, the area menu and the command palette list only the pages of the parts the app runs. The app opens on its own main page: Monitors in WeMonitorIt, Dashboards in WeObserveIt, Vulnerabilities in WeSecureIt and Backups in WeRecoverIt (Servers for people who are not administrators). Automation workspaces, Websites, File Sharing and guest sign-ins for apps are not part of any standalone app; users, groups, sign-in providers and the rest of Identity & Access stay.
-- **Not Included.** A link to a page the app does not run, such as a bookmark from the full WeManageIt, shows a Not Included card in the page's place instead of an error, with a link to this guide and a button back to the app's main page. Controls the app leaves out say so in the same way: monitor types for stacks, Kubernetes and Swarm in WeMonitorIt, and the backup policies on the Backups page of apps other than WeRecoverIt, which keep Core's own database snapshots.
+- **Not Included.** A link to a page the app does not run, such as a bookmark from the full WeManageIt, shows a Not Included card in the page's place instead of an error, with a link to this guide and a button back to the app's main page. Pages the app keeps leave out what belongs to parts it does not run: a Server's page in WeMonitorIt shows its overview without containers, host, telemetry or cost tabs; Environments offers no Kubernetes clusters; Servers leaves out SSH certificates and SSH Servers; My Notifications, Routes and Subscribers leave out on-call contact methods, escalation policies and Flows.
+- **Product name.** Messages name the app: sign-in errors, password reset and test emails, authenticator apps (the TOTP issuer and passkey name), alerts about Core's own network and canaries, public status pages ("Powered by WeMonitorIt") and the pages of the parts the app runs. Controls the app leaves out say so in the same way: monitor types for stacks, Kubernetes and Swarm in WeMonitorIt, and the backup policies on the Backups page of apps other than WeRecoverIt, which keep Core's own database snapshots.
 - **About.** Settings has an About category with one card: what the app runs, that it is part of WeManageIt, and that you can move to the full WeManageIt on the same database (see [Switching Editions](#switching-editions)). The card only informs; nothing in it changes the installation.
 - **Settings.** Cards and links for parts the app does not run are left out, such as Automation workspaces, Configuration as Code, Teleport, Flows and Search.
 
+## Enforced by Core
+
+Core, not only the web app, keeps an edition to its parts: routes of absent parts answer 404, their background work does not run, and the API contract and API key scopes list only what the edition serves. WeMonitorIt also refuses to save monitors that check what it does not manage (stacks, Kubernetes workloads, Swarm services, and containers on a Server rather than through a Docker socket host); Docker socket hosts, Servers and the agents' vantage points stay.
+
 ## Availability
 
-The standalone apps' images and Compose files are not published yet. Until they are, every published image runs the full edition unless you set `WMI_EDITION`. WeManageIt Desktop does not yet trim its sidebar for a standalone edition; pages of parts the edition does not run show errors there because their API routes are not served.
+WeMonitorIt's image (`wemonitorit`) and Compose file (`compose.status.yaml`) are built and released with every version; see [Installing WeMonitorIt](WEMONITORIT.md). The other three apps are not published yet; until they are, run them from the `server` image with `WMI_EDITION`. WeManageIt Desktop does not yet trim its sidebar for a standalone edition; pages of parts the edition does not run show errors there because their API routes are not served.
