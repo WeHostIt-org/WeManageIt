@@ -54,6 +54,10 @@
           "label": "Installing WeObserveIt"
         },
         {
+          "file": "WERECOVERIT.md",
+          "label": "Installing WeRecoverIt"
+        },
+        {
           "file": "LIVE-UPDATES.md",
           "label": "Live Updates"
         },

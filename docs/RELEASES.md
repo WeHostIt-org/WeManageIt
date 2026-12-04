@@ -7,8 +7,9 @@ GitLab CI builds these images and publishes them to the project's container regi
 | `$CI_REGISTRY_IMAGE/server` | Core: the API, web app and background workers. It includes git, Deno (for Actions), and the docker CLI with Compose and Buildx (for stacks and builds). |
 | `$CI_REGISTRY_IMAGE/agent` | The agent for Docker hosts (with the Docker socket mounted, see [Agent setup](AGENT-SETUP.md#docker-container)) and Kubernetes clusters (`deploy/kubernetes-agent.yaml`). It includes the docker CLI with Compose and Buildx, and a shell. |
 | `$CI_REGISTRY_IMAGE/runner` | The bundled runner, for scripts set to run on WeManageIt ([Workers](WORKERS.md#the-bundled-runner)). |
-| `/wemonitorit` | WeMonitorIt, the Status edition of WeManageIt ([Editions](EDITIONS.md), [Installing WeMonitorIt](WEMONITORIT.md)): the same Core, which runs `WMI_EDITION=status` unless told otherwise, without Trivy, Helm, kubectl and omnictl. |
-| `/weobserveit` | WeObserveIt, the Observe edition of WeManageIt ([Installing WeObserveIt](WEOBSERVEIT.md)): the same Core, which runs `WMI_EDITION=observe` unless told otherwise, without Trivy, Helm, kubectl and omnictl. |
+| `$CI_REGISTRY_IMAGE/wemonitorit` | WeMonitorIt, the Status edition of WeManageIt ([Editions](EDITIONS.md), [Installing WeMonitorIt](WEMONITORIT.md)): the same Core, which runs `WMI_EDITION=status` unless told otherwise, without Trivy, Helm, kubectl and omnictl. |
+| `$CI_REGISTRY_IMAGE/weobserveit` | WeObserveIt, the Observe edition of WeManageIt ([Installing WeObserveIt](WEOBSERVEIT.md)): the same Core, which runs `WMI_EDITION=observe` unless told otherwise, without Trivy, Helm, kubectl and omnictl. |
+| `$CI_REGISTRY_IMAGE/werecoverit` | WeRecoverIt, the Backup edition of WeManageIt ([Installing WeRecoverIt](WERECOVERIT.md)): the same Core, which runs `WMI_EDITION=backup` unless told otherwise, without Trivy, Helm, kubectl and omnictl. Backups run on the `agent` image, which carries restic and rclone. |
 
 Each standalone app's image is built from the server's `Dockerfile` to its `edition` target, with the app's edition baked in as the default (`scripts/image-args.sh` holds the list; `EDITION_IMAGES` in `.gitlab-ci.yml` names the apps CI publishes). Every image is released together, under one version and one signed manifest.
 
@@ -46,7 +47,7 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
   - runs the Go, client and integration tests;
   - builds every image (server, agent, runner and the standalone apps') for `linux/amd64` and runs the same smoke tests, by hand on unprotected branches. Nothing is pushed;
   - builds the website's docs bundle (the `docs-bundle` job), so a change that would break it shows up before it is merged.
-- **Default branch:** runs the release job described above, then publishes the release's docs to the website (see [Docs on the website](#docs-on-the-website)) and runs container scanning of the released `server:latest`, `agent:latest`, `runner:latest`, `wemonitorit:latest` and `weobserveit:latest`.
+- **Default branch:** runs the release job described above, then publishes the release's docs to the website (see [Docs on the website](#docs-on-the-website)) and runs container scanning of the released `server:latest`, `agent:latest`, `runner:latest`, `wemonitorit:latest`, `weobserveit:latest` and `werecoverit:latest`.
 - SAST, secret detection and dependency scanning run as before. The Auto DevOps template was replaced by these explicit security templates. Its own build and Kubernetes deploy jobs would have built a third image and needed a cluster.
 - Tag pipelines are skipped, because the release job creates the tags.
 

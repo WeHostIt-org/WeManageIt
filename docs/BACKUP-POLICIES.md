@@ -8,6 +8,8 @@ Backup policies back up servers' files, Docker volumes and command output, such 
 
 Restoring needs only restic and the repository password, not WeManageIt.
 
+WeRecoverIt, the Backup edition as an app of its own, has everything on this page except the [backup gate before updates](#backup-gate-before-updates), which only the full WeManageIt's updates consult, and new shared values for repositories ([Installing WeRecoverIt](WERECOVERIT.md#what-werecoverit-leaves-out)).
+
 Find them under **Backup & Recovery → Backups**, whose tabs follow how you work through backups:
 
 - **Overview:** whether everything is protected (below)

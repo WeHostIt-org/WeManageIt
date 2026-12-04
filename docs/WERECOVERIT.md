@@ -1,0 +1,163 @@
+# Installing WeRecoverIt
+
+WeRecoverIt is the Backup edition of WeManageIt: backup policies, repositories, snapshots and restores of your servers' files, Docker volumes, containers, databases and whole machines, as an app of its own. It is the same Core as the full WeManageIt, started as the `backup` edition ([Editions](EDITIONS.md)), so it has the same sign-in, users and security, audit trail, alerts and notification channels, executions, Procedures and Schedules, in-app upgrades and database snapshots. It runs with Docker Compose: Core, its PostgreSQL database, and an agent on every Server you back up.
+
+Backups run only on agents. WeRecoverIt plans them, schedules them and keeps the catalog of snapshots; each Server's agent runs [restic](https://restic.net), so data is encrypted on the Server before it leaves, and a repository can be restored with restic and its password alone, without WeRecoverIt. A WeRecoverIt without an enrolled agent has nothing to back up but its own database.
+
+## What You Need
+
+- A Linux host with Docker Engine and the Compose plugin, for WeRecoverIt.
+- Access to the registry that publishes WeManageIt's images. The Compose file reads it from `WMI_REGISTRY`; its default, `registry.example.com/wemanageit`, is a placeholder that does not resolve, so set it to the registry you were given. When the registry is private, `docker login <registry host>` first, with a token that can read images.
+- Port 9387 open to the people who use WeRecoverIt and to the agents on your Servers. Agents connect out to WeRecoverIt over HTTPS; no port needs to be open on the Servers.
+- Somewhere to keep backups: a directory or disk on a Server, an S3-compatible bucket, an SFTP server, a restic REST server, or anything rclone reaches ([Repositories](BACKUP-POLICIES.md#repositories)). Keep at least one copy away from the Servers it protects.
+
+## Install
+
+1. Copy `compose.backup.yaml` from the release (or this repository) to a directory on the host.
+2. Next to it, create a `.env` file with the registry, and the version if you do not want `latest`:
+
+   ```
+   WMI_REGISTRY=registry.example.com/wemanageit
+   WMI_TAG=latest
+   ```
+
+   Replace the registry with your own. Pin a version (such as `1.30.0`) to upgrade by hand; `latest` can be upgraded in the app.
+3. Create the database password, readable only by root:
+
+   ```
+   mkdir -p .secrets
+   openssl rand -base64 32 > .secrets/db_password
+   chmod 600 .secrets/db_password
+   ```
+
+4. Start it:
+
+   ```
+   docker compose -f compose.backup.yaml up -d
+   ```
+
+5. Open `https://<host>:9387`. WeRecoverIt serves HTTPS with a certificate from its own authority; set `TLS_HOSTNAMES` (the names and addresses people and agents use) or `TLS_ACME_DOMAINS` in `.env` as in [TLS](TLS.md). Set Up WeRecoverIt asks for the setup token from the log:
+
+   ```
+   docker compose -f compose.backup.yaml logs app | grep "setup token"
+   ```
+
+   and creates the first administrator.
+
+WeRecoverIt opens on Backups. Settings → About says which app this is and what it runs. Before you go on, copy `master.key` out of the `app-data` volume to somewhere safe: without it, the repository passwords WeRecoverIt stores cannot be read ([Backup administration](BACKUP-ADMINISTRATION.md)).
+
+## What the Compose File Runs
+
+| Service | What it is |
+|---|---|
+| `app` | WeRecoverIt: the `werecoverit` image, on port 9387. It mounts the host's Docker socket only for in-app upgrades, which replace Core's container; remove that line to upgrade by hand. Backups never use it. |
+| `db` | PostgreSQL 18 with pgvector, the same image as the full WeManageIt's, reached only through a Unix socket. It holds the settings, users, policies, the repositories' encrypted passwords and the snapshot catalog; the backups themselves stay in the repositories. |
+| `agent` | Only with `--profile agent`: the agent for this host, from the same `agent` image as every edition, with backups turned on. See [Enrol Agents](#enrol-agents). |
+
+Unlike the full WeManageIt's `compose.yaml`, there is no bundled runner and no file-sharing port: WeRecoverIt runs neither. The `werecoverit` image does not carry restic: agents do.
+
+## Enrol Agents
+
+Every Server you back up needs the WeManageIt agent, started with `-backups`, at the same version as WeRecoverIt. Agents are listed under **Servers**, where administrators create onboarding keys and approve new Servers.
+
+### This Host
+
+The Compose file has an agent for the host WeRecoverIt runs on:
+
+1. In WeRecoverIt, open **Servers** and choose **Create Onboarding Key**. Save the key, which is shown once:
+
+   ```
+   mkdir -p .secrets/agent
+   nano .secrets/agent/enrollment.key   # paste the key
+   chmod 600 .secrets/agent/enrollment.key
+   ```
+
+2. Open **Settings → Security → HTTPS Certificate** and copy the authority's SHA-256 fingerprint into `.env`, so the agent trusts WeRecoverIt's own certificate:
+
+   ```
+   WMI_CA_FINGERPRINT=AB:CD:...
+   ```
+
+   With a publicly trusted certificate (`TLS_ACME_DOMAINS`), leave it out.
+3. Choose what the agent may back up. It reaches only its backup mounts: by default `/srv` (as `BACKUP_DATA_DIR`, writable, so restores into a directory work there) and the Docker volumes (read-only). Set `BACKUP_DATA_DIR` in `.env` for another directory, and `AGENT_NAME` for the name the Server is listed under (`backup-host` by default).
+4. Start it:
+
+   ```
+   docker compose -f compose.backup.yaml --profile agent up -d
+   ```
+
+5. The Server appears under **Servers**, waiting for approval: check the fingerprint it printed in its log (`docker compose -f compose.backup.yaml logs agent`) and choose **Approve**.
+
+Backing up through hooks and command sources (such as database dumps) needs `-backup-commands` as well: uncomment it in the Compose file. Machine images need the agent installed on the host itself ([Machine sources](BACKUP-POLICIES.md#machine-sources)).
+
+### Other Servers
+
+On each other Server, create an onboarding key the same way, then either:
+
+- run the agent in Docker with `compose.agent.yaml` ([Agent setup](AGENT-SETUP.md#docker-container)): set its `image:` line to `<your registry>/agent:<the same version as WeRecoverIt>`, `-core=` to WeRecoverIt's address, uncomment `-backups`, and mount what policies read ([Backup mounts](BACKUP-POLICIES.md#backup-mounts)); or
+- install it on the host with the one-line command from **Add Environment** with backups turned on, or from the platform archive, which includes restic and rclone ([Agent setup](AGENT-SETUP.md), [Backup administration](BACKUP-ADMINISTRATION.md)).
+
+**Change Agent Options** on a Server's card writes the command that turns backups, backup commands or machine images on later. Keep agents at WeRecoverIt's version; **Settings → Updates & Platform → Versions** upgrades them after WeRecoverIt.
+
+## Repositories and Policies
+
+Under **Backups**:
+
+1. **Repositories → Add Repository**: where backups go, with the repository password restic encrypts it with. Keep a copy of that password outside WeRecoverIt; restoring needs it. **Test** opens the repository from a Server before you rely on it.
+2. **Policies → Add Policy**: a Server, what to back up from it (paths, Docker volumes, containers, command output or the whole machine), the repositories to save to in order, retention and a schedule.
+3. **Overview** and **Coverage** show whether everything is protected, what is stale and what has never been restore-tested.
+
+A policy's schedule is an ordinary Procedure and Schedule that the policy manages. Under **Procedures**, WeRecoverIt offers the backup steps (run a policy, test restoring its latest snapshot, check or copy a repository) and the Core database backup, so you can chain them, for example a nightly backup followed by a restore test. [Backup policies](BACKUP-POLICIES.md) describes every option.
+
+## Restores
+
+- **Snapshots**: browse a snapshot, download files, restore paths into a directory or in place, and run restore tests.
+- **Recovery**: bring back a whole container or a whole machine, onto the same Server or another, and make recovery media for bare-metal restores ([Containers and whole machines](BACKUP-POLICIES.md#containers-and-whole-machines)).
+- **Without WeRecoverIt**: every repository is a plain restic repository, so `restic -r <repository> restore` with its password works from anywhere ([Disaster recovery](DISASTER-RECOVERY.md)).
+
+WeRecoverIt's own database is under **Backups → Core Database**; restore it from the command line while the app is stopped, as that tab shows ([Database backup and restore](BACKUPS.md)).
+
+## What WeRecoverIt Leaves Out
+
+WeRecoverIt has every part of the full WeManageIt's Backups except those that only other parts use. Core refuses them through the API as well as in the app ([Editions](EDITIONS.md#enforced-by-core)):
+
+- **The backup gate before updates.** Only image updates, vulnerability fixes and package updates consult it, and WeRecoverIt runs none of them, so it is not shown and cannot be changed. Its settings stay for when you move to the full WeManageIt.
+- **New shared values.** Shared configuration belongs to Stacks. A repository that uses shared values (from the full WeManageIt) keeps them, and they still work; new credentials are typed into the repository.
+- **Procedure steps of other parts**, such as deploying a stack or running an Action. A Procedure brought from the full WeManageIt with such steps cannot run until they are removed.
+- **Pages of other parts**: containers, stacks, image updates, vulnerabilities, Server monitoring and plugins. A Server's page shows its overview and its recovery points.
+
+## Upgrades
+
+- **In the app** (with the Docker socket mounted and `WMI_TAG=latest`): **Settings → Updates & Platform → Versions**. WeRecoverIt installs only the newest signed `werecoverit` image of the release, the same way the full WeManageIt does ([Upgrades](UPGRADES.md#in-app-upgrades)). Then upgrade the agents from the same page.
+- **By hand:** set `WMI_TAG` to the new version, then
+
+  ```
+  docker compose -f compose.backup.yaml pull
+  docker compose -f compose.backup.yaml up -d
+  ```
+
+  (add `--profile agent` to both when this host runs the agent).
+
+Each version of WeRecoverIt is released together with WeManageIt, under the same version number; the [upgrade notes](UPGRADES.md#upgrade-notes) apply to both. A backup or restore interrupted by restarting WeRecoverIt is not tried again, so upgrade outside backup windows.
+
+## Move to the Full WeManageIt
+
+WeRecoverIt and the full WeManageIt share one database schema, so you can move up on the same database and keep everything: policies, repositories, the snapshot catalog, restore tests, Servers and their agents, users and alerters.
+
+1. Take a database snapshot first: **Backups → Core Database → Back Up Now** ([Database backup and restore](BACKUPS.md)).
+2. In `.env`, add
+
+   ```
+   WMI_IMAGE=server
+   ```
+
+   which runs the full WeManageIt's `server` image instead of `werecoverit`. (Setting `WMI_EDITION=full` with the `werecoverit` image also works, but that image lacks the tools some parts need, such as Trivy and Helm.)
+3. `docker compose -f compose.backup.yaml up -d app`.
+
+The full WeManageIt opens on Overview, with every part available; the parts WeRecoverIt did not run start empty, and the backup gate, shared values and every Procedure step are available again. Agents keep their identities and need no change. The bundled runner and file sharing's SFTP port are in the full WeManageIt's `compose.yaml`; add them from there if you need them. In-app upgrades then follow the `server` image.
+
+### Moving Back
+
+Setting `WMI_IMAGE` back to `werecoverit` works, on the same database, and deletes nothing. When the full WeManageIt left data WeRecoverIt does not run (such as stacks, Actions, uptime monitors or workspaces), WeRecoverIt logs a warning at start-up and shows an **Inactive data** warning in Instance health until an administrator acknowledges it. That data stays in the database, inactive, and is active again when you move back up ([Switching Editions](EDITIONS.md#switching-editions)).
+
+Before moving back, check **Procedures** for steps other than backups: those Procedures stop running in WeRecoverIt until the steps are removed. Backup policies, their schedules and the gate's settings are not affected.
