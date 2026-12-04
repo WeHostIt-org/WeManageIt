@@ -4,6 +4,7 @@ import { FlaskConical, PlugZap, Plus, RotateCcw } from "lucide-react";
 import { ConnectionForm, SyncDirectory } from "./IdentityConnection";
 import { AccessGuide } from "./IdentityAccessGuide";
 import { api, message } from "../../lib/api";
+import { serves, useEdition } from "../../lib/edition";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
   Ago,
@@ -614,6 +615,7 @@ function PolicyForm({
   workspaces: WorkspaceRef[];
   onChanged: () => Promise<void>;
 }) {
+  const edition = useEdition();
   const [policy, setPolicy] = useState<ProviderPolicy>(p.policy),
     [mfaValues, setMfaValues] = useState((p.policy.mfaValues ?? []).join("\n")),
     [phrValues, setPhrValues] = useState(
@@ -1015,7 +1017,8 @@ function PolicyForm({
             onChange={(e) => set({ reauthHours: Number(e.target.value) })}
           />
         </Field>
-        {p.kind !== "ldap" && p.kind !== "ad" && (
+        {/* Guests use apps only, which a standalone app does not run. */}
+        {p.kind !== "ldap" && p.kind !== "ad" && serves(edition, "apps") && (
           <label className="check">
             <input
               type="checkbox"

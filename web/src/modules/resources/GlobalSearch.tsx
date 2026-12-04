@@ -83,12 +83,20 @@ export default function GlobalSearch({
   admin,
   userId,
   onOpen,
+  remote = true,
+  settingShown,
 }: {
   // The pages this person can open, for the static matches.
   pages: string[];
   admin: boolean;
   userId: string;
   onOpen: (d: Destination) => void;
+  // remote is false where Core runs no search (a standalone app,
+  // docs/EDITIONS.md): the palette then finds pages, settings and docs only.
+  remote?: boolean;
+  // settingShown says whether Settings shows a category, or a card in it,
+  // to this person in this edition; without it every one is offered.
+  settingShown?: (category: string, card?: string) => boolean;
 }) {
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
@@ -156,6 +164,7 @@ export default function GlobalSearch({
     void loadStatic()
       .then(setIndex)
       .catch(() => setIndex({ pages: [], settings: [], docs: [] }));
+    if (!remote) return;
     void searchGet<SearchCommands>("/search/commands")
       .then((c) => setCommands(c.commands))
       .catch(() => setCommands([]));
@@ -169,7 +178,7 @@ export default function GlobalSearch({
   useEffect(() => {
     setActive(0);
     setActionsOf(null);
-    const path = open ? serverRequest(mode, term) : null;
+    const path = open && remote ? serverRequest(mode, term) : null;
     if (!path) {
       setFound(null);
       setLoading(false);
@@ -198,7 +207,7 @@ export default function GlobalSearch({
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [term, mode, open]);
+  }, [term, mode, open, remote]);
 
   function openHit(h: Hit) {
     if (h.source !== "legacy") remember(h.type, h.id);
@@ -345,9 +354,14 @@ export default function GlobalSearch({
       }
       return out;
     }
-    const local = index
-      ? matchStatic(index, term, mode, { admin, allowed: pages })
-      : [];
+    const local = (
+      index ? matchStatic(index, term, mode, { admin, allowed: pages }) : []
+    ).filter(
+      (m) =>
+        m.kind !== "setting" ||
+        !settingShown ||
+        settingShown(m.category ?? "", m.card),
+    );
     const pageOptions: Option[] = local.flatMap((m): Option[] =>
       m.kind === "page"
         ? [
@@ -445,7 +459,7 @@ export default function GlobalSearch({
           },
         })),
       });
-    if (mode === "all" || mode === "people")
+    if (remote && (mode === "all" || mode === "people"))
       out.push({
         label: "Search Page",
         options: [
@@ -471,6 +485,8 @@ export default function GlobalSearch({
     admin,
     pages,
     userId,
+    remote,
+    settingShown,
   ]);
   const options = groups.flatMap((g) => g.options);
   const optionId = (i: number) => `${id}-option-${i}`;

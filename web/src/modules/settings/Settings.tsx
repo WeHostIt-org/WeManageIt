@@ -12,6 +12,8 @@ import {
 import ReadingPreferences from "../../components/ReadingPreferences";
 import { type Settings as General, type User } from "../../lib/api";
 import { SectionTitle } from "../../components/ui";
+import { EditionAbout } from "../../components/Edition";
+import { settingsViewer, useEdition } from "../../lib/edition";
 import { setLeaveGuard, leave } from "../../lib/leave-guard";
 import { recordVisit } from "../../lib/recent";
 import {
@@ -95,7 +97,7 @@ export default function Settings({
   onOpenPage: (hash: string) => void;
 }) {
   const admin = user.role === "admin";
-  const viewer = { admin };
+  const viewer = settingsViewer(useEdition(), admin);
   const categories = visibleCategories(viewer);
   const asked = parseSettingsHash(link);
   const route = resolveSettingsRoute(asked, viewer);
@@ -212,6 +214,7 @@ export default function Settings({
     search: <SearchSettings />,
     versions: <Versions />,
     replicas: <Replicas />,
+    about: <EditionAbout />,
   };
 
   return (

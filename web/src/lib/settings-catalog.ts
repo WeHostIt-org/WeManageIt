@@ -30,6 +30,8 @@ export type SettingsCategory = {
   intro: string;
   /** Who sees the category: everyone, or administrators only. */
   admin: boolean;
+  /** Shown only in a standalone app (docs/EDITIONS.md), such as About. */
+  standalone?: boolean;
   cards: SettingsCard[];
   elsewhere: SettingsElsewhere[];
 };
@@ -513,22 +515,63 @@ export const settingsCategories: SettingsCategory[] = [
       ),
     ],
   },
+  {
+    slug: "about",
+    title: "About",
+    intro: "Which app this is, and how it relates to WeManageIt.",
+    admin: false,
+    standalone: true,
+    cards: [
+      card(
+        "about",
+        "About",
+        ["edition", "upgrade", "full WeManageIt", "part of WeManageIt"],
+        false,
+      ),
+    ],
+    elsewhere: [],
+  },
 ];
 
-/** Who is looking: only administrators see administrator-only entries. */
-export type SettingsViewer = { admin: boolean };
+// The module a card needs (an edition's module ID, docs/EDITIONS.md): a
+// standalone app that does not serve it leaves the card out.
+const cardModules: Record<string, string> = {
+  workspaces: "workspaces",
+  config: "instanceconfig",
+  containers: "containers",
+  teleport: "teleport",
+  "agent-certificates": "stepca",
+  "flow-binary": "flows",
+  "flow-hosts": "flows",
+  search: "search",
+};
+
+/** Who is looking: only administrators see administrator-only entries.
+ * In a standalone app, standalone is set, serves says which modules it
+ * runs and pageShown which pages it shows (lib/edition); without them every
+ * card and link shows, as in the full WeManageIt. */
+export type SettingsViewer = {
+  admin: boolean;
+  standalone?: boolean;
+  serves?: (module: string) => boolean;
+  pageShown?: (page: string) => boolean;
+};
 
 const sees = (v: SettingsViewer, e: { admin: boolean }) => v.admin || !e.admin;
+const inEdition = (v: SettingsViewer, card: string) =>
+  !cardModules[card] || !v.serves || v.serves(cardModules[card]);
 
 /** visibleCategories is the bar a person sees: categories with something
  * for them, and within each only the cards and links they may open. */
 export function visibleCategories(v: SettingsViewer): SettingsCategory[] {
   return settingsCategories
-    .filter((c) => sees(v, c))
+    .filter((c) => sees(v, c) && (!c.standalone || !!v.standalone))
     .map((c) => ({
       ...c,
-      cards: c.cards.filter((x) => sees(v, x)),
-      elsewhere: c.elsewhere.filter((x) => sees(v, x)),
+      cards: c.cards.filter((x) => sees(v, x) && inEdition(v, x.id)),
+      elsewhere: c.elsewhere.filter(
+        (x) => sees(v, x) && (!v.pageShown || v.pageShown(x.page)),
+      ),
     }))
     .filter((c) => c.cards.length > 0);
 }

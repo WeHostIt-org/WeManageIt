@@ -17,6 +17,7 @@ import { api, message, type User } from "../../lib/api";
 import { Brand, Field, ErrorBox } from "../../components/ui";
 import { passkey, passwordlessSignIn } from "./passkeys";
 import { NetworkBackground } from "./NetworkBackground";
+import { isStandalone, useEdition } from "../../lib/edition";
 
 type SignInProvider = {
   id: string;
@@ -75,6 +76,10 @@ export default function Auth({
   setup: boolean;
   onLogin: (u: User) => void;
 }) {
+  // A standalone app signs in and sets up under its own name.
+  const edition = useEdition(),
+    standalone = isStandalone(edition),
+    product = edition.product;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -362,7 +367,7 @@ export default function Auth({
             <span className="connector" />
             <div className="central">
               <Layers3 />
-              <span>WeManageIt</span>
+              <span>{product}</span>
             </div>
             <span className="connector" />
             <div>
@@ -384,12 +389,20 @@ export default function Auth({
           {setup ? "01 / Make It Yours" : "Welcome Back"}
         </span>
         <h2>
-          {setup ? "Let’s get you set up." : "Your infrastructure awaits."}
+          {setup
+            ? standalone
+              ? `Set Up ${product}`
+              : "Let’s get you set up."
+            : "Your infrastructure awaits."}
         </h2>
         <p>
           {setup
-            ? "Create your administrator account to begin."
-            : "Sign in to your WeManageIt workspace."}
+            ? standalone
+              ? "Enter the setup token from the server's log to create the first administrator."
+              : "Create your administrator account to begin."
+            : standalone
+              ? `Sign in to ${product}, part of ${edition.family}.`
+              : "Sign in to your WeManageIt workspace."}
         </p>
         {notice && (
           <div className="success" role="status">
@@ -572,7 +585,7 @@ export default function Auth({
               {setup && (
                 <Field
                   label="Setup token"
-                  hint="Find the one-time token in the WeManageIt server startup log."
+                  hint={`Find the one-time token in the ${product} server startup log.`}
                 >
                   <input
                     name="token"

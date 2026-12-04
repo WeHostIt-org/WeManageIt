@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ComponentType,
+  type ReactNode,
 } from "react";
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
@@ -194,6 +195,21 @@ import {
   type Workspace,
 } from "./modules/workspaces/shared";
 import { poll } from "./lib/poll";
+import {
+  editionFromStatus,
+  editionHome,
+  editionPages,
+  detailServed,
+  isStandalone,
+  pageServed,
+  serves,
+  setEdition,
+  settingsViewer,
+  useEdition,
+  type EditionStatus,
+} from "./lib/edition";
+import { visibleCategories } from "./lib/settings-catalog";
+import { NotIncludedPage } from "./components/Edition";
 
 // named lazily loads a module's named export as a component.
 function named<M extends Record<K, ComponentType<any>>, K extends keyof M>(
@@ -201,6 +217,21 @@ function named<M extends Record<K, ComponentType<any>>, K extends keyof M>(
   key: K,
 ) {
   return lazy(() => load().then((m) => ({ default: m[key] })));
+}
+
+// PageSuspense is the page area's Suspense, or instead, when given, what
+// stands in the page's place: the Not Included card of a page the edition
+// does not show (lib/edition), whose own page is then not rendered.
+function PageSuspense({
+  instead,
+  fallback,
+  children,
+}: {
+  instead?: ReactNode;
+  fallback: ReactNode;
+  children: ReactNode;
+}) {
+  return instead ?? <Suspense fallback={fallback}>{children}</Suspense>;
 }
 
 // missingRoute is the address, as text, when it names no page, resource,
@@ -559,6 +590,17 @@ export default function App() {
     ),
     // Settings' link, #settings/<category>?card=…, which it reads itself.
     [settingsLink, setSettingsLink] = useState(() => location.hash);
+  // The edition Core runs (lib/edition): a standalone app shows only the
+  // pages of the modules it serves, under its own name.
+  const edition = useEdition(),
+    standalone = isStandalone(edition);
+  // home is where this person starts, and where Overview leads in a
+  // standalone app, which has no Overview of its own.
+  const home = editionHome(edition, user?.role === "admin", (p) =>
+    adminPages.includes(p),
+  );
+  const homeRef = useRef(home);
+  homeRef.current = home;
   // The hash on screen, so leaving Settings can be undone when it asks.
   const shownHash = useRef(location.hash);
   const lastPages = useRef<Partial<Record<WorkspaceArea, Page>>>({});
@@ -688,8 +730,20 @@ export default function App() {
     if (user && user.role !== "admin" && adminPages.includes(page))
       go("Overview");
   }, [user, page]);
+  // A standalone app has no Overview: the address without a page, or one
+  // naming Overview, opens the app's home in its place.
   useEffect(() => {
-    if (user?.role !== "admin") {
+    if (!user || detail || wiki || page !== "Overview") return;
+    if (pageServed(edition, "Overview")) return;
+    const p = home as Exclude<Page, "Settings">;
+    history.replaceState(null, "", pageHash(p));
+    shownHash.current = location.hash;
+    setMissing(null);
+    setPage(p);
+    setArea(pageAreas[p]);
+  }, [user, page, detail, wiki, edition, home]);
+  useEffect(() => {
+    if (user?.role !== "admin" || !serves(edition, "plugins")) {
       setPlugins([]);
       return;
     }
@@ -744,25 +798,22 @@ export default function App() {
   useEffect(() => {
     setMissing(missingRoute());
   }, [page, detail, wiki, pluginRoute]);
+  // The instance's name ends the window's title; a standalone app whose
+  // instance keeps the default name shows the app's own.
+  const instanceName =
+    settings.instanceName &&
+    !(standalone && settings.instanceName === "WeManageIt")
+      ? settings.instanceName
+      : edition.product;
   useEffect(() => {
     if (!user || wiki) return;
     const parts = missing
-      ? ["Page Not Found", settings.instanceName || "WeManageIt"]
-      : [
-          detailName,
-          pluginTitle ?? pageTitle(page),
-          settings.instanceName || "WeManageIt",
-        ].filter(Boolean);
+      ? ["Page Not Found", instanceName]
+      : [detailName, pluginTitle ?? pageTitle(page), instanceName].filter(
+          Boolean,
+        );
     document.title = parts.join(" · ");
-  }, [
-    user,
-    wiki,
-    missing,
-    page,
-    detailName,
-    pluginTitle,
-    settings.instanceName,
-  ]);
+  }, [user, wiki, missing, page, detailName, pluginTitle, instanceName]);
   // The mobile navigation drawer: opening it moves focus to its first item,
   // Tab and Shift+Tab stay inside it, Escape or the backdrop closes it, and
   // closing it returns focus to the menu button.
@@ -811,14 +862,16 @@ export default function App() {
     setError("");
     for (let attempt = 1; ; attempt++) {
       try {
-        const status = await bootRead<{ setupRequired: boolean }>(
-          "/auth/status",
-        );
+        const status = await bootRead<
+          { setupRequired: boolean } & EditionStatus
+        >("/auth/status");
         if (!status.ok && status.maintenance) {
           setMaintenance((await readMaintenance()) ?? { active: true });
           return;
         }
         if (!status.ok) throw new Error(`WeManageIt answered ${status.status}`);
+        // Before anyone signs in, Core names its edition (docs/EDITIONS.md).
+        setEdition(editionFromStatus(status.data));
         setSetup(status.data.setupRequired);
         if (!status.data.setupRequired) {
           const me = await bootRead<User>("/me");
@@ -885,8 +938,11 @@ export default function App() {
       setSelected((old) =>
         engines.some((e) => e.id === old) ? old : engines[0]?.id || "",
       );
+      // A Server's health comes from its containers, which a standalone
+      // app without them does not read.
+      const checked = serves(edition, "containers") ? envs : [];
       const results = await Promise.all(
-        envs.map(async (e) => {
+        checked.map(async (e) => {
           try {
             return {
               id: e.id,
@@ -922,7 +978,7 @@ export default function App() {
   }, [user?.id, settings.refreshSeconds]);
   const siteKey = (id: string) => "wmi.website." + id;
   async function loadSites(prefer?: string) {
-    if (!user) return;
+    if (!user || !serves(edition, "websites")) return;
     try {
       const list = await api<Site[]>("/websites/sites");
       let stored = "";
@@ -946,9 +1002,9 @@ export default function App() {
   }
   useEffect(() => {
     void loadSites();
-  }, [user?.id]);
+  }, [user?.id, edition]);
   useEffect(() => {
-    if (!user) return;
+    if (!user || !serves(edition, "fileshare")) return;
     fetch("/files-api/me", { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then(
@@ -979,7 +1035,8 @@ export default function App() {
   }, [siteId]);
   const workspaceKey = (id: string) => "wmi.automationWorkspace." + id;
   async function loadWorkspaces(prefer?: string) {
-    if (!user) return;
+    // A standalone app has no Automation workspaces.
+    if (!user || !serves(edition, "workspaces")) return;
     try {
       const [list, pending] = await Promise.all([
         api<Workspace[]>("/workspaces"),
@@ -1067,7 +1124,7 @@ export default function App() {
   }, [user?.id, page, detail]);
   // People who chose it start on their dashboard after signing in.
   useEffect(() => {
-    if (!user || location.hash) return;
+    if (!user || location.hash || !pageServed(edition, "Dashboard")) return;
     loadDashboardPreferences()
       .then((p) => {
         if (p.startPage === "dashboard" && !location.hash) go("Dashboard");
@@ -1179,7 +1236,11 @@ export default function App() {
   }
   function go(p: Page) {
     if (p === "Settings") return openSettings();
-    guarded(() => goNow(p));
+    // A standalone app's home stands in for the Overview it does not have.
+    const to =
+      p === "Overview" && !pageServed(edition, p) ? homeRef.current : p;
+    if (to === "Settings") return openSettings();
+    guarded(() => goNow(to));
   }
   function goNow(p: Exclude<Page, "Settings">) {
     setWiki(null);
@@ -1611,8 +1672,9 @@ export default function App() {
               <strong>Reconnecting…</strong>
             </p>
             <p className="muted">
-              WeManageIt is not answering ({reconnecting.reason}). Trying again
-              in {reconnecting.wait} seconds; attempt {reconnecting.attempt}.
+              {edition.product} is not answering ({reconnecting.reason}). Trying
+              again in {reconnecting.wait} seconds; attempt{" "}
+              {reconnecting.attempt}.
             </p>
             <button type="button" onClick={() => retryNow.current()}>
               Try Now
@@ -1843,7 +1905,9 @@ export default function App() {
   const workspace = automation.find((w) => w.id === workspaceId) ?? null;
   // Resource pickers in run forms list the selected workspace's resources.
   setPickerWorkspace(workspaceId);
-  const allNav: typeof nav = [
+  // A standalone app lists only the pages of the modules it serves, so the
+  // sidebar, the area menu and the command palette lead nowhere missing.
+  const allNav: typeof nav = editionPages(edition, [
     ...nav,
     ...(admin
       ? ([
@@ -1854,13 +1918,40 @@ export default function App() {
           ["Import", ImportIcon],
         ] as typeof nav)
       : []),
-  ];
+  ]);
   const available = workspaceAreas.filter((a) =>
     allNav.some(([p]) => p !== "Settings" && pageAreas[p] === a),
   );
-  const areaNav = allNav.filter(
-    ([p]) => p !== "Settings" && pageAreas[p] === area,
+  // A page the edition does not show (an old link, say) keeps the sidebar
+  // on the home page's area, which the edition has.
+  // (Overview is not one: it moves to the home page at once.)
+  const pageTrimmed = page !== "Overview" && !pageServed(edition, page),
+    detailTrimmed = !!detail && !detailServed(edition, detail.kind),
+    trimmed = pageTrimmed || detailTrimmed;
+  // Page Not Found and Not Included offer the start page, when shown.
+  const start = pageServed(edition, startPage) ? startPage : home;
+  const notIncluded = (title: string) => (
+    <NotIncludedPage
+      edition={edition}
+      title={title}
+      homeLabel={`Go To ${pageTitle(start)}`}
+      onHome={() => go(start)}
+    />
   );
+  const navArea =
+    trimmed && !available.includes(area)
+      ? pageAreas[home as Exclude<Page, "Settings">]
+      : area;
+  const areaNav = allNav.filter(
+    ([p]) => p !== "Settings" && pageAreas[p] === navArea,
+  );
+  // Settings offers what Settings shows this person in this edition.
+  const shownSettings = visibleCategories(settingsViewer(edition, admin));
+  const settingShown = (category: string, card?: string) =>
+    shownSettings.some(
+      (c) =>
+        c.slug === category && (!card || c.cards.some((x) => x.id === card)),
+    );
   placing.current = { plugins, area, available };
   // Plugins with a page: Integrations lists every one, other areas those
   // placed there (pluginArea).
@@ -1914,7 +2005,7 @@ export default function App() {
         >
           <X />
         </button>
-        <div className="nav-label">{areaTitle(area)}</div>
+        <div className="nav-label">{areaTitle(navArea)}</div>
         {area === "Automation" && automation.length > 0 && (
           <label className="workspace-select">
             <span>Automation workspace</span>
@@ -2029,7 +2120,9 @@ export default function App() {
             </nav>
           </>
         )}
-        <div className="nav-label lower">Workspace</div>
+        <div className="nav-label lower">
+          {standalone ? "Administration" : "Workspace"}
+        </div>
         <nav aria-label="Administration">
           <button
             className={page === "Settings" ? "active" : ""}
@@ -2062,7 +2155,7 @@ export default function App() {
             <Menu />
           </button>
           <WorkspaceSwitcher
-            area={area}
+            area={navArea}
             available={available}
             onChange={changeArea}
           />
@@ -2071,6 +2164,8 @@ export default function App() {
             admin={admin}
             userId={user.id}
             onOpen={open}
+            remote={serves(edition, "search")}
+            settingShown={settingShown}
           />
           {admin && (
             <UpdateNotice onOpen={() => openSettings("platform", "versions")} />
@@ -2098,7 +2193,7 @@ export default function App() {
           {user.role === "admin" && (
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
-          <FreezeBanner />
+          {serves(edition, "changes") && <FreezeBanner />}
           <ChangeRefusedDialog />
           <ErrorBox error={error} />
           <ErrorBoundary label="Page" resetKey={routeKey}>
@@ -2117,13 +2212,17 @@ export default function App() {
             )}
             {detail && (
               <div className="page-layer" hidden={!!wiki}>
-                <Suspense
-                  fallback={
-                    <RouteLoading label="Opening…" kind="detail" delayed />
-                  }
-                >
-                  {renderDetail(detail)}
-                </Suspense>
+                {detailTrimmed ? (
+                  notIncluded(pageTitle(detailParents[detail.kind]))
+                ) : (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Opening…" kind="detail" delayed />
+                    }
+                  >
+                    {renderDetail(detail)}
+                  </Suspense>
+                )}
               </div>
             )}
             {missing && !detail && !wiki && (
@@ -2135,8 +2234,8 @@ export default function App() {
                 >
                   <NotFound
                     path={missing}
-                    homeLabel={`Go To ${pageTitle(startPage)}`}
-                    onHome={() => go(startPage)}
+                    homeLabel={`Go To ${pageTitle(start)}`}
+                    onHome={() => go(start)}
                   />
                 </Suspense>
               </div>
@@ -2145,8 +2244,16 @@ export default function App() {
               className="page-layer"
               hidden={!!detail || !!wiki || !!missing}
             >
-              {/* Pages load on first use (see named above). */}
-              <Suspense
+              {/* Pages load on first use (see named above); a page the
+                  edition leaves out says so in its place. */}
+              <PageSuspense
+                instead={
+                  pageTrimmed
+                    ? notIncluded(
+                        page === "Plugin" ? "Plugins" : pageTitle(page),
+                      )
+                    : undefined
+                }
                 fallback={
                   <RouteLoading label={`Opening ${pageTitle(page)}…`} delayed />
                 }
@@ -2247,7 +2354,11 @@ export default function App() {
                     onTerminal={openTerminal}
                     focus={stackFocus}
                     onOpen={(id) =>
-                      openDetail({ kind: "stack", stack: id, tab: "overview" })
+                      openDetail({
+                        kind: "stack",
+                        stack: id,
+                        tab: "overview",
+                      })
                     }
                   />
                 )}
@@ -2819,13 +2930,19 @@ export default function App() {
                 {page === "Import" && admin && (
                   <Import environments={environments} />
                 )}
-              </Suspense>
+              </PageSuspense>
             </div>
           </ErrorBoundary>
           <footer className="main-footer">
-            <span>
-              WeManageIt <b> / </b> Infrastructure, together.
-            </span>
+            {standalone ? (
+              <span>
+                {edition.product} <b> / </b> Part of {edition.family}.
+              </span>
+            ) : (
+              <span>
+                WeManageIt <b> / </b> Infrastructure, together.
+              </span>
+            )}
             <span>Self-hosted · AGPL-3.0 licensed</span>
           </footer>
         </main>

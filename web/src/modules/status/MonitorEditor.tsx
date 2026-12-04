@@ -20,6 +20,9 @@ import {
   type VantagePoints,
 } from "./model";
 import VantageFields, { defaultVantage } from "./VantageFields";
+import { NotIncluded } from "../../components/Edition";
+import { isStandalone, serves, useEdition } from "../../lib/edition";
+import { wikiHash } from "../../lib/wiki";
 
 type AlerterRow = {
   id: string;
@@ -30,6 +33,23 @@ type AlerterRow = {
 };
 
 const resourceTypes = ["docker", "stack", "server", "kubernetes", "swarm"];
+
+// Monitor types that check what only the full WeManageIt manages, by the
+// module that manages it (docs/EDITIONS.md), with their names.
+const typeModules: Record<string, [string, string]> = {
+  stack: ["stacks", "Stack"],
+  kubernetes: ["kubernetes", "Kubernetes"],
+  swarm: ["swarm", "Swarm"],
+};
+
+/** leftOut names, in a sentence, the monitor types an edition leaves out:
+ * "Stack, Kubernetes and Swarm". */
+export function leftOut(types: string[]) {
+  const names = types.map((t) => typeModules[t]?.[1] ?? t);
+  return names.length < 2
+    ? (names[0] ?? "")
+    : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
 
 // MonitorEditor creates or changes a monitor. Secret settings already
 // stored are never shown; leaving one empty keeps it.
@@ -87,6 +107,13 @@ export default function MonitorEditor({
   const [busy, setBusy] = useState(false);
   const stored = new Set(monitor?.secrets ?? []);
   const web = webTypes.includes(type);
+  // A standalone app leaves out the types that check what it does not
+  // manage; a monitor saved as one keeps its type.
+  const edition = useEdition();
+  const missing = Object.keys(typeModules).filter(
+    (t) => !serves(edition, typeModules[t][0]),
+  );
+  const typeShown = (t: string) => t === monitor?.type || !missing.includes(t);
 
   useEffect(() => {
     api<AlerterRow[]>("/alerters")
@@ -225,17 +252,46 @@ export default function MonitorEditor({
                   }}
                 >
                   {typeGroups.map((g) => (
-                    <optgroup key={g.group} label={g.group}>
-                      {g.types.map((t) => (
-                        <option key={t.type} value={t.type}>
-                          {t.label}
-                        </option>
-                      ))}
+                    <optgroup
+                      key={g.group}
+                      label={
+                        isStandalone(edition) && g.group === "In WeManageIt"
+                          ? "In " + edition.product
+                          : g.group
+                      }
+                    >
+                      {g.types
+                        .filter((t) => typeShown(t.type))
+                        .map((t) => (
+                          <option key={t.type} value={t.type}>
+                            {t.label}
+                          </option>
+                        ))}
                     </optgroup>
                   ))}
                 </select>
               </Field>
             </div>
+            {missing.length > 0 && resourceTypes.includes(type) && (
+              <NotIncluded
+                edition={edition}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => {
+                      location.hash = wikiHash("status", "monitor-types");
+                    }}
+                  >
+                    See Monitor Types
+                  </button>
+                }
+              >
+                {leftOut(missing)} monitors need the full {edition.family},
+                which manages those resources.
+                {!serves(edition, "containers") &&
+                  " Container monitors work here through a Docker connection."}
+              </NotIncluded>
+            )}
             {resourceTypes.includes(type) && (
               <ResourcePicker
                 type={type}
@@ -947,7 +1003,12 @@ function ResourcePicker({
   const socketId = scope.startsWith("socket:") ? scope.slice(7) : "";
   const [options, setOptions] = useState<Option[] | null>(null);
   const [error, setError] = useState("");
-  const docker = environments.filter((e) => e.kind !== "kubernetes");
+  // Without the containers module (a standalone app), containers are read
+  // through Docker socket hosts only.
+  const readsContainers = serves(useEdition(), "containers");
+  const docker = readsContainers
+    ? environments.filter((e) => e.kind !== "kubernetes")
+    : [];
   const clusters = environments.filter((e) => e.kind === "kubernetes");
   const [swarms, setSwarms] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {

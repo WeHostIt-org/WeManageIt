@@ -41,6 +41,11 @@
           "label": "Upgrades"
         },
         {
+          "file": "EDITIONS.md",
+          "label": "Editions",
+          "pages": ["Settings"]
+        },
+        {
           "file": "LIVE-UPDATES.md",
           "label": "Live Updates"
         },

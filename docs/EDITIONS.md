@@ -30,6 +30,17 @@ Data that belongs to parts an edition does not run stays in the database, untouc
 
 Before sign-in, `GET /api/auth/status` says which edition Core runs: `edition` (the ID), `product` (the product name), `family` (always WeManageIt) and `modules` (the sorted IDs of the parts it serves). The OpenAPI contract at `GET /api/openapi.json` and the API key scopes list only what the edition serves.
 
+## In the Web App
+
+The web app reads the edition from `GET /api/auth/status` and shows a standalone app as its own product. With the full edition nothing changes.
+
+- **Name.** The sidebar, the loading screen and the window title show the app's name, such as WeMonitorIt, with "Part Of WeManageIt" under it.
+- **Sign-in and first-run setup.** The sign-in page shows the app's name. First-run setup reads "Set Up WeRecoverIt" (for example) and asks for the setup token from the server's log to create the first administrator.
+- **Navigation.** The sidebar, the area menu and the command palette list only the pages of the parts the app runs. The app opens on its own main page: Monitors in WeMonitorIt, Dashboards in WeObserveIt, Vulnerabilities in WeSecureIt and Backups in WeRecoverIt (Servers for people who are not administrators). Automation workspaces, Websites, File Sharing and guest sign-ins for apps are not part of any standalone app; users, groups, sign-in providers and the rest of Identity & Access stay.
+- **Not Included.** A link to a page the app does not run, such as a bookmark from the full WeManageIt, shows a Not Included card in the page's place instead of an error, with a link to this guide and a button back to the app's main page. Controls the app leaves out say so in the same way: monitor types for stacks, Kubernetes and Swarm in WeMonitorIt, and the backup policies on the Backups page of apps other than WeRecoverIt, which keep Core's own database snapshots.
+- **About.** Settings has an About category with one card: what the app runs, that it is part of WeManageIt, and that you can move to the full WeManageIt on the same database (see [Switching Editions](#switching-editions)). The card only informs; nothing in it changes the installation.
+- **Settings.** Cards and links for parts the app does not run are left out, such as Automation workspaces, Configuration as Code, Teleport, Flows and Search.
+
 ## Availability
 
-The standalone apps' images and Compose files are not published yet. Until they are, every published image runs the full edition unless you set `WMI_EDITION`. The web app and WeManageIt Desktop do not yet hide the pages of parts a standalone edition does not run; those pages show errors because their API routes are not served.
+The standalone apps' images and Compose files are not published yet. Until they are, every published image runs the full edition unless you set `WMI_EDITION`. WeManageIt Desktop does not yet trim its sidebar for a standalone edition; pages of parts the edition does not run show errors there because their API routes are not served.
