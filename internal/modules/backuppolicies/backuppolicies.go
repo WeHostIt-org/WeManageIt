@@ -47,6 +47,11 @@ type Module struct {
 	// repository passwords.
 	RecentSignIn func(w http.ResponseWriter, r *http.Request) bool
 	Now          func() time.Time
+	// Serves says whether Core's edition serves a module (internal/edition);
+	// nil serves every module. Without the modules that consult it, the
+	// backup gate cannot be changed; without Stacks, repositories take no
+	// new shared values (edition.go).
+	Serves func(module string) bool
 }
 
 // Repository is a restic repository policies save to. Its password and

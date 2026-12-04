@@ -897,6 +897,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return append(append(append(append(out, more...), database...), policies...), actionTargets...), rows.Err()
 	}
+	// A standalone edition runs only the steps of modules it serves: in
+	// WeRecoverIt, the backup steps and Core's database backup
+	// (procedures/edition.go).
+	if !opts.Edition.IsFull() {
+		procedureModule.Serves = has
+	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
 	if err != nil {
@@ -911,6 +917,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	policyModule.RunEnded = metricsModule.BackupRun
 	policyModule.Online = agentModule.Online
 	policyModule.RecentSignIn = a.Recent
+	// WeRecoverIt has no backup gate (nothing it runs consults it) and no
+	// new shared values for repositories (backuppolicies/edition.go).
+	if !opts.Edition.IsFull() {
+		policyModule.Serves = has
+	}
 	policyModule.Notify = func(ctx context.Context, n backuppolicies.Notice) {
 		kind := map[string]string{"run": alerts.BackupRun, "maintenance": alerts.BackupMaintenance}[n.Kind]
 		e := alerts.Event{Key: n.Key, Type: kind, Level: n.Level, EnvironmentID: n.EnvironmentID, ResourceKind: "environment", ResourceID: n.EnvironmentID,

@@ -88,7 +88,7 @@ func (m *Module) PrepareRestoreTest(ctx context.Context, in RestoreTestRun) (job
 		return jobs.Prepared{}, errors.New("Snapshot not found")
 	}
 	if repositoryID == nil {
-		return jobs.Prepared{}, errors.New("This snapshot's repository was removed from WeManageIt; add it again with its password to test it")
+		return jobs.Prepared{}, errors.New(repositoryRemoved("test it"))
 	}
 	if len(in.Paths) > 64 {
 		return jobs.Prepared{}, errors.New("Test up to 64 paths")

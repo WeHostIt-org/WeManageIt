@@ -90,7 +90,7 @@ func (m *Module) browseSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if repository == nil {
-		platform.Error(w, 409, "This snapshot's repository was removed from WeManageIt; add it again with its password to browse it")
+		platform.Error(w, 409, repositoryRemoved("browse it"))
 		return
 	}
 	asked := r.URL.Query().Get("environmentId")

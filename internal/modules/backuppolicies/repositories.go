@@ -46,7 +46,7 @@ func checkEnv(env map[string]string, allowed func(string) bool) error {
 	}
 	for k, v := range env {
 		if !envKey.MatchString(k) || !allowed(k) || len(v) > 8192 || strings.ContainsRune(v, 0) {
-			return fmt.Errorf("Variable %q needs a name of letters, digits and _ that WeManageIt does not set itself, and a value up to 8 KiB", k)
+			return fmt.Errorf("Variable %q needs a name of letters, digits and _ that %s does not set itself, and a value up to 8 KiB", k, product())
 		}
 	}
 	return nil
@@ -201,6 +201,10 @@ func (m *Module) saveRepository(w http.ResponseWriter, r *http.Request) {
 	config, _ := json.Marshal(in.Config)
 	enabled := in.Enabled == nil || *in.Enabled
 	if err := m.checkShared(r.Context(), in); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if err := m.keepShared(r.Context(), r.PathValue("id"), in); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
@@ -453,7 +457,7 @@ func (m *Module) checkShared(ctx context.Context, in RepositoryInput) error {
 			return fmt.Errorf("Set %s from a shared value or here, not both", k)
 		}
 		if !envKey.MatchString(k) || slices.Contains(reservedRepositoryEnv, k) {
-			return fmt.Errorf("Variable %q needs a name of letters, digits and _ that WeManageIt does not set itself", k)
+			return fmt.Errorf("Variable %q needs a name of letters, digits and _ that %s does not set itself", k, product())
 		}
 		names[k] = v
 	}

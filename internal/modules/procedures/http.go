@@ -75,7 +75,7 @@ func (m *Module) listTargets(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load procedure targets")
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, m.servedTargets(out))
 }
 func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -86,6 +86,10 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validate(p); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if err := m.served(p); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}

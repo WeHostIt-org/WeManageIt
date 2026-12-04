@@ -84,6 +84,10 @@ func (m *Module) saveGate(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	if !m.GateIncluded() {
+		platform.Error(w, 400, gateNotIncluded())
+		return
+	}
 	var in GateSettings
 	if !platform.Decode(w, r, &in) {
 		return
@@ -120,6 +124,10 @@ func (m *Module) saveGate(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) checkGate(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	if !m.GateIncluded() {
+		platform.Error(w, 400, gateNotIncluded())
 		return
 	}
 	var in GateInput

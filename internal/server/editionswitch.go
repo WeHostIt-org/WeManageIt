@@ -29,6 +29,8 @@ import (
 // by people, not seeded, are listed; a module missing here is not checked.
 var editionData = map[string][2]string{
 	"aci": {"aci_connections", ""},
+	// Actions, which Procedures' action steps run.
+	"actions": {"actions", ""},
 	// Core add-ons (storage engines, collectors and the rest) are app
 	// deployments of an addon: template; other app deployments are App
 	// templates'.

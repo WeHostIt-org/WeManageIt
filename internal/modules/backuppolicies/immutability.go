@@ -39,9 +39,9 @@ func (m *Module) deletable(ctx context.Context, id string) error {
 func immutableError(name, immutability string) error {
 	switch immutability {
 	case "append-only":
-		return errors.New(name + " is append-only: WeManageIt never forgets or prunes snapshots there. Clean it up on the storage server instead")
+		return errors.New(name + " is append-only: " + product() + " never forgets or prunes snapshots there. Clean it up on the storage server instead")
 	case "object-lock":
-		return errors.New(name + " uses object lock: WeManageIt never forgets or prunes snapshots there. Objects expire with the bucket's retention")
+		return errors.New(name + " uses object lock: " + product() + " never forgets or prunes snapshots there. Objects expire with the bucket's retention")
 	}
 	return nil
 }
