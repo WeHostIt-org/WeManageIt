@@ -1,0 +1,78 @@
+// WeObserveIt (the observe edition, docs/WEOBSERVEIT.md) keeps metrics,
+// logs, traces and dashboards, and leaves out what needs Core add-ons
+// (storage engines, collectors and profiles) or modules it does not serve.
+import { assert, test } from "../modules/observe/lib/testing";
+import {
+  editionFromStatus,
+  editionRuns,
+  fullEdition,
+  pageServed,
+  serverTabServed,
+} from "./edition";
+import {
+  views,
+  widgetModules,
+  widgetServed,
+} from "../modules/dashboard/widgets";
+
+const observeIt = editionFromStatus({
+  edition: "observe",
+  product: "WeObserveIt",
+  family: "WeManageIt",
+  modules: [
+    "agents",
+    "alerts",
+    "auth",
+    "dashboards",
+    "environments",
+    "jobs",
+    "notify",
+    "observability",
+  ],
+});
+
+test("WeObserveIt keeps Observe's pages but Profiles, which need an add-on", () => {
+  for (const p of [
+    "Explore",
+    "Metrics browser",
+    "Logs browser",
+    "Traces",
+    "Alert rules",
+    "Data sources",
+    "Ingestion",
+    "Telemetry storage",
+    "Dashboard",
+  ])
+    assert.ok(pageServed(observeIt, p), p);
+  assert.ok(!pageServed(observeIt, "Profiles"));
+  assert.ok(pageServed(fullEdition, "Profiles"));
+  assert.ok(!/profiles/.test(editionRuns(observeIt)));
+});
+
+test("a Server's page in WeObserveIt keeps the overview and its telemetry", () => {
+  const tabs = [
+    "overview",
+    "containers",
+    "software",
+    "host",
+    "observe",
+    "cost",
+  ];
+  assert.deepEqual(
+    tabs.filter((t) => serverTabServed(observeIt, t)),
+    ["overview", "observe"],
+  );
+});
+
+test("dashboards in WeObserveIt leave out widgets of absent modules", () => {
+  const left = Object.keys(views).filter((t) => !widgetServed(observeIt, t));
+  assert.deepEqual(left.sort(), [
+    "approvals",
+    "monitors",
+    "servers",
+    "verdict",
+  ]);
+  assert.ok(Object.keys(views).every((t) => widgetServed(fullEdition, t)));
+  // Every widget that needs a module is one the dashboard can draw.
+  for (const t of Object.keys(widgetModules)) assert.ok(views[t], t);
+});

@@ -8,6 +8,7 @@ import {
   Search,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { currentEdition, pageServed } from "../../lib/edition";
 import {
   Ago,
   Breadcrumbs,
@@ -51,7 +52,7 @@ import { panelTypes } from "../observe/panels/registry";
 // create (blank, from a template, as a copy or by importing Grafana JSON),
 // rename, reorder, move between folders, delete; folders with their
 // permissions; library panels and where they are used; the default
-// dashboard and the page WeManageIt opens after sign-in.
+// dashboard and the page the app opens after sign-in.
 export default function Manage() {
   const [list, setList] = useState<DashboardSummary[] | null>(null),
     [folders, setFolders] = useState<Folder[]>([]),
@@ -476,7 +477,8 @@ export default function Manage() {
         )}
         {tab === "library" && <Library folders={folders} />}
       </Tabs>
-      {prefs && (
+      {/* A standalone app has no Overview: it always opens on its own home. */}
+      {prefs && pageServed(currentEdition(), "Overview") && (
         <Panel title="After You Sign In">
           <fieldset className="dg-choices">
             <legend>Open this page first</legend>

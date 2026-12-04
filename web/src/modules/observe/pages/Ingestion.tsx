@@ -30,6 +30,11 @@ import { fromPairs } from "./api";
 import { CollectorsTab, OwnCollector } from "./Collectors";
 import { ProfilesTab } from "../profiles/ProfilesIngestion";
 import { poll } from "../../../lib/poll";
+import { currentEdition, serves } from "../../../lib/edition";
+
+// Collectors (the Alloy Gateway) and profiles come with Core add-ons, which
+// a standalone app such as WeObserveIt leaves out (docs/WEOBSERVEIT.md).
+const withAddons = () => serves(currentEdition(), "addons");
 
 type LogSource = {
   kind: "journald" | "file" | "containers";
@@ -118,7 +123,11 @@ export default function Ingestion({
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Ingestion" }]}
         title="Ingestion"
-        meta="How metrics, logs, traces and profiles reach WeManageIt"
+        meta={
+          withAddons()
+            ? `How metrics, logs, traces and profiles reach ${currentEdition().product}`
+            : `How metrics, logs and traces reach ${currentEdition().product}`
+        }
       />
       <Tabs
         label="Ingestion"
@@ -132,7 +141,9 @@ export default function Ingestion({
           { id: "scrape", label: "Scrape Jobs" },
           { id: "profiles", label: "Profiles" },
           { id: "stats", label: "Stats" },
-        ]}
+        ].filter(
+          (t) => withAddons() || (t.id !== "collectors" && t.id !== "profiles"),
+        )}
       >
         {tab === "agents" && <Agents />}
         {tab === "collectors" && <CollectorsTab />}
@@ -463,7 +474,12 @@ function Endpoints() {
     ["OTLP traces", `${origin}/otlp/v1/traces`],
     ["Prometheus remote write", `${origin}/ingest/v1/write`],
     ["Prometheus text import", `${origin}/ingest/v1/import/prometheus`],
-    ["OTLP over gRPC (through the Alloy Gateway)", location.host],
+    ...(withAddons()
+      ? ([["OTLP over gRPC (through the Alloy Gateway)", location.host]] as [
+          string,
+          string,
+        ][])
+      : []),
   ];
   return (
     <>
@@ -602,7 +618,7 @@ function Tokens({ environments }: { environments: Environment[] }) {
                       <span className="ox-detail">
                         {t.prefix}… ·{" "}
                         {t.managedBy
-                          ? "managed by WeManageIt for a Core add-on"
+                          ? `managed by ${currentEdition().product} for a Core add-on`
                           : `by ${t.createdBy}`}
                       </span>
                     </th>
@@ -830,7 +846,7 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
       {list.data && list.data.length === 0 && (
         <p className="muted">
           No scrape jobs. A job reads Prometheus /metrics endpoints on a
-          schedule, from WeManageIt or an agent.
+          schedule, from {currentEdition().product} or an agent.
         </p>
       )}
       {list.data && list.data.length > 0 && (
@@ -865,7 +881,7 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
                   <td>
                     {j.scraper === "agent"
                       ? `The agent on ${environments.find((e) => e.id === j.agentServer)?.name ?? j.agentServer}`
-                      : "WeManageIt"}
+                      : currentEdition().product}
                   </td>
                   <td>
                     {!j.enabled ? (
@@ -1099,7 +1115,7 @@ function ScrapeForm({
                 setJ({ ...j, scraper: e.target.value as "core" | "agent" })
               }
             >
-              <option value="core">WeManageIt</option>
+              <option value="core">{currentEdition().product}</option>
               <option value="agent">An agent</option>
             </select>
           </Field>
@@ -1187,25 +1203,29 @@ function ScrapeForm({
         </Field>
         <fieldset className="ox-checks">
           <legend>Discovery</legend>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={!!j.discovery?.containers}
-              onChange={(e) =>
-                setJ({
-                  ...j,
-                  discovery: {
-                    httpSd: j.discovery?.httpSd ?? "",
-                    containers: e.target.checked,
-                  },
-                })
-              }
-            />
-            Containers labelled prometheus.io/scrape=true on{" "}
-            {j.scraper === "agent"
-              ? "the agent's Server"
-              : "the Server the data is labelled with"}
-          </label>
+          {/* A Server's containers only where the edition runs them. */}
+          {(serves(currentEdition(), "containers") ||
+            !!j.discovery?.containers) && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!j.discovery?.containers}
+                onChange={(e) =>
+                  setJ({
+                    ...j,
+                    discovery: {
+                      httpSd: j.discovery?.httpSd ?? "",
+                      containers: e.target.checked,
+                    },
+                  })
+                }
+              />
+              Containers labelled prometheus.io/scrape=true on{" "}
+              {j.scraper === "agent"
+                ? "the agent's Server"
+                : "the Server the data is labelled with"}
+            </label>
+          )}
           <Field label="HTTP service discovery address">
             <input
               type="url"
@@ -1289,7 +1309,7 @@ function ScrapeForm({
             onChange={(e) => setJ({ ...j, allowPrivate: e.target.checked })}
           />
           Allow private network addresses (needed for targets on your own
-          network when WeManageIt scrapes)
+          network when {currentEdition().product} scrapes)
         </label>
         <label className="check">
           <input

@@ -181,7 +181,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Metrics browser": "observability",
   "Logs browser": "observability",
   Traces: "observability",
-  Profiles: "observability",
+  // Profiles are kept by the Pyroscope add-on: only with Core add-ons.
+  Profiles: "addons",
   "Alert rules": "observability",
   Silences: "observability",
   SLOs: "observability",
@@ -295,7 +296,7 @@ export function productParts(product: string): [string, string, string] {
 // <what> of WeManageIt on their own."
 const runs: Record<string, string> = {
   status: "uptime monitors, status pages and vantage points",
-  observe: "metrics, logs, traces, profiles and dashboards",
+  observe: "metrics, logs, traces and dashboards",
   vulnerabilities: "vulnerability and software features",
   backup: "backup policies, repositories and restores",
 };

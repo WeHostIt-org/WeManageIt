@@ -50,6 +50,10 @@
           "label": "Installing WeMonitorIt"
         },
         {
+          "file": "WEOBSERVEIT.md",
+          "label": "Installing WeObserveIt"
+        },
+        {
           "file": "LIVE-UPDATES.md",
           "label": "Live Updates"
         },

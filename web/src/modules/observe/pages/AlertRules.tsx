@@ -30,6 +30,7 @@ import {
 } from "./api";
 import { LiveForm, Pairs, useLiveForm, useLoad, Viz } from "./common";
 import { newTarget, nextRefId, QueryEditor } from "./QueryEditors";
+import { currentEdition, serves } from "../../../lib/edition";
 
 export type RuleInput = {
   title: string;
@@ -314,9 +315,9 @@ export default function AlertRules({ user }: { user: User }) {
             ) : undefined
           }
         >
-          Rules evaluate queries on a schedule and raise alerts in WeManageIt
-          when a condition holds. You can also import Prometheus or Grafana rule
-          files.
+          Rules evaluate queries on a schedule and raise alerts in{" "}
+          {currentEdition().product} when a condition holds. You can also import
+          Prometheus or Grafana rule files.
         </Empty>
       )}
       {[...grouped.entries()].map(([folder, groups]) => (
@@ -745,8 +746,13 @@ export function RuleEditor({
   const sources = useLoad(loadSources, [], {
     keys: ["api:/observe/datasources"],
   });
+  // Maintenance windows belong to Status: only where the edition runs it.
+  const withWindows = serves(currentEdition(), "uptime");
   const windows = useLoad(
-    () => api<Window[]>("/uptime/maintenance").catch(() => [] as Window[]),
+    () =>
+      withWindows
+        ? api<Window[]>("/uptime/maintenance").catch(() => [] as Window[])
+        : Promise.resolve([] as Window[]),
     [],
     { keys: ["api:/uptime/maintenance"] },
   );
@@ -1206,32 +1212,34 @@ export function RuleEditor({
                 value={extra}
                 onChange={setExtra}
               />
-              <fieldset className="ox-checks">
-                <legend>Mute during maintenance windows</legend>
-                {(windows.data ?? []).length === 0 && (
-                  <p className="muted">
-                    No maintenance windows. Create them under Status →
-                    Maintenance.
-                  </p>
-                )}
-                {(windows.data ?? []).map((w) => (
-                  <label className="check" key={w.id}>
-                    <input
-                      type="checkbox"
-                      checked={r.muteWindows.includes(w.id)}
-                      onChange={(e) =>
-                        setR({
-                          ...r,
-                          muteWindows: e.target.checked
-                            ? [...r.muteWindows, w.id]
-                            : r.muteWindows.filter((x) => x !== w.id),
-                        })
-                      }
-                    />
-                    {w.title}
-                  </label>
-                ))}
-              </fieldset>
+              {withWindows && (
+                <fieldset className="ox-checks">
+                  <legend>Mute during maintenance windows</legend>
+                  {(windows.data ?? []).length === 0 && (
+                    <p className="muted">
+                      No maintenance windows. Create them under Status →
+                      Maintenance.
+                    </p>
+                  )}
+                  {(windows.data ?? []).map((w) => (
+                    <label className="check" key={w.id}>
+                      <input
+                        type="checkbox"
+                        checked={r.muteWindows.includes(w.id)}
+                        onChange={(e) =>
+                          setR({
+                            ...r,
+                            muteWindows: e.target.checked
+                              ? [...r.muteWindows, w.id]
+                              : r.muteWindows.filter((x) => x !== w.id),
+                          })
+                        }
+                      />
+                      {w.title}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
             </>
           )}
         </Panel>

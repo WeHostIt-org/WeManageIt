@@ -22,6 +22,7 @@ import {
 import type { AttentionItem } from "../resources/Overview";
 import type { Data, Result, Widget } from "./model";
 import { poll } from "../../lib/poll";
+import { serves, type Edition } from "../../lib/edition";
 
 // Context is what a widget is given: its own settings, the reads it
 // uses, and ways to act.
@@ -852,3 +853,18 @@ export const views: Record<
   heading: { view: Heading, framed: false },
   group: { view: Group },
 };
+
+// The modules beyond the platform whose data a widget reads, as Core's
+// widget catalog says (internal/modules/dashboards/widgets.go). A standalone
+// app such as WeObserveIt does not offer these widgets; one already on a
+// dashboard shows that it is not included.
+export const widgetModules: Record<string, string[]> = {
+  verdict: ["uptime"],
+  monitors: ["uptime"],
+  approvals: ["approvals"],
+  servers: ["environments", "monitoring", "agents"],
+};
+
+/** widgetServed reports whether the edition shows a widget type. */
+export const widgetServed = (e: Edition, type: string) =>
+  (widgetModules[type] ?? []).every((m) => serves(e, m));

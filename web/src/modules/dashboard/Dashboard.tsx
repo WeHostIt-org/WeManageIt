@@ -68,7 +68,7 @@ import {
   type Template,
   type Widget,
 } from "./model";
-import { views, type Context } from "./widgets";
+import { views, widgetServed, type Context } from "./widgets";
 import WidgetSettings from "./Settings";
 import DashboardSettings from "./DashboardSettings";
 import Share from "./Share";
@@ -114,6 +114,7 @@ import {
 } from "./panels";
 import "../observe/editor/observe-editor.css";
 import { poll } from "../../lib/poll";
+import { currentEdition } from "../../lib/edition";
 
 const PanelView = lazy(() => import("../observe/panels/PanelView"));
 const PanelEditor = lazy(() => import("../observe/editor/PanelEditor"));
@@ -1162,10 +1163,16 @@ function DashboardView({
     const view_ = views[w.type];
     const body = (
       <Boundary label={title} compact>
-        {view_ ? (
+        {!widgetServed(currentEdition(), w.type) ? (
+          <p className="dg-note">
+            This widget is not included in {currentEdition().product}.
+          </p>
+        ) : view_ ? (
           createElement(view_.view, context(w))
         ) : (
-          <p className="dg-note">This widget needs a newer WeManageIt.</p>
+          <p className="dg-note">
+            This widget needs a newer {currentEdition().product}.
+          </p>
         )}
       </Boundary>
     );
