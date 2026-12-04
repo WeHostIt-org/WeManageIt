@@ -97,7 +97,7 @@ On each other Server, create an onboarding key the same way, then either:
 - run the agent in Docker with `compose.agent.yaml` ([Agent setup](AGENT-SETUP.md#docker-container)): set its `image:` line to `<your registry>/agent:<the same version as WeRecoverIt>`, `-core=` to WeRecoverIt's address, uncomment `-backups`, and mount what policies read ([Backup mounts](BACKUP-POLICIES.md#backup-mounts)); or
 - install it on the host with the one-line command from **Add Environment** with backups turned on, or from the platform archive, which includes restic and rclone ([Agent setup](AGENT-SETUP.md), [Backup administration](BACKUP-ADMINISTRATION.md)).
 
-**Change Agent Options** on a Server's card writes the command that turns backups, backup commands or machine images on later. Keep agents at WeRecoverIt's version; **Settings → Updates & Platform → Versions** upgrades them after WeRecoverIt.
+**Change Agent Options** on a Server's card or page writes the command that turns backups, backup commands or machine images on later. Keep agents at WeRecoverIt's version; **Settings → Updates & Platform → Versions** upgrades them after WeRecoverIt.
 
 ## Repositories and Policies
 
@@ -108,6 +108,32 @@ Under **Backups**:
 3. **Overview** and **Coverage** show whether everything is protected, what is stale and what has never been restore-tested.
 
 A policy's schedule is an ordinary Procedure and Schedule that the policy manages. Under **Procedures**, WeRecoverIt offers the backup steps (run a policy, test restoring its latest snapshot, check or copy a repository) and the Core database backup, so you can chain them, for example a nightly backup followed by a restore test. [Backup policies](BACKUP-POLICIES.md) describes every option.
+
+## Servers
+
+**Servers** in WeRecoverIt is about each Server's protection, not what runs on it. Each card shows two badges: the connection (**Online**, **Offline**, **Asleep**, **Waiting for approval**, **Revoked** or **Can't verify Core**) and the backups:
+
+| Badge | Meaning |
+| --- | --- |
+| **Protected** | The newest run of its policies succeeded, within the last 48 hours. |
+| **Backing Up** | A run is under way. |
+| **Backup Overdue** | No successful run in the last 48 hours, such as a Server that has been offline. |
+| **Backup Partly Failed** | The newest run saved some sources or repositories, not all. |
+| **Backup Failed** | The newest run failed or was interrupted. |
+| **Not Backed Up Yet** | Policies back it up, but none has run yet. |
+| **Not Backed Up** | No enabled policy backs it up. |
+
+Below its connection (connection mode, last connected, certificate expiry, how it reaches WeRecoverIt, what it trusts, and any trust problem), the card's **Backups** block shows the last backup and how it went, the last success when that run failed, the next scheduled backup (or *Waiting for the Server to connect* while it is offline), how many enabled policies back it up and its recovery points. The fleet summary counts the Servers whose last backup failed under **Backup Failing**.
+
+A card's actions are, in order: **Approve** (new Servers) or **Back Up Now** (online Servers that a policy backs up: it runs every enabled policy of the Server, as each policy's own Back Up Now does), **View Failure** (the failed run's output), Edit, **Change Agent Options**, **Wake** (async Servers that are asleep or offline) and **Revoke**. Choose a Server's name to open its page:
+
+- **Backup Summary**: last backup, last success, next backup and the number of recovery points; when the last backup failed, why, with **View Failure** and **Open Repository**.
+- **Recovery Points**: the 20 newest, with their policy, repository and size; **Restore** restores one into a directory on a Server, as on the Snapshots tab.
+- **Policies Covering This Server**: each policy with what it backs up, its schedule, what it keeps and where, and how its last run went. **Add To A Policy** opens **Backups → Policies**.
+- **Agent Options**: whether the agent runs with Backups (`-backups`), Machine Images (`-machine-backups`) and Backup Commands (`-backup-commands`). They are switched on from the Server; **Change Agent Options** writes the command.
+- **Connection And Trust**, with the same trust problem notice as the card.
+
+The onboarding key dialogs leave out uptime vantage points and Docker and Kubernetes instructions, and show the command that starts the agent with `-backups`; add `-machine-backups` for machine images. Without these flags a Server enrols but cannot be backed up. Every other edition, the full WeManageIt included, keeps its usual Servers page.
 
 ## Restores
 
@@ -124,7 +150,7 @@ WeRecoverIt has every part of the full WeManageIt's Backups except those that on
 - **The backup gate before updates.** Only image updates, vulnerability fixes and package updates consult it, and WeRecoverIt runs none of them, so it is not shown and cannot be changed. Its settings stay for when you move to the full WeManageIt.
 - **New shared values.** Shared configuration belongs to Stacks. A repository that uses shared values (from the full WeManageIt) keeps them, and they still work; new credentials are typed into the repository.
 - **Procedure steps of other parts**, such as deploying a stack or running an Action. A Procedure brought from the full WeManageIt with such steps cannot run until they are removed.
-- **Pages of other parts**: containers, stacks, image updates, vulnerabilities, Server monitoring and plugins. A Server's page shows its overview and its recovery points.
+- **Pages of other parts**: containers, stacks, image updates, vulnerabilities, Server monitoring and plugins. A Server's page shows its backups instead of its containers, metrics and resource use ([Servers](#servers)).
 
 ## Upgrades
 

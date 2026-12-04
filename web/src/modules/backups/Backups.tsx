@@ -83,18 +83,23 @@ export default function Backups({
   environments,
   server,
   onClearServer,
+  tab: initial,
 }: {
   environments: Environment[];
   // server shows one server's recovery points, from its pages.
   server?: string;
   onClearServer?: () => void;
+  // tab opens a tab first, such as policies from WeRecoverIt's Server page.
+  tab?: "policies" | "repositories";
 }) {
   // A standalone app without backup policies (docs/EDITIONS.md) keeps
   // Core's own database snapshots only.
   const edition = useEdition(),
     policies = serves(edition, "backuppolicies"),
     shown = policies ? tabs : tabs.filter(([id]) => id === "core");
-  const [tab, setTab] = useState<Tab>(policies ? "overview" : "core"),
+  const [tab, setTab] = useState<Tab>(
+      policies ? (initial ?? "overview") : "core",
+    ),
     [snapshotPolicy, setSnapshotPolicy] = useState("");
   return (
     <div className="workspace-page">

@@ -196,6 +196,7 @@ import {
 } from "./modules/workspaces/shared";
 import { poll } from "./lib/poll";
 import {
+  backupServers,
   currentEdition,
   editionFromStatus,
   editionHome,
@@ -256,6 +257,7 @@ const NotFound = lazy(() => import("./modules/notfound/NotFound"));
 const ServerWorkspace = lazy(
   () => import("./modules/infrastructure/ServerWorkspace"),
 );
+const RecoverServer = lazy(() => import("./modules/agents/RecoverServer"));
 const StackWorkspace = lazy(
   () => import("./modules/infrastructure/StackWorkspace"),
 );
@@ -544,6 +546,8 @@ export default function App() {
     [stacksLoaded, setStacksLoaded] = useState(false),
     [findingFocus, setFindingFocus] = useState<FindingFocus>(),
     [backupServer, setBackupServer] = useState<string>(),
+    // backupTab opens Backups on a tab, from WeRecoverIt's Server page.
+    [backupTab, setBackupTab] = useState<"policies" | "repositories">(),
     [environments, setEnvironments] = useState<Environment[]>([]),
     [health, setHealth] = useState<Record<string, Health>>({}),
     [failures, setFailures] = useState<Record<string, string>>({}),
@@ -1477,6 +1481,25 @@ export default function App() {
             actionLabel="Open the cluster"
           />
         );
+      // WeRecoverIt's Server page is about its backups (lib/edition
+      // backupServers).
+      if (backupServers(edition))
+        return (
+          <RecoverServer
+            key={e.id}
+            environment={e}
+            environments={docker}
+            admin={user!.role === "admin"}
+            refreshSeconds={settings.refreshSeconds}
+            crumbs={[...back, { label: e.name }]}
+            onBackups={(tab) => {
+              setBackupServer(undefined);
+              setBackupTab(tab);
+              go("Backups");
+            }}
+            onChanged={refresh}
+          />
+        );
       return (
         <>
           <ServerWorkspace
@@ -1501,6 +1524,7 @@ export default function App() {
             }}
             onBackups={(server) => {
               setBackupServer(server);
+              setBackupTab(undefined);
               go("Backups");
             }}
           />
@@ -1547,6 +1571,7 @@ export default function App() {
             admin={admin}
             onBackups={(server) => {
               setBackupServer(server);
+              setBackupTab(undefined);
               go("Backups");
             }}
           />
@@ -1636,6 +1661,7 @@ export default function App() {
           }}
           onBackups={(server) => {
             setBackupServer(server);
+            setBackupTab(undefined);
             go("Backups");
           }}
           refreshSeconds={settings.refreshSeconds}
@@ -2065,6 +2091,7 @@ export default function App() {
                 setContainerQuery("");
                 setFindingFocus(undefined);
                 setBackupServer(undefined);
+                setBackupTab(undefined);
                 go(label);
               }}
             >
@@ -2903,6 +2930,7 @@ export default function App() {
                     environments={environments}
                     server={backupServer}
                     onClearServer={() => setBackupServer(undefined)}
+                    tab={backupTab}
                   />
                 )}
                 {page === "Identity & access" && admin && <Identity />}

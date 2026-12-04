@@ -238,6 +238,13 @@ const serverTabModules: Record<string, string> = {
 export const serverTabServed = (e: Edition, tab: string) =>
   !serverTabModules[tab] || serves(e, serverTabModules[tab]);
 
+/** backupServers reports whether the Servers list, a Server's page and the
+ * onboarding key dialogs take WeRecoverIt's reduced, backup-first form
+ * (docs/WERECOVERIT.md): each Server's backups instead of its containers
+ * and metrics. Every other edition, the full one included, keeps the
+ * usual form. */
+export const backupServers = (e: Edition) => e.id === "backup";
+
 // The module each Procedure step needs (procedures/edition.go in Core);
 // plugin steps need plugins.
 const procedureStepModules: Record<string, string> = {

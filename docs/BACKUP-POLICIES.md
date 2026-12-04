@@ -435,6 +435,10 @@ Each run is a `backup.run` execution, with live output and cancellation. One run
 
 Runs can take up to 24 hours, within the execution timeout under **Executions → Queue Settings**.
 
+### Each Server's backups
+
+A policy backs up one Server, so a Server's backups are those of the policies that name it. `GET /api/backup-servers` rolls them up for every agent Server: a status (`protected`, `running`, `overdue` when nothing succeeded in the last 48 hours, `partial`, `failed`, `never` or `unprotected`), the newest run of its enabled policies with its error and execution, the last success, the soonest scheduled run, every policy with its sources, schedule, retention and repositories, and the count and time of its newest recovery points. `GET /api/backup-servers/{id}` adds the Server's 20 newest recovery points, and `POST /api/backup-servers/{id}/run` backs it up now: it queues a run of every enabled policy of the Server, leaving any already running to finish. All three are for administrators. WeRecoverIt's Servers page shows them ([Servers](WERECOVERIT.md#servers)).
+
 ## Restoring
 
 **Restore** (on each repository) restores a snapshot through a server's agent, any server that can reach the repository, as a `backup.restore` execution with live output; canceling it stops restic. Choose:

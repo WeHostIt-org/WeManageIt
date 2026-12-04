@@ -2233,6 +2233,33 @@ td.mono {
   margin: 0;
   text-align: right;
 }
+/* WeRecoverIt's Server card: connection and backup badges side by side,
+   and the Server's backups in an inset block below its connection. */
+.card-badges {
+  gap: var(--space-8);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.fleet-backup {
+  margin-bottom: 1.4rem;
+  padding: var(--space-12);
+  border-radius: var(--radius-inset);
+  background: var(--surface-f0f2ea);
+}
+.fleet-backup h4 {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-647166);
+}
+.fleet-backup p {
+  margin: var(--space-8) 0 0;
+  font-size: 0.85rem;
+  color: var(--text-647166);
+}
+.fleet-backup .fleet-details {
+  margin: var(--space-8) 0 0;
+}
 .fleet-keys {
   margin-top: 2.5rem;
 }
