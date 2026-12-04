@@ -27,6 +27,7 @@ case $image in
 server | agent | runner) ;;
 # Standalone apps: image) edition and product name.
 wemonitorit) edition=status title=WeMonitorIt ;;
+weobserveit) edition=observe title=WeObserveIt ;;
 *) echo "unknown image $image" >&2; exit 2 ;;
 esac
 

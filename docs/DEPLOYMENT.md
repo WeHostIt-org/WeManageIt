@@ -10,6 +10,7 @@ WeManageIt Core is one server process plus PostgreSQL 18. The same image runs ev
 | Kubernetes, plain manifests | [`deploy/kubernetes`](../deploy/kubernetes) | `kubectl apply -k`, no Helm. |
 | AWS Fargate (ECS) | [`deploy/aws/fargate.yaml`](../deploy/aws/fargate.yaml) | CloudFormation: EFS, HTTPS load balancer, RDS elsewhere. |
 | WeMonitorIt with Docker Compose | [`compose.status.yaml`](../compose.status.yaml) | The Status edition as an app of its own ([Installing WeMonitorIt](WEMONITORIT.md)); Docker only. |
+| WeObserveIt with Docker Compose | [`compose.observe.yaml`](../compose.observe.yaml) | The Observe edition as an app of its own, telemetry in PostgreSQL ([Installing WeObserveIt](WEOBSERVEIT.md)); Docker only. |
 
 ## Rules for every platform
 

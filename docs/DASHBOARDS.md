@@ -33,6 +33,8 @@ If the dashboard was saved in another window while you were editing, saving fail
 
 ## Widgets
 
+A standalone app offers only the widgets whose data it runs: WeObserveIt has no Monitor list, Verdict, My approvals or Servers widget. A dashboard brought from the full WeManageIt keeps them, marked as not included ([Editions](EDITIONS.md)).
+
 | Widget | Shows |
 |---|---|
 | Estate summary | Environments, servers, open alerts, image updates and needs attention. Administrators also get executions, schedules, expiring certificates and backups. |
