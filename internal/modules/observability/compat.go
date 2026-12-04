@@ -496,6 +496,9 @@ func (s inventorySource) Query(ctx context.Context, req sources.Request) ([]mode
 			if !ok {
 				return nil, fmt.Errorf("unknown inventory entity %q", t.Entity)
 			}
+			if !s.m.serves(inventoryModules[t.Entity]) {
+				return nil, inventoryNotIncluded(t.Entity)
+			}
 			path = p
 		}
 		v, err := s.get(ctx, path)
@@ -580,7 +583,7 @@ func tableOf(refID string, v any) model.Frame {
 }
 
 func (s inventorySource) Metadata(context.Context, sources.MetaRequest) ([]string, error) {
-	return InventoryEntities(), nil
+	return s.m.inventoryEntities(), nil
 }
 
 func (inventorySource) Health(context.Context) error { return nil }

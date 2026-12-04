@@ -41,6 +41,10 @@ type Module struct {
 	// from grafana.com, through the outbound guard and the external fetch
 	// setting. Nil turns importing by gnetId off.
 	FetchGrafanaCom func(ctx context.Context, id, revision int) ([]byte, error)
+	// Serves says whether Core's edition serves a module (internal/edition);
+	// nil serves every module. Widgets that read an absent module's data
+	// are not offered and cannot be added (edition.go).
+	Serves func(module string) bool
 }
 
 // Dashboard is one arrangement of widgets.
@@ -736,7 +740,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		if len(t.Variables) > 0 {
 			in.Variables = t.Variables
 		}
-		in.Widgets = Catalog(u.Role).only(in.Widgets)
+		in.Widgets = m.catalog(u.Role).only(in.Widgets)
 		in.Layouts = in.Layouts.only(in.Widgets)
 	}
 	if in.From != "" {
@@ -770,6 +774,9 @@ func (m *Module) insert(ctx context.Context, u platform.User, in Input, provenan
 	}
 	if err := allowedFor(u.Role, in.Widgets, nil); err != nil {
 		return Dashboard{}, fail(403, err.Error())
+	}
+	if err := m.servedFor(in.Widgets, nil); err != nil {
+		return Dashboard{}, fail(400, err.Error())
 	}
 	var folder *string
 	if in.FolderID != nil && *in.FolderID != "" {
@@ -903,6 +910,9 @@ func (m *Module) save(ctx context.Context, u platform.User, d Dashboard, level i
 	}
 	if err := allowedFor(u.Role, in.Widgets, d.Widgets); err != nil {
 		return Dashboard{}, fail(403, err.Error())
+	}
+	if err := m.servedFor(in.Widgets, d.Widgets); err != nil {
+		return Dashboard{}, fail(400, err.Error())
 	}
 	if *in.FolderID != d.FolderID {
 		if level < levelAdmin {
@@ -1071,7 +1081,7 @@ type WidgetCatalog struct {
 }
 
 func (m *Module) widgets(w http.ResponseWriter, r *http.Request) {
-	platform.JSON(w, 200, WidgetCatalog{Categories: Categories, Widgets: Catalog(platform.CurrentUser(r).Role)})
+	platform.JSON(w, 200, WidgetCatalog{Categories: Categories, Widgets: m.catalog(platform.CurrentUser(r).Role)})
 }
 
 // Template is a starter dashboard.
@@ -1148,7 +1158,7 @@ func (m *Module) templates(w http.ResponseWriter, r *http.Request) {
 	}
 	role := platform.CurrentUser(r).Role
 	for i := range all {
-		all[i].Widgets = Catalog(role).only(all[i].Widgets)
+		all[i].Widgets = m.catalog(role).only(all[i].Widgets)
 		all[i].Layouts = all[i].Layouts.only(all[i].Widgets)
 	}
 	platform.JSON(w, 200, all)

@@ -37,8 +37,11 @@ type Spec struct {
 	Panel bool `json:"panel,omitempty"`
 	// maxConfig limits the settings' size in bytes (0: no own limit).
 	maxConfig int
-	check     func(c config) error
-	keys      func(c config) []string
+	// needs are the modules beyond the platform whose data the widget
+	// reads; an edition without one of them leaves the widget out.
+	needs []string
+	check func(c config) error
+	keys  func(c config) []string
 }
 
 // Categories in the order the widget picker shows them.
@@ -193,7 +196,7 @@ var specs = []Spec{
 		Description: "One sentence on the state of everything you can see, with what is wrong first",
 		MinW:        3, MinH: 2, W: 12, H: 2, Role: "viewer",
 		check: func(c config) error { return c.allow() },
-		keys:  fixed("/api/summary", "/api/attention", "/api/uptime/overview")},
+		keys:  fixed("/api/summary", "/api/attention", "/api/uptime/overview"), needs: []string{"uptime"}},
 	{Type: "recent", Category: "Overview and attention", Name: "Continue working",
 		Description: "Pages and resources you opened recently in this browser",
 		MinW:        3, MinH: 4, W: 6, H: 8, Role: "viewer",
@@ -205,7 +208,7 @@ var specs = []Spec{
 		check: func(c config) error {
 			return checkAll(c.allow("limit", "mine"), ignore(limit(c, 50, 8)), c.flag("mine"))
 		},
-		keys: fixed("/api/approvals")},
+		keys: fixed("/api/approvals"), needs: []string{"approvals"}},
 	{Type: "servers", Category: "Servers and hosts", Name: "Servers",
 		Description: "Every server you can see with its state, last check-in and CPU, memory and disk use",
 		MinW:        4, MinH: 5, W: 12, H: 8, Role: "viewer",
@@ -218,7 +221,7 @@ var specs = []Spec{
 			}
 			return checkAll(c.allow("tags", "problems", "limit"), err, c.flag("problems"), ignore(limit(c, 200, 50)))
 		},
-		keys: fixed("/api/environments", "/api/monitoring", "/api/agents")},
+		keys: fixed("/api/environments", "/api/monitoring", "/api/agents"), needs: []string{"environments", "monitoring", "agents"}},
 	{Type: "alerts", Category: "Alerts", Name: "Open alerts",
 		Description: "Open alerts with their level, resource and age",
 		MinW:        4, MinH: 5, W: 6, H: 8, Role: "viewer",
@@ -246,7 +249,7 @@ var specs = []Spec{
 				path += "&tag=" + tag
 			}
 			return []string{path}
-		}},
+		}, needs: []string{"uptime"}},
 	{Type: "clock", Category: "Information and personal", Name: "Clock",
 		Description: "The time and date, here or in other time zones",
 		MinW:        2, MinH: 2, W: 3, H: 4, Role: "viewer",

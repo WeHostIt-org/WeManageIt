@@ -83,7 +83,7 @@ func builtinDatasources() []Datasource {
 	var out []Datasource
 	for _, uid := range []string{query.UIDMetrics, query.UIDLogs, query.UIDTraces, query.UIDInventory, query.UIDAnnotations} {
 		k, _ := sources.Lookup(uid)
-		out = append(out, Datasource{ID: uid, UID: uid, Kind: uid, Name: k.Name, Builtin: true, QueryLanguage: k.QueryLanguage,
+		out = append(out, Datasource{ID: uid, UID: uid, Kind: uid, Name: productName(k.Name), Builtin: true, QueryLanguage: k.QueryLanguage,
 			Capabilities: k.Caps, Settings: map[string]any{}, Secrets: map[string]bool{}, IsDefault: uid == query.UIDMetrics})
 	}
 	return out
@@ -693,7 +693,7 @@ func (m *Module) builtins(ctx context.Context) []Datasource {
 	out := builtinDatasources()
 	if _, ok := m.profileStore(ctx); ok {
 		k, _ := sources.Lookup(query.UIDProfiles)
-		out = append(out, Datasource{ID: query.UIDProfiles, UID: query.UIDProfiles, Kind: query.UIDProfiles, Name: k.Name, Builtin: true, QueryLanguage: k.QueryLanguage,
+		out = append(out, Datasource{ID: query.UIDProfiles, UID: query.UIDProfiles, Kind: query.UIDProfiles, Name: productName(k.Name), Builtin: true, QueryLanguage: k.QueryLanguage,
 			Capabilities: k.Caps, Settings: map[string]any{}, Secrets: map[string]bool{}})
 	}
 	return out

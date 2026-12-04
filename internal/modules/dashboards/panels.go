@@ -60,7 +60,7 @@ var panelTypes = []panelType{
 	{"obs.annolist", "Annotations list", "Annotations on this or other dashboards", 4, 8},
 	{"obs.news", "News", "Items from an RSS or Atom feed", 4, 8},
 	{"obs.row", "Row", "A heading row that collapses and holds the panels below it", 12, 1},
-	{"obs.placeholder", "Unsupported panel", "A panel WeManageIt can't draw yet, with the original kept", 4, 4},
+	{"obs.placeholder", "Unsupported panel", "A panel that can't be drawn here yet, with the original kept", 4, 4},
 }
 
 func init() {

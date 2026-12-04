@@ -83,7 +83,9 @@ var standalone = map[string]struct {
 }{
 	// Uptime monitors, status pages and vantage points (agents on Servers).
 	Status: {"WeMonitorIt", "wemonitorit", []string{"uptime", "agents", "environments"}},
-	// Metrics, logs, traces and profiles, dashboards, and agents' telemetry.
+	// Metrics, logs and traces in PostgreSQL, dashboards, and agents'
+	// telemetry; storage engines, collectors and profiles come with Core
+	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).
 	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "agents", "environments"}},
 	// Scans of Servers, containers and registries, the software inventory,
 	// and remediation behind approvals.

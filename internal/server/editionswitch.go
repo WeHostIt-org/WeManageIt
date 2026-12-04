@@ -28,7 +28,11 @@ import (
 // exist first) and an optional condition. Only modules whose rows are made
 // by people, not seeded, are listed; a module missing here is not checked.
 var editionData = map[string][2]string{
-	"aci":            {"aci_connections", ""},
+	"aci": {"aci_connections", ""},
+	// Core add-ons (storage engines, collectors and the rest) are app
+	// deployments of an addon: template; other app deployments are App
+	// templates'.
+	"addons":         {"app_deployments", "template_id LIKE 'addon:%'"},
 	"approvals":      {"approvals", ""},
 	"apps":           {"apps", ""},
 	"automation":     {"gitops_automations", ""},
@@ -58,8 +62,9 @@ var editionData = map[string][2]string{
 	"stacks":         {"stacks", ""},
 	"swarm":          {"swarms", ""},
 	"teleport":       {"teleport_connections", ""},
-	"templates":      {"app_deployments", ""},
+	"templates":      {"app_deployments", "template_id NOT LIKE 'addon:%'"},
 	"triggers":       {"event_triggers", ""},
+	"uptime":         {"uptime_monitors", ""},
 	"webviews":       {"webview_boards", ""},
 	"websites":       {"website_releases", ""},
 	"workspaces":     {"workspaces", ""},

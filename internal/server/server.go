@@ -1907,7 +1907,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
-	observability.MaintenanceActive = uptimeModule.MaintenanceActive
+	// A standalone edition keeps Observe to what it serves: no storage
+	// engines, collectors or profiles without add-ons, no container
+	// discovery without containers (WeObserveIt; observability/edition.go),
+	// and dashboards offer no widgets of absent modules.
+	if !opts.Edition.IsFull() {
+		obsModule.Serves = has
+		obsModule.ServedFamilies()
+		dashboardModule.Serves = has
+	}
+	// Alert rules mute during Status maintenance windows where Status runs.
+	if has("uptime") {
+		observability.MaintenanceActive = uptimeModule.MaintenanceActive
+	}
 	if has("observability") {
 		agentModule.OnTelemetry = obsModule.AgentCheckin
 		agentModule.TelemetryConfig = func(ctx context.Context, env string) ([]byte, error) {
@@ -1918,8 +1930,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Data sources marked "reach through agent" go out as the agent's
 	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
 	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
-	// Container scrape discovery reads the Server's live container list.
-	obsModule.Containers = containerModule.List
+	// Container scrape discovery reads the Server's live container list,
+	// where the edition serves containers.
+	if has("containers") {
+		obsModule.Containers = containerModule.List
+	}
 	obsModule.ServerHost = func(ctx context.Context, environmentID string) string {
 		e, _, err := env.Get(ctx, environmentID)
 		if err != nil {
@@ -1927,7 +1942,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return observability.EndpointHost(e.Endpoint)
 	}
+	// Storage engines, collectors and profilers are Core add-ons: an edition
+	// without add-ons leaves those it may find from the full WeManageIt
+	// inactive.
 	obsModule.Addons = func(ctx context.Context) []observability.AddonState {
+		if !has("addons") {
+			return nil
+		}
 		engines, err := addonModule.Engines(ctx)
 		if err != nil {
 			return nil
@@ -1970,6 +1991,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// issues its token at install, and revokes the token when it goes.
 	obsModule.CoreURL, obsModule.CoreCA = actionModule.PublicURL, certificateModule.AgentTrust
 	obsModule.Collectors = func(ctx context.Context) []observability.CollectorState {
+		if !has("addons") {
+			return nil
+		}
 		list, err := addonModule.Collectors(ctx)
 		if err != nil {
 			return nil
@@ -1996,6 +2020,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
 	addonModule.StepUp = a.Recent
 	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
+		if !has("addons") {
+			return []observability.ProfilerState{}
+		}
 		list, err := addonModule.Deployments(ctx, "alloy-profiler")
 		if err != nil {
 			return nil

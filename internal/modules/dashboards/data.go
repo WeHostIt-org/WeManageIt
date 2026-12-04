@@ -187,6 +187,10 @@ func (m *Module) data(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, err.Error())
 			return
 		}
+		if err := m.servedFor([]Widget{wd}, nil); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
 		widgets = []Widget{wd}
 	}
 	platform.JSON(w, 200, m.resolve(r, widgets))

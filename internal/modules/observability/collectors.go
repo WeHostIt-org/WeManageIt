@@ -423,6 +423,11 @@ func (m *Module) grpcExport(signal string) http.HandlerFunc {
 			grpcError(w, grpcUnavailable, "observability is turned off")
 			return
 		}
+		// Without the Alloy Gateway add-on there is nowhere to pass it.
+		if !m.enginesIncluded() {
+			grpcError(w, grpcUnavailable, grpcNotIncluded(signal))
+			return
+		}
 		t, err := m.lookupToken(r.Context(), strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 		if err != nil {
 			grpcError(w, grpcUnauthenticated, "a valid ingest token is required")

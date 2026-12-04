@@ -188,6 +188,10 @@ func (m *Module) saveJob(w http.ResponseWriter, r *http.Request, id string, old 
 		platform.Error(w, 400, msg)
 		return
 	}
+	if in.Discovery.Containers && !m.serves("containers") {
+		platform.Error(w, 400, containerDiscoveryNotIncluded())
+		return
+	}
 	secretChange := (in.BasicPassword != nil && *in.BasicPassword != "") || (in.BearerToken != nil && *in.BearerToken != "")
 	if (secretChange || (in.AllowPrivate && old == nil)) && !m.stepUp(w, r) {
 		return

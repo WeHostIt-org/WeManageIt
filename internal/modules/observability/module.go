@@ -98,7 +98,12 @@ type Module struct {
 	CoreCA     func(ctx context.Context) string
 	// Profilers lists installed Alloy Profilers, one per Server.
 	Profilers func(ctx context.Context) []ProfilerState
-	gateways  gatewayCache
+	// Serves says whether Core's edition serves a module (internal/edition);
+	// nil serves every module. Without add-ons signals stay in PostgreSQL
+	// and OTLP arrives over HTTP only; without containers, scrape jobs do
+	// not discover a Server's containers (edition.go).
+	Serves   func(module string) bool
+	gateways gatewayCache
 
 	Trigram pgstore.TrigramState
 

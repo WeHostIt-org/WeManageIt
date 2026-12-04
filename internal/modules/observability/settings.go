@@ -167,8 +167,12 @@ func (m *Module) storage(w http.ResponseWriter, r *http.Request) {
 	engine := map[string]string{"metrics": "VictoriaMetrics", "logs": "VictoriaLogs", "traces": "Jaeger v2"}
 	for i := range th {
 		th[i].Exceeded = th[i].Value > th[i].Limit
-		if th[i].Exceeded {
+		if th[i].Exceeded && m.enginesIncluded() {
 			th[i].Recommendation = fmt.Sprintf("%s is above what Postgres handles comfortably here; consider %s.", th[i].Measure, engine[th[i].Signal])
+		} else if th[i].Exceeded {
+			// Without engines: shorten retention, or move up to the full
+			// WeManageIt, which runs them (docs/WEOBSERVEIT.md).
+			th[i].Recommendation = fmt.Sprintf("%s is above what Postgres handles comfortably here; shorten retention, give the database more room, or move to the full WeManageIt and %s.", th[i].Measure, engine[th[i].Signal])
 		}
 	}
 	var addons []AddonState
@@ -237,6 +241,12 @@ func (m *Module) setBackend(w http.ResponseWriter, r *http.Request) {
 	}
 	if !valid {
 		platform.Error(w, 400, fmt.Sprintf("kind for %s: one of %v", signal, kinds))
+		return
+	}
+	// Without Core add-ons (WeObserveIt) signals stay in PostgreSQL; a
+	// store moved down from the full WeManageIt can still go back to it.
+	if in.Kind != "postgres" && !m.enginesIncluded() {
+		platform.Error(w, 400, enginesNotIncluded())
 		return
 	}
 	if in.Kind == "victoriatraces" && !in.Experimental {
