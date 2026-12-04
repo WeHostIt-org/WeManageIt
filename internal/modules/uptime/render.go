@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"wemanageit/internal/edition"
 )
 
 //go:embed statuspage/base.css statuspage/page.html
@@ -28,6 +30,8 @@ var (
 	pageTemplate = template.Must(template.New("status").Funcs(template.FuncMap{
 		"iso":  func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
 		"when": when,
+		// product names the app on public status pages.
+		"product": edition.Product,
 	}).ParseFS(statusFiles, "statuspage/page.html"))
 )
 

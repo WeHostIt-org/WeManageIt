@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
 )
 
@@ -39,7 +40,7 @@ func (m *Module) webAuthn(ctx context.Context) (*wa.WebAuthn, error) {
 		return nil, fmt.Errorf("Configure the public origin before using passkeys")
 	}
 	u, _ := url.Parse(s.PublicURL)
-	return wa.New(&wa.Config{RPID: u.Hostname(), RPDisplayName: "WeManageIt", RPOrigins: []string{s.PublicURL}, AuthenticatorSelection: protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired}, AttestationPreference: protocol.PreferNoAttestation})
+	return wa.New(&wa.Config{RPID: u.Hostname(), RPDisplayName: edition.Product(), RPOrigins: []string{s.PublicURL}, AuthenticatorSelection: protocol.AuthenticatorSelection{UserVerification: protocol.VerificationRequired}, AttestationPreference: protocol.PreferNoAttestation})
 }
 func (m *Module) passkeyUser(ctx context.Context, id, rp string) (u passkeyUser, err error) {
 	u.User, err = m.currentUser(ctx, id)
@@ -187,7 +188,9 @@ func (m *Module) beginTOTP(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not start setup")
 		return
 	}
-	uri := "otpauth://totp/" + url.PathEscape("WeManageIt:"+u.Username) + "?secret=" + encoded + "&issuer=WeManageIt&algorithm=SHA1&digits=6&period=30"
+	// Authenticator apps list the account under the app's own name.
+	issuer := edition.Product()
+	uri := "otpauth://totp/" + url.PathEscape(issuer+":"+u.Username) + "?secret=" + encoded + "&issuer=" + url.QueryEscape(issuer) + "&algorithm=SHA1&digits=6&period=30"
 	platform.JSON(w, 200, map[string]string{"challenge": token, "secret": encoded, "uri": uri})
 }
 func recoveryCodes(ctx context.Context, tx pgx.Tx, id string) ([]string, error) {

@@ -250,6 +250,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// it. In the full edition has is always true, so route returns the mux
 	// it is given and lead is the append it replaces.
 	has := opts.Edition.Has
+	// Messages that name the product (sign-in mail, status pages, alerts)
+	// name the edition's.
+	edition.SetRunning(opts.Edition)
 	route := func(module string, mux *http.ServeMux) *http.ServeMux {
 		if has(module) {
 			return mux
@@ -799,6 +802,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	uptimeModule.Jobs = queue
 	uptimeModule.API = private
 	uptimeModule.StepUp = a.Recent
+	// Monitors of what the edition does not serve (stacks, Kubernetes,
+	// Swarm, containers on Servers) cannot be created or changed to.
+	if !opts.Edition.IsFull() {
+		uptimeModule.Serves = has
+	}
 	uptimeModule.Register(route("uptime", private))
 	uptimeModule.RegisterPublic(route("uptime", public))
 	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
@@ -2121,6 +2129,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
 	app := &App{edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	// Every module's tables exist now: record the edition and warn about
+	// data this edition does not run (a move down from the full
+	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
+	switchCtx, cancelSwitch := context.WithTimeout(context.Background(), 15*time.Second)
+	if c := editionSwitch(switchCtx, db, opts.Edition); c != nil {
+		inactive := *c
+		healthModule.Conditions = func(context.Context) []health.Condition { return []health.Condition{inactive} }
+	}
+	cancelSwitch()
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

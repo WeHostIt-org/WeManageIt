@@ -14,6 +14,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync/atomic"
 )
 
 // Default is the edition used when WMI_EDITION is not set. An image bakes
@@ -63,13 +64,14 @@ var Modules = []string{
 }
 
 // Platform are the modules every edition serves: sign-in, users and
-// security, the audit trail, settings, executions and their schedules,
+// security (with the report of how each network path is encrypted), the
+// audit trail, settings, executions and their schedules,
 // live updates, Core's own metrics, logs, traces, certificates, health,
 // replicas and upgrades, alerts and notification channels, the API and
 // its catalog, and Core's own database snapshots (backups, with the
 // Procedures and Schedules that run them).
 var Platform = []string{
-	"alerts", "api", "audit", "auth", "backups", "certificates", "clienterrors", "health", "jobs", "live",
+	"alerts", "api", "audit", "auth", "backups", "certificates", "clienterrors", "encryption", "health", "jobs", "live",
 	"metrics", "notify", "opentelemetry", "procedures", "replicas", "resources", "schedules", "servicelogs",
 	"settings", "versions",
 }
@@ -217,6 +219,24 @@ func Parse(id, modules string) (Edition, error) {
 		}
 	}
 	return e.WithModules(extra)
+}
+
+// running is the product name of the edition this process serves, for
+// messages that name the product (sign-in mail, status pages, alerts).
+var running atomic.Value
+
+// SetRunning records the edition this process serves (server.NewWithOptions
+// does, once it knows); Product then names it.
+func SetRunning(e Edition) { running.Store(e.Normalize().Product) }
+
+// Product is the name of the edition this process serves: WeManageIt until
+// SetRunning says otherwise, so code that never chooses an edition reads as
+// it always did.
+func Product() string {
+	if p, ok := running.Load().(string); ok && p != "" {
+		return p
+	}
+	return Family
 }
 
 // FromEnv reads WMI_EDITION (Default when unset) and WMI_MODULES.

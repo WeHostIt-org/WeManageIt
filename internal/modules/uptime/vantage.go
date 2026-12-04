@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/probe"
 )
 
@@ -325,9 +326,9 @@ func (s *scheduler) judge(ctx context.Context, id string, l *live, r *probe.Resu
 		answers = m.probeAgents(ctx, id, vp.agents, answers)
 	}
 	coreMsg := r.Message
-	v := Decide(&Point{Name: "WeManageIt", Up: false}, m.points(answers), vp.quorum, degraded)
+	v := Decide(&Point{Name: edition.Product(), Up: false}, m.points(answers), vp.quorum, degraded)
 	m.health.observe(now, id, v.Status == Up)
-	ver := &Verified{Quorum: vp.quorum, Degraded: degraded, Core: &VerifiedPoint{ID: "core", Name: "WeManageIt", Up: false, Message: coreMsg, At: now}, Agents: []VerifiedPoint{}}
+	ver := &Verified{Quorum: vp.quorum, Degraded: degraded, Core: &VerifiedPoint{ID: "core", Name: edition.Product(), Up: false, Message: coreMsg, At: now}, Agents: []VerifiedPoint{}}
 	for _, a := range answers {
 		ver.Agents = append(ver.Agents, VerifiedPoint{ID: a.agent, Name: m.agentName(a.agent), Up: a.up, Message: a.message, At: a.at})
 	}
@@ -347,7 +348,7 @@ func (s *scheduler) judge(ctx context.Context, id string, l *live, r *probe.Resu
 	switch {
 	case len(v.Disputed) > 0:
 		ver.Note = "disputed"
-		r.Message = fmt.Sprintf("%s (%s saw it up; at least %d agents, a majority of the vantage points, must agree to overrule WeManageIt)",
+		r.Message = fmt.Sprintf("%s (%s saw it up; at least %d agents, a majority of the vantage points, must agree to overrule "+edition.Product()+")",
 			coreMsg, strings.Join(v.Disputed, ", "), MinOverrule)
 	case v.Verified:
 		ver.Note = "verified"
@@ -520,8 +521,8 @@ func (m *Module) raisePath(ctx context.Context, id, name, coreMsg string, agree 
 	if len(agree) == 1 {
 		verb = "confirms"
 	}
-	msg := fmt.Sprintf("WeManageIt cannot reach %s (%s), but %s %s it is up.", target, coreMsg, who, verb)
-	a := Alert{Key: pathKey(id), Type: AlertPath, Level: "critical", Title: "WeManageIt cannot reach " + name, Message: msg, MonitorID: id, Monitor: name,
+	msg := fmt.Sprintf(edition.Product()+" cannot reach %s (%s), but %s %s it is up.", target, coreMsg, who, verb)
+	a := Alert{Key: pathKey(id), Type: AlertPath, Level: "critical", Title: edition.Product() + " cannot reach " + name, Message: msg, MonitorID: id, Monitor: name,
 		Details: map[string]string{"Monitor": name, "Checks": target, "Core's error": coreMsg, "Confirmed up by": strings.Join(agree, ", ")}, Route: alerters, Tags: tags}
 	if err := m.Notifier.Raise(ctx, a); err != nil {
 		slog.ErrorContext(ctx, "Uptime: raising a path alert failed", "monitor_id", id, "error", err)
@@ -537,7 +538,7 @@ func (m *Module) resolvePath(ctx context.Context, id string) {
 	if (!open && seen) || m.Notifier.Resolve == nil {
 		return
 	}
-	if err := m.Notifier.Resolve(ctx, pathKey(id), "WeManageIt reaches it again"); err != nil {
+	if err := m.Notifier.Resolve(ctx, pathKey(id), edition.Product()+" reaches it again"); err != nil {
 		slog.ErrorContext(ctx, "Uptime: resolving a path alert failed", "monitor_id", id, "error", err)
 	}
 }
@@ -964,7 +965,7 @@ func (m *Module) coreAlert(ctx context.Context, entered bool, affected int) {
 	}
 	var err error
 	if entered {
-		msg := fmt.Sprintf("WeManageIt's network is degraded; %d monitors could only be checked by agents.", affected)
+		msg := fmt.Sprintf(edition.Product()+"'s network is degraded; %d monitors could only be checked by agents.", affected)
 		st := m.health.state()
 		failed := []string{}
 		for _, c := range st.Canaries {
@@ -976,17 +977,17 @@ func (m *Module) coreAlert(ctx context.Context, entered bool, affected int) {
 		if len(failed) > 0 {
 			details["Canaries failing"] = strings.Join(failed, "; ")
 		}
-		level, title := "warning", "WeManageIt's network is degraded"
+		level, title := "warning", edition.Product()+"'s network is degraded"
 		if st.CanariesOnly {
 			// No agent corroborates it, and Core's own downs are held: say so
 			// loudly, with when they count again.
-			level, title = "critical", "WeManageIt's canaries fail: its own downs are held"
-			msg += fmt.Sprintf(" Only the canaries say so; until %s, downs that rest only on WeManageIt's own checks are held back.", st.HoldUntil.UTC().Format("15:04 MST"))
+			level, title = "critical", edition.Product()+"'s canaries fail: its own downs are held"
+			msg += fmt.Sprintf(" Only the canaries say so; until %s, downs that rest only on "+edition.Product()+"'s own checks are held back.", st.HoldUntil.UTC().Format("15:04 MST"))
 			details["Downs held until"] = st.HoldUntil.UTC().Format(time.RFC3339)
 		}
 		err = n.Raise(ctx, Alert{Key: coreKey, Type: AlertCore, Level: level, Title: title, Message: msg, Details: details})
 	} else {
-		err = n.Resolve(ctx, coreKey, "WeManageIt's network is healthy again")
+		err = n.Resolve(ctx, coreKey, edition.Product()+"'s network is healthy again")
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "Uptime: network alert failed", "error", err)
@@ -999,8 +1000,8 @@ func (m *Module) coreCapped(ctx context.Context) {
 	if m.Notifier.Raise == nil {
 		return
 	}
-	msg := fmt.Sprintf("WeManageIt's canaries have failed for %d minutes and no agent corroborates it, so downs resting only on WeManageIt's own checks count again.", int(canaryCap/time.Minute))
-	if err := m.Notifier.Raise(ctx, Alert{Key: coreKey, Type: AlertCore, Level: "critical", Title: "WeManageIt's canaries still fail: its own downs count again", Message: msg}); err != nil {
+	msg := fmt.Sprintf(edition.Product()+"'s canaries have failed for %d minutes and no agent corroborates it, so downs resting only on "+edition.Product()+"'s own checks count again.", int(canaryCap/time.Minute))
+	if err := m.Notifier.Raise(ctx, Alert{Key: coreKey, Type: AlertCore, Level: "critical", Title: edition.Product() + "'s canaries still fail: its own downs count again", Message: msg}); err != nil {
 		slog.ErrorContext(ctx, "Uptime: raising the network alert failed", "error", err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/alerts"
 )
 
@@ -68,7 +69,7 @@ func CoreTypes() []EventType {
 		if label == "" {
 			label = titleOf(t)
 		}
-		out = append(out, EventType{Key: AlertType(t), Label: label, Description: "WeManageIt alert: " + label + ".", Origin: "core", SourceID: InternalSource, DefaultSeverity: "warning", Confirmed: true})
+		out = append(out, EventType{Key: AlertType(t), Label: label, Description: edition.Product() + " alert: " + label + ".", Origin: "core", SourceID: InternalSource, DefaultSeverity: "warning", Confirmed: true})
 	}
 	for _, t := range internalTypes {
 		out = append(out, EventType{Key: t.key, Label: t.label, Description: t.description, Origin: "core", SourceID: InternalSource, DefaultSeverity: t.severity, Confirmed: true})

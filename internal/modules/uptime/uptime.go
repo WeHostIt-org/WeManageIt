@@ -39,6 +39,10 @@ type Module struct {
 	OnChange func(ctx context.Context, c Change)
 	// Notifier delivers monitor and expiry alerts.
 	Notifier Notifier
+	// Serves says whether Core's edition serves a module (see
+	// internal/edition); nil serves every module. Monitors that check what
+	// an absent module manages cannot be created or changed to.
+	Serves func(module string) bool
 	// Client makes the dead-man's-switch and RDAP requests.
 	Client *http.Client
 	// SanitizeCSS cleans a status page's CSS before it is saved; external
