@@ -26,6 +26,7 @@ import { Facts, Status } from "../../components/workspace";
 import { JobDialog } from "../jobs/Executions";
 import Variables, { envOf, type Row } from "./Variables";
 import { agentServers } from "./Repositories";
+import { currentEdition } from "../../lib/edition";
 
 export type Snapshot = {
   id: string;
@@ -144,8 +145,8 @@ export default function Snapshots({
     <>
       <div className="toolbar">
         <span className="muted">
-          Every snapshot WeManageIt knows of, in every repository: made by
-          policies, or found in a repository and imported.
+          Every snapshot {currentEdition().product} knows of, in every
+          repository: made by policies, or found in a repository and imported.
         </span>
       </div>
       <div className="form-grid" aria-label="Filter snapshots" role="search">
@@ -222,9 +223,9 @@ export default function Snapshots({
       {page?.detached.map((d) => (
         <div className="notice" key={d.key} role="note">
           <strong>{d.name}</strong> (<span className="mono">{d.url}</span>) was
-          removed from WeManageIt. Its {d.snapshots} snapshots are kept here,
-          and are still in the repository. To restore from them, add it again at
-          the same location with its password and credentials.{" "}
+          removed from {currentEdition().product}. Its {d.snapshots} snapshots
+          are kept here, and are still in the repository. To restore from them,
+          add it again at the same location with its password and credentials.{" "}
           <button onClick={() => setReadding(d)}>Add {d.name} Again</button>
         </div>
       ))}
@@ -335,7 +336,7 @@ export default function Snapshots({
                       <>
                         <Badge tone="neutral">Imported</Badge>
                         <small>
-                          by {s.recordedBy || "WeManageIt"}{" "}
+                          by {s.recordedBy || currentEdition().product}{" "}
                           {new Date(s.recordedAt).toLocaleDateString()}
                         </small>
                       </>
@@ -543,7 +544,7 @@ function RemoveRecord({
         <ErrorBox error={error} />
         <p>
           This removes snapshot <span className="mono">{short}</span> from
-          WeManageIt's catalog only.{" "}
+          {currentEdition().product}&rsquo;s catalog only.{" "}
           <strong>
             The snapshot and its data stay in
             {" " + snapshot.repositoryName}

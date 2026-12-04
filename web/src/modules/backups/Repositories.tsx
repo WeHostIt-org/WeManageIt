@@ -24,6 +24,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
+import { currentEdition, serves, useEdition } from "../../lib/edition";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
 import { size } from "./format";
 import { JobDialog } from "../jobs/Executions";
@@ -348,11 +349,26 @@ function Editor({
     [tested, setTested] = useState<Check | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // Shared values belong to Shared configuration, which a standalone app
+  // such as WeRecoverIt leaves out: there a repository keeps the shared
+  // values it already uses and takes no new ones (docs/EDITIONS.md).
+  const edition = useEdition();
   useEffect(() => {
+    if (!serves(edition, "stacks")) {
+      setValues([
+        ...new Set(
+          [
+            repository?.passwordSecret ?? "",
+            ...Object.values(repository?.sharedEnv ?? {}),
+          ].filter(Boolean),
+        ),
+      ]);
+      return;
+    }
     void api<{ name: string }[]>("/stack-values")
       .then((v) => setValues(v.map((x) => x.name)))
       .catch(() => {});
-  }, []);
+  }, [edition]);
   // An append-only REST server refuses deletions whatever is chosen.
   const appendOnlyServer = kind === "rest" && config.appendOnly === true;
   const body = () => ({
@@ -591,7 +607,7 @@ function Editor({
           </div>
           <small>
             restic encrypts the repository with it on the server. Keep a copy
-            elsewhere: restoring needs it, also without WeManageIt.
+            elsewhere: restoring needs it, also without {edition.product}.
           </small>
         </div>
         <Variables
@@ -606,7 +622,7 @@ function Editor({
         />
         <Field
           label="Deletions"
-          hint="Describes the storage; it does not configure it. WeManageIt never forgets or prunes snapshots in storage that refuses deletions."
+          hint={`Describes the storage; it does not configure it. ${edition.product} never forgets or prunes snapshots in storage that refuses deletions.`}
         >
           <select
             value={appendOnlyServer ? "append-only" : immutability}
@@ -1093,9 +1109,9 @@ export default function Repositories({
       {remove && (
         <Modal title="Delete Repository?" onClose={() => setRemove(null)}>
           <p>
-            <strong>{remove.name}</strong> is removed from WeManageIt. Its
-            backups stay where they are and can still be restored with restic
-            and the repository password.
+            <strong>{remove.name}</strong> is removed from{" "}
+            {currentEdition().product}. Its backups stay where they are and can
+            still be restored with restic and the repository password.
           </p>
           <div className="form-actions">
             <button onClick={() => setRemove(null)}>Cancel</button>

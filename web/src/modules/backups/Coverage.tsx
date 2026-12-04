@@ -3,6 +3,7 @@ import { parseBlock } from "../agents/agentOptions";
 import { AgentServerProvider } from "../../components/AgentOptionBlock";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
+import { backupGateServed, useEdition } from "../../lib/edition";
 
 type Resource = {
   kind: string;
@@ -42,6 +43,7 @@ const kinds: Record<string, string> = {
 // Coverage shows which servers, volumes and containers backups protect,
 // and which are unprotected, stale or never restore-tested.
 export default function Coverage() {
+  const edition = useEdition();
   const [data, setData] = useState<CoverageData | null>(null),
     [staleHours, setStaleHours] = useState(48),
     [verifyDays, setVerifyDays] = useState(30),
@@ -103,7 +105,9 @@ export default function Coverage() {
         </label>
       </div>
       <ErrorBox error={error} />
-      <UpdateGate />
+      {/* Only image updates, vulnerability fixes and package updates consult
+          the gate; WeRecoverIt runs none of them (docs/EDITIONS.md). */}
+      {backupGateServed(edition) && <UpdateGate />}
       {data && (
         <section className="backup-stats" aria-label="Coverage totals">
           {Object.entries(statuses).map(([key, [, label]]) => (

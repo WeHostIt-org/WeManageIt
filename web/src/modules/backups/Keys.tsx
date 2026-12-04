@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, message, type Environment } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
+import { useEdition } from "../../lib/edition";
 
 type Keys = {
   shared: boolean;
@@ -58,7 +59,8 @@ export function KeysDialog({
     [notice, setNotice] = useState(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const base = `/backup-repositories/${repository.id}/keys`;
+  const base = `/backup-repositories/${repository.id}/keys`,
+    product = useEdition().product;
   async function load() {
     try {
       setKeys(await api<Keys>(`${base}?environmentId=${server}`));
@@ -103,8 +105,8 @@ export function KeysDialog({
       </Field>
       {keys?.shared ? (
         <p className="notice" role="note">
-          This repository's password is a shared value. Rotate it outside
-          WeManageIt, then update the shared value.
+          This repository's password is a shared value. Rotate it outside{" "}
+          {product}, then update the shared value.
         </p>
       ) : (
         <fieldset className="backup-source">
@@ -159,7 +161,7 @@ export function KeysDialog({
               <li key={k.id}>
                 <span className="mono">{k.id.slice(0, 8)}</span>
                 <span>
-                  {k.current ? "in use by WeManageIt" : "another key"} ·{" "}
+                  {k.current ? "in use by " + product : "another key"} ·{" "}
                   {k.user}@{k.host}
                 </span>
                 <time>{k.created && new Date(k.created).toLocaleString()}</time>

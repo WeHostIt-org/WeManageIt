@@ -238,6 +238,45 @@ const serverTabModules: Record<string, string> = {
 export const serverTabServed = (e: Edition, tab: string) =>
   !serverTabModules[tab] || serves(e, serverTabModules[tab]);
 
+// The module each Procedure step needs (procedures/edition.go in Core);
+// plugin steps need plugins.
+const procedureStepModules: Record<string, string> = {
+  "git.sync": "git",
+  "git.deploy": "git",
+  "compose.validate": "stacks",
+  "compose.deploy": "stacks",
+  "compose.start": "stacks",
+  "compose.stop": "stacks",
+  "compose.down": "stacks",
+  "image.pull": "containers",
+  "image.updates": "updates",
+  "vulnerability.scan": "vulnerabilities",
+  "checkout.pull": "checkouts",
+  "checkout.run": "checkouts",
+  "build.run": "builds",
+  "database.backup": "backups",
+  "backup.run": "backuppolicies",
+  "backup.restoretest": "backuppolicies",
+  "backup.verify": "backuppolicies",
+  "backup.replicate": "backuppolicies",
+  "action.run": "actions",
+};
+
+/** procedureStepServed reports whether the edition runs a Procedure step:
+ * WeRecoverIt runs the backup steps and Core's database backup. */
+export function procedureStepServed(e: Edition, action: string) {
+  const m = action.startsWith("plugin:")
+    ? "plugins"
+    : procedureStepModules[action];
+  return e.modules === null || (!!m && serves(e, m));
+}
+
+/** backupGateServed reports whether anything in the edition consults the
+ * backup gate before updates: image updates, vulnerability fixes, or host
+ * and Proxmox package updates. WeRecoverIt has none of them. */
+export const backupGateServed = (e: Edition) =>
+  ["updates", "vulnerabilities", "hosts", "proxmox"].some((m) => serves(e, m));
+
 /** editionPages keeps the entries of a list of pages (the sidebar's, for
  * one) that the edition shows, in their order. */
 export function editionPages<T extends readonly [Page, ...unknown[]]>(
