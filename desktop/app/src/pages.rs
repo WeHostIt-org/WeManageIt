@@ -624,6 +624,14 @@ impl App {
 
     /// Shows a section: its heading, tabs and toolbar, then loads it.
     pub fn choose_section(&self, section: Section) {
+        // A page the server's edition does not serve says so instead.
+        if let Some(ui) = self.state() {
+            let s = ui.global::<AppState>();
+            let slug = crate::operations::catalog::PAGES.get(s.get_catalog_page().max(0) as usize).map_or("", |p| p.slug);
+            if self.not_included(crate::nav::item_for_section(section, slug, s.get_platform_kind())) {
+                return;
+            }
+        }
         if section != Section::Web {
             self.web_leave();
         }

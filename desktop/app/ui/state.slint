@@ -974,7 +974,7 @@ export struct SearchRow {
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web }
+export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web, not-included }
 
 // A box on the Service Map, in canvas pixels (servicemap.rs): health
 // tone 1 good, 2 warning, 3 bad; outlined at risk, with its dashed
@@ -1210,6 +1210,22 @@ export global AppState {
     in property <int> server-count;
     in property <int> open-alerts;
     in property <int> unread-count;
+    // The connected server's edition (docs/EDITIONS.md): full WeManageIt,
+    // or a standalone app such as WeMonitorIt with its product name, the
+    // wordmark's middle word and what it is for. Search shows only when
+    // the edition serves it.
+    in property <bool> edition-full: true;
+    in property <string> edition-product: "WeManageIt";
+    in property <string> edition-middle: "Manage";
+    in property <string> edition-about;
+    in property <bool> search-served: true;
+    // The checked address's edition on the connect page; empty for full
+    // WeManageIt or before a check.
+    in property <string> checked-product;
+    in property <string> checked-middle: "Manage";
+    // Not Included: the page the edition does not serve, and its area.
+    in property <string> not-included-page;
+    in property <string> not-included-area;
     callback choose-section(Section);
     // The catalog page shown when section is catalog (Phases 4–6): an
     // index into the app's list of pages.

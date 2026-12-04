@@ -1389,7 +1389,8 @@ fn policy_sections(p: &Value, d: &Value, workspaces: &[Value]) -> Vec<(&'static 
         field("/reauthHours", "Sign in again after (hours)", Kind::Number)
             .hint("Caps sessions from this provider, for providers that cannot send logouts. 0 uses the session policy."),
     );
-    if !dir {
+    // Guest accounts use only apps, which a standalone edition does not run.
+    if !dir && crate::nav::serves_module("apps") {
         strength.push(field(
             "/guests",
             format!("Guests: new sign-ins become guest accounts that use only the apps admitting {name}'s guests (people already linked or invited keep their accounts)"),

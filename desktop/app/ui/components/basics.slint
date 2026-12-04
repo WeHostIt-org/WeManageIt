@@ -481,9 +481,11 @@ export component Field inherits VerticalLayout {
 
 // On the charcoal sidebar it keeps the fixed colors the web uses there;
 // elsewhere it follows the theme.
+// The middle word follows the edition: Monitor for WeMonitorIt.
 export component Wordmark inherits HorizontalLayout {
     in property <length> size: Tokens.wordmark-size;
     in property <bool> on-sidebar;
+    in property <string> middle: "Manage";
     spacing: 0px;
     alignment: start;
     Text {
@@ -494,7 +496,7 @@ export component Wordmark inherits HorizontalLayout {
         vertical-alignment: center;
     }
     Text {
-        text: "Manage";
+        text: root.middle;
         font-family: Tokens.wordmark;
         font-size: root.size;
         color: root.on-sidebar ? Tokens.wordmark-manage : Graphite.cyan;

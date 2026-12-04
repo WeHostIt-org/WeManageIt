@@ -14,6 +14,13 @@ pub struct AuthStatus {
     pub api_level: i64,
     pub setup_required: bool,
     pub desktop: serde_json::Map<String, serde_json::Value>,
+    /// The edition Core runs (docs/EDITIONS.md): its ID, product name,
+    /// family and the modules it serves. Empty from servers that predate
+    /// editions, which run everything.
+    pub edition: String,
+    pub product: String,
+    pub family: String,
+    pub modules: Vec<String>,
 }
 
 /// `POST /api/auth/desktop/token`.

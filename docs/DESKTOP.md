@@ -26,6 +26,18 @@ Sign-ins are kept only in the operating system's keychain (Windows Credential Ma
 
 To add another server, open the server switcher at the top left and choose **Add a Server**. Each saved server keeps its own sign-in.
 
+## Editions
+
+One desktop app serves every edition of WeManageIt ([EDITIONS.md](EDITIONS.md)) and follows the server it is connected to: Core names its edition before sign-in. With full WeManageIt nothing changes. With a standalone app (WeMonitorIt, WeObserveIt, WeSecureIt or WeRecoverIt):
+
+- **Check** on the Add a Server page names the edition: the wordmark becomes its name with **Part Of WeManageIt** under it, and the server shows as, say, **WeMonitorIt Server**.
+- The sidebar's wordmark and the window's title show the edition's name, with **Part Of WeManageIt** under the wordmark; it opens **About**.
+- The Workspace Area switcher and the sidebar list only the pages the edition serves, each by the Core module behind it. Areas with none are left out, and the window opens in the edition's own area (Status, Observe, Security & Access or Backup & Recovery) unless the server's last area is still there. Automation workspaces (Workspace Home, Folders, Trash, Workspace Settings, Scripts, Flows and the rest), search and the sidebar's plugins are left out, and so is the guest-account choice on a sign-in provider, since guests use only apps. Users and security (Security, Identity & Access) stay, with what every edition runs: Overview, Alerts, Notifications, Executions, Procedures, Schedules, Activity, Service Logs, Backups and the API.
+- **About** has a card for the edition: what it is, that it is a separated module that is part of WeManageIt, and the upgrade path: set `WMI_EDITION` to `full` (or use the WeManageIt image) and restart Core, on the same database.
+- A page the edition does not serve, reached from a link, a saved visit or the web app, shows **Not Included** in its place, with **About** for the edition, instead of an error.
+
+`--demo <page> --edition status|observe|vulnerabilities|backup` previews an edition on any sample page; a page the edition does not serve shows Not Included, and `--demo not-included --edition status` shows it for Compose Stacks.
+
 ## Confirm It's You
 
 Actions that need a fresh confirmation in the web app need one here too. The **Confirm It's You** dialog asks for a code from your authenticator app or your password, or offers **Confirm in Browser** for passkeys and single sign-on. Once you confirm, the action goes ahead.
@@ -246,6 +258,7 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 - Web pages in the app: terminals and shared editing in a web page need a WebSocket, which does not reach your server from inside the app; use the app's own terminals, or **Open in Browser**. Downloads (exports) from a web page may not save; use **Open in Browser** for them. A menu, the search results or a dialog of the app hides the web page while it is open. Each window shows one web page at a time.
 - There is no **Page Not Found** page: the app's pages are a fixed list it can always draw, and a web page shown inside the window gets the web app's own.
 - No macOS build yet, and the installers are not signed.
+- Editions: a page's tabs and buttons are not trimmed, only the sidebar's pages, so a page every edition shows (Backups, Overview) can still offer a tab or button whose part the edition does not run, which then shows that part's error. A server, stack or container opened from a notification is not checked against the edition.
 - Executions can't be run again from the app yet: the API has no re-run for them.
 - Ignoring one version of an image: the API has no way to do it yet, so Image Updates lists every waiting update. Updates show the new registry digest rather than a version number, because that is what the check compares.
 - An asset's own page (editing it, its relationships and history) opens in your browser. Host disks and uptime need host management on the server's agent.

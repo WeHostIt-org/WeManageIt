@@ -87,6 +87,9 @@ impl App {
     /// Shows `page` (a path under the server, such as `/#Boards`) from the
     /// web app inside the window, or in the browser when the window cannot.
     pub fn open_web(self: &Rc<Self>, page: &str) {
+        if self.not_included(crate::nav::item_for_web(page)) {
+            return;
+        }
         let Some(client) = self.client() else { return };
         let Some(ui) = self.ui.upgrade() else { return };
         let s = ui.global::<AppState>();

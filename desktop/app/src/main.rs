@@ -202,8 +202,12 @@ fn main() {
 
     let _quit = exit_after(&ui, &args);
     if let Some(which) = arg(&args, "--demo") {
-        nav::wire_demo(&ui);
+        // --edition status|observe|vulnerabilities|backup previews a
+        // standalone edition's shell on any demo page.
+        let edition = arg(&args, "--edition").unwrap_or_default();
+        nav::wire_demo(&ui, &edition);
         demo::show(&ui, &which);
+        demo::edition(&ui, &which, &edition);
         let _keys = demo_keys(&ui, &args);
         // --light shows any demo page in the light theme.
         if args.iter().any(|a| a == "--light") {
@@ -490,6 +494,8 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             s.set_address(SharedString::new());
             s.set_server_name(SharedString::new());
             s.set_chips(ModelRc::default());
+            s.set_checked_product(SharedString::new());
+            s.set_checked_middle("Manage".into());
             s.set_checked_ok(false);
             s.set_error_text(SharedString::new());
             s.set_check_text("Enter the address and choose Check.".into());
@@ -594,8 +600,14 @@ impl App {
                 s.set_busy(false);
                 match result {
                     Ok(check) => {
-                        let mut chips =
-                            vec![if check.address.starts_with("https://") { chip("HTTPS", 1) } else { chip("This Computer", 2) }, chip("WeManageIt Server", 1)];
+                        // The server's edition names it here once known.
+                        let edition = wmi_desktop_core::edition::Edition::from_status(&check.status);
+                        s.set_checked_product(if edition.is_full() { SharedString::new() } else { edition.product.as_str().into() });
+                        s.set_checked_middle(edition.wordmark_middle().into());
+                        let mut chips = vec![
+                            if check.address.starts_with("https://") { chip("HTTPS", 1) } else { chip("This Computer", 2) },
+                            chip(&format!("{} Server", edition.product), 1),
+                        ];
                         let text = match &check.compatibility {
                             Compatibility::Compatible => {
                                 chips.push(chip("API Compatible", 1));
@@ -620,6 +632,8 @@ impl App {
                     }
                     Err(e) => {
                         s.set_chips(ModelRc::default());
+                        s.set_checked_product(SharedString::new());
+                        s.set_checked_middle("Manage".into());
                         s.set_checked_ok(false);
                         s.set_check_text(e.to_string().into());
                     }
@@ -917,8 +931,18 @@ impl App {
         s.set_page(Page::Shell);
         *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });
         self.show_saved(ui);
+        // The server's edition decides the sidebar's pages and the first
+        // one; a server that cannot say runs everything.
         let area = saved.area.clone();
-        on_ui(move |app, _| app.nav_start(&area));
+        let status_client = client.clone();
+        self.rt.spawn(async move {
+            let status: Option<wmi_desktop_core::models::AuthStatus> = status_client.call_as("GET", "/api/auth/status", &[], None).await.ok();
+            let edition = status.as_ref().map(wmi_desktop_core::edition::Edition::from_status).unwrap_or_default();
+            on_ui(move |app, _| {
+                app.nav_edition(edition);
+                app.nav_start(&area);
+            });
+        });
         // The sidebar's Automation workspace and Website pickers, whichever
         // page opens first.
         self.load_pickers(|_| {});
@@ -976,6 +1000,8 @@ impl App {
         s.set_page(Page::Connect);
         s.set_checked_ok(false);
         s.set_chips(ModelRc::default());
+        s.set_checked_product(SharedString::new());
+        s.set_checked_middle("Manage".into());
         self.show_saved(&ui);
     }
 }
