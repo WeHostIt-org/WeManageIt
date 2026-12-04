@@ -84,7 +84,9 @@ pub fn setup(s: &AppState, tab: i32) {
 pub async fn waiting(client: &Client) -> wemanageit::Result<Vec<Ask>> {
     let list: Vec<Approval> = super::list(client, "/api/approvals", &[]).await?;
     let mut out: Vec<Ask> = list.into_iter().map(|a| Ask::Approval(Box::new(a))).collect();
-    let deploys: Vec<TemplateDeployment> = super::list(client, "/api/templates/deployments", &[]).await.unwrap_or_default();
+    // Templates are a part of their own, which standalone apps leave out.
+    let deploys: Vec<TemplateDeployment> =
+        if crate::nav::serves_module("templates") { super::list(client, "/api/templates/deployments", &[]).await.unwrap_or_default() } else { vec![] };
     out.extend(deploys.into_iter().filter(|d| d.state == "pending").map(|d| Ask::Deploy(Box::new(d))));
     Ok(out)
 }
@@ -333,12 +335,19 @@ impl App {
     pub fn poll_approvals(&self) {
         let Some(client) = self.client() else { return };
         // Workspace Home's count: invitations waiting, as the web's sidebar.
-        let c = client.clone();
-        self.rt.spawn(async move {
-            let Ok(v) = c.call("GET", "/api/invitations", &[], None).await else { return };
-            let n = v.as_array().map_or(0, |a| a.len()) as i32;
-            crate::on_ui(move |_, ui| ui.global::<AppState>().set_invitations_count(n));
-        });
+        // Invitations belong to workspaces, and approvals to their own part:
+        // standalone apps without them make neither call.
+        if crate::nav::serves_module("workspaces") {
+            let c = client.clone();
+            self.rt.spawn(async move {
+                let Ok(v) = c.call("GET", "/api/invitations", &[], None).await else { return };
+                let n = v.as_array().map_or(0, |a| a.len()) as i32;
+                crate::on_ui(move |_, ui| ui.global::<AppState>().set_invitations_count(n));
+            });
+        }
+        if !crate::nav::serves_module("approvals") {
+            return;
+        }
         self.rt.spawn(async move {
             let Ok(list) = waiting(&client).await else { return };
             crate::on_ui(move |app, ui| {

@@ -170,8 +170,39 @@ fn first_of(kind: &str) -> &'static str {
     }
 }
 
+/// Whether the shown edition serves a step's action (the web's
+/// procedureStepServed).
+fn served(action: &str) -> bool {
+    let module = match action {
+        a if a.starts_with("git.") => "git",
+        a if a.starts_with("compose.") => "stacks",
+        "image.pull" => "containers",
+        "image.updates" => "updates",
+        "vulnerability.scan" => "vulnerabilities",
+        a if a.starts_with("checkout.") => "checkouts",
+        "build.run" => "builds",
+        "database.backup" => "backups",
+        a if a.starts_with("backup.") => "backuppolicies",
+        "action.run" => "actions",
+        a if a.starts_with("plugin:") => "plugins",
+        _ => return true,
+    };
+    crate::nav::serves_module(module)
+}
+
+/// The actions a step may choose, with the one it has kept when the
+/// edition no longer serves it, marked Not Included.
+fn action_choices(current: &str) -> Vec<(String, String)> {
+    ACTIONS
+        .iter()
+        .filter(|x| x.0 == current || served(x.0))
+        .map(|x| (x.0.to_string(), if served(x.0) { x.1.to_string() } else { format!("{} (Not Included)", x.1) }))
+        .collect()
+}
+
 fn new_step() -> Value {
-    json!({"action": "git.sync", "targets": [], "tags": []})
+    let action = ACTIONS.iter().map(|x| x.0).find(|a| served(a)).unwrap_or("git.sync");
+    json!({"action": action, "targets": [], "tags": []})
 }
 
 fn new_stage(n: usize) -> Value {
@@ -208,8 +239,7 @@ fn stage_fields(stages: &[Value]) -> Vec<F> {
         for (j, step) in steps.iter().enumerate() {
             let action = s(step, "action").into_owned();
             let kind = kind_of(&action);
-            let mut a =
-                F::new("", &format!("Action {}.{}", i + 1, j + 1), FK::Select(ACTIONS.iter().map(|x| (x.0.to_string(), x.1.to_string())).collect())).half();
+            let mut a = F::new("", &format!("Action {}.{}", i + 1, j + 1), FK::Select(action_choices(&action))).half();
             a.choose(&action);
             a.group = "action";
             a.about = action.clone();

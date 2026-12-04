@@ -28,7 +28,10 @@ fn draft_now() -> Value {
 pub async fn extra(client: &wemanageit::Client, out: &mut Value) {
     let get = |p: &'static str| async move { client.call("GET", p, &[], None).await.unwrap_or(Value::Null) };
     out["invitations"] = get("/api/authentication/invitations").await;
-    out["workspaces"] = get("/api/workspaces").await;
+    // Workspaces are optional context; a standalone app has none.
+    if crate::nav::serves_module("workspaces") {
+        out["workspaces"] = get("/api/workspaces").await;
+    }
 }
 
 fn fields(extra: &Value) -> Vec<Field> {

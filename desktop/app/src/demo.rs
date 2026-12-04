@@ -686,6 +686,10 @@ pub fn edition(ui: &AppWindow, which: &str, id: &str) {
     if s.get_page() != Page::Shell {
         return;
     }
+    // WeRecoverIt's Servers and Server page, with sample backups.
+    if id == "backup" && crate::recover::demo(&s, which) {
+        return;
+    }
     let slug = crate::operations::catalog::PAGES.get(s.get_catalog_page().max(0) as usize).map_or("", |p| p.slug);
     let item = if which == "not-included" {
         crate::nav::ITEMS.iter().find(|it| it.page == "Compose stacks")

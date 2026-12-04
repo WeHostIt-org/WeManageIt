@@ -13,7 +13,20 @@ use super::draft::{self, field, note, Field, Kind};
 use crate::forms::{Field as F, Form, Kind as FK};
 use crate::kube::{act, one, row, sec, t, table, two, Cx};
 
-pub const TABS: [&str; 6] = ["Health & Diagnostics", "Connection", "Who Can Use WeManageIt", "Sign-In Policy", "Credentials", "Migration"];
+/// How many tabs a provider's page has.
+const TAB_COUNT: usize = 6;
+
+/// The provider page's tabs; the third names the app the edition is.
+pub fn tabs() -> [String; TAB_COUNT] {
+    [
+        "Health & Diagnostics".into(),
+        "Connection".into(),
+        format!("Who Can Use {}", crate::nav::product()),
+        "Sign-In Policy".into(),
+        "Credentials".into(),
+        "Migration".into(),
+    ]
+}
 
 /// The web's provider types: (key, name, kind, issuer, blurb).
 const TEMPLATES: [(&str, &str, &str, &str, &str); 10] = [
@@ -124,7 +137,10 @@ pub async fn extra(client: &wemanageit::Client, tab: i32, out: &mut Value) {
     if st.open == "new" {
         return;
     }
-    out["workspaces"] = get("/api/workspaces".into()).await;
+    // Workspaces are optional context; a standalone app has none.
+    if crate::nav::serves_module("workspaces") {
+        out["workspaces"] = get("/api/workspaces".into()).await;
+    }
     match tab {
         2 => {
             out["hints"] = get(provider_path(&st.open, "/access-hints")).await;
@@ -191,7 +207,7 @@ fn status_meta(words: &str, cell_tone: i32) -> crate::MetaPart {
 // ---- Drawing ------------------------------------------------------------------------
 
 pub fn draw(st: &crate::AppState, p: &super::catalog::Page, extra: &Value) {
-    let tab = p.tab.clamp(0, TABS.len() as i32 - 1);
+    let tab = p.tab.clamp(0, TAB_COUNT as i32 - 1);
     edit(|x| x.tab = tab);
     if state().open == "new" {
         return draw_new(st, extra);
@@ -209,14 +225,14 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page, extra: &Value) {
     st.set_list_crumbs(crate::kube::strings(&["Security & Access".into(), "Identity & Access".into(), name.clone()]));
     st.set_list_title(name.into());
     let warnings = list(&pr, "warnings").len();
-    let counts: Vec<String> = (0..TABS.len())
+    let counts: Vec<String> = (0..TAB_COUNT)
         .map(|i| match i {
             0 if warnings > 0 => warnings.to_string(),
             4 if pr["staged"].as_bool() == Some(true) => "Staged".into(),
             _ => String::new(),
         })
         .collect();
-    st.set_list_tabs(crate::kube::strings(&TABS.map(String::from)));
+    st.set_list_tabs(crate::kube::strings(&tabs()));
     st.set_list_tab_counts(crate::kube::strings(&counts));
     st.set_list_tab(tab);
     let bands = match tab {
@@ -905,7 +921,7 @@ fn rule_fields(p: &Value, extra: &Value, d: &Value) -> Vec<Field> {
     if sources.len() > 1 {
         f.push(field("/source", "Reported in", Kind::Select(sources.iter().map(|x| (x.clone(), x.clone())).collect())));
     }
-    f.push(field("/access", "WeManageIt access", Kind::Select(access_choices(extra))));
+    f.push(field("/access", format!("{} access", crate::nav::product()), Kind::Select(access_choices(extra))));
     // What recent sign-ins say about the value.
     let v = s(d, "value").trim().to_string();
     let values = list(&known, "values");
@@ -946,10 +962,13 @@ fn access_tab(p: &Value, extra: &Value) -> Vec<crate::KBand> {
     let mut bands = vec![];
     let kind = s(p, "kind").into_owned();
     let name = s(p, "name").into_owned();
+    // The app the edition is, in the tab's words.
+    let product = crate::nav::product();
+    let who = format!("Who Can Use {product}");
     if !(reports_claims(&kind) || is_directory(&kind)) {
         bands.push(one(muted_sec(
             "idp-access",
-            "Who Can Use WeManageIt",
+            &who,
             &format!("{name} does not report groups or roles, so access cannot follow them. Invite people, or set their role under Users."),
         )));
         return bands;
@@ -1010,11 +1029,7 @@ fn access_tab(p: &Value, extra: &Value) -> Vec<crate::KBand> {
     let simple: Vec<(&Value, (String, String))> = rules.iter().filter_map(|r| simple_rule(r).map(|x| (r, x))).collect();
     let advanced = rules.len() - simple.len();
     let mut k = if simple.is_empty() {
-        muted_sec(
-            "idp-rules",
-            "Who Can Use WeManageIt",
-            &format!("No rules yet. Everyone {name} admits starts as a viewer, or with their invitation's access."),
-        )
+        muted_sec("idp-rules", &who, &format!("No rules yet. Everyone {name} admits starts as a viewer, or with their invitation's access."))
     } else {
         let rows = simple
             .iter()
@@ -1030,7 +1045,8 @@ fn access_tab(p: &Value, extra: &Value) -> Vec<crate::KBand> {
                 row(vec![v, t(access_words(r, workspaces)), st, b])
             })
             .collect();
-        table(sec("idp-rules", 0, "Who Can Use WeManageIt"), &["SSO group or role", "WeManageIt access", "State", ""], &[0.34, 0.28, 0.26, 0.12], rows)
+        let access = format!("{product} access");
+        table(sec("idp-rules", 0, &who), &["SSO group or role", access.as_str(), "State", ""], &[0.34, 0.28, 0.26, 0.12], rows)
     };
     k.meta = if simple.len() == 1 { "1 rule".into() } else { format!("{} rules", simple.len()).into() };
     let mut require = crate::kube::tabs::check(
@@ -1043,7 +1059,7 @@ fn access_tab(p: &Value, extra: &Value) -> Vec<crate::KBand> {
         require.cells.iter().collect()
     });
     let mut intro = row(vec![t(format!(
-        "Each rule gives people {name} reports in a group or role access in WeManageIt. Matching is exact and case-sensitive. When several rules match, the highest access wins."
+        "Each rule gives people {name} reports in a group or role access in {product}. Matching is exact and case-sensitive. When several rules match, the highest access wins."
     ))]);
     intro.kind = 6;
     k.bar = super::model(vec![intro, require]);
@@ -1085,7 +1101,7 @@ fn access_tab(p: &Value, extra: &Value) -> Vec<crate::KBand> {
         let inc = n(hints, "incomplete");
         if inc > 0 {
             rows.push(row(vec![t(format!(
-                "{} had an incomplete group list. {name} left the {} claim out, or sent a link instead of the list because there were too many groups. WeManageIt then keeps those people's access as it was rather than guess. To fix it, make {name} send the claim at every sign-in, and limit it to the groups this application needs.",
+                "{} had an incomplete group list. {name} left the {} claim out, or sent a link instead of the list because there were too many groups. {product} then keeps those people's access as it was rather than guess. To fix it, make {name} send the claim at every sign-in, and limit it to the groups this application needs.",
                 if inc == 1 { "1 recent sign-in".to_string() } else { format!("{inc} recent sign-ins") },
                 if s(hints, "groupsClaim").is_empty() { "groups".into() } else { s(hints, "groupsClaim").into_owned() }
             ))]));
@@ -1381,7 +1397,8 @@ fn policy_sections(p: &Value, d: &Value, workspaces: &[Value]) -> Vec<(&'static 
             );
         }
         strength.push(note(format!(
-            "Without trust, or when the claims are missing, a sign-in through {name} counts as one factor. Logouts at {name} end WeManageIt sessions when it sends back-channel logouts to /auth/backchannel/{}.",
+            "Without trust, or when the claims are missing, a sign-in through {name} counts as one factor. Logouts at {name} end {} sessions when it sends back-channel logouts to /auth/backchannel/{}.",
+            crate::nav::product(),
             s(p, "id")
         )));
     }

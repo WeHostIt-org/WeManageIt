@@ -38,6 +38,7 @@ mod panels;
 mod password;
 mod platforms;
 mod record;
+mod recover;
 mod reports;
 mod rows;
 mod search;

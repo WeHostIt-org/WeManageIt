@@ -289,7 +289,9 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     st.set_list_tabs(slint::ModelRc::default());
     st.set_list_title(SOURCES.title.into());
     let add = crate::ActionItem { id: "src-add".into(), label: "Add Source".into(), primary: true, needs_row: false, danger: false };
-    crate::panels::show(st, "notify-sources", SOURCES.description, vec![add], vec![one(bar), one(body)]);
+    // The app's own events: the standalone app's name where it runs alone.
+    let meta = SOURCES.description.replace("WeManageIt", &crate::nav::product());
+    crate::panels::show(st, "notify-sources", &meta, vec![add], vec![one(bar), one(body)]);
 }
 
 /// A source's tabs: (id, label).

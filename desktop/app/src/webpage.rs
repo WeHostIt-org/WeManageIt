@@ -43,11 +43,13 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
 /// `/#Image%20updates` or `/search?q=x`.
 pub fn title_of(page: &str) -> String {
     let hash = page.split_once('#').map(|(_, h)| h).unwrap_or("");
+    // Without a page: the app's own name (a standalone app's where it runs
+    // alone).
     let name = if hash.is_empty() {
         if page.starts_with("/search") {
             "Search"
         } else {
-            "WeManageIt"
+            return crate::nav::product();
         }
     } else {
         hash
@@ -55,7 +57,7 @@ pub fn title_of(page: &str) -> String {
     let decoded = decode(name.split('?').next().unwrap_or(""));
     let first = decoded.split('/').next().unwrap_or("").to_string();
     if first.is_empty() {
-        return "WeManageIt".into();
+        return crate::nav::product();
     }
     // A sidebar page has the sidebar's name (Actions is Scripts).
     if let Some(it) = crate::nav::ITEMS.iter().find(|it| it.page == first) {

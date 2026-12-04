@@ -161,7 +161,8 @@ component Card inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
             }
-            VerticalLayout {
+            // No badge where the edition does not check engines.
+            if root.c.badge != "": VerticalLayout {
                 alignment: center;
                 Tag {
                     text: root.c.badge;
@@ -320,7 +321,7 @@ component Card inherits Rectangle {
             height: Tokens.control-height;
             spacing: 6px;
             IconTextButton {
-                text: root.c.kube ? "View Cluster" : "View Containers";
+                text: root.c.kube ? "View Cluster" : AppState.envs-containers ? "View Containers" : "View Server";
                 after: InfraIcons.external;
                 clicked => {
                     AppState.env-open(root.index);
@@ -619,5 +620,5 @@ export component EnvironmentsBody inherits VerticalLayout {
             horizontal-stretch: 1;
         }
     }
-    if AppState.envs-loaded && AppState.envs-admin: Omni { }
+    if AppState.envs-loaded && AppState.envs-admin && AppState.envs-omni: Omni { }
 }

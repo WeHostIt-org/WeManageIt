@@ -198,7 +198,10 @@ pub async fn extra(client: &wemanageit::Client, admin: bool) -> Value {
         }
         if admin && st.tab == 1 {
             out["groups"] = get("/api/iam/groups".into(), vec![]).await;
-            out["schedules"] = get("/api/oncall/schedules".into(), vec![]).await;
+            // On-call schedules belong to Incidents.
+            if crate::nav::serves_module("incidents") {
+                out["schedules"] = get("/api/oncall/schedules".into(), vec![]).await;
+            }
             out["catalog"] = get("/api/iam/catalog".into(), vec![]).await;
         }
         return out;
@@ -208,7 +211,7 @@ pub async fn extra(client: &wemanageit::Client, admin: bool) -> Value {
     if s(&sub, "kind") == "external" {
         out["methods"] = get(format!("{base}/contact-methods"), vec![]).await;
         out["unsubscribes"] = get(format!("{base}/unsubscribes"), vec![]).await;
-    } else if admin && !s(&sub, "userId").is_empty() {
+    } else if admin && !s(&sub, "userId").is_empty() && crate::nav::serves_module("incidents") {
         let p = wemanageit::path("/api/users/{id}/contact-summary", &[("id", &s(&sub, "userId"))]);
         out["methods"] = get(p, vec![]).await["methods"].clone();
     }
@@ -755,7 +758,7 @@ fn audience_form(current: Option<&Value>, extra: &Value) -> Form {
     groups.extend(named("groups"));
     let mut group = F::new("ref.groupId", "Group", Kind::Select(groups));
     group.choose(&s(r, "groupId"));
-    group.hint = "Everyone in the WeManageIt group.".into();
+    group.hint = format!("Everyone in the {} group.", crate::nav::product());
     group.setting = "group".into();
     group.required = true;
     let mut schedules = vec![(String::new(), "Choose a schedule".to_string())];

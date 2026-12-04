@@ -38,6 +38,8 @@ pub struct View {
     pub omni_error: String,
     pub error: String,
     pub loaded: bool,
+    /// The edition does not run Containers, so engines are not checked.
+    pub unchecked: bool,
 }
 
 static VIEW: Mutex<Option<View>> = Mutex::new(None);
@@ -72,7 +74,11 @@ pub async fn fetch(client: &Client) -> View {
             return v;
         }
     }
-    let ids: Vec<String> = v.envs.iter().map(|e| s(e, "id")).collect();
+    // Engine health is the Containers module's (and a cluster's, the
+    // Kubernetes module's); Omni is Kubernetes'. Each only where the
+    // edition runs it.
+    let (engines, kube) = (crate::nav::serves_module("containers"), crate::nav::serves_module("kubernetes"));
+    let ids: Vec<String> = v.envs.iter().filter(|e| if s(e, "kind") == "kubernetes" { kube } else { engines }).map(|e| s(e, "id")).collect();
     let health = futures_util::future::join_all(ids.iter().map(|id| {
         let path = format!("/api/environments/{}/health", crate::search::encode(id));
         async move { client.call("GET", &path, &[], None).await }
@@ -88,19 +94,24 @@ pub async fn fetch(client: &Client) -> View {
             }
         }
     }
-    let (details, omni) = tokio::join!(
-        client.call("GET", "/api/resources", &[("kind", "environment"), ("limit", "500"), ("offset", "0")], None),
-        client.call("GET", "/api/kubernetes/omni", &[], None)
-    );
+    let (details, omni) = tokio::join!(client.call("GET", "/api/resources", &[("kind", "environment"), ("limit", "500"), ("offset", "0")], None), async {
+        if kube {
+            Some(client.call("GET", "/api/kubernetes/omni", &[], None).await)
+        } else {
+            None
+        }
+    });
     if let Ok(page) = details {
         for r in page["items"].as_array().into_iter().flatten() {
             v.details.insert(s(r, "id"), r.clone());
         }
     }
     match omni {
-        Ok(o) => v.omni = Some(o),
-        Err(e) => v.omni_error = crate::pages::explain(&e),
+        Some(Ok(o)) => v.omni = Some(o),
+        Some(Err(e)) => v.omni_error = crate::pages::explain(&e),
+        None => {}
     }
+    v.unchecked = !engines;
     v
 }
 
@@ -183,6 +194,9 @@ pub fn card(e: &Value, v: &View, admin: bool, offset: i64) -> EnvCard {
         ("Connected", 1)
     } else if fail.is_some() {
         ("Unreachable", 3)
+    } else if v.unchecked && !kube {
+        // The edition does not run Containers, so no engine is checked.
+        ("", 0)
     } else {
         ("Checking", 0)
     };
@@ -202,6 +216,7 @@ pub fn card(e: &Value, v: &View, admin: bool, offset: i64) -> EnvCard {
     let error = match fail {
         Some(f) => f.clone(),
         None if kube => "Contacting cluster…".into(),
+        None if v.unchecked => String::new(),
         None => "Contacting Docker engine…".into(),
     };
     let tags: Vec<SharedString> = e["tags"].as_array().into_iter().flatten().filter_map(Value::as_str).map(SharedString::from).collect();
@@ -254,6 +269,8 @@ pub fn draw(st: &AppState, v: &View, admin: bool, now: i64, offset: i64) {
     st.set_envs_on(true);
     st.set_envs_loaded(v.loaded);
     st.set_envs_admin(admin);
+    st.set_envs_omni(crate::nav::serves_module("kubernetes"));
+    st.set_envs_containers(crate::nav::serves_module("containers"));
     st.set_envs_error(v.error.as_str().into());
     let cards: Vec<EnvCard> = v.envs.iter().map(|e| card(e, v, admin, offset)).collect();
     let rows: Vec<EnvRow> = cards
@@ -355,7 +372,10 @@ fn pem(key: &'static str, label: &str) -> Field {
 /// the fields of the chosen one. `origin` is Core's address, which the
 /// install command connects back to.
 pub fn connect_form(origin: &str) -> Form {
-    let mut type_ = Field::new("", "Connection", Kind::Radio(opts(&CONNECTIONS)));
+    // Kubernetes connections only where the edition runs Kubernetes.
+    let kube = crate::nav::serves_module("kubernetes");
+    let kinds: Vec<(&str, &str)> = CONNECTIONS.iter().copied().filter(|(k, _)| kube || !matches!(*k, "kubernetes" | "kubeconfig" | "cloud")).collect();
+    let mut type_ = Field::new("", "Connection", Kind::Radio(opts(&kinds)));
     // In a box with its name on the border, as the web's fieldset.
     type_.item = 14;
     type_.chosen = 0;
@@ -382,7 +402,8 @@ pub fn connect_form(origin: &str) -> Form {
             h.item = 2;
             h
         },
-        Field::new("", "", Kind::Note).hint("These are set on the Server, not from WeManageIt: change them later with Change Agent Options on the Server."),
+        Field::new("", "", Kind::Note)
+            .hint(&format!("These are set on the Server, not from {}: change them later with Change Agent Options on the Server.", crate::nav::product())),
     ];
     // The options a new Server can start with, as the web's list; only
     // Restrict Docker is on at first.
@@ -435,7 +456,7 @@ pub fn connect_form(origin: &str) -> Form {
         pem("tls.certificate", "Client certificate (PEM)"),
         Field::new("tls.key", "Client private key (PEM)", Kind::Secret).hint("Encrypted at rest and never returned through the API.").required(),
         Field::new("", "", Kind::Note).hint(
-            "A host you cannot install an agent on, such as a NAS or a customer's server, can be watched through a read-only Docker socket proxy. WeManageIt then reads its containers' state for container monitors, and nothing else. These hosts are not environments: they can be watched but not managed, so they do not appear in Infrastructure. You add them under Status.",
+            &format!("A host you cannot install an agent on, such as a NAS or a customer's server, can be watched through a read-only Docker socket proxy. {} then reads its containers' state for container monitors, and nothing else. These hosts are not environments: they can be watched but not managed, so they do not appear in Infrastructure. You add them under Status.", crate::nav::product()),
         ),
     ]);
     let mut f = Form::new("env-connect", "Connect an Environment", "POST", "/api/environments", fields);
@@ -891,6 +912,7 @@ pub fn demo(now: i64) -> View {
         omni_error: String::new(),
         error: String::new(),
         loaded: true,
+        unchecked: false,
     }
 }
 

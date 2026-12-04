@@ -975,7 +975,10 @@ fn build(ed: &Ed) -> (Vec<Field>, Vec<Id>) {
     push(number("More attempts", &d.attempts).hint("1–5.").half(), Id::Attempts);
     push(number("Minutes to wait for reconnection", &d.wait).hint("How long each attempt waits for the connection to return.").half(), Id::Wait);
     push(
-        note("Without this, an interrupted backup fails. Restores are never tried again, and neither is anything interrupted by restarting WeManageIt."),
+        note(&format!(
+            "Without this, an interrupted backup fails. Restores are never tried again, and neither is anything interrupted by restarting {}.",
+            crate::nav::product()
+        )),
         Id::Other,
     );
     push(legend("Schedule"), Id::Other);

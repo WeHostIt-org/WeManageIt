@@ -166,6 +166,11 @@ fn methods(v: Value) -> Vec<Value> {
 
 /// The page's other answer: your contact methods.
 pub async fn extra(client: &wemanageit::Client) -> Value {
+    // Contact methods belong to Incidents, which a standalone app may leave
+    // out.
+    if !crate::nav::serves_module("incidents") {
+        return Value::Array(vec![]);
+    }
     client.call("GET", BASE, &[], None).await.map(|v| Value::Array(methods(v))).unwrap_or(Value::Null)
 }
 

@@ -32,6 +32,25 @@ const COPY: &str = "M10 8h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a
 
 const TABS: [&str; 7] = ["Agents", "Collectors", "OTLP and Remote Write", "Tokens", "Scrape Jobs", "Profiles", "Stats"];
 
+/// Whether the edition serves Core's add-ons (the web's withAddons): the
+/// Alloy Gateway, the Profilers and the profile store.
+fn addons() -> bool {
+    crate::nav::serves_module("addons")
+}
+
+/// The tabs the edition shows: Collectors and Profiles need add-ons. The
+/// page's tab index counts these.
+fn tabs() -> Vec<&'static str> {
+    let with = addons();
+    TABS.into_iter().filter(|t| with || !matches!(*t, "Collectors" | "Profiles")).collect()
+}
+
+/// The page's description: profiles reach Core only through add-ons.
+fn description() -> String {
+    let what = if addons() { "metrics, logs, traces and profiles" } else { "metrics, logs and traces" };
+    format!("How {what} reach {}", crate::nav::product())
+}
+
 /// The web's signals: (value, words).
 const SIGNALS: [(&str, &str); 3] = [("metrics", "Metrics"), ("logs", "Logs"), ("traces", "Traces")];
 
@@ -47,13 +66,25 @@ thread_local! {
 
 pub async fn extra(client: &wemanageit::Client) -> Value {
     let get = |p: &'static str| async move { client.call("GET", p, &[], None).await.unwrap_or(Value::Null) };
+    // Your Own Collector is on the OTLP tab too, which every edition
+    // shows, so its configuration is always read.
     let render = client.call("POST", "/api/observe/collectors/render", &[], Some(own_body(&own()))).await.unwrap_or(Value::Null);
+    // The collectors (the Alloy Gateway) and profiles come from add-ons:
+    // without them Core has none to read.
+    let with = addons();
+    let addon = |p: &'static str| async move {
+        if with {
+            client.call("GET", p, &[], None).await.unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        }
+    };
     json!({
-        "collectors": get("/api/observe/collectors").await,
+        "collectors": addon("/api/observe/collectors").await,
         "tokens": get("/api/observe/ingest-tokens").await,
         "jobs": get("/api/observe/scrape-jobs").await,
-        "profiles": get("/api/observe/profiles/status").await,
-        "targets": get("/api/observe/profiles/targets").await,
+        "profiles": addon("/api/observe/profiles/status").await,
+        "targets": addon("/api/observe/profiles/targets").await,
         "stats": get("/api/observe/ingest/stats").await,
         "environments": get("/api/environments").await,
         "render": render,
@@ -694,14 +725,18 @@ fn render_own(app: &crate::App) {
 
 fn endpoints() -> Vec<(String, String)> {
     let o = origin();
-    vec![
+    let mut list: Vec<(String, String)> = vec![
         ("OTLP metrics".into(), format!("{o}/otlp/v1/metrics")),
         ("OTLP logs".into(), format!("{o}/otlp/v1/logs")),
         ("OTLP traces".into(), format!("{o}/otlp/v1/traces")),
         ("Prometheus remote write".into(), format!("{o}/ingest/v1/write")),
         ("Prometheus text import".into(), format!("{o}/ingest/v1/import/prometheus")),
-        ("OTLP over gRPC (through the Alloy Gateway)".into(), host()),
-    ]
+    ];
+    // gRPC arrives through the Alloy Gateway, a Core add-on.
+    if addons() {
+        list.push(("OTLP over gRPC (through the Alloy Gateway)".into(), host()));
+    }
+    list
 }
 
 fn remote_write() -> String {
@@ -767,7 +802,11 @@ fn tokens_bands(x: &Value) -> Vec<crate::KBand> {
     let rows = list
         .iter()
         .map(|tk| {
-            let by = if s(tk, "managedBy").is_empty() { format!("by {}", s(tk, "createdBy")) } else { "managed by WeManageIt for a Core add-on".to_string() };
+            let by = if s(tk, "managedBy").is_empty() {
+                format!("by {}", s(tk, "createdBy"))
+            } else {
+                format!("managed by {} for a Core add-on", crate::nav::product())
+            };
             let name = t(s(tk, "name").into_owned()).bold().sub(format!("{}… · {by}", s(tk, "prefix")));
             let env = s(tk, "environmentId");
             let server = env_name(x, &env).unwrap_or_else(|| if env.is_empty() { "Instance level".to_string() } else { env.to_string() });
@@ -887,7 +926,7 @@ fn jobs_bands(x: &Value) -> Vec<crate::KBand> {
     if x["jobs"].is_array() && list.is_empty() {
         bands.push(crate::kube::one(para(
             "ig-jobs-none",
-            "No scrape jobs. A job reads Prometheus /metrics endpoints on a schedule, from WeManageIt or an agent.",
+            &format!("No scrape jobs. A job reads Prometheus /metrics endpoints on a schedule, from {} or an agent.", crate::nav::product()),
         )));
         return bands;
     }
@@ -900,7 +939,7 @@ fn jobs_bands(x: &Value) -> Vec<crate::KBand> {
                 let a = s(j, "agentServer");
                 format!("The agent on {}", env_name(x, &a).unwrap_or_else(|| a.into_owned()))
             } else {
-                "WeManageIt".to_string()
+                crate::nav::product()
             };
             let (up, down) = (number(&j["targetsUp"]), number(&j["targetsDown"]));
             let targets = if j["enabled"].as_bool() != Some(true) {
@@ -957,7 +996,7 @@ fn scrape_form(job: Option<&Value>, x: &Value) -> Form {
     let j = job.cloned().unwrap_or_else(new_job);
     let num = |v: &Value| v.as_i64().map(|n| n.to_string()).unwrap_or_default();
     let name = F::text("name", "Name").value(&s(&j, "name")).required().half();
-    let mut scraper = F::new("scraper", "Scraped by", FK::Select(opts(&[("core", "WeManageIt"), ("agent", "An agent")]))).half();
+    let mut scraper = F::new("scraper", "Scraped by", FK::Select(opts(&[("core", crate::nav::product().as_str()), ("agent", "An agent")]))).half();
     scraper.choose(&s(&j, "scraper"));
     let mut agent = F::new("agentServer", "Agent", FK::Select(env_options(x, "Choose a Server"))).required().half();
     agent.choose(&s(&j, "agentServer"));
@@ -988,6 +1027,9 @@ fn scrape_form(job: Option<&Value>, x: &Value) -> Form {
     containers.on = j["discovery"]["containers"].as_bool() == Some(true);
     containers.group = "containers";
     containers.frame = 2;
+    // A Server's containers only where the edition runs them, or a job
+    // that already discovers them.
+    containers.hidden = !containers.on && !crate::nav::serves_module("containers");
     let mut sd = F::text("discovery.httpSd", "HTTP service discovery address").value(&s(&j["discovery"], "httpSd"));
     sd.frame = 3;
     let basic = F::text("basicUser", "Basic auth user").value(&s(&j, "basicUser")).half();
@@ -1018,7 +1060,8 @@ fn scrape_form(job: Option<&Value>, x: &Value) -> Form {
     }
     let mut honor = F::new("honorLabels", "Honor labels from the target", FK::Check);
     honor.on = j["honorLabels"].as_bool() == Some(true);
-    let mut private = F::new("allowPrivate", "Allow private network addresses (needed for targets on your own network when WeManageIt scrapes)", FK::Check);
+    let private_words = format!("Allow private network addresses (needed for targets on your own network when {} scrapes)", crate::nav::product());
+    let mut private = F::new("allowPrivate", &private_words, FK::Check);
     private.on = j["allowPrivate"].as_bool() == Some(true);
     let mut enabled = F::new("enabled", "Enabled", FK::Check);
     enabled.on = j["enabled"].as_bool() != Some(false);
@@ -1326,23 +1369,25 @@ fn stats_bands(x: &Value) -> Vec<crate::KBand> {
 
 pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let (agents, x) = data(p);
-    let tab = p.tab.clamp(0, TABS.len() as i32 - 1);
+    // The index counts the tabs shown, which the edition may make fewer.
+    let shown = tabs();
+    let tab = p.tab.clamp(0, shown.len() as i32 - 1);
     TAB.with(|t| t.set(tab));
     st.set_list_crumbs(crate::kube::strings(&["Observe".into(), "Ingestion".into()]));
-    st.set_list_tabs(crate::kube::strings(&TABS.map(String::from)));
-    st.set_list_tab_counts(crate::kube::strings(&vec![String::new(); TABS.len()]));
+    st.set_list_tabs(crate::kube::strings(&shown.iter().map(|t| t.to_string()).collect::<Vec<_>>()));
+    st.set_list_tab_counts(crate::kube::strings(&vec![String::new(); shown.len()]));
     st.set_list_tab(tab);
     st.set_list_title(INGESTION.title.into());
-    let bands = match tab {
-        0 => agents_bands(&agents),
-        1 => collectors_bands(&x),
-        2 => otlp_bands(&x),
-        3 => tokens_bands(&x),
-        4 => jobs_bands(&x),
-        5 => profiles_bands(&x),
+    let bands = match shown.get(tab as usize).copied().unwrap_or("Stats") {
+        "Agents" => agents_bands(&agents),
+        "Collectors" => collectors_bands(&x),
+        "OTLP and Remote Write" => otlp_bands(&x),
+        "Tokens" => tokens_bands(&x),
+        "Scrape Jobs" => jobs_bands(&x),
+        "Profiles" => profiles_bands(&x),
         _ => stats_bands(&x),
     };
-    crate::panels::show(st, "ingestion", INGESTION.description, vec![], bands);
+    crate::panels::show(st, "ingestion", &description(), vec![], bands);
 }
 
 /// The page has no header buttons: the web's are on its tabs.

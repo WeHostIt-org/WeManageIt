@@ -78,7 +78,10 @@ pub async fn extra(client: &wemanageit::Client, out: &mut Value) {
     out["mappings"] = client.call("GET", "/api/authentication/mappings", &[("provider", id.as_str())], None).await.unwrap_or(Value::Null);
     out["linked"] = get("/api/authentication/users".into()).await;
     out["teams"] = get("/api/iam/groups".into()).await;
-    out["workspaces"] = get("/api/workspaces".into()).await;
+    // Workspaces are optional context; a standalone app has none.
+    if crate::nav::serves_module("workspaces") {
+        out["workspaces"] = get("/api/workspaces".into()).await;
+    }
     out["me"] = json!(s(&get("/api/me".into()).await, "username"));
 }
 

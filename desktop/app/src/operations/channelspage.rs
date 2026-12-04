@@ -107,7 +107,8 @@ pub async fn extra(client: &wemanageit::Client) -> Value {
         "unsent": unsent,
         "kinds": get("/api/alerters/kinds").await,
         "environments": get("/api/environments").await,
-        "stacks": get("/api/stacks").await,
+        // Stacks are a part of their own, which standalone apps leave out.
+        "stacks": if crate::nav::serves_module("stacks") { get("/api/stacks").await } else { Value::Null },
         "monitors": get("/api/uptime/monitors").await,
         "tags": get("/api/uptime/tags").await,
     })
@@ -272,7 +273,8 @@ const BOXES: [(&str, &str, &str, &str, &str, bool); 22] = [
     ("email", "port", "Port", "", "", false),
     ("email", "username", "User name", "Optional", "", false),
     ("email", "password", "Password", "", "", true),
-    ("email", "from", "From", "", "WeManageIt <alerts@example.org>", false),
+    // {product}: the app's name, filled in where the field is made.
+    ("email", "from", "From", "", "{product} <alerts@example.org>", false),
     ("email", "to", "To", "Addresses separated by commas", "", false),
 ];
 
@@ -369,7 +371,7 @@ pub fn channel_form(a: Option<&Value>, extra: &Value) -> Form {
             },
         );
         f.hint = hint.into();
-        f.placeholder = placeholder.into();
+        f.placeholder = placeholder.replace("{product}", &crate::nav::product());
         f.half = !matches!(key, "url" | "to");
         if !secret && k == kind_now && !configured.iter().any(|c| c == key) {
             f.value = match key {

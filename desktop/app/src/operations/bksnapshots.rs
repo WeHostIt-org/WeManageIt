@@ -314,7 +314,8 @@ fn snapshot_row(x: &Value, servers: bool) -> crate::KRow {
     let origin = if s(x, "provenance") == "backup" {
         t("Backup run").tone(11)
     } else {
-        let by = if s(x, "recordedBy").is_empty() { "WeManageIt" } else { s(x, "recordedBy") };
+        let product = crate::nav::product();
+        let by = if s(x, "recordedBy").is_empty() { product.as_str() } else { s(x, "recordedBy") };
         t("Imported").tone(14).sub(format!("by {by} {}", date(s(x, "recordedAt"))))
     };
     let tested = if x["lastTest"].is_object() {
@@ -345,7 +346,8 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
     let f = FILTER.with(|f| f.borrow().clone());
     let mut bands = vec![];
     let mut bar = sec("snap-bar", 11, "");
-    bar.note = "Every snapshot WeManageIt knows of, in every repository: made by policies, or found in a repository and imported.".into();
+    bar.note =
+        format!("Every snapshot {} knows of, in every repository: made by policies, or found in a repository and imported.", crate::nav::product()).into();
     bands.push(one(bar));
 
     let [p, r, h, o] = filter_options(d);
@@ -375,7 +377,8 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
         let mut k = sec(&format!("snap-detached-{i}"), 20, "");
         k.rows = super::model(vec![row(vec![t(s(x, "name")), t(s(x, "url"))])]);
         k.note = format!(
-            "was removed from WeManageIt. Its {} snapshots are kept here, and are still in the repository. To restore from them, add it again at the same location with its password and credentials.",
+            "was removed from {}. Its {} snapshots are kept here, and are still in the repository. To restore from them, add it again at the same location with its password and credentials.",
+            crate::nav::product(),
             n(x, "snapshots")
         )
         .into();
@@ -958,6 +961,12 @@ fn facts(heads: &[&str], values: Vec<String>) -> Field {
     x.table_head = heads.iter().map(|h| h.to_string()).collect();
     x.table = vec![values];
     x
+}
+
+/// Restore for a snapshot read elsewhere (WeRecoverIt's Server page), as
+/// the Snapshots tab's Restore.
+pub(crate) fn restore_point(x: &Value, servers: &[(String, String)]) -> Form {
+    restore_form(x, servers, None)
 }
 
 fn restore_form(x: &Value, servers: &[(String, String)], path: Option<&str>) -> Form {

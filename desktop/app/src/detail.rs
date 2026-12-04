@@ -225,37 +225,84 @@ pub async fn fetch_server(client: &Client, env: &Environment, history: bool, now
     let containers_path = path("/api/environments/{id}/containers", &[("id", id)]);
     let key = format!("server:{id}");
     let ids = [id];
+    // Each read only where the edition runs its module, as the web's.
+    let serves = crate::nav::serves_module;
+    let (engine, monitors, stacked) = (serves("containers"), serves("monitoring"), serves("stacks"));
     let (health, host, monitoring, hist, containers, stacks, gate, relations) = tokio::join!(
-        client.call_as::<EngineHealth>("GET", &health_path, &[], None),
-        client.call_as::<HostDetails>("GET", &host_path, &[], None),
-        client.call_as::<Vec<InfraServer>>("GET", "/api/monitoring", &[], None),
         async {
-            if history {
+            if engine {
+                Some(client.call_as::<EngineHealth>("GET", &health_path, &[], None).await)
+            } else {
+                None
+            }
+        },
+        async {
+            if serves("hosts") {
+                client.call_as::<HostDetails>("GET", &host_path, &[], None).await.ok()
+            } else {
+                None
+            }
+        },
+        async {
+            if monitors {
+                client.call_as::<Vec<InfraServer>>("GET", "/api/monitoring", &[], None).await.ok()
+            } else {
+                None
+            }
+        },
+        async {
+            if history && monitors {
                 client.call_as::<MetricHistory>("GET", "/api/monitoring/history", &[("range", "1h"), ("environment", id)], None).await.ok()
             } else {
                 None
             }
         },
-        client.call_as::<Vec<ContainerItem>>("GET", &containers_path, &[], None),
-        client.call_as::<Vec<Stack>>("GET", "/api/stacks", &[], None),
-        gate(client, &ids, &[]),
-        related(client, &key),
+        async {
+            if engine {
+                Some(client.call_as::<Vec<ContainerItem>>("GET", &containers_path, &[], None).await)
+            } else {
+                None
+            }
+        },
+        async {
+            if stacked {
+                client.call_as::<Vec<Stack>>("GET", "/api/stacks", &[], None).await.ok()
+            } else {
+                None
+            }
+        },
+        async {
+            if serves("changes") {
+                gate(client, &ids, &[]).await
+            } else {
+                None
+            }
+        },
+        async {
+            if serves("inventory") {
+                related(client, &key).await
+            } else {
+                None
+            }
+        },
     );
     let (health, failure) = match health {
-        Ok(h) => (Some(h), String::new()),
-        Err(e) => (None, e.to_string()),
+        Some(Ok(h)) => (Some(h), String::new()),
+        Some(Err(e)) => (None, e.to_string()),
+        None => (None, String::new()),
     };
     let (containers, container_error) = match containers {
-        Ok(c) => (Some(c), String::new()),
-        Err(e) => (None, e.to_string()),
+        Some(Ok(c)) => (Some(c), String::new()),
+        Some(Err(e)) => (None, e.to_string()),
+        None => (None, String::new()),
     };
     ServerView {
         env: env.clone(),
         checked: if health.is_some() { now } else { 0 },
         health,
         failure,
-        host: host.ok(),
-        monitored: monitoring.ok().and_then(|l| l.into_iter().find(|m| m.environment_id == env.id)),
+        host,
+        monitored: monitoring.and_then(|l| l.into_iter().find(|m| m.environment_id == env.id)),
         history: hist,
         containers,
         container_error,
@@ -324,6 +371,10 @@ pub fn workloads<'a>(containers: &'a [ContainerItem], stacks: &'a [Stack], env: 
 /// The Server page's tabs, as the web's (Statistics for Docker, Fail2ban
 /// for an agent): (id, label).
 pub fn server_tabs(env: &Environment) -> Vec<(&'static str, &'static str)> {
+    // WeRecoverIt's Server page has one tab: its backups (recover.rs).
+    if crate::recover::reduced() {
+        return vec![("overview", "Overview")];
+    }
     let mut t = vec![("overview", "Overview"), ("containers", "Containers")];
     if env.kind == "docker" || env.kind.is_empty() {
         t.push(("statistics", "Statistics"));
@@ -333,7 +384,21 @@ pub fn server_tabs(env: &Environment) -> Vec<(&'static str, &'static str)> {
         t.push(("fail2ban", "Fail2ban"));
     }
     t.push(("cost", "Cost"));
+    // Only the tabs the edition runs, as the web's serverTabServed.
+    t.retain(|(id, _)| id == &"overview" || crate::nav::serves_module(tab_module(id)));
     t
+}
+
+/// The module a Server page tab needs.
+fn tab_module(id: &str) -> &'static str {
+    match id {
+        "software" => "software",
+        "host" => "hosts",
+        "observe" => "observability",
+        "fail2ban" => "fail2ban",
+        "cost" => "costs",
+        _ => "containers",
+    }
 }
 
 /// The heading, metric strip and tabs of a Server's page.
@@ -350,13 +415,17 @@ pub fn server_header(s: &AppState, v: &ServerView, admin: bool, now: i64) {
     if !tags.is_empty() {
         meta.push(plain(&format!("{} ·", tags.join(" · "))));
     }
-    meta.push(if !v.failure.is_empty() {
-        status("Unreachable", 2)
-    } else if v.health.is_some() {
-        status(if agent { "Agent connected" } else { "Engine connected" }, 3)
-    } else {
-        status("Checking", 0)
-    });
+    // The engine's state needs Containers; without it nothing reads it.
+    let engine = crate::nav::serves_module("containers");
+    if engine {
+        meta.push(if !v.failure.is_empty() {
+            status("Unreachable", 2)
+        } else if v.health.is_some() {
+            status(if agent { "Agent connected" } else { "Engine connected" }, 3)
+        } else {
+            status("Checking", 0)
+        });
+    }
     meta.extend(freeze(v.gate.as_ref()));
     let mut tail = vec![];
     if v.checked > 0 {
@@ -367,11 +436,13 @@ pub fn server_header(s: &AppState, v: &ServerView, admin: bool, now: i64) {
         tail.push(format!("telemetry {}", crate::infra::ago(&l.at, now)));
     }
     if !tail.is_empty() {
-        meta.push(plain(&format!("· {}", tail.join(" · "))));
+        // Without the engine's state the tags' separator already leads.
+        let lead = if meta.last().is_some_and(|m| m.text.as_str().ends_with('·')) { "" } else { "· " };
+        meta.push(plain(&format!("{lead}{}", tail.join(" · "))));
     }
     s.set_list_meta(model(meta));
     let mut actions = vec![];
-    if admin && agent {
+    if admin && agent && crate::nav::serves_module("terminals") {
         actions.push(crate::pages::action("server-host-terminal", "Open Host Terminal", false, false));
     }
     actions.push(crate::pages::action("server-refresh", "Refresh", false, false));
@@ -379,7 +450,7 @@ pub fn server_header(s: &AppState, v: &ServerView, admin: bool, now: i64) {
     let running = v.containers.as_ref().map(|c| c.iter().filter(|x| x.state == "running").count()).unwrap_or(0);
     let projects = v.containers.as_ref().map(|c| workloads(c, &v.stacks, &env.id).iter().filter(|w| w.project).count()).unwrap_or(0);
     let pct = |used: i64, total: i64| if total > 0 { (used as f64 / total as f64 * 100.0).round() as i64 } else { 0 };
-    s.set_stats(model(vec![
+    let mut stats = vec![
         stat(
             "CPU",
             latest.map(|l| format!("{:.0}%", l.cpu)).unwrap_or_else(|| "Unknown".into()),
@@ -403,7 +474,10 @@ pub fn server_header(s: &AppState, v: &ServerView, admin: bool, now: i64) {
             latest.map(|l| format!("{} / {}", bytes(l.disk_used), bytes(l.disk_total))).unwrap_or_else(|| "Unknown".into()),
             latest.map(|l| format!("{}% used", pct(l.disk_used, l.disk_total))).unwrap_or_else(|| "Usage needs an agent-managed Server".into()),
         ),
-        stat(
+    ];
+    // Workloads are containers: only where the edition runs them.
+    if engine {
+        stats.push(stat(
             "Workloads",
             v.containers.as_ref().map(|c| format!("{} containers", c.len())).unwrap_or_else(|| "Unknown".into()),
             if v.containers.is_some() {
@@ -413,8 +487,9 @@ pub fn server_header(s: &AppState, v: &ServerView, admin: bool, now: i64) {
             } else {
                 "Loading".into()
             },
-        ),
-    ]));
+        ));
+    }
+    s.set_stats(model(stats));
     let tabs = server_tabs(env);
     s.set_list_tabs(strings(&tabs.iter().map(|t| t.1).collect::<Vec<_>>()));
     s.set_list_tab_counts(strings(
@@ -557,14 +632,19 @@ pub fn server_overview(s: &AppState, v: &ServerView, now: i64) {
     }
     let mut facts = panel("Server Facts");
     facts.facts = model(facts_list);
-    let mut context = panel("Operational Context");
-    context.links = model(vec![
-        DetailLink {
+    // Operational Context links only to what the edition runs.
+    let mut links = vec![];
+    if crate::nav::serves_module("backuppolicies") {
+        links.push(DetailLink {
             label: "Recovery Points".into(),
             text: format!("Backup policies and copies for {}, with their freshness and restore tests", env.name).into(),
-        },
-        DetailLink { label: "Vulnerabilities".into(), text: format!("Findings in images running on {}", env.name).into() },
-    ]);
+        });
+    }
+    if crate::nav::serves_module("vulnerabilities") {
+        links.push(DetailLink { label: "Vulnerabilities".into(), text: format!("Findings in images running on {}", env.name).into() });
+    }
+    let mut context = panel("Operational Context");
+    context.links = model(links.clone());
     let mut work = panel("Workloads");
     if !v.container_error.is_empty() {
         work.empty = format!("Inventory unavailable: {}", v.container_error).into();
@@ -594,7 +674,7 @@ pub fn server_overview(s: &AppState, v: &ServerView, now: i64) {
                 } else if g.stack.is_some() {
                     format!("Compose Stack · {n} container{}", if n == 1 { "" } else { "s" })
                 } else {
-                    "Compose project, not saved in WeManageIt".to_string()
+                    format!("Compose project, not saved in {}", crate::nav::product())
                 };
                 let mut images: Vec<&str> = vec![];
                 for c in &g.containers {
@@ -612,7 +692,13 @@ pub fn server_overview(s: &AppState, v: &ServerView, now: i64) {
     }
     s.set_detail_left(usage);
     s.set_detail_right(facts);
-    let mut rest = vec![context, work];
+    let mut rest = vec![];
+    if !links.is_empty() {
+        rest.push(context);
+    }
+    if crate::nav::serves_module("containers") {
+        rest.push(work);
+    }
     rest.extend(relationships(v.relations.as_ref()));
     s.set_detail_panels(model(rest));
     s.set_detail_on(true);

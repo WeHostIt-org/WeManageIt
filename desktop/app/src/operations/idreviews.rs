@@ -45,7 +45,10 @@ pub async fn extra(client: &wemanageit::Client, out: &mut Value) {
     let open = state().open;
     if open.is_empty() {
         out["reviews"] = get("/api/authentication/reviews".into()).await;
-        out["workspaces"] = get("/api/workspaces".into()).await;
+        // Workspaces are optional context; a standalone app has none.
+        if crate::nav::serves_module("workspaces") {
+            out["workspaces"] = get("/api/workspaces".into()).await;
+        }
     } else {
         out["review"] = get(wemanageit::path("/api/authentication/reviews/{id}", &[("id", &open)])).await;
     }

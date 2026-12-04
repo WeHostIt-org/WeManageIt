@@ -1947,6 +1947,10 @@ export global AppState {
     in property <bool> envs-on;
     in property <bool> envs-loaded;
     in property <bool> envs-admin;
+    // The edition runs Kubernetes (Talos clusters from Omni).
+    in property <bool> envs-omni: true;
+    // The edition runs Containers: a card opens them, else the Server.
+    in property <bool> envs-containers: true;
     in property <string> envs-error;
     in property <[EnvRow]> envs-rows;
     in property <string> omni-meta;

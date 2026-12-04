@@ -304,7 +304,11 @@ pub static ITEMS: &[Item] = &[
 pub fn module_of(page: &str) -> &'static str {
     match page {
         "Dashboard" | "Manage dashboards" => "dashboards",
-        "Overview" => "resources",
+        // The web's pageModules has no module for Overview: only full
+        // WeManageIt lists it. No edition names a "full" module, and the
+        // full edition serves every module, so only it keeps the page.
+        "Overview" => "full",
+        "Profiles" => "addons",
         "Search" => "search",
         "Infrastructure overview" | "Monitoring" => "monitoring",
         "Environments" => "environments",
@@ -797,7 +801,9 @@ impl Nav {
 /// The edition's name in the shell: the wordmark, the window title and the
 /// About card (AppState.edition-*); the full edition shows as always.
 pub fn show_edition(s: &AppState, e: &wmi_desktop_core::edition::Edition) {
-    SHOWN_EDITION.with(|x| *x.borrow_mut() = e.clone());
+    if let Ok(mut x) = SHOWN_EDITION.write() {
+        *x = Some(e.clone());
+    }
     s.set_edition_full(e.is_full());
     s.set_edition_product(e.product.as_str().into());
     s.set_edition_middle(e.wordmark_middle().into());
@@ -978,16 +984,38 @@ pub fn wire_demo(ui: &AppWindow, edition: &str) {
     });
 }
 
-thread_local! {
-    /// The edition the shell shows, for pages that leave out a part of
-    /// themselves the edition does not run.
-    static SHOWN_EDITION: RefCell<wmi_desktop_core::edition::Edition> = RefCell::new(wmi_desktop_core::edition::Edition::full());
+/// The edition the shell shows, for pages that leave out a part of
+/// themselves the edition does not run; None is full WeManageIt. Shared
+/// by every thread, as pages read what they need on the runtime's.
+static SHOWN_EDITION: std::sync::RwLock<Option<wmi_desktop_core::edition::Edition>> = std::sync::RwLock::new(None);
+
+fn shown<T>(f: impl FnOnce(&wmi_desktop_core::edition::Edition) -> T) -> T {
+    match SHOWN_EDITION.read().ok().as_deref().and_then(Option::as_ref) {
+        Some(e) => f(e),
+        None => f(&wmi_desktop_core::edition::Edition::full()),
+    }
 }
 
 /// Whether the connected server's edition serves a module, such as
 /// `apps` for guest accounts.
 pub fn serves_module(module: &str) -> bool {
-    SHOWN_EDITION.with(|x| x.borrow().has(module))
+    shown(|e| e.has(module))
+}
+
+/// The shown edition's ID: `full`, or a standalone app's such as `backup`.
+pub fn edition_id() -> String {
+    shown(|e| e.id.clone())
+}
+
+/// The name the shown edition goes by: WeManageIt, or a standalone app's
+/// such as WeRecoverIt, for the words on the pages it keeps.
+pub fn product() -> String {
+    shown(|e| e.product.clone())
+}
+
+/// Whether the shown edition is full WeManageIt.
+pub fn is_full() -> bool {
+    shown(|e| e.is_full())
 }
 
 thread_local! {
@@ -1097,10 +1125,11 @@ impl App {
     pub fn load_pickers(&self, then: impl FnOnce(&Rc<App>) + Send + 'static) {
         let Some(client) = self.client() else { return };
         self.rt.background(async move {
-            if !catalog::workspaces_loaded() {
+            // A standalone edition runs neither, so reads neither.
+            if !catalog::workspaces_loaded() && serves_module("workspaces") {
                 let _ = catalog::load_workspaces(&client).await;
             }
-            if !crate::operations::sitecommon::loaded() {
+            if !crate::operations::sitecommon::loaded() && serves_module("websites") {
                 let _ = crate::operations::sitecommon::load(&client).await;
             }
             on_ui(move |app, ui| {

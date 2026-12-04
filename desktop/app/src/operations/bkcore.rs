@@ -57,6 +57,9 @@ fn trigger(t: &str) -> &'static str {
 pub fn draw(st: &AppState, data: &Data, meta: &str) {
     let d = &data.d;
     let mut bands = vec![];
+    if !super::backups::policies() {
+        bands.push(one(crate::kube::notice(&super::backups::not_included(), 0)));
+    }
     let mut bar = sec("core-bar", 11, "");
     bar.note = "Compressed snapshots of Core's database: every resource, setting, credential and history entry.".into();
     let mut now_button = crate::kube::act("core-now", "Back Up Now", true);

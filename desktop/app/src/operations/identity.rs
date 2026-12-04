@@ -592,16 +592,21 @@ fn draw_user(st: &crate::AppState, _p: &super::catalog::Page, extra: &Value) {
         linked.rows = super::model(per_line(rows, 2));
         linked.widths = super::model(vec![250.0]);
     }
-    let ws = list(a, "workspaces");
-    let mut wk = if ws.is_empty() {
-        muted("id-workspaces", "Automation Workspaces", "No workspace memberships.")
+    // Automation Workspaces only where the edition runs them.
+    if crate::nav::serves_module("workspaces") {
+        let ws = list(a, "workspaces");
+        let mut wk = if ws.is_empty() {
+            muted("id-workspaces", "Automation Workspaces", "No workspace memberships.")
+        } else {
+            let mut k = sec("id-workspaces", 2, "Automation Workspaces");
+            k.rows = super::model(ws.iter().map(|w| row(vec![t(format!("{} {}", s(w, "name"), s(w, "role"))).sub(s(w, "via").into_owned())])).collect());
+            k
+        };
+        wk.meta = ws.len().to_string().into();
+        bands.push(two(linked, wk, 0.5));
     } else {
-        let mut k = sec("id-workspaces", 2, "Automation Workspaces");
-        k.rows = super::model(ws.iter().map(|w| row(vec![t(format!("{} {}", s(w, "name"), s(w, "role"))).sub(s(w, "via").into_owned())])).collect());
-        k
-    };
-    wk.meta = ws.len().to_string().into();
-    bands.push(two(linked, wk, 0.5));
+        bands.push(one(linked));
+    }
     // Sessions.
     let sessions = list(a, "sessions");
     let mut sk = sessions_table("id-sessions", sessions, false, now);
@@ -897,7 +902,7 @@ fn providers_tab(extra: &Value) -> Vec<crate::KBand> {
         let mode = s(&form, "signupMode").into_owned();
         let proxies: Vec<&str> = list(&form, "trustedProxies").iter().filter_map(Value::as_str).collect();
         let env: Vec<&str> = list(&form, "environmentProxies").iter().filter_map(Value::as_str).collect();
-        let mut hint = "Reverse proxies in front of WeManageIt (Traefik, nginx), one per line: addresses or CIDRs, private for local and Docker networks, cloudflare for Cloudflare's edge. Sign-in limits and the audit log then see each client.".to_string();
+        let mut hint = format!("Reverse proxies in front of {} (Traefik, nginx), one per line: addresses or CIDRs, private for local and Docker networks, cloudflare for Cloudflare's edge. Sign-in limits and the audit log then see each client.", crate::nav::product());
         if !env.is_empty() {
             hint += &format!(" TRUSTED_PROXIES also trusts: {}.", env.join(", "));
         }

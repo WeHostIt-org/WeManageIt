@@ -19,6 +19,50 @@ pub const TABS: [&str; 7] = ["Overview", "Policies", "Snapshots", "Recovery", "R
 /// The web's ResourceHeader meta.
 pub const META: &str = "Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database";
 
+/// The one tab an edition without backup policies keeps.
+pub const CORE_ONLY: [&str; 1] = ["Core Database"];
+
+/// Whether the shown edition serves backup policies. Without them the
+/// page is Core Database alone, as the web's.
+pub fn policies() -> bool {
+    crate::nav::serves_module("backuppolicies")
+}
+
+/// The tabs the page shows.
+pub fn tabs() -> &'static [&'static str] {
+    if policies() {
+        &TABS
+    } else {
+        &CORE_ONLY
+    }
+}
+
+/// The page's meta, for the edition shown.
+pub fn meta() -> &'static str {
+    if policies() {
+        META
+    } else {
+        "Snapshots of Core's own database"
+    }
+}
+
+/// The tab drawn for a shown tab's index.
+fn drawn(tab: i32) -> i32 {
+    if policies() {
+        tab
+    } else {
+        TABS.len() as i32 - 1
+    }
+}
+
+/// What an edition without backup policies says above Core Database.
+pub fn not_included() -> String {
+    let product = crate::nav::product();
+    format!(
+        "Backups of your servers' files, containers, machines and databases are part of the full WeManageIt, and of WeRecoverIt. {product} keeps snapshots of its own database here."
+    )
+}
+
 thread_local! {
     /// The policy Snapshots shows, chosen from the Overview.
     static POLICY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
@@ -75,12 +119,12 @@ pub fn table(_tab: i32) -> ModelRc<TableColumn> {
 
 pub fn setup(s: &AppState, _tab: i32) {
     crate::panels::frame(s);
-    s.set_list_tabs(crate::kube::strings(&TABS.map(String::from)));
+    s.set_list_tabs(crate::kube::strings(&tabs().iter().map(|t| t.to_string()).collect::<Vec<_>>()));
     s.set_list_crumbs(crate::kube::strings(&["Backup & Recovery".into(), "Backups".into()]));
 }
 
 pub async fn fetch(client: &Client, tab: i32) -> wemanageit::Result<Page> {
-    Ok(match tab {
+    Ok(match drawn(tab) {
         0 => Page::Overview(Box::new(super::bkoverview::fetch(client).await?)),
         1 => Page::Policies(Box::new(super::bkpolicies::fetch(client).await?)),
         2 => Page::Snapshots(Box::new(super::bksnapshots::fetch(client).await?)),
@@ -113,7 +157,7 @@ pub fn rows(s: &AppState, p: &Page, _keep: &dyn Fn(String) -> bool, _visible: &m
             }
         }
         Page::Coverage(d) => super::bkcoverage::draw(s, d, META),
-        Page::Core(d) => super::bkcore::draw(s, d, META),
+        Page::Core(d) => super::bkcore::draw(s, d, meta()),
         Page::Snapshots(d) => super::bksnapshots::draw(s, d, META),
     }
 }
