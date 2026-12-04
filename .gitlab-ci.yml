@@ -15,8 +15,8 @@
 #   $CI_REGISTRY_IMAGE/agent:<version>
 #   $CI_REGISTRY_IMAGE/runner:<version>
 #   $CI_REGISTRY_IMAGE/<app>:<version>    each standalone app in EDITION_IMAGES
-#                                         (docs/EDITIONS.md), such as wemonitorit,
-#                                         weobserveit and werecoverit
+#                                         (docs/EDITIONS.md): wemonitorit,
+#                                         weobserveit, werecoverit and wesecureit
 #
 # CI/CD variables:
 #   RELEASE_BUMP     patch, minor or major: force the next bump (run a pipeline
@@ -85,7 +85,7 @@ variables:
   # published as $CI_REGISTRY_IMAGE/<name> in lockstep with the server and
   # named in the signed manifest under <name>. scripts/image-args.sh says how
   # each is built; the images job lists them in its matrix too.
-  EDITION_IMAGES: wemonitorit weobserveit werecoverit
+  EDITION_IMAGES: wemonitorit weobserveit werecoverit wesecureit
   # Gitaly occasionally answers the runner's ref listing with an HTTP 500;
   # retry the checkout instead of failing the job.
   GET_SOURCES_ATTEMPTS: "3"
@@ -635,7 +635,7 @@ images:
   parallel:
     matrix:
       # server, agent, runner and EDITION_IMAGES.
-      - IMAGE: [server, agent, runner, wemonitorit, weobserveit, werecoverit]
+      - IMAGE: [server, agent, runner, wemonitorit, weobserveit, werecoverit, wesecureit]
   script:
     - docker build $(sh scripts/image-args.sh "$IMAGE") --build-arg VERSION="0.0.0-git.$CI_COMMIT_SHORT_SHA" --tag "wmi-$IMAGE:ci" .
     - sh scripts/smoke-image.sh "$(sh scripts/image-args.sh --kind "$IMAGE")" "wmi-$IMAGE:ci" "" "$(sh scripts/image-args.sh --edition "$IMAGE")"
@@ -880,3 +880,8 @@ container_scanning_werecoverit:
   extends: container_scanning
   variables:
     CS_IMAGE: $CI_REGISTRY_IMAGE/werecoverit:latest
+
+container_scanning_wesecureit:
+  extends: container_scanning
+  variables:
+    CS_IMAGE: $CI_REGISTRY_IMAGE/wesecureit:latest

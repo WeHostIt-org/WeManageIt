@@ -11,6 +11,7 @@ WeManageIt Core is one server process plus PostgreSQL 18. The same image runs ev
 | AWS Fargate (ECS) | [`deploy/aws/fargate.yaml`](../deploy/aws/fargate.yaml) | CloudFormation: EFS, HTTPS load balancer, RDS elsewhere. |
 | WeMonitorIt with Docker Compose | [`compose.status.yaml`](../compose.status.yaml) | The Status edition as an app of its own ([Installing WeMonitorIt](WEMONITORIT.md)); Docker only. |
 | WeObserveIt with Docker Compose | [`compose.observe.yaml`](../compose.observe.yaml) | The Observe edition as an app of its own, telemetry in PostgreSQL ([Installing WeObserveIt](WEOBSERVEIT.md)); Docker only. |
+| WeSecureIt with Docker Compose | [`compose.vulnerabilities.yaml`](../compose.vulnerabilities.yaml) | The Vulnerabilities edition as an app of its own, with Trivy and an optional agent for its own host's packages ([Installing WeSecureIt](WESECUREIT.md)); Docker only. |
 | WeRecoverIt with Docker Compose | [`compose.backup.yaml`](../compose.backup.yaml) | The Backup edition as an app of its own, with an agent for its own host ([Installing WeRecoverIt](WERECOVERIT.md)); Docker only. |
 
 ## Rules for every platform

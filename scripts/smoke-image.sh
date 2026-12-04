@@ -4,7 +4,8 @@
 #   scripts/smoke-image.sh server|agent|runner IMAGE [EXPECTED_VERSION] [EDITION]
 # EDITION is a standalone app's edition (scripts/image-args.sh --edition):
 # its image is a server image that leaves out Trivy, Helm, kubectl and
-# omnictl, and that runs the edition when WMI_EDITION is not set.
+# omnictl (WeSecureIt's keeps Trivy), and that runs the edition when
+# WMI_EDITION is not set.
 set -eu
 kind=$1 image=$2 want=${3:-} edition=${4:-}
 run() { docker run --rm --entrypoint "$@"; }
@@ -80,13 +81,24 @@ server)
   if [ -z "$edition" ]; then
     run trivy "$image" --version
   else
+    # The full image's tools an app's image carries: Trivy for WeSecureIt,
+    # whose Core scans for vulnerabilities (the Dockerfile's
+    # edition-scanner target); none for the others.
+    carries=
+    case $edition in vulnerabilities) carries=trivy ;; esac
     for tool in trivy helm kubectl omnictl; do
+      case " $carries " in
+      *" $tool "*)
+        run "$tool" "$image" --version
+        continue
+        ;;
+      esac
       if run sh "$image" -c "command -v $tool" > /dev/null 2>&1; then
         echo "the $edition image has $tool, which only the full image carries" >&2
         exit 1
       fi
     done
-    echo "no full-image tools"
+    echo "full-image tools: ${carries:-none}"
   fi
   run bwrap "$image" --version
   run sh "$image" -c 'test -f /app/web/index.html && echo "web app ok"'

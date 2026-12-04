@@ -96,4 +96,27 @@ func TestPublishedApps(t *testing.T) {
 	if published == 0 {
 		t.Fatal("no app checked")
 	}
+	// Apps built to another target than edition name one the Dockerfile
+	// has; WeSecureIt's carries Trivy, which its scans run.
+	dockerfile, err := os.ReadFile("../../Dockerfile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := regexp.MustCompile(`(?m)^([a-z0-9]+)\) target=([a-z-]+) ;;$`).FindAllStringSubmatch(string(script), -1)
+	for _, tg := range targets {
+		if !regexp.MustCompile(`(?m)^FROM \S+ AS ` + regexp.QuoteMeta(tg[2]) + `$`).Match(dockerfile) {
+			t.Errorf("%s: the Dockerfile has no %s target", tg[1], tg[2])
+		}
+	}
+	scanner := regexp.MustCompile(`(?ms)^FROM edition AS edition-scanner$.*?COPY --from=trivy `).Match(dockerfile)
+	found := false
+	for _, tg := range targets {
+		found = found || (tg[1] == "wesecureit" && tg[2] == "edition-scanner")
+	}
+	if !found || !scanner {
+		t.Error("wesecureit is not built to the edition-scanner target, which adds Trivy")
+	}
+	if e := MustGet(Vulnerabilities); e.ImageKey != "wesecureit" || !e.Has("vulnerabilities") {
+		t.Errorf("vulnerabilities edition %+v", e)
+	}
 }

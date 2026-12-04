@@ -5,9 +5,10 @@
 #
 # server, agent and runner are WeManageIt's own images. Each standalone app
 # (docs/EDITIONS.md) is the server's Dockerfile built to its `edition` target
-# with the app's edition baked in as the default (internal/edition.Default),
-# so adding an app means one line here, its name in EDITION_IMAGES in
-# .gitlab-ci.yml and its Compose file (compose.<edition>.yaml).
+# (or `edition-scanner`, below) with the app's edition baked in as the
+# default (internal/edition.Default), so adding an app means one line here,
+# its name in EDITION_IMAGES in .gitlab-ci.yml and its Compose file
+# (compose.<edition>.yaml).
 # internal/edition's tests check this list against the editions' image keys.
 #
 #   sh scripts/image-args.sh --edition IMAGE   the app's edition ID (empty
@@ -29,7 +30,16 @@ server | agent | runner) ;;
 wemonitorit) edition=status title=WeMonitorIt ;;
 weobserveit) edition=observe title=WeObserveIt ;;
 werecoverit) edition=backup title=WeRecoverIt ;;
+wesecureit) edition=vulnerabilities title=WeSecureIt ;;
 *) echo "unknown image $image" >&2; exit 2 ;;
+esac
+
+# The Dockerfile target of an app: edition, without the full image's tools,
+# or edition-scanner, which adds Trivy back, for an app whose part scans for
+# vulnerabilities. scripts/smoke-image.sh checks each app's tools.
+target=edition
+case $image in
+wesecureit) target=edition-scanner ;;
 esac
 
 case $mode in
@@ -41,7 +51,7 @@ kind)
 	case $image in
 	server) echo "--file Dockerfile" ;;
 	agent | runner) echo "--file Dockerfile.$image" ;;
-	*) echo "--file Dockerfile --target edition --build-arg EDITION=$edition --build-arg IMAGE_TITLE=$title" ;;
+	*) echo "--file Dockerfile --target $target --build-arg EDITION=$edition --build-arg IMAGE_TITLE=$title" ;;
 	esac
 	;;
 esac

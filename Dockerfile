@@ -149,13 +149,23 @@ ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/wmi-entrypoint", "/app/wemanagei
 # from scripts/image-args.sh; docs/EDITIONS.md): the same
 # Core, which runs EDITION unless WMI_EDITION says otherwise, without the
 # tools only modules the apps do not run use (Trivy, Helm, kubectl and
-# omnictl). Running more with WMI_MODULES may need the full image.
+# omnictl); edition-scanner below adds Trivy back for WeSecureIt. Running
+# more with WMI_MODULES may need the full image.
 FROM core AS edition
 ARG VERSION=dev IMAGE_TITLE=WeManageIt
 LABEL org.opencontainers.image.title="$IMAGE_TITLE" \
       org.opencontainers.image.description="$IMAGE_TITLE, a standalone app of WeManageIt: the same Core, running only its own part (docs/EDITIONS.md)." \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
+
+# A standalone app whose part scans for vulnerabilities (--target
+# edition-scanner; WeSecureIt, docs/WESECUREIT.md): the edition image with
+# Trivy, which Core runs to make SBOMs of images and of the package
+# databases agents send, and to match them against its advisory database.
+# Helm, kubectl and omnictl stay out, and the other apps' images do not
+# change.
+FROM edition AS edition-scanner
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 
 # The full WeManageIt: the default target. trivy makes SBOMs and finds
 # vulnerabilities, helm renders and installs charts, kubectl runs the

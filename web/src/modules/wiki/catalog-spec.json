@@ -54,6 +54,10 @@
           "label": "Installing WeObserveIt"
         },
         {
+          "file": "WESECUREIT.md",
+          "label": "Installing WeSecureIt"
+        },
+        {
           "file": "WERECOVERIT.md",
           "label": "Installing WeRecoverIt"
         },
