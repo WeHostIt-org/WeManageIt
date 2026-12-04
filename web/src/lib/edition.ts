@@ -217,6 +217,26 @@ export const detailServed = (e: Edition, kind: string) =>
   e.modules === null ||
   (!!detailModules[kind] && serves(e, detailModules[kind]));
 
+// The module each tab of a Server's page needs; the overview shows in
+// every edition.
+const serverTabModules: Record<string, string> = {
+  containers: "containers",
+  statistics: "containers",
+  networks: "containers",
+  volumes: "containers",
+  images: "containers",
+  software: "software",
+  host: "hosts",
+  observe: "observability",
+  fail2ban: "fail2ban",
+  cost: "costs",
+};
+
+/** serverTabServed reports whether a Server's page shows a tab in the
+ * edition: WeMonitorIt keeps only the overview. */
+export const serverTabServed = (e: Edition, tab: string) =>
+  !serverTabModules[tab] || serves(e, serverTabModules[tab]);
+
 /** editionPages keeps the entries of a list of pages (the sidebar's, for
  * one) that the edition shows, in their order. */
 export function editionPages<T extends readonly [Page, ...unknown[]]>(

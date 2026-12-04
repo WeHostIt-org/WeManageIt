@@ -46,6 +46,10 @@
           "pages": ["Settings"]
         },
         {
+          "file": "WEMONITORIT.md",
+          "label": "Installing WeMonitorIt"
+        },
+        {
           "file": "LIVE-UPDATES.md",
           "label": "Live Updates"
         },

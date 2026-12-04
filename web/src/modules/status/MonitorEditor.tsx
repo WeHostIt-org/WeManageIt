@@ -21,7 +21,12 @@ import {
 } from "./model";
 import VantageFields, { defaultVantage } from "./VantageFields";
 import { NotIncluded } from "../../components/Edition";
-import { isStandalone, serves, useEdition } from "../../lib/edition";
+import {
+  currentEdition,
+  isStandalone,
+  serves,
+  useEdition,
+} from "../../lib/edition";
 import { wikiHash } from "../../lib/wiki";
 
 type AlerterRow = {
@@ -292,7 +297,9 @@ export default function MonitorEditor({
                   " Container monitors work here through a Docker connection."}
               </NotIncluded>
             )}
-            {resourceTypes.includes(type) && (
+            {/* A type the app leaves out (a monitor saved in the full
+                WeManageIt) cannot be changed here: Core refuses it. */}
+            {resourceTypes.includes(type) && !missing.includes(type) && (
               <ResourcePicker
                 type={type}
                 environments={environments}
@@ -1070,7 +1077,9 @@ function ResourcePicker({
           ),
         )
         .catch(fail);
-    else if (type === "docker")
+    // A container on a Server is read through containers, which a
+    // standalone app may leave out (only Docker socket hosts then).
+    else if (type === "docker" && readsContainers)
       api<
         { Names?: string[]; State?: string; Status?: string; Image?: string }[]
       >(`/environments/${scope}/containers`)
@@ -1200,7 +1209,7 @@ function ResourcePicker({
             {type === "docker" && sockets.length > 0 ? (
               <>
                 {scopes.length > 0 && (
-                  <optgroup label="WeManageIt Servers">
+                  <optgroup label={`${currentEdition().product} Servers`}>
                     {scopes.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}

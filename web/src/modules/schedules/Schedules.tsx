@@ -18,6 +18,7 @@ import SchemaForm, {
   type Values,
 } from "../actions/SchemaForm";
 import { poll } from "../../lib/poll";
+import { currentEdition, serves } from "../../lib/edition";
 
 type Named = { id: string; name: string; access?: string };
 // A Schedule runs a Procedure, a Flow or an Action; targets name them as
@@ -248,11 +249,12 @@ export function Editor({
   useEffect(() => {
     let current = true;
     setInputs(null);
-    if (targetKind === "action")
+    // Actions and Flows only where the edition serves them.
+    if (targetKind === "action" && serves(currentEdition(), "actions"))
       api<{ schema?: InputSchema }>("/actions/" + targetId)
         .then((a) => current && setInputs(a.schema ?? {}))
         .catch(() => undefined);
-    else if (targetKind === "flow")
+    else if (targetKind === "flow" && serves(currentEdition(), "flows"))
       api<{ definition?: { schema?: InputSchema } }>("/flows/" + targetId)
         .then((f) => current && setInputs(f.definition?.schema ?? {}))
         .catch(() => undefined);
@@ -978,8 +980,13 @@ function useSchedules(
     const [s, p, f, a, config] = await Promise.all([
       api<Schedule[]>("/schedules" + (target ? "?target=" + target : scope)),
       admin ? api<Named[]>("/procedures" + scope) : Promise.resolve(none()),
-      api<Named[]>("/flows" + scope).catch(none),
-      api<Named[]>("/actions" + scope).catch(none),
+      // Flows and Actions only where the edition serves them.
+      serves(currentEdition(), "flows")
+        ? api<Named[]>("/flows" + scope).catch(none)
+        : none(),
+      serves(currentEdition(), "actions")
+        ? api<Named[]>("/actions" + scope).catch(none)
+        : none(),
       api<{ paused: boolean }>("/jobs/settings").catch(() => ({
         paused: false,
       })),

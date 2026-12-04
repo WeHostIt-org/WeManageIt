@@ -24,6 +24,7 @@ import {
   type DomainTls,
   type Settings,
 } from "./model";
+import { currentEdition } from "../../lib/edition";
 
 const tlsModes = Object.entries(domainTlsLabel) as [DomainTls, string][];
 
@@ -34,7 +35,7 @@ const stateWords: Record<DomainState, [Tone, string]> = {
 };
 
 const resolvers: [keyof DomainCheck["dns"], string][] = [
-  ["system", "WeManageIt's resolver"],
+  ["system", `${currentEdition().product}'s resolver`],
   ["cloudflare", "Cloudflare (1.1.1.1)"],
   ["google", "Google (8.8.8.8)"],
 ];
@@ -69,7 +70,9 @@ function certificateWords(
 ): [Tone, string] {
   const mode = c?.mode ?? tls;
   const authority =
-    mode === "internal" ? "WeManageIt's own authority" : "Let's Encrypt";
+    mode === "internal"
+      ? `${currentEdition().product}'s own authority`
+      : "Let's Encrypt";
   if (mode === "proxy" || c?.state === "proxy")
     return ["neutral", "Your proxy provides the certificate"];
   if (!c) return ["unknown", "Certificate not requested yet"];
@@ -81,7 +84,7 @@ function certificateWords(
     case "internal":
       return [
         soon ? "warn" : "good",
-        `Certificate from ${c.state === "internal" ? "WeManageIt's own authority" : c.issuer || authority}${until}`,
+        `Certificate from ${c.state === "internal" ? currentEdition().product + "'s own authority" : c.issuer || authority}${until}`,
       ];
     case "waiting":
       return [
@@ -159,7 +162,7 @@ export default function PageDomains({
           !message(e).includes("under WeManageIt's own domain") ||
           !(await confirmAction({
             title: `Add “${name}” Anyway?`,
-            body: "It is under WeManageIt’s own domain, so its page would be same-site with WeManageIt, which a script on it (such as analytics) could use against signed-in users.",
+            body: `It is under ${currentEdition().product}’s own domain, so its page would be same-site with ${currentEdition().product}, which a script on it (such as analytics) could use against signed-in users.`,
             confirmLabel: "Add Domain Anyway",
           }))
         )
@@ -242,7 +245,7 @@ export default function PageDomains({
       <p className="st-quiet">
         Visitors can also reach the page at names of your own, such as{" "}
         <code>status.example.org</code>. A name is verified once requests for it
-        reach this WeManageIt; then it gets its certificate.
+        reach this {currentEdition().product}; then it gets its certificate.
       </p>
       <p className="sr-only" aria-live="polite">
         {announce}
@@ -449,7 +452,9 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
   const apex = d.hostname.split(".").length === 2;
   return (
     <div className="st-setup">
-      <h3 className="st-subhead">Point the Name at WeManageIt</h3>
+      <h3 className="st-subhead">
+        Point the Name at {currentEdition().product}
+      </h3>
       <p className="st-quiet">
         Create this record at your DNS provider. Changes can take a few minutes
         to show; Check DNS also runs every 10 minutes while the name is pending.
@@ -481,8 +486,8 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
       {apex && rows[0]?.type === "CNAME" && (
         <p className="st-quiet">
           {d.hostname} is a whole domain: most providers refuse a CNAME there.
-          Use A and AAAA records to WeManageIt's addresses, or your provider's
-          CNAME flattening.
+          Use A and AAAA records to {currentEdition().product}'s addresses, or
+          your provider's CNAME flattening.
         </p>
       )}
       <details className="st-details st-proxy-help">
@@ -492,13 +497,13 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
             <h4>Traefik</h4>
             <ul>
               <li>
-                Route <code>Host(`{d.hostname}`)</code> to WeManageIt and keep
-                the Host header.
+                Route <code>Host(`{d.hostname}`)</code> to{" "}
+                {currentEdition().product} and keep the Host header.
               </li>
               <li>
-                For a Let's Encrypt certificate from WeManageIt, use a TCP
-                router with <code>HostSNI</code> and TLS passthrough. Otherwise
-                let Traefik issue it and choose My reverse proxy.
+                For a Let's Encrypt certificate from {currentEdition().product},
+                use a TCP router with <code>HostSNI</code> and TLS passthrough.
+                Otherwise let Traefik issue it and choose My reverse proxy.
               </li>
             </ul>
           </div>
@@ -594,20 +599,23 @@ function CheckResults({ d, check }: { d: Domain; check: DomainCheck }) {
               the routing proof decides
             </Status>
           ) : check.pointsAtCore ? (
-            <Status tone="good">Points at WeManageIt</Status>
+            <Status tone="good">Points at {currentEdition().product}</Status>
           ) : (
-            <Status tone="warn">Does not point at WeManageIt yet</Status>
+            <Status tone="warn">
+              Does not point at {currentEdition().product} yet
+            </Status>
           )}
         </li>
         <li>
           {r?.ok ? (
             <Status tone="good">
-              Requests for this name reach this WeManageIt
+              Requests for this name reach this {currentEdition().product}
               {r.via ? ` (over ${r.via})` : ""}
             </Status>
           ) : (
             <Status tone="bad">
-              Requests for this name do not reach this WeManageIt
+              Requests for this name do not reach this{" "}
+              {currentEdition().product}
               {r?.error
                 ? ": " + r.error
                 : r?.status

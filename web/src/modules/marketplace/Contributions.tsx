@@ -17,14 +17,16 @@ import {
 } from "./Fields";
 import { call } from "./parts";
 import type { Contribution } from "./types";
+import { currentEdition, serves } from "../../lib/edition";
 
 let cached: Promise<Contribution[]> | null = null;
 if (typeof window !== "undefined")
   window.addEventListener("wmi-plugins-changed", () => (cached = null));
 
 // contributions lists what installed plugins add, read once until plugins
-// change.
+// change. A standalone app without plugins (docs/EDITIONS.md) has none.
 export function contributions() {
+  if (!serves(currentEdition(), "plugins")) return Promise.resolve([]);
   cached ??= api<Contribution[]>("/plugins/contributions").catch((e) => {
     cached = null;
     throw e;

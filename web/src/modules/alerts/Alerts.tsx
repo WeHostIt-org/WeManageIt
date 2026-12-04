@@ -24,6 +24,7 @@ import { InstanceHealth } from "./HealthBanner";
 import { useContributions } from "../marketplace/Contributions";
 import { KindFields, KindSelect, type Kind } from "./KindFields";
 import { poll } from "../../lib/poll";
+import { currentEdition, serves } from "../../lib/edition";
 
 type Delivery = {
   alerter: string;
@@ -252,9 +253,11 @@ function AlertsView({
   }, [state, tab]);
   useEffect(() => {
     if (admin && tab === "channels") {
-      api<Stack[]>("/stacks")
-        .then(setStacks)
-        .catch(() => setStacks([]));
+      // Stacks only where the edition serves them (docs/EDITIONS.md).
+      if (serves(currentEdition(), "stacks"))
+        api<Stack[]>("/stacks")
+          .then(setStacks)
+          .catch(() => setStacks([]));
       api<Kind[]>("/alerters/kinds")
         .then(setKindList)
         .catch(() => setKindList([]));
@@ -1047,7 +1050,7 @@ function AlerterEditor({
                 <input
                   value={d.from}
                   onChange={(e) => set({ from: e.target.value })}
-                  placeholder="WeManageIt <alerts@example.org>"
+                  placeholder={`${currentEdition().product} <alerts@example.org>`}
                 />
               </Field>
             </div>

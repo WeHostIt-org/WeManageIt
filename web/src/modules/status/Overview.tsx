@@ -10,6 +10,7 @@ import {
 import { allows, api, message, type Role } from "../../lib/api";
 import { monitorHash, percent, type Overview } from "./model";
 import { poll } from "../../lib/poll";
+import { currentEdition } from "../../lib/edition";
 
 // verdict says in words how the estate stands, worst first.
 function verdict(o: Overview) {
@@ -105,9 +106,9 @@ export default function StatusOverview({
           }
         >
           Status checks websites, APIs, ports, databases and the containers,
-          stacks and servers WeManageIt already runs, records every result and
-          keeps uptime history. Status pages and notifications build on these
-          monitors.
+          stacks and servers {currentEdition().product} already runs, records
+          every result and keeps uptime history. Status pages and notifications
+          build on these monitors.
         </Empty>
       ) : (
         <>

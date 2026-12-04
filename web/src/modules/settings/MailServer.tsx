@@ -3,6 +3,7 @@ import { Mail } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import { currentEdition } from "../../lib/edition";
 
 type Mail = {
   host: string;
@@ -131,7 +132,7 @@ export function MailServer() {
           </Field>
           <Field
             label="Sender"
-            hint="Such as WeManageIt <noreply@example.com>."
+            hint={`Such as ${currentEdition().product} <noreply@example.com>.`}
           >
             <input
               value={mail.from}

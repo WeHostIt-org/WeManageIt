@@ -11,6 +11,7 @@ import {
   type Mapping,
   type WorkspaceRef,
 } from "./identityTypes";
+import { currentEdition } from "../../lib/edition";
 
 type ClaimHints = {
   claim: string;
@@ -186,7 +187,7 @@ export function AccessGuide({
     }, done);
   if (!claimsOK)
     return (
-      <Panel title="Who Can Use WeManageIt">
+      <Panel title={`Who Can Use ${currentEdition().product}`}>
         <p className="muted">
           {p.name} does not report groups or roles, so access cannot follow
           them. Invite people, or set their role under Users.
@@ -221,13 +222,13 @@ export function AccessGuide({
         />
       )}
       <Panel
-        title="Who Can Use WeManageIt"
+        title={`Who Can Use ${currentEdition().product}`}
         meta={simple.length === 1 ? "1 rule" : `${simple.length} rules`}
       >
         <p className="muted identity-note">
           Each rule gives people {p.name} reports in a group or role access in
-          WeManageIt. Matching is exact and case-sensitive. When several rules
-          match, the highest access wins.
+          {currentEdition().product}. Matching is exact and case-sensitive. When
+          several rules match, the highest access wins.
         </p>
         <label className="check identity-require">
           <input
@@ -262,7 +263,7 @@ export function AccessGuide({
               <thead>
                 <tr>
                   <th scope="col">SSO group or role</th>
-                  <th scope="col">WeManageIt access</th>
+                  <th scope="col">{currentEdition().product} access</th>
                   <th scope="col">State</th>
                   <th scope="col">
                     <span className="sr-only">Remove</span>
@@ -360,9 +361,10 @@ export function AccessGuide({
               </strong>{" "}
               {p.name} left the {hints.groupsClaim || "groups"} claim out, or
               sent a link instead of the list because there were too many
-              groups. WeManageIt then keeps those people&apos;s access as it was
-              rather than guess. To fix it, make {p.name} send the claim at
-              every sign-in, and limit it to the groups this application needs.
+              groups. {currentEdition().product} then keeps those people&apos;s
+              access as it was rather than guess. To fix it, make {p.name} send
+              the claim at every sign-in, and limit it to the groups this
+              application needs.
             </p>
           )}
           {hints.unread > 0 && (
@@ -602,7 +604,7 @@ function AddRule({
             </select>
           </Field>
         )}
-        <Field label="WeManageIt access">
+        <Field label={`${currentEdition().product} access`}>
           <select value={access} onChange={(e) => setAccess(e.target.value)}>
             <optgroup label="Instance role">
               {instanceRoles.map(([r, l]) => (

@@ -42,6 +42,12 @@ import { ServerFail2ban } from "../fail2ban/Fail2ban";
 import { RunbooksPanel } from "../runbooks/Panels";
 import { FrozenChip } from "../changes/Gate";
 import { poll } from "../../lib/poll";
+import {
+  pageServed,
+  serverTabServed,
+  serves,
+  useEdition,
+} from "../../lib/edition";
 
 // Workload groups a server's containers by Compose project; a container
 // outside any project is its own workload.
@@ -127,6 +133,11 @@ export default function ServerWorkspace({
   const id = environment.id,
     admin = user.role === "admin",
     agent = environment.endpoint.startsWith("agent://");
+  // A standalone app (docs/EDITIONS.md) shows only what its modules serve:
+  // WeMonitorIt keeps the Server and its agent, not its containers, host
+  // or telemetry.
+  const edition = useEdition(),
+    has = (module: string) => serves(edition, module);
   const [containers, setContainers] = useState<Container[] | null>(null),
     [containerError, setContainerError] = useState(""),
     [stacks, setStacks] = useState<Stack[]>([]),
@@ -138,15 +149,17 @@ export default function ServerWorkspace({
   useEffect(() => {
     let live = true;
     const load = () => {
-      api<Container[]>(`/environments/${id}/containers`)
-        .then((c) => live && (setContainers(c), setContainerError("")))
-        .catch(
-          (e) => live && (setContainers(null), setContainerError(message(e))),
-        );
-      if (admin)
+      if (has("containers"))
+        api<Container[]>(`/environments/${id}/containers`)
+          .then((c) => live && (setContainers(c), setContainerError("")))
+          .catch(
+            (e) => live && (setContainers(null), setContainerError(message(e))),
+          );
+      if (admin && has("stacks"))
         api<Stack[]>("/stacks")
           .then((s) => live && setStacks(s))
           .catch(() => {});
+      if (!has("monitoring")) return;
       api<MonitoredServer[]>("/monitoring")
         .then(
           (list) =>
@@ -161,15 +174,16 @@ export default function ServerWorkspace({
         .catch(() => {});
     };
     load();
-    api<HostDetails>(`/environments/${id}/host`)
-      .then((h) => live && setHost(h))
-      .catch(() => {});
+    if (has("hosts"))
+      api<HostDetails>(`/environments/${id}/host`)
+        .then((h) => live && setHost(h))
+        .catch(() => {});
     const stopTimer = poll(load, refreshSeconds * 1000);
     return () => {
       live = false;
       stopTimer();
     };
-  }, [id, refreshSeconds, admin]);
+  }, [id, refreshSeconds, admin, edition]);
 
   const groups = useMemo(
     () => workloads(containers ?? [], stacks, id),
@@ -185,7 +199,7 @@ export default function ServerWorkspace({
       : "checking";
   const engine = health?.engine === "Podman" ? "Podman" : "Docker";
   const kind = agent ? "Agent · " + engine : engine;
-  const metrics = [
+  const allMetrics = [
     {
       label: "CPU",
       value: latest ? `${latest.cpu.toFixed(0)}%` : "Unknown",
@@ -225,6 +239,12 @@ export default function ServerWorkspace({
           : "Loading",
     },
   ];
+  // Workloads are the Server's containers.
+  const metrics = has("containers")
+    ? allMetrics
+    : allMetrics.filter((m) => m.label !== "Workloads");
+  // A standalone app leaves out the tabs of modules it does not serve
+  // (lib/edition serverTabServed).
   const tabs = [
     { id: "overview", label: "Overview" },
     { id: "containers", label: "Containers", badge: containers?.length },
@@ -239,7 +259,9 @@ export default function ServerWorkspace({
     { id: "observe", label: "Observe" },
     ...(agent ? [{ id: "fail2ban", label: "Fail2ban" }] : []),
     { id: "cost", label: "Cost" },
-  ];
+  ].filter((t) => serverTabServed(edition, t.id));
+  // A tab the edition leaves out (an old link) opens on the overview.
+  const shown = tabs.some((t) => t.id === tab) ? tab : "overview";
   return (
     <div className="workspace-page">
       <ResourceHeader
@@ -251,24 +273,28 @@ export default function ServerWorkspace({
             {environment.tags.length
               ? environment.tags.join(" · ") + " · "
               : ""}
-            <Status
-              tone={
-                connection === "connected"
-                  ? "good"
+            {/* The connection comes from the engine's health, which
+                containers reads. */}
+            {has("containers") && (
+              <Status
+                tone={
+                  connection === "connected"
+                    ? "good"
+                    : connection === "unreachable"
+                      ? "bad"
+                      : "unknown"
+                }
+              >
+                {connection === "connected"
+                  ? agent
+                    ? "Agent connected"
+                    : "Engine connected"
                   : connection === "unreachable"
-                    ? "bad"
-                    : "unknown"
-              }
-            >
-              {connection === "connected"
-                ? agent
-                  ? "Agent connected"
-                  : "Engine connected"
-                : connection === "unreachable"
-                  ? "Unreachable"
-                  : "Checking"}
-            </Status>
-            <FrozenChip servers={[environment.id]} />
+                    ? "Unreachable"
+                    : "Checking"}
+              </Status>
+            )}
+            {has("changes") && <FrozenChip servers={[environment.id]} />}
             {checkedAt && (
               <>
                 {" · "}
@@ -285,7 +311,7 @@ export default function ServerWorkspace({
         }
         actions={
           <>
-            {admin && agent && (
+            {admin && agent && pageServed(edition, "Terminals") && (
               <button
                 type="button"
                 onClick={() =>
@@ -317,10 +343,10 @@ export default function ServerWorkspace({
       <Tabs
         label={`${environment.name} sections`}
         tabs={tabs}
-        active={tab}
+        active={shown}
         onChange={onTab}
       >
-        {tab === "overview" && (
+        {shown === "overview" && (
           <>
             <div className="workspace-columns">
               <Panel
@@ -409,151 +435,165 @@ export default function ServerWorkspace({
                 />
               </Panel>
             </div>
-            <RunbooksPanel
-              query={"environment=" + id}
-              subject={{ kind: "environment", id }}
-            />
-            <Panel title="Operational Context">
-              <ul className="context-links">
-                <li>
-                  <button
-                    type="button"
-                    className="row-link"
-                    onClick={() => onBackups(environment.name)}
+            {has("runbooks") && (
+              <RunbooksPanel
+                query={"environment=" + id}
+                subject={{ kind: "environment", id }}
+              />
+            )}
+            {(has("backuppolicies") || has("vulnerabilities")) && (
+              <Panel title="Operational Context">
+                <ul className="context-links">
+                  {has("backuppolicies") && (
+                    <li>
+                      <button
+                        type="button"
+                        className="row-link"
+                        onClick={() => onBackups(environment.name)}
+                      >
+                        Recovery Points
+                      </button>
+                      <span>
+                        Backup policies and copies for {environment.name}, with
+                        their freshness and restore tests
+                      </span>
+                    </li>
+                  )}
+                  {has("vulnerabilities") && (
+                    <li>
+                      <button
+                        type="button"
+                        className="row-link"
+                        onClick={() =>
+                          onFindings({
+                            environment: environment.id,
+                            label: `Server ${environment.name}`,
+                          })
+                        }
+                      >
+                        Vulnerabilities
+                      </button>
+                      <span>
+                        Findings in images running on {environment.name}
+                      </span>
+                    </li>
+                  )}
+                </ul>
+              </Panel>
+            )}
+            {has("containers") && (
+              <Panel
+                title="Workloads"
+                meta={
+                  containers ? `${groups.length} on this Server` : undefined
+                }
+                flush
+              >
+                {containerError ? (
+                  <p className="panel-note" role="alert">
+                    <Status tone="unknown">
+                      Inventory unavailable: {containerError}
+                    </Status>
+                  </p>
+                ) : containers === null ? (
+                  <LoadingPlaceholder label="Loading workloads…" inset />
+                ) : groups.length === 0 ? (
+                  <p className="panel-note">
+                    No containers or saved Stacks on this Server yet.
+                  </p>
+                ) : (
+                  <div
+                    className="table-scroll"
+                    tabIndex={0}
+                    aria-label="Workloads"
                   >
-                    Recovery Points
-                  </button>
-                  <span>
-                    Backup policies and copies for {environment.name}, with
-                    their freshness and restore tests
-                  </span>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    className="row-link"
-                    onClick={() =>
-                      onFindings({
-                        environment: environment.id,
-                        label: `Server ${environment.name}`,
-                      })
-                    }
-                  >
-                    Vulnerabilities
-                  </button>
-                  <span>Findings in images running on {environment.name}</span>
-                </li>
-              </ul>
-            </Panel>
-            <Panel
-              title="Workloads"
-              meta={containers ? `${groups.length} on this Server` : undefined}
-              flush
-            >
-              {containerError ? (
-                <p className="panel-note" role="alert">
-                  <Status tone="unknown">
-                    Inventory unavailable: {containerError}
-                  </Status>
-                </p>
-              ) : containers === null ? (
-                <LoadingPlaceholder label="Loading workloads…" inset />
-              ) : groups.length === 0 ? (
-                <p className="panel-note">
-                  No containers or saved Stacks on this Server yet.
-                </p>
-              ) : (
-                <div
-                  className="table-scroll"
-                  tabIndex={0}
-                  aria-label="Workloads"
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Workload</th>
-                        <th scope="col">State</th>
-                        <th scope="col">Images</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {groups.map((g) => {
-                        const up = g.containers.filter(
-                          (c) => c.State === "running",
-                        ).length;
-                        const unhealthy = g.containers.filter((c) =>
-                          c.Status.includes("unhealthy"),
-                        ).length;
-                        const single = !g.project && g.containers[0];
-                        return (
-                          <tr key={(g.project ? "p:" : "c:") + g.name}>
-                            <th scope="row">
-                              <button
-                                type="button"
-                                className="row-link"
-                                onClick={() =>
-                                  single
-                                    ? onOpen({
-                                        kind: "container",
-                                        environment: id,
-                                        container: g.name,
-                                        tab: "overview",
-                                      })
-                                    : g.stack
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Workload</th>
+                          <th scope="col">State</th>
+                          <th scope="col">Images</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {groups.map((g) => {
+                          const up = g.containers.filter(
+                            (c) => c.State === "running",
+                          ).length;
+                          const unhealthy = g.containers.filter((c) =>
+                            c.Status.includes("unhealthy"),
+                          ).length;
+                          const single = !g.project && g.containers[0];
+                          return (
+                            <tr key={(g.project ? "p:" : "c:") + g.name}>
+                              <th scope="row">
+                                <button
+                                  type="button"
+                                  className="row-link"
+                                  onClick={() =>
+                                    single
                                       ? onOpen({
-                                          kind: "stack",
-                                          stack: g.stack.id,
-                                          tab: "overview",
-                                        })
-                                      : onOpen({
                                           kind: "container",
                                           environment: id,
-                                          container: nameOf(g.containers[0]),
+                                          container: g.name,
                                           tab: "overview",
                                         })
-                                }
-                              >
-                                {g.name}
-                              </button>
-                              <small className="row-detail">
-                                {g.project
-                                  ? g.stack
-                                    ? `Compose Stack · ${g.containers.length} container${g.containers.length === 1 ? "" : "s"}`
-                                    : "Compose project, not saved in WeManageIt"
-                                  : "Container"}
-                              </small>
-                            </th>
-                            <td>
-                              {g.containers.length === 0 ? (
-                                <Status tone="neutral">Not running</Status>
-                              ) : unhealthy ? (
-                                <Status tone="warn">
-                                  {unhealthy} unhealthy
-                                </Status>
-                              ) : up === g.containers.length ? (
-                                <Status tone="good">{up} running</Status>
-                              ) : (
-                                <Status tone={up ? "warn" : "neutral"}>
-                                  {up} of {g.containers.length} running
-                                </Status>
-                              )}
-                            </td>
-                            <td className="mono-cell">
-                              {[
-                                ...new Set(g.containers.map((c) => c.Image)),
-                              ].join(", ") || "—"}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Panel>
+                                      : g.stack
+                                        ? onOpen({
+                                            kind: "stack",
+                                            stack: g.stack.id,
+                                            tab: "overview",
+                                          })
+                                        : onOpen({
+                                            kind: "container",
+                                            environment: id,
+                                            container: nameOf(g.containers[0]),
+                                            tab: "overview",
+                                          })
+                                  }
+                                >
+                                  {g.name}
+                                </button>
+                                <small className="row-detail">
+                                  {g.project
+                                    ? g.stack
+                                      ? `Compose Stack · ${g.containers.length} container${g.containers.length === 1 ? "" : "s"}`
+                                      : `Compose project, not saved in ${edition.product}`
+                                    : "Container"}
+                                </small>
+                              </th>
+                              <td>
+                                {g.containers.length === 0 ? (
+                                  <Status tone="neutral">Not running</Status>
+                                ) : unhealthy ? (
+                                  <Status tone="warn">
+                                    {unhealthy} unhealthy
+                                  </Status>
+                                ) : up === g.containers.length ? (
+                                  <Status tone="good">{up} running</Status>
+                                ) : (
+                                  <Status tone={up ? "warn" : "neutral"}>
+                                    {up} of {g.containers.length} running
+                                  </Status>
+                                )}
+                              </td>
+                              <td className="mono-cell">
+                                {[
+                                  ...new Set(g.containers.map((c) => c.Image)),
+                                ].join(", ") || "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
+            )}
           </>
         )}
-        {tab === "containers" && (
+        {shown === "containers" && (
           <div className="scoped-module">
             <Containers
               environments={[environment]}
@@ -577,7 +617,7 @@ export default function ServerWorkspace({
             />
           </div>
         )}
-        {tab === "networks" && (
+        {shown === "networks" && (
           <div className="scoped-module">
             <Networks
               environments={[environment]}
@@ -587,7 +627,7 @@ export default function ServerWorkspace({
             />
           </div>
         )}
-        {tab === "volumes" && (
+        {shown === "volumes" && (
           <div className="scoped-module">
             <Volumes
               environments={[environment]}
@@ -597,7 +637,7 @@ export default function ServerWorkspace({
             />
           </div>
         )}
-        {tab === "images" && (
+        {shown === "images" && (
           <div className="scoped-module">
             <Images
               environments={[environment]}
@@ -607,7 +647,7 @@ export default function ServerWorkspace({
             />
           </div>
         )}
-        {tab === "software" && (
+        {shown === "software" && (
           <SoftwareTab
             kind="server"
             id={id}
@@ -616,7 +656,7 @@ export default function ServerWorkspace({
             admin={admin}
           />
         )}
-        {tab === "statistics" && environment.kind === "docker" && (
+        {shown === "statistics" && environment.kind === "docker" && (
           <EngineStatistics
             environmentId={id}
             refreshSeconds={refreshSeconds}
@@ -630,7 +670,7 @@ export default function ServerWorkspace({
             }
           />
         )}
-        {tab === "host" && (
+        {shown === "host" && (
           <div className="scoped-module">
             <Hosts
               environments={environments.filter((e) => e.id === id)}
@@ -640,7 +680,7 @@ export default function ServerWorkspace({
             />
           </div>
         )}
-        {tab === "observe" && (
+        {shown === "observe" && (
           <ObserveTab
             object={{ environment: id }}
             name={environment.name}
@@ -648,10 +688,10 @@ export default function ServerWorkspace({
             refreshSeconds={refreshSeconds}
           />
         )}
-        {tab === "fail2ban" && agent && (
+        {shown === "fail2ban" && agent && (
           <ServerFail2ban environment={environment} user={user} />
         )}
-        {tab === "cost" && (
+        {shown === "cost" && (
           <ServerCostTab
             id={environment.id}
             onOpenStack={(stack) =>

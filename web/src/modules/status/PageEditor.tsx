@@ -43,6 +43,7 @@ import {
   type PageOptions,
   type StatusPage,
 } from "./model";
+import { currentEdition } from "../../lib/edition";
 
 const MiB = 1 << 20;
 const accept =
@@ -725,7 +726,7 @@ export default function PageEditor({
                 <Check
                   checked={d.options.showPoweredBy}
                   onChange={(v) => setOpt({ showPoweredBy: v })}
-                  label="Show “Powered by WeManageIt”"
+                  label={`Show “Powered by ${currentEdition().product}”`}
                 />
                 <Check
                   checked={d.options.noindex}

@@ -13,6 +13,7 @@ import {
 import { useSettingsCard } from "./shell";
 import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
 import { poll } from "../../lib/poll";
+import { currentEdition } from "../../lib/edition";
 
 type Eligibility = {
   eligible: boolean;
@@ -312,7 +313,7 @@ export function Versions() {
           <div>
             <strong>Update compose.yaml&apos;s Database Image</strong>
             <p className="small">
-              WeManageIt moved its database to{" "}
+              {currentEdition().product} moved its database to{" "}
               <code>{o.database.notice.image}</code>, but your compose.yaml
               still names <code>{o.database.notice.fileImage}</code>. Change the{" "}
               <code>db</code> service&apos;s <code>image:</code> line, or the
@@ -516,10 +517,10 @@ export function Versions() {
         >
           <p>
             Core downloads {o.coreUpgrade.image || "the new image"}, then
-            restarts on it. WeManageIt is unavailable for about a minute;
-            servers and their workloads keep running, and scheduled work runs
-            when Core is back. If the new version does not become healthy, the
-            current one is restored.
+            restarts on it. {currentEdition().product} is unavailable for about
+            a minute; servers and their workloads keep running, and scheduled
+            work runs when Core is back. If the new version does not become
+            healthy, the current one is restored.
           </p>
           {o.latest.url && (
             <p>

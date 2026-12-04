@@ -10,6 +10,7 @@ import {
   withImplied,
 } from "./agentOptions";
 import { poll } from "../../lib/poll";
+import { currentEdition } from "../../lib/edition";
 
 // Server is a server as GET /api/agents lists it, with what the agent
 // reports about its options (null from agents that do not report them).
@@ -153,8 +154,8 @@ export default function AgentOptionsDialog({
       <div className="agent-options-dialog">
         <p>
           Tick what this Server should allow, then run the command on it.
-          WeManageIt cannot switch these on itself, so a compromised account
-          cannot give itself more access.
+          {currentEdition().product} cannot switch these on itself, so a
+          compromised account cannot give itself more access.
         </p>
         <ErrorBox error={error} />
         {servers && !host && (
@@ -174,8 +175,8 @@ export default function AgentOptionsDialog({
             {!current && (
               <p className="notice" role="note">
                 {name}&rsquo;s agent does not say which options it runs with (it
-                is older than this version of WeManageIt). Tick everything it
-                should keep: options left unticked are turned off.
+                is older than this version of {currentEdition().product}). Tick
+                everything it should keep: options left unticked are turned off.
               </p>
             )}
             <AgentOptionList
@@ -229,7 +230,7 @@ export default function AgentOptionsDialog({
               <p>
                 Run on {name} as root.
                 {method === "unknown" &&
-                  ` WeManageIt cannot tell how this agent was installed: this is for the system service from the install command. Otherwise, start the agent with ${result?.flags.join(" ") || "no options"}.`}
+                  ` ${currentEdition().product} cannot tell how this agent was installed: this is for the system service from the install command. Otherwise, start the agent with ${result?.flags.join(" ") || "no options"}.`}
               </p>
             )}
             {method !== "kubernetes" && (
@@ -281,7 +282,7 @@ export default function AgentOptionsDialog({
               className={done ? "success" : "muted agent-options-status"}
             >
               {!current
-                ? `WeManageIt cannot confirm the change, as this agent does not report its options; the command says whether the agent restarted.`
+                ? `${currentEdition().product} cannot confirm the change, as this agent does not report its options; the command says whether the agent restarted.`
                 : unchanged
                   ? `These are the options ${name} runs with now.`
                   : done

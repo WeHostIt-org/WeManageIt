@@ -16,6 +16,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { poll } from "../../lib/poll";
+import { serves, useEdition } from "../../lib/edition";
 type Host = {
   id: string;
   name: string;
@@ -88,6 +89,10 @@ export default function Servers({
   // Opens an SSH Server's Files page.
   onSSHServer: (id: string) => void;
 }) {
+  // SSH certificates come from step-ca, which a standalone app may leave
+  // out (docs/EDITIONS.md).
+  const edition = useEdition(),
+    sshCertificates = serves(edition, "stepca");
   const [hosts, setHosts] = useState<Host[]>([]),
     [notice, setNotice] = useState(""),
     [keys, setKeys] = useState<Key[]>([]),
@@ -464,11 +469,13 @@ export default function Servers({
                         Change Agent Options
                       </button>
                     )}
-                    {!h.revoked && h.kind !== "kubernetes" && (
-                      <button onClick={() => setSSH(h)}>
-                        SSH Certificates
-                      </button>
-                    )}
+                    {!h.revoked &&
+                      h.kind !== "kubernetes" &&
+                      sshCertificates && (
+                        <button onClick={() => setSSH(h)}>
+                          SSH Certificates
+                        </button>
+                      )}
                     {h.mode === "async" && h.asleep && !h.revoked && (
                       <button onClick={() => void wake(h)}>Wake</button>
                     )}
@@ -500,7 +507,9 @@ export default function Servers({
           }}
         />
       )}
-      {admin && (
+      {/* SSH Servers belong to Files, which a standalone app may leave
+          out (docs/EDITIONS.md). */}
+      {admin && serves(edition, "files") && (
         <SSHServers
           servers={hosts
             .filter((h) => h.kind !== "kubernetes" && !h.revoked)

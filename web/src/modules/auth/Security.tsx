@@ -15,6 +15,7 @@ import { MyElevation } from "./IdentitySecurity";
 import { AccountEmail } from "./AccountEmail";
 import { QRCode } from "./QRCode";
 import { clearAuthOutcome } from "../../lib/workspaces";
+import { currentEdition, useEdition } from "../../lib/edition";
 type Info = {
   localPassword: boolean;
   totp: boolean;
@@ -43,17 +44,17 @@ const heldWords: Record<string, string> = {
   disabled: "is disabled",
 };
 // What a provider link ended with (?auth=…), in words; {p} is the
-// provider. The server never links by username or email.
+// provider and {product} the app's name (lib/edition). The server never links by username or email.
 const linkMessages: Record<string, [ok: boolean, text: string]> = {
   linked: [true, "{p} is linked. You can now sign in with it."],
   "link-same": [true, "This {p} sign-in was already linked to your account."],
   "link-other": [
     false,
-    "This {p} sign-in is linked to another WeManageIt account, so it was not linked here.",
+    "This {p} sign-in is linked to another {product} account, so it was not linked here.",
   ],
   "link-held": [
     false,
-    "This {p} sign-in still belongs to a removed WeManageIt account, so it was not linked here.",
+    "This {p} sign-in still belongs to a removed {product} account, so it was not linked here.",
   ],
   "link-replace": [
     false,
@@ -88,6 +89,9 @@ type APIKey = {
   lastUsed: string;
 };
 export default function Security({ user }: { user: User }) {
+  // Authenticator apps list the account under the app's name (Core's
+  // TOTP issuer).
+  const product = useEdition().product;
   const [info, setInfo] = useState<Info | null>(null),
     [keys, setKeys] = useState<APIKey[]>([]),
     [sessions, setSessions] = useState<Session[]>([]),
@@ -140,7 +144,9 @@ export default function Security({ user }: { user: User }) {
       {
         const name =
           i?.providers.find((p) => p.id === providerId)?.name ?? "The provider";
-        const text = said[1].replace("{p}", name);
+        const text = said[1]
+          .replace("{p}", name)
+          .replace("{product}", currentEdition().product);
         if (said[0]) setNotice(text);
         else setError(text);
       }
@@ -152,7 +158,7 @@ export default function Security({ user }: { user: User }) {
           setError(
             c.releasable
               ? `This ${c.provider} sign-in belongs to ${c.username}, an account that ${heldWords[c.state] ?? "is no longer active"}, so it was not linked here.`
-              : `This ${c.provider} account is already linked to another WeManageIt user (${c.username}). Sign out of ${c.provider} and sign in as yourself, then link again.`,
+              : `This ${c.provider} account is already linked to another ${currentEdition().product} user (${c.username}). Sign out of ${c.provider} and sign in as yourself, then link again.`,
           );
         })
         .catch(() => setConflict(null));
@@ -674,7 +680,7 @@ export default function Security({ user }: { user: User }) {
           <ErrorBox error={error} />
           <p>
             Scan this code with your authenticator app, or add a time-based
-            account named WeManageIt with the setup key below. Then enter its
+            account named {product} with the setup key below. Then enter its
             current code to enable protection.
           </p>
           <QRCode value={totp.uri} label="Authenticator QR code" />

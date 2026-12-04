@@ -196,6 +196,7 @@ import {
 } from "./modules/workspaces/shared";
 import { poll } from "./lib/poll";
 import {
+  currentEdition,
   editionFromStatus,
   editionHome,
   editionPages,
@@ -786,7 +787,8 @@ export default function App() {
     "Overview",
   );
   useEffect(() => {
-    if (!user || !missing) return;
+    // Without dashboards (a standalone app) the start page is the app's own.
+    if (!user || !missing || !serves(currentEdition(), "dashboards")) return;
     loadDashboardPreferences()
       .then((p) =>
         setStartPage(p.startPage === "dashboard" ? "Dashboard" : "Overview"),
@@ -869,7 +871,10 @@ export default function App() {
           setMaintenance((await readMaintenance()) ?? { active: true });
           return;
         }
-        if (!status.ok) throw new Error(`WeManageIt answered ${status.status}`);
+        if (!status.ok)
+          throw new Error(
+            `${currentEdition().product} answered ${status.status}`,
+          );
         // Before anyone signs in, Core names its edition (docs/EDITIONS.md).
         setEdition(editionFromStatus(status.data));
         setSetup(status.data.setupRequired);
@@ -882,7 +887,10 @@ export default function App() {
           }
           if (me.ok) setUser(me.data);
           else if (me.status === 401 || me.status === 403) setUser(null);
-          else throw new Error(`WeManageIt answered ${me.status}`);
+          else
+            throw new Error(
+              `${currentEdition().product} answered ${me.status}`,
+            );
         }
         setReconnecting(null);
         setReady(true);
@@ -1076,7 +1084,10 @@ export default function App() {
   }, [workspaceId]);
   useEffect(() => {
     if (!user || user.role !== "admin" || !detail) return;
+    // Stack and container pages need stacks; an app without them shows
+    // Not Included in their place instead.
     if (detail.kind === "server") return;
+    if (!serves(currentEdition(), "stacks")) return setStacksLoaded(true);
     void api<Stack[]>("/stacks")
       .then(setStacks)
       .catch(() => {})
@@ -1493,7 +1504,9 @@ export default function App() {
               go("Backups");
             }}
           />
-          <RelatedPanel assetKey={"server:" + e.id} />
+          {serves(edition, "inventory") && (
+            <RelatedPanel assetKey={"server:" + e.id} />
+          )}
         </>
       );
     }

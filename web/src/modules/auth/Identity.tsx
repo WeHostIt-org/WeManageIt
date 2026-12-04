@@ -921,9 +921,9 @@ function ReleaseSignIn({
         </p>
         <p>
           Afterwards the sign-in creates no account on its own. It reaches
-          WeManageIt again only when someone links it under Account &amp;
-          security, or accepts an invitation with it. The release is audited and
-          alerts administrators.
+          {currentEdition().product} again only when someone links it under
+          Account &amp; security, or accepts an invitation with it. The release
+          is audited and alerts administrators.
         </p>
         <Field
           label="Reason"

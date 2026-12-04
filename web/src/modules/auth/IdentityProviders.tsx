@@ -4,7 +4,7 @@ import { FlaskConical, PlugZap, Plus, RotateCcw } from "lucide-react";
 import { ConnectionForm, SyncDirectory } from "./IdentityConnection";
 import { AccessGuide } from "./IdentityAccessGuide";
 import { api, message } from "../../lib/api";
-import { serves, useEdition } from "../../lib/edition";
+import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
   Ago,
@@ -220,7 +220,7 @@ export function ProviderDetail({
             badge: p.warnings?.length ? p.warnings.length : undefined,
           },
           { id: "connection", label: "Connection" },
-          { id: "access", label: "Who Can Use WeManageIt" },
+          { id: "access", label: `Who Can Use ${currentEdition().product}` },
           { id: "policy", label: "Sign-In Policy" },
           {
             id: "credentials",
@@ -999,7 +999,8 @@ function PolicyForm({
             )}
             <p className="muted identity-note">
               Without trust, or when the claims are missing, a sign-in through{" "}
-              {p.name} counts as one factor. Logouts at {p.name} end WeManageIt
+              {p.name} counts as one factor. Logouts at {p.name} end{" "}
+              {currentEdition().product}
               sessions when it sends back-channel logouts to{" "}
               <code>/auth/backchannel/{p.id}</code>.
             </p>

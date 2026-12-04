@@ -36,6 +36,7 @@ import {
 } from "./PluginSources";
 import "./notify.css";
 import { poll } from "../../lib/poll";
+import { currentEdition } from "../../lib/edition";
 
 // Sources (docs/NOTIFICATIONS.md#sources): where events come from. The list,
 // the Add Source dialog and each source's page, as approved in the N6
@@ -260,7 +261,7 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
     <div className="workspace-page notify-page">
       <ResourceHeader
         title="Sources"
-        meta="Inbound webhooks, polled services and WeManageIt's own events."
+        meta={`Inbound webhooks, polled services and ${currentEdition().product}'s own events.`}
         actions={
           admin && (
             <button className="primary" onClick={() => setAdding(true)}>

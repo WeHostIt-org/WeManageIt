@@ -11,6 +11,7 @@ import {
   whereLabel,
   type MonitorVantage,
 } from "./model";
+import { currentEdition } from "../../lib/edition";
 
 // MonitorChecks shows each vantage point's latest result for a monitor and
 // how they last agreed.
@@ -61,7 +62,7 @@ export default function MonitorChecks({
                     {p.name}
                     <span className="st-target">
                       {p.id === "core"
-                        ? "WeManageIt itself"
+                        ? `${currentEdition().product} itself`
                         : [
                             p.online ? "online" : "offline",
                             p.fresh ? "fresh" : "not fresh: no answer",
@@ -91,8 +92,9 @@ export default function MonitorChecks({
         </div>
         {v.where === "core" ? (
           <p className="st-quiet st-decision">
-            Only WeManageIt checks this monitor. Choose agents under Settings →
-            Vantage points so outages are confirmed before anyone is told.
+            Only {currentEdition().product} checks this monitor. Choose agents
+            under Settings → Vantage points so outages are confirmed before
+            anyone is told.
           </p>
         ) : (
           <p className="st-quiet st-decision">
@@ -100,7 +102,7 @@ export default function MonitorChecks({
             the interval plus 30 seconds old; others are no answer, never up or
             down.
             {v.degraded &&
-              " WeManageIt's network is degraded: its own failures do not count now."}
+              ` ${currentEdition().product}'s network is degraded: its own failures do not count now.`}
           </p>
         )}
       </Panel>
@@ -109,7 +111,8 @@ export default function MonitorChecks({
           <p className="st-verdict">
             {d.note === "path" ? (
               <Status tone="warn">
-                Up: WeManageIt's path is failing, agents confirm it is up
+                Up: {currentEdition().product}'s path is failing, agents confirm
+                it is up
               </Status>
             ) : d.result === "down" ? (
               <Status tone="bad">

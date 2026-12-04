@@ -18,6 +18,7 @@ import type {
   UptimeImport,
   UptimeImportSummary,
 } from "./model";
+import { currentEdition } from "../../lib/edition";
 
 type Source = UptimeImport["source"];
 
@@ -342,7 +343,7 @@ function ReadForm({
           {source === "backup" && (
             <Field
               label="Backup file"
-              hint="The JSON file Kuma 1.x exports. A WeManageIt export reads the same way."
+              hint={`The JSON file Kuma 1.x exports. A ${currentEdition().product} export reads the same way.`}
             >
               <input
                 type="file"
@@ -359,7 +360,7 @@ function ReadForm({
             <div className="form-grid">
               <Field
                 label="Kuma's address"
-                hint="Read by WeManageIt Core, so it must be reachable from Core."
+                hint={`Read by ${currentEdition().product} Core, so it must be reachable from Core.`}
               >
                 <input
                   type="url"
@@ -489,7 +490,7 @@ function ReadForm({
             are not saved. What Kuma returns, including its secrets, is stored
             encrypted with the import until you delete it. Kuma 2.x on its
             default SQLite database is read through the live connection;
-            WeManageIt does not open the database file.
+            {currentEdition().product} does not open the database file.
           </p>
           <div className="form-actions">
             <button type="submit" className="primary" disabled={!!busy}>
@@ -626,8 +627,8 @@ function Plan({
               <>
                 <p className="st-quiet">
                   Kuma's Docker hosts: their container monitors check the
-                  WeManageIt environment you choose. Names that match are chosen
-                  for you.
+                  {currentEdition().product} environment you choose. Names that
+                  match are chosen for you.
                 </p>
                 <div className="table-scroll">
                   <table className="st-table st-kuma-hosts">
@@ -687,7 +688,7 @@ function Plan({
               >
                 <Field
                   label="Apprise API address"
-                  hint="Kuma ran Apprise itself; WeManageIt sends to an Apprise API server. Kuma's Apprise URLs become its targets."
+                  hint={`Kuma ran Apprise itself; ${currentEdition().product} sends to an Apprise API server. Kuma's Apprise URLs become its targets.`}
                 >
                   <input
                     type="url"
@@ -927,7 +928,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
             <small>
               Passwords, headers, request bodies, tokens and webhook addresses.
               Without them Kuma needs them entered again. Push tokens are never
-              included: WeManageIt keeps only their fingerprint.
+              included: {currentEdition().product} keeps only their fingerprint.
             </small>
           </span>
         </label>

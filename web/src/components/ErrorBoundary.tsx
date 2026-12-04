@@ -1,6 +1,7 @@
 import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import { AlertTriangle, Copy, RefreshCw, RotateCw } from "lucide-react";
 import { reportError } from "../lib/report";
+import { currentEdition } from "../lib/edition";
 
 // ErrorBoundary keeps a render error where it happened: the broken page,
 // dialog or shell shows what went wrong with Try Again, and everything
@@ -128,8 +129,8 @@ export function ErrorFallback({
       <h2>{stale ? "New Version Available" : "Something Went Wrong"}</h2>
       <p>
         {stale
-          ? "WeManageIt was updated since this page was loaded. Reload the page to get the new version."
-          : "This part of WeManageIt could not be shown. Try again, or reload the page if it keeps happening."}
+          ? `${currentEdition().product} was updated since this page was loaded. Reload the page to get the new version.`
+          : `This part of ${currentEdition().product} could not be shown. Try again, or reload the page if it keeps happening.`}
       </p>
       {!stale && <p className="error-fallback-message">{error.message}</p>}
       <details>
