@@ -7,6 +7,15 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+# The crate is only generated code and has no tests. Without these lines
+# `cargo test` compiles the whole generated UI twice more (an empty test
+# harness and rustdoc's doctest pass), at the same time as the library the
+# app links: on a shared CI runner that ran out of memory (rustc was
+# killed).
+[lib]
+test = false
+doctest = false
+
 [dependencies]
 slint.workspace = true
 
