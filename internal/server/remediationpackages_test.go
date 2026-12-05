@@ -38,7 +38,7 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), hostTestTimeout)
 	defer cancel()
 	dir := t.TempDir()
 	socket := filepath.Join(dir, "d.sock")
@@ -114,13 +114,8 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 			}
 		}
 		mu.Unlock()
-		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostFixHelper$")
-		os.Setenv("HOSTFIX_HELPER", "1")
-		os.Setenv("HOSTFIX_OUT", out)
-		os.Setenv("HOSTFIX_EXIT", fmt.Sprint(exit))
-		return cmd
+		return fakeHostCommand(ctx, out, exit)
 	}
-	t.Setenv("HOSTFIX_HELPER", "")
 
 	rootDB, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
@@ -196,7 +191,7 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 	wait := func(b []byte) (string, string) {
 		t.Helper()
 		job := id(b)
-		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		for deadline := time.Now().Add(hostJobWait); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			var j struct{ State, Output string }
 			json.Unmarshal(call("GET", "/api/jobs/"+job, nil, 200), &j)
 			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
@@ -216,12 +211,14 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agentCtx, stopAgent := context.WithCancel(ctx)
+	// The agent lives until the test ends, not until the test's deadline:
+	// the deferred stop below ends it.
+	agentCtx, stopAgent := context.WithCancel(context.Background())
 	agentDone := make(chan error, 1)
 	go func() { agentDone <- worker.Run(agentCtx) }()
 	defer func() { stopAgent(); <-agentDone }()
 	var server string
-	for deadline := time.Now().Add(15 * time.Second); server == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(hostEnrollWait); server == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		var servers []struct {
 			ID     string
 			Online bool

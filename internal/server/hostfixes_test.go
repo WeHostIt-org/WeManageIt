@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -27,16 +28,27 @@ import (
 	"wemanageit/internal/vulnscan"
 )
 
-// TestHostFixHelper is a fake host command for TestVulnerabilityHostFixes:
-// it prints HOSTFIX_OUT and exits with HOSTFIX_EXIT.
-func TestHostFixHelper(t *testing.T) {
-	if os.Getenv("HOSTFIX_HELPER") != "1" {
-		return
-	}
-	fmt.Print(os.Getenv("HOSTFIX_OUT"))
-	code := 0
-	fmt.Sscan(os.Getenv("HOSTFIX_EXIT"), &code)
-	os.Exit(code)
+// The host tests that drive a real agent with a fake package manager
+// (TestVulnerabilityHostFixes, TestVulnerabilityHostChurn,
+// TestRemediationKernelUpgrade, TestRemediationPackagesUnchanged) run many
+// jobs one after another, each a round trip through the agent. On a loaded
+// CI runner with the race detector one job can take well over a minute, so
+// the whole test, each job and the enrolment get generous deadlines, far
+// below go test's -timeout but well above what a healthy run needs.
+const (
+	hostTestTimeout = 15 * time.Minute
+	hostJobWait     = 4 * time.Minute
+	hostEnrollWait  = time.Minute
+)
+
+// fakeHostCommand is a fake host command for the agent's OSCommand: it
+// prints out and exits with exit. Both travel in the command's own
+// arguments, so host commands the agent runs at the same time cannot see
+// each other's output, and a small shell runs them rather than another copy
+// of the race-instrumented test binary. The tests that use it need
+// PostgreSQL (TEST_DATABASE_URL) and run in CI on Linux, which has sh.
+func fakeHostCommand(ctx context.Context, out string, exit int) *exec.Cmd {
+	return exec.CommandContext(ctx, "sh", "-c", `printf '%s' "$1"; exit "$2"`, "sh", out, strconv.Itoa(exit))
 }
 
 // TestVulnerabilityHostFixes fixes a server's own packages through a real
@@ -51,7 +63,7 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), hostTestTimeout)
 	defer cancel()
 	dir := t.TempDir()
 	socket := filepath.Join(dir, "d.sock")
@@ -98,11 +110,11 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 	ran := []string{}
 	runner := func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		line := strings.TrimPrefix(name+" "+strings.Join(args, " "), "chroot "+hostRoot+" ")
-		mu.Lock()
-		ran = append(ran, line)
-		mu.Unlock()
 		out, exit := "", 0
 		f := strings.Fields(line)
+		mu.Lock()
+		defer mu.Unlock()
+		ran = append(ran, line)
 		switch {
 		case strings.HasPrefix(line, "apt-cache policy "):
 			for _, p := range f[2:] {
@@ -114,26 +126,19 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 				exit = 1
 			}
 		case strings.HasPrefix(line, "apt-get install "):
-			mu.Lock()
 			for _, spec := range f[4:] {
 				if p, v, ok := strings.Cut(spec, "="); ok {
 					installed[p] = v
 				}
 			}
 			writeStatus()
-			mu.Unlock()
 		case line == "dpkg -L libssl3 linux-image-amd64":
 			out = "/lib/x86_64-linux-gnu/libssl.so.3\n/boot/vmlinuz-6.1.0-26-amd64\n"
 		case strings.HasPrefix(line, "systemctl is-active"):
 			out = "active\n"
 		}
-		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostFixHelper$")
-		os.Setenv("HOSTFIX_HELPER", "1")
-		os.Setenv("HOSTFIX_OUT", out)
-		os.Setenv("HOSTFIX_EXIT", fmt.Sprint(exit))
-		return cmd
+		return fakeHostCommand(ctx, out, exit)
 	}
-	t.Setenv("HOSTFIX_HELPER", "")
 	// OSV knows where zlib's fix is.
 	osv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/vulns/CVE-2023-45853" {
@@ -223,7 +228,7 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 	wait := func(b []byte) (string, string) {
 		t.Helper()
 		job := id(b)
-		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		for deadline := time.Now().Add(hostJobWait); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			var j struct{ State, Output string }
 			json.Unmarshal(call("GET", "/api/jobs/"+job, nil, 200), &j)
 			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
@@ -243,12 +248,14 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agentCtx, stopAgent := context.WithCancel(ctx)
+	// The agent lives until the test ends, not until the test's deadline:
+	// the deferred stop below ends it.
+	agentCtx, stopAgent := context.WithCancel(context.Background())
 	agentDone := make(chan error, 1)
 	go func() { agentDone <- worker.Run(agentCtx) }()
 	defer func() { stopAgent(); <-agentDone }()
 	var server string
-	for deadline := time.Now().Add(15 * time.Second); server == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(hostEnrollWait); server == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		var servers []struct {
 			ID     string
 			Online bool
@@ -371,7 +378,10 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 		t.Fatalf("%s %+v\n%s", state, runs, output)
 	}
 	installs := []string{}
-	for _, r := range ran {
+	mu.Lock()
+	acted := slices.Clone(ran)
+	mu.Unlock()
+	for _, r := range acted {
 		if regexp.MustCompile(`^(apt-get|systemctl try-restart)`).MatchString(r) {
 			installs = append(installs, r)
 		}
