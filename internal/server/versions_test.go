@@ -15,7 +15,10 @@ import (
 // TestVersions shows Core's and each agent's version, and a newer release
 // from the release feed, without sending anything about the installation.
 func TestVersions(t *testing.T) {
-	defer func(v string) { version.Version = v }(version.Version)
+	// Restored in a cleanup registered before the fixture's, so it runs
+	// after the fixture has stopped its agent, which reads the version.
+	previous := version.Version
+	t.Cleanup(func() { version.Version = previous })
 	version.Version = "1.3.0"
 	f := newBackupFixture(t)
 	f.app.Versions.Current = "1.4.0"
