@@ -4,7 +4,8 @@
 //	    Reads the Git history, decides the next version and writes
 //	    release.env, RELEASE_NOTES.md and CHANGELOG.md to DIR.
 //	release publish [-dir DIR]
-//	    Creates the GitLab release and its v<version> tag from DIR.
+//	    Creates the GitLab release and its v<version> tag from DIR, and
+//	    commits DIR/CHANGELOG.md to the default branch as CHANGELOG.md.
 //
 // RELEASE_BUMP (patch, minor or major) overrides the decided bump. See
 // internal/release for how the bump is decided.
@@ -294,12 +295,91 @@ func publish(args []string, client *http.Client) error {
 	switch {
 	case res.StatusCode == http.StatusCreated:
 		fmt.Printf("Released WeManageIt %s (tag v%s).\n", version, version)
+		updateChangelog(client, api, project, version, filepath.Join(*dir, "CHANGELOG.md"))
 		return nil
 	case res.StatusCode == http.StatusConflict:
+		// A run that released but could not commit the changelog is retried.
 		fmt.Printf("Release v%s already exists.\n", version)
+		updateChangelog(client, api, project, version, filepath.Join(*dir, "CHANGELOG.md"))
 		return nil
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("GitLab refused to create the release (%d): %s. Set RELEASE_TOKEN to a project access token with the api scope and the Maintainer role", res.StatusCode, answer)
 	}
 	return fmt.Errorf("creating the release failed (%d): %s", res.StatusCode, answer)
+}
+
+// updateChangelog commits the full changelog plan wrote as CHANGELOG.md on
+// the default branch, so the repository carries it and GitLab links it
+// from the project page. The release already exists by now, so a failure
+// here is reported and does not fail the job: publishing again retries it.
+// The commit needs RELEASE_TOKEN, allowed to push to the default branch;
+// the job token cannot commit. [skip ci] keeps it from starting a
+// pipeline, and [skip release] keeps it out of the next changelog.
+func updateChangelog(client *http.Client, api, project, version, file string) {
+	branch := os.Getenv("CI_DEFAULT_BRANCH")
+	token := os.Getenv("RELEASE_TOKEN")
+	if branch == "" || token == "" {
+		fmt.Println("CHANGELOG.md was not committed: that needs RELEASE_TOKEN and CI_DEFAULT_BRANCH. The file is among this job's artifacts.")
+		return
+	}
+	if err := commitChangelog(client, api, project, token, branch, version, file); err != nil {
+		fmt.Printf("CHANGELOG.md was not committed to %s: %v. The file is among this job's artifacts; allow RELEASE_TOKEN to push to %s.\n", branch, err, branch)
+	}
+}
+
+func commitChangelog(client *http.Client, api, project, token, branch, version, file string) error {
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	base := strings.TrimRight(api, "/") + "/projects/" + url.PathEscape(project) + "/repository/"
+	call := func(method, address string, body []byte) (int, []byte, error) {
+		req, err := http.NewRequest(method, address, bytes.NewReader(body))
+		if err != nil {
+			return 0, nil, err
+		}
+		req.Header.Set("PRIVATE-TOKEN", token)
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer res.Body.Close()
+		answer, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+		return res.StatusCode, answer, err
+	}
+	// What the branch has now decides between creating and updating.
+	status, current, err := call("GET", base+"files/CHANGELOG.md/raw?ref="+url.QueryEscape(branch), nil)
+	if err != nil {
+		return err
+	}
+	action := "update"
+	switch {
+	case status == http.StatusNotFound:
+		action = "create"
+	case status != http.StatusOK:
+		return fmt.Errorf("reading the current file failed (%d)", status)
+	case bytes.Equal(current, content):
+		fmt.Printf("CHANGELOG.md on %s is already up to date.\n", branch)
+		return nil
+	}
+	body, _ := json.Marshal(map[string]any{
+		"branch":         branch,
+		"commit_message": "Update the changelog for WeManageIt " + version + " [skip ci] [skip release]",
+		"actions":        []map[string]string{{"action": action, "file_path": "CHANGELOG.md", "content": string(content)}},
+	})
+	status, answer, err := call("POST", base+"commits", body)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusCreated {
+		if len(answer) > 512 {
+			answer = answer[:512]
+		}
+		return fmt.Errorf("GitLab answered %d: %s", status, answer)
+	}
+	fmt.Printf("Committed CHANGELOG.md for %s to %s.\n", version, branch)
+	return nil
 }

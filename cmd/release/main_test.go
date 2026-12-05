@@ -90,7 +90,33 @@ func TestPlanAndPublish(t *testing.T) {
 	var got map[string]string
 	var auth string
 	status := 201
+	// The repository side: the branch's CHANGELOG.md and the commits made.
+	var stored *string
+	var commitsMade []map[string]any
+	commitStatus := 201
 	gitlab := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v4/projects/42/repository/files/CHANGELOG.md/raw" && r.Method == "GET":
+			if r.Header.Get("PRIVATE-TOKEN") != "pat" || r.URL.Query().Get("ref") != "main" {
+				t.Errorf("file read %s %v", r.URL, r.Header)
+			}
+			if stored == nil {
+				w.WriteHeader(404)
+				return
+			}
+			w.Write([]byte(*stored))
+			return
+		case r.URL.Path == "/api/v4/projects/42/repository/commits" && r.Method == "POST":
+			var c map[string]any
+			json.NewDecoder(r.Body).Decode(&c)
+			commitsMade = append(commitsMade, c)
+			if commitStatus == 201 {
+				content := c["actions"].([]any)[0].(map[string]any)["content"].(string)
+				stored = &content
+			}
+			w.WriteHeader(commitStatus)
+			return
+		}
 		if r.URL.Path != "/api/v4/projects/42/releases" || r.Method != "POST" {
 			t.Errorf("request %s %s", r.Method, r.URL.Path)
 		}
@@ -114,6 +140,35 @@ func TestPlanAndPublish(t *testing.T) {
 	status = 409
 	if err := publish([]string{"-dir", out}, gitlab.Client()); err != nil || auth != "|pat" {
 		t.Fatal(err, auth)
+	}
+	// With RELEASE_TOKEN the changelog is committed to the default branch:
+	// created when the branch has none, and left out of CI and releases.
+	if len(commitsMade) != 0 {
+		t.Fatalf("committed without a default branch: %v", commitsMade)
+	}
+	t.Setenv("CI_DEFAULT_BRANCH", "main")
+	commitStatus = 403
+	if err := publish([]string{"-dir", out}, gitlab.Client()); err != nil || len(commitsMade) != 1 {
+		t.Fatal("a refused changelog commit failed the release, or was not tried:", err, commitsMade)
+	}
+	commitStatus = 201
+	if err := publish([]string{"-dir", out}, gitlab.Client()); err != nil {
+		t.Fatal(err)
+	}
+	action := func(c map[string]any) map[string]any { return c["actions"].([]any)[0].(map[string]any) }
+	last := commitsMade[len(commitsMade)-1]
+	if len(commitsMade) != 2 || last["branch"] != "main" || last["commit_message"] != "Update the changelog for WeManageIt 1.1.0 [skip ci] [skip release]" ||
+		action(last)["action"] != "create" || action(last)["file_path"] != "CHANGELOG.md" || action(last)["content"] != changelog {
+		t.Fatalf("changelog commit %v", commitsMade)
+	}
+	// Publishing again finds it up to date; an older file is updated.
+	if err := publish([]string{"-dir", out}, gitlab.Client()); err != nil || len(commitsMade) != 2 {
+		t.Fatal(err, len(commitsMade))
+	}
+	older := "# Changelog\n"
+	stored = &older
+	if err := publish([]string{"-dir", out}, gitlab.Client()); err != nil || len(commitsMade) != 3 || action(commitsMade[2])["action"] != "update" || *stored != changelog {
+		t.Fatal(err, commitsMade)
 	}
 	status = 403
 	if err := publish([]string{"-dir", out}, gitlab.Client()); err == nil || !strings.Contains(err.Error(), "RELEASE_TOKEN") {
