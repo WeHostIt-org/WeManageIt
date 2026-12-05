@@ -53,6 +53,7 @@ func TestPlanArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	app.Vulns.Scanner = &fakeScanner{updated: time.Now()}
 	srv := httptest.NewServer(app)
 	defer srv.Close()

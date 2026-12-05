@@ -57,6 +57,7 @@ func newInstance(t *testing.T, ctx context.Context, raw, deno, name string, seed
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(app.Close)
 	srv := httptest.NewServer(app)
 	app.Actions.APIBase, app.Actions.Deno, app.Actions.DenoDir = srv.URL, deno, t.TempDir()
 	app.Jobs.PollInterval = 50 * time.Millisecond

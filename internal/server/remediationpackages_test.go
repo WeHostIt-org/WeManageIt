@@ -146,6 +146,7 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	scanner := &fakeScanner{updated: time.Now(), advisories: map[string][]vulnscan.Finding{}}
 	advise := func(advisories map[string][]vulnscan.Finding) {
 		scanner.mu.Lock()

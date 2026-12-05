@@ -53,6 +53,7 @@ func TestFlowScheduleNodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	send := func(c *http.Client, method, path string, body any) (int, []byte) {

@@ -294,6 +294,7 @@ func newSec16(t *testing.T) *sec16 {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(app.Close)
 	srv := httptest.NewServer(app)
 	t.Cleanup(srv.Close)
 	f := &sec16{t: t, ctx: ctx, db: db, app: app, vault: vault, srv: srv, people: map[string]*http.Client{}, ids: map[string]string{}}

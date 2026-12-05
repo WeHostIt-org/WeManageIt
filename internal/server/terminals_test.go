@@ -56,6 +56,7 @@ func TestTerminals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	app.Terminals.Direct = func(ctx context.Context, _ environments.Environment, _ *environments.TLSCredentials, spec terminal.Spec) (terminal.Session, error) {
 		return terminal.DockerExec(ctx, &http.Client{}, engine.URL, spec)
 	}

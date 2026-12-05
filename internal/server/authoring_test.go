@@ -60,6 +60,7 @@ func TestActionAuthoring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Actions.Deno, app.Actions.APIBase, app.Actions.DenoDir = deno, srv.URL, t.TempDir()

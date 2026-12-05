@@ -81,6 +81,7 @@ func TestImportKomodoGitStack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 20 * time.Millisecond

@@ -350,6 +350,7 @@ func TestVulnerabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	advisory := func(id, fixed, status, severity string, aliases ...string) vulnscan.Finding {
 		return vulnscan.Finding{Advisory: id, Aliases: aliases, Fixed: fixed, Status: status, Severity: severity, Score: 7.5, Title: id + " title", Source: "Debian Security Tracker", Ecosystem: "debian"}
 	}

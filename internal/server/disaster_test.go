@@ -93,6 +93,7 @@ func TestDisasterRecoveryDrill(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new Core on the restored database: %v", err)
 	}
+	defer app.Close()
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		t.Fatalf("the old address: %v", err)

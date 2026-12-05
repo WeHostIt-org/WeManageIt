@@ -55,6 +55,7 @@ func TestRepositoryUsagesCoverEveryForeignKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 
 	repository, account := gitmodule.UsageColumns()
 	for target, covered := range map[string][]string{"git_repositories": repository, "git_accounts": account} {

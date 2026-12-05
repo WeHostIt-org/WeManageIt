@@ -71,6 +71,7 @@ func TestGitStackDrift(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	stackID := platform.ID()
 	fake := &fakeGitStacks{id: stackID, check: compliance.GitStackCheck{Head: strings.Repeat("b", 40), Deployed: strings.Repeat("a", 40), Compared: strings.Repeat("a", 40),
 		Directory: "/etc/komodo/repos/infra", DiskCommit: strings.Repeat("a", 40), DiskSource: "git", Behind: 3, FilesChecked: 12,

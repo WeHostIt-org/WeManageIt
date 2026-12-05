@@ -150,6 +150,7 @@ func TestVolumeManagement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	// Replacements are captured instead of run.
 	var mu sync.Mutex
 	var replaced []string

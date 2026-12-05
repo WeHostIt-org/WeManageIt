@@ -417,6 +417,7 @@ func TestMoveWorkloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	app.Moves.Wait = 2 * time.Second
 	// Compose on the destination, as docker compose up --no-start and start
 	// would do it for the shop project.

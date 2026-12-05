@@ -168,6 +168,7 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	app.Vulns.Scanner = &fakeScanner{updated: time.Now(), advisories: map[string][]vulnscan.Finding{
 		"libssl3":           {{Advisory: "CVE-2023-5363", Fixed: "3.0.15-1~deb12u1", Status: "fixed", Severity: "HIGH", Score: 7.5, Source: "Debian Security Tracker", Ecosystem: "debian"}},
 		"linux-image-amd64": {{Advisory: "CVE-2024-26925", Fixed: "6.1.112-1", Status: "fixed", Severity: "HIGH", Score: 7.8, Source: "Debian Security Tracker", Ecosystem: "debian"}},

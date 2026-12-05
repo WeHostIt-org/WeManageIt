@@ -56,6 +56,7 @@ func TestAutomationWorkspaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	// Without Deno, Action runs fail quickly; their records are what matter.

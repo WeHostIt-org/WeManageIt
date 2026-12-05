@@ -7,31 +7,64 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"wemanageit/internal/platform"
 )
 
-// captureLog sends the default slog logger to a JSON buffer at level.
-func captureLog(t *testing.T, level slog.Level) *bytes.Buffer {
+// requestLog is a captured log: what the request middleware wrote, as JSON
+// lines. The default logger is the whole process's, so background work of
+// other tests' Cores that is still winding down writes here too; it is
+// written from those goroutines, so every use takes the lock, and only the
+// middleware's own records ("Request", "Request handler panicked") are kept.
+type requestLog struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (l *requestLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	// The JSON handler writes each record in one call.
+	if !bytes.Contains(p, []byte(`"msg":"Request"`)) && !bytes.Contains(p, []byte(`"msg":"Request handler panicked"`)) {
+		return len(p), nil
+	}
+	return l.buf.Write(p)
+}
+
+func (l *requestLog) Reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.buf.Reset()
+}
+
+func (l *requestLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+// captureLog sends the default slog logger to a JSON log at level.
+func captureLog(t *testing.T, level slog.Level) *requestLog {
 	t.Helper()
 	old := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(old) })
-	var buf bytes.Buffer
-	slog.SetDefault(slog.New(platform.NewLogHandler(platform.LogOptions{Level: level, JSON: true}, &buf)))
-	return &buf
+	l := &requestLog{}
+	slog.SetDefault(slog.New(platform.NewLogHandler(platform.LogOptions{Level: level, JSON: true}, l)))
+	return l
 }
 
-func logLines(t *testing.T, buf *bytes.Buffer) []map[string]any {
+func logLines(t *testing.T, l *requestLog) []map[string]any {
 	t.Helper()
 	var out []map[string]any
-	for _, l := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
-		if l == "" {
+	for _, line := range strings.Split(strings.TrimSpace(l.String()), "\n") {
+		if line == "" {
 			continue
 		}
 		var m map[string]any
-		if err := json.Unmarshal([]byte(l), &m); err != nil {
-			t.Fatalf("not JSON: %q", l)
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Fatalf("not JSON: %q", line)
 		}
 		out = append(out, m)
 	}

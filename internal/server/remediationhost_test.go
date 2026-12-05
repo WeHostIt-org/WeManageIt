@@ -128,6 +128,7 @@ func TestVulnerabilityHostChurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	kernel := []vulnscan.Finding{}
 	for _, cve := range []string{"CVE-2025-21001", "CVE-2025-21002", "CVE-2025-21003"} {
 		kernel = append(kernel, vulnscan.Finding{Advisory: cve, SourcePackage: "linux", Status: "affected", Severity: "MEDIUM", Ecosystem: "debian"})
