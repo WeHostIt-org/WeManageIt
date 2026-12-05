@@ -182,17 +182,25 @@ cat >/dev/null 2>&1 || true
 	if len(repos) != len(want) {
 		t.Fatalf("want an index for each of %v, got %v:\n%s", want, repos, log)
 	}
-	// The apps are built from the server's Dockerfile to its edition target,
+	// The apps are built from the server's Dockerfile to an edition target,
 	// with the arguments scripts/image-args.sh gives.
 	for _, app := range editions {
+		args, err := exec.Command(sh, filepath.ToSlash(filepath.Join(dir, "scripts/image-args.sh")), app).Output()
+		if err != nil {
+			t.Fatalf("image-args.sh %s: %v", app, err)
+		}
+		want := strings.TrimSpace(string(args))
+		if !strings.HasPrefix(want, "--file Dockerfile --target edition") {
+			t.Errorf("image-args.sh %s: %q is not the server's Dockerfile at an edition target", app, want)
+		}
 		built := false
 		for _, l := range strings.Split(string(log), "\n") {
 			if strings.Contains(l, "--tag registry.example.org/wmi/"+app+":1.19.0-amd64 ") {
-				built = strings.Contains(l, "--file Dockerfile --target edition --build-arg EDITION=")
+				built = strings.Contains(l, "buildx build "+want+" ")
 			}
 		}
 		if !built {
-			t.Errorf("%s was not built to the edition target:\n%s", app, log)
+			t.Errorf("%s was not built with %q:\n%s", app, want, log)
 		}
 	}
 }
