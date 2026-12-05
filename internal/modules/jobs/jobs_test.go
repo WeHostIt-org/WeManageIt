@@ -256,30 +256,12 @@ func TestConcurrencyPauseAndSingleDispatcher(t *testing.T) {
 	b := enqueue(t, m, u, "b")
 	c := enqueue(t, m, u, "c")
 	runWorker(t, m)
-	// Wait until the dispatcher holds its lock, then verify that pause is respected.
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		conn, err := m.DB.Acquire(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		var locked bool
-		err = conn.QueryRow(context.Background(), `SELECT pg_try_advisory_lock(hashtext(current_schema() || ':wmi.jobs.worker'))`).Scan(&locked)
-		if locked {
-			_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext(current_schema() || ':wmi.jobs.worker'))`)
-		}
-		conn.Release()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !locked {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("dispatcher did not start")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	// Wait until the dispatcher leads and has polled, then verify that pause
+	// is respected. Holding the lock is not enough: the dispatcher takes it
+	// before recovering interrupted executions and only then reports itself
+	// running, and probing the lock from here could take it first and send
+	// the dispatcher into standby.
+	waitLeader(t, m)
 	waitJob(t, m, a.ID, "pending")
 	second, err := New(context.Background(), m.DB, m.Vault)
 	if err != nil {
