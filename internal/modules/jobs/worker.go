@@ -87,6 +87,11 @@ type Module struct {
 // for and which must not queue behind background work.
 const ownSlots = `'procedure.run','flow.run','plugin.install','action.host'`
 
+// checkGrace is how long an execution keeps running while its periodic
+// output and cancellation check fails (the database is slow or
+// unreachable) before it is stopped.
+const checkGrace = 30 * time.Second
+
 func (m *Module) stopGrace() time.Duration {
 	if m.StopGrace > 0 {
 		return m.StopGrace
@@ -371,6 +376,9 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 	// abandoned is set when the handler did not return in time; its
 	// resource leases are released only once it does.
 	abandoned := false
+	// failing is when the output and cancellation check started failing;
+	// zero while it succeeds.
+	var failing time.Time
 wait:
 	for {
 		select {
@@ -383,7 +391,18 @@ wait:
 			err := m.DB.QueryRow(checkCtx, `UPDATE jobs SET output=$1,progress=COALESCE($4::jsonb,progress) WHERE id=$2 AND state='running' AND worker_id=$3 RETURNING cancel_requested`,
 				m.Vault.Seal(text), id, owner, progressJSON(text)).Scan(&requested)
 			checkCancel()
-			if err != nil || requested {
+			switch {
+			case requested || errors.Is(err, pgx.ErrNoRows):
+				// Cancelled, or no longer this worker's to run.
+				cancel()
+			case err == nil:
+				failing = time.Time{}
+			case failing.IsZero():
+				// A slow commit or a busy pool is retried at the next poll
+				// rather than stopping the execution.
+				failing = time.Now()
+			case time.Since(failing) >= checkGrace:
+				// Still failing: whether it was cancelled cannot be known.
 				cancel()
 			}
 		case <-ctx.Done():
