@@ -185,6 +185,7 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	advisories := map[string][]vulnscan.Finding{}
 	for _, k := range oldKernel {
 		advisories[k] = []vulnscan.Finding{{Advisory: "CVE-2026-32001", Fixed: "6.12.73-1", Status: "fixed", Severity: "HIGH", Score: 7.8, Ecosystem: "debian"}}

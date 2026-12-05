@@ -108,6 +108,7 @@ func TestGitOpsAutomation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	clock := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC) // a Monday
 	app.Automation.Now = func() time.Time { return clock }
 	srv := httptest.NewServer(app)

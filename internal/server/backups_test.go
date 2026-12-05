@@ -56,6 +56,7 @@ func TestDatabaseBackups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	dir := t.TempDir()
 	app.Backups.Dir = dir
 	srv := httptest.NewServer(app)

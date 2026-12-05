@@ -130,6 +130,7 @@ func TestImageBuilds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	log := filepath.Join(t.TempDir(), "docker.log")
 	app.Builds.Command = func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		return exec.CommandContext(ctx, os.Args[0], append([]string{"-test.run=TestBuildHelperProcess", "--", log, name}, args...)...)

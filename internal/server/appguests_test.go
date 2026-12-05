@@ -52,6 +52,7 @@ func TestAppGuests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	call := func(cookie, method, path string, body any, want int) []byte {

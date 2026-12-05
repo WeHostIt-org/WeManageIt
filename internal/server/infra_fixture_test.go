@@ -183,6 +183,7 @@ func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixtu
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(app.Close)
 	workerCtx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	app.Jobs.PollInterval = 20 * time.Millisecond

@@ -146,6 +146,7 @@ func TestImageUpdates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	// Redeploys are captured instead of run.
 	captured := map[string][]string{}
 	for _, kind := range []string{"container.replace", "compose.deploy"} {

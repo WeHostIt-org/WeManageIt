@@ -66,6 +66,7 @@ func TestStatusVantage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 
 	// The service the monitors check. Core's own connections can be cut
 	// (its path failing) while the agent's still work.

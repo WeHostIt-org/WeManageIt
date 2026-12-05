@@ -57,6 +57,7 @@ func TestFlowBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer app.Close()
 	binDir := t.TempDir()
 	app.Flows.BinaryDir = binDir
 	srv := httptest.NewServer(app)
