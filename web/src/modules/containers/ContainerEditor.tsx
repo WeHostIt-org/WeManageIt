@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { Modal, Field, ErrorBox } from "../../components/ui";
+import { serves, useEdition } from "../../lib/edition";
 import type { Job } from "../jobs/Executions";
 
 type Port = { host: number; container: number; protocol: string; bind: string };
@@ -85,11 +86,14 @@ export default function ContainerEditor({
   const [busy, setBusy] = useState(false);
   const [builds, setBuilds] = useState<Build[]>([]);
   const [build, setBuild] = useState(initial?.build ?? "");
+  // Saved builds are offered only where the edition runs Image builds.
+  const withBuilds = serves(useEdition(), "builds");
   useEffect(() => {
+    if (!withBuilds) return;
     api<Build[]>("/builds")
       .then(setBuilds)
       .catch(() => setBuilds([]));
-  }, []);
+  }, [withBuilds]);
   const chosen = builds.find((b) => b.id === build);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -219,7 +223,11 @@ export default function ContainerEditor({
                   readOnly
                   value={
                     chosen?.lastImages?.[0] ??
-                    (chosen ? "Not built yet" : "Loading…")
+                    (chosen
+                      ? "Not built yet"
+                      : withBuilds
+                        ? "Loading…"
+                        : "From a saved image build")
                   }
                 />
               </Field>

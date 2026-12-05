@@ -32,6 +32,7 @@ import {
   type Template,
 } from "./templatesModel";
 import "./notify.css";
+import { currentEdition } from "../../lib/edition";
 
 // Templates (docs/NOTIFICATIONS.md#templates): what Channels receive, per
 // event type (or glob) and format, as approved in the N8 mockups.
@@ -212,7 +213,7 @@ export function Templates({ user }: { user: User }) {
   const header = (
     <ResourceHeader
       title="Templates"
-      meta="Formats without a template use WeManageIt's standard text, as Channels receive today."
+      meta={`Formats without a template use ${currentEdition().product}'s standard text, as Channels receive today.`}
       actions={
         admin && (
           <>
@@ -703,7 +704,7 @@ function Rendered({ format, p }: { format: Format; p: Preview }) {
       out = (
         <div className="notify-chat">
           <span className="notify-chat-from">
-            WeManageIt <small className="muted">now</small>
+            {currentEdition().product} <small className="muted">now</small>
           </span>
           <strong>
             <Lite text={p.title} />

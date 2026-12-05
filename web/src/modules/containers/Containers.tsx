@@ -4,6 +4,7 @@ import ContainerActions from "./ContainerActions";
 import { RemoveContainers } from "./RemoveContainer";
 import { removalOff, settingsLink } from "./removal";
 import { useLive } from "../../lib/live";
+import { currentEdition, serves } from "../../lib/edition";
 import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
@@ -448,7 +449,9 @@ export default function Containers({
                   ? "Check the environment connection and try again."
                   : search || filter !== "all"
                     ? "Try another search or state filter."
-                    : "Create a container or deploy a Compose Stack to get started."}
+                    : serves(currentEdition(), "stacks")
+                      ? "Create a container or deploy a Compose Stack to get started."
+                      : "Create a container to get started."}
               </Empty>
             )}
           </TableWrap>

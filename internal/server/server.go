@@ -250,6 +250,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// it. In the full edition has is always true, so route returns the mux
 	// it is given and lead is the append it replaces.
 	has := opts.Edition.Has
+	// Messages that name the product (sign-in mail, status pages, alerts)
+	// name the edition's.
+	edition.SetRunning(opts.Edition)
 	route := func(module string, mux *http.ServeMux) *http.ServeMux {
 		if has(module) {
 			return mux
@@ -738,6 +741,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("vulnerabilities") {
 		queue.Finished = vulnModule.Finished
 	}
+	// WeSecureIt fixes findings by replacing images and installing host
+	// packages only; the hooks into modules an edition does not serve are
+	// left unset below (vulnerabilities/edition.go).
+	if !opts.Edition.IsFull() {
+		vulnModule.Serves = has
+	}
 	stackModule.Gate = vulnModule.GateCompose
 	containerModule.Gate = func(ctx context.Context, e environments.Environment, container, image string, out io.Writer) error {
 		if err := fleetModule.ImagePolicy(ctx, e, container, image, out); err != nil {
@@ -760,7 +769,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			slog.ErrorContext(ctx, "Could not update vulnerability priorities after a plugin's exposure changed", "error", err)
 		}
 	}
-	vulnModule.Containment = pluginContainment{pluginModule}
+	if has("plugins") {
+		vulnModule.Containment = pluginContainment{pluginModule}
+	}
 	pluginModule.Host.Raise = func(ctx context.Context, plugin string, in plugins.Alert) error {
 		e := alerts.Event{Key: in.Key, Type: plugins.AlertType(plugin, in.Type), Level: in.Level, Title: in.Title, Message: in.Message, ResourceKind: "environment", ResourceID: in.EnvironmentID, EnvironmentID: in.EnvironmentID}
 		if in.EnvironmentID == "" {
@@ -799,15 +810,23 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	uptimeModule.Jobs = queue
 	uptimeModule.API = private
 	uptimeModule.StepUp = a.Recent
+	// Monitors of what the edition does not serve (stacks, Kubernetes,
+	// Swarm, containers on Servers) cannot be created or changed to.
+	if !opts.Edition.IsFull() {
+		uptimeModule.Serves = has
+	}
 	uptimeModule.Register(route("uptime", private))
 	uptimeModule.RegisterPublic(route("uptime", public))
-	vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
-		workloads, incomplete, err := pluginModule.Exposure(ctx)
-		out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: incomplete}
-		for k, in := range workloads {
-			out.Workloads[k] = vulnerabilities.Ingress{Level: in.Level, Detail: in.Detail, Source: in.Source, AsOf: in.AsOf, Stale: in.Stale}
+	// Exposure through ingress comes from plugins (Pangolin).
+	if has("plugins") {
+		vulnModule.Ingress = func(ctx context.Context) (vulnerabilities.IngressEvidence, error) {
+			workloads, incomplete, err := pluginModule.Exposure(ctx)
+			out := vulnerabilities.IngressEvidence{Workloads: map[string]vulnerabilities.Ingress{}, Incomplete: incomplete}
+			for k, in := range workloads {
+				out.Workloads[k] = vulnerabilities.Ingress{Level: in.Level, Detail: in.Detail, Source: in.Source, AsOf: in.AsOf, Stale: in.Stale}
+			}
+			return out, err
 		}
-		return out, err
 	}
 	procedureModule, err := procedures.New(migrationCtx, db, vault, queue, func(ctx context.Context, action, id, image string) (jobs.Prepared, error) {
 		switch {
@@ -889,6 +908,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return append(append(append(append(out, more...), database...), policies...), actionTargets...), rows.Err()
 	}
+	// A standalone edition runs only the steps of modules it serves: in
+	// WeRecoverIt, the backup steps and Core's database backup
+	// (procedures/edition.go).
+	if !opts.Edition.IsFull() {
+		procedureModule.Serves = has
+	}
 	procedureModule.Register(private, public)
 	scheduleModule, err := schedules.New(migrationCtx, db, queue, procedureModule.PrepareSchedule)
 	if err != nil {
@@ -903,6 +928,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	policyModule.RunEnded = metricsModule.BackupRun
 	policyModule.Online = agentModule.Online
 	policyModule.RecentSignIn = a.Recent
+	// WeRecoverIt has no backup gate (nothing it runs consults it) and no
+	// new shared values for repositories (backuppolicies/edition.go).
+	if !opts.Edition.IsFull() {
+		policyModule.Serves = has
+	}
 	policyModule.Notify = func(ctx context.Context, n backuppolicies.Notice) {
 		kind := map[string]string{"run": alerts.BackupRun, "maintenance": alerts.BackupMaintenance}[n.Kind]
 		e := alerts.Event{Key: n.Key, Type: kind, Level: n.Level, EnvironmentID: n.EnvironmentID, ResourceKind: "environment", ResourceID: n.EnvironmentID,
@@ -924,7 +954,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		res, err := policyModule.Gate(ctx, environmentID, kind, target)
 		return res.Passed, res.Blocked, res.Message, err
 	}
-	vulnModule.BackupGate = updateModule.BackupGate
+	if has("backuppolicies") {
+		vulnModule.BackupGate = updateModule.BackupGate
+	}
 	hostModule.BackupGate = updateModule.BackupGate
 	policyModule.Inventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
 		list, err := containerModule.List(ctx, id)
@@ -952,19 +984,23 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return queue.RunNow(ctx, p, out)
 	}
-	vulnModule.RunBuild = func(ctx context.Context, id string, out io.Writer) error {
-		p, err := buildModule.PrepareProcedure(ctx, id)
-		if err != nil {
-			return err
+	if has("builds") {
+		vulnModule.RunBuild = func(ctx context.Context, id string, out io.Writer) error {
+			p, err := buildModule.PrepareProcedure(ctx, id)
+			if err != nil {
+				return err
+			}
+			return queue.RunNow(ctx, p, out)
 		}
-		return queue.RunNow(ctx, p, out)
 	}
 	// Fix candidates: registries say what newer images exist; checks pull
 	// them, and plans recreate containers with them.
 	vulnModule.RemoteDigest, vulnModule.RemoteTags = registryModule.RemoteDigest, registryModule.RemoteTags
 	vulnModule.Pull, vulnModule.ReplaceImage, vulnModule.RemoveContainer = containerModule.Pull, containerModule.ReplaceImage, containerModule.RemoveNow
 	// Saved stacks are changed in place; stacks Git owns get a merge request.
-	vulnModule.Stack = func(ctx context.Context, environmentID, project string) (vulnerabilities.StackFile, error) {
+	// Editions without Stacks (WeSecureIt) leave Compose projects to a
+	// person: these hooks stay unset there.
+	vulnStack := func(ctx context.Context, environmentID, project string) (vulnerabilities.StackFile, error) {
 		var id string
 		if err := db.QueryRow(ctx, `SELECT id::text FROM stacks WHERE environment_id::text=$1 AND name=$2`, environmentID, project).Scan(&id); err != nil {
 			return vulnerabilities.StackFile{}, errors.New(project + " is not a saved stack")
@@ -986,8 +1022,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out, nil
 	}
-	vulnModule.SaveStack = stackModule.RefreshDefinition
-	vulnModule.ReadGitFile = func(ctx context.Context, repositoryID, path string) ([]byte, error) {
+	if has("stacks") {
+		vulnModule.Stack, vulnModule.SaveStack = vulnStack, stackModule.RefreshDefinition
+	}
+	vulnReadGit := func(ctx context.Context, repositoryID, path string) ([]byte, error) {
 		r, c, err := gitModule.Credentials(ctx, repositoryID)
 		if err != nil {
 			return nil, err
@@ -999,11 +1037,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		defer t.Close()
 		return t.ReadBytes(path, gitmodule.MaxFile)
 	}
-	vulnModule.ProposeGit = func(ctx context.Context, repositoryID, branch string, files map[string][]byte, title, description string) (vulnerabilities.GitChange, error) {
+	vulnProposeGit := func(ctx context.Context, repositoryID, branch string, files map[string][]byte, title, description string) (vulnerabilities.GitChange, error) {
 		c, err := gitModule.Propose(ctx, repositoryID, branch, files, title, description)
 		return vulnerabilities.GitChange{Branch: c.Branch, Commit: c.Commit, URL: c.URL, Request: c.Request, Note: c.Note}, err
 	}
-	vulnModule.Apps = pluginApps{pluginModule}
+	if has("git") {
+		vulnModule.ReadGitFile, vulnModule.ProposeGit = vulnReadGit, vulnProposeGit
+	}
+	// App and plugin updates go through plugins.
+	if has("plugins") {
+		vulnModule.Apps = pluginApps{pluginModule}
+	}
 	// A server's own packages: candidates, exact installs, service restarts
 	// and server restarts through its agent.
 	vulnModule.OSCandidates, vulnModule.OSInstall = agentModule.OSCandidates, agentModule.OSInstall
@@ -1011,9 +1055,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	vulnModule.HostBoot, vulnModule.Restart = hostModule.BootTime, hostModule.Restart
 	vulnModule.OSProcessesNow = agentModule.OSProcessesUsing
 	vulnModule.OSUpdate = agentModule.OSUpdate
-	vulnModule.Backup = func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (vulnerabilities.BackupEvidence, error) {
-		policy, name, run, at, ran, err := policyModule.Recent(ctx, environmentID, maxAge, runFirst, out)
-		return vulnerabilities.BackupEvidence{PolicyID: policy, Policy: name, RunID: run, FinishedAt: at, Ran: ran}, err
+	if has("backuppolicies") {
+		vulnModule.Backup = func(ctx context.Context, environmentID string, maxAge time.Duration, runFirst bool, out io.Writer) (vulnerabilities.BackupEvidence, error) {
+			policy, name, run, at, ran, err := policyModule.Recent(ctx, environmentID, maxAge, runFirst, out)
+			return vulnerabilities.BackupEvidence{PolicyID: policy, Policy: name, RunID: run, FinishedAt: at, Ran: ran}, err
+		}
 	}
 	vulnModule.Procedure = func(ctx context.Context, id string) (jobs.Prepared, error) {
 		p, _, err := procedureModule.PrepareSchedule(ctx, id)
@@ -1899,7 +1945,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
-	observability.MaintenanceActive = uptimeModule.MaintenanceActive
+	// A standalone edition keeps Observe to what it serves: no storage
+	// engines, collectors or profiles without add-ons, no container
+	// discovery without containers (WeObserveIt; observability/edition.go),
+	// and dashboards offer no widgets of absent modules.
+	if !opts.Edition.IsFull() {
+		obsModule.Serves = has
+		obsModule.ServedFamilies()
+		dashboardModule.Serves = has
+	}
+	// Alert rules mute during Status maintenance windows where Status runs.
+	if has("uptime") {
+		observability.MaintenanceActive = uptimeModule.MaintenanceActive
+	}
 	if has("observability") {
 		agentModule.OnTelemetry = obsModule.AgentCheckin
 		agentModule.TelemetryConfig = func(ctx context.Context, env string) ([]byte, error) {
@@ -1910,8 +1968,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Data sources marked "reach through agent" go out as the agent's
 	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
 	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
-	// Container scrape discovery reads the Server's live container list.
-	obsModule.Containers = containerModule.List
+	// Container scrape discovery reads the Server's live container list,
+	// where the edition serves containers.
+	if has("containers") {
+		obsModule.Containers = containerModule.List
+	}
 	obsModule.ServerHost = func(ctx context.Context, environmentID string) string {
 		e, _, err := env.Get(ctx, environmentID)
 		if err != nil {
@@ -1919,7 +1980,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return observability.EndpointHost(e.Endpoint)
 	}
+	// Storage engines, collectors and profilers are Core add-ons: an edition
+	// without add-ons leaves those it may find from the full WeManageIt
+	// inactive.
 	obsModule.Addons = func(ctx context.Context) []observability.AddonState {
+		if !has("addons") {
+			return nil
+		}
 		engines, err := addonModule.Engines(ctx)
 		if err != nil {
 			return nil
@@ -1962,6 +2029,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// issues its token at install, and revokes the token when it goes.
 	obsModule.CoreURL, obsModule.CoreCA = actionModule.PublicURL, certificateModule.AgentTrust
 	obsModule.Collectors = func(ctx context.Context) []observability.CollectorState {
+		if !has("addons") {
+			return nil
+		}
 		list, err := addonModule.Collectors(ctx)
 		if err != nil {
 			return nil
@@ -1988,6 +2058,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
 	addonModule.StepUp = a.Recent
 	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
+		if !has("addons") {
+			return []observability.ProfilerState{}
+		}
 		list, err := addonModule.Deployments(ctx, "alloy-profiler")
 		if err != nil {
 			return nil
@@ -2121,6 +2194,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
 	app := &App{edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	// Every module's tables exist now: record the edition and warn about
+	// data this edition does not run (a move down from the full
+	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
+	switchCtx, cancelSwitch := context.WithTimeout(context.Background(), 15*time.Second)
+	if c := editionSwitch(switchCtx, db, opts.Edition); c != nil {
+		inactive := *c
+		healthModule.Conditions = func(context.Context) []health.Condition { return []health.Condition{inactive} }
+	}
+	cancelSwitch()
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

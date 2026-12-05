@@ -25,12 +25,30 @@ import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
 import { parseBlock } from "../modules/agents/agentOptions";
 import { splitRequestId } from "../lib/api";
+import { isStandalone, productParts, useEdition } from "../lib/edition";
+/** Brand is the wordmark: WeManageIt, or a standalone app's own name
+ * (lib/edition) with a quiet line saying it is part of WeManageIt. */
 export function Brand() {
+  const edition = useEdition();
+  if (!isStandalone(edition))
+    return (
+      <div className="brand">
+        <span>
+          We<span className="brand-manage">Manage</span>
+          <span className="brand-it">It</span>
+        </span>
+      </div>
+    );
+  const [we, middle, it] = productParts(edition.product);
+  // The pixel wordmark is sized for ten glyphs; longer names step down.
+  const wide = edition.product.length > 10;
   return (
-    <div className="brand">
+    <div className={"brand" + (wide ? " brand-wide" : "")}>
       <span>
-        We<span className="brand-manage">Manage</span>
-        <span className="brand-it">It</span>
+        {we}
+        <span className="brand-manage">{middle}</span>
+        <span className="brand-it">{it}</span>
+        <small className="brand-family">Part Of {edition.family}</small>
       </span>
     </div>
   );

@@ -18,6 +18,7 @@ import {
 import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useContributions } from "../marketplace/Contributions";
+import { procedureStepServed, useEdition } from "../../lib/edition";
 
 type Step = {
   action: string;
@@ -114,10 +115,14 @@ function ArgumentsField({
     </Field>
   );
 }
-const newStep = (): Step => ({ action: "git.sync", targets: [], tags: [] });
-const newStage = (index: number): Stage => ({
+const newStep = (action = "git.sync"): Step => ({
+  action,
+  targets: [],
+  tags: [],
+});
+const newStage = (index: number, action?: string): Stage => ({
   name: `Stage ${index + 1}`,
-  steps: [newStep()],
+  steps: [newStep(action)],
 });
 
 function Editor({
@@ -136,14 +141,35 @@ function Editor({
   // Steps installed plugins add (plugin:<id>:<step>) run on the targets
   // their plugin lists.
   const pluginSteps = useContributions("procedureStep").list ?? [];
+  // A standalone app (docs/EDITIONS.md) offers only the steps of the parts
+  // it runs: WeRecoverIt's are the backup steps and Core's database backup.
+  const edition = useEdition();
   const steps: string[][] = [
-    ...actions,
+    ...actions.filter(([action]) => procedureStepServed(edition, action)),
     ...pluginSteps.map((c) => [c.id!, `${c.label} (${c.name})`, c.id!]),
   ];
+  const first = steps[0]?.[0];
+  // A step of a part the app leaves out (in a Procedure from the full
+  // WeManageIt) stays visible, marked, so it can be removed.
+  const optionsFor = (action: string) => {
+    if (steps.some(([value]) => value === action)) return steps;
+    const known = actions.find(([value]) => value === action),
+      label = known?.[1] ?? action;
+    return [
+      ...steps,
+      [
+        action,
+        procedureStepServed(edition, action)
+          ? label
+          : label + " (Not Included)",
+        known?.[2] ?? action,
+      ],
+    ];
+  };
   const [name, setName] = useState(procedure?.name || "");
   const [description, setDescription] = useState(procedure?.description || "");
   const [stages, setStages] = useState<Stage[]>(
-    procedure?.stages || [newStage(0)],
+    procedure?.stages || [newStage(0, first)],
   );
   const [webhook, setWebhook] = useState(procedure?.webhook || false);
   const [busy, setBusy] = useState(false),
@@ -267,7 +293,8 @@ function Editor({
                 </div>
               </div>
               {stage.steps.map((step, stepIndex) => {
-                const kind = steps.find((a) => a[0] === step.action)?.[2];
+                const options = optionsFor(step.action);
+                const kind = options.find((a) => a[0] === step.action)?.[2];
                 const candidates = targets.filter((t) => t.kind === kind);
                 return (
                   <div className="procedure-action" key={stepIndex}>
@@ -283,7 +310,7 @@ function Editor({
                             })
                           }
                         >
-                          {steps.map(([value, label]) => (
+                          {options.map(([value, label]) => (
                             <option key={value} value={value}>
                               {label}
                             </option>
@@ -434,7 +461,7 @@ function Editor({
                 onClick={() =>
                   stageChange(index, {
                     ...stage,
-                    steps: [...stage.steps, newStep()],
+                    steps: [...stage.steps, newStep(first)],
                   })
                 }
               >
@@ -447,7 +474,7 @@ function Editor({
         <button
           type="button"
           disabled={stages.length >= 16}
-          onClick={() => setStages([...stages, newStage(stages.length)])}
+          onClick={() => setStages([...stages, newStage(stages.length, first)])}
         >
           <Plus size={16} />
           Add Next Stage

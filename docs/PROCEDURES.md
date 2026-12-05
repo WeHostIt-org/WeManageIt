@@ -15,6 +15,8 @@ Supported actions are:
 - Backups: `database.backup`, `backup.run` and `backup.restoretest` (backup policies), `backup.verify` and `backup.replicate` (backup repositories). Backup policies and database backups create their own Procedures; see [Backup policies](BACKUP-POLICIES.md).
 - `action.run` (below), and steps installed plugins add (`plugin:<plugin>:<step>`, such as the Pangolin plugin's changes and recoveries).
 
+A standalone app ([Editions](EDITIONS.md)) offers only the steps of the parts it runs: WeRecoverIt has the backup steps and `database.backup`; WeMonitorIt and WeObserveIt have only `database.backup`. Core refuses to save or run a Procedure with another step there, and `GET /api/procedures/targets` lists only the targets of its own steps. A Procedure from the full WeManageIt keeps such steps, marked Not Included in the editor, until they are removed.
+
 Compose, image and other actions use the existing execution handlers, including agent routing. Recurring runs are available through the separate [Schedules module](SCHEDULES.md).
 
 Each action selects either explicit resource IDs or a set of environment tags. All tags must match. Stack tags come from their environment; repository tags come from the configured deployment environment. Sync-only repositories without an environment can be selected explicitly. Image pulls target environments and require an image reference. Missing explicit resources or a tag filter matching nothing reject the run instead of silently skipping work.

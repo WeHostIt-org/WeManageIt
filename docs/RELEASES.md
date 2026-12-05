@@ -1,13 +1,20 @@
 # Releases and images
 
-GitLab CI builds two images and publishes them to the project's container registry:
+GitLab CI builds these images and publishes them to the project's container registry:
 
 | Image | What it is |
 |---|---|
 | `$CI_REGISTRY_IMAGE/server` | Core: the API, web app and background workers. It includes git, Deno (for Actions), and the docker CLI with Compose and Buildx (for stacks and builds). |
 | `$CI_REGISTRY_IMAGE/agent` | The agent for Docker hosts (with the Docker socket mounted, see [Agent setup](AGENT-SETUP.md#docker-container)) and Kubernetes clusters (`deploy/kubernetes-agent.yaml`). It includes the docker CLI with Compose and Buildx, and a shell. |
+| `$CI_REGISTRY_IMAGE/runner` | The bundled runner, for scripts set to run on WeManageIt ([Workers](WORKERS.md#the-bundled-runner)). |
+| `$CI_REGISTRY_IMAGE/wemonitorit` | WeMonitorIt, the Status edition of WeManageIt ([Editions](EDITIONS.md), [Installing WeMonitorIt](WEMONITORIT.md)): the same Core, which runs `WMI_EDITION=status` unless told otherwise, without Trivy, Helm, kubectl and omnictl. |
+| `$CI_REGISTRY_IMAGE/weobserveit` | WeObserveIt, the Observe edition of WeManageIt ([Installing WeObserveIt](WEOBSERVEIT.md)): the same Core, which runs `WMI_EDITION=observe` unless told otherwise, without Trivy, Helm, kubectl and omnictl. |
+| `$CI_REGISTRY_IMAGE/wesecureit` | WeSecureIt, the Vulnerabilities edition of WeManageIt ([Installing WeSecureIt](WESECUREIT.md)): the same Core, which runs `WMI_EDITION=vulnerabilities` unless told otherwise, with Trivy (its scans) and without Helm, kubectl and omnictl. |
+| `$CI_REGISTRY_IMAGE/werecoverit` | WeRecoverIt, the Backup edition of WeManageIt ([Installing WeRecoverIt](WERECOVERIT.md)): the same Core, which runs `WMI_EDITION=backup` unless told otherwise, without Trivy, Helm, kubectl and omnictl. Backups run on the `agent` image, which carries restic and rclone. |
 
-When the registry address includes the default HTTPS port (`registry.example.org:443`), the release job drops `:443` from the image names, because BuildKit cannot match credentials saved under that spelling. Both are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. `latest` (what `compose.yaml` uses) can be [upgraded in the app](UPGRADES.md#in-app-upgrades); pin a full version or a major version (`:1`) when you upgrade by hand instead. Run agents at the same version as Core.
+Each standalone app's image is built from the server's `Dockerfile` to its `edition` target (`edition-scanner` for WeSecureIt, which adds Trivy), with the app's edition baked in as the default (`scripts/image-args.sh` holds the list; `EDITION_IMAGES` in `.gitlab-ci.yml` names the apps CI publishes). Every image is released together, under one version and one signed manifest.
+
+When the registry address includes the default HTTPS port (`registry.example.org:443`), the release job drops `:443` from the image names, because BuildKit cannot match credentials saved under that spelling. All are built for `linux/amd64` and `linux/arm64`. Each release is tagged with its full version, such as `1.4.2`, and also `1.4`, `1` and `latest`. `latest` (what `compose.yaml` uses) can be [upgraded in the app](UPGRADES.md#in-app-upgrades); pin a full version or a major version (`:1`) when you upgrade by hand instead. Run agents at the same version as Core.
 
 `wmi version` and `wemanageit-agent -version` report the running version (`GET /healthz` answers only `{"status":"ok"}`, so anonymous callers do not learn it). **Settings → Updates & Platform → Versions** shows Core's and every agent's version and whether a newer release is out, read from the project's release feed (while the project is private, the feed needs an access token there; see [Upgrades](UPGRADES.md)); [Upgrades](UPGRADES.md) describes upgrading Core and then agents one at a time, with a backup and readiness checks. Local builds report `dev`. Branch builds of the binaries report `0.0.0-git.<commit>`.
 
@@ -23,7 +30,7 @@ Every pipeline on the default branch runs the **release** job after the build an
    - **Patch** (1.0.1) for any other change: fixes, updates, refactoring, dependency bumps, or `[patch]`.
    - The largest bump among the commits wins.
 3. Only commits that change shipped files count: the Go server, agent and CLI sources, the web app, `go.mod`/`go.sum`, the Dockerfiles, `.dockerignore` and the server image's entrypoint (`scripts/wmi-entrypoint.sh`). When a merge only changes documentation, tests, CI, client libraries, integrations or deployment examples, nothing is released; the in-app Wiki, built from `docs/`, picks such changes up with the next release. `[skip release]` in a commit message leaves that commit out.
-4. It builds both images natively and smoke-tests them. The image's `wmi version` must report the new version, and the server is started against PostgreSQL and must answer `/healthz`. The server starts as Compose starts it: from a password file owned by root with mode 0600, which Core, running as uid 10001, must read through the entrypoint's private copy while the original stays unchanged. Then it builds both images for every platform and pushes them.
+4. It builds every image natively and smoke-tests it. The image's `wmi version` must report the new version, and the server is started against PostgreSQL and must answer `/healthz`. The server starts as Compose starts it: from a password file owned by root with mode 0600, which Core, running as uid 10001, must read through the entrypoint's private copy while the original stays unchanged. A standalone app's image must also run its own edition (`GET /api/auth/status`) and leave out the full image's Trivy, Helm, kubectl and omnictl, except Trivy in WeSecureIt's, whose `trivy --version` must answer. Then it builds every image for every platform and pushes them.
 5. It creates the GitLab release `WeManageIt <version>`, which also creates the `v<version>` tag at that commit. The release description has:
    - a summary (the kind of release and what it contains);
    - the image names and tags;
@@ -39,9 +46,9 @@ To decide the bump yourself, run a pipeline on the default branch with the CI/CD
 - **Every branch:**
   - builds the web app, agent binaries and CLI binaries;
   - runs the Go, client and integration tests;
-  - builds both images for `linux/amd64` and runs the same smoke tests. Nothing is pushed;
+  - builds every image (server, agent, runner and the standalone apps') for `linux/amd64` and runs the same smoke tests, by hand on unprotected branches. Nothing is pushed;
   - builds the website's docs bundle (the `docs-bundle` job), so a change that would break it shows up before it is merged.
-- **Default branch:** runs the release job described above, then publishes the release's docs to the website (see [Docs on the website](#docs-on-the-website)) and runs container scanning of the released `server:latest` and `agent:latest`.
+- **Default branch:** runs the release job described above, then publishes the release's docs to the website (see [Docs on the website](#docs-on-the-website)) and runs container scanning of the released `server:latest`, `agent:latest`, `runner:latest`, `wemonitorit:latest`, `weobserveit:latest`, `wesecureit:latest` and `werecoverit:latest`.
 - SAST, secret detection and dependency scanning run as before. The Auto DevOps template was replaced by these explicit security templates. Its own build and Kubernetes deploy jobs would have built a third image and needed a cluster.
 - Tag pipelines are skipped, because the release job creates the tags.
 

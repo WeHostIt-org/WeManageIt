@@ -41,6 +41,27 @@
           "label": "Upgrades"
         },
         {
+          "file": "EDITIONS.md",
+          "label": "Editions",
+          "pages": ["Settings"]
+        },
+        {
+          "file": "WEMONITORIT.md",
+          "label": "Installing WeMonitorIt"
+        },
+        {
+          "file": "WEOBSERVEIT.md",
+          "label": "Installing WeObserveIt"
+        },
+        {
+          "file": "WESECUREIT.md",
+          "label": "Installing WeSecureIt"
+        },
+        {
+          "file": "WERECOVERIT.md",
+          "label": "Installing WeRecoverIt"
+        },
+        {
           "file": "LIVE-UPDATES.md",
           "label": "Live Updates"
         },

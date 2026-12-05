@@ -41,6 +41,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
+import { serves, useEdition } from "../../lib/edition";
 import { StepExclusions, wholeStep } from "./Exclusions";
 import {
   bucketTone,
@@ -1314,18 +1315,28 @@ export function GateTab({ data }: { data: Overview }) {
       .catch((e) => setError(message(e)));
   }, []);
   const g = data.policy.gate;
+  // The build gate holds up Image builds, where the edition runs them.
+  const withBuilds = serves(useEdition(), "builds");
   return (
     <>
       <p className="muted">
-        Deployments: <strong>{g.deployments}</strong> · builds:{" "}
-        <strong>{g.builds}</strong> · blocking at {g.priority}
+        Deployments: <strong>{g.deployments}</strong>
+        {withBuilds && (
+          <>
+            {" "}
+            · builds: <strong>{g.builds}</strong>
+          </>
+        )}{" "}
+        · blocking at {g.priority}
         {g.kev && " and known exploitation"} · stale scans {g.stale},
         unsupported {g.unsupported}, failed {g.failed}. Change it under Policy.
       </p>
       <ErrorBox error={error} />
       {items?.length === 0 && (
         <Empty title="No Gate Decisions Yet">
-          Deployments and builds are recorded here once a gate is on.
+          {withBuilds
+            ? "Deployments and builds are recorded here once a gate is on."
+            : "Deployments are recorded here once a gate is on."}
         </Empty>
       )}
       {items && items.length > 0 && (
@@ -1398,6 +1409,8 @@ export function PolicyTab({
     [busy, setBusy] = useState(false);
   const feed = useRef<HTMLInputElement>(null);
   const [feedKind, setFeedKind] = useState<"kev" | "epss">("kev");
+  // The build gate holds up Image builds, where the edition runs them.
+  const withBuilds = serves(useEdition(), "builds");
   const i = data.intel;
   const g = policy.gate;
   const setGate = (change: Partial<Policy["gate"]>) =>
@@ -1613,12 +1626,13 @@ export function PolicyTab({
               ["off", "warn", "block"],
               "Deployments",
             )}
-            {choice(
-              g.builds,
-              (v) => setGate({ builds: v }),
-              ["off", "warn", "block"],
-              "Builds",
-            )}
+            {withBuilds &&
+              choice(
+                g.builds,
+                (v) => setGate({ builds: v }),
+                ["off", "warn", "block"],
+                "Builds",
+              )}
             {choice(
               g.priority,
               (v) => setGate({ priority: v }),

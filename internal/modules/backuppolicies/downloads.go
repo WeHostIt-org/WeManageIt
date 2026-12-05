@@ -85,7 +85,7 @@ func (m *Module) downloadTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if repository == nil {
-		platform.Error(w, 409, "This snapshot's repository was removed from WeManageIt; add it again with its password to download from it")
+		platform.Error(w, 409, repositoryRemoved("download from it"))
 		return
 	}
 	env, server, err := m.browseServer(r.Context(), in.EnvironmentID, host)

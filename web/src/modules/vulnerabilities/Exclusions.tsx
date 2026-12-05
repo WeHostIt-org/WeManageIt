@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Ban, Undo2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox } from "../../components/ui";
+import { serves, useEdition } from "../../lib/edition";
 import type { Exclusion, Plan, PlanItem } from "./shared";
 
 const redeploys = [
@@ -44,7 +45,7 @@ function where(x: Exclusion) {
 }
 
 // StepExclusions shows what of a step never runs, and why: Compose projects
-// WeManageIt does not manage, with what to do instead, and what people
+// the app does not manage, with what to do instead, and what people
 // excluded, which they may undo before a run. Administrators exclude more.
 export function StepExclusions({
   plan,
@@ -68,6 +69,9 @@ export function StepExclusions({
     .map((x, n) => ({ x, n }))
     .filter(({ x }) => x.step === index);
   const editable = admin && plan.status !== "stale";
+  // Without Stacks (WeSecureIt) a Compose project is updated where it is
+  // managed.
+  const withStacks = serves(useEdition(), "stacks");
   if (!runs.includes(item.action) && list.length === 0) return null;
   const places = item.places ?? [];
   const choices: [string, string][] = [["step", "The Whole Step"]];
@@ -139,7 +143,9 @@ export function StepExclusions({
           <small className="muted">
             {x.auto
               ? x.project &&
-                `Save ${x.project} as a Stack on ${x.environment} and make the plan again, or update it in the tool that manages it.`
+                (withStacks
+                  ? `Save ${x.project} as a Stack on ${x.environment} and make the plan again, or update it in the tool that manages it.`
+                  : `Update ${x.project} on ${x.environment} in the tool that manages it, then scan again.`)
               : `By ${x.by}.`}
           </small>
           {editable && !x.auto && (

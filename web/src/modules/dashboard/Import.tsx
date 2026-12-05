@@ -7,6 +7,7 @@ import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { CheckCircle2, CircleHelp, FileUp, PencilLine } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { currentEdition } from "../../lib/edition";
 import { Field } from "../../components/ui";
 import { ResourceHeader } from "../../components/workspace";
 import {
@@ -186,7 +187,7 @@ export default function Import() {
         const m = message(e);
         setError(
           /turned off|disabled|not allowed|allowlist/i.test(m)
-            ? `Fetching from grafana.com is turned off on this WeManageIt (${m}). Download the JSON from grafana.com and paste it here instead.`
+            ? `Fetching from grafana.com is turned off on this ${currentEdition().product} (${m}). Download the JSON from grafana.com and paste it here instead.`
             : m,
         );
         setBusy("");

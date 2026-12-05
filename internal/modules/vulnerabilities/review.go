@@ -325,6 +325,10 @@ func (m *Module) suggestions(ctx context.Context, findingID string) []Suggestion
 	if m.DB.QueryRow(ctx, `SELECT ingress,url,artifact_id::text,recheck_at FROM vuln_findings WHERE id::text=$1`, findingID).Scan(&ingress, &url, &artifact, &recheck) != nil {
 		return out
 	}
+	// Network-access mitigations go through plugins (Pangolin).
+	if !m.serves("plugins") {
+		ingress = ""
+	}
 	switch ingress {
 	case "unauthenticated":
 		out = append(out, Suggestion{"contain", "It is public through Pangolin without authentication: require Pangolin sign-in or block access with a network-access mitigation"})
@@ -356,7 +360,7 @@ func (m *Module) suggestions(ctx context.Context, findingID string) []Suggestion
 	}
 	accept := "Record what limits the risk as a mitigation, or accept the risk"
 	if recheck != nil {
-		accept += "; WeManageIt looks for a fix again on " + recheck.UTC().Format("2006-01-02")
+		accept += "; " + product() + " looks for a fix again on " + recheck.UTC().Format("2006-01-02")
 	}
 	out = append(out, Suggestion{"accept", accept})
 	return out
@@ -507,6 +511,9 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 			} else {
 				check("Up to date", true, "Its findings and update are as they were when it was planned")
 			}
+			if why := m.fixNotIncluded(item, plan.Procedures[strconv.Itoa(i)]); why != "" {
+				check("Included", false, why)
+			}
 			switch {
 			case inside:
 				check("Maintenance window", true, "A window is open now")
@@ -518,7 +525,11 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 				check("Maintenance window", true, "Runs are not limited to windows")
 			}
 			if g.Remediation.BackupMaxAgeHours > 0 && m.Backup == nil {
-				check("Backup", false, "The backup gate is on but backups are unavailable")
+				if m.backupsIncluded() {
+					check("Backup", false, "The backup gate is on but backups are unavailable")
+				} else {
+					check("Backup", false, backupNotIncluded())
+				}
 			}
 			if m.BackupGate != nil {
 				kind := "host"

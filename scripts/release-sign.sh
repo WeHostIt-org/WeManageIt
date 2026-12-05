@@ -1,6 +1,7 @@
 #!/bin/sh
 # Signs a release's images in the release job, after they are pushed:
-#   - signs the server, agent and runner image indexes in the registry with cosign
+#   - signs the server, agent and runner image indexes, and those of the
+#     standalone apps listed in DIR/edition-images.txt, in the registry with cosign
 #     (cosign verify --key cosign.pub --insecure-ignore-tlog=true IMAGE@DIGEST);
 #   - writes a manifest naming each image's digest and the digest of each
 #     agent binary the server image serves, signs it, and appends the
@@ -17,6 +18,10 @@
 # SERVER_DIGEST, AGENT_DIGEST and RUNNER_DIGEST are the index digests that
 # scripts/release-check-index.sh printed after checking each index against
 # the digests the build reported. What a tag points to is never signed.
+# DIR/edition-images.txt, when present, has one line per standalone app
+# (docs/EDITIONS.md): its manifest key (the image name, such as
+# wemonitorit), repository and checked index digest; the release job
+# writes it. Each app's Core upgrades to the image under its own key.
 #
 # COSIGN_PRIVATE_KEY (the key's contents, or a file variable's path) and
 # COSIGN_PASSWORD come from the protected release environment. Its public
@@ -81,9 +86,29 @@ server=$(indexed "$SERVER_IMAGE" "$SERVER_DIGEST")
 agent=$(indexed "$AGENT_IMAGE" "$AGENT_DIGEST")
 runner=$(indexed "$RUNNER_IMAGE" "$RUNNER_DIGEST")
 
+# The standalone apps' images: key repository digest, one per line.
+apps=
+apps_json=
+apps_notes=
+if [ -f "$dir/edition-images.txt" ]; then
+	while read -r key repo digest; do
+		[ -n "$key" ] || continue
+		case $key in
+		server | agent | runner | *[!a-z0-9]*)
+			echo "$key is not a standalone app's image name." >&2
+			exit 1
+			;;
+		esac
+		digest=$(indexed "$repo" "$digest")
+		apps="$apps $repo@$digest"
+		apps_json="$apps_json$(printf ',"%s":{"repository":"%s","digest":"%s"}' "$key" "$repo" "$digest")"
+		apps_notes="$apps_notes$(printf '\n- `%s@%s`' "$repo" "$digest")"
+	done <"$dir/edition-images.txt"
+fi
+
 # Signatures in the registry, next to the images. They are not uploaded to
 # the public transparency log, which would publish the registry's names.
-for ref in "$SERVER_IMAGE@$server" "$AGENT_IMAGE@$agent" "$RUNNER_IMAGE@$runner"; do
+for ref in "$SERVER_IMAGE@$server" "$AGENT_IMAGE@$agent" "$RUNNER_IMAGE@$runner" $apps; do
 	cosign sign --key "$key" --tlog-upload=false "$ref"
 	cosign verify --key "$bin/cosign.pub" --insecure-ignore-tlog=true "$ref" >/dev/null
 done
@@ -119,8 +144,8 @@ if [ -f "$dir/desktop.json" ]; then
 	desktop=,\"desktop\":$(cat "$dir/desktop.json")
 fi
 
-printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"},"runner":{"repository":"%s","digest":"%s"}},"binaries":{%s}%s}' \
-	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$RUNNER_IMAGE" "$runner" "$binaries" "$desktop" >"$dir/manifest.json"
+printf '{"version":"%s","images":{"server":{"repository":"%s","digest":"%s"},"agent":{"repository":"%s","digest":"%s"},"runner":{"repository":"%s","digest":"%s"}%s},"binaries":{%s}%s}' \
+	"$VERSION" "$SERVER_IMAGE" "$server" "$AGENT_IMAGE" "$agent" "$RUNNER_IMAGE" "$runner" "$apps_json" "$binaries" "$desktop" >"$dir/manifest.json"
 cosign sign-blob --key "$key" --tlog-upload=false --output-signature "$dir/manifest.sig" "$dir/manifest.json" >/dev/null
 cosign verify-blob --key "$bin/cosign.pub" --insecure-ignore-tlog=true --signature "$dir/manifest.sig" "$dir/manifest.json"
 manifest=$(base64 <"$dir/manifest.json" | tr -d '\n')
@@ -130,11 +155,11 @@ cat >>"$dir/RELEASE_NOTES.md" <<EOF
 
 ### Image digests
 
-The three images are signed with the WeManageIt release key (\`internal/releasekey/release-signing.pub\`):
+The images are signed with the WeManageIt release key (\`internal/releasekey/release-signing.pub\`):
 
 - \`$SERVER_IMAGE@$server\`
 - \`$AGENT_IMAGE@$agent\`
-- \`$RUNNER_IMAGE@$runner\` (the bundled runner)
+- \`$RUNNER_IMAGE@$runner\` (the bundled runner)$apps_notes
 
 \`\`\`
 cosign verify --key release-signing.pub --insecure-ignore-tlog=true $SERVER_IMAGE@$server
@@ -149,4 +174,4 @@ $(sed -n 's/^\([0-9a-f]\{64\}\)  *\*\{0,1\}\(wemanageit-agent-linux-[a-z0-9]*\)$
 <!-- wemanageit-release-manifest:$manifest -->
 <!-- wemanageit-release-signature:$signature -->
 EOF
-echo "Signed $SERVER_IMAGE@$server, $AGENT_IMAGE@$agent and $RUNNER_IMAGE@$runner."
+echo "Signed $SERVER_IMAGE@$server, $AGENT_IMAGE@$agent and $RUNNER_IMAGE@$runner${apps:+, and$apps}."

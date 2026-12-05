@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 )
@@ -115,7 +116,7 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 	var major, minor int
 	if _, err = fmt.Sscanf(version.APIVersion, "%d.%d", &major, &minor); err != nil || major != 1 || minor < 41 {
 		if engine.Product == "Podman" {
-			return nil, fmt.Errorf("Podman's Docker-compatible API reports version %q; WeManageIt needs API 1.41 or later (Podman 3.4 or later)", version.APIVersion)
+			return nil, fmt.Errorf("Podman's Docker-compatible API reports version %q; %s needs API 1.41 or later (Podman 3.4 or later)", version.APIVersion, edition.Product())
 		}
 		return nil, fmt.Errorf("Docker API 1.41 or later is required")
 	}

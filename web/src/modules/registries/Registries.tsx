@@ -12,6 +12,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
+import { serves, useEdition } from "../../lib/edition";
 
 type Provider =
   | "dockerhub"
@@ -154,11 +155,15 @@ export default function Registries({
       setError(message(e));
     }
   }
+  // Server groups belong to Fleets; editions without it (WeSecureIt) scope
+  // registries to Servers only.
+  const withGroups = serves(useEdition(), "fleets");
   useEffect(() => {
+    if (!withGroups) return;
     api<{ id: string; name: string }[]>("/fleets/groups")
       .then(setGroups)
       .catch(() => setGroups([]));
-  }, []);
+  }, [withGroups]);
   useEffect(() => {
     void load();
   }, []);
@@ -458,12 +463,20 @@ export default function Registries({
               )}
               <fieldset className="registry-scope">
                 <legend>Use for</legend>
-                <p className="muted">
-                  Leave every environment and group unchecked to use these
-                  credentials everywhere. A registry limited to an environment
-                  takes priority there, then one limited to a group the
-                  environment belongs to.
-                </p>
+                {withGroups ? (
+                  <p className="muted">
+                    Leave every environment and group unchecked to use these
+                    credentials everywhere. A registry limited to an environment
+                    takes priority there, then one limited to a group the
+                    environment belongs to.
+                  </p>
+                ) : (
+                  <p className="muted">
+                    Leave every environment unchecked to use these credentials
+                    everywhere. A registry limited to an environment takes
+                    priority there.
+                  </p>
+                )}
                 {groups.map((g) => (
                   <label key={g.id} className="check">
                     <input

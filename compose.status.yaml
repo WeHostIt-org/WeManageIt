@@ -1,0 +1,116 @@
+# WeMonitorIt, the Status edition of WeManageIt: uptime monitors, status
+# pages and vantage points (docs/WEMONITORIT.md). Core (the wemonitorit
+# image) and its PostgreSQL database.
+#
+#   1. Set WMI_REGISTRY to the registry that publishes WeManageIt's images
+#      (the default below is a placeholder and does not resolve), in the
+#      environment or in a .env file beside this one:
+#        WMI_REGISTRY=registry.example.com/wemanageit
+#      Log in first if it is private: docker login <registry host>
+#   2. Put a database password in ./.secrets/db_password (mode 0600).
+#   3. docker compose -f compose.status.yaml up -d
+#   4. Open https://<host>:9387 and finish setup with the token from
+#      docker compose -f compose.status.yaml logs app
+#
+# WMI_TAG picks the version (latest by default); keep it the same for the
+# agents (compose.agent.yaml). Agents are optional: they add vantage points,
+# places checks also run from (Status → Vantage Points).
+#
+# To move to the full WeManageIt on the same database, set WMI_IMAGE=server
+# and run up -d again (docs/WEMONITORIT.md#move-to-the-full-wemanageit).
+name: wemonitorit
+services:
+  app:
+    # WMI_IMAGE=server runs the full WeManageIt on this database instead.
+    image: ${WMI_REGISTRY:-registry.example.com/wemanageit}/${WMI_IMAGE:-wemonitorit}:${WMI_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "9387:8080"
+    environment:
+      # Empty runs the image's own edition: status (WeMonitorIt) for the
+      # wemonitorit image, full for server. See docs/EDITIONS.md.
+      WMI_EDITION: ${WMI_EDITION:-}
+      # PostgreSQL's Unix socket, shared through the db-socket volume: the
+      # database is never on a network, so there is nothing to encrypt.
+      DATABASE_HOST: /var/run/postgresql
+      DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      # Set to true behind an HTTPS reverse proxy. Defaults to true when
+      # Core serves HTTPS itself.
+      SECURE_COOKIES: ${SECURE_COOKIES:-}
+      # Core serves HTTPS on port 8080 (https://<host>:9387; http:// is
+      # redirected) with a certificate from its local authority for
+      # TLS_HOSTNAMES (comma-separated: add the names and addresses you
+      # use), or one uploaded in Settings. TLS_ACME_DOMAINS gets a
+      # Let's Encrypt certificate instead, when Core is reachable on port
+      # 443 or 80 under that name. Status page domains get theirs the same
+      # way. TLS=off serves plain HTTP, only for an HTTPS reverse proxy in
+      # front. See docs/TLS.md.
+      TLS: ${TLS:-on}
+      TLS_HOSTNAMES: ${TLS_HOSTNAMES:-}
+      TLS_ACME_DOMAINS: ${TLS_ACME_DOMAINS:-}
+      TLS_ACME_EMAIL: ${TLS_ACME_EMAIL:-}
+      # Core runs as the unprivileged wmi user (uid 10001). It joins the
+      # Docker socket's group by itself; set DOCKER_GID (getent group docker)
+      # only when that fails, for example with a socket proxy.
+      DOCKER_GID: ${DOCKER_GID:-}
+    secrets:
+      - db_password
+    volumes:
+      - app-data:/data
+      # This host's Docker engine: container monitors through a Docker
+      # socket (Status → Docker Sockets) and in-app upgrades, which replace
+      # Core's container. Remove it to check containers only on other
+      # hosts' sockets and to upgrade with docker compose pull instead.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - db-socket:/var/run/postgresql
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    # Core itself has no capabilities. These only let the image's start
+    # script hand /data to wmi, copy root's secret files for wmi, join the
+    # socket's group and switch to wmi.
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+  db:
+    # The same database image as the full WeManageIt's compose.yaml, so a
+    # move to it keeps this volume as it is; keep the two in step.
+    image: pgvector/pgvector:0.8.6-pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a
+    # Only the Unix socket: no TCP listener. A database restore replaces
+    # every table in one transaction, which needs a bigger lock table than
+    # the default (docs/BACKUPS.md).
+    command: ["postgres", "-c", "listen_addresses=", "-c", "max_locks_per_transaction=256"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wmi
+      POSTGRES_DB: wemanageit
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      # The Unix socket asks for the password too (the image otherwise
+      # trusts every local connection).
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256
+    secrets:
+      - db_password
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - db-socket:/var/run/postgresql
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wmi -d wemanageit"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+volumes:
+  app-data:
+  postgres-data:
+  db-socket:
+secrets:
+  db_password:
+    file: ./.secrets/db_password

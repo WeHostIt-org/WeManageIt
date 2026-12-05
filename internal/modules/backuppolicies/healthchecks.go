@@ -100,7 +100,7 @@ func (m *Module) testHealthcheck(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	if err := m.ping(r.Context(), r.PathValue("id"), "log", "", "Test ping from WeManageIt by "+platform.CurrentUser(r).Username); err != nil {
+	if err := m.ping(r.Context(), r.PathValue("id"), "log", "", "Test ping from "+product()+" by "+platform.CurrentUser(r).Username); err != nil {
 		platform.Error(w, 502, err.Error())
 		return
 	}
@@ -144,7 +144,7 @@ func (m *Module) ping(ctx context.Context, policy, event, runID, summary string)
 			break
 		}
 		req.Header.Set("Content-Type", "text/plain; charset=utf-8")
-		req.Header.Set("User-Agent", "WeManageIt")
+		req.Header.Set("User-Agent", product())
 		var res *http.Response
 		if res, err = client.Do(req); err == nil {
 			io.Copy(io.Discard, io.LimitReader(res.Body, 4096))

@@ -4,6 +4,7 @@ import { FlaskConical, PlugZap, Plus, RotateCcw } from "lucide-react";
 import { ConnectionForm, SyncDirectory } from "./IdentityConnection";
 import { AccessGuide } from "./IdentityAccessGuide";
 import { api, message } from "../../lib/api";
+import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import {
   Ago,
@@ -219,7 +220,7 @@ export function ProviderDetail({
             badge: p.warnings?.length ? p.warnings.length : undefined,
           },
           { id: "connection", label: "Connection" },
-          { id: "access", label: "Who Can Use WeManageIt" },
+          { id: "access", label: `Who Can Use ${currentEdition().product}` },
           { id: "policy", label: "Sign-In Policy" },
           {
             id: "credentials",
@@ -614,6 +615,7 @@ function PolicyForm({
   workspaces: WorkspaceRef[];
   onChanged: () => Promise<void>;
 }) {
+  const edition = useEdition();
   const [policy, setPolicy] = useState<ProviderPolicy>(p.policy),
     [mfaValues, setMfaValues] = useState((p.policy.mfaValues ?? []).join("\n")),
     [phrValues, setPhrValues] = useState(
@@ -997,7 +999,8 @@ function PolicyForm({
             )}
             <p className="muted identity-note">
               Without trust, or when the claims are missing, a sign-in through{" "}
-              {p.name} counts as one factor. Logouts at {p.name} end WeManageIt
+              {p.name} counts as one factor. Logouts at {p.name} end{" "}
+              {currentEdition().product}
               sessions when it sends back-channel logouts to{" "}
               <code>/auth/backchannel/{p.id}</code>.
             </p>
@@ -1015,7 +1018,8 @@ function PolicyForm({
             onChange={(e) => set({ reauthHours: Number(e.target.value) })}
           />
         </Field>
-        {p.kind !== "ldap" && p.kind !== "ad" && (
+        {/* Guests use apps only, which a standalone app does not run. */}
+        {p.kind !== "ldap" && p.kind !== "ad" && serves(edition, "apps") && (
           <label className="check">
             <input
               type="checkbox"

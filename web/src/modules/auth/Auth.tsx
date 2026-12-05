@@ -17,6 +17,7 @@ import { api, message, type User } from "../../lib/api";
 import { Brand, Field, ErrorBox } from "../../components/ui";
 import { passkey, passwordlessSignIn } from "./passkeys";
 import { NetworkBackground } from "./NetworkBackground";
+import { isStandalone, useEdition } from "../../lib/edition";
 
 type SignInProvider = {
   id: string;
@@ -53,20 +54,21 @@ function ProviderIcon({ p }: { p: SignInProvider }) {
     providerIcons[(p.icon || p.kind) as keyof typeof providerIcons] ?? KeyRound;
   return <Icon size={18} aria-hidden="true" />;
 }
-// Outcomes of a provider sign-in, as the server reports them.
+// Outcomes of a provider sign-in, as the server reports them; {product}
+// is the app's name (lib/edition).
 const outcomes: Record<string, string> = {
   failed:
     "Single sign-on failed. Check provider configuration or link this login method from your existing account.",
   tenant:
     "Your organization is not allowed to sign in with this provider. Ask an administrator which provider to use.",
   "no-access":
-    "Your groups at the provider do not grant access to WeManageIt. Ask an administrator for access.",
+    "Your groups at the provider do not grant access to {product}. Ask an administrator for access.",
   "sso-required":
     "Your access requires a different sign-in provider. Use the provider your administrator set for your role.",
   "not-provisioned":
-    "There is no WeManageIt account for this sign-in. Ask an administrator for an invitation.",
+    "There is no {product} account for this sign-in. Ask an administrator for an invitation.",
   released:
-    "This sign-in was released from a removed account and is not linked to any account yet. Sign in to your WeManageIt account another way and link it under Account & security, or ask an administrator for an invitation.",
+    "This sign-in was released from a removed account and is not linked to any account yet. Sign in to your {product} account another way and link it under Account & security, or ask an administrator for an invitation.",
 };
 export default function Auth({
   setup,
@@ -75,6 +77,10 @@ export default function Auth({
   setup: boolean;
   onLogin: (u: User) => void;
 }) {
+  // A standalone app signs in and sets up under its own name.
+  const edition = useEdition(),
+    standalone = isStandalone(edition),
+    product = edition.product;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
@@ -151,7 +157,8 @@ export default function Auth({
       void api<{ totp: boolean; passkey: boolean }>("/auth/challenge")
         .then(setMfa)
         .catch((e) => setError(message(e)));
-    if (auth && outcomes[auth]) setError(outcomes[auth]);
+    if (auth && outcomes[auth])
+      setError(outcomes[auth].replaceAll("{product}", product));
     // A link that ended after the session did: sign in, then link again.
     else if (auth?.startsWith("link-"))
       setError(
@@ -362,7 +369,7 @@ export default function Auth({
             <span className="connector" />
             <div className="central">
               <Layers3 />
-              <span>WeManageIt</span>
+              <span>{product}</span>
             </div>
             <span className="connector" />
             <div>
@@ -384,12 +391,20 @@ export default function Auth({
           {setup ? "01 / Make It Yours" : "Welcome Back"}
         </span>
         <h2>
-          {setup ? "Let’s get you set up." : "Your infrastructure awaits."}
+          {setup
+            ? standalone
+              ? `Set Up ${product}`
+              : "Let’s get you set up."
+            : "Your infrastructure awaits."}
         </h2>
         <p>
           {setup
-            ? "Create your administrator account to begin."
-            : "Sign in to your WeManageIt workspace."}
+            ? standalone
+              ? "Enter the setup token from the server's log to create the first administrator."
+              : "Create your administrator account to begin."
+            : standalone
+              ? `Sign in to ${product}, part of ${edition.family}.`
+              : "Sign in to your WeManageIt workspace."}
         </p>
         {notice && (
           <div className="success" role="status">
@@ -572,7 +587,7 @@ export default function Auth({
               {setup && (
                 <Field
                   label="Setup token"
-                  hint="Find the one-time token in the WeManageIt server startup log."
+                  hint={`Find the one-time token in the ${product} server startup log.`}
                 >
                   <input
                     name="token"

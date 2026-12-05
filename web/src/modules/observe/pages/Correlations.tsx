@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api, message, type User } from "../../../lib/api";
+import { currentEdition } from "../../../lib/edition";
 import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { confirmAction } from "../../../components/ConfirmDialog";
 import { Panel, ResourceHeader } from "../../../components/workspace";
@@ -64,8 +65,8 @@ export default function Correlations(_props: { user: User }) {
             </button>
           }
         >
-          For example: from the traceId field of WeManageIt logs to the trace in
-          WeManageIt traces.
+          For example: from the traceId field of {currentEdition().product} logs
+          to the trace in {currentEdition().product} traces.
         </Empty>
       )}
       {list.data && list.data.length > 0 && (

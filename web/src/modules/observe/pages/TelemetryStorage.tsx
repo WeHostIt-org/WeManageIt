@@ -13,6 +13,12 @@ import {
   Status,
 } from "../../../components/workspace";
 import { LiveForm, Note, useLiveForm, useLoad } from "./common";
+import { currentEdition, serves } from "../../../lib/edition";
+
+// Storage engines are Core add-ons or addresses that only the full
+// WeManageIt switches to; a standalone app such as WeObserveIt keeps every
+// signal in PostgreSQL, and can only move a store back there.
+const withEngines = () => serves(currentEdition(), "addons");
 
 type Backend = {
   kind: string;
@@ -241,7 +247,7 @@ export default function TelemetryStorage(_props: { user: User }) {
                         </td>
                         <td>
                           {b.kind === "postgres"
-                            ? "WeManageIt's database"
+                            ? `${currentEdition().product}'s database`
                             : b.addon
                               ? `Add-on ${s.addons?.find((a) => a.id === b.addon)?.name ?? b.addon}`
                               : b.url || "Unknown"}
@@ -263,12 +269,14 @@ export default function TelemetryStorage(_props: { user: User }) {
                           )}
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            onClick={() => setSwitching(sig)}
-                          >
-                            Change
-                          </button>
+                          {(withEngines() || b.kind !== "postgres") && (
+                            <button
+                              type="button"
+                              onClick={() => setSwitching(sig)}
+                            >
+                              Change
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -277,70 +285,74 @@ export default function TelemetryStorage(_props: { user: User }) {
               </table>
             </div>
           </Panel>
-          <Panel title="Installed Add-Ons" flush>
-            {(s.addons ?? []).length === 0 ? (
-              <p className="muted ox-pad">
-                No storage add-ons are installed. Install VictoriaMetrics,
-                VictoriaLogs or Jaeger as Core add-ons, or use an external
-                address.
-              </p>
-            ) : (
-              <div
-                className="table-scroll"
-                tabIndex={0}
-                role="region"
-                aria-label="Add-ons"
-              >
-                <table className="ox-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Add-on</th>
-                      <th scope="col">For</th>
-                      <th scope="col">State</th>
-                      <th scope="col">Server</th>
-                      <th scope="col">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(s.addons ?? []).map((a) => (
-                      <tr key={a.id}>
-                        <th scope="row">{a.name}</th>
-                        <td>{a.signal}</td>
-                        <td>
-                          <Status
-                            tone={
-                              a.state === "running"
-                                ? "good"
-                                : a.installed
-                                  ? "warn"
-                                  : "neutral"
-                            }
-                          >
-                            {a.state ||
-                              (a.installed ? "Installed" : "Not installed")}
-                          </Status>
-                          {a.inUse && <span className="ox-detail">In use</span>}
-                        </td>
-                        <td>{a.server}</td>
-                        <td>
-                          {!a.inUse && a.installed && (
-                            <button
-                              type="button"
-                              onClick={() => setSwitching(a.signal as Signal)}
-                            >
-                              Use as {a.signal} Store
-                            </button>
-                          )}
-                        </td>
+          {withEngines() && (
+            <Panel title="Installed Add-Ons" flush>
+              {(s.addons ?? []).length === 0 ? (
+                <p className="muted ox-pad">
+                  No storage add-ons are installed. Install VictoriaMetrics,
+                  VictoriaLogs or Jaeger as Core add-ons, or use an external
+                  address.
+                </p>
+              ) : (
+                <div
+                  className="table-scroll"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Add-ons"
+                >
+                  <table className="ox-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Add-on</th>
+                        <th scope="col">For</th>
+                        <th scope="col">State</th>
+                        <th scope="col">Server</th>
+                        <th scope="col">
+                          <span className="sr-only">Actions</span>
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
+                    </thead>
+                    <tbody>
+                      {(s.addons ?? []).map((a) => (
+                        <tr key={a.id}>
+                          <th scope="row">{a.name}</th>
+                          <td>{a.signal}</td>
+                          <td>
+                            <Status
+                              tone={
+                                a.state === "running"
+                                  ? "good"
+                                  : a.installed
+                                    ? "warn"
+                                    : "neutral"
+                              }
+                            >
+                              {a.state ||
+                                (a.installed ? "Installed" : "Not installed")}
+                            </Status>
+                            {a.inUse && (
+                              <span className="ox-detail">In use</span>
+                            )}
+                          </td>
+                          <td>{a.server}</td>
+                          <td>
+                            {!a.inUse && a.installed && (
+                              <button
+                                type="button"
+                                onClick={() => setSwitching(a.signal as Signal)}
+                              >
+                                Use as {a.signal} Store
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+          )}
         </>
       )}
       {settings.data && (
@@ -473,7 +485,13 @@ function BackendForm({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [kind, setKind] = useState(current?.kind ?? "postgres");
+  // Without engines the only choice is to move back to Postgres.
+  const choices = withEngines()
+    ? engines[signal]
+    : engines[signal].filter(([id]) => id === "postgres");
+  const [kind, setKind] = useState(
+    withEngines() ? (current?.kind ?? "postgres") : "postgres",
+  );
   const [where, setWhere] = useState<"addon" | "url">(
     addons.length ? "addon" : "url",
   );
@@ -539,7 +557,7 @@ function BackendForm({
         </Note>
         <Field label="Engine">
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            {engines[signal].map(([id, name]) => (
+            {choices.map(([id, name]) => (
               <option key={id} value={id}>
                 {name}
               </option>

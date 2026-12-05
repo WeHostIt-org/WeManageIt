@@ -11,6 +11,7 @@ import {
   type Settings,
   type Tag,
 } from "./model";
+import { currentEdition } from "../../lib/edition";
 
 export default function StatusSettings({ role }: { role: Role }) {
   const admin = allows(role, "admin");
@@ -198,17 +199,19 @@ export default function StatusSettings({ role }: { role: Role }) {
                 />
               </Field>
             </div>
-            <h3 className="st-subhead">WeManageIt's Own Network</h3>
+            <h3 className="st-subhead">
+              {currentEdition().product}'s Own Network
+            </h3>
             <p className="st-quiet">
-              WeManageIt checks these canaries every 30 seconds. When most of
-              them fail, its network counts as degraded: downs resting only on
-              its own checks are held back and one alert says so. See Vantage
-              points.
+              {currentEdition().product} checks these canaries every 30 seconds.
+              When most of them fail, its network counts as degraded: downs
+              resting only on its own checks are held back and one alert says
+              so. See Vantage points.
             </p>
             <div className="form-grid">
               <Field
                 label="Canaries"
-                hint="Comma separated: gateway (the default gateway, by ping), public (WeManageIt's public URL), host:port over TCP, or an http(s) address. Up to 10."
+                hint={`Comma separated: gateway (the default gateway, by ping), public (${currentEdition().product}'s public URL), host:port over TCP, or an http(s) address. Up to 10.`}
               >
                 <input
                   value={canaries}
@@ -224,10 +227,11 @@ export default function StatusSettings({ role }: { role: Role }) {
             </div>
             <h3 className="st-subhead">Dead-Man's Switch</h3>
             <p className="st-quiet">
-              WeManageIt requests this address while it checks monitors, so an
-              outside service (healthchecks.io, Cronitor, Better Stack, an
-              Uptime Kuma push monitor…) can tell you when WeManageIt itself
-              stops. The address is stored encrypted.
+              {currentEdition().product} requests this address while it checks
+              monitors, so an outside service (healthchecks.io, Cronitor, Better
+              Stack, an Uptime Kuma push monitor…) can tell you when{" "}
+              {currentEdition().product} itself stops. The address is stored
+              encrypted.
             </p>
             <div className="form-grid">
               <Field label="Heartbeat URL">
@@ -296,7 +300,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                   s.baseDomain?.trim() || "<base domain>"
                 }; point a wildcard DNS record *.${
                   s.baseDomain?.trim() || "<base>"
-                } at WeManageIt.`}
+                } at ${currentEdition().product}.`}
               >
                 <input
                   value={s.baseDomain ?? ""}
@@ -325,7 +329,7 @@ export default function StatusSettings({ role }: { role: Role }) {
               </Field>
               <Field
                 label="Domains should point at"
-                hint="Comma-separated addresses, or one host for a CNAME. Empty uses WeManageIt's public address."
+                hint={`Comma-separated addresses, or one host for a CNAME. Empty uses ${currentEdition().product}'s public address.`}
               >
                 <input
                   value={targets}

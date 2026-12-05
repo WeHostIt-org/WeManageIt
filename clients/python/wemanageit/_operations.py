@@ -12589,6 +12589,34 @@ class Operations:
         """
         return self.call("POST", self._path("/api/backup-policies/{id}/run", {"id": id}), None, None)
 
+    def list_servers_backups(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Servers' backups.
+
+        For each agent Server, rolled up from the policies that back it up: status (unprotected, never, failed, partial, running, overdue or protected; overdue is no success within staleHours, 48), the newest run of its enabled policies with its error and execution, the last success, the soonest scheduled run, every policy (enabled or not) with its sources, schedule, retention, repositories and newest run, and the count and newest time of its recovery points in the catalog.
+
+        ``GET /api/backup-servers`` · requires administrator.
+        """
+        return self.call("GET", "/api/backup-servers", query, None)
+
+    def read_server_s_backups(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's backups.
+
+        The Server's backups as listed, with its 20 newest recovery points: time, policy, repository, paths and size. 404 when the Server is not an agent Server that can back up.
+
+        ``GET /api/backup-servers/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/backup-servers/{id}", {"id": id}), query, None)
+
+    def back_up_server_now(self, id: str) -> Any:
+        """Back up a Server now.
+
+        Queues a backup.run execution of each enabled policy that backs up the Server, as each policy's Back Up Now does. Policies already running are listed in running and left to finish. 400 when no enabled policy backs it up.
+
+        ``POST /api/backup-servers/{id}/run`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/backup-servers/{id}/run", {"id": id}), None, None)
+
     def list_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List imports.
 

@@ -17,6 +17,7 @@ import type { Annotation } from "./panels/types";
 import type { Frame, Range } from "./pages/api";
 import { useProfilesStatus } from "./profiles/api";
 import { objectFilters, profilesHash } from "./profiles/state";
+import { currentEdition, detailServed, serves } from "../../lib/edition";
 
 // useDeploys reads deploy annotations for the objects, again whenever the
 // range or tick changes.
@@ -127,7 +128,10 @@ let names: Promise<Names> | null = null;
 function loadNames() {
   names ??= Promise.all([
     api<Environment[]>("/environments").catch(() => []),
-    api<Stack[]>("/stacks").catch(() => []),
+    // Stacks only where the edition runs them.
+    serves(currentEdition(), "stacks")
+      ? api<Stack[]>("/stacks").catch(() => [])
+      : Promise.resolve([] as Stack[]),
   ]).then(([environments, stacks]) => ({ environments, stacks }));
   return names;
 }
@@ -180,21 +184,25 @@ export function RelatedLinks({
       kind: stack ? "Stack" : "Compose project",
       name: ref_.stack,
       ref: { environment: ref_.environment, stack: ref_.stack },
-      page: stack
-        ? detailHash({ kind: "stack", stack: stack.id, tab: "observe" })
-        : undefined,
+      page:
+        stack && detailServed(currentEdition(), "stack")
+          ? detailHash({ kind: "stack", stack: stack.id, tab: "observe" })
+          : undefined,
     });
   if (ref_.container)
     rows.push({
       kind: "Container",
       name: ref_.container,
       ref: { environment: ref_.environment, container: ref_.container },
-      page: detailHash({
-        kind: "container",
-        environment: ref_.environment,
-        container: ref_.container,
-        tab: "observe",
-      }),
+      // A container's page only where the edition runs containers.
+      page: detailServed(currentEdition(), "container")
+        ? detailHash({
+            kind: "container",
+            environment: ref_.environment,
+            container: ref_.container,
+            tab: "observe",
+          })
+        : undefined,
     });
   return (
     <ul className="ox-related">
@@ -320,8 +328,9 @@ export function RelatedDialog({
       ) : (
         <>
           <p className="muted">
-            WeManageIt labels this data with the object it came from. Open the
-            object, or its signals in Explore over the same time range.
+            {currentEdition().product} labels this data with the object it came
+            from. Open the object, or its signals in Explore over the same time
+            range.
           </p>
           <RelatedLinks ref_={ref_} range={range} onFollow={onClose} />
           <h3>Recent Deploys</h3>

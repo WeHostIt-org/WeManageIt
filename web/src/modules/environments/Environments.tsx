@@ -30,6 +30,7 @@ import {
   Badge,
   SectionTitle,
 } from "../../components/ui";
+import { currentEdition, serves, useEdition } from "../../lib/edition";
 // every formats a check-in interval in seconds.
 export const every = (s: number) =>
   s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : `${s}s`;
@@ -79,6 +80,9 @@ export function EnvironmentForm({
     [cloud, setCloud] = useState<CloudAuth>({ provider: "eks" }),
     [generated, setGenerated] = useState(false);
   const agent = endpoint.startsWith("agent://");
+  // Kubernetes clusters need the kubernetes module, which a standalone app
+  // (docs/EDITIONS.md) may leave out.
+  const kubernetes = serves(useEdition(), "kubernetes");
   const remote = type === "docker" && endpoint.startsWith("https:");
   const credentials = !existing?.hasTLS || replaceTLS;
   async function readContexts() {
@@ -180,33 +184,37 @@ export function EnvironmentForm({
         />
         Docker engine
       </label>
-      <label>
-        <input
-          type="radio"
-          checked={type === "kubernetes"}
-          onChange={() => {
-            setType("kubernetes");
-            setEndpoint("");
-          }}
-        />
-        Kubernetes API
-      </label>
-      <label>
-        <input
-          type="radio"
-          checked={type === "kubeconfig"}
-          onChange={() => setType("kubeconfig")}
-        />
-        Import kubeconfig
-      </label>
-      <label>
-        <input
-          type="radio"
-          checked={type === "cloud"}
-          onChange={() => setType("cloud")}
-        />
-        Managed cluster (EKS, AKS, GKE)
-      </label>
+      {kubernetes && (
+        <>
+          <label>
+            <input
+              type="radio"
+              checked={type === "kubernetes"}
+              onChange={() => {
+                setType("kubernetes");
+                setEndpoint("");
+              }}
+            />
+            Kubernetes API
+          </label>
+          <label>
+            <input
+              type="radio"
+              checked={type === "kubeconfig"}
+              onChange={() => setType("kubeconfig")}
+            />
+            Import kubeconfig
+          </label>
+          <label>
+            <input
+              type="radio"
+              checked={type === "cloud"}
+              onChange={() => setType("cloud")}
+            />
+            Managed cluster (EKS, AKS, GKE)
+          </label>
+        </>
+      )}
       <label>
         <input
           type="radio"
@@ -225,8 +233,8 @@ export function EnvironmentForm({
           <p>
             A host you cannot install an agent on, such as a NAS or a customer's
             server, can be watched through a read-only Docker socket proxy.
-            WeManageIt then reads its containers' state for container monitors,
-            and nothing else.
+            {currentEdition().product} then reads its containers' state for
+            container monitors, and nothing else.
           </p>
           <p>
             These hosts are not environments: they can be watched but not
@@ -509,6 +517,7 @@ export default function Environments({
     [busy, setBusy] = useState(false),
     [describing, setDescribing] = useState<Resource | null>(null),
     [securing, setSecuring] = useState<Environment | null>(null);
+  const edition = useEdition();
   const { details, reload } = useResourceDetails(
     "environment",
     environments.map((e) => e.id).join(),
@@ -606,7 +615,10 @@ export default function Environments({
                       : undefined
                   }
                 />
-                {health[e.id] ? (
+                {!serves(
+                  edition,
+                  e.kind === "kubernetes" ? "kubernetes" : "containers",
+                ) ? null : health[e.id] ? (
                   <div className="env-facts">
                     <span>
                       <b>{health[e.id].running}</b>{" "}
@@ -692,7 +704,9 @@ export default function Environments({
           configuration.
         </Empty>
       )}
-      {admin && <OmniPanel onChanged={onRefresh} />}
+      {admin && serves(edition, "kubernetes") && (
+        <OmniPanel onChanged={onRefresh} />
+      )}
       {edit && (
         <EnvironmentForm
           existing={edit === true ? undefined : edit}
@@ -720,10 +734,11 @@ export default function Environments({
       {remove && (
         <Modal title="Forget This Environment?" onClose={() => setRemove(null)}>
           <p>
-            This removes <strong>{remove.name}</strong> from WeManageIt. Its
-            containers remain on the engine. Saved Stacks must be removed first.
-            Accepted executions keep their connection snapshot; cancel them in
-            Executions first if you do not want them to run.
+            This removes <strong>{remove.name}</strong> from{" "}
+            {currentEdition().product}. Its containers remain on the engine.
+            Saved Stacks must be removed first. Accepted executions keep their
+            connection snapshot; cancel them in Executions first if you do not
+            want them to run.
           </p>
           <ErrorBox error={error} />
           <div className="form-actions">

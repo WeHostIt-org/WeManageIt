@@ -176,7 +176,7 @@ func (m *Module) rotateKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if shared != "" {
-		platform.Error(w, 409, "This repository's password is the shared value "+shared+"; rotate it outside WeManageIt and update the shared value")
+		platform.Error(w, 409, "This repository's password is the shared value "+shared+"; rotate it outside "+product()+" and update the shared value")
 		return
 	}
 	if in.NewPassword == "" {

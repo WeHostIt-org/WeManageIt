@@ -54,6 +54,7 @@ import {
 } from "./routesModel";
 import "./notify.css";
 import { poll } from "../../lib/poll";
+import { currentEdition, serves } from "../../lib/edition";
 
 // Routes (docs/NOTIFICATIONS.md#routes): which events reach which Channels,
 // and how. The list with Reorder and Trash, and the Route Editor with
@@ -522,9 +523,11 @@ function RouteEditor({
   }
   useEffect(() => {
     if (!isNew) void load();
-    api<Policy[]>("/escalation-policies")
-      .then(setPolicies)
-      .catch(() => setPolicies([]));
+    // Escalation policies and Flows only where the edition serves them.
+    if (serves(currentEdition(), "incidents"))
+      api<Policy[]>("/escalation-policies")
+        .then(setPolicies)
+        .catch(() => setPolicies([]));
     if (admin) {
       api<Channel[]>("/alerters")
         .then(setChannels)
@@ -532,9 +535,10 @@ function RouteEditor({
       api<Audience[]>("/notify/audiences")
         .then(setAudiences)
         .catch(() => setAudiences([]));
-      api<FlowChoice[]>("/flows")
-        .then(setFlows)
-        .catch(() => setFlows([]));
+      if (serves(currentEdition(), "flows"))
+        api<FlowChoice[]>("/flows")
+          .then(setFlows)
+          .catch(() => setFlows([]));
     }
     api<{ digestSeconds: number }>("/notify/settings")
       .then((s) => setDigestSeconds(s.digestSeconds))
@@ -1990,7 +1994,7 @@ function EscalateFields({
   const id = step.policyId ?? "";
   useEffect(() => {
     setDetail(undefined);
-    if (!id) return;
+    if (!id || !serves(currentEdition(), "incidents")) return;
     let live = true;
     api<Policy>(`/escalation-policies/${id}`)
       .then((p) => live && setDetail(p))
@@ -2114,7 +2118,7 @@ function RunFlowFields({
   const [ready, setReady] = useState<boolean | null>(null);
   useEffect(() => {
     setReady(null);
-    if (!id) return;
+    if (!id || !serves(currentEdition(), "flows")) return;
     let live = true;
     api<{
       kind?: string;

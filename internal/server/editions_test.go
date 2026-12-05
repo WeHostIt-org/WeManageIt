@@ -103,6 +103,9 @@ func TestEditions(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	// Each edition names its product in messages; later tests expect the
+	// full edition's.
+	defer edition.SetRunning(edition.Edition{})
 	root, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
 		t.Fatal(err)

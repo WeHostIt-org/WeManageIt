@@ -30,7 +30,9 @@ func (m *Module) prune(ctx context.Context, g Governance) error {
 		{r.DraftDays, `DELETE FROM vuln_drafts WHERE created_at<$1`},
 		{r.ReportDays, `DELETE FROM vuln_reports WHERE at<$1`},
 	}
-	if m.hasTable(ctx, "backup_runs") {
+	// Backup runs are pruned only where the edition runs backup policies:
+	// elsewhere (WeSecureIt) their history stays as it is, inactive.
+	if m.backupsIncluded() && m.hasTable(ctx, "backup_runs") {
 		statements = append(statements, struct {
 			days int
 			sql  string

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
 )
 
@@ -306,7 +307,7 @@ func (m *Module) directoryLogin(w http.ResponseWriter, r *http.Request) {
 		if tx.Commit(ctx) == nil {
 			platform.Audit(m.DB, r, "auth.directory", p.ID, "refused: "+d.Reason)
 		}
-		platform.Error(w, 403, "Your directory groups do not grant access to WeManageIt")
+		platform.Error(w, 403, "Your directory groups do not grant access to "+edition.Product())
 		return
 	}
 	if _, err = tx.Exec(ctx, `UPDATE auth_identities SET last_login=now() WHERE user_id=$1 AND provider_id=$2`, id, p.ID); err != nil {

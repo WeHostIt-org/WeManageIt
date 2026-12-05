@@ -66,7 +66,7 @@ func knownHosts(keys, host string, port int) (string, error) {
 		lines = append(lines, name+" "+key.Type()+" "+base64.StdEncoding.EncodeToString(key.Marshal()))
 	}
 	if len(lines) == 0 {
-		return "", errors.New("Enter the server's SSH host key, so WeManageIt can verify it is talking to the right server (ssh-keyscan -t ed25519 host)")
+		return "", errors.New("Enter the server's SSH host key, so " + product() + " can verify it is talking to the right server (ssh-keyscan -t ed25519 host)")
 	}
 	return strings.Join(lines, "\n") + "\n", nil
 }

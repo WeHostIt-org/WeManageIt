@@ -1,11 +1,9 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
-import { Plus, Server, RefreshCw, Pencil } from "lucide-react";
-import { every } from "../environments/Environments";
+import { Plus, RefreshCw } from "lucide-react";
 import { SSHHostDialog } from "./SSHHost";
 import AgentOptionsDialog from "./AgentOptionsDialog";
 import SSHServers from "../files/SSHServers";
-import { Ago } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -16,47 +14,15 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { poll } from "../../lib/poll";
-type Host = {
-  id: string;
-  name: string;
-  tags: string[];
-  online: boolean;
-  revoked: boolean;
-  lastSeen: string;
-  certificateExpires: string;
-  kind: "docker" | "kubernetes";
-  mode: "standard" | "async";
-  checkinSeconds: number;
-  snapshotAt: string | null;
-  asleep: boolean;
-  transport: "" | "mtls" | "tls" | "proxy" | "local" | "plain";
-  // approved is false while the server waits for an administrator; its
-  // key's tags are pendingTags until then.
-  approved: boolean;
-  pendingTags: string[];
-  fingerprint: string;
-  recovery: boolean;
-  requireMtls: boolean;
-  mtlsSeen: string | null;
-  // What the agent trusts for Core's certificate, and its latest report
-  // that it cannot verify it (cleared once it reaches Core again).
-  trustMode?: "" | "pinned" | "both" | "public";
-  trustProblem?: { issuer: string; at: string } | null;
-};
-// trustModes describes what an agent trusts for Core's certificate.
-const trustModes = {
-  pinned: "Core's own authority only",
-  both: "Core's own authority and the system's",
-  public: "The system's authorities",
-};
-// transports describes how a server's last request reached Core.
-const transports = {
-  mtls: "Mutual TLS",
-  tls: "TLS (update the agent for mutual TLS)",
-  proxy: "HTTPS to a reverse proxy",
-  local: "This machine",
-  plain: "Plain HTTP (not encrypted)",
-};
+import { backupServers, serves, useEdition } from "../../lib/edition";
+import { JobDialog } from "../jobs/Executions";
+import { KeyOptions, SavedKeyHelp, ServerCard, type Host } from "./ServerCard";
+import { EditServerDialog } from "./ServerDialogs";
+import {
+  failing,
+  type ServerBackup,
+  type ServerRunResult,
+} from "./serverBackup";
 type Key = {
   id: string;
   name: string;
@@ -88,6 +54,16 @@ export default function Servers({
   // Opens an SSH Server's Files page.
   onSSHServer: (id: string) => void;
 }) {
+  // SSH certificates come from step-ca, which a standalone app may leave
+  // out (docs/EDITIONS.md).
+  const edition = useEdition(),
+    sshCertificates = serves(edition, "stepca"),
+    // WeRecoverIt shows each Server's backups instead of what runs on it
+    // (docs/WERECOVERIT.md).
+    reduced = backupServers(edition);
+  const [backups, setBackups] = useState<Record<string, ServerBackup>>({}),
+    [backingUp, setBackingUp] = useState(""),
+    [job, setJob] = useState("");
   const [hosts, setHosts] = useState<Host[]>([]),
     [notice, setNotice] = useState(""),
     [keys, setKeys] = useState<Key[]>([]),
@@ -108,12 +84,16 @@ export default function Servers({
     } | null>(null);
   async function refresh() {
     try {
-      const [h, k] = await Promise.all([
+      const [h, k, b] = await Promise.all([
         api<Host[]>("/agents"),
         admin ? api<Key[]>("/agent-keys") : Promise.resolve([]),
+        reduced && admin
+          ? api<ServerBackup[]>("/backup-servers")
+          : Promise.resolve([]),
       ]);
       setHosts(h);
       setKeys(k);
+      setBackups(Object.fromEntries(b.map((s) => [s.environmentId, s])));
       setError("");
     } catch (e) {
       setError(message(e));
@@ -124,7 +104,30 @@ export default function Servers({
   useEffect(() => {
     void refresh();
     return poll(refresh, 15000);
-  }, [admin]);
+  }, [admin, reduced]);
+  // backUp is Back Up Now: every enabled policy of the Server.
+  async function backUp(h: Host) {
+    setBackingUp(h.id);
+    setError("");
+    setNotice("");
+    try {
+      const r = await api<ServerRunResult>(
+        `/backup-servers/${h.id}/run`,
+        "POST",
+      );
+      setNotice(
+        `${h.name}: ${r.jobs.length} backup${r.jobs.length === 1 ? "" : "s"} queued` +
+          (r.running.length
+            ? `; already running: ${r.running.join(", ")}.`
+            : ". Executions shows their progress."),
+      );
+      await refresh();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBackingUp("");
+    }
+  }
   async function createKey(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -143,27 +146,6 @@ export default function Servers({
       setSecret(result.key);
       setCreate(false);
       await refresh();
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (!edit) return;
-    const f = new FormData(e.currentTarget);
-    setBusy(true);
-    setError("");
-    try {
-      await api("/agents/" + edit.id, "PUT", {
-        name: f.get("name"),
-        tags: tags(f.get("tags")),
-        requireMtls: f.get("requireMtls") === "on",
-      });
-      setEdit(null);
-      await refresh();
-      onChanged();
     } catch (e) {
       setError(message(e));
     } finally {
@@ -228,8 +210,12 @@ export default function Servers({
     <>
       <SectionTitle
         eyebrow="MULTI-SERVER MANAGEMENT"
-        title="Your Server Fleet"
-        description="Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace."
+        title={reduced ? "Your Servers" : "Your Server Fleet"}
+        description={
+          reduced
+            ? "Connect Linux Servers through an outbound agent so they can be backed up and restored."
+            : "Connect Linux hosts through an outbound agent. Manage their containers and Stacks from this workspace."
+        }
         action={
           <div className="button-row">
             <button onClick={refresh} aria-label="Refresh Servers">
@@ -277,6 +263,17 @@ export default function Servers({
           </strong>
           <span>Revoked</span>
         </div>
+        {reduced && admin && (
+          <div>
+            <strong>
+              {loading
+                ? "—"
+                : hosts.filter((h) => !h.revoked && failing(backups[h.id]))
+                    .length}
+            </strong>
+            <span>Backup Failing</span>
+          </div>
+        )}
         <p>
           Agents connect over HTTPS. No inbound port is needed on your Servers.
         </p>
@@ -326,166 +323,36 @@ export default function Servers({
       ) : (
         <div className="card-grid">
           {visible.map((h) => (
-            <article className="environment-card" key={h.id}>
-              <div className="card-body">
-                <div className="card-top">
-                  <span className="tile-icon">
-                    <Server size={21} />
-                  </span>
-                  <Badge
-                    tone={
-                      h.online
-                        ? "good"
-                        : h.revoked || h.trustProblem
-                          ? "bad"
-                          : "neutral"
-                    }
-                  >
-                    {h.revoked
-                      ? "Revoked"
-                      : !h.approved
-                        ? "Waiting for approval"
-                        : !h.online
-                          ? h.trustProblem
-                            ? "Can't verify Core"
-                            : "Offline"
-                          : h.mode === "async" && h.asleep
-                            ? "Asleep"
-                            : "Online"}
-                  </Badge>
-                </div>
-                <h3>{h.name}</h3>
-                <div className="tags">
-                  {h.tags.map((tag, i) => (
-                    <span key={i}>{tag}</span>
-                  ))}
-                </div>
-                <dl className="fleet-details">
-                  <dt>Runs</dt>
-                  <dd>
-                    {h.kind === "kubernetes"
-                      ? "In a Kubernetes cluster"
-                      : "Docker host"}
-                  </dd>
-                  <dt>Connection</dt>
-                  <dd>
-                    {h.mode === "async"
-                      ? `Async, checks in every ${every(h.checkinSeconds)}`
-                      : "Standard, always connected"}
-                  </dd>
-                  {h.mode === "async" && (
-                    <>
-                      <dt>Last snapshot</dt>
-                      <dd>
-                        {h.snapshotAt
-                          ? new Date(h.snapshotAt).toLocaleString()
-                          : "None yet"}
-                      </dd>
-                    </>
-                  )}
-                  <dt>Last connected</dt>
-                  <dd>{new Date(h.lastSeen).toLocaleString()}</dd>
-                  <dt>Certificate expires</dt>
-                  <dd>{new Date(h.certificateExpires).toLocaleDateString()}</dd>
-                  {h.transport && (
-                    <>
-                      <dt>Reaches Core over</dt>
-                      <dd>
-                        {transports[h.transport]}
-                        {h.requireMtls && " · mutual TLS required"}
-                      </dd>
-                    </>
-                  )}
-                  {h.trustMode && (
-                    <>
-                      <dt>Trusts for Core</dt>
-                      <dd>{trustModes[h.trustMode]}</dd>
-                    </>
-                  )}
-                  {h.trustProblem && (
-                    <>
-                      <dt>Agent can&rsquo;t verify Core&rsquo;s certificate</dt>
-                      <dd>
-                        Core&rsquo;s certificate is issued by{" "}
-                        {h.trustProblem.issuer}, which this agent does not trust
-                        (reported <Ago at={h.trustProblem.at} />
-                        ). Settings → Security → Agent Trust says how to fix it.
-                      </dd>
-                    </>
-                  )}
-                  {!h.approved && (
-                    <>
-                      <dt>Waiting for approval</dt>
-                      <dd>
-                        Only read requests reach it until an administrator
-                        approves it
-                        {h.pendingTags.length > 0 &&
-                          `; then it gets the tags ${h.pendingTags.join(", ")}`}
-                        .
-                      </dd>
-                    </>
-                  )}
-                </dl>
-              </div>
-              <div className="card-bottom card-actions">
-                {!h.approved && !h.revoked && admin && (
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      setError("");
-                      setApprove(h);
-                    }}
-                  >
-                    Approve
-                  </button>
-                )}
-                <button
-                  onClick={() =>
-                    h.kind === "kubernetes" ? onCluster(h.id) : onSelect(h.id)
-                  }
-                >
-                  {h.kind === "kubernetes" ? "View Cluster" : "View Containers"}
-                </button>
-                {admin && (
-                  <>
-                    <button
-                      className="icon-button"
-                      title="Edit Server"
-                      aria-label={"Edit Server " + h.name}
-                      onClick={() => {
-                        setError("");
-                        setEdit(h);
-                      }}
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    {!h.revoked && !h.recovery && (
-                      <button onClick={() => setAgentOptions(h)}>
-                        Change Agent Options
-                      </button>
-                    )}
-                    {!h.revoked && h.kind !== "kubernetes" && (
-                      <button onClick={() => setSSH(h)}>
-                        SSH Certificates
-                      </button>
-                    )}
-                    {h.mode === "async" && h.asleep && !h.revoked && (
-                      <button onClick={() => void wake(h)}>Wake</button>
-                    )}
-                    {!h.revoked && (
-                      <button
-                        onClick={() => {
-                          setError("");
-                          setRevoke({ id: h.id, name: h.name, kind: "server" });
-                        }}
-                      >
-                        Revoke
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </article>
+            <ServerCard
+              key={h.id}
+              h={h}
+              admin={admin}
+              reduced={reduced}
+              backup={backups[h.id]}
+              sshCertificates={sshCertificates}
+              busy={backingUp === h.id}
+              actions={{
+                onApprove: () => {
+                  setError("");
+                  setApprove(h);
+                },
+                onOpen: () =>
+                  h.kind === "kubernetes" ? onCluster(h.id) : onSelect(h.id),
+                onEdit: () => {
+                  setError("");
+                  setEdit(h);
+                },
+                onAgentOptions: () => setAgentOptions(h),
+                onSSH: () => setSSH(h),
+                onWake: () => void wake(h),
+                onRevoke: () => {
+                  setError("");
+                  setRevoke({ id: h.id, name: h.name, kind: "server" });
+                },
+                onBackUp: () => void backUp(h),
+                onFailure: setJob,
+              }}
+            />
           ))}
         </div>
       )}
@@ -500,7 +367,9 @@ export default function Servers({
           }}
         />
       )}
-      {admin && (
+      {/* SSH Servers belong to Files, which a standalone app may leave
+          out (docs/EDITIONS.md). */}
+      {admin && serves(edition, "files") && (
         <SSHServers
           servers={hosts
             .filter((h) => h.kind !== "kubernetes" && !h.revoked)
@@ -617,15 +486,7 @@ export default function Servers({
             >
               <input name="serverName" maxLength={80} placeholder="web-01" />
             </Field>
-            <label className="checkbox">
-              <input type="checkbox" name="autoApprove" />
-              Give new Servers work and tags at once, without approval
-            </label>
-            <label className="checkbox">
-              <input type="checkbox" name="uptime" />
-              Make new Servers uptime vantage points (they also need the agent
-              started with -uptime)
-            </label>
+            <KeyOptions reduced={reduced} />
             <div className="form-actions">
               <button
                 type="button"
@@ -645,72 +506,31 @@ export default function Servers({
         <Modal title="Save Your Onboarding Key" onClose={() => setSecret("")}>
           <p>
             This key is shown once. Store it securely and place it in{" "}
-            <code>/etc/wemanageit/enrollment.key</code> on each host, readable
-            only by the agent service user.
+            <code>/etc/wemanageit/enrollment.key</code> on each{" "}
+            {reduced ? "Server" : "host"}, readable only by the agent service
+            user.
           </p>
           <Field label="Onboarding key">
             <textarea readOnly rows={2} value={secret} spellCheck={false} />
           </Field>
-          <p>
-            Install the Linux agent using <code>docs/AGENT-SETUP.md</code> in
-            the repository, then start it with your Core HTTPS address. The host
-            needs Docker Engine and the Compose plugin.
-          </p>
-          <p>
-            After enrolment, the agent uses its own certificate. Keep its
-            identity file across restarts.
-          </p>
-          <p>
-            For intermittent or outbound-only links, add{" "}
-            <code>-async -checkin 5m</code>: the Server checks in with a
-            snapshot and connects live only when there is work. To manage a
-            Kubernetes cluster through an agent, apply{" "}
-            <code>deploy/kubernetes-agent.yaml</code> with this key instead.
-          </p>
+          <SavedKeyHelp reduced={reduced} core={window.location.origin} />
           <button className="primary" onClick={() => setSecret("")}>
             I Saved the Key
           </button>
         </Modal>
       )}
       {edit && (
-        <Modal title="Edit Server" onClose={() => !busy && setEdit(null)}>
-          <form onSubmit={save}>
-            <ErrorBox error={error} />
-            <Field label="Server name">
-              <input
-                name="name"
-                defaultValue={edit.name}
-                required
-                maxLength={80}
-              />
-            </Field>
-            <Field label="Tags" hint="Separate tags with commas.">
-              <input name="tags" defaultValue={edit.tags.join(", ")} />
-            </Field>
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                name="requireMtls"
-                defaultChecked={edit.requireMtls}
-              />
-              Require mutual TLS once the Server has used it
-              {edit.mtlsSeen ? "" : " (not seen yet)"}
-            </label>
-            <div className="form-actions">
-              <button
-                type="button"
-                onClick={() => setEdit(null)}
-                disabled={busy}
-              >
-                Cancel
-              </button>
-              <button className="primary" disabled={busy}>
-                Save Server
-              </button>
-            </div>
-          </form>
-        </Modal>
+        <EditServerDialog
+          server={edit}
+          onClose={() => setEdit(null)}
+          onSaved={() => {
+            setEdit(null);
+            void refresh();
+            onChanged();
+          }}
+        />
       )}
+      {job && <JobDialog id={job} onClose={() => setJob("")} />}
       {approve && (
         <Modal
           title={"Approve " + approve.name + "?"}

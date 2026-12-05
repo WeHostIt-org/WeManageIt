@@ -564,7 +564,7 @@ func profileRange(from, to string) (time.Time, time.Time, error) {
 func (m *Module) profileCall(w http.ResponseWriter, r *http.Request, run func(ctx context.Context, src *pyroscope.Source) (any, error)) {
 	src, err := m.profilesForRequest(r)
 	if errors.Is(err, errNoStore) {
-		platform.Error(w, 404, err.Error())
+		platform.Error(w, 404, m.noProfileStore())
 		return
 	}
 	if err != nil {

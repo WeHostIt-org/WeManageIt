@@ -10,6 +10,7 @@ import {
 } from "../../components/workspace";
 import { compareVersions, type Market } from "../marketplace/types";
 import "./notify.css";
+import { currentEdition, serves } from "../../lib/edition";
 
 // The Add-Ons tab (plugin API 8): installed plugins that add to
 // Notifications, with what each adds and how much of it is in use, and the
@@ -69,7 +70,7 @@ export function AddOns({ admin }: { admin: boolean }) {
       } catch (e) {
         setError(message(e));
       }
-      if (!admin) return;
+      if (!admin || !serves(currentEdition(), "plugins")) return;
       try {
         // Newer versions in the Marketplace show as an update.
         const market = await api<Market>("/marketplace"),

@@ -19,6 +19,8 @@ import RecoveryPage from "./recovery/RecoveryPage";
 import { ResourceHeader, Tabs } from "../../components/workspace";
 import { size } from "./format";
 import { LegacyNotice } from "./layout/LegacyNotice";
+import { NotIncluded } from "../../components/Edition";
+import { serves, useEdition } from "../../lib/edition";
 import "./backups.css";
 
 type Snapshot = {
@@ -81,25 +83,46 @@ export default function Backups({
   environments,
   server,
   onClearServer,
+  tab: initial,
 }: {
   environments: Environment[];
   // server shows one server's recovery points, from its pages.
   server?: string;
   onClearServer?: () => void;
+  // tab opens a tab first, such as policies from WeRecoverIt's Server page.
+  tab?: "policies" | "repositories";
 }) {
-  const [tab, setTab] = useState<Tab>("overview"),
+  // A standalone app without backup policies (docs/EDITIONS.md) keeps
+  // Core's own database snapshots only.
+  const edition = useEdition(),
+    policies = serves(edition, "backuppolicies"),
+    shown = policies ? tabs : tabs.filter(([id]) => id === "core");
+  const [tab, setTab] = useState<Tab>(
+      policies ? (initial ?? "overview") : "core",
+    ),
     [snapshotPolicy, setSnapshotPolicy] = useState("");
   return (
     <div className="workspace-page">
       <ResourceHeader
         crumbs={[{ label: "Backup & Recovery" }, { label: "Backups" }]}
         title="Backups"
-        meta="Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database"
+        meta={
+          policies
+            ? "Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database"
+            : "Snapshots of Core's own database"
+        }
       />
-      <LegacyNotice />
+      {serves(edition, "plugins") && <LegacyNotice />}
+      {!policies && (
+        <NotIncluded edition={edition}>
+          Backups of your servers&rsquo; files, containers, machines and
+          databases are part of the full {edition.family}, and of WeRecoverIt.{" "}
+          {edition.product} keeps snapshots of its own database here.
+        </NotIncluded>
+      )}
       <Tabs
         label="Backup sections"
-        tabs={tabs.map(([id, label]) => ({ id, label }))}
+        tabs={shown.map(([id, label]) => ({ id, label }))}
         active={tab}
         onChange={(id) => {
           setSnapshotPolicy("");

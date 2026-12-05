@@ -32,14 +32,17 @@ COPY internal/modules/flows/testdata/changed.json /src/internal/modules/flows/te
 RUN NODE_OPTIONS=--max-old-space-size=2048 npm run build
 
 FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS server
-ARG TARGETOS TARGETARCH VERSION=dev
+# EDITION is the edition Core runs when WMI_EDITION is not set
+# (docs/EDITIONS.md): full here, the app's own for a standalone app's image
+# (scripts/image-args.sh). Every edition is the same binary otherwise.
+ARG TARGETOS TARGETARCH VERSION=dev EDITION=full
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/ ./cmd/
 COPY internal/ ./internal/
 RUN export CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
- && flags="-s -w -X wemanageit/internal/version.Version=$VERSION" \
+ && flags="-s -w -X wemanageit/internal/version.Version=$VERSION -X wemanageit/internal/edition.Default=$EDITION" \
  && go build -trimpath -ldflags="$flags" -o /out/wemanageit ./cmd/server \
  && go build -trimpath -ldflags="$flags" -o /out/wmi ./cmd/wmi
 
@@ -108,15 +111,13 @@ RUN set -eu; \
     echo "$sum  /tmp/omnictl" | sha256sum -c -; \
     install -m 0755 /tmp/omnictl /usr/local/bin/omnictl
 
-FROM ${ALPINE_IMAGE}
-ARG VERSION=dev
-# git fetches repositories, deno runs Actions, trivy makes SBOMs and finds
-# vulnerabilities, helm renders and installs charts, kubectl runs the
-# browser kubectl shell, omnictl provisions Talos clusters, tini reaps the
-# git, deno, docker, trivy, helm, kubectl and omnictl processes Core starts,
-# su-exec starts Core as the wmi user, and bubblewrap runs process
-# sandboxes for Actions, app builds and plugins (not setuid: it needs user
-# namespaces, which the container must allow; see
+# What every edition's image holds; the targets below finish it.
+FROM ${ALPINE_IMAGE} AS core
+# git fetches repositories, deno runs Actions and script monitors, tini
+# reaps the git, deno, docker, trivy, helm, kubectl and omnictl processes
+# Core starts, su-exec starts Core as the wmi user, and bubblewrap runs
+# process sandboxes for Actions, app builds and plugins (not setuid: it
+# needs user namespaces, which the container must allow; see
 # docs/security/04-release-integrity.md). bubblewrap is pinned to 0.12.0,
 # Alpine 3.24's; ~ accepts the package's rebuilds.
 RUN apk add --no-cache ca-certificates git deno tini tzdata su-exec bubblewrap~0.12.0 \
@@ -132,8 +133,6 @@ COPY --chmod=0755 scripts/wmi-entrypoint.sh /usr/local/bin/wmi-entrypoint
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/docker-compose
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
-COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
-COPY --from=helm /usr/local/bin/helm /usr/local/bin/kubectl /usr/local/bin/omnictl /usr/local/bin/
 COPY --from=server /out/wemanageit /app/wemanageit
 COPY --from=server /out/wmi /usr/local/bin/wmi
 # Agent binaries that the install command from Add environment downloads.
@@ -141,11 +140,41 @@ COPY --from=agents /out /app/agents
 COPY --from=web /src/web/dist /app/web
 WORKDIR /app
 ENV LISTEN_ADDR=0.0.0.0:8080 DATA_DIR=/data WEB_DIR=/app/web DENO_BIN=/usr/bin/deno AGENT_DIR=/app/agents
-LABEL org.opencontainers.image.title="WeManageIt server" \
-      org.opencontainers.image.description="WeManageIt Core: manage Docker engines, Compose stacks, Kubernetes clusters and agent-managed servers from one web app." \
-      org.opencontainers.image.version="$VERSION" \
-      org.opencontainers.image.licenses="AGPL-3.0-only"
 EXPOSE 8080
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD wget -q -O /dev/null http://127.0.0.1:8080/readyz || wget -q -O /dev/null http://127.0.0.1:8081/readyz || exit 1
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/wmi-entrypoint", "/app/wemanageit"]
+
+# A standalone app's image (--target edition, with EDITION and IMAGE_TITLE
+# from scripts/image-args.sh; docs/EDITIONS.md): the same
+# Core, which runs EDITION unless WMI_EDITION says otherwise, without the
+# tools only modules the apps do not run use (Trivy, Helm, kubectl and
+# omnictl); edition-scanner below adds Trivy back for WeSecureIt. Running
+# more with WMI_MODULES may need the full image.
+FROM core AS edition
+ARG VERSION=dev IMAGE_TITLE=WeManageIt
+LABEL org.opencontainers.image.title="$IMAGE_TITLE" \
+      org.opencontainers.image.description="$IMAGE_TITLE, a standalone app of WeManageIt: the same Core, running only its own part (docs/EDITIONS.md)." \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+
+# A standalone app whose part scans for vulnerabilities (--target
+# edition-scanner; WeSecureIt, docs/WESECUREIT.md): the edition image with
+# Trivy, which Core runs to make SBOMs of images and of the package
+# databases agents send, and to match them against its advisory database.
+# Helm, kubectl and omnictl stay out, and the other apps' images do not
+# change.
+FROM edition AS edition-scanner
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+
+# The full WeManageIt: the default target. trivy makes SBOMs and finds
+# vulnerabilities, helm renders and installs charts, kubectl runs the
+# browser kubectl shell and omnictl provisions Talos clusters.
+FROM core AS full
+ARG VERSION=dev
+COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
+COPY --from=helm /usr/local/bin/helm /usr/local/bin/kubectl /usr/local/bin/omnictl /usr/local/bin/
+LABEL org.opencontainers.image.title="WeManageIt server" \
+      org.opencontainers.image.description="WeManageIt Core: manage Docker engines, Compose stacks, Kubernetes clusters and agent-managed servers from one web app." \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"

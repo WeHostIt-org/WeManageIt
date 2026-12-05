@@ -47,6 +47,7 @@ var moduleRules = map[string]string{
 	"/api/backup-repositories":                    "backuppolicies",
 	"/api/backup-restores":                        "backuppolicies",
 	"/api/backup-restore-tests":                   "backuppolicies",
+	"/api/backup-servers":                         "backuppolicies",
 	"/api/backup-snapshots":                       "backuppolicies",
 	"/api/backups":                                "backups",
 	"/api/badge":                                  "uptime",

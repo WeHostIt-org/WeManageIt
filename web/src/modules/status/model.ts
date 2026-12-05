@@ -1,6 +1,7 @@
 // Types and helpers of the Status workspace: uptime monitors, their state
 // and history, tags, proxies, maintenance windows and settings.
 import type { Tone } from "../../components/workspace";
+import { currentEdition } from "../../lib/edition";
 
 export type MonitorStatus =
   "up" | "down" | "pending" | "maintenance" | "paused" | "unknown";
@@ -324,10 +325,16 @@ export type MonitorVantage = {
   degraded: boolean;
 };
 
+// Labels that name Core say the app's own name (lib/edition), read when
+// shown.
 export const whereLabel: Record<Exclude<Where, "">, string> = {
-  core: "WeManageIt only",
+  get core() {
+    return currentEdition().product + " only";
+  },
   agents: "Agents only",
-  "core+agents": "WeManageIt and agents",
+  get "core+agents"() {
+    return currentEdition().product + " and agents";
+  },
 };
 
 export const statusTone: Record<MonitorStatus, Tone> = {
@@ -1195,7 +1202,9 @@ export type DomainTls = "acme" | "internal" | "proxy";
 
 export const domainTlsLabel: Record<DomainTls, string> = {
   acme: "Automatic certificate (Let's Encrypt)",
-  internal: "WeManageIt's own authority",
+  get internal() {
+    return currentEdition().product + "'s own authority";
+  },
   proxy: "My reverse proxy",
 };
 

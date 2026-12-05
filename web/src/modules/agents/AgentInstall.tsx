@@ -5,6 +5,7 @@ import { ErrorBox, Field } from "../../components/ui";
 import { AgentOptionList } from "./AgentOptionList";
 import { agentOptions, available } from "./agentOptions";
 import { poll } from "../../lib/poll";
+import { currentEdition } from "../../lib/edition";
 
 // installOptions are the options a new Server can start with.
 const installOptions = agentOptions.filter((o) => o.install);
@@ -200,8 +201,8 @@ export default function AgentInstall({
       >
         <h3 id="agent-allow-title">What Should This Server Allow?</h3>
         <p className="muted small">
-          These are set on the Server, not from WeManageIt: change them later
-          with Change Agent Options on the Server.
+          These are set on the Server, not from {currentEdition().product}:
+          change them later with Change Agent Options on the Server.
         </p>
         <AgentOptionList
           ticked={ticked}

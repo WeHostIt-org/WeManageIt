@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
 )
 
@@ -1202,7 +1203,7 @@ func (m *Module) test(w http.ResponseWriter, r *http.Request) {
 		if a.ID != r.PathValue("id") {
 			continue
 		}
-		n := Notification{Event: "test", Alert: Alert{Type: Test, Level: "info", Title: "Test notification from WeManageIt", Message: "Alerter " + a.Name + " is set up. Sent by " + platform.CurrentUser(r).Username + ".", StartedAt: m.now()}, Links: m.links(r.Context())}
+		n := Notification{Event: "test", Alert: Alert{Type: Test, Level: "info", Title: "Test notification from " + edition.Product(), Message: "Alerter " + a.Name + " is set up. Sent by " + platform.CurrentUser(r).Username + ".", StartedAt: m.now()}, Links: m.links(r.Context())}
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
 		if err := m.send(ctx, a, n); err != nil {

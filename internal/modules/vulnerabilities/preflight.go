@@ -31,7 +31,9 @@ func (m *Module) dryTargets(ctx context.Context, environmentID string, names []s
 	case err != nil:
 		check("Redeploy", false, err.Error())
 	case len(unmanaged) > 0:
-		check("Redeploy", false, "WeManageIt does not redeploy "+strings.Join(unmanaged, "; ")+". Exclude them from the plan, or the run leaves them to a person")
+		check("Redeploy", false, product()+" does not redeploy "+strings.Join(unmanaged, "; ")+". Exclude them from the plan, or the run leaves them to a person")
+	case !m.stacksIncluded():
+		check("Redeploy", true, "Its containers are standalone")
 	default:
 		check("Redeploy", true, "Its containers are standalone or in saved Stacks")
 	}

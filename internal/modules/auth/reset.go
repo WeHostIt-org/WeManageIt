@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
 )
 
@@ -136,7 +137,7 @@ func (m *Module) testMail(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("Set the mail server first")
 	}
 	if err == nil {
-		err = m.send(r.Context(), s, in.To, "WeManageIt test message", "This is a test message from WeManageIt's account email settings.")
+		err = m.send(r.Context(), s, in.To, edition.Product()+" test message", "This is a test message from "+edition.Product()+"'s account email settings.")
 	}
 	if err != nil {
 		platform.Error(w, 502, "Sending failed: "+err.Error())
@@ -263,9 +264,9 @@ func (m *Module) sendReset(ctx context.Context, settings AuthSettings, mailer Ma
 		return
 	}
 	link := strings.TrimRight(settings.PublicURL, "/") + "/?reset=" + token
-	body := "Someone asked to reset the WeManageIt password of " + username + ".\n\nTo choose a new password, open this link within 30 minutes. It works once:\n\n" + link +
+	body := "Someone asked to reset the " + edition.Product() + " password of " + username + ".\n\nTo choose a new password, open this link within 30 minutes. It works once:\n\n" + link +
 		"\n\nResetting signs out every session of the account. If you did not ask for this, ignore this message; your password stays the same."
-	if serr := m.send(ctx, mailer, email, "Reset your WeManageIt password", body); serr != nil {
+	if serr := m.send(ctx, mailer, email, "Reset your "+edition.Product()+" password", body); serr != nil {
 		audit(id, "failed")
 	} else {
 		audit(id, "success")

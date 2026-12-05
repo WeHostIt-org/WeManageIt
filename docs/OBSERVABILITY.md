@@ -50,6 +50,8 @@ Retention is set under **Observe → Telemetry Storage → Retention**: raw samp
 
 Telemetry Storage's **Thresholds** panel shows when an instance outgrows Postgres (for example more than 50 000 active series, 5 000 samples a second, 5 million log lines a day or 100 spans a second) and recommends an engine. Install one from **Integrations → Marketplace → Core Add-Ons** (VictoriaMetrics, VictoriaLogs, Jaeger v2, or VictoriaTraces as an experiment). It then appears under **Installed Add-Ons** with **Use as … Store**. You can also choose **Change** on a signal under **Engines** and point at an existing engine by address. With **Copy existing data to the new store**, WeManageIt writes to both while it copies the past, then reads from the engine. Changing a store asks you to confirm your sign-in. The engines are reached only by Core, on a private address; people never query them directly.
 
+WeObserveIt, the Observe edition as an app of its own, keeps every signal in Postgres: it has no storage engines, Collectors or Profiles, which come with Core add-ons ([Installing WeObserveIt](WEOBSERVEIT.md#what-weobserveit-leaves-out)).
+
 ## Who sees what
 
 Every query runs as the person asking. WeManageIt's own data carries the server it came from (`wmi_environment`) and the workspace (`wmi_tenant`), set from the sender's identity, never from the payload; the query engine adds the caller's servers to every selector after parsing, so no query text can widen it. In resource mode you see the servers you may read; logs also need the logs permission on the server, as container logs do. External data sources list the people and groups who may query them (everyone with access to Observe when the list is empty); administrators can always query.

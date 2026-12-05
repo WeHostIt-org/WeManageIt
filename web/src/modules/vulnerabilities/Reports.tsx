@@ -3,6 +3,7 @@ import { Download, Send, Sparkles } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, TableWrap } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
+import { serves, useEdition } from "../../lib/edition";
 import { date, type Draft, type Overview, type ReportDelivery } from "./shared";
 
 const reports: [string, string, string][] = [
@@ -113,6 +114,8 @@ export function ReportsTab({
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
   const admin = role === "admin";
+  // Backup coverage needs backup policies, which WeSecureIt leaves out.
+  const withBackups = serves(useEdition(), "backuppolicies");
   async function load() {
     try {
       setSent(await api<ReportDelivery[]>("/vulnerabilities/reports"));
@@ -144,12 +147,19 @@ export function ReportsTab({
           </thead>
           <tbody>
             {reports
-              .filter(([kind]) => kind !== "backups" || role !== "viewer")
+              .filter(
+                ([kind]) =>
+                  kind !== "backups" || (role !== "viewer" && withBackups),
+              )
               .map(([kind, label, hint]) => (
                 <tr key={kind}>
                   <td>
                     <strong>{label}</strong>
-                    <small className="muted">{hint}</small>
+                    <small className="muted">
+                      {kind === "summary" && !withBackups
+                        ? "Evidence freshness, unresolved risk and the most urgent findings."
+                        : hint}
+                    </small>
                   </td>
                   <td>
                     <div className="button-row">

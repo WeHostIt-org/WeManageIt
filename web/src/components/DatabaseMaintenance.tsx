@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { Brand } from "./ui";
+import { currentEdition } from "../lib/edition";
 
 // What GET /api/maintenance answers while Core updates its database before
 // starting (internal/pgmaint). It names no table, index or value.
@@ -214,15 +215,15 @@ export function DatabaseMaintenance({ initial }: { initial?: Maintenance }) {
   let headline = "Updating the Database",
     lede =
       state?.reason === "collation"
-        ? "PostgreSQL now orders text differently, so WeManageIt rebuilds its text indexes. This runs once, by itself. Your Servers and their workloads keep running; WeManageIt opens here when it is done."
-        : `WeManageIt${state?.version ? " " + state.version : ""} adds pgvector to its PostgreSQL. This runs once, by itself. Your Servers and their workloads keep running; WeManageIt opens here when it is done.`,
+        ? `PostgreSQL now orders text differently, so ${currentEdition().product} rebuilds its text indexes. This runs once, by itself. Your Servers and their workloads keep running; ${currentEdition().product} opens here when it is done.`
+        : `${currentEdition().product}${state?.version ? " " + state.version : ""} adds pgvector to its PostgreSQL. This runs once, by itself. Your Servers and their workloads keep running; ${currentEdition().product} opens here when it is done.`,
     tone = "busy";
   if (outcome === "done") {
     headline = "Database Updated";
     lede =
       state?.reason === "collation"
-        ? "The text indexes are rebuilt. Opening WeManageIt…"
-        : "PostgreSQL now has pgvector, and vector stores use indexed search. Opening WeManageIt…";
+        ? `The text indexes are rebuilt. Opening ${currentEdition().product}…`
+        : `PostgreSQL now has pgvector, and vector stores use indexed search. Opening ${currentEdition().product}…`;
     tone = "good";
   } else if (outcome === "kept") {
     headline = "Kept the Previous Database";
@@ -256,7 +257,7 @@ export function DatabaseMaintenance({ initial }: { initial?: Maintenance }) {
         <h1 id="maintenance-title">{headline}</h1>
         <p className="upgrade-lede" role="status" aria-live="polite">
           {restarting && outcome !== "running"
-            ? "WeManageIt is starting; this page opens it as soon as it answers."
+            ? `${currentEdition().product} is starting; this page opens it as soon as it answers.`
             : lede}
         </p>
         <MaintenanceSteps steps={steps} />

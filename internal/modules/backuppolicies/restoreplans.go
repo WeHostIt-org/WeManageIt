@@ -153,7 +153,7 @@ func (m *Module) planRestore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if repositoryID == nil {
-		platform.Error(w, 409, "This snapshot's repository was removed from WeManageIt; add it again with its password to restore from it")
+		platform.Error(w, 409, repositoryRemoved("restore from it"))
 		return
 	}
 	spec := planSpec{Snapshot: snapshot, Paths: in.Paths, Destination: in.Destination, Target: strings.TrimSpace(in.Target), Overwrite: in.Overwrite}

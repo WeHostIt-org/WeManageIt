@@ -62,6 +62,10 @@ type Module struct {
 	MayTarget func(ctx context.Context, userID, action, target string) bool
 	// Alert raises an alert (blocked starts); nil raises none.
 	Alert func(ctx context.Context, e alerts.Event) error
+	// Serves says whether Core's edition serves a module (internal/edition);
+	// nil serves every module. Steps of other modules are refused on save
+	// and on run (edition.go).
+	Serves func(module string) bool
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -395,6 +399,9 @@ func (e *TargetError) Error() string {
 func (m *Module) buildPlan(ctx context.Context, p Procedure) (plan, error) {
 	out := plan{ProcedureID: p.ID, Version: p.Version, Stages: []plannedStage{}}
 	if err := validate(p); err != nil {
+		return out, err
+	}
+	if err := m.served(p); err != nil {
 		return out, err
 	}
 	targets, err := m.targets(ctx)

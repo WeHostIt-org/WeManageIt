@@ -39,6 +39,12 @@ type Check struct {
 	Since *time.Time `json:"since,omitempty"`
 }
 
+// Condition is a check that is failing, from outside this package (see
+// Module.Conditions). Level is warning or critical.
+type Condition struct {
+	Key, Title, Level, Detail, Action string
+}
+
 // OpenAlert is an open Instance health alert.
 type OpenAlert struct {
 	ID           int64     `json:"id"`
@@ -70,7 +76,11 @@ type Module struct {
 	DataDir string
 	// Liveness is how long a worker may go without a heartbeat.
 	Liveness time.Duration
-	Now      func() time.Time
+	// Conditions are further checks from the rest of Core, such as data
+	// the edition does not run; each is raised like the built-in checks
+	// while it is returned, and resolves once it is not.
+	Conditions func(ctx context.Context) []Condition
+	Now        func() time.Time
 
 	mu       sync.Mutex
 	started  time.Time
@@ -146,6 +156,11 @@ func (m *Module) Evaluate(ctx context.Context) []Check {
 		}
 	}
 	m.interrupted(ctx, now)
+	if m.Conditions != nil {
+		for _, c := range m.Conditions(ctx) {
+			add(c.Key, c.Title, &failure{level: c.Level, detail: c.Detail, action: c.Action})
+		}
+	}
 
 	failing := map[string]failure{}
 	for _, f := range found {

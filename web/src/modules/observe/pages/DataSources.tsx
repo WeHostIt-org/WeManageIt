@@ -24,6 +24,7 @@ import {
 } from "./api";
 import { LiveForm, Note, useLiveForm, useLoad } from "./common";
 import { newTarget } from "./QueryEditors";
+import { currentEdition, serves } from "../../../lib/edition";
 
 export function healthStatus(
   h: Health | undefined,
@@ -154,7 +155,11 @@ export default function DataSources({
                           {d.url ? ` · ${d.url}` : ""}
                         </span>
                       </th>
-                      <td>{d.builtin ? "WeManageIt" : kindName(d.kind)}</td>
+                      <td>
+                        {d.builtin
+                          ? currentEdition().product
+                          : kindName(d.kind)}
+                      </td>
                       <td>
                         <Status tone={tone}>{word}</Status>
                         {d.health?.error && (
@@ -331,11 +336,15 @@ function SourceForm({
   const allUsers = useLoad(() =>
     api<ListedUser[]>("/users").catch(() => [] as ListedUser[]),
   );
+  // Plugin connections only where the edition runs plugins.
+  const withPlugins = serves(currentEdition(), "plugins");
   const plugins = useLoad(
     () =>
-      api<{ id: string; manifest: { name: string } }[]>("/plugins").catch(
-        () => [],
-      ),
+      withPlugins
+        ? api<{ id: string; manifest: { name: string } }[]>("/plugins").catch(
+            () => [],
+          )
+        : Promise.resolve([]),
     [],
   );
   const [connections, setConnections] = useState<
@@ -540,10 +549,10 @@ function SourceForm({
                 Allow private network addresses
               </label>
               <p className="muted ox-small">
-                WeManageIt refuses loopback, link-local and private addresses by
-                default so a data source cannot be used to reach internal
-                services. Allow it only for a source you run on your own
-                network.
+                {currentEdition().product} refuses loopback, link-local and
+                private addresses by default so a data source cannot be used to
+                reach internal services. Allow it only for a source you run on
+                your own network.
               </p>
               <Field
                 label="Connect through"
@@ -553,7 +562,7 @@ function SourceForm({
                   value={viaAgent}
                   onChange={(e) => setViaAgent(e.target.value)}
                 >
-                  <option value="">WeManageIt directly</option>
+                  <option value="">{currentEdition().product} directly</option>
                   {environments
                     .filter((e) => e.kind !== "kubernetes")
                     .map((e) => (
@@ -571,7 +580,7 @@ function SourceForm({
                 />
                 Default data source for Explore and new panels
               </label>
-              {kind.pluginCredentials && (
+              {kind.pluginCredentials && withPlugins && (
                 <fieldset className="ox-secrets">
                   <legend>Use a plugin connection</legend>
                   <p className="muted ox-small">

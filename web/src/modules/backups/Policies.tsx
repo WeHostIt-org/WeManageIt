@@ -44,6 +44,7 @@ type RetentionPreview = {
   }[];
 };
 import { useLive } from "../../lib/live";
+import { currentEdition } from "../../lib/edition";
 import { JobDialog, type Job } from "../jobs/Executions";
 import type { Repository } from "./Repositories";
 import Variables, { envOf, rowsOf, type Row } from "./Variables";
@@ -884,8 +885,8 @@ function Editor({
               )}
               <p className="muted">
                 Without this, an interrupted backup fails. Restores are never
-                tried again, and neither is anything interrupted by restarting
-                WeManageIt.
+                tried again, and neither is anything interrupted by restarting{" "}
+                {currentEdition().product}.
               </p>
 
               <h3>Schedule</h3>

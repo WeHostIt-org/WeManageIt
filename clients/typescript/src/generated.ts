@@ -168,6 +168,9 @@ export type BackupRestoreTestInput = { environmentId?: string; paths?: string[] 
 export type BackupRetentionPreview = { destinations: ({ error: string; id: string; keep: ({ held: boolean; id: string; paths: string[] | null; time: string; })[] | null; name: string; reason: string; remove: ({ held: boolean; id: string; paths: string[] | null; time: string; })[] | null; })[] | null; held: number; prune: boolean; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; };
 export type BackupRetentionPreviewInput = { retention?: Record<string, unknown>; };
 export type BackupRunPlan = { confirm?: string; digest: string; };
+export type BackupServer = { environmentId: string; lastRun: { error: string; finishedAt: string | null; jobId: string; policy: string; policyId: string; startedAt: string; status: string; } | null; lastSuccess: string | null; newestPoint: string | null; nextRun: string | null; policies: ({ destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; id: string; lastRun: { error: string; finishedAt: string | null; jobId: string; policy: string; policyId: string; startedAt: string; status: string; } | null; lastSuccess: string | null; name: string; nextRun: string | null; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; schedule: string; sources: ({ container: string; kind: string; mode: string; name: string; paths: string[] | null; volume: string; })[] | null; timezone: string; })[] | null; recoveryPoints: number; server: string; staleHours: number; status: string; };
+export type BackupServerDetail = { environmentId: string; lastRun: { error: string; finishedAt: string | null; jobId: string; policy: string; policyId: string; startedAt: string; status: string; } | null; lastSuccess: string | null; newestPoint: string | null; nextRun: string | null; points: ({ bytes: number; host: string; id: string; paths: string[] | null; policy: string; policyId: string; repository: string; repositoryId: string; snapshot: string; time: string; })[] | null; policies: ({ destinations: ({ name: string; repositoryId: string; })[] | null; enabled: boolean; id: string; lastRun: { error: string; finishedAt: string | null; jobId: string; policy: string; policyId: string; startedAt: string; status: string; } | null; lastSuccess: string | null; name: string; nextRun: string | null; retention: { daily: number; hold: string[] | null; hourly: number; last: number; monthly: number; prune: boolean; weekly: number; yearly: number; } | null; schedule: string; sources: ({ container: string; kind: string; mode: string; name: string; paths: string[] | null; volume: string; })[] | null; timezone: string; })[] | null; recoveryPoints: number; server: string; staleHours: number; status: string; };
+export type BackupServerRun = { jobs: ({ actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; id: string; interrupted: boolean; kind: string; label: string; output: string; parentId: string; peakMemory: number | null; priority: number; progress: { data: Record<string, unknown> | null; events: number; message: string; percent: number | null; } | null; remote: boolean; resolution: string; resolvedAt: string | null; resolvedBy: string; resource: string; runAfter: string | null; scrubbed: boolean; sequence: number; stageIndex: number | null; startedAt: string | null; state: string; tag: string; waiting: { code: string; link: string; linkLabel: string; reason: string; } | null; })[] | null; running: string[] | null; };
 export type BackupSettings = { retention: number; version: number; };
 export type BackupSnapshotPage = { detached: ({ key: string; name: string; snapshots: number; url: string; })[] | null; hosts: string[] | null; items: ({ added: number; bytes: number; files: number; hold: { by: string; expiresAt: string | null; reason: string; } | null; host: string; id: string; jobId: string; lastTest: { at: string; status: string; } | null; paths: string[] | null; policyId: string; policyName: string; provenance: string; recordedAt: string; recordedBy: string; repositoryId: string; repositoryName: string; repositoryUrl: string; runId: string; snapshot: string; source: string; tags: string[] | null; time: string; volume: string; })[] | null; nextCursor: string; };
 export type BackupSyncResult = { queued: string[] | null; skipped: ({ name: string; reason: string; })[] | null; };
@@ -9356,6 +9359,24 @@ export interface Operations {
    */
   backUpNow(id: string): Promise<Job>;
   /**
+   * List Servers' backups.
+   * For each agent Server, rolled up from the policies that back it up: status (unprotected, never, failed, partial, running, overdue or protected; overdue is no success within staleHours, 48), the newest run of its enabled policies with its error and execution, the last success, the soonest scheduled run, every policy (enabled or not) with its sources, schedule, retention, repositories and newest run, and the count and newest time of its recovery points in the catalog.
+   * `GET /api/backup-servers` · requires administrator.
+   */
+  listServersBackups(query?: Query): Promise<BackupServer[]>;
+  /**
+   * Read a Server's backups.
+   * The Server's backups as listed, with its 20 newest recovery points: time, policy, repository, paths and size. 404 when the Server is not an agent Server that can back up.
+   * `GET /api/backup-servers/{id}` · requires administrator.
+   */
+  readServerSBackups(id: string, query?: Query): Promise<BackupServerDetail>;
+  /**
+   * Back up a Server now.
+   * Queues a backup.run execution of each enabled policy that backs up the Server, as each policy's Back Up Now does. Policies already running are listed in running and left to finish. 400 when no enabled policy backs it up.
+   * `POST /api/backup-servers/{id}/run` · requires administrator.
+   */
+  backUpServerNow(id: string): Promise<Job>;
+  /**
    * List imports.
    * The last 100 scans of Komodo or Portainer, newest first; items counts applied items.
    * `GET /api/imports` · requires administrator.
@@ -11498,6 +11519,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpDatabaseNow: ["POST","/api/backups",[],false],
   backUpNow: ["POST","/api/backup-policies/{id}/run",["id"],false],
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
+  backUpServerNow: ["POST","/api/backup-servers/{id}/run",["id"],false],
   backfillPipeline: ["POST","/api/pipelines/{id}/backfill",["id"],true],
   banAddressOnSeveralServers: ["POST","/api/fail2ban/ban",[],true],
   banAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/ban",["id"],true],
@@ -12180,6 +12202,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
   listServerSDisksForBareMetalRestore: ["GET","/api/backup-recovery/disks",[],false],
   listServerSFail2banHistory: ["GET","/api/environments/{id}/fail2ban/events",["id"],false],
+  listServersBackups: ["GET","/api/backup-servers",[],false],
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
   listShareSGrants: ["GET","/api/file-shares/{id}/grants",["id"],false],
@@ -12576,6 +12599,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServerSBackups: ["GET","/api/backup-servers/{id}",["id"],false],
   readServerSConnectorOptions: ["GET","/api/file-connectors/servers/{environment}",["environment"],false],
   readServerSCosts: ["GET","/api/costs/servers/{id}",["id"],false],
   readServerSFail2ban: ["GET","/api/environments/{id}/fail2ban",["id"],false],

@@ -32,6 +32,9 @@ type Report struct {
 	Readiness   []Readiness `json:"readiness"`
 	Columns     []string    `json:"columns"`
 	Rows        [][]string  `json:"rows"`
+	// noBackups leaves recovery readiness out, where the edition has no
+	// backup policies.
+	noBackups bool
 }
 
 // Freshness is when the evidence was gathered.
@@ -171,7 +174,9 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 	}
 	rows.Close()
 	// Recovery readiness.
-	if m.hasTable(ctx, "backup_policies") {
+	// Only where the edition runs backup policies (not in WeSecureIt).
+	r.noBackups = !m.backupsIncluded()
+	if !r.noBackups && m.hasTable(ctx, "backup_policies") {
 		maxAge := time.Duration(max(g.Remediation.BackupMaxAgeHours, 48)) * time.Hour
 		rows, err := m.DB.Query(ctx, `SELECT e.id::text,e.name,count(DISTINCT p.id),count(DISTINCT l.repository_id),
  (SELECT max(r.finished_at) FROM backup_runs r JOIN backup_policies q ON q.id=r.policy_id WHERE q.environment_id=e.id AND r.status='succeeded'),
@@ -280,6 +285,9 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 			r.Rows = append(r.Rows, []string{a.Kind, redact(a.Name), a.Identity, a.Platform, a.OS, a.Coverage, fmt.Sprint(a.Components), a.Format, status, at, fmt.Sprint(open), strings.Join(servers, ", ")})
 		}
 	case "backups":
+		if r.noBackups {
+			return r, errors.New("Backup coverage reports are not included in " + product() + ", which has no backup policies")
+		}
 		r.Title = "Backup coverage and recovery readiness"
 		r.Columns = []string{"Server", "Readiness", "Policies", "Repositories", "Last successful backup", "Age (hours)"}
 		for _, x := range r.Readiness {
@@ -373,8 +381,10 @@ func (r Report) Markdown() string {
 	fmt.Fprintf(&b, "- Risk accepted: %d · mitigated, not fixed: %d (residual risk high %d, medium %d, low %d) · suppressed: %d\n", r.Risk.Accepted, r.Risk.Mitigated,
 		r.Risk.ResidualRisk["high"], r.Risk.ResidualRisk["medium"], r.Risk.ResidualRisk["low"], r.Risk.Suppressed)
 	fmt.Fprintf(&b, "- Exceptions expiring within 14 days: %d\n", r.Risk.ExpiringSoon)
-	b.WriteString("\n## Recovery readiness\n\n")
-	if len(r.Readiness) == 0 {
+	if !r.noBackups {
+		b.WriteString("\n## Recovery readiness\n\n")
+	}
+	if len(r.Readiness) == 0 && !r.noBackups {
 		b.WriteString("- No backup information\n")
 	}
 	for _, x := range r.Readiness {
@@ -416,7 +426,7 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	format := r.URL.Query().Get("format")
-	name := "wemanageit-" + kind + "-" + report.GeneratedAt.Format("20060102")
+	name := strings.ToLower(product()) + "-" + kind + "-" + report.GeneratedAt.Format("20060102")
 	platform.Audit(m.DB, r, "vulnerability.report.download", kind, "success")
 	switch format {
 	case "", "json":

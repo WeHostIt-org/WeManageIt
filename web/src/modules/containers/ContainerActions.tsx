@@ -23,6 +23,7 @@ import LogViewer from "./LogViewer";
 import { RemoveContainer } from "./RemoveContainer";
 import { removalOff, settingsLink } from "./removal";
 import MoveDialog from "../moves/MoveDialog";
+import { serves, useEdition } from "../../lib/edition";
 import { JobDialog, type Job } from "../jobs/Executions";
 import {
   ContainerPanels,
@@ -124,6 +125,9 @@ export default function ContainerActions({
       up: boolean;
     } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  // Terminals and moves to another Server are parts of their own, which
+  // standalone apps (WeSecureIt) leave out.
+  const edition = useEdition();
   function place(button: HTMLButtonElement) {
     const r = button.getBoundingClientRect();
     // Open upwards near the bottom of the window.
@@ -277,7 +281,7 @@ export default function ContainerActions({
           ],
         ]
       : []),
-    ...(admin && running
+    ...(admin && running && serves(edition, "terminals")
       ? [
           [
             "Open terminal",
@@ -289,6 +293,10 @@ export default function ContainerActions({
                 container: target.name,
               }),
           ] as [string, typeof Square, () => void],
+        ]
+      : []),
+    ...(admin && running
+      ? [
           ["Run a command", Terminal, () => setCommand(true)] as [
             string,
             typeof Square,
@@ -314,7 +322,10 @@ export default function ContainerActions({
           ],
         ]
       : []),
-    ...(admin && !target.project && environments.length > 1
+    ...(admin &&
+    !target.project &&
+    environments.length > 1 &&
+    serves(edition, "moves")
       ? [
           ["Move to another Server", ArrowRightLeft, () => setMoving(true)] as [
             string,

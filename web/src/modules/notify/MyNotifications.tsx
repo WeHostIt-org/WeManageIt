@@ -30,6 +30,7 @@ import {
   type QuietHours,
 } from "./myModel";
 import "./notify.css";
+import { currentEdition, serves } from "../../lib/edition";
 
 // MyNotifications is everyone's own page (docs/NOTIFICATIONS.md#the-inbox-and-my-notifications):
 // contact methods (the same as My On-call's), quiet hours, preferences by
@@ -64,6 +65,9 @@ export function MyNotifications() {
     } catch (e) {
       setError(message(e));
     }
+    // Contact methods belong to Incidents, which a standalone app may leave
+    // out (docs/EDITIONS.md).
+    if (!serves(currentEdition(), "incidents")) return setMethods([]);
     api<ContactMethod[]>("/me/contact-methods")
       .then(setMethods)
       .catch(() => setMethods([]));

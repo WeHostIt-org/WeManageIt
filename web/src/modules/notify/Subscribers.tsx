@@ -51,6 +51,7 @@ import {
   type Unsubscribe,
 } from "./subscribersModel";
 import "./notify.css";
+import { currentEdition, serves } from "../../lib/edition";
 
 // Subscribers is the Notifications workspace's people page
 // (docs/NOTIFICATIONS.md#subscribers): People (people with accounts and
@@ -726,9 +727,11 @@ function AudienceDialog({
     api<Named[]>("/iam/groups")
       .then(setGroups)
       .catch(() => setGroups([]));
-    api<Named[]>("/oncall/schedules")
-      .then(setSchedules)
-      .catch(() => setSchedules([]));
+    // On-call schedules belong to Incidents (docs/EDITIONS.md).
+    if (serves(currentEdition(), "incidents"))
+      api<Named[]>("/oncall/schedules")
+        .then(setSchedules)
+        .catch(() => setSchedules([]));
     api<{ kinds: { name: string; label: string }[] }>("/iam/catalog")
       .then((c) => setResourceKinds(c.kinds))
       .catch(() => setResourceKinds([]));
@@ -849,7 +852,10 @@ function AudienceDialog({
           </Field>
         )}
         {kind === "group" && (
-          <Field label="Group" hint="Everyone in the WeManageIt group.">
+          <Field
+            label="Group"
+            hint={`Everyone in the ${currentEdition().product} group.`}
+          >
             <select
               value={ref.groupId ?? ""}
               onChange={(e) => setRef({ ...ref, groupId: e.target.value })}
@@ -1421,6 +1427,7 @@ function PersonMethods({ sub, admin }: { sub: Subscriber; admin: boolean }) {
   const [methods, setMethods] = useState<ContactMethod[] | null>(null);
   useEffect(() => {
     if (!admin || !sub.userId) return;
+    if (!serves(currentEdition(), "incidents")) return setMethods([]);
     api<{ methods: ContactMethod[] }>(`/users/${sub.userId}/contact-summary`)
       .then((s) => setMethods(s.methods))
       .catch(() => setMethods([]));

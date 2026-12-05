@@ -2,6 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { LogOut } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { ErrorBox, Field, Modal, SectionTitle } from "../../components/ui";
 import {
   Ago,
@@ -204,7 +205,8 @@ export default function Identity() {
       setError(message(e));
     }
     // Workspaces are optional context: without them, workspace targets
-    // are simply not offered.
+    // are simply not offered. A standalone app has none.
+    if (!serves(currentEdition(), "workspaces")) return;
     void api<WorkspaceRef[]>("/workspaces")
       .then((w) => setWorkspaces(w.map(({ id, name }) => ({ id, name }))))
       .catch(() => setWorkspaces([]));
@@ -395,6 +397,7 @@ function UserAccess({
   users: AuthUser[];
   onBack: () => void;
 }) {
+  const workspaces = serves(useEdition(), "workspaces");
   const [a, setA] = useState<Access | null>(null),
     [role, setRole] = useState(""),
     [confirm, setConfirm] = useState<"role" | "sessions" | null>(null),
@@ -603,23 +606,25 @@ function UserAccess({
                 ))
               )}
             </Panel>
-            <Panel
-              title="Automation Workspaces"
-              meta={`${a.workspaces.length}`}
-            >
-              {a.workspaces.length === 0 ? (
-                <p className="muted">No workspace memberships.</p>
-              ) : (
-                <ul className="identity-list">
-                  {a.workspaces.map((w) => (
-                    <li key={w.id + w.via}>
-                      <strong>{w.name}</strong> {w.role}
-                      <small className="muted"> · {w.via}</small>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
+            {workspaces && (
+              <Panel
+                title="Automation Workspaces"
+                meta={`${a.workspaces.length}`}
+              >
+                {a.workspaces.length === 0 ? (
+                  <p className="muted">No workspace memberships.</p>
+                ) : (
+                  <ul className="identity-list">
+                    {a.workspaces.map((w) => (
+                      <li key={w.id + w.via}>
+                        <strong>{w.name}</strong> {w.role}
+                        <small className="muted"> · {w.via}</small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            )}
           </div>
           <Panel
             title="Sessions"
@@ -916,9 +921,9 @@ function ReleaseSignIn({
         </p>
         <p>
           Afterwards the sign-in creates no account on its own. It reaches
-          WeManageIt again only when someone links it under Account &amp;
-          security, or accepts an invitation with it. The release is audited and
-          alerts administrators.
+          {currentEdition().product} again only when someone links it under
+          Account &amp; security, or accepts an invitation with it. The release
+          is audited and alerts administrators.
         </p>
         <Field
           label="Reason"

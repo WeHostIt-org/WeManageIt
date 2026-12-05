@@ -34,6 +34,7 @@ import {
   type Tag,
 } from "./model";
 import { poll } from "../../lib/poll";
+import { currentEdition } from "../../lib/edition";
 
 // useMonitorRoute follows #monitor/<id>/<tab> links; the list stays
 // mounted underneath so Back returns to it as it was.
@@ -214,7 +215,8 @@ export default function Monitors({
               )
             }
           >
-            Watch a website, an API, a port, a database or anything WeManageIt
+            Watch a website, an API, a port, a database or anything{" "}
+            {currentEdition().product}
             already runs. Monitors check on a schedule, record every result and
             say when something stops answering.
           </Empty>

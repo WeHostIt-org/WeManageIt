@@ -41,6 +41,9 @@ func TestReleaseJobPassesVersionToSigning(t *testing.T) {
 		t.Fatal(err)
 	}
 	var ci struct {
+		Variables struct {
+			EditionImages string `yaml:"EDITION_IMAGES"`
+		} `yaml:"variables"`
 		Release struct {
 			Script []string `yaml:"script"`
 		} `yaml:"release"`
@@ -48,9 +51,13 @@ func TestReleaseJobPassesVersionToSigning(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &ci); err != nil {
 		t.Fatal(err)
 	}
+	editions := strings.Fields(ci.Variables.EditionImages)
 	lines := ci.Release.Script
-	start, end := -1, -1
+	start, end, names := -1, -1, -1
 	for i, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "image_name()") {
+			names = i
+		}
 		if strings.TrimSpace(l) == ". release/release.env" {
 			start = i
 		}
@@ -60,6 +67,9 @@ func TestReleaseJobPassesVersionToSigning(t *testing.T) {
 	}
 	if start < 0 || end < start {
 		t.Fatalf("the release job no longer sources release/release.env before scripts/release-sign.sh:\n%s", strings.Join(lines, "\n"))
+	}
+	if names < 0 || names > start {
+		t.Fatalf("the release job no longer defines image_name before sourcing release/release.env:\n%s", strings.Join(lines, "\n"))
 	}
 
 	dir := t.TempDir()
@@ -89,18 +99,27 @@ echo "docker $*" >>docker.log
 cat >/dev/null 2>&1 || true
 `)
 	write("bin/sleep", "#!/bin/sh\n")
+	// The job reads each image's build arguments from scripts/image-args.sh;
+	// that is the real script, not a stub.
+	imageArgs, err := os.ReadFile("../../scripts/image-args.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("scripts/image-args.sh", string(imageArgs))
 	write("scripts/smoke-image.sh", "")
 	write("scripts/release-desktop.sh", "set -u\necho \"desktop $VERSION\"\n")
 	// The index check prints the index digest it checked: 0…1 for the
-	// server, 0…2 for the agent.
-	write("scripts/release-check-index.sh", "echo \"check $*\" >&2\ncase $1 in *server*) printf 'sha256:%064d\\n' 1 ;; *runner*) printf 'sha256:%064d\\n' 3 ;; *) printf 'sha256:%064d\\n' 2 ;; esac\n")
-	write("scripts/release-sign.sh", "set -u\necho \"signing $VERSION $SERVER_IMAGE $AGENT_IMAGE $RUNNER_IMAGE $SERVER_DIGEST $AGENT_DIGEST $RUNNER_DIGEST\"\n")
+	// server, 0…2 for the agent, 0…3 for the runner and 0…4 for the
+	// standalone apps.
+	write("scripts/release-check-index.sh", "echo \"check $*\" >&2\ncase $1 in */server:*) printf 'sha256:%064d\\n' 1 ;; */agent:*) printf 'sha256:%064d\\n' 2 ;; */runner:*) printf 'sha256:%064d\\n' 3 ;; *) printf 'sha256:%064d\\n' 4 ;; esac\n")
+	write("scripts/release-sign.sh", "set -u\necho \"signing $VERSION $SERVER_IMAGE $AGENT_IMAGE $RUNNER_IMAGE $SERVER_DIGEST $AGENT_DIGEST $RUNNER_DIGEST\"\nsed 's/^/signing edition /' \"$1/edition-images.txt\"\n")
 
-	script := "set -e\n" + strings.Join(lines[start:end+1], "\n") + "\n"
+	script := "set -e\n" + lines[names] + "\n" + strings.Join(lines[start:end+1], "\n") + "\n"
 	cmd := exec.Command(sh, "-c", script)
 	cmd.Dir = dir
 	cmd.Env = releaseJobEnv("PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"SERVER_IMAGE=registry.example.org/wmi/server", "AGENT_IMAGE=registry.example.org/wmi/agent", "RUNNER_IMAGE=registry.example.org/wmi/runner",
+		"CI_REGISTRY_IMAGE=registry.example.org/wmi", "EDITION_IMAGES="+strings.Join(editions, " "),
 		"REGISTRY=registry.example.org", "CI_REGISTRY=registry.example.org", "IMAGE_PLATFORMS=linux/amd64,linux/arm64")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -117,13 +136,21 @@ cat >/dev/null 2>&1 || true
 	// L-20: the index is made from the digests the builds reported, checked
 	// against them, and the checked digests are what signing gets.
 	a, b := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
-	one, two, three := "sha256:"+strings.Repeat("0", 63)+"1", "sha256:"+strings.Repeat("0", 63)+"2", "sha256:"+strings.Repeat("0", 63)+"3"
-	for _, want := range []string{
+	one, two, three, four := "sha256:"+strings.Repeat("0", 63)+"1", "sha256:"+strings.Repeat("0", 63)+"2", "sha256:"+strings.Repeat("0", 63)+"3", "sha256:"+strings.Repeat("0", 63)+"4"
+	wants := []string{
 		"check registry.example.org/wmi/server:1.19.0 " + a + " " + b,
 		"check registry.example.org/wmi/agent:1.19.0 " + a + " " + b,
 		"check registry.example.org/wmi/runner:1.19.0 " + a + " " + b,
 		"signing 1.19.0 registry.example.org/wmi/server registry.example.org/wmi/agent registry.example.org/wmi/runner " + one + " " + two + " " + three,
-	} {
+	}
+	// Each standalone app is published beside the server and signed from
+	// release/edition-images.txt.
+	for _, app := range editions {
+		wants = append(wants,
+			"check registry.example.org/wmi/"+app+":1.19.0 "+a+" "+b,
+			"signing edition "+app+" registry.example.org/wmi/"+app+" "+four)
+	}
+	for _, want := range wants {
 		if !strings.Contains(string(out), want) {
 			t.Fatalf("missing %q in the release job's output:\n%s", want, out)
 		}
@@ -132,25 +159,49 @@ cat >/dev/null 2>&1 || true
 	if err != nil {
 		t.Fatal(err)
 	}
-	var creates int
+	repos := map[string]bool{}
 	for _, l := range strings.Split(string(log), "\n") {
 		if !strings.Contains(l, "imagetools create") {
 			continue
 		}
-		creates++
-		repo := "registry.example.org/wmi/agent"
-		if strings.Contains(l, "/server:") {
-			repo = "registry.example.org/wmi/server"
-		}
-		if strings.Contains(l, "/runner:") {
-			repo = "registry.example.org/wmi/runner"
-		}
+		// The repository is the one tagged first: --tag <repo>:<version>.
+		_, rest, _ := strings.Cut(l, " --tag ")
+		repo, _, _ := strings.Cut(rest, ":1.19.0 ")
+		repos[repo] = true
 		if !strings.HasSuffix(l, " "+repo+"@"+a+" "+repo+"@"+b) {
 			t.Errorf("the index is not made from the built digests: %s", l)
 		}
 	}
-	if creates != 3 {
-		t.Fatalf("want three indexes created (server, agent, runner), got %d:\n%s", creates, log)
+	want := []string{"server", "agent", "runner"}
+	want = append(want, editions...)
+	for _, image := range want {
+		if !repos["registry.example.org/wmi/"+image] {
+			t.Errorf("no index created for %s", image)
+		}
+	}
+	if len(repos) != len(want) {
+		t.Fatalf("want an index for each of %v, got %v:\n%s", want, repos, log)
+	}
+	// The apps are built from the server's Dockerfile to an edition target,
+	// with the arguments scripts/image-args.sh gives.
+	for _, app := range editions {
+		args, err := exec.Command(sh, filepath.ToSlash(filepath.Join(dir, "scripts/image-args.sh")), app).Output()
+		if err != nil {
+			t.Fatalf("image-args.sh %s: %v", app, err)
+		}
+		want := strings.TrimSpace(string(args))
+		if !strings.HasPrefix(want, "--file Dockerfile --target edition") {
+			t.Errorf("image-args.sh %s: %q is not the server's Dockerfile at an edition target", app, want)
+		}
+		built := false
+		for _, l := range strings.Split(string(log), "\n") {
+			if strings.Contains(l, "--tag registry.example.org/wmi/"+app+":1.19.0-amd64 ") {
+				built = strings.Contains(l, "buildx build "+want+" ")
+			}
+		}
+		if !built {
+			t.Errorf("%s was not built with %q:\n%s", app, want, log)
+		}
 	}
 }
 

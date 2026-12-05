@@ -9,6 +9,8 @@ WeManageIt makes an SBOM (software bill of materials) for each image and server.
 
 Everyone can read findings; administrators scan, dispute findings, import SBOMs, manage advisory data and run remediation.
 
+WeSecureIt, the Vulnerabilities edition as an app of its own, has everything on this page except fixes through other parts: it replaces containers' images and installs host packages, and leaves stacks, Git, apps and plugins, builds, Procedure substitutions and the backup before each step to the full WeManageIt ([Installing WeSecureIt](WESECUREIT.md#what-wesecureit-leaves-out)).
+
 ## How it works
 
 1. **SBOMs.** WeManageIt makes an SBOM for each image it scans:

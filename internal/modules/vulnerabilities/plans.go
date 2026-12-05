@@ -296,7 +296,8 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 	crow.Close()
 	builds := map[string][2]string{}
 	var hasBuilds bool
-	if err = m.DB.QueryRow(ctx, `SELECT to_regclass('builds') IS NOT NULL`).Scan(&hasBuilds); err == nil && hasBuilds {
+	// Saved builds are rebuilt only where the edition runs Builds.
+	if err = m.DB.QueryRow(ctx, `SELECT to_regclass('builds') IS NOT NULL`).Scan(&hasBuilds); err == nil && hasBuilds && m.serves("builds") {
 		brow, err := m.DB.Query(ctx, `SELECT id::text,name,image FROM builds ORDER BY name`)
 		if err != nil {
 			return nil, err
@@ -753,6 +754,12 @@ func (m *Module) amendPlan(w http.ResponseWriter, r *http.Request) {
 	in.Override = strings.TrimSpace(in.Override)
 	if len(in.Override) > 500 {
 		platform.Error(w, 400, "Override reasons are limited to 500 characters")
+		return
+	}
+	// Standalone editions run their own fixes only; clearing the
+	// substitutions of a plan the full WeManageIt made is allowed.
+	if len(in.Procedures) > 0 && !m.fullFixes() {
+		platform.Error(w, 400, procedureNotIncluded())
 		return
 	}
 	plan, err := scanPlan(m.DB.QueryRow(ctx, `SELECT `+planColumns+` FROM vuln_plans WHERE id::text=$1`, r.PathValue("id")))

@@ -7,6 +7,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { currentEdition } from "../../lib/edition";
 import { Field, Modal } from "../../components/ui";
 import { Ago, Tabs } from "../../components/workspace";
 import type { Layouts } from "../../components/grid/layout";
@@ -1038,7 +1039,7 @@ function Annotations({
                   }
                 >
                   <option value="wmi-annotations">
-                    WeManageIt annotations
+                    {currentEdition().product} annotations
                   </option>
                   {sources
                     .filter((s) => s.uid !== "wmi-annotations")

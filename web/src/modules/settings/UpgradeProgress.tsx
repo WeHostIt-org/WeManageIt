@@ -15,6 +15,7 @@ import {
   readMaintenance,
   type Maintenance,
 } from "../../components/DatabaseMaintenance";
+import { currentEdition } from "../../lib/edition";
 
 // An in-app upgrade of Core or an agent, as /api/versions/upgrades/{id}
 // reports it.
@@ -174,11 +175,11 @@ export function UpgradeProgress({ id }: { id: string }) {
     // A database update reports its own progress, however long it takes.
     slow = now - started > SLOW && !finished && !migrating;
 
-  let headline = `Upgrading WeManageIt to ${to}`,
+  let headline = `Upgrading ${currentEdition().product} to ${to}`,
     lede =
       "Keep this page open. Your Servers and their workloads keep running; Core is unavailable for about a minute while it restarts.";
   if (succeeded) {
-    headline = `WeManageIt ${to} is running`;
+    headline = `${currentEdition().product} ${to} is running`;
     lede = "Upgrade complete. Loading the new version…";
   } else if (status === "rolled-back") {
     headline = "The upgrade was rolled back";

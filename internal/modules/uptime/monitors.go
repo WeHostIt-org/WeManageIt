@@ -458,6 +458,9 @@ func (m *Module) validate(ctx context.Context, q pgx.Tx, id string, in *MonitorI
 		if err := checkResource(in.Type, in.Resource, ps.Container); err != nil {
 			return nil, nil, err
 		}
+		if err := m.resourceServed(in.Type, in.Resource); err != nil {
+			return nil, nil, err
+		}
 		if hostID := in.Resource.DockerHostID; hostID != "" {
 			var ok bool
 			if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM uptime_docker_hosts WHERE id::text=$1)`, hostID).Scan(&ok); err != nil || !ok {
@@ -521,6 +524,31 @@ func (m *Module) validate(ctx context.Context, q pgx.Tx, id string, in *MonitorI
 		}
 	}
 	return spec, secrets, nil
+}
+
+// resourceModules are the modules a resource monitor needs, by type: a
+// container on a Server needs Containers (one on a Docker socket host
+// needs nothing more than uptime).
+var resourceModules = map[string]string{TypeStack: "stacks", TypeKubernetes: "kubernetes", TypeSwarm: "swarm"}
+
+// ErrTypeNotIncluded is returned for a monitor type Core's edition does
+// not run.
+var ErrTypeNotIncluded = errors.New("This monitor type is not included in this app: it checks something only the full WeManageIt manages")
+
+// resourceServed refuses a resource monitor whose resource belongs to a
+// module the edition does not serve (docs/EDITIONS.md): WeMonitorIt keeps
+// Docker socket hosts, Servers and the agents' vantage points.
+func (m *Module) resourceServed(kind string, r *Resource) error {
+	if m.Serves == nil {
+		return nil
+	}
+	if need, ok := resourceModules[kind]; ok && !m.Serves(need) {
+		return ErrTypeNotIncluded
+	}
+	if kind == "docker" && r != nil && r.EnvironmentID != "" && !m.Serves("containers") {
+		return errors.New("Containers on a Server are not included in this app: check the container through a Docker socket host instead")
+	}
+	return nil
 }
 
 func checkResource(kind string, r *Resource, container string) error {

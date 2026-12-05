@@ -10,6 +10,7 @@ import {
   type VantageAgent,
   type Where,
 } from "./model";
+import { currentEdition } from "../../lib/edition";
 
 export const defaultVantage: Vantage = {
   where: "",
@@ -40,8 +41,8 @@ export default function VantageFields({
   if (coreOnlyTypes.includes(type))
     return section(
       <p className="st-quiet">
-        {typeLabel(type)} monitors are checked by WeManageIt only: agents cannot
-        run them.
+        {typeLabel(type)} monitors are checked by {currentEdition().product}{" "}
+        only: agents cannot run them.
       </p>,
     );
   const agentOnly = agentOnlyTypes.includes(type);
@@ -52,11 +53,12 @@ export default function VantageFields({
     <>
       <p className="st-quiet st-vantage-intro">
         Approved uptime agents check monitors from their own networks. A monitor
-        goes down only when its vantage points agree, so WeManageIt's own
-        network trouble never reads as an outage; agents overrule WeManageIt
+        goes down only when its vantage points agree, so{" "}
+        {currentEdition().product}'s own network trouble never reads as an
+        outage; agents overrule {currentEdition().product}
         only when at least two of them, a majority, see it up.
         {live.length === 0 &&
-          " No agent runs uptime checks yet; until one does, WeManageIt checks alone."}
+          ` No agent runs uptime checks yet; until one does, ${currentEdition().product} checks alone.`}
       </p>
       <div className="form-grid">
         <Field label="Check from">
@@ -72,10 +74,13 @@ export default function VantageFields({
             ) : (
               <>
                 <option value="">
-                  Default: WeManageIt, and agents once one runs uptime checks
+                  Default: {currentEdition().product}, and agents once one runs
+                  uptime checks
                 </option>
-                <option value="core">WeManageIt only</option>
-                <option value="core+agents">WeManageIt and agents</option>
+                <option value="core">{currentEdition().product} only</option>
+                <option value="core+agents">
+                  {currentEdition().product} and agents
+                </option>
                 <option value="agents">
                   Agents only (for what only they can reach)
                 </option>
@@ -192,8 +197,9 @@ export default function VantageFields({
           {value.secrets && (
             <p className="st-note" role="note">
               <span>
-                This monitor's credentials will leave WeManageIt for every agent
-                that checks it. Prefer trusting specific agents instead.
+                This monitor's credentials will leave {currentEdition().product}{" "}
+                for every agent that checks it. Prefer trusting specific agents
+                instead.
               </span>
             </p>
           )}

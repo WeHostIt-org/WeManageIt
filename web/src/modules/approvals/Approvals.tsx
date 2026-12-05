@@ -19,6 +19,7 @@ import SchemaForm, {
 import { Markdown } from "../actions/ResultView";
 import { ApprovalTeleport } from "../teleport/ApprovalTeleport";
 import { poll } from "../../lib/poll";
+import { serves, useEdition } from "../../lib/edition";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
@@ -86,6 +87,8 @@ export function Respond({
     [note, setNote] = useState(""),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  // Teleport access requests only where the edition runs Teleport.
+  const edition = useEdition();
   async function answer(approve: boolean) {
     setBusy(true);
     setError("");
@@ -118,7 +121,7 @@ export function Respond({
         · expires {new Date(approval.expiresAt).toLocaleString()} ·{" "}
         {rules(approval)}
       </p>
-      {approval.kind === "teleport" && (
+      {approval.kind === "teleport" && serves(edition, "teleport") && (
         <ApprovalTeleport approvalId={approval.id} state={approval.state} />
       )}
       <ErrorBox error={error} />
@@ -372,6 +375,8 @@ export function ApprovalPage() {
     [note, setNote] = useState(""),
     [done, setDone] = useState(""),
     [error, setError] = useState("");
+  // The app this Core runs, as this browser last saw it.
+  const { product } = useEdition();
   useEffect(() => {
     void (async () => {
       try {
@@ -438,8 +443,7 @@ export function ApprovalPage() {
             ) : (
               <p>
                 Only signed-in workspace members may respond.{" "}
-                <a href="/">Sign in to WeManageIt</a>, then open this link
-                again.
+                <a href="/">Sign in to {product}</a>, then open this link again.
               </p>
             )
           ) : info.state !== "waiting" ? (

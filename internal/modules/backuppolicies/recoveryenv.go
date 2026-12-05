@@ -52,7 +52,7 @@ func (m *Module) capture(ctx context.Context, id string) (captureSnapshot, error
 		return cs, errors.New("Snapshot not found")
 	}
 	if repositoryID == nil {
-		return cs, errors.New("This snapshot's repository was removed from WeManageIt; add it again with its password to restore from it")
+		return cs, errors.New(repositoryRemoved("restore from it"))
 	}
 	cs.repositoryID = *repositoryID
 	cs.container, cs.machine = tagValue(tags, agentprotocol.TagContainer), tagValue(tags, agentprotocol.TagMachine)

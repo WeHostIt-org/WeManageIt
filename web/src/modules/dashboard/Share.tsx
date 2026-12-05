@@ -6,6 +6,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { Copy, Download, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { currentEdition } from "../../lib/edition";
 import { Field, Modal } from "../../components/ui";
 import { Ago, Tabs } from "../../components/workspace";
 import type { Frame } from "../observe/lib/frames";
@@ -138,7 +139,7 @@ function LinkTab({ link, panelId }: { link: string; panelId?: string }) {
       />
       <p className="dg-note">
         The link opens only for signed-in people who may see the dashboard.
-        WeManageIt has no public dashboards.
+        {currentEdition().product} has no public dashboards.
       </p>
     </div>
   );
@@ -374,11 +375,12 @@ function ExportTab({ board }: { board: Dashboard }) {
     <div className="dg-share">
       <p>
         Export the dashboard to keep a copy, put it in Git, or move it to
-        another WeManageIt or Grafana.
+        another {currentEdition().product} or Grafana.
       </p>
       <div className="form-actions">
         <button type="button" onClick={own}>
-          <Download size={15} aria-hidden="true" /> WeManageIt JSON
+          <Download size={15} aria-hidden="true" /> {currentEdition().product}{" "}
+          JSON
         </button>
         <button type="button" onClick={() => void grafana()}>
           <Download size={15} aria-hidden="true" /> Grafana JSON

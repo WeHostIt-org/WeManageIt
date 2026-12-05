@@ -14,6 +14,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Breadcrumbs, Panel, Status } from "../../components/workspace";
 import { isDirectory, kindNames, type IdentityProvider } from "./identityTypes";
+import { currentEdition } from "../../lib/edition";
 
 export type SignupMode = "none" | "direct" | "sso" | "both";
 export type SignInSettings = {
@@ -273,7 +274,7 @@ export function SignInSettingsPanel({
         <Field
           label="Trusted proxies"
           hint={
-            "Reverse proxies in front of WeManageIt (Traefik, nginx), one per line: addresses or CIDRs, private for local and Docker networks, cloudflare for Cloudflare's edge. Sign-in limits and the audit log then see each client." +
+            `Reverse proxies in front of ${currentEdition().product} (Traefik, nginx), one per line: addresses or CIDRs, private for local and Docker networks, cloudflare for Cloudflare's edge. Sign-in limits and the audit log then see each client.` +
             (form.environmentProxies?.length
               ? " TRUSTED_PROXIES also trusts: " +
                 form.environmentProxies.join(", ") +

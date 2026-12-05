@@ -15,6 +15,7 @@ import {
   type DockerHost,
   type DockerHostInput,
 } from "./model";
+import { currentEdition } from "../../lib/edition";
 
 // The proxy's settings: a path allow-list of exactly what WeManageIt
 // reads, nothing else and no writes. The image is pinned by digest.
@@ -147,7 +148,7 @@ export default function DockerSockets({ role }: { role: Role }) {
     <div className="workspace-page st-page">
       <ResourceHeader
         title="Docker Sockets"
-        meta="Watch containers on Docker hosts WeManageIt does not manage, through a read-only socket proxy"
+        meta={`Watch containers on Docker hosts ${currentEdition().product} does not manage, through a read-only socket proxy`}
         actions={addButton}
       />
       <ErrorBox error={error} />
@@ -165,9 +166,9 @@ export default function DockerSockets({ role }: { role: Role }) {
           }
         >
           Add a NAS, a customer's server or any Docker host you cannot install
-          an agent on. WeManageIt only reads its containers' state; container
-          monitors can then pick it. For hosts you control, an agent is the
-          better choice.
+          an agent on. {currentEdition().product} only reads its containers'
+          state; container monitors can then pick it. For hosts you control, an
+          agent is the better choice.
         </Empty>
       ) : (
         <Panel
@@ -485,8 +486,8 @@ function HostEditor({
       <form className="st-socket-form" onSubmit={submit}>
         <ErrorBox error={error} />
         <p className="st-quiet">
-          WeManageIt only sends <code>GET</code> to <code>/_ping</code>,{" "}
-          <code>/version</code>, <code>/info</code>,{" "}
+          {currentEdition().product} only sends <code>GET</code> to{" "}
+          <code>/_ping</code>, <code>/version</code>, <code>/info</code>,{" "}
           <code>/containers/json</code> and{" "}
           <code>/containers/&lt;id&gt;/json</code>, whatever the proxy allows.
           For hosts you control, an agent is the better choice: it is encrypted,
@@ -500,7 +501,8 @@ function HostEditor({
             <code>tecnativa/docker-socket-proxy</code> with{" "}
             <code>CONTAINERS=1</code>, also pass reads of containers&apos;
             files, exports and attach, and fail Test connection. Bind it to a
-            private address that WeManageIt can reach, never to every address.
+            private address that {currentEdition().product} can reach, never to
+            every address.
           </p>
           <Snippet label="compose.yaml" text={composeSnippet} />
           <details className="st-details st-nested">

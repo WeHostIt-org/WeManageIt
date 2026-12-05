@@ -32,6 +32,7 @@ import {
 } from "./inventory";
 import { DeployList, RelatedDialog, useDeploys } from "./Related";
 import ProfilesCard from "./profiles/ProfilesCard";
+import { currentEdition, serves } from "../../lib/edition";
 import { poll } from "../../lib/poll";
 
 // useSignal runs one object's queries, again on every tick.
@@ -267,13 +268,17 @@ export default function ObjectTelemetry({
           </p>
         )}
       </Panel>
-      <ProfilesCard
-        object={object}
-        kind={kind}
-        name={name}
-        range={range}
-        tick={tick}
-      />
+      {/* Profiles need the Pyroscope add-on, which a standalone app such as
+          WeObserveIt leaves out. */}
+      {serves(currentEdition(), "addons") && (
+        <ProfilesCard
+          object={object}
+          kind={kind}
+          name={name}
+          range={range}
+          tick={tick}
+        />
+      )}
       {related && (
         <RelatedDialog
           labels={related}
