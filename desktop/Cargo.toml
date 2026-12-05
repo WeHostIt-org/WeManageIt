@@ -61,3 +61,9 @@ codegen-units = 1
 [profile.release.package.wmi-desktop-ui]
 opt-level = 1
 codegen-units = 256
+
+# In debug and test builds, full debug information for the generated UI
+# costs rustc gigabytes and nobody steps through generated code; line
+# tables still give backtraces their file and line.
+[profile.dev.package.wmi-desktop-ui]
+debug = "line-tables-only"
