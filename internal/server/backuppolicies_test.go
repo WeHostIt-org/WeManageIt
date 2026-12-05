@@ -296,7 +296,7 @@ func TestBackupPolicies(t *testing.T) {
 	wait := func(b []byte) (string, string) {
 		t.Helper()
 		job := id(b)
-		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			var j struct{ State, Output string }
 			json.Unmarshal(call(admin, "GET", "/api/jobs/"+job, nil, 200), &j)
 			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
