@@ -93,7 +93,6 @@ TestGrantsDoNotRevealTheServer 10.96
 TestGraphExpressions 11.36
 TestHelperDockerCLI 0.00
 TestHighAvailability 15.64
-TestHostFixHelper 0.00
 TestHostPackageUpdates 19.94
 TestHostStatus 9.09
 TestHostUpdateCheck 11.74
@@ -152,8 +151,10 @@ TestProxmoxBackups 7.73
 TestProxmoxDiscovery 7.20
 TestProxmoxGuestUpdates 24.96
 TestRAG 23.92
+TestRemediationKernelUpgrade 85.00
 TestRemediationLifecycle 21.64
 TestRemediationNoOpCanary 10.76
+TestRemediationPackagesUnchanged 65.00
 TestRemediationReview 11.14
 TestRemediationScope 12.23
 TestRemediationStaleInventory 12.59
