@@ -14,6 +14,13 @@ pub struct AuthStatus {
     pub api_level: i64,
     pub setup_required: bool,
     pub desktop: serde_json::Map<String, serde_json::Value>,
+    /// The edition Core runs (docs/EDITIONS.md): its ID, product name,
+    /// family and the modules it serves. Empty from servers that predate
+    /// editions, which run everything.
+    pub edition: String,
+    pub product: String,
+    pub family: String,
+    pub modules: Vec<String>,
 }
 
 /// `POST /api/auth/desktop/token`.
@@ -1386,6 +1393,9 @@ pub struct Agent {
     /// What the agent trusts for Core's certificate: pinned, both or public.
     pub trust_mode: String,
     pub trust_problem: Option<TrustProblem>,
+    /// The options its agent runs with (backups, machine-backups, …);
+    /// None from an agent that does not report them.
+    pub options: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -1393,6 +1403,105 @@ pub struct Agent {
 pub struct TrustProblem {
     pub issuer: String,
     pub at: String,
+}
+
+/// An item of `GET /api/backup-servers` (WeRecoverIt and full
+/// WeManageIt): an agent Server's backups, rolled up over the enabled
+/// policies that name it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ServerBackup {
+    pub environment_id: String,
+    pub server: String,
+    /// unprotected, never, failed, partial, running, overdue or protected.
+    pub status: String,
+    pub last_run: Option<ServerRun>,
+    pub last_success: Option<String>,
+    pub next_run: Option<String>,
+    /// Every policy that names it, enabled or not.
+    pub policies: Vec<ServerPolicy>,
+    pub recovery_points: i64,
+    pub newest_point: Option<String>,
+    pub stale_hours: i64,
+    /// `GET /api/backup-servers/{id}` only: the 20 newest recovery points.
+    pub points: Vec<ServerPoint>,
+}
+
+/// A backup policy's run for a Server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ServerRun {
+    pub policy_id: String,
+    pub policy: String,
+    pub status: String,
+    pub error: String,
+    pub job_id: String,
+    pub started_at: String,
+    pub finished_at: Option<String>,
+}
+
+/// A backup policy that names a Server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ServerPolicy {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub sources: Vec<ServerSource>,
+    /// A cron schedule; empty for manual only.
+    pub schedule: String,
+    pub timezone: String,
+    pub next_run: Option<String>,
+    pub retention: Option<BackupRetention>,
+    pub destinations: Vec<ServerDestination>,
+    pub last_run: Option<ServerRun>,
+    pub last_success: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ServerSource {
+    pub name: String,
+    /// path, volume, volumes, command, container or machine.
+    pub kind: String,
+    pub paths: Option<Vec<String>>,
+    pub volume: String,
+    pub container: String,
+    pub mode: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct BackupRetention {
+    pub last: i64,
+    pub hourly: i64,
+    pub daily: i64,
+    pub weekly: i64,
+    pub monthly: i64,
+    pub yearly: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ServerDestination {
+    pub repository_id: String,
+    pub name: String,
+}
+
+/// A recovery point of a Server.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ServerPoint {
+    pub id: String,
+    pub snapshot: String,
+    pub time: String,
+    pub policy_id: String,
+    pub policy: String,
+    pub repository_id: String,
+    pub repository: String,
+    pub host: String,
+    pub paths: Vec<String>,
+    pub bytes: i64,
 }
 
 /// An item of `GET /api/agent-keys`: an onboarding key, never the key itself.

@@ -28,6 +28,8 @@ thread_local! {
 
 pub async fn extra(client: &wemanageit::Client) -> Value {
     let get = |p: &'static str| async move { client.call("GET", p, &[], None).await.ok() };
+    // Plugins only where the edition runs them.
+    let plugins = if crate::nav::serves_module("plugins") { get("/api/plugins").await.unwrap_or(json!([])) } else { json!([]) };
     // The secret field names and the stored flags are kept: the page reads
     // them whole, not through the catalog's scrubbed list.
     json!({
@@ -36,7 +38,7 @@ pub async fn extra(client: &wemanageit::Client) -> Value {
         "environments": get("/api/environments").await.unwrap_or(json!([])),
         "groups": get("/api/iam/groups").await.unwrap_or(json!([])),
         "users": get("/api/users").await.unwrap_or(json!([])),
-        "plugins": get("/api/plugins").await.unwrap_or(json!([])),
+        "plugins": plugins,
     })
 }
 
@@ -160,7 +162,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
                     second.button2 = "Delete".into();
                     second.plain2 = true;
                 }
-                let kind = if builtin { "WeManageIt".to_string() } else { kind_name(&x, &s(d, "kind")) };
+                let kind = if builtin { crate::nav::product() } else { kind_name(&x, &s(d, "kind")) };
                 row(vec![t(s(d, "name").into_owned()).bold().sub(detail), t(kind), h, default, first, second])
             })
             .collect();
@@ -407,10 +409,11 @@ fn source_form(src: Option<&Value>, kind: &Value, x: &Value) -> Form {
     let mut private = F::new("allowPrivate", "Allow private network addresses", FK::Check);
     private.on = src.is_some_and(|d| d["allowPrivate"].as_bool() == Some(true));
     fields.push(private);
-    fields.push(words(
-        "WeManageIt refuses loopback, link-local and private addresses by default so a data source cannot be used to reach internal services. Allow it only for a source you run on your own network.",
-    ));
-    let mut via_options = vec![(String::new(), "WeManageIt directly".to_string())];
+    let product = crate::nav::product();
+    fields.push(words(&format!(
+        "{product} refuses loopback, link-local and private addresses by default so a data source cannot be used to reach internal services. Allow it only for a source you run on your own network."
+    )));
+    let mut via_options = vec![(String::new(), format!("{product} directly"))];
     via_options.extend(
         arr(&x["environments"]).iter().filter(|e| s(e, "kind") != "kubernetes").map(|e| (s(e, "id").into_owned(), format!("The agent on {}", s(e, "name")))),
     );
@@ -421,7 +424,8 @@ fn source_form(src: Option<&Value>, kind: &Value, x: &Value) -> Form {
     let mut default = F::new("isDefault", "Default data source for Explore and new panels", FK::Check);
     default.on = src.is_some_and(|d| d["isDefault"].as_bool() == Some(true));
     fields.push(default);
-    if kind["pluginCredentials"].as_bool() == Some(true) {
+    // A plugin's connection only where the edition runs plugins.
+    if kind["pluginCredentials"].as_bool() == Some(true) && crate::nav::serves_module("plugins") {
         let mut l = words("Instead of entering credentials, reuse a connection an installed plugin already holds. Every use is audited.");
         l.label = "Use a plugin connection".into();
         l.frame = 1;

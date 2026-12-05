@@ -102,6 +102,9 @@ component TopBar inherits Rectangle {
     out property <length> search-x: search-box.absolute-position.x;
     in property <bool> mac: AppState.platform-mac;
     public function focus-search() {
+        if !AppState.search-served {
+            return;
+        }
         field.focus();
         field.select-all();
     }
@@ -198,9 +201,11 @@ component TopBar inherits Rectangle {
             alignment: center;
             horizontal-stretch: 1;
             max-width: 680px;
+            // An edition without search keeps the space and hides the box.
             search-box := Rectangle {
                 min-width: 240px;
                 height: Tokens.search-height;
+                visible: AppState.search-served;
                 keys := FocusScope {
                     capture-key-pressed(event) => {
                         if event.text == Key.Escape && AppState.search-open {
@@ -227,6 +232,7 @@ component TopBar inherits Rectangle {
                     field := LineEdit {
                         width: 100%;
                         height: 100%;
+                        enabled: AppState.search-served;
                         placeholder-text: "Search Servers, Stacks, Containers, Executions…";
                         text <=> AppState.search-text;
                         accessible-label: "Search";
@@ -515,11 +521,37 @@ component Sidebar inherits Rectangle {
         padding: Tokens.sidebar-padding;
         padding-top: 0px;
         spacing: 2px;
-        HorizontalLayout {
+        // A standalone edition shows its own name, with the family it is
+        // part of under it; the line opens About.
+        VerticalLayout {
             height: Tokens.topbar-height;
             padding-left: 12px;
+            alignment: center;
+            spacing: 2px;
             Wordmark {
                 on-sidebar: true;
+                middle: AppState.edition-middle;
+            }
+            if !AppState.edition-full: Rectangle {
+                height: part.preferred-height;
+                accessible-role: AccessibleRole.button;
+                accessible-label: AppState.edition-product + ", Part Of WeManageIt: About";
+                accessible-action-default => {
+                    AppState.choose-section(Section.about);
+                }
+                part := Text {
+                    x: 0px;
+                    text: "Part Of WeManageIt";
+                    color: part-touch.has-hover ? Tokens.sidebar-ink-strong : Tokens.sidebar-label;
+                    font-size: Tokens.nav-label-font;
+                    accessible-role: AccessibleRole.none;
+                }
+                part-touch := PressArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        AppState.choose-section(Section.about);
+                    }
+                }
             }
         }
         SectionLabel { text: AppState.nav-area; }
@@ -755,6 +787,66 @@ component AboutRow inherits HorizontalLayout {
     }
 }
 
+// The connected server's standalone edition, on About (docs/EDITIONS.md).
+component EditionCard inherits Panel {
+    VerticalLayout {
+        padding: 20px;
+        spacing: 12px;
+        Text {
+            text: AppState.edition-product + ", Part Of WeManageIt";
+            color: Graphite.foreground;
+            font-size: 17px;
+            font-weight: 700;
+        }
+        Body {
+            text: AppState.edition-product + " is a separated module that is part of WeManageIt" + (AppState.edition-about != "" ? ": " + AppState.edition-about + "." : ".") + " This server runs WeManageIt with only these parts turned on, together with sign-in, users and security, the audit trail, settings, executions and alerts.";
+        }
+        AboutRow {
+            label: "Upgrade Path";
+            value: "Switch this server to full WeManageIt on the same database: set WMI_EDITION to full, or use the WeManageIt image, and restart Core. Nothing is moved or converted; the parts " + AppState.edition-product + " does not run become active.";
+        }
+    }
+}
+
+// In place of a page the server's edition does not serve.
+component NotIncludedPage inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    Small {
+        text: AppState.not-included-area + " › " + AppState.not-included-page;
+    }
+    Heading {
+        text: AppState.not-included-page;
+    }
+    Panel {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            Text {
+                text: "Not Included";
+                color: Graphite.foreground;
+                font-size: 17px;
+                font-weight: 700;
+            }
+            Body {
+                text: AppState.not-included-page + " is part of full WeManageIt. This server runs " + AppState.edition-product + ", a separated module of WeManageIt, which does not include it.";
+            }
+            Body {
+                text: "To use it, upgrade this server to full WeManageIt. It runs on the same database, so everything in " + AppState.edition-product + " stays as it is.";
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "About " + AppState.edition-product;
+                    clicked => {
+                        AppState.choose-section(Section.about);
+                    }
+                }
+            }
+        }
+    }
+}
+
 component AboutPage inherits VerticalLayout {
     spacing: 16px;
     alignment: start;
@@ -764,6 +856,8 @@ component AboutPage inherits VerticalLayout {
     Body {
         text: "The native WeManageIt client. It talks to WeManageIt Core through the same API as the web app and keeps sign-ins only in " + AppState.keychain-name + ".";
     }
+    // A standalone edition: what it is, and how it becomes full WeManageIt.
+    if !AppState.edition-full: EditionCard { }
     Panel {
         VerticalLayout {
             padding: 20px;
@@ -821,11 +915,18 @@ export component ShellPage inherits Rectangle {
             reject
         }
         VerticalLayout {
-            HorizontalLayout {
+            // The page column comes before the sidebar in the tree, so Tab
+            // reaches the top bar first, as on the web; each is placed by
+            // hand to keep the sidebar on the left.
+            Rectangle {
                 vertical-stretch: 1;
-                Sidebar {}
-                VerticalLayout {
-                horizontal-stretch: 1;
+                min-width: Tokens.sidebar-width + main.min-width;
+                min-height: max(main.min-height, side.min-height);
+                main := VerticalLayout {
+                x: Tokens.sidebar-width;
+                y: 0px;
+                width: parent.width - Tokens.sidebar-width;
+                height: parent.height;
                 top := TopBar {}
                 VerticalLayout {
                     vertical-stretch: 1;
@@ -843,11 +944,19 @@ export component ShellPage inherits Rectangle {
                     if AppState.section == Section.about: AboutPage {
                         vertical-stretch: 1;
                     }
+                    if AppState.section == Section.not-included: NotIncludedPage {
+                        vertical-stretch: 1;
+                    }
                     if AppState.section == Section.later: Placeholder {
                         title: "Opened in Your Browser";
-                        text: "This part of WeManageIt comes to the desktop app in a later phase. It is open in your browser.";
+                        text: "This part of " + AppState.edition-product + " comes to the desktop app in a later phase. It is open in your browser.";
                     }
                 }
+                }
+                side := Sidebar {
+                    x: 0px;
+                    y: 0px;
+                    height: parent.height;
                 }
             }
             StatusBar {}

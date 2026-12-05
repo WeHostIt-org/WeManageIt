@@ -162,7 +162,7 @@ fn thresholds(st: &Value) -> crate::KSec {
 fn where_words(st: &Value, b: &Value) -> String {
     let kind = s(b, "kind");
     if kind.is_empty() || kind == "postgres" {
-        return "WeManageIt's database".into();
+        return format!("{}'s database", crate::nav::product());
     }
     let addon = s(b, "addon");
     if !addon.is_empty() {
@@ -186,6 +186,14 @@ fn backend(st: &Value, sig: &str) -> Value {
     }
 }
 
+/// Whether the edition serves storage engines (the web's withEngines):
+/// they are Core add-ons or addresses only full WeManageIt switches to. A
+/// standalone app keeps every signal in Postgres and can only move a
+/// store back there.
+fn engines_served() -> bool {
+    crate::nav::serves_module("addons")
+}
+
 fn engines_panel(st: &Value) -> crate::KSec {
     let rows = SIGNALS
         .iter()
@@ -202,7 +210,10 @@ fn engines_panel(st: &Value) -> crate::KSec {
                 migration = migration.sub(progress.into_owned());
             }
             let mut change = t("");
-            change.button = "Change".into();
+            // Without engines a store can only move back to Postgres.
+            if engines_served() || s(&b, "kind") != "postgres" {
+                change.button = "Change".into();
+            }
             row(vec![t(title(sig)).bold(), engine, t(where_words(st, &b)), migration, change])
         })
         .collect();
@@ -344,7 +355,9 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
         bands.push(crate::kube::one(usage(store)));
         bands.push(crate::kube::one(thresholds(store)));
         bands.push(crate::kube::one(engines_panel(store)));
-        bands.push(crate::kube::one(addons_panel(store)));
+        if engines_served() {
+            bands.push(crate::kube::one(addons_panel(store)));
+        }
     } else if s(&x, "error").is_empty() {
         let mut k = sec("ts-measuring", 7, "");
         draft::push_across(&mut k, muted("Measuring the store…"));
@@ -385,8 +398,12 @@ fn backend_form(signal: &str, st: &Value) -> Form {
     let addons: Vec<Value> = arr(&st["addons"]).into_iter().filter(|a| s(a, "signal") == signal && a["installed"].as_bool() == Some(true)).collect();
     let mut note = F::new("", "", FK::Note).hint("Changing a store asks you to confirm your sign-in. Queries keep working while data is copied.");
     note.item = 15;
-    let mut kind = F::new("_kind", "Engine", FK::Select(engines(signal).iter().map(|(k, n)| (k.to_string(), n.to_string())).collect()));
-    kind.choose(&s(&current, "kind"));
+    // Without engines the only choice is to move back to Postgres.
+    let with = engines_served();
+    let choices: Vec<(String, String)> =
+        engines(signal).into_iter().filter(|(k, _)| with || *k == "postgres").map(|(k, n)| (k.to_string(), n.to_string())).collect();
+    let mut kind = F::new("_kind", "Engine", FK::Select(choices));
+    kind.choose(&if with { s(&current, "kind").into_owned() } else { "postgres".to_string() });
     let mut place =
         F::new("_where", "Where it runs", FK::Radio(vec![("addon".into(), "An installed add-on".into()), ("url".into(), "An external address".into())]));
     place.item = 17;

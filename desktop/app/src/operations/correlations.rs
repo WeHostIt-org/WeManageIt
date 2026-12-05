@@ -35,7 +35,8 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     let mut bands = vec![];
     if p.items.first().is_some_and(Value::is_array) && items.is_empty() {
         let mut e = sec("co-empty", 14, "No Correlations");
-        e.note = "For example: from the traceId field of WeManageIt logs to the trace in WeManageIt traces.".into();
+        let product = crate::nav::product();
+        e.note = format!("For example: from the traceId field of {product} logs to the trace in {product} traces.").into();
         bands.push(crate::kube::one(e));
     } else if !items.is_empty() {
         let rows = items

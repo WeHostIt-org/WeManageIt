@@ -3,18 +3,40 @@
 // the settings file on this computer.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Panel, Heading, Body, Small, PressArea } from "../components/basics.slint";
+import { Panel, Heading, Body, Small, TabKeys } from "../components/basics.slint";
 import { AppState } from "../state.slint";
 
-// A row of mutually exclusive choices.
+// A row of mutually exclusive choices: one Tab stop, Left and Right (and
+// Home and End) choose, as the web's radio group (TabKeys).
 component Segmented inherits HorizontalLayout {
     in property <string> label;
     in property <[string]> options;
     in-out property <int> current;
     callback chosen(int);
+    property <bool> ring;
     spacing: 0px;
     alignment: start;
     for option[i] in root.options: Rectangle {
+        if i == 0: TabKeys {
+            count: root.options.length;
+            current: root.current;
+            chosen(n) => {
+                root.current = n;
+                root.chosen(n);
+            }
+            ring(on) => {
+                root.ring = on;
+            }
+        }
+        if root.ring && i == root.current: Rectangle {
+            x: -3px;
+            y: -3px;
+            width: parent.width + 6px;
+            height: parent.height + 6px;
+            border-width: 2px;
+            border-color: Graphite.cyan;
+            border-radius: Tokens.radius + 2px;
+        }
         height: 34px;
         width: text.preferred-width + 32px;
         border-width: 1px;
@@ -39,7 +61,7 @@ component Segmented inherits HorizontalLayout {
             vertical-alignment: center;
             accessible-role: AccessibleRole.none;
         }
-        touch := PressArea {
+        touch := TouchArea {
             mouse-cursor: pointer;
             clicked => {
                 root.current = i;
@@ -122,6 +144,19 @@ export component AppearancePage inherits VerticalLayout {
                     current: AppState.compact-choice ? 1 : 0;
                     chosen(i) => {
                         AppState.compact-choice = i == 1;
+                        AppState.appearance-changed();
+                    }
+                }
+            }
+            Setting {
+                label: "Motion";
+                description: "Reduced stops loading animations and transitions. System follows your computer's setting.";
+                Segmented {
+                    label: "Motion";
+                    options: ["System", "Reduced"];
+                    current: AppState.reduce-motion-choice ? 1 : 0;
+                    chosen(i) => {
+                        AppState.reduce-motion-choice = i == 1;
                         AppState.appearance-changed();
                     }
                 }

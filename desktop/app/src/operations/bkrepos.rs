@@ -1181,7 +1181,7 @@ fn keys_form(r: &Value, servers: &[(String, String)], server: &str, keys: &Value
     let mut fields = vec![server_select("", "Through Server", servers, server)];
     fields[0].group = "keys-server";
     if keys["shared"].as_bool() == Some(true) {
-        fields.push(note("This repository's password is a shared value. Rotate it outside WeManageIt, then update the shared value."));
+        fields.push(note(&format!("This repository's password is a shared value. Rotate it outside {}, then update the shared value.", crate::nav::product())));
     } else {
         let mut legend = F::new("", "Rotate", Kind::Note);
         legend.item = 6;
@@ -1230,7 +1230,7 @@ fn keys_form(r: &Value, servers: &[(String, String)], server: &str, keys: &Value
             x.item = 1;
             x.hint = format!(
                 "{} · {}@{}{}",
-                if current { "in use by WeManageIt" } else { "another key" },
+                if current { format!("in use by {}", crate::nav::product()) } else { "another key".to_string() },
                 s(&k, "user"),
                 s(&k, "host"),
                 if s(&k, "created").is_empty() { String::new() } else { format!(" · {}", stamp(s(&k, "created"))) }
@@ -1454,6 +1454,21 @@ const RESTIC_HINT: &str = "Where restic keeps the backups: an absolute path on t
 fn open_editor(app: &App, repo: Option<Value>) {
     let Some(d) = data(app) else { return };
     let list = servers(&d);
+    // Without Stacks there are no shared values to read: the repository
+    // keeps the ones it already uses and takes no new ones.
+    if !crate::nav::serves_module("stacks") {
+        let mut names: Vec<String> = vec![];
+        if let Some(r) = &repo {
+            let shared = r["sharedEnv"].as_object().into_iter().flatten().filter_map(|(_, v)| v.as_str());
+            for n in std::iter::once(s(r, "passwordSecret")).chain(shared) {
+                if !n.is_empty() && !names.iter().any(|x| x == n) {
+                    names.push(n.to_string());
+                }
+            }
+        }
+        app.open_form(editor_form(repo.as_ref(), &list, &names));
+        return;
+    }
     call(app, "GET", "/api/stack-values".into(), None, move |app, r| {
         let names: Vec<String> =
             r.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default().iter().map(|x| s(x, "name").to_string()).filter(|x| !x.is_empty()).collect();
@@ -1546,7 +1561,10 @@ fn editor_form(repo: Option<&Value>, servers: &[(String, String)], values: &[Str
     fields.extend([
         pw_from,
         pw,
-        note("restic encrypts the repository with it on the server. Keep a copy elsewhere: restoring needs it, also without WeManageIt."),
+        note(&format!(
+            "restic encrypts the repository with it on the server. Keep a copy elsewhere: restoring needs it, also without {}.",
+            crate::nav::product()
+        )),
     ]);
     let mut legend = F::new("", "More variables", Kind::Note);
     legend.item = 6;
@@ -1580,7 +1598,10 @@ fn editor_form(repo: Option<&Value>, servers: &[(String, String)], values: &[Str
             .collect(),
         ),
     )
-    .hint("Describes the storage; it does not configure it. WeManageIt never forgets or prunes snapshots in storage that refuses deletions.");
+    .hint(&format!(
+        "Describes the storage; it does not configure it. {} never forgets or prunes snapshots in storage that refuses deletions.",
+        crate::nav::product()
+    ));
     del.choose(s(&r, "immutability"));
     fields.push(del);
     let mut en = F::new("enabled", "Enabled: policies save to it (disabled repositories are left out of their runs)", Kind::Check);

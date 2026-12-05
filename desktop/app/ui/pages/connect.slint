@@ -67,8 +67,17 @@ export component ConnectPage inherits HorizontalLayout {
         VerticalLayout {
             padding: 20px;
             spacing: 10px;
-            Wordmark {
-                height: 40px;
+            // The checked server's edition names the app once it is known.
+            VerticalLayout {
+                min-height: 40px;
+                alignment: center;
+                spacing: 2px;
+                Wordmark {
+                    middle: AppState.checked-middle;
+                }
+                if AppState.checked-product != "": Small {
+                    text: "Part Of WeManageIt";
+                }
             }
             SectionLabel {
                 text: "Saved Servers";
@@ -115,7 +124,7 @@ export component ConnectPage inherits HorizontalLayout {
                 text: "Add a Server";
             }
             Body {
-                text: "Enter the address you use for WeManageIt in a browser.";
+                text: AppState.checked-product != "" ? "This server runs " + AppState.checked-product + ", part of WeManageIt." : "Enter the address you use for WeManageIt in a browser.";
             }
         }
         Panel {

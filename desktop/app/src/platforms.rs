@@ -302,7 +302,7 @@ pub fn empty(kind: Kind) -> (&'static str, &'static str, &'static str) {
         Kind::Kubernetes => (
             "No Clusters Connected",
             "Connect a cluster from Environments with its API address and a token, by importing a kubeconfig, or by running the WeManageIt agent inside the cluster.",
-            "",
+            "+  Connect Cluster",
         ),
         Kind::Proxmox => (
             "No Proxmox Clusters Yet",

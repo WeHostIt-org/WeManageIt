@@ -399,16 +399,37 @@ component RichCard inherits Rectangle {
                     tone: root.entry.cells[1].tone;
                 }
             }
+            // A second badge (the third cell, sub "badge"): WeRecoverIt's
+            // backup state.
+            if root.entry.cells.length > 2 && root.entry.cells[2].sub == "badge": VerticalLayout {
+                alignment: center;
+                Tag {
+                    text: root.entry.cells[2].text;
+                    tone: root.entry.cells[2].tone;
+                }
+            }
         }
-        // The web's room between the icon and the name.
+        // The web's room between the icon and the name. Tone 60: the name
+        // is a link that opens the Server (WeRecoverIt's cards).
         if root.entry.cells[0].sub == "server": VerticalLayout {
             padding-top: 5px;
-            Text {
-                text: root.entry.cells[0].text;
-                color: Graphite.foreground;
-                font-weight: 600;
-                font-size: 16px;
-                overflow: elide;
+            alignment: start;
+            HorizontalLayout {
+                alignment: start;
+                name := Text {
+                    text: root.entry.cells[0].text;
+                    color: root.entry.cells[0].tone == 60 && link.has-hover ? Graphite.cyan : Graphite.foreground;
+                    font-weight: 600;
+                    font-size: 16px;
+                    overflow: elide;
+                    link := TouchArea {
+                        enabled: root.entry.cells[0].tone == 60;
+                        mouse-cursor: root.entry.cells[0].tone == 60 ? MouseCursor.pointer : MouseCursor.default;
+                        clicked => {
+                            root.pressed("open");
+                        }
+                    }
+                }
             }
         }
         if root.server: Chips {
@@ -451,6 +472,74 @@ component RichCard inherits Rectangle {
                 // Room so the footers in a grid row start together.
                 if c.tone == 53: Rectangle {
                     height: c.text.to-float() * 1px;
+                }
+                // WeRecoverIt's Backups block, inset on the canvas: its
+                // heading (54), label and value rows (55, as 51), a
+                // sentence (56) and its foot (57).
+                if c.tone == 54: Rectangle {
+                    background: Graphite.canvas;
+                    border-top-left-radius: 8px;
+                    border-top-right-radius: 8px;
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-top: 12px;
+                        padding-bottom: 8px;
+                        Text {
+                            text: c.text;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                            font-weight: 600;
+                            accessible-role: AccessibleRole.text;
+                        }
+                    }
+                }
+                if c.tone == 55: Rectangle {
+                    background: Graphite.canvas;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 8px;
+                        spacing: 12px;
+                        Text {
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            min-width: 0px;
+                            text: c.sub;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                            vertical-alignment: top;
+                        }
+                        Text {
+                            horizontal-stretch: 1.2;
+                            preferred-width: 0px;
+                            min-width: 0px;
+                            text: c.text;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                            horizontal-alignment: right;
+                            vertical-alignment: top;
+                        }
+                    }
+                }
+                if c.tone == 56: Rectangle {
+                    background: Graphite.canvas;
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        padding-bottom: 8px;
+                        Text {
+                            text: c.text;
+                            color: Graphite.secondary;
+                            font-size: 13px;
+                        }
+                    }
+                }
+                if c.tone == 57: Rectangle {
+                    height: 4px;
+                    background: Graphite.canvas;
+                    border-bottom-left-radius: 8px;
+                    border-bottom-right-radius: 8px;
                 }
             }
         }

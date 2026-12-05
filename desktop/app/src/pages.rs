@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use serde_json::json;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model as _, ModelRc, SharedString, VecModel};
 use tokio::sync::watch;
 use wemanageit::{path, Client, Error};
 use wmi_desktop_core::models::{
@@ -599,6 +599,11 @@ impl App {
 
     /// Reads the agents for the fleet summary (Online, Offline, Revoked).
     fn fleet_stats(&self) {
+        // WeRecoverIt's summary, with Backup Failing, is drawn with its
+        // cards from what the page read.
+        if crate::recover::reduced() {
+            return;
+        }
         let Some(client) = self.client() else { return };
         self.rt.spawn(async move {
             let agents = client.call("GET", "/api/agents", &[], None).await;
@@ -624,6 +629,14 @@ impl App {
 
     /// Shows a section: its heading, tabs and toolbar, then loads it.
     pub fn choose_section(&self, section: Section) {
+        // A page the server's edition does not serve says so instead.
+        if let Some(ui) = self.state() {
+            let s = ui.global::<AppState>();
+            let slug = crate::operations::catalog::PAGES.get(s.get_catalog_page().max(0) as usize).map_or("", |p| p.slug);
+            if self.not_included(crate::nav::item_for_section(section, slug, s.get_platform_kind())) {
+                return;
+            }
+        }
         if section != Section::Web {
             self.web_leave();
         }
@@ -793,6 +806,15 @@ impl App {
                 ("Inventory & Maps", "Inventory", "Everything WeManageIt knows, how it relates, who owns it and how critical it is.", &[], vec![], "")
             }
             Section::Hardware => ("Inventory & Maps", "Hardware", "Servers and equipment with their lifecycle, warranty and location.", &[], vec![], ""),
+            // WeRecoverIt's Servers are there to be backed up.
+            Section::Servers if crate::recover::reduced() => (
+                "Infrastructure",
+                "Your Servers",
+                "Connect Linux Servers through an outbound agent so they can be backed up and restored.",
+                &[],
+                vec![],
+                "Enter opens a server · ↑ and ↓ move the selection",
+            ),
             Section::Servers => (
                 "Infrastructure",
                 "Your Server Fleet",
@@ -1232,7 +1254,12 @@ impl App {
         s.set_list_rows(ModelRc::default());
         set_row_extras(&s, Section::Server, tab);
         let admin = crate::operations::is_admin(&s);
-        crate::detail::server_header(&s, &crate::detail::server_view(&env), admin, crate::operations::now());
+        if crate::recover::reduced() {
+            crate::recover::header(&s, &crate::recover::view(&env.id, &env.name), admin, crate::operations::now());
+            s.set_list_hint("Back Up Now queues every enabled policy that backs this Server up".into());
+        } else {
+            crate::detail::server_header(&s, &crate::detail::server_view(&env), admin, crate::operations::now());
+        }
         *self.data.borrow_mut() = Data::None;
         self.visible.borrow_mut().clear();
         s.set_list_summary(SharedString::new());
@@ -1244,6 +1271,17 @@ impl App {
     /// tab, from its view.
     fn server_chrome(&self, s: &AppState) {
         let Some(env) = self.server.borrow().clone() else { return };
+        // WeRecoverIt's Server page is its backups (recover.rs).
+        if crate::recover::reduced() {
+            let v = crate::recover::view(&env.id, &env.name);
+            let admin = crate::operations::is_admin(s);
+            s.set_list_pickers(ModelRc::default());
+            crate::recover::header(s, &v, admin, crate::operations::now());
+            s.set_list_tab(0);
+            crate::recover::overview(s, &v, admin, crate::operations::now());
+            s.set_detail_after(ModelRc::default());
+            return;
+        }
         let v = crate::detail::server_view(&env);
         let id = self.server_tab_id();
         // A scoped list's own buttons sit in its toolbar, as the web's.
@@ -1578,6 +1616,13 @@ impl App {
         let focus = self.ops.borrow().focus.clone();
         let kube = crate::kube::choice();
         crate::kube::set_origin(client.base_url());
+        // What the edition runs, read here: the edition lives on this thread.
+        let reach = Reach {
+            reduced: crate::recover::reduced(),
+            admin: crate::operations::is_admin(&ui.global::<AppState>()),
+            files: crate::nav::serves_module("files"),
+            server_tab: self.server_tab_id(),
+        };
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
@@ -1589,7 +1634,7 @@ impl App {
                 }
                 (section, _) if kind_of(section).is_some() => clusters(&client, kind_of(section).unwrap_or(Kind::Swarm)).await,
                 (section, _) if crate::operations::is_ops(section) => crate::operations::fetch(&client, section, tab, focus).await,
-                _ => fetch(&client, section, server, stack, tab).await,
+                _ => fetch(&client, section, server, stack, reach).await,
             };
             on_ui(move |app, ui| {
                 if app.generation.get() != generation {
@@ -1702,16 +1747,29 @@ impl App {
             Data::Servers(list) if s.get_section() == Section::Servers => {
                 let fleet = crate::servers::fleet();
                 let admin = crate::operations::is_admin(&s);
+                // WeRecoverIt's cards carry each Server's backups.
+                let reduced = crate::recover::reduced();
+                let backups = crate::recover::list();
+                let backups = backups.as_deref();
                 let mut shown = vec![];
                 let mut buttons = vec![];
                 for (i, a) in fleet.agents.iter().enumerate().take(list.len()) {
                     if keep(format!("{} {}", a.name, a.tags.as_deref().unwrap_or_default().join(" "))) {
                         visible.push(i);
-                        buttons.push(crate::servers::buttons(a, admin));
+                        buttons.push(if reduced {
+                            crate::recover::buttons(a, crate::recover::of(backups, &a.id), admin)
+                        } else {
+                            crate::servers::buttons(a, admin)
+                        });
                         shown.push(a);
                     }
                 }
-                table.extend(crate::servers::cards(&shown));
+                if reduced {
+                    table.extend(crate::recover::cards(&shown, backups, admin));
+                    s.set_stats(crate::recover::stats(&fleet.agents, backups.filter(|_| admin)));
+                } else {
+                    table.extend(crate::servers::cards(&shown));
+                }
                 s.set_list_card_buttons(ModelRc::new(VecModel::from(buttons)));
                 s.set_list_card_height(crate::servers::RICH);
                 s.set_list_sections(if admin { crate::servers::sections(&fleet) } else { ModelRc::default() });
@@ -1916,7 +1974,12 @@ impl App {
             let (title, text, button) = platforms::empty(kind);
             s.set_empty_title(title.into());
             s.set_empty_text(text.into());
-            s.set_empty_action(if button.is_empty() { ActionItem::default() } else { action("swarm-connect", button, true, false) });
+            // Connect Cluster is for administrators, as the web's.
+            s.set_empty_action(if button.is_empty() || (kind == Kind::Kubernetes && !crate::operations::is_admin(&s)) {
+                ActionItem::default()
+            } else {
+                action(if kind == Kind::Kubernetes { "kube-connect" } else { "swarm-connect" }, button, true, false)
+            });
         }
         s.set_list_rows(rows::model(table));
         s.set_list_selected(reselect);
@@ -2151,6 +2214,26 @@ impl App {
         }
     }
 
+    /// Back Up Now (WeRecoverIt): queues every enabled policy that backs
+    /// the Server up. `name` is empty on the Server's own page, as the
+    /// web's notice there.
+    fn back_up_now(&self, id: &str, name: &str) {
+        let Some(client) = self.client() else { return };
+        let (url, name) = (format!("{}/run", path("/api/backup-servers/{id}", &[("id", id)])), name.to_string());
+        if let Some(ui) = self.state() {
+            ui.global::<AppState>().set_list_summary("Queuing…".into());
+        }
+        self.rt.spawn(async move {
+            let answer = client.call("POST", &url, &[], None).await;
+            // The notice stays until the page is read again (Refresh), as a
+            // reload would clear it.
+            on_ui(move |app, _| match answer {
+                Ok(v) => app.summary(crate::recover::queued(&name, &v)),
+                Err(e) => app.summary(explain(&e)),
+            });
+        });
+    }
+
     /// Wake: the async Server stays connected after its next check-in.
     fn server_wake(&self, a: wmi_desktop_core::models::Agent) {
         let Some(client) = self.client() else { return };
@@ -2247,11 +2330,34 @@ impl App {
         if panel != 2 {
             return;
         }
+        // The Server page lists only the links its edition runs: by label.
+        if section == Some(Section::Server) {
+            let label = self.detail_panel(panel).and_then(|p| p.links.row_data(i.max(0) as usize)).map(|l| l.label);
+            match label.as_deref() {
+                Some("Recovery Points") => self.choose_section(Section::Backups),
+                Some("Vulnerabilities") => self.open_browser("/#Vulnerabilities"),
+                _ => {}
+            }
+            return;
+        }
         match (section, i) {
             (_, 0) => self.choose_section(Section::Backups),
             (_, 1) => self.open_browser("/#Vulnerabilities"),
             (Some(Section::Stack), 2) => self.choose_section(Section::Executions),
             _ => {}
+        }
+    }
+
+    /// A panel of the page's detail body by its index: the left (0), the
+    /// right (1), then the others from 2.
+    fn detail_panel(&self, panel: i32) -> Option<crate::DetailPanel> {
+        let ui = self.state()?;
+        let s = ui.global::<AppState>();
+        match panel {
+            0 => Some(s.get_detail_left()),
+            1 => Some(s.get_detail_right()),
+            n if n >= 100 => s.get_detail_after().row_data((n - 100) as usize),
+            n => s.get_detail_panels().row_data((n - 2).max(0) as usize),
         }
     }
 
@@ -2267,11 +2373,25 @@ impl App {
             }
             return;
         }
+        // WeRecoverIt's Recovery Points: Restore plans a restore of the point.
+        if section == Some(Section::Server) && crate::recover::reduced() {
+            let Some(env) = self.server.borrow().clone() else { return };
+            let v = crate::recover::view(&env.id, &env.name);
+            let title = self.state().and_then(|ui| ui.global::<AppState>().get_detail_panels().row_data((panel - 2).max(0) as usize)).map(|p| p.title);
+            if title.as_deref() == Some("Recovery Points") && col == 4 {
+                if let Some(point) = crate::recover::point_json(&v, row.max(0) as usize) {
+                    self.open_form(crate::operations::bksnapshots::restore_point(&point, &v.servers));
+                }
+            }
+            return;
+        }
         let rels = match section {
             Some(Section::Stack) => self.stack.borrow().as_ref().map(|p| crate::detail::stack_view(&p.stack, &p.server).relations).unwrap_or_default(),
             _ => self.server.borrow().as_ref().map(|e| crate::detail::server_view(e).relations).unwrap_or_default(),
         };
-        let is_rels = panel >= 100 || (section == Some(Section::Stack) && panel == 3) || (section == Some(Section::Server) && panel == 4);
+        // The Server page's panels follow the edition: by title.
+        let title = self.detail_panel(panel).map(|p| p.title.to_string()).unwrap_or_default();
+        let is_rels = panel >= 100 || (section == Some(Section::Stack) && panel == 3) || (section == Some(Section::Server) && title == "Relationships");
         if is_rels {
             // The rows run: a heading, its edges, a heading, its edges.
             let Some(r) = rels else { return };
@@ -2289,7 +2409,7 @@ impl App {
             return;
         }
         match section {
-            Some(Section::Server) if panel == 3 && col == 0 => {
+            Some(Section::Server) if title == "Workloads" && col == 0 => {
                 let Some(env) = self.server.borrow().clone() else { return };
                 let v = crate::detail::server_view(&env);
                 let Some(list) = v.containers.as_ref() else { return };
@@ -2769,8 +2889,49 @@ impl App {
         });
     }
 
+    /// A panel's button on WeRecoverIt's Server page, by the panel's title
+    /// and the button's words: View Failure, Open Repository, Add To A
+    /// Policy and Change Agent Options. False when it is not one.
+    fn recover_button(&self, panel: i32, i: i32) -> bool {
+        let Some(ui) = self.state() else { return false };
+        let s = ui.global::<AppState>();
+        if s.get_section() != Section::Server || !crate::recover::reduced() {
+            return false;
+        }
+        let p = match panel {
+            0 => Some(s.get_detail_left()),
+            1 => Some(s.get_detail_right()),
+            n => s.get_detail_panels().row_data((n - 2).max(0) as usize),
+        };
+        let Some(p) = p else { return true };
+        let label = p.buttons.row_data(i.max(0) as usize).unwrap_or_default();
+        let Some(env) = self.server.borrow().clone() else { return true };
+        let v = crate::recover::view(&env.id, &env.name);
+        match label.as_str() {
+            "View Failure" => {
+                if let Some(job) = crate::recover::failed_job(v.backup.as_ref()) {
+                    self.show_job_id(job);
+                }
+            }
+            "Open Repository" => {
+                self.choose_section(Section::Backups);
+                self.ops_tab(4);
+            }
+            "Add To A Policy" => {
+                self.choose_section(Section::Backups);
+                self.ops_tab(1);
+            }
+            "Change Agent Options" => crate::agentopts::open(self, &env.id, &v.agent.map(|a| a.name).unwrap_or(env.name), vec![]),
+            _ => {}
+        }
+        true
+    }
+
     /// Open in Inventory or Show on Service Map.
-    fn detail_button(&self, _panel: i32, i: i32) {
+    fn detail_button(&self, panel: i32, i: i32) {
+        if self.recover_button(panel, i) {
+            return;
+        }
         let key = crate::search::encode(&self.asset_key());
         self.open_browser(&if i == 0 { format!("/#inventory/asset/{key}") } else { format!("/#inventory/map?focus={key}") });
     }
@@ -2975,12 +3136,22 @@ impl App {
             return self.engine_action(id, row);
         }
         match id {
-            "srv-key" => return self.open_form(crate::forms::infra::onboarding_key_form()),
+            "srv-key" => {
+                // WeRecoverIt's key says how to start the agent for backups.
+                let origin = crate::recover::reduced().then(|| self.client().map(|c| c.base_url().trim_end_matches('/').to_string())).flatten();
+                return self.open_form(crate::forms::infra::onboarding_key_form(origin.as_deref()));
+            }
             "srv-refresh" => return self.load(),
-            "srv-approve" | "srv-wake" | "srv-revoke" | "srv-ssh" | "srv-opts" => {
+            "srv-approve" | "srv-wake" | "srv-revoke" | "srv-ssh" | "srv-opts" | "srv-backup" | "srv-failure" => {
                 let agent = self.index(row).and_then(|i| crate::servers::fleet().agents.get(i).cloned());
                 let Some(a) = agent else { return };
                 match id {
+                    "srv-backup" => self.back_up_now(&a.id, &a.name),
+                    "srv-failure" => {
+                        if let Some(job) = crate::recover::failed_job(crate::recover::of(crate::recover::list().as_deref(), &a.id)) {
+                            self.show_job_id(job);
+                        }
+                    }
                     "srv-approve" => self.open_form(crate::servers::approve_form(&a)),
                     "srv-revoke" => self.open_form(crate::servers::revoke_form("server", &a.id, &a.name)),
                     // SSH certificate setup shows how to trust the CA on the
@@ -3024,6 +3195,17 @@ impl App {
         if id == "server-refresh" || id == "overview-refresh" {
             return self.load();
         }
+        // WeRecoverIt's Server page: Back Up Now, Edit and Revoke.
+        if matches!(id, "server-backup" | "server-edit" | "server-revoke") {
+            let Some(env) = self.server.borrow().clone() else { return };
+            let name = crate::recover::view(&env.id, &env.name).agent.map(|a| a.name).unwrap_or(env.name.clone());
+            match id {
+                "server-backup" => self.back_up_now(&env.id, ""),
+                "server-edit" => self.open_form(crate::forms::infra::server_form(&env.id, &name)),
+                _ => self.open_form(crate::servers::revoke_form("server", &env.id, &name)),
+            }
+            return;
+        }
         if id == "server-terminal" || id == "server-host-terminal" {
             let env = self.server.borrow().clone();
             if let Some(e) = env {
@@ -3042,6 +3224,10 @@ impl App {
         }
         match id {
             "env-connect" => return self.env_connect(),
+            "kube-connect" => {
+                let origin = self.client().map(|c| c.base_url().trim_end_matches('/').to_string()).unwrap_or_default();
+                return self.open_form(crate::environments::connect_cluster_form(&origin));
+            }
             "term-new" => return self.term_new(),
             "term-settings" => return self.term_settings(),
             "term-ssh" => return self.term_ssh(),
@@ -3283,7 +3469,11 @@ impl App {
         }
         if fresh.len() > 3 {
             let more = fresh.len() - 3;
-            wmi_desktop_platform::notify::show(&format!("{more} More Notifications"), "Open WeManageIt to see the rest of your inbox.", Some(Box::new(open)));
+            wmi_desktop_platform::notify::show(
+                &format!("{more} More Notifications"),
+                &format!("Open {} to see the rest of your inbox.", crate::nav::product()),
+                Some(Box::new(open)),
+            );
         }
     }
 
@@ -3879,7 +4069,10 @@ pub fn set_row_extras(s: &AppState, section: Section, tab: i32) {
         (Section::Stacks, _) => &[("open", "Open"), ("redeploy", "Pull and Redeploy"), ("pull", "Pull Images"), ("stop", "Stop"), ("compose", "Compose File")],
         _ => &[],
     };
-    let items: Vec<TableMenuItem> = menu.iter().map(|(id, label)| TableMenuItem { id: (*id).into(), label: (*label).into() }).collect();
+    // Terminals only where the edition runs them.
+    let terminals = crate::nav::serves_module("terminals");
+    let items: Vec<TableMenuItem> =
+        menu.iter().filter(|(id, _)| terminals || *id != "terminal").map(|(id, label)| TableMenuItem { id: (*id).into(), label: (*label).into() }).collect();
     s.set_list_menu(ModelRc::new(VecModel::from(items)));
     let buttons = section == Section::Alerts;
     s.set_list_button_width(if buttons { 170.0 } else { 0.0 });
@@ -4102,12 +4295,23 @@ async fn cluster_tab(client: &Client, page: &Cluster, tab: i32) -> wemanageit::R
     Ok((Data::Platform(platforms::items(answer, spec.items)), None))
 }
 
+/// What a page may read: WeRecoverIt's Servers (`reduced`), as an
+/// administrator, and whether the edition runs Files (SSH Servers).
+#[derive(Clone, Copy)]
+struct Reach {
+    reduced: bool,
+    admin: bool,
+    files: bool,
+    /// The Server page's tab, by ID: its tabs follow the edition.
+    server_tab: &'static str,
+}
+
 async fn fetch(
     client: &Client,
     section: Section,
     server: Option<Environment>,
     stack: Option<StackPage>,
-    tab: i32,
+    reach: Reach,
 ) -> wemanageit::Result<(Data, Option<String>)> {
     Ok(match section {
         Section::Stack => {
@@ -4115,9 +4319,15 @@ async fn fetch(
             crate::detail::keep_stack(crate::detail::fetch_stack(client, &p.stack, &p.server).await);
             (Data::Detail, None)
         }
+        // WeRecoverIt's Server page: its agent and backups.
+        Section::Server if reach.reduced => {
+            let Some(env) = server else { return Ok((Data::None, None)) };
+            crate::recover::keep(crate::recover::fetch(client, &env.id, &env.name, reach.admin).await);
+            (Data::Detail, None)
+        }
         Section::Server => {
             let Some(env) = server else { return Ok((Data::None, None)) };
-            let id = crate::detail::server_tabs(&env).get(tab.max(0) as usize).map(|t| t.0).unwrap_or("overview");
+            let id = reach.server_tab;
             let view = crate::detail::fetch_server(client, &env, id == "overview", crate::operations::now()).await;
             let data = match id {
                 "containers" => Data::Containers(view.containers.clone().unwrap_or_default().into_iter().map(|c| (env.clone(), c)).collect()),
@@ -4135,7 +4345,7 @@ async fn fetch(
         }
         Section::Infra => infra(client).await?,
         Section::Images | Section::Networks | Section::Volumes => fleet(client, section, None).await?,
-        Section::Servers => (Data::Servers(crate::servers::fetch(client).await?), None),
+        Section::Servers => (Data::Servers(crate::servers::fetch(client, reach.reduced && reach.admin, reach.files).await?), None),
         Section::Templates => {
             crate::templates::keep(crate::templates::fetch(client).await);
             (Data::Detail, None)

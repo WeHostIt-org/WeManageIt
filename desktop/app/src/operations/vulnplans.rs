@@ -464,7 +464,11 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
                 l.weight = ix as f32;
             }
             fields.push(l);
-            let small = if manual && !s(x, "project").is_empty() {
+            let small = if manual && !s(x, "project").is_empty() && !crate::nav::serves_module("stacks") {
+                // Without Stacks (WeSecureIt) a Compose project is updated
+                // where it is managed.
+                format!("Update {} on {} in the tool that manages it, then scan again.", s(x, "project"), s(x, "environment"))
+            } else if manual && !s(x, "project").is_empty() {
                 format!("Save {} as a Stack on {} and make the plan again, or update it in the tool that manages it.", s(x, "project"), s(x, "environment"))
             } else if !manual {
                 format!("By {}.", s(x, "by"))
@@ -569,20 +573,30 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
     }
     // Amendment.
     if admin && !auto && !archived && status != "stale" {
-        fields.push(F::line("", &[("Override and Procedure Substitutions", 5)]));
+        // Standalone apps (WeSecureIt) fix findings by replacing images and
+        // installing host packages only: substitutions a plan of the full
+        // WeManageIt has can be cleared there, and none added.
+        let full = crate::nav::is_full();
+        let substitutions = full || p["procedures"].as_object().is_some_and(|m| !m.is_empty());
+        fields.push(F::line("", &[(if substitutions { "Override and Procedure Substitutions" } else { "Override" }, 5)]));
         let by = if s(p, "amendedBy").is_empty() { String::new() } else { format!(" (last set by {})", s(p, "amendedBy")) };
         fields.push(F::line("", &[(&format!("Part of what is approved: saving returns the plan to draft, to be reviewed or approved again{by}."), 4)]));
         let mut ov = F::text("override", "Reason to run outside the maintenance windows");
         ov.value = s(p, "override").into_owned();
         let mut pr = F::text("procedures", "Procedures instead of steps (step=Procedure ID, comma-separated)");
         pr.mono = true;
+        if !full {
+            pr.hint = format!("Procedure substitutions are not included in {}: clear them to run the plan here.", crate::nav::product());
+        }
         if let Some(m) = p["procedures"].as_object() {
             let mut v: Vec<(usize, String)> = m.iter().map(|(k, v)| (k.parse::<usize>().unwrap_or(0) + 1, v.as_str().unwrap_or("").to_string())).collect();
             v.sort();
             pr.value = v.iter().map(|(k, id)| format!("{k}={id}")).collect::<Vec<_>>().join(", ");
         }
         fields.push(ov);
-        fields.push(pr);
+        if substitutions {
+            fields.push(pr);
+        }
         fields.push(button_row("vu-p-amend", &["Save and Ask for Approval Again"], false));
     }
     // Runs.

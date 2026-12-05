@@ -38,6 +38,7 @@ mod panels;
 mod password;
 mod platforms;
 mod record;
+mod recover;
 mod reports;
 mod rows;
 mod search;
@@ -202,8 +203,13 @@ fn main() {
 
     let _quit = exit_after(&ui, &args);
     if let Some(which) = arg(&args, "--demo") {
-        nav::wire_demo(&ui);
+        // --edition status|observe|vulnerabilities|backup previews a
+        // standalone edition's shell on any demo page.
+        let edition = arg(&args, "--edition").unwrap_or_default();
+        nav::wire_demo(&ui, &edition);
         demo::show(&ui, &which);
+        demo::edition(&ui, &which, &edition);
+        let _keys = demo_keys(&ui, &args);
         // --light shows any demo page in the light theme.
         if args.iter().any(|a| a == "--light") {
             state.set_theme_choice(1);
@@ -361,6 +367,54 @@ fn exit_after(ui: &AppWindow, args: &[String]) -> slint::Timer {
     timer
 }
 
+/// `--keys tab,enter,esc` (demo only): presses those keys in the window, one
+/// every half second from `--keys-after` seconds (default 20), so a keyboard
+/// check needs nothing outside the app.
+fn demo_keys(ui: &AppWindow, args: &[String]) -> slint::Timer {
+    use slint::platform::{Key, WindowEvent};
+    let timer = slint::Timer::default();
+    let Some(list) = arg(args, "--keys") else { return timer };
+    let after: u64 = arg(args, "--keys-after").and_then(|s| s.parse().ok()).unwrap_or(20);
+    let keys: Vec<slint::SharedString> = list
+        .split(',')
+        .filter_map(|k| {
+            Some(match k.trim() {
+                "tab" => Key::Tab.into(),
+                "backtab" => Key::Backtab.into(),
+                "enter" => Key::Return.into(),
+                "esc" => Key::Escape.into(),
+                "space" => " ".into(),
+                "left" => Key::LeftArrow.into(),
+                "right" => Key::RightArrow.into(),
+                "up" => Key::UpArrow.into(),
+                "down" => Key::DownArrow.into(),
+                _ => return None,
+            })
+        })
+        .collect();
+    let weak = ui.as_weak();
+    let next = Cell::new(0usize);
+    // The pacing timer lives in the first timer's callback.
+    let p = Rc::new(slint::Timer::default());
+    timer.start(slint::TimerMode::SingleShot, Duration::from_secs(after), move || {
+        let weak = weak.clone();
+        let keys = keys.clone();
+        let next = next.clone();
+        let p2 = p.clone();
+        p.start(slint::TimerMode::Repeated, Duration::from_millis(500), move || {
+            let (Some(ui), Some(text)) = (weak.upgrade(), keys.get(next.get()).cloned()) else {
+                p2.stop();
+                return;
+            };
+            next.set(next.get() + 1);
+            println!("key: {text:?}");
+            ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+            ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+        });
+    });
+    timer
+}
+
 fn save_png(path: &str, w: u32, h: u32, rgba: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     let file = std::fs::File::create(path)?;
     let mut enc = png::Encoder::new(std::io::BufWriter::new(file), w, h);
@@ -401,6 +455,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
         });
         state.set_more_contrast_choice(settings.more_contrast);
         state.set_compact_choice(settings.compact);
+        state.set_reduce_motion_choice(settings.reduce_motion);
     }
     state.set_reduce_motion(wmi_desktop_platform::reduce_motion());
     let a = app.clone();
@@ -416,6 +471,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             };
             settings.more_contrast = s.get_more_contrast_choice();
             settings.compact = s.get_compact_choice();
+            settings.reduce_motion = s.get_reduce_motion_choice();
         }
         a.save_settings();
         a.web_theme();
@@ -439,6 +495,8 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             s.set_address(SharedString::new());
             s.set_server_name(SharedString::new());
             s.set_chips(ModelRc::default());
+            s.set_checked_product(SharedString::new());
+            s.set_checked_middle("Manage".into());
             s.set_checked_ok(false);
             s.set_error_text(SharedString::new());
             s.set_check_text("Enter the address and choose Check.".into());
@@ -543,8 +601,14 @@ impl App {
                 s.set_busy(false);
                 match result {
                     Ok(check) => {
-                        let mut chips =
-                            vec![if check.address.starts_with("https://") { chip("HTTPS", 1) } else { chip("This Computer", 2) }, chip("WeManageIt Server", 1)];
+                        // The server's edition names it here once known.
+                        let edition = wmi_desktop_core::edition::Edition::from_status(&check.status);
+                        s.set_checked_product(if edition.is_full() { SharedString::new() } else { edition.product.as_str().into() });
+                        s.set_checked_middle(edition.wordmark_middle().into());
+                        let mut chips = vec![
+                            if check.address.starts_with("https://") { chip("HTTPS", 1) } else { chip("This Computer", 2) },
+                            chip(&format!("{} Server", edition.product), 1),
+                        ];
                         let text = match &check.compatibility {
                             Compatibility::Compatible => {
                                 chips.push(chip("API Compatible", 1));
@@ -569,6 +633,8 @@ impl App {
                     }
                     Err(e) => {
                         s.set_chips(ModelRc::default());
+                        s.set_checked_product(SharedString::new());
+                        s.set_checked_middle("Manage".into());
                         s.set_checked_ok(false);
                         s.set_check_text(e.to_string().into());
                     }
@@ -866,8 +932,18 @@ impl App {
         s.set_page(Page::Shell);
         *self.conn.borrow_mut() = Some(Connection { address: address.to_string(), client: client.clone(), router, stop });
         self.show_saved(ui);
+        // The server's edition decides the sidebar's pages and the first
+        // one; a server that cannot say runs everything.
         let area = saved.area.clone();
-        on_ui(move |app, _| app.nav_start(&area));
+        let status_client = client.clone();
+        self.rt.spawn(async move {
+            let status: Option<wmi_desktop_core::models::AuthStatus> = status_client.call_as("GET", "/api/auth/status", &[], None).await.ok();
+            let edition = status.as_ref().map(wmi_desktop_core::edition::Edition::from_status).unwrap_or_default();
+            on_ui(move |app, _| {
+                app.nav_edition(edition);
+                app.nav_start(&area);
+            });
+        });
         // The sidebar's Automation workspace and Website pickers, whichever
         // page opens first.
         self.load_pickers(|_| {});
@@ -925,6 +1001,8 @@ impl App {
         s.set_page(Page::Connect);
         s.set_checked_ok(false);
         s.set_chips(ModelRc::default());
+        s.set_checked_product(SharedString::new());
+        s.set_checked_middle("Manage".into());
         self.show_saved(&ui);
     }
 }

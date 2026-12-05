@@ -3,11 +3,12 @@
 // outside closes them.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Dot, PressArea } from "../components/basics.slint";
+import { Dot, PressArea, Opener } from "../components/basics.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AppState, Section } from "../state.slint";
 
-// Esc in a menu closes it.
+// Esc in a menu closes it and puts the focus back on the button that
+// opened it, as the web's menus.
 global MenuKeys {
     public function close(event: KeyEvent) -> EventResult {
         if (event.text == Key.Escape) {
@@ -15,6 +16,7 @@ global MenuKeys {
             AppState.inbox-open = false;
             AppState.account-open = false;
             AppState.area-open = false;
+            Opener.restore();
             return accept;
         }
         reject

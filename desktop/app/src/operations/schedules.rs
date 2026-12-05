@@ -38,8 +38,9 @@ pub async fn extra(client: &wemanageit::Client) -> Value {
     let scope: Vec<(&str, &str)> = if ws.is_empty() { vec![] } else { vec![("workspace", ws.as_str())] };
     let list = |v: wemanageit::Result<Value>| v.unwrap_or_else(|_| json!([]));
     let procedures = list(client.call("GET", "/api/procedures", &scope, None).await);
-    let flows = list(client.call("GET", "/api/flows", &scope, None).await);
-    let actions = list(client.call("GET", "/api/actions", &scope, None).await);
+    // Flows and Actions only where the edition serves them.
+    let flows = if crate::nav::serves_module("flows") { list(client.call("GET", "/api/flows", &scope, None).await) } else { json!([]) };
+    let actions = if crate::nav::serves_module("actions") { list(client.call("GET", "/api/actions", &scope, None).await) } else { json!([]) };
     let paused = client.call("GET", "/api/jobs/settings", &[], None).await.map(|v| v["paused"].as_bool() == Some(true)).unwrap_or(false);
     let timeline = if VIEW.with(Cell::get) == 1 {
         let hours = HOURS[WINDOW.with(Cell::get)].0.to_string();

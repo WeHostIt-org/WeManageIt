@@ -228,14 +228,18 @@ pub fn row_menu(c: &ContainerItem, operator: bool, admin: bool, servers: usize) 
         items.push(item("ctr-pause", "Pause"));
         items.push(item("ctr-kill", "Kill or Send a Signal"));
     }
-    if admin && running {
+    // Terminals and moves only where the edition runs them (WeSecureIt
+    // keeps Containers without either).
+    if admin && running && crate::nav::serves_module("terminals") {
         items.push(item("terminal", "Open Terminal"));
+    }
+    if admin && running {
         items.push(item("ctr-exec", "Run a Command"));
     }
     if admin {
         items.push(item("inspect", "Inspect"));
     }
-    if admin && c.stack().is_empty() && servers > 1 {
+    if admin && c.stack().is_empty() && servers > 1 && crate::nav::serves_module("moves") {
         items.push(item("ctr-move", "Move to Another Server"));
     }
     if admin {

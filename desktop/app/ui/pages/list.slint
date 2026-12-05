@@ -32,11 +32,20 @@ component TabBar inherits HorizontalLayout {
     in property <[string]> counts;
     in property <int> current;
     callback chosen(int);
+    // Where the chosen tab is (its x and width), so a row that scrolls
+    // can bring it into view.
+    callback reveal(length, length);
     property <bool> ring;
     spacing: 20px;
     alignment: start;
     for tab[i] in root.tabs: Rectangle {
         property <bool> has-count: i < root.counts.length && root.counts[i] != "";
+        property <bool> is-current: i == root.current;
+        changed is-current => {
+            if self.is-current {
+                root.reveal(self.x, self.width);
+            }
+        }
         if i == 0: TabKeys {
             count: root.tabs.length;
             current: root.current;
@@ -808,6 +817,16 @@ export component ListPage inherits VerticalLayout {
                 chosen(i) => {
                     AppState.list-tab = i;
                     AppState.list-tab-chosen(i);
+                }
+                // The chosen tab scrolls into view, clear of the chevrons.
+                reveal(x, w) => {
+                    if x + tf.content-x < 0px {
+                        tf.content-x = -x;
+                    } else if x + w + tf.content-x > tf.width {
+                        // Scrolling off the start brings in the left chevron,
+                        // 32px narrower.
+                        tf.content-x = (tf.content-x < 0px ? tf.width : tf.width - 32px) - x - w;
+                    }
                 }
             }
         }

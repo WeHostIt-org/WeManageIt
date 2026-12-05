@@ -98,7 +98,8 @@ pub async fn extra(client: &wemanageit::Client) -> Value {
         Ok(v) => (v, String::new()),
         Err(e) => (json!([]), crate::pages::explain(&e)),
     };
-    let windows = get("/api/uptime/maintenance".into()).await.unwrap_or_else(|_| json!([]));
+    // Maintenance windows are Status's: only where the edition serves uptime.
+    let windows = if crate::nav::serves_module("uptime") { get("/api/uptime/maintenance".into()).await.unwrap_or_else(|_| json!([])) } else { json!([]) };
     let uid = open_uid();
     let (state, history) = if uid.is_empty() {
         (Value::Null, Value::Null)
@@ -449,9 +450,11 @@ fn list_bands(x: &Value, write: bool, missing: bool) -> Vec<crate::KBand> {
     )));
     if loaded && rules.is_empty() {
         let mut e = sec("ar-empty", 14, "No Alert Rules Yet");
-        e.note =
-            "Rules evaluate queries on a schedule and raise alerts in WeManageIt when a condition holds. You can also import Prometheus or Grafana rule files."
-                .into();
+        e.note = format!(
+            "Rules evaluate queries on a schedule and raise alerts in {} when a condition holds. You can also import Prometheus or Grafana rule files.",
+            crate::nav::product()
+        )
+        .into();
         if write {
             e.buttons = super::model(vec![crate::kube::act("ar-new", "New Rule", true)]);
         }
@@ -1383,23 +1386,26 @@ fn build(d: &Draft, data: &Value) -> Vec<(String, F)> {
     runbook.hidden = !alert;
     add(&mut out, "runbook", runbook);
     pair_fields(&mut out, "Other annotations", 'a', &d.extra, !alert);
+    // Maintenance windows are Status's (uptime): without it there is no
+    // fieldset, for alert rules too.
+    let mute_hidden = !alert || !crate::nav::serves_module("uptime");
     let mut legend = F::new("", "Mute during maintenance windows", FK::Note);
     legend.item = 6;
     legend.frame = 1;
-    legend.hidden = !alert;
+    legend.hidden = mute_hidden;
     add(&mut out, "", legend);
     let windows = arr(&data["windows"]);
     let muted: Vec<String> = arr(&r["muteWindows"]).iter().map(text_of).collect();
     if windows.is_empty() {
         let mut none = words("No maintenance windows. Create them under Status → Maintenance.");
         none.frame = 3;
-        none.hidden = !alert;
+        none.hidden = mute_hidden;
         add(&mut out, "", none);
     } else {
         let mut c = F::new("", "", FK::Checks(windows.iter().map(|w| (s(w, "id").into_owned(), s(w, "title").into_owned())).collect()));
         c.picked = windows.iter().map(|w| muted.contains(&s(w, "id").into_owned())).collect();
         c.frame = 3;
-        c.hidden = !alert;
+        c.hidden = mute_hidden;
         add(&mut out, "mute", c);
     }
     out

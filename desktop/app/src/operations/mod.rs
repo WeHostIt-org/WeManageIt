@@ -299,14 +299,7 @@ pub type Heading = (&'static str, &'static str, &'static str, &'static [&'static
 /// A section's breadcrumb, title, description, tabs, toolbar and hint.
 pub fn heading(section: Section) -> Heading {
     match section {
-        Section::Backups => (
-            "Operations › Backup & Recovery",
-            "Backups",
-            "Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database",
-            &backups::TABS,
-            vec![],
-            backups::hint(0),
-        ),
+        Section::Backups => ("Operations › Backup & Recovery", "Backups", backups::meta(), backups::tabs(), vec![], backups::hint(0)),
         Section::Status => (
             "Operations › Status",
             "Status",
@@ -437,6 +430,9 @@ pub(crate) async fn list<T: DeserializeOwned>(client: &Client, p: &str, query: &
 
 /// The open incidents, for the sidebar's count.
 pub async fn open_incidents(client: &Client) -> Option<i32> {
+    if !crate::nav::serves_module("incidents") {
+        return None;
+    }
     incidents::open_count(client).await
 }
 
@@ -655,7 +651,11 @@ impl App {
         setup(&s, section, tab);
         self.start_form(section, tab);
         *self.data.borrow_mut() = Data::None;
-        s.set_list_summary("Loading…".into());
+        // Status and Incidents say nothing above the table while its
+        // placeholder rows show, as the web's; the placeholder is the busy
+        // status.
+        let quiet = matches!(section, Section::Status | Section::Incidents);
+        s.set_list_summary(if quiet { SharedString::new() } else { "Loading…".into() });
         s.set_list_empty("Loading…".into());
         self.load();
     }

@@ -62,7 +62,9 @@ pub async fn extra(client: &wemanageit::Client, admin: bool) -> Value {
     if !admin {
         return json!({});
     }
-    let market = client.call("GET", "/api/marketplace", &[], None).await.unwrap_or(Value::Null);
+    // The Marketplace belongs to plugins, which standalone apps leave out.
+    let market =
+        if crate::nav::serves_module("plugins") { client.call("GET", "/api/marketplace", &[], None).await.unwrap_or(Value::Null) } else { Value::Null };
     json!({ "versions": versions(&market), "admin": true })
 }
 

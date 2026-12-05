@@ -298,6 +298,95 @@ pub static ITEMS: &[Item] = &[
     item("Import", "Import", "import", INTEGRATIONS, A, C("import", -1)),
 ];
 
+/// The Core module that serves a sidebar page (internal/edition's module
+/// IDs), from the API routes the page reads. An edition that does not
+/// serve the module leaves the page out (docs/EDITIONS.md).
+pub fn module_of(page: &str) -> &'static str {
+    match page {
+        "Dashboard" | "Manage dashboards" => "dashboards",
+        // The web's pageModules has no module for Overview: only full
+        // WeManageIt lists it. No edition names a "full" module, and the
+        // full edition serves every module, so only it keeps the page.
+        "Overview" => "full",
+        "Profiles" => "addons",
+        "Search" => "search",
+        "Infrastructure overview" | "Monitoring" => "monitoring",
+        "Environments" => "environments",
+        "Inventory" | "Service map" => "inventory",
+        "Hardware" | "Hosts" => "hosts",
+        "Fleets" => "fleets",
+        "App templates" => "templates",
+        "Kubernetes" => "kubernetes",
+        "Docker Swarm" => "swarm",
+        "Servers" => "agents",
+        "Alerts" => "alerts",
+        "Cost" => "costs",
+        "Security" | "Identity & access" => "auth",
+        "Marketplace" => "plugins",
+        "API" => "api",
+        "Containers" | "Images" | "Networks" | "Volumes" => "containers",
+        "Image updates" => "updates",
+        "Azure containers" => "aci",
+        "Vulnerabilities" => "vulnerabilities",
+        "Software" => "software",
+        "Compliance" => "compliance",
+        "Fail2ban" => "fail2ban",
+        "Change calendar" => "changes",
+        "Shared configuration" | "Compose stacks" => "stacks",
+        "Registries" => "registries",
+        "Proxmox" => "proxmox",
+        "Workspace home" | "Folders" | "Trash" | "Workspace settings" => "workspaces",
+        "Executions" => "jobs",
+        "Git repositories" => "git",
+        "Checkouts" => "checkouts",
+        "Image builds" => "builds",
+        "Build runners" => "builders",
+        "Resource syncs" | "GitOps automation" => "gitops",
+        "Procedures" => "procedures",
+        "Runbooks" => "runbooks",
+        "Actions" | "Dependencies" => "actions",
+        "Flows" | "AI usage" => "flows",
+        "Apps" => "apps",
+        "Terminals" => "terminals",
+        "Schedules" => "schedules",
+        "HTTP routes" => "routes",
+        "Triggers" => "triggers",
+        "Workers" => "workers",
+        "Versions" | "Changes & promotion" | "Delivery settings" => "delivery",
+        "Git webhooks" => "webhooks",
+        "Content" | "Assets" | "Code" | "Preview" | "Changes" | "Releases" | "Onboarding report" | "Sites" => "websites",
+        "Shares" | "Share Users" | "Protocols" | "File Connections" => "fileshare",
+        "Boards" | "Web apps" | "Embed policy" => "webviews",
+        "Approvals" => "approvals",
+        "Connections" => "connresources",
+        "Storage" => "storage",
+        "Data tables" => "datatables",
+        "Pipelines" => "pipelines",
+        "Activity" => "audit",
+        "Service logs" => "servicelogs",
+        "Backups" => "backups",
+        "Import" => "imports",
+        _ => match ITEMS.iter().find(|it| it.page == page).map(|it| it.area) {
+            Some(STATUS) => "uptime",
+            Some(INCIDENTS) => "incidents",
+            Some(NOTIFY) => "notify",
+            Some(OBSERVE) => "observability",
+            _ => "",
+        },
+    }
+}
+
+/// The area a standalone edition opens in, the one that is its product.
+pub fn home_area(edition: &str) -> Option<usize> {
+    match edition {
+        "status" => Some(STATUS),
+        "observe" => Some(OBSERVE),
+        "vulnerabilities" => Some(SECURITY),
+        "backup" => Some(BACKUP),
+        _ => None,
+    }
+}
+
 /// The web app's link to a page, as the sidebar opens it.
 pub fn web_link(page: &str) -> String {
     format!("/#{}", catalog::urlencode(page))
@@ -510,6 +599,11 @@ pub struct Nav {
     plugins: Vec<NavPlugin>,
     /// The plugins in the shown area's Plugins group, by index.
     group: Vec<usize>,
+    /// The connected server's edition: the pages it does not serve are left
+    /// out.
+    pub edition: wmi_desktop_core::edition::Edition,
+    /// The switcher's rows: the areas the edition serves, by index.
+    rows: Vec<usize>,
 }
 
 impl Nav {
@@ -522,8 +616,28 @@ impl Nav {
         }
     }
 
+    /// Whether the edition serves a page, whoever is signed in.
+    pub fn serves(&self, page: &str) -> bool {
+        self.edition.has(module_of(page))
+    }
+
+    /// Whether the sidebar lists an item for the person signed in.
+    fn shows(&self, it: &Item) -> bool {
+        self.sees(it.who) && self.serves(it.page)
+    }
+
     fn has(&self, area: usize) -> bool {
-        ITEMS.iter().any(|it| it.area == area && self.sees(it.who))
+        ITEMS.iter().any(|it| it.area == area && self.shows(it))
+    }
+
+    /// Whether the edition serves any of an area's pages.
+    fn served(&self, area: usize) -> bool {
+        ITEMS.iter().any(|it| it.area == area && self.serves(it.page))
+    }
+
+    /// The area a switcher row shows.
+    fn area_at(&self, row: usize) -> usize {
+        self.rows.get(row).copied().unwrap_or(INFRA)
     }
 
     /// The area whose Plugins group lists a plugin, as the web's
@@ -566,7 +680,7 @@ impl Nav {
     /// Shows `area` in the sidebar and the switcher.
     fn paint(&mut self, s: &AppState, area: usize) {
         self.area = area;
-        self.shown = ITEMS.iter().enumerate().filter(|(_, it)| it.area == area && self.sees(it.who)).map(|(i, _)| i).collect();
+        self.shown = ITEMS.iter().enumerate().filter(|(_, it)| it.area == area && self.shows(it)).map(|(i, _)| i).collect();
         let mut rows: Vec<NavEntry> = self
             .shown
             .iter()
@@ -597,10 +711,13 @@ impl Nav {
         let group: Vec<NavEntry> =
             self.group.iter().map(|i| NavEntry { label: self.plugins[*i].title.as_str().into(), icon: icon("puzzle"), ..Default::default() }).collect();
         s.set_plugin_items(ModelRc::new(VecModel::from(group)));
-        let areas: Vec<AreaEntry> = AREAS
+        // The switcher lists only the areas the edition serves.
+        self.rows = (0..AREAS.len()).filter(|a| self.served(*a)).collect();
+        let areas: Vec<AreaEntry> = self
+            .rows
             .iter()
-            .enumerate()
-            .map(|(i, x)| {
+            .map(|&i| {
+                let x = &AREAS[i];
                 let allowed = self.has(i);
                 AreaEntry {
                     name: x.name.into(),
@@ -611,7 +728,7 @@ impl Nav {
             })
             .collect();
         s.set_areas(ModelRc::new(VecModel::from(areas)));
-        s.set_area_index(area as i32);
+        s.set_area_index(self.rows.iter().position(|a| *a == area).map_or(-1, |r| r as i32));
         s.set_nav_area(AREAS[area].name.into());
         crate::operations::catalog::picker(s, area == AUTOMATION);
         s.set_nav_area_icon(icon(AREAS[area].icon));
@@ -643,6 +760,12 @@ impl Nav {
             return false;
         };
         let area = ITEMS[i].area;
+        // A page the edition does not serve shows Not Included in place,
+        // and the sidebar stays where it was.
+        if !self.serves(ITEMS[i].page) {
+            self.mark_rows(s);
+            return false;
+        }
         let changed = area != self.area;
         if changed {
             self.paint(s, area);
@@ -654,8 +777,38 @@ impl Nav {
 
     /// The item the switcher opens for an area: its last page, or its first.
     fn landing(&self, area: usize) -> Option<usize> {
-        self.last.get(&area).copied().filter(|i| self.sees(ITEMS[*i].who)).or_else(|| ITEMS.iter().position(|it| it.area == area && self.sees(it.who)))
+        self.last.get(&area).copied().filter(|i| self.shows(&ITEMS[*i])).or_else(|| ITEMS.iter().position(|it| it.area == area && self.shows(it)))
     }
+
+    /// Shows an edition: its name in the shell and its pages in the sidebar.
+    fn set_edition(&mut self, s: &AppState, edition: wmi_desktop_core::edition::Edition) {
+        show_edition(s, &edition);
+        self.edition = edition;
+        if !self.edition.has("plugins") {
+            self.plugins.clear();
+        }
+        let area = if self.served(self.area) { self.area } else { self.start_area() };
+        self.paint(s, area);
+    }
+
+    /// The area a connection opens in when it has no last one: the
+    /// standalone edition's own, else Infrastructure.
+    fn start_area(&self) -> usize {
+        home_area(&self.edition.id).or_else(|| (0..AREAS.len()).find(|a| self.served(*a))).unwrap_or(INFRA)
+    }
+}
+
+/// The edition's name in the shell: the wordmark, the window title and the
+/// About card (AppState.edition-*); the full edition shows as always.
+pub fn show_edition(s: &AppState, e: &wmi_desktop_core::edition::Edition) {
+    if let Ok(mut x) = SHOWN_EDITION.write() {
+        *x = Some(e.clone());
+    }
+    s.set_edition_full(e.is_full());
+    s.set_edition_product(e.product.as_str().into());
+    s.set_edition_middle(e.wordmark_middle().into());
+    s.set_edition_about(e.about().into());
+    s.set_search_served(e.has("search"));
 }
 
 /// The area index for a name, such as "Infrastructure".
@@ -695,6 +848,33 @@ pub fn current(s: &AppState) -> Option<usize> {
             _ => None,
         }),
     }
+}
+
+/// The sidebar item a section shows (a record's page counts as its list's),
+/// with a catalog page's slug for Section::Catalog and the platform's kind
+/// for Section::Platform.
+pub fn item_for_section(section: Section, slug: &str, platform: Section) -> Option<&'static Item> {
+    if section == Section::ImageUpdates {
+        return ITEMS.iter().find(|it| it.page == "Image updates");
+    }
+    let section = match section {
+        Section::Server => Section::Servers,
+        Section::Stack => Section::Stacks,
+        Section::Incident => Section::Incidents,
+        Section::Platform => platform,
+        other => other,
+    };
+    ITEMS.iter().find(|it| match it.go {
+        Go::Catalog(c, _) => section == Section::Catalog && c == slug,
+        Go::Section(x, _) => x == section,
+        Go::Web => false,
+    })
+}
+
+/// The sidebar item a web app link opens, such as `/#Boards?x=1`.
+pub fn item_for_web(link: &str) -> Option<&'static Item> {
+    let page = link.split('?').next().unwrap_or("");
+    ITEMS.iter().find(|it| it.go == Go::Web && web_link(it.page) == page)
 }
 
 /// The top bar's icons, from the web's set.
@@ -760,7 +940,10 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
         }
     });
     let a = app.clone();
-    s.on_choose_area(move |area| a.choose_area(area.max(0) as usize));
+    s.on_choose_area(move |row| {
+        let area = a.nav.borrow().area_at(row.max(0) as usize);
+        a.choose_area(area);
+    });
     let a = app.clone();
     s.on_nav_sync(move || a.nav_sync());
     let a = app.clone();
@@ -771,11 +954,21 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
 
 /// `--demo`: the sidebar follows the sample page; choosing an area shows its
 /// items without opening anything.
-pub fn wire_demo(ui: &AppWindow) {
+pub fn wire_demo(ui: &AppWindow, edition: &str) {
     let s = ui.global::<AppState>();
     icons_in(&s);
     let nav = Rc::new(RefCell::new(Nav { role: "admin".into(), plugins: demo_plugins(), ..Default::default() }));
     nav.borrow_mut().paint(&s, INFRA);
+    // --edition <id> previews a standalone edition's shell.
+    if let Some(e) = wmi_desktop_core::edition::Edition::known(edition) {
+        let start = {
+            let mut n = nav.borrow_mut();
+            n.set_edition(&s, e);
+            n.start_area()
+        };
+        nav.borrow_mut().paint(&s, start);
+        DEMO_EDITION.with(|d| *d.borrow_mut() = Some(nav.clone()));
+    }
     let (n, w) = (nav.clone(), ui.as_weak());
     s.on_nav_sync(move || {
         if let Some(ui) = w.upgrade() {
@@ -783,11 +976,58 @@ pub fn wire_demo(ui: &AppWindow) {
         }
     });
     let w = ui.as_weak();
-    s.on_choose_area(move |area| {
+    s.on_choose_area(move |row| {
         if let Some(ui) = w.upgrade() {
-            nav.borrow_mut().paint(&ui.global::<AppState>(), (area.max(0) as usize).min(AREAS.len() - 1));
+            let area = nav.borrow().area_at(row.max(0) as usize);
+            nav.borrow_mut().paint(&ui.global::<AppState>(), area);
         }
     });
+}
+
+/// The edition the shell shows, for pages that leave out a part of
+/// themselves the edition does not run; None is full WeManageIt. Shared
+/// by every thread, as pages read what they need on the runtime's.
+static SHOWN_EDITION: std::sync::RwLock<Option<wmi_desktop_core::edition::Edition>> = std::sync::RwLock::new(None);
+
+fn shown<T>(f: impl FnOnce(&wmi_desktop_core::edition::Edition) -> T) -> T {
+    match SHOWN_EDITION.read().ok().as_deref().and_then(Option::as_ref) {
+        Some(e) => f(e),
+        None => f(&wmi_desktop_core::edition::Edition::full()),
+    }
+}
+
+/// Whether the connected server's edition serves a module, such as
+/// `apps` for guest accounts.
+pub fn serves_module(module: &str) -> bool {
+    shown(|e| e.has(module))
+}
+
+/// The shown edition's ID: `full`, or a standalone app's such as `backup`.
+pub fn edition_id() -> String {
+    shown(|e| e.id.clone())
+}
+
+/// The name the shown edition goes by: WeManageIt, or a standalone app's
+/// such as WeRecoverIt, for the words on the pages it keeps.
+pub fn product() -> String {
+    shown(|e| e.product.clone())
+}
+
+/// Whether the shown edition is full WeManageIt.
+pub fn is_full() -> bool {
+    shown(|e| e.is_full())
+}
+
+thread_local! {
+    /// `--demo … --edition <id>`: the demo's sidebar, so a sample page
+    /// can be checked against the edition.
+    static DEMO_EDITION: RefCell<Option<Rc<RefCell<Nav>>>> = const { RefCell::new(None) };
+}
+
+/// `--demo … --edition <id>`: whether the previewed edition serves a page;
+/// true without one.
+pub fn demo_serves(page: &str) -> bool {
+    DEMO_EDITION.with(|d| d.borrow().as_ref().is_none_or(|n| n.borrow().serves(page)))
 }
 
 /// `--demo`: the installed plugins of the web's mock.
@@ -812,7 +1052,8 @@ impl App {
     /// only, as the web's), after sign-in and after the Marketplace changes
     /// one.
     pub fn load_nav_plugins(self: &Rc<Self>) {
-        if self.nav.borrow().role != "admin" {
+        // A standalone edition without plugins lists none.
+        if self.nav.borrow().role != "admin" || !self.nav.borrow().edition.has("plugins") {
             return;
         }
         let Some(client) = self.client() else { return };
@@ -884,10 +1125,11 @@ impl App {
     pub fn load_pickers(&self, then: impl FnOnce(&Rc<App>) + Send + 'static) {
         let Some(client) = self.client() else { return };
         self.rt.background(async move {
-            if !catalog::workspaces_loaded() {
+            // A standalone edition runs neither, so reads neither.
+            if !catalog::workspaces_loaded() && serves_module("workspaces") {
                 let _ = catalog::load_workspaces(&client).await;
             }
-            if !crate::operations::sitecommon::loaded() {
+            if !crate::operations::sitecommon::loaded() && serves_module("websites") {
                 let _ = crate::operations::sitecommon::load(&client).await;
             }
             on_ui(move |app, ui| {
@@ -912,6 +1154,9 @@ impl App {
     pub fn choose_area(self: &Rc<Self>, area: usize) {
         let Some(ui) = self.ui.upgrade() else { return };
         let area = area.min(AREAS.len() - 1);
+        if !self.nav.borrow().served(area) {
+            return;
+        }
         let target = self.nav.borrow().landing(area);
         self.nav.borrow_mut().paint(&ui.global::<AppState>(), area);
         self.remember_area(AREAS[area].name);
@@ -922,11 +1167,43 @@ impl App {
 
     /// The first page after connecting: the server's last area, or Servers.
     pub fn nav_start(self: &Rc<Self>, area: &str) {
-        match area_of(area).filter(|a| *a != INFRA) {
+        let (saved, standalone, start) = {
+            let nav = self.nav.borrow();
+            (area_of(area).filter(|a| nav.served(*a)), !nav.edition.is_full(), nav.start_area())
+        };
+        match saved.filter(|a| *a != INFRA || standalone) {
             Some(a) => self.choose_area(a),
+            None if standalone => self.choose_area(start),
             None => self.choose_section(Section::Servers),
         }
         self.nav_sync();
+    }
+
+    /// The connected server's edition, from its status: the shell takes its
+    /// name and the sidebar its pages.
+    pub fn nav_edition(self: &Rc<Self>, edition: wmi_desktop_core::edition::Edition) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        self.nav.borrow_mut().set_edition(&ui.global::<AppState>(), edition);
+    }
+
+    /// Shows Not Included in place of a sidebar page the connected server's
+    /// edition does not serve, reached from a link, a saved visit or the
+    /// web app. True when it did; pages the sidebar does not list are
+    /// always served.
+    pub fn not_included(&self, item: Option<&'static Item>) -> bool {
+        let Some(it) = item else { return false };
+        if self.nav.borrow().serves(it.page) {
+            return false;
+        }
+        let Some(ui) = self.ui.upgrade() else { return true };
+        self.web_leave();
+        self.close_pane();
+        let s = ui.global::<AppState>();
+        s.set_not_included_page(it.label.into());
+        s.set_not_included_area(it.area_name().into());
+        s.set_list_title(it.label.into());
+        s.set_section(Section::NotIncluded);
+        true
     }
 
     /// The signed-in role, which hides administrators' pages from others.
@@ -949,6 +1226,12 @@ impl App {
         nav.role.clear();
         nav.last.clear();
         nav.plugins.clear();
+        // The next server says its own edition; until then the shell is
+        // WeManageIt's.
+        nav.edition = wmi_desktop_core::edition::Edition::full();
+        if let Some(ui) = self.ui.upgrade() {
+            show_edition(&ui.global::<AppState>(), &nav.edition);
+        }
     }
 
     /// Marks the item for what the window shows, switching to its area.
@@ -1055,6 +1338,30 @@ mod tests {
         let backup = NavPlugin { area: "backup-recovery".into(), ..Default::default() };
         assert_eq!(viewer.placed(&backup), INTEGRATIONS, "an area someone cannot open leaves it under Integrations");
         assert_eq!(plugin_link("a b"), "/#plugin/a%20b");
+    }
+
+    #[test]
+    fn every_page_names_its_module() {
+        for it in ITEMS {
+            assert!(!module_of(it.page).is_empty(), "{} has no module", it.page);
+        }
+    }
+
+    #[test]
+    fn a_standalone_edition_lists_only_its_pages() {
+        use wmi_desktop_core::edition::Edition;
+        let full = Nav { role: "admin".into(), ..Default::default() };
+        assert!((0..AREAS.len()).all(|a| full.served(a)), "full WeManageIt keeps every area");
+        let status = Nav { role: "admin".into(), edition: Edition::known("status").unwrap(), ..Default::default() };
+        assert!(status.serves("Monitors") && status.serves("Servers") && status.serves("Identity & access"));
+        assert!(!status.serves("Compose stacks") && !status.serves("Workspace home") && !status.serves("Search"));
+        assert!(status.served(STATUS) && !status.served(WEBSITES) && !status.served(INCIDENTS));
+        assert_eq!(status.start_area(), STATUS);
+        let backup = Nav { edition: Edition::known("backup").unwrap(), ..Default::default() };
+        assert_eq!(backup.start_area(), BACKUP);
+        assert_eq!(item_for_section(Section::Stack, "", Section::Kubernetes).map(|it| it.page), Some("Compose stacks"));
+        assert_eq!(item_for_section(Section::Catalog, "status-overview", Section::Kubernetes).map(|it| it.page), Some("Status overview"));
+        assert_eq!(item_for_web("/#Boards?x=1").map(|it| it.page), Some("Boards"));
     }
 
     #[test]

@@ -6,7 +6,9 @@ use super::{Field, Form, Kind, Reveal};
 use crate::operations::catalog::urlencode;
 
 /// Create Onboarding Key (Servers): the key is shown once, then never again.
-pub fn onboarding_key_form() -> Form {
+/// `backups`: WeRecoverIt's Core address. Its Servers are no uptime vantage
+/// points, and the key's note says how to start the agent for backups.
+pub fn onboarding_key_form(backups: Option<&str>) -> Form {
     let mut f = Form::new(
         "srv-key",
         "Create Onboarding Key",
@@ -31,8 +33,24 @@ pub fn onboarding_key_form() -> Form {
         title: "Save Your Onboarding Key",
         note: "This key is shown once. Store it securely and place it in /etc/wemanageit/enrollment.key on each host, readable only by the agent service user.",
     });
+    if let Some(origin) = backups {
+        f.fields.retain(|x| x.key != "uptime");
+        if let Some(r) = f.reveal.as_mut() {
+            r.note = key_note(origin);
+        }
+    }
     f.done = "Onboarding key created.".into();
     f
+}
+
+thread_local! {
+    /// WeRecoverIt's key notes, one for each Core address seen: a reveal's
+    /// note lives as long as the app.
+    static KEY_NOTES: std::cell::RefCell<std::collections::HashMap<String, &'static str>> = Default::default();
+}
+
+fn key_note(origin: &str) -> &'static str {
+    KEY_NOTES.with(|m| *m.borrow_mut().entry(origin.to_string()).or_insert_with(|| Box::leak(crate::recover::key_note(origin).into_boxed_str())))
 }
 
 /// The fields Core takes for a Server (agent).
@@ -357,7 +375,7 @@ mod tests {
 
     #[test]
     fn onboarding_key_body_matches_the_web() {
-        let mut f = onboarding_key_form();
+        let mut f = onboarding_key_form(None);
         f.field("name").unwrap().value = "Prod".into();
         f.field("tags").unwrap().value = "production\ntoronto".into();
         assert!(f.check());
@@ -365,6 +383,11 @@ mod tests {
             f.body(),
             json!({"name": "Prod", "tags": ["production", "toronto"], "days": 7, "maxUses": 1, "serverName": "", "autoApprove": false, "uptime": false})
         );
+        // WeRecoverIt: no uptime vantage points, and the note starts the
+        // agent with -backups against this Core.
+        let r = onboarding_key_form(Some("https://wmi.example.com"));
+        assert!(!r.fields.iter().any(|x| x.key == "uptime"));
+        assert!(r.reveal.as_ref().unwrap().note.contains("wemanageit-agent -core https://wmi.example.com -backups"));
     }
 
     #[test]

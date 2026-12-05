@@ -175,7 +175,7 @@ pub fn draw(st: &crate::AppState, p: &super::catalog::Page) {
     };
     let Some((word, tone)) = verdict(&v) else {
         let mut e = sec("so-empty", 14, "Nothing is monitored yet");
-        e.note = "Status checks websites, APIs, ports, databases and the containers, stacks and servers WeManageIt already runs, records every result and keeps uptime history. Status pages and notifications build on these monitors.".into();
+        e.note = format!("Status checks websites, APIs, ports, databases and the containers, stacks and servers {} already runs, records every result and keeps uptime history. Status pages and notifications build on these monitors.", crate::nav::product()).into();
         if super::is_admin(st) {
             e.buttons = super::model(vec![crate::kube::act("so-new", "New Monitor", true)]);
         }

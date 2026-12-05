@@ -40,6 +40,12 @@ pub const PAGES: [&str; 27] = [
 
 /// Shows a page with its heading, tab, side pane and rows.
 fn show(s: &AppState, section: Section, tab: i32, ops: &Ops) {
+    // An edition without backup policies keeps Core Database alone
+    // (`--edition status` and the like), so any Backups sample shows it.
+    if section == Section::Backups && !backups::policies() && !matches!(ops, Ops::Backups(backups::Page::Core(_))) {
+        return show(s, section, 0, &Ops::Backups(backups::Page::Core(Box::new(super::bkcore::demo()))));
+    }
+    let tab = if section == Section::Backups && !backups::policies() { 0 } else { tab };
     let (area, title, description, tabs, _, _) = heading(section);
     s.set_list_area(area.into());
     s.set_list_title(title.into());

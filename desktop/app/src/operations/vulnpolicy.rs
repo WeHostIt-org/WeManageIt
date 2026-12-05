@@ -104,20 +104,19 @@ fn sections(o: &Value, p: &Value, admin: bool) -> Vec<(String, String, Vec<draft
     ));
     let gate3 = opts(&["off", "warn", "block"]);
     let allow = opts(&["allow", "warn", "block"]);
-    out.push((
-        "vu-pol-gate".into(),
-        "Gates".into(),
-        vec![
-            f("/gate/deployments", "Deployments", Kind::Select(gate3.clone())),
-            f("/gate/builds", "Builds", Kind::Select(gate3)),
-            f("/gate/priority", "Block findings at or above", Kind::Select(opts(&["P1", "P2", "P3", "P4"]))),
-            f("/gate/kev", "Also block anything known to be exploited", Kind::Check),
-            f("/gate/stale", "Stale advisory data", Kind::Select(allow.clone())),
-            f("/gate/unsupported", "Unsupported scans", Kind::Select(allow.clone())),
-            f("/gate/failed", "Images not scanned", Kind::Select(allow)),
-        ],
-        vec![],
-    ));
+    let mut gates = vec![f("/gate/deployments", "Deployments", Kind::Select(gate3.clone()))];
+    // The build gate holds up Image builds, where the edition runs them.
+    if crate::nav::serves_module("builds") {
+        gates.push(f("/gate/builds", "Builds", Kind::Select(gate3)));
+    }
+    gates.extend([
+        f("/gate/priority", "Block findings at or above", Kind::Select(opts(&["P1", "P2", "P3", "P4"]))),
+        f("/gate/kev", "Also block anything known to be exploited", Kind::Check),
+        f("/gate/stale", "Stale advisory data", Kind::Select(allow.clone())),
+        f("/gate/unsupported", "Unsupported scans", Kind::Select(allow.clone())),
+        f("/gate/failed", "Images not scanned", Kind::Select(allow)),
+    ]);
+    out.push(("vu-pol-gate".into(), "Gates".into(), gates, vec![]));
     out.push((
         "vu-pol-feeds".into(),
         "Exceptions and Feeds".into(),
@@ -146,21 +145,30 @@ fn sections(o: &Value, p: &Value, admin: bool) -> Vec<(String, String, Vec<draft
         wb.push(act("vu-pol-win-add", "Add Window", false));
     }
     out.push(("vu-pol-win".into(), "Maintenance Windows".into(), win, wb));
-    out.push((
-        "vu-pol-runs".into(),
-        "Remediation Runs".into(),
-        vec![
-            f("/remediation/requireWindow", "Run only in maintenance windows, unless overridden with a reason", Kind::Check),
-            f("/remediation/backupMaxAgeHours", "Backup no older than (hours)", Kind::Number).hint("0 turns the backup gate off."),
-            f("/remediation/batchSize", "Batch size", Kind::Number).hint("After the canary step."),
-            f("/remediation/failureLimit", "Stop after failed steps", Kind::Number),
-            f("/remediation/healthSeconds", "Health wait (seconds)", Kind::Number),
-            f("/remediation/stepMinutes", "Step time (minutes)", Kind::Number)
-                .hint("How long one change may take, such as a Compose up waiting for health checks, before the step fails and rolls back. 5–240."),
-            f("/remediation/backupFirst", "Back the Server up first when it has no recent backup", Kind::Check),
-        ],
-        vec![],
-    ));
+    // A backup before each step needs backup policies. Where the edition has
+    // none (WeSecureIt), one the full WeManageIt set shows, to be turned off.
+    let with_backups = crate::nav::serves_module("backuppolicies");
+    let backup_set = o["policy"]["remediation"]["backupMaxAgeHours"].as_f64().unwrap_or(0.0) > 0.0;
+    let mut runs = vec![f("/remediation/requireWindow", "Run only in maintenance windows, unless overridden with a reason", Kind::Check)];
+    if with_backups {
+        runs.push(f("/remediation/backupMaxAgeHours", "Backup no older than (hours)", Kind::Number).hint("0 turns the backup gate off."));
+    } else if backup_set {
+        runs.push(
+            f("/remediation/backupMaxAgeHours", "Backup no older than (hours)", Kind::Number)
+                .hint(format!("Backups are not included in {}: set 0 to run fixes here.", crate::nav::product())),
+        );
+    }
+    runs.extend([
+        f("/remediation/batchSize", "Batch size", Kind::Number).hint("After the canary step."),
+        f("/remediation/failureLimit", "Stop after failed steps", Kind::Number),
+        f("/remediation/healthSeconds", "Health wait (seconds)", Kind::Number),
+        f("/remediation/stepMinutes", "Step time (minutes)", Kind::Number)
+            .hint("How long one change may take, such as a Compose up waiting for health checks, before the step fails and rolls back. 5–240."),
+    ]);
+    if with_backups {
+        runs.push(f("/remediation/backupFirst", "Back the Server up first when it has no recent backup", Kind::Check));
+    }
+    out.push(("vu-pol-runs".into(), "Remediation Runs".into(), runs, vec![]));
     out.push((
         "vu-pol-weekly".into(),
         "Weekly Report".into(),
@@ -208,7 +216,7 @@ fn sections(o: &Value, p: &Value, admin: bool) -> Vec<(String, String, Vec<draft
     out.push((
         "vu-pol-ret".into(),
         "Retention (Days; 0 Keeps Forever)".into(),
-        ret.iter().map(|(k, l)| f(&format!("/retention/{k}"), l, Kind::Number)).collect(),
+        ret.iter().filter(|(k, _)| with_backups || *k != "backupRunDays").map(|(k, l)| f(&format!("/retention/{k}"), l, Kind::Number)).collect(),
         vec![],
     ));
     if p["patching"].is_object() {

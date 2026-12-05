@@ -293,8 +293,11 @@ const REGISTRY_INPUT: &[&str] = &["name", "provider", "address", "username", "se
 /// opens its form (a new one when `item` is None).
 fn registry(app: &App, item: Option<Value>) {
     let Some(client) = app.client() else { return };
+    // Server groups belong to Fleets; editions without it (WeSecureIt)
+    // limit registries to environments only.
+    let with_groups = crate::nav::serves_module("fleets");
     app.rt.spawn(async move {
-        let groups = client.call("GET", "/api/fleets/groups", &[], None).await.unwrap_or(Value::Null);
+        let groups = if with_groups { client.call("GET", "/api/fleets/groups", &[], None).await.unwrap_or(Value::Null) } else { Value::Null };
         let envs = client.call("GET", "/api/environments", &[], None).await.unwrap_or(Value::Null);
         on_ui(move |app, _| app.open_form(registry_form(item.as_ref(), &groups, &envs)));
     });
@@ -313,6 +316,12 @@ fn named(v: &Value, suffix: &str) -> Vec<(String, String)> {
 
 pub fn registry_form(item: Option<&Value>, groups: &Value, envs: &Value) -> Form {
     let providers: Vec<(String, String)> = PROVIDERS.iter().map(|p| (p.0.to_string(), p.1.to_string())).collect();
+    let with_groups = crate::nav::serves_module("fleets");
+    let use_for = if with_groups {
+        "Leave every environment and group unchecked to use these credentials everywhere. A registry limited to an environment takes priority there, then one limited to a group the environment belongs to."
+    } else {
+        "Leave every environment unchecked to use these credentials everywhere. A registry limited to an environment takes priority there."
+    };
     let fields = vec![
         Field::new("provider", "Provider", Kind::Select(providers)),
         // The provider last applied (hidden, not sent): a new choice resets
@@ -327,10 +336,8 @@ pub fn registry_form(item: Option<&Value>, groups: &Value, envs: &Value) -> Form
             .placeholder("/run/secrets/registry_token")
             .hint("Absolute path on Core, such as a Docker secret. It is read each time the registry is used and never shown."),
         Field::new("secret", "Password or token", Kind::Secret).required(),
-        Field::new("", "Use For", Kind::Note).hint(
-            "Leave every environment and group unchecked to use these credentials everywhere. A registry limited to an environment takes priority there, then one limited to a group the environment belongs to.",
-        ),
-        Field::new("groupIds", "", Kind::Checks(named(groups, " (group)"))),
+        Field::new("", "Use For", Kind::Note).hint(use_for),
+        Field { hidden: !with_groups, ..Field::new("groupIds", "", Kind::Checks(named(groups, " (group)"))) },
         Field::new("environmentIds", "", Kind::Checks(named(envs, ""))),
         Field::new("ca", "CA certificate (optional)", Kind::Multi),
     ];

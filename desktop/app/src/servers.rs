@@ -32,15 +32,31 @@ pub fn fleet() -> Fleet {
 
 /// Reads the agents, keys and SSH Servers; the rows are the agents, as
 /// environments so the page's other actions work on them.
-pub async fn fetch(client: &Client) -> wemanageit::Result<Vec<Environment>> {
-    let (agents, keys, ssh) = tokio::join!(
+/// `backups`: WeRecoverIt's administrators also read each Server's backups
+/// (recover.rs). `files`: whether the edition runs SSH Servers (Files).
+pub async fn fetch(client: &Client, backups: bool, files: bool) -> wemanageit::Result<Vec<Environment>> {
+    let (agents, keys, ssh, list) = tokio::join!(
         client.call_as::<Option<Vec<Agent>>>("GET", "/api/agents", &[], None),
         client.call_as::<Option<Vec<AgentKey>>>("GET", "/api/agent-keys", &[], None),
-        client.call_as::<Option<Vec<SshServer>>>("GET", "/api/ssh-servers", &[], None),
+        async {
+            if files {
+                client.call_as::<Option<Vec<SshServer>>>("GET", "/api/ssh-servers", &[], None).await.ok()
+            } else {
+                None
+            }
+        },
+        async {
+            if backups {
+                crate::recover::fetch_list(client).await
+            } else {
+                None
+            }
+        },
     );
+    crate::recover::keep_list(list);
     let agents = agents?.unwrap_or_default();
     let envs = agents.iter().map(env).collect();
-    store(Fleet { agents, keys: keys.ok().map(Option::unwrap_or_default), ssh: ssh.ok().map(Option::unwrap_or_default) });
+    store(Fleet { agents, keys: keys.ok().map(Option::unwrap_or_default), ssh: ssh.map(Option::unwrap_or_default) });
     Ok(envs)
 }
 
@@ -84,7 +100,7 @@ pub fn state(a: &Agent) -> (&'static str, i32) {
 }
 
 /// `5m`, `1h` or `90s`, as the web's.
-fn every(s: i64) -> String {
+pub(crate) fn every(s: i64) -> String {
     if s > 0 && s % 3600 == 0 {
         format!("{}h", s / 3600)
     } else if s > 0 && s % 60 == 0 {
@@ -94,7 +110,7 @@ fn every(s: i64) -> String {
     }
 }
 
-fn transport(t: &str) -> &str {
+pub(crate) fn transport(t: &str) -> &str {
     match t {
         "mtls" => "Mutual TLS",
         "tls" => "TLS (update the agent for mutual TLS)",
@@ -105,8 +121,18 @@ fn transport(t: &str) -> &str {
     }
 }
 
+/// What the agent trusts for Core's certificate, in words.
+pub(crate) fn trust_mode(m: &str) -> Option<&'static str> {
+    match m {
+        "pinned" => Some("Core's own authority only"),
+        "both" => Some("Core's own authority and the system's"),
+        "public" => Some("The system's authorities"),
+        _ => None,
+    }
+}
+
 /// A date as the browser shows it (11/20/2026), in this computer's time zone.
-fn day(t: &str) -> String {
+pub(crate) fn day(t: &str) -> String {
     let d = crate::imageupdates::local(t, wmi_desktop_platform::utc_offset_minutes() as i64).0;
     if d.is_empty() {
         t.get(..10).unwrap_or(t).to_string()
@@ -116,12 +142,12 @@ fn day(t: &str) -> String {
 }
 
 /// A moment as the browser shows it (11/20/2026, 4:41:00 AM).
-fn stamp(t: &str) -> String {
+pub(crate) fn stamp(t: &str) -> String {
     crate::rows::local_time(t, wmi_desktop_platform::utc_offset_minutes() as i64)
 }
 
 /// The label and value rows of a card, as the web's.
-fn details(a: &Agent) -> Vec<(&'static str, String)> {
+pub(crate) fn details(a: &Agent) -> Vec<(&'static str, String)> {
     let mut d = vec![
         ("Runs", if a.kind == "kubernetes" { "In a Kubernetes cluster" } else { "Docker host" }.to_string()),
         ("Connection", if a.mode == "async" { format!("Async, checks in every {}", every(a.checkin_seconds)) } else { "Standard, always connected".into() }),
@@ -134,11 +160,8 @@ fn details(a: &Agent) -> Vec<(&'static str, String)> {
     if !a.transport.is_empty() {
         d.push(("Reaches Core over", format!("{}{}", transport(&a.transport), if a.require_mtls { " · mutual TLS required" } else { "" })));
     }
-    match a.trust_mode.as_str() {
-        "pinned" => d.push(("Trusts for Core", "Core's own authority only".into())),
-        "both" => d.push(("Trusts for Core", "Core's own authority and the system's".into())),
-        "public" => d.push(("Trusts for Core", "The system's authorities".into())),
-        _ => {}
+    if let Some(m) = trust_mode(&a.trust_mode) {
+        d.push(("Trusts for Core", m.into()));
     }
     if let Some(p) = &a.trust_problem {
         d.push(("Can't verify Core", format!("Issued by {}; see Settings → Security → Agent Trust", p.issuer)));
@@ -158,12 +181,12 @@ fn details(a: &Agent) -> Vec<(&'static str, String)> {
 
 /// Characters on a line of 13px text in a card's value column (1.2 of 2.2
 /// of a third of a 1400px window) and across a whole card.
-const VALUE: usize = 25;
-const LINE: usize = 42;
+pub(crate) const VALUE: usize = 25;
+pub(crate) const LINE: usize = 42;
 
 /// Breaks text into lines of at most `width` characters at spaces, as the
 /// web's wrap does; Slint's wrapped text can't size a card's row.
-fn fold(s: &str, width: usize) -> String {
+pub(crate) fn fold(s: &str, width: usize) -> String {
     let mut out = String::new();
     let mut line = 0;
     for w in s.split(' ') {
@@ -195,7 +218,12 @@ pub fn card(a: &Agent) -> TableRow {
 /// height in px) after its rows so every footer in a grid row starts at
 /// the same line, as the web's card bodies share their row's height.
 pub fn cards(agents: &[&Agent]) -> Vec<TableRow> {
-    let mut out: Vec<TableRow> = agents.iter().map(|a| card(a)).collect();
+    even(agents.iter().map(|a| card(a)).collect())
+}
+
+/// Gives each card in a row of three the room it lacks next to the
+/// tallest, so their footers line up.
+pub(crate) fn even(mut out: Vec<TableRow>) -> Vec<TableRow> {
     let heights: Vec<f32> = out.iter().map(body_height).collect();
     for (k, r) in out.iter_mut().enumerate() {
         let start = k / 3 * 3;
@@ -219,6 +247,11 @@ fn body_height(r: &TableRow) -> f32 {
         match c.tone {
             50 => tags = true,
             51 => h += 17.0 * (c.text.matches('\n').count() + 1) as f32 + 10.0,
+            // WeRecoverIt's Backups block (recover.rs): its heading, rows,
+            // sentence and foot.
+            54 => h += 37.0,
+            55 | 56 => h += 17.0 * (c.text.matches('\n').count() + 1) as f32 + 8.0,
+            57 => h += 4.0,
             _ => {}
         }
     }
@@ -229,7 +262,7 @@ fn body_height(r: &TableRow) -> f32 {
 /// as its tallest card.
 pub const RICH: f32 = 1.0;
 
-fn act(id: &str, label: &str, primary: bool) -> ActionItem {
+pub(crate) fn act(id: &str, label: &str, primary: bool) -> ActionItem {
     ActionItem { id: id.into(), label: label.into(), primary, needs_row: true, danger: false }
 }
 
@@ -248,7 +281,8 @@ pub fn buttons(a: &Agent, admin: bool) -> CardButtons {
         if !a.revoked && !a.recovery {
             items.push(act("srv-opts", "Change Agent Options", false));
         }
-        if !a.revoked && a.kind != "kubernetes" {
+        // SSH certificates are the step-ca module's.
+        if !a.revoked && a.kind != "kubernetes" && crate::nav::serves_module("stepca") {
             items.push(act("srv-ssh", "SSH Certificates", false));
         }
         if a.mode == "async" && a.asleep && !a.revoked {
@@ -274,7 +308,7 @@ fn button_width(label: &str) -> f32 {
 /// The web wraps the buttons to fit the card (a third of a 1400px window,
 /// less its padding): where each line starts. The first line starts at 0,
 /// which tells RichCard to lay every line out from the left.
-fn wrap(items: &[ActionItem]) -> Vec<i32> {
+pub(crate) fn wrap(items: &[ActionItem]) -> Vec<i32> {
     const ROOM: f32 = 300.0;
     let mut starts = vec![];
     let mut used = ROOM + 1.0;

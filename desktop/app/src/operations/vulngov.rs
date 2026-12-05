@@ -396,12 +396,15 @@ fn coverage_tab(o: &Value) -> Vec<crate::KBand> {
 
 fn reports_tab(e: &Value, o: &Value, admin: bool, operator: bool) -> Vec<crate::KBand> {
     let viewer = !operator;
+    // Backup coverage needs backup policies, which WeSecureIt leaves out.
+    let with_backups = crate::nav::serves_module("backuppolicies");
     let rows = REPORTS
         .iter()
-        .filter(|r| !(viewer && r.0 == "backups"))
+        .filter(|r| !((viewer || !with_backups) && r.0 == "backups"))
         .map(|r| {
             let mut name = t(r.1).bold();
-            name.lines = super::model(vec![line(3, r.2, 0)]);
+            let hint = if r.0 == "summary" && !with_backups { "Evidence freshness, unresolved risk and the most urgent findings." } else { r.2 };
+            name.lines = super::model(vec![line(3, hint, 0)]);
             // The web's MD, CSV and JSON links.
             let dl = lines(vec![crate::KLine { kind: 15, text: "MD".into(), sub: "CSV".into(), icon: "JSON".into(), ..Default::default() }]);
             let mut send = t("");
@@ -665,23 +668,27 @@ fn import_form() -> Form {
 fn gate_tab(e: &Value, o: &Value) -> Vec<crate::KBand> {
     let p = &o["policy"]["gate"];
     let kev = if p["kev"].as_bool() == Some(true) { " and known exploitation" } else { "" };
+    // The build gate holds up Image builds, where the edition runs them.
+    let with_builds = crate::nav::serves_module("builds");
     let mut k = sec("vu-gate-line", 32, "");
-    k.rows = super::model(vec![row(vec![
-        t("Deployments: "),
-        t(s(p, "deployments").into_owned()).bold(),
-        t(" · builds: "),
-        t(s(p, "builds").into_owned()).bold(),
-        t(format!(
-            " · blocking at {}{kev} · stale scans {}, unsupported {}, failed {}. Change it under Policy.",
-            s(p, "priority"),
-            s(p, "stale"),
-            s(p, "unsupported"),
-            s(p, "failed")
-        )),
-    ])]);
+    let mut cells = vec![t("Deployments: "), t(s(p, "deployments").into_owned()).bold()];
+    if with_builds {
+        cells.push(t(" · builds: "));
+        cells.push(t(s(p, "builds").into_owned()).bold());
+    }
+    cells.push(t(format!(
+        " · blocking at {}{kev} · stale scans {}, unsupported {}, failed {}. Change it under Policy.",
+        s(p, "priority"),
+        s(p, "stale"),
+        s(p, "unsupported"),
+        s(p, "failed")
+    )));
+    k.rows = super::model(vec![row(cells)]);
     let all = items(&e["gate"]);
     if all.is_empty() {
-        return vec![one(k), one(empty("vu-gate", "No Gate Decisions Yet", "Deployments and builds are recorded here once a gate is on."))];
+        let words =
+            if with_builds { "Deployments and builds are recorded here once a gate is on." } else { "Deployments are recorded here once a gate is on." };
+        return vec![one(k), one(empty("vu-gate", "No Gate Decisions Yet", words))];
     }
     let rows = all
         .iter()
@@ -873,14 +880,16 @@ pub fn panel_act(app: &crate::App, o: &Value, e: &Value, sid: &str, id: &str, ro
             }
         }
         ("vu-reports", "cell-icon") => {
-            let shown: Vec<&(&str, &str, &str)> = REPORTS.iter().filter(|r| !(r.0 == "backups" && s(&e["me"], "role") == "viewer")).collect();
+            let shown: Vec<&(&str, &str, &str)> =
+                REPORTS.iter().filter(|r| !(r.0 == "backups" && (s(&e["me"], "role") == "viewer" || !crate::nav::serves_module("backuppolicies")))).collect();
             if let Some(r) = shown.get(i) {
                 let format = ["md", "csv", "json"][(item % 100).clamp(0, 2) as usize];
                 download(app, r.0, format);
             }
         }
         ("vu-reports", "cell-button") => {
-            let shown: Vec<&(&str, &str, &str)> = REPORTS.iter().filter(|r| !(r.0 == "backups" && s(&e["me"], "role") == "viewer")).collect();
+            let shown: Vec<&(&str, &str, &str)> =
+                REPORTS.iter().filter(|r| !(r.0 == "backups" && (s(&e["me"], "role") == "viewer" || !crate::nav::serves_module("backuppolicies")))).collect();
             if let Some(r) = shown.get(i) {
                 let path = wemanageit::path("/api/vulnerabilities/reports/{kind}/send", &[("kind", r.0)]);
                 call(app, "POST", path, Some(json!({})), |app, v| {

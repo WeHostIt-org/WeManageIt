@@ -56,7 +56,14 @@ pub async fn fetch(client: &Client) -> wemanageit::Result<Data> {
     let l = LIMITS.with(|l| *l.borrow());
     let (stale, verify) = (l.stale.to_string(), l.verify.to_string());
     let query = [("staleHours", stale.as_str()), ("verifyDays", verify.as_str())];
-    let (coverage, gate) = tokio::join!(client.call("GET", "/api/backup-coverage", &query, None), client.call("GET", "/api/backup-gate", &[], None),);
+    let gate = async {
+        if gate_served() {
+            client.call("GET", "/api/backup-gate", &[], None).await
+        } else {
+            Ok(Value::Null)
+        }
+    };
+    let (coverage, gate) = tokio::join!(client.call("GET", "/api/backup-coverage", &query, None), gate);
     let mut coverage = coverage?;
     super::catalog::scrub(&mut coverage);
     let gate = gate.map_err(|e| crate::pages::explain(&e));
@@ -64,6 +71,13 @@ pub async fn fetch(client: &Client) -> wemanageit::Result<Data> {
         GATE.with(|x| *x.borrow_mut() = g.clone());
     }
     Ok(Data { coverage, gate })
+}
+
+/// The backup gate holds updates, scan fixes and host changes back until
+/// what they touch is backed up, so it shows only where one of those is
+/// served (the web's backupGateServed).
+fn gate_served() -> bool {
+    ["updates", "vulnerabilities", "hosts", "proxmox"].iter().any(|m| crate::nav::serves_module(m))
 }
 
 fn kind(k: &str) -> &str {
@@ -100,6 +114,7 @@ pub fn draw(st: &AppState, d: &Data, meta: &str) {
     limits.widths = super::model(vec![0.0, 1.0, 2.0, -2.0]);
     bands.push(one(limits));
     match &d.gate {
+        _ if !gate_served() => {}
         Err(e) => bands.push(one(crate::kube::notice(e, 3))),
         Ok(_) => bands.push(one(gate_panel())),
     }

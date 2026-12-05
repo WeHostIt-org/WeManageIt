@@ -78,6 +78,8 @@ pub struct Settings {
     pub theme: Theme,
     pub more_contrast: bool,
     pub compact: bool,
+    /// True is Motion: Reduced; false follows the computer's setting.
+    pub reduce_motion: bool,
     /// A public latest-release API to read updates from; empty asks the
     /// signed-in server, which passes on its own release feed.
     pub update_feed: String,
@@ -191,5 +193,14 @@ mod tests {
     fn ignores_unknown_fields() {
         let s: Settings = serde_json::from_str(r#"{"servers":[{"address":"https://x"}],"fromTheFuture":1}"#).unwrap();
         assert_eq!(s.servers[0].address, "https://x");
+    }
+
+    #[test]
+    fn motion_follows_the_computer_unless_reduced() {
+        // An older file without the choice follows the computer (System).
+        let s: Settings = serde_json::from_str(r#"{"compact":true}"#).unwrap();
+        assert!(!s.reduce_motion);
+        let s: Settings = serde_json::from_str(r#"{"reduceMotion":true}"#).unwrap();
+        assert!(s.reduce_motion);
     }
 }

@@ -357,9 +357,10 @@ fn para(text: impl Into<String>) -> Field {
 }
 
 fn fields(st: &State) -> Vec<Field> {
-    let mut out = vec![para(
-        "Tick what this Server should allow, then run the command on it. WeManageIt cannot switch these on itself, so a compromised account cannot give itself more access.",
-    )];
+    let product = crate::nav::product();
+    let mut out = vec![para(format!(
+        "Tick what this Server should allow, then run the command on it. {product} cannot switch these on itself, so a compromised account cannot give itself more access."
+    ))];
     let Some(_) = st.host() else {
         let mut list = vec![(String::new(), "Choose a Server…".to_string())];
         list.extend(st.servers.iter().map(|x| (s(x, "id").to_string(), s(x, "name").to_string())));
@@ -373,7 +374,7 @@ fn fields(st: &State) -> Vec<Field> {
     let current = st.current();
     if current.is_none() {
         let mut n = note(format!(
-            "{name}'s agent does not say which options it runs with (it is older than this version of WeManageIt). Tick everything it should keep: options left unticked are turned off."
+            "{name}'s agent does not say which options it runs with (it is older than this version of {product}). Tick everything it should keep: options left unticked are turned off."
         ));
         n.frame = 4;
         out.push(n);
@@ -429,7 +430,7 @@ fn fields(st: &State) -> Vec<Field> {
             if m == "unknown" {
                 let flags = st.flags();
                 said.push_str(&format!(
-                    " WeManageIt cannot tell how this agent was installed: this is for the system service from the install command. Otherwise, start the agent with {}.",
+                    " {product} cannot tell how this agent was installed: this is for the system service from the install command. Otherwise, start the agent with {}.",
                     if flags.is_empty() { "no options" } else { flags.as_str() }
                 ));
             }
@@ -474,7 +475,7 @@ fn fields(st: &State) -> Vec<Field> {
         out.push(note(format!("Left out, as they need the system service: {}.", left.join(", "))));
     }
     let status = if current.is_none() {
-        "WeManageIt cannot confirm the change, as this agent does not report its options; the command says whether the agent restarted.".to_string()
+        format!("{product} cannot confirm the change, as this agent does not report its options; the command says whether the agent restarted.")
     } else if st.unchanged() {
         format!("These are the options {name} runs with now.")
     } else if st.done() {

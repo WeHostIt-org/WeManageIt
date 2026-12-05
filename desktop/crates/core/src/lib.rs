@@ -9,7 +9,9 @@
 //! - [`fleets`] has the Fleets page's shapes, without variables.
 //! - [`live`] routes `/api/events` updates to the views that show them.
 //! - [`settings`] keeps saved servers and preferences; never secrets.
+//! - [`edition`] says which of WeManageIt's modules a server serves.
 
+pub mod edition;
 pub mod fleets;
 pub mod live;
 pub mod models;

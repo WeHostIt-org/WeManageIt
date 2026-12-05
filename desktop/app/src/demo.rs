@@ -332,7 +332,8 @@ fn platform_empty(s: &AppState, which: &str) {
     let (title, text, button) = platforms::empty(kind);
     s.set_empty_title(title.into());
     s.set_empty_text(text.into());
-    s.set_empty_action(if button.is_empty() { ActionItem::default() } else { crate::pages::action("swarm-connect", button, true, false) });
+    let id = if kind == Kind::Kubernetes { "kube-connect" } else { "swarm-connect" };
+    s.set_empty_action(if button.is_empty() { ActionItem::default() } else { crate::pages::action(id, button, true, false) });
     if kind == Kind::Swarm {
         s.set_list_crumbs(ModelRc::new(VecModel::from(vec![slint::SharedString::from("Infrastructure"), slint::SharedString::from("Docker Swarm")])));
     }
@@ -646,6 +647,14 @@ pub fn show(ui: &AppWindow, which: &str) {
     // sidebar's Workspace Home count shows everywhere (the live app polls
     // it every minute).
     s.set_invitations_count(1);
+    // A demo dialog closes on Cancel and Esc, as the app's, so a keyboard
+    // check can see it go and the focus come back.
+    let w = ui.as_weak();
+    s.on_form_cancel(move || {
+        if let Some(ui) = w.upgrade() {
+            ui.global::<AppState>().set_form_open(false);
+        }
+    });
     show_page(ui, base);
     if which == "loading" {
         s.set_list_rows(ModelRc::default());
@@ -658,6 +667,41 @@ pub fn show(ui: &AppWindow, which: &str) {
     }
     if busy {
         s.set_form_busy(true);
+    }
+}
+
+/// `--edition <id>`: the connect page names the edition, and a sample page
+/// the edition does not serve shows Not Included, as the app does
+/// (`--demo not-included` shows it for Compose Stacks).
+pub fn edition(ui: &AppWindow, which: &str, id: &str) {
+    let Some(e) = wmi_desktop_core::edition::Edition::known(id).filter(|e| !e.is_full()) else { return };
+    let s = ui.global::<AppState>();
+    s.set_checked_product(e.product.as_str().into());
+    s.set_checked_middle(e.wordmark_middle().into());
+    s.set_chips(ModelRc::new(VecModel::from(vec![
+        Chip { text: "HTTPS".into(), tone: 1 },
+        Chip { text: format!("{} Server", e.product).into(), tone: 1 },
+        Chip { text: "API Compatible".into(), tone: 1 },
+    ])));
+    if s.get_page() != Page::Shell {
+        return;
+    }
+    // WeRecoverIt's Servers and Server page, with sample backups.
+    if id == "backup" && crate::recover::demo(&s, which) {
+        return;
+    }
+    let slug = crate::operations::catalog::PAGES.get(s.get_catalog_page().max(0) as usize).map_or("", |p| p.slug);
+    let item = if which == "not-included" {
+        crate::nav::ITEMS.iter().find(|it| it.page == "Compose stacks")
+    } else {
+        crate::nav::item_for_section(s.get_section(), slug, s.get_platform_kind())
+    };
+    if let Some(it) = item.filter(|it| !crate::nav::demo_serves(it.page)) {
+        s.set_not_included_page(it.label.into());
+        s.set_not_included_area(it.area_name().into());
+        s.set_list_title(it.label.into());
+        s.set_form_open(false);
+        s.set_section(Section::NotIncluded);
     }
 }
 
@@ -798,6 +842,7 @@ fn show_page(ui: &AppWindow, which: &str) {
                 | "fleets-policies"
                 | "inbox"
                 | "about"
+                | "not-included"
                 | "search"
                 | "appearance"
                 | "light"
