@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 68" width="340" height="68" role="img" aria-label="WeHostIt Software House: Our Software · wehostit.dev">
+  <rect width="340" height="68" rx="14" fill="#00cbea"/>
+  <rect x="1.5" y="1.5" width="337" height="65" rx="12.5" fill="none" stroke="#142c2b" stroke-opacity=".18" stroke-width="1"/>
+  <text x="22" y="30" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" fill="#142c2b">WeHostIt Software House</text>
+  <text x="22" y="51" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#142c2b">Our Software · wehostit.dev</text>
+  <path d="M304 26l9 8-9 8M295 34h18" fill="none" stroke="#142c2b" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

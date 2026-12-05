@@ -37,7 +37,9 @@ Every pipeline on the default branch runs the **release** job after the build an
    - upgrade notes;
    - the changelog, grouped into breaking changes, features, fixes and improvements, and documentation, tests and tooling, with links to the commits.
 
-The job also saves `RELEASE_NOTES.md`, the full `CHANGELOG.md` (every release, rebuilt from the tags) and `release.env` as artifacts. It runs one at a time (`resource_group: release`). If an older commit's pipeline finishes after a newer release, it is skipped rather than released twice.
+6. It commits the full changelog (every release, rebuilt from the tags) as [`CHANGELOG.md`](../CHANGELOG.md) on the default branch, in one commit named `Update the changelog for WeManageIt <version> [skip ci] [skip release]`. GitLab links the file from the project page as **Changelog**. The commit starts no pipeline and is left out of the next release. It needs `RELEASE_TOKEN`, with permission to push to the default branch; without it, or when GitLab refuses the commit, the job says so and the release still succeeds. Running the job again commits it. `staging` receives the file the next time the default branch is merged into it.
+
+The job also saves `RELEASE_NOTES.md`, the full `CHANGELOG.md` and `release.env` as artifacts. It runs one at a time (`resource_group: release`). If an older commit's pipeline finishes after a newer release, it is skipped rather than released twice.
 
 To decide the bump yourself, run a pipeline on the default branch with the CI/CD variable `RELEASE_BUMP` set to `patch`, `minor` or `major`. To write commits that release cleanly, start their subjects with a verb such as Add or Fix. Mark incompatible changes explicitly, because nothing else produces a major release.
 
@@ -76,7 +78,7 @@ DOCS_PUBLISH_DRY_RUN=1 VERSION=1.22.1 npm run docs:publish
 ## Runner and token requirements
 
 - The image jobs use Docker-in-Docker (`docker:28-dind`), so the runner must allow privileged containers. arm64 images are built with QEMU emulation, set up by the job (`tonistiigi/binfmt`).
-- The release job publishes with the job token. If your GitLab version or project settings do not let the job token create releases and tags, add a masked CI/CD variable `RELEASE_TOKEN`: a project access token with the `api` scope and the Maintainer role. Protected tags matching `v*` also need that token.
+- The release job publishes with the job token. If your GitLab version or project settings do not let the job token create releases and tags, add a masked CI/CD variable `RELEASE_TOKEN`: a project access token with the `api` scope and the Maintainer role. Protected tags matching `v*` also need that token. Committing `CHANGELOG.md` after a release always needs it, and the default branch's protection must allow the token's role to push.
 - The publish-docs job commits to the website repository with `WEBSITE_DOCS_TOKEN` (see [Docs on the website](#docs-on-the-website)).
 - Set `IMAGE_PLATFORMS` to change the platforms, for example `linux/amd64` alone for faster releases.
 - The release job signs the server, agent and runner images and the release's image digests (the signed manifest names all three) with cosign (`COSIGN_PRIVATE_KEY` and `COSIGN_PASSWORD` in the protected `release` environment). In-app upgrades install only signed digests; check a runner image with `cosign verify --key release-signing.pub --insecure-ignore-tlog=true <runner image>@<digest>` from the release notes. See [security/04-release-integrity.md](security/04-release-integrity.md) for the key and the GitLab settings.

@@ -1,0 +1,1894 @@
+# Changelog
+
+Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
+
+## 1.31.0 — 2026-12-05
+
+### Features
+
+- Add each Server's backups and Back Up Now to Core ([`f30d3fb2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f30d3fb265c2b2a8b95abd5687d4d3c35580eaa8))
+- Add the WeSecureIt image, Compose file and operator guide ([`e03077c8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e03077c8a4d2de356ddcda52e583a761c0725b70))
+- Add the WeMonitorIt image, Compose file and release entries ([`020028bb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/020028bbbc34bfb93a020a3cc1edec6037334321))
+
+### Fixes and improvements
+
+- Give startup table setup and the backup run test more time ([`15d82ae1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/15d82ae15accd74c9317f023360e842ae001b656))
+- Reset the website draft before marking its release failed ([`802f4652`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/802f4652dc301810a9566b57dd956146478eb282))
+- keep an execution running through a brief failure of its progress check ([`031e71c2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/031e71c2f2a84f31f11691319c8ade5edb329a5e))
+- Reduce the Servers page to backups in WeRecoverIt ([`7947918a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7947918a4f91c3ad05a189b8cc8a889180a05e1a))
+- Hide parts WeSecureIt does not run from its kept pages ([`41621d5d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/41621d5d831fe47cd12eddffd0870269f4be9784))
+- Limit WeSecureIt fixes to image replacement and host packages ([`1d6e472b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1d6e472bbf50f2b15a8630cf3c50501785b0b678))
+- Package WeRecoverIt ([`0d1509e4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0d1509e4bbf76b793b0df45d4f9d4df0162244ef))
+- Fit the Backups and Procedures pages to WeRecoverIt ([`7f63f922`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7f63f922d21c5aa6fa6cb30a6fcea1e75fd87f90))
+- Limit WeRecoverIt to the modules it serves ([`95e49206`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/95e4920614e681d6b22d3d3bb661cc17eb0b2d50))
+- Observe edition: hide parts WeObserveIt does not run in the web app ([`10148e11`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/10148e114336aea2a83ed2ec3ea2b01bbab58b2a))
+- Observe edition: guard unserved modules and enforce WeObserveIt's limits in Core ([`5f013de3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5f013de38ab60185d761008819f9cc56e18b5579))
+- WeMonitorIt's pages call only what it serves and use its name ([`ceafd7dc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ceafd7dc40e86faed382232adb439565cef5aa9e))
+- WeMonitorIt enforces its monitor types, names itself and warns on moving down ([`519fe3d7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/519fe3d798e05a781cfe20946c51150281ce3f71))
+- edition shell for the standalone apps ([`8b623fc4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8b623fc41e9264cb4cda602e70ef0769c9e31ae8))
+
+### Documentation, tests and tooling
+
+- Restore the version in TestVersions after its agent has stopped ([`766aefd1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/766aefd159c47e8da8cff6ce4389043eec7a1341))
+- Keep the signing key when reading the standalone apps' images ([`011c6a2b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/011c6a2ba61ba6b0c738141ef4ee1f3a982f0575))
+- standalone app parity: page guards, product name, WeRecoverIt Servers ([`4f62d39b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4f62d39bf6f04ff864dfe54be002ccc38bd7caef))
+- edition shell for WeManageIt's standalone apps ([`9d4ca768`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9d4ca768eb1316b06d420c9563a783cba6d87ce7))
+- browser-check parity: Protocols, empty states, quieter loading ([`03335a83`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/03335a837fc38832a6251388c87ecad44ffdf24e))
+- Motion in Appearance (System or Reduced) ([`f09fc3b6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f09fc3b6b7b19a536e513924bf13387f220cacd2))
+- keyboard gaps: menu focus return, Tab order, one-stop groups ([`25b084b6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/25b084b60160f1f7cf0a7b5d30d1bb7d9ffe7ba9))
+- Weight the kernel and packages remediation tests for sharding ([`1e8d4a59`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1e8d4a5966f00cf80a1e2abbb2c5847d14ce6afb))
+- Harden the host remediation tests against slow CI runners ([`b911902f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b911902ffe85073473affe29ecf9158d36685862))
+- Server tests: stop each test Core and capture only request log lines ([`a559dfe0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a559dfe0f698ab80d722942bea4e472e4793fbcc))
+- wait for the dispatcher to lead, not just to hold its lock ([`26b66872`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/26b668724b8e7f828f5f2e2a3a3fc19bf4860ae8))
+- Check edition builds against image-args.sh in the release job test ([`7c923c81`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7c923c8142b75b353fa89542d6677d4ea74d5a83))
+- Build the generated desktop UI once in cargo test ([`a49f639a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a49f639a632bca22d2fad305f453a3268457cced))
+- Stage scripts/image-args.sh in the release job test ([`d7062c62`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d7062c623873eaa1b7180bd0500b98c975635151))
+- Package WeObserveIt: image, Compose file, CI scanning and docs ([`736700d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/736700d0d52e0d63ae49a20694c75f8b166bc3a5))
+
+## 1.30.0 — 2026-12-03
+
+### Features
+
+- Add editions: which modules a Core serves ([`2ae09bfa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2ae09bfa6a3afaad6e400bbc682931eacee1af33))
+- Add POST /api/client-errors for frontend error reports ([`a287dc64`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a287dc641c9558b7378d563738d20c2d29301e74))
+
+### Fixes and improvements
+
+- record a blocked resume with its cancellation ([`4f507071`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4f507071352adf84b455818b16c93b75d51827cf))
+- compile CEL expressions one at a time ([`58ea0b62`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/58ea0b62d8d18cf34f8ced1c943d137b32c3bbad))
+- Status headers and Settings tabs: quieter loading, cleaner scroll ([`cd495f9b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cd495f9b3a1f13582b292a9fa17bf6d0bc724a67))
+- Empty states: offer the action that ends them ([`388cb987`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/388cb987a4ea7da3bea9e94a4881bbebe2b203fd))
+- Sign-in and setup: Title Case labels instead of capitals ([`4a0311c9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4a0311c9c235d91e3fd789c99700db7e4b300a07))
+- Pre-paint script: set theme-color from the stored theme ([`0e925f26`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e925f26efd4100ed60f581bb7f783a4819d63c0))
+- Finish the move to slog ([`805e2549`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/805e2549b983e8ab1d04d58e7cf8f74d1d7a1f42))
+- Navigation drawer: keep Tab inside it and dim the page behind ([`971deef4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/971deef450899db91090b863cd13f2df08e17768))
+- drop ambient-light-sensor from Permissions-Policy ([`8ef2fc8a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8ef2fc8afab4d34a2f0a1e0480f5271c0891ab5e))
+- Page Not Found: keep the address inside the sentence ([`fba11133`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fba111330d934722f53bb50449425f74037aa76a))
+- separate checkbox labels from their descriptions ([`2d9b4882`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2d9b4882d4e6356df35195f7617fbbac67406962))
+- Keep client error reports out of the audit trail ([`bb7109aa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bb7109aa42e9312a436fb593a7a5c07117d0cc5e))
+- Remove the unused .status-card and .status-summary styles ([`067b1998`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/067b1998b57af4c98c8f4750bd8b1766834ac16c))
+- Use colour tokens where size tokens were set as colours ([`c858c666`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c858c666b1354a7c75f4e5c6b2f53695c7300c5a))
+- Make Alert Rules' empty-state New Rule a plain button ([`0181ff31`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0181ff31b6b266c093d35f8d1bdba934fadbe64b))
+- Show request IDs on the remaining API error paths ([`e6024d77`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e6024d77f000d5a175a6b0ded30d0b9c2492d810))
+- Match the app manifest colour, show the web view resize handle on touch, size side panels with svh ([`40f9eb4c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/40f9eb4cbc866bfa75b463c795d59fcd3945417c))
+- Upgrade Core to its edition's image ([`3819e707`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3819e707c4e5be5c3bb21a4d7e333b6d50956f39))
+- Name the edition in GET /api/auth/status ([`aa84ddfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aa84ddfed3ff049090566381e7da8108849842ea))
+- Preload the wordmark font on pages that show it ([`faefe318`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/faefe3189cfa6ad099c8f9e31b3f6f4b5d49ed95))
+- Size full-screen views with 100dvh ([`cc0d8268`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cc0d826858a9e41da28e7ebf56444d4770c5344e))
+- Keep decorative hover styles off touch screens ([`c6eedb85`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c6eedb85b44c14da4443fd265962c46e4e9794d8))
+- Map every API route to its module and filter the contract by edition ([`da591f31`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/da591f31abbfc59e23dfeffac22a934d0202ec8a))
+- Apply the theme before the first paint and colour the browser bar ([`d7d6f284`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d7d6f284d4c871c0face7c73f56d9fc6c1c3d1ab))
+- Serve only the edition's modules ([`5e948ab4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e948ab444bbd9d4f53865137acc03a8dff805b2))
+- Use spacing, radius and motion tokens where values match exactly ([`78ed080f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/78ed080f60dede59b9a9f60b43061e728b6ff87c))
+- Show Page Not Found for an address that names no page ([`7eaf35cc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7eaf35cc754076285db27f6c8e721638f8a4d3c9))
+- Ask before actions in one shared confirm dialog ([`327029e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/327029e3f40b8c7a329245b2c22ac200d8554e50))
+- Offer the next step in empty states ([`5f7675ec`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5f7675ecb0f5ab8d6a165059d943b5e283558c20))
+- Show loading placeholders for lists and tables ([`a9725e99`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a9725e991e0ac39833fd1d5b58f6b9d826572c98))
+- Drop forced capitals from small labels ([`ac5dc82f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ac5dc82f17c79ff97f2e96c89b2d1e42e8bfccc2))
+- Show notice states with a border, tint and icon, not a left bar ([`d7a6a5a2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d7a6a5a229f900315650643b122e546478df4d72))
+- Let public status pages be listed by search engines ([`3da55c25`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3da55c254509a3dc570871590297a53559bc04c0))
+- Show the first-run setup token at any log level ([`88f5a18f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/88f5a18fe5914d50d3ff32b97a3ee3740a544ca5))
+- Compress and cache the web app's files by what they are ([`e14dc454`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e14dc454ad8f5ef3e99523a178281649e14e1488))
+- Run the web checks in CI ([`9efb24f5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9efb24f5ae7bf7b870341d6409d2cac8667a2a16))
+- File Sharing: compare shares by ID when renaming over FTPS ([`29fa5012`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/29fa5012f6c1bc61ac3658fb5fd78a53f70a1d81))
+- Keep everything Core serves out of search engines ([`c856bba4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c856bba4b87e91721617774d7d7ff2ed1aab89e5))
+- Show request IDs on API errors and report client errors ([`93168a13`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93168a13c0c5918950b2eafd462fc25cf6e3d582))
+- Pause web polling while the tab is hidden ([`8556cb16`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8556cb16c3ecfee2951d09f587021224bb4a3d13))
+- Give every request an ID and return it in error responses ([`634a4c49`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/634a4c4953cf9303b67e09b5b734a375d5d3d427))
+- Log Core through slog with a configurable level and format ([`31b286c6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/31b286c6ccb3fcc168413c2ca128932d440a4e06))
+- Load web pages on first use ([`63929b5b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/63929b5b7ec0b6c861b7472d76cd77c1f3c637c5))
+- finish three accessibility follow-ups ([`27c4c0e9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/27c4c0e9ec222d9fe3d23193b01a4087be35ab2b))
+- File Sharing: stop refreshing a share's access under a running request ([`a1266b17`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a1266b175bdff659b64a718394daf5b45b042725))
+
+### Documentation, tests and tooling
+
+- repeat what failed at the end of a server test shard ([`08b1ecae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/08b1ecae7ff1c352aa7cedb7de578b571d40712d))
+- make two dispatcher tests independent of timing ([`6b619906`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6b619906cda59c9bc6fefb25543d0141fe52fe67))
+- Request IDs on errors and client error reports ([`75500b26`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75500b26e2342c9a97bbe537a3ecd86aa3e2dbb4))
+- notices, labels, placeholders, empty states and confirms like the web's ([`9ac946da`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9ac946dab8632a0052f05a5cda77d5f3b7d85933))
+- Host fixes test: systemctl's read-only questions are not changes ([`9f145317`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9f145317c8c86be1ffa61c6a27f13b0e136f50ce))
+- turn Vite's file watcher off where the setting sticks ([`4ea84ad6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4ea84ad6cdda637fdbde769dcfcfed89112e5b1f))
+- load the Wiki catalog without a file watcher ([`8c143c40`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8c143c40b6e7aa5c99bcd326e80bae201a49adf9))
+- keyboard reach for hand-built controls ([`23b931b7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/23b931b7c54a633bba1057224c5ad74c987929cb))
+- Document editions for operators ([`4f8a86b7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4f8a86b7c250fb99acefa16cf61ca43abecf9226))
+- Test every edition ([`94aa5490`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94aa54903867d3c6e3ce25de4a6759445299f28d))
+- count only the install's own chart fetch in the Helm check ([`2cb38b88`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2cb38b88172ecea587874a6417c5ef235150e87a))
+- steady three timing-dependent tests and retry the restic download ([`9d186a72`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9d186a727b84b825fae72c65ed23a8438473d84e))
+- Move a stray root file to _discard and ignore shell crash dumps ([`56f9aa9a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/56f9aa9a22267bb1188d89aaa7c5b339b87cb378))
+- contrast, keyboard and motion fixes matching the web's ([`156f9d1a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/156f9d1a98e0a2db795bad3c63f3168846a61d4a))
+
+## 1.29.0 — 2026-12-01
+
+### Features
+
+- Add a skip link, page titles and a keyboard-safe mobile menu ([`9b147489`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9b1474891b951f8fc076415742fd0d1419efe072))
+
+### Fixes and improvements
+
+- Regenerate theme.css without the retired badge and warning tokens ([`0f36b0ec`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0f36b0eccffcd9ffea302cb900fb116ce41bbae1))
+- Honour the reduced-motion setting everywhere ([`e5300c59`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e5300c59b5b6c429136a7c7c193bcae4d271657f))
+- Name status in words and give timeline rows a keyboard path ([`037b9a07`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/037b9a072b71b5f1c2b2d85d130c4ef262f0542c))
+- Mark required fields and make table wrappers keyboard reachable ([`90add13a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/90add13a54632fc41bfd944c1b3c6ad3dc08ba80))
+- Use control edges on controls and real outlines for focus ([`677317f0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/677317f019c67d7cb2317551fabfe799b91295e5))
+- Give hand-built tab rows the ARIA tabs keyboard pattern ([`c60645a2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c60645a2498c3fd1f2c54dd75c1e664a50ca5975))
+- Raise light-mode contrast of badges and warning text ([`96461f89`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/96461f89f477c7ef91d828b1e11c49a1b8ede53c))
+- list stuck kernel packages in name order ([`ebbc2e57`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ebbc2e57fbbf7563f5c0bd2316fe6b027ed596fc))
+- pickers load at sign-in, so web pages get the chosen workspace and site ([`378be1f5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/378be1f5b812df661aec39e9ec5bb82ecbeb1e37))
+- Scripts opens the web's studio in the web view ([`40049c1f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/40049c1fffcdc9f88600fa6392511e6deb232380))
+- Docs and API: the kernel-upgrade step and its restart rule ([`235aeb08`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/235aeb08b5478d2063aaae8abea0febab22fea5e))
+- Dry runs: check a kernel upgrade's metapackages only ([`daf9af2f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/daf9af2f5be267277fbdeb05deacd8ecab09a2fa))
+- name the kernel-upgrade step and treat it as executable ([`eb228721`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eb2287212572dd8ec71d987f69ab6dc4e912adc3))
+- upgrade versioned kernels through their metapackages ([`06a22cc8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/06a22cc8f579a88ef71db228ac167a6d23b13ae8))
+- restore the arrow in install-packages plan details ([`d11f225c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d11f225c0987ef70305fca82e791059bb8b70814))
+- make the run summary one clear sentence ([`345494ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/345494baa23ed8b85e060942d354eab1dc0919a6))
+- record package steps that change nothing as unchanged ([`5f19cfcd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5f19cfcd1f6b0e56132d20bfe2a5cb75644cd876))
+- do not fail a step on containers unhealthy before it ([`61eae1e5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/61eae1e53f6bc347f091c150d9d9af3e1181ba26))
+- Name WeManageIt as the CEF device vendor ([`0a8946f6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0a8946f674afc27395c01f495d765628fd1f39f6))
+- Use neutral names in fixtures, demo data and docs examples ([`6e4a2591`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6e4a25914ddd07fd5c0a2acb2928249a583aad6c))
+- Use a fictional site in Websites tests and the design concept ([`6344ecae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6344ecae0da074c34ee3deea1ff4fa99db3c73c6))
+- Use neutral names in notification examples and tests ([`fb492ccc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fb492ccc4a59025eee0b8a696c955ffaa8c3d1bd))
+- Remove the WeHostIt Website notification source preset ([`8b75abf3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8b75abf3e1cac8b57ac773c7a45e521a9bd302f1))
+- Apps native, as the web's ([`3b87c996`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3b87c9960a538f54d6f7a67c47894bf5bd7b900f))
+- embedded mode for WeManageIt Desktop ([`c96c1e92`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c96c1e921c0262444a49e7cfafcb18e6966b4009))
+
+### Documentation, tests and tooling
+
+- Document keyboard and screen reader behaviour ([`858c2a11`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/858c2a1174885a02b15e17547d98d1603c530e69))
+- Desktop CI: keep only packages as artifacts, put lld where gcc looks ([`d4387e4b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d4387e4bf96707a3a3556b0a4a1f6679cddc2d9a))
+- Desktop CI: link Windows with lld, fix the RPM dependency key ([`21060772`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2106077268cd1c0939151fffe0c1645c0878aeab))
+- split the UI crate into 256 units so the Windows link works ([`3d599681`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3d599681b2a120b8acd78bf19444b31902438691))
+- keep the arm64 pkg-config directory to the arm64 target ([`0c93ae81`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0c93ae81dba9144fbead776149a265ab1077ac5b))
+- stand in for gobject-introspection in the arm64 desktop build ([`480b5e70`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/480b5e70b7afe10b578c98459d7abf468c3a6c47))
+- build the generated UI crate at opt-level 1, and show the runner's size ([`5d9268c7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5d9268c7fe30d19fb5625e1af631b939636940f3))
+- compile the generated UI crate in parallel in release builds ([`1e867f18`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1e867f1871e94f1eb987d48da40c994ba105a94c))
+- give the desktop jobs three hours ([`73778323`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7377832386e6054c2f1c2809cb4942385f3b75c6))
+- level the image's libraries before the arm64 desktop packages ([`9eefeb41`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9eefeb415e610dfc5779068f899f0caf0e5ea243))
+- README's demo pages without scripts ([`a88fa55f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a88fa55fd07f90ad0d5449f300c6e76ea3ea7aff))
+- the app exits when closed after signing in ([`aeadf6fd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aeadf6fd1609b029159e3cb5152a2d85ef8cbe06))
+- Test kernel-upgrade plans, restarts and the old kernel's removal ([`e4c49ef2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e4c49ef2a98f401d761205ebc90eb72a8d015357))
+- Who Has Access columns rebalanced ([`90ab9cc2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/90ab9cc2a5bc4e1783d47a905f01a27527319da5))
+- platform crate's tests after its last item ([`225ea6da`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/225ea6da114c63dfb760ad3c5774dd2576c66282))
+- Shares addresses and Protocols callouts, as the web's ([`a964d175`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a964d175a8b02bb6fc9c21d6afb5d23939f0263d))
+- Transfer Job callout and fieldset room, as the web's ([`89e6dbb4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/89e6dbb4b08e63b51b8b3e7fbe9fe5639f70a0d8))
+- File Sharing header meta gaps, as the web's ([`f60e73d1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f60e73d178a0f2a1915380556d70e7da553747f1))
+- document live preview for .slint edits ([`94660569`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94660569b1ab3cc14f7b6f785f243e694a0b16fc))
+- format-check the desktop UI crate too ([`ed70b57d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ed70b57de0d5e72997d081e398fdb92334d4c3b3))
+- compile the Slint UI in its own crate ([`7a662efc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7a662efc9c8bad8dfbcdde6ae72faa42dad04ab8))
+- document the opt-in fast local build flags ([`8b2b281d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8b2b281d66750a5dfdb36d1a2753418269337f48))
+- a changed mount as the web's callout ([`5e0bfc21`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e0bfc2196af64c5d5db13ac672d914aeafd2121))
+- link-style header buttons, as the web's ([`b481580b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b481580b2d32c8b15cc7248e55936f9b8d450546))
+- Shares tab counts in pills, as the web's ([`834a3950`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/834a3950fe68cf950024d6a6593d7c1c3a35ca2c))
+- neutral example names instead of WeHostIt ([`40e6165c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/40e6165cedfc5f8d12ab42726ab650d7ac139885))
+- Shares Media and Transfer Job small items, as the web's ([`644ee74f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/644ee74fa01e79439c108bd263cf407bd73781ac))
+- remediation health, unchanged package steps and kernels ([`d309a587`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d309a587e94c1b6e0893051851338c147162ea5e))
+- Test package steps that change nothing, kernels and prior health ([`40b51970`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/40b51970c98a1345304420cc8f73fd799e54ba2a))
+- File Sharing paths and names in monospace, as the web's ([`55d0b7a9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/55d0b7a97954ee06e412999f860ae805cda597ef))
+- desktop's intended differences for Alert Rule queries and registries ([`536daa00`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/536daa0089d6358ae5a486789ef010c68888a09d))
+- Schedules card facts three across again, as the web's ([`3625f674`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3625f67425c6e9b9fcaaa9173277320e1e260d2b))
+- Host Scripts parity with the web ([`6ae89bf9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6ae89bf905168d72e8016c7041cd4ddbf92e51f5))
+- rustfmt for the Dependencies, Profiles and SLOs changes ([`2b9069f3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2b9069f396d378f0b4703a0068c3e87ac0718970))
+- Profiles timeline as the web's ([`aea21dc6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aea21dc6df0c5f16446351bc6f8cf0e0e574d341))
+- number columns, pending accounts and SLO widths as the web's ([`8a4fb4eb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8a4fb4eb9efaaa41337571c995a77808671c22ad))
+- Dependencies, Delivery and Versions headings as the web's ([`32f41646`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/32f41646737374418060246c05f7f2bad40134d4))
+- icon cells spaced again, wrapping table headings, list crumbs ([`70b31b04`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/70b31b049d4fcb4a4f6f64b4dd691516f652cfa0))
+- Profiles timelines without a title of their own, as the web's ([`01de30b7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/01de30b748d89060270dc16905da58bebb57890a))
+- Alert Rule query and expression heads on one line, as the web's ([`530c24a9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/530c24a985e040b7f7a4c99545122b9df8e957e2))
+- small chart legends name whole values, as the web's ([`db0f64e2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/db0f64e2ca845a27eb3ebec91e8c73a682d84960))
+- Alert Rule editor as the web's page ([`c5c490e1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c5c490e19afcd4cf61b1f7540eaa317e4c190712))
+- Metrics Browser By Label inside the metric's card ([`6b22ad9a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6b22ad9a5a28a94b7d4a43f85c2bee0db116b66b))
+- chart axes as the web's: clock-time and value ticks, palette order ([`c643d917`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c643d9177c7c805d609a0aa015190c722c50d6ff))
+- desktop Logs, Traces, Profiles and Ingestion as now drawn ([`f8bafe30`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f8bafe30b0cf0327a5ac75bb2b32404131d617d0))
+- Vulnerabilities Exceptions actions fit the table ([`00ca4d74`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/00ca4d74d2c34796cb82d50356820a6ad436ab11))
+- Data Tables empty state in a Rows card ([`4e7c62b1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4e7c62b19c520a6284385476fa7b94f517f70317))
+- Routes names bold and underlined ([`1592b420`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1592b420c027470fc8a2f42621607213ab8c6eba))
+- Ingestion Agents table on the page ([`725dc416`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/725dc416373c24fc08628b317470371f32812b6e))
+- Profiles Label Filters in their own box, icon-only refresh ([`2e685805`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e68580555f5bfaab02de235ddc0cb915f48ac61))
+- Traces service graph drawn natively, roomy rows, light links, Unknown in grey ([`5c73d3d7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5c73d3d79bcb3ac04289251409a33ecc79667bee))
+- Logs Browser line options, chevron details and rows as the web ([`85aba5a8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/85aba5a8c4a210876792500d2d932652f29a8528))
+- chart legend under the plot, dashed series as the web ([`4fed9c74`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4fed9c74ce56d055569dad9c37326936e5a828ef))
+- Observe dialogs with buttons at the left and three-column grids ([`59a2b5e6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/59a2b5e62b82485c7b25f0cdd249899b127b0385))
+- forms in thirds, buttons at the left, the Time Range popover with date pickers ([`1ff81c66`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1ff81c6645f0218f6ed3f5509a97e634abc9ed10))
+- kube components for p22: light, clipped and underlined cells, fieldset parts, log tables, the service graph, neutral status in grey ([`ec19ed09`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ec19ed090deadf8e8d42ba8fa2852461e9b57e27))
+- table headings in capitals where the web writes them so ([`0428e9ed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0428e9edada3775b306e5b7f0fd09f69b448ce0e))
+- Pipelines graph lines, inspector card beside the graph, Measures headings ([`8bb2e15a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8bb2e15aeb289d510eb223aab572e6b5106061eb))
+- Connections inspector beside the table, search magnifier, plain hosts ([`f58fefab`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f58fefab57494be996e2d6d6deb39a1f24bc6673))
+- Data Tables tree, mono values, History count and empty states as the web's ([`d6f40604`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d6f40604f4be8bc494fec3fab147abe08fb0b308))
+- inspector cards, tree items, tab counts and the pipeline graph ([`68bfbf0c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/68bfbf0cbe7cf4ffa2710463931b3dbbffccc654))
+- Vulnerabilities Findings columns give Workflow its room ([`28ba2210`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/28ba2210cc6fa4448679d269ac8fde324ce043dc))
+- Identity policy panels at their own height ([`789fedc3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/789fedc3b7cf0b806e758620e86751abbf991c76))
+- Subscriber Preferences full width with the Quiet Hours block ([`f7143fbc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f7143fbcd858e662e41b7baf860e4c006835ba41))
+- Routes count at the right of the filter row ([`ccf66010`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ccf66010a9fa9920827980422a5a413ccd768409))
+- Workspace Home table headings in capitals; sidebar badge in the demo ([`28d53d03`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/28d53d031e21886187b27ee61035df8ba706bf5f))
+- Security & Sign-In username bold and rules between passkeys ([`997628f6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/997628f6e8a944d352250c48ee9c9d4421ed0d01))
+- chips, tables and filter bars as the web's ([`4ac92e03`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4ac92e0339cbadc463a5e414cfafc97375e40e8c))
+- loading states as the web's (MR 308) ([`a6aa7a8f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a6aa7a8fcb5e213ce84361aca06dc59299ebafba))
+- kube.slint lines back in their places ([`f1fbc56b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f1fbc56b9096ff7b7be461209521735479342304))
+- Workspace Home invitations and table as the web's ([`0409ec44`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0409ec440b11d46227518a4d69e953e5c7a5cbc6))
+- Stacks details buttons in one row as the web's ([`9e6adce2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9e6adce2599727f4ba1d2c03cf89536858db6d73))
+- Environment card footers line up across a row ([`e8cc2955`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e8cc29552b96ae97557791d435dcc7621ee084d7))
+- Apps item boxes hug their words and badge ([`329b8be7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/329b8be7f3526a3114e14980647e364f6b369cac))
+- Fail2ban tables headed in capitals as the web's ([`02cf8a08`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/02cf8a0849cbb51ecd18a54f28ae6f4a734622c2))
+- Security & Sign-In in two card stacks as the web's ([`088d52d7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/088d52d70b6232ce92f93c6a92c2fa8a9c29ffb1))
+- Servers cards as the web's after MR 307 ([`c53feaa0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c53feaa0f7ceb3837d2c4ffabc6a369a28a33da3))
+- Report extraction folder in the code font, drawn toggles ([`ef4d2a55`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ef4d2a554f2ff5e666a2d181634d117795747091))
+- Websites paths and addresses in the code font ([`e564de84`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e564de84f4bbf140469fdbfb54a275fa534bfefa))
+- Web Apps columns fit the longest name ([`24fdb8db`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/24fdb8db594b63f099ef7845bc390754b5fffbf9))
+- Onboarding Report findings and extraction as the web's ([`a00a46d3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a00a46d3ab4cafe9d9857fcf867a4160b5908483))
+- Changes and Releases keep the source's key order ([`7a1fae55`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7a1fae55b1c990f37f38f294a687302a49821eed))
+- New Share User key labels as the web's ([`247d6e94`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/247d6e9405a13c5b76eb4583be83eaf2822ceb58))
+- New Share's Host Management box at full height ([`df2b78a9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/df2b78a90ec42e8bba86f193eec17b0176cbe09e))
+- shared parts follow the web's sizes ([`fd8496de`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fd8496de7efdd5678276b54d837fecc0e85a18b4))
+- Website Onboarding Report native, as the web's ([`efad9136`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/efad91364c6b90e412df36cb722ca686ae1682b8))
+- Website Releases native, as the web's ([`1527328a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1527328ad5a61e161b8f76c77388d2046be2d120))
+- Websites Sites native, as the web's ([`f5d812d5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f5d812d5aaf9cdf7e20ccdcb02003d91f5f22b08))
+- Website Changes native, as the web's ([`98278c7d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/98278c7d51e6ffccd6c0fe3d4fb94ac79961c38c))
+- Website Assets native, as the web's ([`696f8117`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/696f8117be5c0ed77833712497760f8395a91853))
+- Embed Policy native, as the web's ([`9515304f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9515304f3b80be5d9eedc68953cfcdd7cf3cbd33))
+- Web Apps native, as the web's ([`99cdf4af`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/99cdf4af563a17ce4fa0de354d53f9cd4b1f71aa))
+- shared parts for the Websites and Web Views pages ([`2f9b36a8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2f9b36a8b7bc5f96a7f7b444f643599e36311f0a))
+- File Connections native, as the web's ([`12912d47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/12912d4714dea0cdb1ef91831f8ad8d142381816))
+- Protocols native, as the web's ([`05eb88ca`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/05eb88cadee98bb0a4d45cf3e0968763783733ab))
+- Share Users native, as the web's ([`08b4eb04`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/08b4eb0488556cf6be9d5b5d05816790045a8251))
+- Shares native, as the web's ([`8406ca3a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8406ca3a6f70daf1d379610a6dd8c99cea9ed6bf))
+- shared parts for the File Sharing pages ([`b17db428`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b17db428adce0d938e40ed6de025e1f72351f663))
+- sidebar list fills to the Workspace group and scrolls; header buttons' icons from the shared lookup ([`f17d1a1e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f17d1a1eae37325f91d4ed0883737a9807e2ee1e))
+- Traces native, as the web's ([`2e7b2938`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e7b29386cc53afc1576a9aedfd719cebb633118))
+- Metrics Browser native, as the web's ([`1f2b9f23`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1f2b9f23be035ea979ea4e079eff9fd88365a648))
+- Logs Browser native, as the web's ([`8d4963b2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8d4963b21fe901cc4939968d99fd44181e60ed01))
+- Profiles as the web's ([`dc58ce3b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dc58ce3b772e31afec7d2a37d998dddf284e692f))
+- Data Sources native, as the web's ([`527d201b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/527d201b994ec4a8fe5ad63e94e48019048742fe))
+- Telemetry Storage native, as the web's ([`b1f12ee5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b1f12ee57a3eb7b06981439d606e4e6b4b8d52f4))
+- Ingestion native, as the web's ([`37435376`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/374353760c7b12519328a2c185a827fcd69d843f))
+- Silences native, as the web's ([`a990358b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a990358bded9a2985e252994c8b7b4f8824d224a))
+- Alert Rules native, as the web's ([`ed9a2852`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ed9a285209bc170336003e771d1b1df492421942))
+- SLOs native, as the web's ([`91d73794`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/91d73794218334a549daabe8a125567fbdf9e1b2))
+- Correlations native, as the web's ([`7e7e6a6c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7e7e6a6cba34fb287e2f7efa20dcc2391d367bc2))
+- Snapshots native, as the web's ([`3a6bbea1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3a6bbea11459629dd9187ad201dff3ac85a6d41c))
+- shared parts for the Observe pages ([`84097d88`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/84097d88fe5b4e2a0b6ece7055a0f0af95581e37))
+- Pipelines native, as the web's ([`49312845`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/493128452f536186583100e29d78589e4bde6057))
+- Data Tables native, as the web's ([`efdff2d4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/efdff2d4e707a86f782d3f1e5414f633472eff63))
+- Storage native, as the web's ([`c5348f6f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c5348f6ffc2e0f3789b8d83bff06c7b7476ba526))
+- Connections native, as the web's ([`c1ed3aa5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c1ed3aa543157f5852873ae9ae361b175a417051))
+- Workspace Home, Folders, Trash and Workspace Settings native, as the web's ([`accac636`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/accac636dd1ba39bb96639172b6bcac9703fdc87))
+- Delivery Settings native, as the web's ([`45b3f994`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/45b3f994c6137be8acd2bb4fd3d4595e331ce50c))
+- Changes & Promotion native, as the web's ([`7ea63115`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ea631151acb331200057bc89c03f6d8bab4177d))
+- Versions native, as the web's ([`244b8d91`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/244b8d91abd36b88aefe54c684d28543ad3d7dbf))
+- HTTP Routes native, as the web's ([`ab757111`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ab7571115b55f4213f13dcf4e0d21f7baab9a522))
+- Dependencies native, as the web's ([`0dfe904b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0dfe904b5358b0ad5f4e1a23002b83da4e6d94d6))
+- Runbooks native, as the web's ([`d6e301a1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d6e301a1aa5b56b0401940052530ceeb922389e2))
+- Schedules native, as the web's ([`a6f5cc8a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a6f5cc8aa98723dc078cb5033aadb59154d29687))
+- the Automation workspace picker in the sidebar, as the web's ([`608be0da`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/608be0daa8ebb613f4b78ede06e53b9b8be1ee22))
+- shared parts for the workspace pages ([`6f3190ee`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6f3190eecd39609166e4db7afdb4f7ac7011de16))
+- Workers native, as the web's ([`4e28b00f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4e28b00f286421167acb2a81b095e4467443ceff))
+- GitOps Automation and Resource Syncs native, as the web's ([`c4063a87`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c4063a87bc504911b71c84db7f0dd27fef4e58ff))
+- Triggers native, as the web's ([`54fd6ba0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54fd6ba09aa5ea3b25af090be9e57d4220a7f022))
+- Procedures native, as the web's ([`60579814`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/605798144c2252bbb5980f467f3ba1e5bfa931c7))
+- Image Builds and Build Runners native, as the web's ([`0ee4c50c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0ee4c50cf8c96381fbec77c2378e30c31610dc34))
+- Checkouts native, as the web's ([`ecca787d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ecca787dd1e17bb9471779f895d693f3a0fb5682))
+- shared parts for the Automation pages ([`27d0a5c6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/27d0a5c665947296b1844936356d1a172fb9c42d))
+- Fail2ban's ban and settings are native in the desktop ([`77527077`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/77527077ffdb7919446ed04ce217f10019a8b9c4))
+- Vulnerabilities native, as the web's ([`eb444ad7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eb444ad728493ab6b5c511924689beeb4beac377))
+- shared panel parts for Vulnerabilities ([`85571a30`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/85571a30999078c3bc6006305a3f9f888f6838fe))
+- Compliance native, as the web's ([`70219f62`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/70219f629311cc3a7f8ef8ccf7f0c9fcfd92e05f))
+- Security & Sign-In native, as the web's ([`95a3d511`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/95a3d51142de8cc4b616f813c7722dff34ca3f66))
+- Identity & Access Who Can Access native, as the web's ([`0ed48f52`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0ed48f52c1891e72d191b94e86e1fd80aa51166b))
+- Identity & Access Security Policy native, as the web's ([`79615fc9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/79615fc9d3a02233f57922e98fad2c2567f4334c))
+- Identity & Access Elevation and Sessions native, as the web's ([`20152c14`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20152c14ff6ad8bdf839966b1af52247a722b78c))
+- Identity & Access Lifecycle native, as the web's ([`42c7a0d1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/42c7a0d19be4f82dddb4c0da449fcff856c7c70d))
+- Identity & Access Access Reviews native, as the web's ([`1e7561d2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1e7561d2625209644f2aecfff0ac95372bcb027b))
+- Identity & Access Invitations native, as the web's ([`38f1844b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/38f1844b01259aec50735c482a9a32b920f23ebe))
+- Identity & Access Role Mappings native, as the web's ([`7e1e7a6e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7e1e7a6ea561ae91edb313036532e7cfb687b8f4))
+- Identity & Access Provisioning native, as the web's ([`e831bf60`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e831bf60aae5064cfba5fb5316436c4181f99b45))
+- revoking a permission is the trash icon, as the web's ([`b662e7f5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b662e7f553421ace25a14e9f449c8e7cd104f4ac))
+- Identity & Access Service Accounts native, as the web's ([`669e7003`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/669e7003e6cc838eb66614ef2fcfd5d2519ba1b9))
+- Desktop docs: role templates are edited in a dialog ([`7478649b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7478649bc34fe2de3e71912d3f8f9e51653e2588))
+- Identity & Access Groups & Permissions native, as the web's ([`cbfd2126`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cbfd212627fc262fd74b500596b61433244c0e30))
+- identity provider pages native, as the web's ([`5cb07647`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5cb07647a8e2f65353dde2a8fb21ca71a9a3df2c))
+- Identity & Access Users and Providers native, as the web's ([`f051d199`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f051d1994dcc320713a8925476fe3f4944c54e9b))
+- Fail2ban native, as the web's ([`c2a7f18f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c2a7f18ffa530ab659ba23c012f3a594aa41d7bf))
+- red header buttons, controls inside a panel, one-series bar color ([`a2d220ad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a2d220ad2fc7282c8d595ab6af17d3a03425d5de))
+- Software native, as the web's ([`9b935438`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9b9354386c976f624b08b11bdf5bf3b568ba1b97))
+- Subscribers native, as the web's ([`b61c8796`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b61c87968ea340d481cd0622f4503dc0c33f739b))
+- Sources, Routes, Add-Ons and Notification Settings native, as the web's ([`75a47878`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75a478783f1cf0b4e2e6dc55276c6f03ae8c2c90))
+- chip cells with mono text and a line under, and a second disabled header button ([`bc8063e1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc8063e1e6ce9dad057f2e09d85b4e3f80c6f4ba))
+- Notifications pages native, as the web's ([`99b58f0a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/99b58f0a47b04694bc2525dc6f968321abefceb3))
+- panel pieces for the Notifications pages ([`d4b80ec1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d4b80ec1bc16082f204833f8efc1ede616d629a1))
+- text box, select and check box borders at the web's control-edge token ([`057b667e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/057b667ea0e21e023c9c08c35ebf397fa51521b5))
+- Marketplace minor fixes from the review ([`55ded00f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/55ded00f57fd678d40069f8cce12e6e07c806f66))
+- text boxes, selects and check boxes drawn as the web's ([`c86293fd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c86293fdf5ea616ccc5e25407246791ac7fe19c4))
+- Hosts Enable demo on media-02, as the web's ([`bc8eca16`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc8eca16877b90e35cfc21a3ed6bb46f9048dcb7))
+- Servers cards' spacing and grey tags as the web's ([`97f40553`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97f40553de38ff71dbefb1b8f85f52ef42b05594))
+- Containers' check column and Remove Selected, as the web's ([`ac2ada9f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ac2ada9f5f8af766df9061fd16b245aee3f4ffe6))
+- page sections and dialog tables as the web's ([`d8a51b4a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d8a51b4a07658801ca0dc0e1832f232f91e04527))
+- Backups Browse closes with its X only; wider repository Snapshots column ([`db1d85d6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/db1d85d6bb01d826e816fa69910d7100e0ad6c01))
+- On-Call Override and Test button icons, as the web's ([`5ef774c5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5ef774c502aacbbb055172b54b1ff825b1664ccf))
+- finish the Marketplace as the web's ([`59810493`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/59810493d507f4b80917fe9e5886c5ec7e169e16))
+- Marketplace as the web's (work in progress) ([`22b5e136`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/22b5e1362030d6ac8ae38815be8da9647ba21dce))
+- plugins in each area's sidebar and Appears In, as the web's ([`90a0d6a1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/90a0d6a1aa7d31f4a38c14f2f7b8cc5229eeddeb))
+- Connect an Environment and agent options demo as the web's ([`e19184ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e19184ba73a0d3b248ca92c8c1c1e21e12404246))
+- agent option notices on Hosts, Backups and Terminals ([`9899a943`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9899a94326e91584dc51afa9a26a71b5970dd8fd))
+- form and panel pieces for agent option refusals ([`5cec9a35`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5cec9a359bf0a7c992c695735af892ad65b19c78))
+- Change Agent Options and the New Server option list as the web's ([`e7127981`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e712798140298608305116f036d8aebcb31f7af1))
+- form pieces for agent option lists ([`54563da0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54563da0011905126c8c57115be854946eb9edd1))
+- Backups corrections from the p18 review ([`06dae659`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/06dae65925a4e43c5318fa5d2b93a69553325117))
+- panel renderer pieces for the p18 Backups corrections ([`a360dd7b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a360dd7b189b416e833a764749c8858cdf655885))
+- Backups as the web's ([`ab7215d1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ab7215d1be490326471849ee34381cc92b299fbd))
+- Incidents Overview, Reports, Rules, Inbound and Settings as the web's ([`69ad324f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/69ad324fe80953afce41e635b1df4c8597ef693c))
+- My On-Call, On-Call and Escalation Policies as the web's ([`14890c38`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/14890c38105683fb9972a30fc00b08d13a55b610))
+- panel renderer pieces for the Incidents and On-Call pages ([`d1430846`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d1430846386943017f4636cd858d32c5cce1edd4))
+- Status Pages, Status Page Incidents and Maintenance as the web's ([`2c3811ee`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2c3811ee301936eb159a6d489585cb677a39a560))
+- Status Overview as the web's ([`2f4adc95`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2f4adc958bdf34ffde97f2972f4621c2cc2aa8ed))
+- Incidents as the web's ([`a28b12e4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a28b12e478918cf8b1eec565dca86a300fb0bbbe))
+- panel pages drawn with the Kubernetes renderer ([`ecdffa23`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ecdffa238a267774e1fa6fa16e7074d1fd9a4e6d))
+- Kubernetes as the web's ([`a8dbdb80`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a8dbdb808b765b0e1eadfa1f395a0f0aad49ea79))
+- form layer gains inline box lines, legends, check grids, output boxes, facts rows and pressed toggles ([`5e779c89`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e779c8911feda99a52a662a5d5403551a9d9dbd))
+- Compose Stacks as the web's ([`d697ca4b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d697ca4bcb7a5aa95c96f750bab1ea998dc49ce1))
+- form layer gains list rows, rich lines, tables, settings rows, the impact check and the web's pressed button ([`84321b3e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/84321b3e5783f3cc032279993974b5ab5f3d9be1))
+- Service Map as the web's ([`6b48be7a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6b48be7a22157d8373f15d5ebe6010300192f0f1))
+- App Templates' Import source as the web's fieldset of side-by-side choices ([`e1de4cc6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e1de4cc654e6ab86eb081518f0fd206b421469fc))
+- form layer gains side-by-side choices and a one-row fieldset frame ([`1c260e19`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1c260e19b9115ea64801fb5b43d0b4ebd4a09fc5))
+- Connect a Swarm as the web's ([`80dd7b5f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/80dd7b5f49631e576b16a0878710bbdbacfc415d))
+- dialogs gain the web's close button; form layer gains two-button rows, Save that waits until ready, and check box hints under their words ([`4c7b1b04`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4c7b1b04e05e94f9c3a65593e5c270dc04b0b05a))
+- Hosts' Maintenance Windows editor and Enable confirmation as the web's ([`4125de56`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4125de5617327e9c0abc64dd6ac38a693a8d0ad4))
+- form layer gains field buttons, check boxes in a row, fieldset frames and a plain Save ([`c9a1408c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c9a1408c72e5b9c3effad2a130b420113e01002f))
+- Server Fleet card test expects the browser's date ([`d9cf3f46`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d9cf3f464618283b9eb60de5b1decc217521ebfc))
+- Server Fleet cards' dates, gaps and pencil as the web's ([`b47e00f1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b47e00f1030b68a383a0c68e622ceca36a4dea4c))
+- Fleets' Edge chip and Access icon as the web's ([`2a57b2bc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2a57b2bcb3c7cbfd92cac0c9879ffd5c9ad0962f))
+- Proxmox's Add Cluster under the description, as the web's ([`569c7651`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/569c765168988400d5d5ca287b839e72db7429c6))
+- App Templates as the web's ([`3fec57e1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3fec57e1c816b52d828c140856fd7132ee9aef35))
+- form check box labels wrap; several-line boxes and the submit button's icon as each dialog asks ([`b28d7289`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b28d7289b7db309f77589c11264fe16dc3fd22f6))
+- Containers headings, dates and state filter as the web's ([`4dc90a0d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4dc90a0d102d212b43840f0702a17fdd406cbbe6))
+- Monitoring as the web's ([`b983f3a5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b983f3a5adf0b6de07846de867f293a84539d7a8))
+- a button's icon sits with its words when the button is wide ([`c7855f3d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c7855f3d79af8edcacfc5cf9440693e4293ae302))
+- times in the web's locale format and the local time zone ([`d094e52d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d094e52dc4f8da871c0eb60c7f87785fa96684f8))
+- Connect a Swarm, Add a Proxmox Cluster and Connect Azure in the app ([`b5744508`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b5744508a254fafb2f5984c6695d23a0633b922b))
+- empty pages unframed near the top, as the web's ([`fac9771e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fac9771e324867ec3b09a610b2d01eb987b5ff8d))
+- buttons as wide as their words; form fields keep to the top ([`091f5739`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/091f573951f2c1ef4379fc6cb9fe90d31c45237e))
+- Hardware as the web's ([`6200d1bb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6200d1bbbd3f93821d7d261dc6de672afb71f835))
+- header buttons with the web's icons, sized to their words ([`8a0fe9de`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8a0fe9dec8cb7a5f22cb50144badb5e7063ec4ef))
+- Inventory as the web's ([`ca543f26`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ca543f261cfb5fa1b0513a96aa38a11b0d0a3f5f))
+- form layer Close label and wide dialogs; save to Downloads and Open dialog ([`c27f1848`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c27f18484868b6832f121dda83c1c5a0fb45d7b7))
+- Environments as the web's ([`54e81bea`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54e81beac5b91af15a8614592b28528ae9631607))
+- form layer radio lists, paired fields and danger buttons ([`d7cdd0a4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d7cdd0a47e4a7cc7dbf4ec3f1183cfedba8a881a))
+- Hosts and the server Host tab as the web's ([`3cca091a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3cca091a542844f15edd3cfa9cde559dd00917c0))
+- Terminals as the web's ([`77265eb6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/77265eb6bbfbf8f9f25a6fdbecbda6159d008033))
+- Image Updates as the web's ([`6d5cc44a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6d5cc44a80b2f1e1db4992e1cfd6d949ba7b358e))
+- Overview as the web's Operations Overview ([`e19a9bda`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e19a9bda285b24c2d57210222ca7cb7deedab83e))
+- Server and Stack pages as the web's ([`e1e1c3dc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e1e1c3dca03961c91891f6d67f6bbd42197b4d4b))
+- Infrastructure Overview as the web's ([`109cb1f5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/109cb1f5c9ae333047f88f9c5e53df78d841fc9c))
+- Images, Networks and Volumes as the web's ([`f5497847`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f5497847eea613e90817e8bc400d3561b69d5a11))
+- Containers as the web's ([`b29cdde0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b29cdde0f73b54a930d845d8c6b78f74cf3ae5f7))
+- Servers as the web's ([`94825100`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94825100ed598eed2f9470903bf52d53bebd7e88))
+- shared metric strip, underlined tabs, section cards; Fleets as the web's ([`db936d9e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/db936d9e86db5e67ac901f9d76fef57c8a767c7e))
+- Activity filter form and Verify Chain (WIP p20) ([`e2cdeaba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e2cdeaba10038b35010b76ca4913e074d620d74d))
+- Alerts and Notifications pages as the web's ([`4720cbc2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4720cbc2e2d7a1590ddfad4368ac2b6c255c34f8))
+- Status, On-Call and Incidents pages as the web's ([`c9a56019`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c9a5601912a0e040832b106a1b216e70c1f7989f))
+- the rest of Infrastructure laid out as the web's ([`3accbc36`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3accbc3614897910e288f2d9ad95802b18b77c80))
+- Infrastructure core pages laid out as the web's ([`cd2d9ed9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cd2d9ed9af50a869eff3b493e1699f474eb7bb50))
+- Integrations pages laid out as the web's ([`3f6e810f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3f6e810f487e8e603adbc44275fb8dba93426481))
+- labelled filter, compact stat panel, and Servers as the web fleet (WIP p16) ([`457e2351`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/457e2351cabb25950eceee92740bb2c5c7745d6d))
+- Import reads a source, maps servers and imports items natively ([`cdb45008`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cdb4500819a408bf70e452b2e811aa1d8a0d281d))
+- Marketplace installs, updates and uninstalls natively ([`a64d170c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a64d170c2f38cf5aa7dbd55490c71a2f905e860f))
+- name the form rule and answer types (clippy) ([`3190134a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3190134ae97d5dd7d1571106ef47eff5dff1f885))
+- shared values and secret backends added and edited natively ([`31d126ad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/31d126adc34f9f8ff59d65f49383b8337a5cff23))
+- Git repositories, accounts and webhooks added and edited natively ([`2c3b1e5f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2c3b1e5f4688ddabd1b2c28f01504d47d71ee4d7))
+- the shared form layer, and Registries added and edited natively ([`b4b26240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b4b26240c5648d97ed30a16611000fa07e8f795b))
+- writes keep the whole record ([`b33c41fb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b33c41fbdd63e2464cce272090d0b983643e4231))
+- workspace areas and the web's icons in the sidebar ([`e94a1cd9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e94a1cd927dd268ea382a0598fb6c90536c3487e))
+- web pages inside the window, signed in and live ([`c6f93a9a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c6f93a9abf5781fdb448c45abf9a069dcc8730b7))
+- the web app's look, from one shared token file ([`874aa3d1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/874aa3d15fccd998e960182aa99f3ec75638ab4b))
+- known limits for Websites and Web Views ([`71a39836`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/71a39836ceb24d4db4921d1d4978a937b1938d65))
+- Web Views, boards, web apps and the Embed Policy ([`01cdd5b2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/01cdd5b2671288e5add74d4e73241db18eca2eed))
+- Websites Sites, with releases and Deploy Again ([`6654f87b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6654f87b06867201923ba88f070002f5f6d62b93))
+- Versions side panel with the change and Redeploy ([`1f51cc18`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1f51cc188f7046f8784b5e3c238c3f5ad07c8a13))
+- known limits for the workspace, Automation and Observe pages ([`a2923ed7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a2923ed7a1e92515e3b84a2e44b67ecf5bb505fb))
+- Correlations and Snapshots ([`2e2f4af7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e2f4af75631eb083b2fa909068312cb283cf0fb))
+- Telemetry Storage, thresholds, backends and add-ons ([`c14bedaa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c14bedaa86d5adc97dd6d412e24e1cad68f3a800))
+- Ingestion, agents, collectors, tokens, scrape jobs and profiles ([`69398304`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/69398304c460e8a07ae6b1131c535c04d193298a))
+- Activity, the audit log ([`a176d9bd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a176d9bd7c7a7eb54132267aaa38a116b65f3fdc))
+- Environments, with connection, health and restrictions ([`88f2dd51`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/88f2dd51fcaae543f6c477b5e5c7bfb60ced5239))
+- ask confirmations as questions ([`6aa8df90`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6aa8df900ab00f054d456cb2ac7695995fa03a41))
+- Resources, inventory projects, matches and sources ([`4d49b4c9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4d49b4c90898db05dce15f9ed2041e0b9328d4b6))
+- Versions, with the change and Redeploy ([`4e0f68e6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4e0f68e606ea8d84d72235e9f04b23702460ed53))
+- HTTP Routes and webhook tokens ([`3e38071c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3e38071c7980c1b80a9aeaefcf9a5059463a9773))
+- Dependencies, sets and server caches ([`c37ff284`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c37ff28422a954466c874a562e7cad1c46171a3c))
+- Pipelines, with models, runs and Run ([`d1c3e997`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d1c3e99756c5eb03805662389ebada83719767bf))
+- AI Usage by model, flow and provider ([`c13b7114`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c13b71140abc51332395f950cb8001b4964e3cc3))
+- Apps, with builds and Deploy ([`e193e5bd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e193e5bd91fb089be065b9f6d54efdd960f49342))
+- Workspace Home, Folders, Trash and Workspace Settings ([`fdf303d5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fdf303d5b29bcc6bbdabdd4cc8d878bd562a10f0))
+- API, keep HTTP methods upper case ([`d6c1e864`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d6c1e864841f3c4f06feacf73e941c38ebcc7361))
+- Import history, with each plan's items ([`c586a8ff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c586a8ff6dc64302189b0c6aef673b072f23f0e1))
+- Shared Configuration names and secret backends ([`e3b2d8f0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e3b2d8f05f3aa5158834e096d598d782f0138dd0))
+- Git Webhooks, with deliveries ([`b228f474`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b228f47477b9932d576de4a1c26423e25986a987))
+- Git Repositories and Accounts ([`e96bd39e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e96bd39ed663822c8c7c4b41e640867ceb3b77bb))
+- Registries, with Test and repositories ([`90b65df6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/90b65df651a3386a6006e99590bd1ba2742bb8c5))
+- API reference list ([`93b126ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93b126ba32fd57bcc96086112738d2a86ffa3989))
+- Marketplace, with catalog Refresh ([`edfe831c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/edfe831cc2eb56da5ffcffbea14344296526b77e))
+- p8 polish and the known limits for Incidents, Status and Notifications ([`f1a0dcf2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f1a0dcf239ba444509a1e4341db8c05216b59012))
+- My Notifications, Channels, Subscribers and Deliveries ([`faad6e93`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/faad6e9375f3c8a62ef0608b2ee8d4dae4da59de))
+- Sources, Routes, Templates, Add-Ons and Notification Settings ([`cee5c1e4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cee5c1e4ad7833e3a9f2c4c70072fc5837e16d55))
+- Notifications Overview, Events and Event Types ([`fc24c547`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc24c5472cc6edaeca462873c2be8f4e8b198f7c))
+- Status Settings, Docker Sockets and Uptime Import ([`a61c338a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a61c338aee5c565ddbef672adedc2958f5111f4e))
+- Status Overview and Vantage Points ([`254a7c13`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/254a7c13e4bcb3705e4f0699f1ec9405ecd2f0a1))
+- Incidents Overview and Incident Settings ([`ff963e1c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ff963e1cd8a555bbf96dedde728f2d1d6fec2a18))
+- Incident Reports ([`94511f02`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94511f0264bd0f8ea4bfa47de069612f1ae5671d))
+- Inbound Integrations, with Turn On and Off ([`d65468aa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d65468aa81f56e92da6ec0229c3becdba0892e55))
+- Incident Rules, with Turn On and Off ([`0a453905`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0a453905b16a964c44ebb8c209d6c5be6eaa77ba))
+- File Connections and Transfer Jobs ([`ea65f326`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ea65f326b7d9c8d0b71c147cdef49af2a91e945c))
+- Protocols, with the File Share hostname and NFS connectors ([`25b0ae60`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/25b0ae6073a64454cc42eb21e76b26d623f6bdaf))
+- Share Users, with Suspend, Resume and Revoke ([`f1f4ae91`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f1f4ae914ecf8fffce224a209819ee1bcd47447a))
+- Shares, with Revoke on grants and links ([`51cbf375`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/51cbf375007d172917a6a4edae51d6b44cc16ee8))
+
+## 1.28.2 — 2026-11-23
+
+### Fixes and improvements
+
+- busy buttons always say what they are doing ([`a4413e13`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a4413e139242b9ba55c93f2f7a14a1a08381c9f9))
+- loading states checked in the real shell - exact-width busy, card skeletons ([`f6df5b21`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f6df5b21876ddadd591822ee2f19f430d81398c6))
+- skeletons for loading pages, busy wording on action buttons ([`770a4af7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/770a4af7a47b5c1a71c7480ff963056601ef95fb))
+- loading states - top bar, busy buttons, skeletons ([`fe45fcd3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fe45fcd32cb4c0984bcc3ce5a5074e07d1b87052))
+
+## 1.28.1 — 2026-11-23
+
+### Fixes and improvements
+
+- Fix spacing and layout on Servers, Security, Apps, Fail2ban and more ([`2871d583`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2871d58332d51b54009781e4372314650546db5d))
+
+## 1.28.0 — 2026-11-22
+
+### Features
+
+- Add POSIX Shell, Perl and Lua Script runtimes ([`25b764fc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/25b764fc0f6fb4285eefe89e15d866d38727f839))
+
+### Fixes and improvements
+
+- Host scripts: fix security review findings ([`58ca538a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/58ca538ac3f0f13a1f1b245fd7138b8ee59e7f50))
+- Run host scripts from Schedules, one fan-out run per occurrence ([`1fcb173b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1fcb173be794defc1642ea900f8bc04570451b0c))
+- Ask for an Approval before host scripts run, with Run Without Approval ([`e03893e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e03893e31c22fa0a66cd2da489edc3bd074a3a2f))
+- Run Scripts on Server hosts through the agent ([`e4f4a5a0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e4f4a5a0fc62548992d5bfc50432bffd5ad2ca34))
+- Run From Core: safe upgrades, permission check and runner hardening ([`274baa39`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/274baa39034459e900ce2874d5df231695229d76))
+- Run From Core: ship the bundled runner ([`6e6cb8fd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6e6cb8fd9c0850072460028d38ecc8ec0db47ec8))
+- Host Scripts: fixes from the security review ([`e34a8c03`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e34a8c033271cffc6a0512641bf4e9e9197ccebc))
+- Run From Core: choose where a Script runs, with a default Docker Server ([`b2d20b3d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2d20b3d7bc2cba66a93d9ae62ea20eadd2df597))
+- Host Scripts option: options command, installer, Connect Environment, docs ([`cc2a6c4f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cc2a6c4fe0048be5d0548d725a201be305d9532c))
+- Host Scripts task (host-script) behind -host-scripts ([`9fc9202f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9fc9202f15f5574f7397387d8ec7fabefdaa090c))
+
+## 1.27.2 — 2026-11-22
+
+### Fixes and improvements
+
+- Change Agent Options: the dialog scrolls when it is taller than the window ([`678c1cee`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/678c1cee782184afe40382c3a4027ea23e9dda29))
+
+## 1.27.1 — 2026-11-22
+
+### Fixes and improvements
+
+- Integrations sidebar: show a plugin's area as its icon, not a text tag ([`9286ca2d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9286ca2d73d6e002c3b8b8ce64f09c6392e26418))
+- Change Agent Options dialog and agent option blocks ([`35c7b52e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/35c7b52ec16e1714d386df8a09194af17383a3af))
+- Agents report their options; Core writes the command that changes them ([`90410c09`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/90410c09e95de0e4237c4e148aa5acbc6d94a633))
+- Plugin API 9: gate area, keywords and new categories; tolerant Verify ([`b2a72ee4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2a72ee4c0ca9726448130fe119e2460d2757bd9))
+- categories under headings, Browse by Category, filters and plugin icons ([`f28503bc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f28503bc1917ade23f22ee8d194c4c5364d4df30))
+- Plugin categories: ten new shelves, unknown categories as Other, and keywords ([`302ac50c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/302ac50cfa3c83c89725fd1440e1fd84ddc60231))
+- Workspace areas: a Plugins group in each area's sidebar and the Appears In setting ([`4be86585`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4be8658550d940ce77974514830290e0675d55c6))
+- a manifest area and an administrator's choice of where a plugin appears ([`9a0c99fe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9a0c99fe9eff1bbdfd73fddd8fb346a1993566b1))
+- Facts lists: the Websites two-column layout no longer leaks onto shared Facts ([`ce2246f0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ce2246f0d3c9c1fb4aeb1120535170af8d353cd9))
+- Plugin tables: an open row menu is no longer covered by the rows below ([`8d1764b1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8d1764b1053087584132a17b944f15257affd0c6))
+
+### Documentation, tests and tooling
+
+- Image smoke test: wait for the database over TCP and say why when it is not there ([`c23dfee2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c23dfee2492e96da26fa3592c0bcdf1b6a98d335))
+- Change Agent Options ([`04dcd226`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/04dcd226ab89e6abf74af2955d5500923b9a9841))
+
+## 1.27.0 — 2026-11-19
+
+### Features
+
+- Add the WeManageIt Desktop user page to the docs ([`f686f149`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f686f149c719bb557e715d23f5c366a1d3e3be38))
+
+### Fixes and improvements
+
+- File Sharing F10: NFS LAN connectors ([`eea2a8ae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea2a8ae8e88f4e874fe42dc05df9a63be4a6077))
+- File Sharing F9: File Share hostname ([`971d3590`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/971d3590fce75110626d9af85acebc20e18bcc19))
+- File Sharing F8: FTPS server ([`86089b1f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/86089b1f68fc6e4702a9b2581be6dc621c5dcc7d))
+- File Sharing F7: Transfer Jobs and the File Transfer node ([`882d3972`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/882d397229feb6a9b7d912000f1ac3150f253aed))
+- File Sharing F6: File Connections and gateway shares ([`d9d9e5a9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d9d9e5a964447ea9844602142210f2a24fe32de9))
+- File Sharing F5: WebDAV and links ([`4837070f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4837070f48b03f68069ad7e1e64eed20e352c146))
+- File Sharing F4: SFTP and SCP ([`5af15735`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5af1573543bca2c58c211633d06946e65f560ebd))
+- File Sharing F3: Share Users and the File Share page ([`93b8bfa2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93b8bfa209aa21c16bdf1eeab6ff6efcc3c680d7))
+- File Sharing F2: shares and grants ([`2b683f27`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2b683f271888c72602842b4828079d62175dd1b2))
+- cancel uploads, download pseudo-files and growing files, RFC 5987 names ([`d9a18019`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d9a18019433f9ba95ecb4745bfdadd9a6f1da810))
+- safer resumable uploads, sweep and channel opening ([`bf64cf5d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bf64cf5d6a1fb7868c96ceff58278ea7efca4bee))
+- hide upload part files in host listings ([`f847ba3b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f847ba3beb862e2c444b106f549ad21f0858b0d6))
+- hostinfo, filechannel: no links for part files, no FIFOs for reads ([`2327ee67`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2327ee6747832f818b826a5e1ee5cf790582a3cd))
+- Files tab transfers through the file channel ([`83c591d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/83c591d99f9555a3c0567e613f2f80f9f9df9a4e))
+- catalog the host download and resumable upload routes ([`0be8592a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0be8592a6275713352aac2752798f764b2059d49))
+- use the file channel for agent transfers, with host-task fallback ([`58a73f92`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/58a73f92dac9d695e0942cf97f574593a69ba385))
+- channel pool and resumable uploads (migration 1) ([`5704a8ff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5704a8ffc23324ec1449a76edd1554dc374bff67))
+- open file channels as a terminal mode ([`e469d048`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e469d0480e639183671aa6f46f8f476fda5e3875))
+- SFTP over the agent's terminal connection ([`fa583284`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fa5832841d742c96886c2ab7d1d95c2c9f7ab299))
+- commit upload part files, hash ranges and export the change checks ([`ce568e0c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ce568e0cd98ccbbb0360c03d8858306d2191c487))
+
+### Documentation, tests and tooling
+
+- Backup catalog sync test: read job states in one request ([`bcc48ab7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bcc48ab78b66c2a094261a9c3e2b7f22143c5209))
+- create the auth tables in the file channel test ([`33d83453`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/33d8345356d591a77fe5784887f2aa69b38b8b75))
+- Agent packaging: allow lean agents up to 30 MB ([`0db90ad8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0db90ad86f38e7441aa9ba88c1403ee70a3d5c25))
+- Cost, with the last 13 months ([`b66a54f2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b66a54f25740580a2d3f7b1b58b0f6c91554d216))
+- SLOs, with each one's report ([`1399e305`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1399e305d43f39a4f6e9b8affd4e05faf4e24391))
+- Silences, with Expire ([`3e90368e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3e90368eddd691f106987c65a7cf37d5c3b53a7c))
+- Alert Rules, with Pause and Resume ([`f194cf09`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f194cf09a718c4cd84b3466fd84cf01743d5f569))
+- Profiles ([`8d3e841b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8d3e841b537ef31546fe104f07cf5c7ceb0a1746))
+- Traces, by service ([`e9c44487`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e9c44487e4380c925470a3274469979d3a6d3443))
+- Logs, with lines by level ([`1bf61f95`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1bf61f95a4009b8ce9bab4afa5340c0ac7944eae))
+- Metrics, with a chart per metric ([`381b07ed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/381b07ed4cbfdfa7cacc7bb3c080a99b0a769d24))
+- Explore, with query history drawn again ([`96626b2b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/96626b2bd4ddec84d565e8e79836b04f4e0dd37c))
+- Dashboards, with native charts ([`609d9211`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/609d92114a0b0396b2915a4b8b3c287f6eee54bd))
+- Scripts, with recent runs ([`a1ca6ba4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a1ca6ba4f6b00a85f8aa9fad88c244f6aa0d5319))
+- Flows, with Insights ([`0d7bbe2f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0d7bbe2f034c1be0ac3b0e323439c3f683cb92d1))
+- Data Tables ([`4e168b38`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4e168b38e5bdd42898b09a447436c59d9819dbe8))
+- Storage ([`2aaf3c7b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2aaf3c7ba5e4f3c89f5980b603bdfab6342c2537))
+- Connections, with Test ([`9bc6faed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9bc6faed4940015e47f233450e9ce4c5364e8324))
+- Delivery Settings, with Git Pull and Push ([`c1606cac`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c1606cac4a7ce9ab4c4202b7fb2b4fd75df0b415))
+- Changes & Promotion, with reviews ([`93d0e01f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93d0e01f5bde84a75810b5fdb219eb30767b9693))
+- GitOps Automation and Resource Syncs ([`37f652f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/37f652f4e5183d49c2cb23f6563e1de7ef1a593a))
+- Image Builds and Build Runners ([`2273c757`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2273c757251a13b96d55696498cf5f47db3aef10))
+- Checkouts, with Pull and Run Command ([`95960f07`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/95960f0716591f67048374ddc4fce5f5065f569d))
+- Workers, with the queue ([`75fa74f6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75fa74f67cb7fdbb85db507b194254d61919d5d3))
+- Triggers ([`6c566cd1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6c566cd127bcb9d38af18271f2951fe1f6a73553))
+- Schedules, with recent runs ([`4e733319`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4e73331981092e6bc2b908cc25772bc769e75d6d))
+- Runbooks, with their runs ([`cb6b3860`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cb6b38605193d07df3d88e7c593e86d1376fb5f7))
+- Procedures, with Automation workspaces ([`76bf57fe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/76bf57fe85f481cadfaf0cbddf2745d7328e9657))
+- File Sharing F11: SMB dropped, documented ([`145895ad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/145895ad4d6f1a5d84eb3184f360de02e7482e19))
+- Identity & Access, with elevations and sessions ([`8e8d8037`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8e8d80379867deb7b00b0ad8cd8226ea1b14323b))
+- Security & Sign-In, with your sessions and API keys ([`dcd87b60`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dcd87b601410f1a8400fdfd3b7f4c6c38794f52c))
+- Fail2ban, with Unban Everywhere ([`0ee7c30c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0ee7c30cb30ebf4bb8fa0176e4aeacebb1765d6a))
+- Compliance, with findings, waivers, drift and scans ([`4eba3f72`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4eba3f725019ab8a282375f382c32a5c2cfdf51a))
+- Software, with where each package runs ([`3d2d9093`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3d2d9093cf308b3f09b250ded47ced9703254b1f))
+- Security & Access pages from a spec, starting with Vulnerabilities ([`b93a385f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b93a385f4791b2967f54e66a48cfddd0e5e0c232))
+- Fleets, with each deployment's plan ([`01efc4ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/01efc4ba32e1897abba96e6a3ab1be01a6534710))
+- Approvals, with each approval's form and a check every minute ([`fbebd82a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fbebd82a2e4e9234a8849cd6eef944d368d59e2f))
+- the Change Calendar, freezes, requests and overrides ([`025e23a1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/025e23a10ab5000baa47432b2af6f229c8c9a68d))
+- On-Call, with the week's schedules and covering a shift ([`e943c80e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e943c80ef3b5a076549d35d2f90ea6a656ee2326))
+- Incidents, with each incident's page ([`036b9ff0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/036b9ff0171d4dbccedeec0fc21f72f073c04a3c))
+- Status pages, incidents and maintenance ([`4cbbb8d3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4cbbb8d33699d45cc79331feacba35505110a75e))
+- Backups, with snapshot Restore ([`de7d49fe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de7d49fe917e155caa9d0f5a6e2786e8586ebde3))
+- API models for the Operations pages ([`f24c1ab5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f24c1ab5ec98b92299e2f7e3ef4d30e3af70f30e))
+- Fix the Templates test race and give the Rust models check its own job ([`d76ccf53`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d76ccf53462fdfef9eb2229da92fa8c29b9cfcaf))
+- the Service Map, drawn natively ([`4a1093a2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4a1093a21cfc50bfafeb25335566561a093e337f))
+- App Templates and the Deploy dialog ([`5e6c9ca7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e6c9ca722abe1366ea53d5ac8752b946b740e2d))
+- Docker Swarm, Kubernetes, Proxmox and Azure Containers ([`0525e312`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0525e312a4b2970cabb12490f8300c19af41b55b))
+- Monitoring with health checks and Service Logs ([`bc443e5a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc443e5ac1e4dbce4e420a48904a687e0d37e54c))
+- Hosts, Inventory and Hardware, and a server Overview ([`b27a9772`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b27a9772591110c8f231feb17e4c520c30b7f1b9))
+- fleet-wide Images with Image Updates, Networks and Volumes ([`20864de8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20864de856462128bfa6d1c48488c3de97b874eb))
+- the Infrastructure Overview and the Phase 2 sidebar ([`f7f6c25c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f7f6c25caaf2732af3f143350ea670c4db6a61d3))
+- a page for each Compose stack ([`0d7032e5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0d7032e5fbb59936fad621d3575ba8aafb27b331))
+- the server page's Images, Networks and Volumes tabs in the app ([`8221fa1b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8221fa1bf0e3819ac85845f6bdb73590c4c5920a))
+- List WeManageIt Desktop's installers under a release's Assets ([`5d3d6a75`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5d3d6a75bff0d4e7a0158a30052bb5177b2ceac2))
+- the file channel inherits the protected-path list ([`d263c4c9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d263c4c934a418ee27b8d28485171cadbf7d3494))
+- record File Sharing F1 as built, with its departures ([`07e7ec29`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/07e7ec29cbd2adde09f3a1f5fbdec1deb872dc85))
+- test that protected paths are refused through the channel ([`3c8340a7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3c8340a7f0426ef972f5e880a405707bbefb2b26))
+- Websites test: use a loopback sample domain instead of wehostit.org ([`1f6b5982`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1f6b598245168437870e1ed3a6c7b0d84cd229a1))
+- Document the file channel for agent file transfers ([`ae115117`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ae11511736d04f6741ea3b31e4deb29eccbeb73f))
+
+## 1.26.0 — 2026-11-18
+
+### Features
+
+- Add the Subscribers and Notification Settings pages (N16) ([`f6705792`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f6705792141b530399debede7cd0b2350e276ff5))
+- Add the Run Flow step card and Notification Event trigger panel (N15, screens) ([`e399b7b0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e399b7b05bb3fb9b48b47f858dd332b02b08a1ed))
+- Add the Add-Ons tab and plugin sources and Channels (N13, screens) ([`95d54be7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/95d54be74f2922824f19b2bbb8254e1e4783e9a0))
+- Add plugin API 8: Notifications sources, providers, event types and templates (N13, backend) ([`28e1bea0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/28e1bea0bc0438f8787f5bab0bf4f9d4f51bdec3))
+- Add Digest and Escalate steps (N12) ([`e38ed1fe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e38ed1fe9797f0bd7a1786fccd22a6c2f2957bd0))
+- Add My Notifications and the new bell inbox (N11, screens) ([`2b1ce985`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2b1ce98531cfe0af1213683349f0403128ba8201))
+- Add audiences to the Send step and the Unsubscribe page (N10, screens) ([`ad2d5162`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ad2d51623c31f443a985496c23e34f97a6a76b4b))
+- Add GitLab and Authentik source presets (N9, presets) ([`d1de6284`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d1de6284c5ddd429e50c1de761e09475964c229d))
+- Add the Templates page to Notifications (N8, Templates UI) ([`9fec0a08`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9fec0a088512180e84d04eea21030537edd9ee47))
+- Add the Routes and Events pages to Notifications (N7, Routes and Events UI) ([`33e9a6c6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/33e9a6c6b1805002f3d9d6f809eb6e2b01f8f21e))
+- Add the Sources pages to Notifications (N6, Sources UI) ([`c619c7db`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c619c7dbb1b1d1601e7699bc558876f82fb54cff))
+- Add -docker-restricted and -tunnel-ports, and say what agent options protect (Security 18) ([`0c082c48`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0c082c4810fc92d815497034c1f0daf4df594a92))
+- Add WeManageIt Desktop's first build and its installer jobs ([`45e0aa4f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/45e0aa4f4b9da9c1320e4696a4739a2f00278e4f))
+- Add the Notifications workspace with Channels and Deliveries (N2, workspace shell) ([`c052bb10`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c052bb10325e2162bb060bab91addffb96190a24))
+
+### Fixes and improvements
+
+- Docker Restriction card in Settings and Restrict Docker at install ([`9d035dd1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9d035dd141446f5eaa2382823b3783e9bf119399))
+- dockerRestricted option for the agent install command ([`0ebc3188`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0ebc31886a599c38727d13b389da93eccc255bc7))
+- -docker-restricted by default for new installs ([`e67d932e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e67d932e19f45f06dede4e0ebbaf6dd66d4b2240))
+- show which servers run without -docker-restricted and what it would refuse ([`0f00fe96`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0f00fe966de3ccf2df00390b27d9b520fb65afd0))
+- Verify the signed release manifest in install.sh (I-8) ([`945844cc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/945844cc1f2feee507edf05e5e1091ae2fc3d2e7))
+- check Compose files inside archives under -docker-restricted ([`c2445d16`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c2445d16c7c7514fe65269565bb700e3ffc27bfd))
+- Pin the release path's images by digest and sign the digests the build produced ([`78bcace5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/78bcace59e76a65ab776876bdf3088573bbf13c2))
+- refuse host changes to its own files, units, cron and program paths ([`faa4e176`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/faa4e176eaea9cf2ad80c6b4e751dc9df8df835d))
+- Keep the server's modules out of the wmi command-line client ([`04283704`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/042837045e708f22c4ed859b2cb27dffc0866525))
+- Mark existing node resources an administrator last saved ([`6954b145`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6954b145e4b204a60b33233ad6ccae4947a69adf))
+- Fix three server tests failing on main after the security merges ([`96f3e221`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/96f3e2219f668a03e70bcd6a240d75c9a013bcc5))
+- Record WeManageIt's own events and add the Run Flow step (N15, backend) ([`21da105f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/21da105f07bd6a9eee66f9025e528eb261560413))
+- Put events in the inbox and keep preferences for everyone (N11, backend) ([`37e43b0b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/37e43b0bad83eb9cebdd157bd0c77c6b7ffa933a))
+- Reach subscribers and audiences from routes (N10, backend) ([`38cb9441`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/38cb94416ad6267446f211d2bb0ea00a88ae9229))
+- Core passes WeManageIt Desktop's installer through from a private release ([`ef371eed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ef371eede4c09dfdd0fe40b586daee3febe7d727))
+- Core passes the latest release's signed manifest on to WeManageIt Desktop ([`25eda9d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/25eda9d0bddfb337eddb1bd270a06ad1e25e5ec1))
+- Write what Channels receive with notification templates (N5, templates) ([`ff5a9aca`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ff5a9acac52095185989dd9fd26f33d3d5433102))
+- Route notification events to Channels (N4, route engine) ([`9059e8a9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9059e8a92434480cb045372d40c86c82f0b70990))
+- Check enrolment names and keep OS-update tasks to installed packages (Security 18) ([`57831505`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/578315055466207dc45e9c3edd921e9992276189))
+- Reach unconfigured image registries only through the probe guard (Security 18) ([`57306fe3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/57306fe3d562dd8a71212ff83fc76e2f49c26bc5))
+- Limit agent requests before their bodies, and fix install.sh compose quoting (Security 18) ([`684b09f9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/684b09f99cf442ed2598be1a6dab7384b0ae99d8))
+- Check log reopens and allow log paths from /var/log only (Security 18) ([`29cc4a8c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/29cc4a8cd3e260330ff5330db29beda069431bb1))
+- Verify artifacts before use and sign trust answers (Security 18) ([`fe3c0197`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fe3c0197f4b5d27eccc162e1039299ca4f21b1f7))
+- Accept events from webhook sources (N3, inbound sources core) ([`4936130e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4936130ed6a898a86720ec552b0d8cf39aa3dc91))
+- Raise vite to 7.3.8 and fix the web app's dev-dependency advisories (review 2026-11 I-13) ([`0dce783c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0dce783ca39b73d5443b822fa29c934ce6ffb1dd))
+- Check who chose what runs, not only who it runs as (security 16) ([`b736c948`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b736c948e8e352c9f5ce7f1b60eef8f004ba5663))
+- Let WeManageIt Desktop sign in through the browser ([`e2a181bf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e2a181bf160260a56e66d775c5b7f9d988275c2c))
+- Close audit redaction gaps, guard outbound requests and seal trigger tokens (review 2026-11) ([`f4a7b6fc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f4a7b6fc969f0f6f13a19095b819aa5cbbbc2e8a))
+- Harden sign-in, directory linking and key revocation (review 2026-11) ([`6848473f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6848473f78d4c393a7dd7caf3e474f8a9df1b279))
+- Close deploy-restriction, Helm and Kubernetes proxy bypasses (security record 17) ([`e437068b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e437068bfe86b863508e9571ed126a0e12eddb3f))
+- Keep workspace scripts and resources away from Core's own secrets and database ([`39c68238`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/39c6823869cad3c3d5da18625a39deaf04d0a3c2))
+- Record every alert change as a Notifications event (N1, engine foundation) ([`8aaa8ffd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8aaa8ffd20f114157905a51f42d8d24202356525))
+
+### Documentation, tests and tooling
+
+- Fix two failing pipeline jobs on main: flows test on Linux, Rust client check ([`46a48e63`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/46a48e63e20a0da69da2a19a6be323d7d21d8227))
+- Record Kyle's approval of the File Sharing design ([`58edf96a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/58edf96a7cecc8493f73bb2d1b136b2ebf632b9a))
+- Add File Sharing design (proposed, not built) ([`ef38e26f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ef38e26f998a9b45e2c21af73ebdb325cc6cee52))
+- Security 18 follow-up of 2026-11-17, agent setup ([`b3787a0b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b3787a0b749abfa512dd8d8f35d28f28fa412498))
+- Document the installer's release signature check (I-8) ([`d42a5a78`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d42a5a78a0ea68f7ba0760de4b41577f42f65707))
+- Security docs: release path follow-up (L-19, L-20, I-14) ([`b58a1506`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b58a1506e2eec2f5e5935e6972a98d355befe238))
+- Copy one Linux package of each name into dist/ ([`78abdd8c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/78abdd8ccb71dbb9c8bec2da4faa2823d516aff7))
+- Install desktop-file-validate for the AppImage build ([`4329c85b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4329c85bebd2fd4fd3e5cd1bc10cb0325ec1af57))
+- Copy the Linux packages from wherever this run's packagers wrote them ([`97cf465b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97cf465b9d5dc474c662fbcb3cb64baf8836488c))
+- Point cargo generate-rpm at the app's folder ([`8554a398`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8554a398ed97e5a59da3a58eed46bcc7ff1e07cf))
+- Find the Linux packages' icon where ci/icon.py writes it ([`4b745536`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4b7455366f15030a9a58654ddca79468969bee76))
+- desktop-check formats only the desktop workspace's own crates ([`be085aa2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/be085aa2f1168e4b8a39daeec7d43db0888f0058))
+- Releases publish WeManageIt Desktop's installers in the signed manifest ([`78c4da5a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/78c4da5a4f96b440e31fd16b123ba1675546c2e0))
+- theme, contrast and density, from a new account menu ([`f1ac9315`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f1ac9315fddad63b4be2934a52afbf86f523e419))
+- Ctrl/⌘K search: the top bar's box and its results ([`d26d8e3c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d26d8e3ce6348a3c54f7fd3db94ddde828e662f7))
+- Desktop updates come through the signed-in server ([`a05f7872`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a05f7872826d4828bbebd9595a58210af6bc4391))
+- Desktop README: password sign-in, updates and the new demo pages ([`d789c5bd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d789c5bde49bb0eaa03a1da6d61ee5649bc0b6bd))
+- App updates: check the signed release feed, download and verify, install on quit ([`9209697a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9209697add05fe06a27c4cf7c029447afbb3289e))
+- Sign In With Password: user name and password, then an authenticator or recovery code ([`8494ee94`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8494ee94dc1797118628c6b9bbaea50befa82b47))
+- Terminal tabs, viewers note and footer (mockup 08); Ctrl+Shift+C / V ([`af177ce9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/af177ce9a8fbb39aee2a36e12883c4df6bb4073c))
+- Add row menus, alert buttons and Add Server to the desktop app ([`e4867316`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e48673165c50b5764ba329899d6245ec1c6b231e))
+- Fix layout problems the first local screenshots showed ([`f8279e70`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f8279e70014682e7735f53a69735c02e897190d0))
+- Make the desktop app build, test and pass clippy locally ([`b558d535`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b558d5351ae3eecfe70c991e757463bb5667ad0c))
+- Add the server switcher and notifications bell to the desktop top bar ([`e634057a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e634057af9b94a7c46866783351c05f96f348b1a))
+- Add the desktop app's server page (mockup 04) ([`68b7449b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/68b7449be0e16106a63a67c55af82e05e5ecb591))
+- Format the desktop crates and fix the Ctrl+\ byte in the terminal ([`90f9f455`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/90f9f45547b57e738aa557bc85fb15c524ca0bab))
+- Add the desktop app's About page ([`1c614acd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1c614acd4496498c645b487a73c1adb104f2169c))
+- Add Confirm It's You (step-up) to the desktop app ([`4c0aaa12`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4c0aaa1287bc8424956bbd092c1402e87795ce66))
+- Show new inbox items as OS notifications in the desktop app ([`bc6c594e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc6c594ecd64c0108c9b3e9447837c8f3a83429c))
+- Add the desktop app's Compose Stacks and Overview pages ([`654ad2b4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/654ad2b4e26987e48f54bf20bdaae32977ad84db))
+- Add the desktop app's Containers, Executions, Alerts, Notifications and Terminals pages ([`3829fa29`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3829fa290b466a4dd7fa95fd107ac628cf55ff5e))
+- Keep the desktop app off the generated models, which the runners cannot compile ([`cb56a2e9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cb56a2e9989d5147df9e2ff158aa3d1450125f83))
+- Start rust-client at once; fix the desktop build's accessible roles and memory use ([`0b47245c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0b47245c27b0c2c817fdd5149cbe70ddb5df0422))
+- Record Security 18: agent trust ([`e69740bf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e69740bf6b719cde2830e538940c78eb6121fd8e))
+- Let desktop-smoke take the x86_64 build from needs ([`fd9fa96c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fd9fa96c350b99b8973c31ff2abb719c04c9159c))
+
+## 1.25.2 — 2026-11-16
+
+### Fixes and improvements
+
+- Centre the month label between the Cost page's month buttons ([`9050998f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9050998f9fa60fa3a41b24e2415333219fa8c785))
+- Fix spacing in shared layout primitives ([`ce3e37b8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ce3e37b8285e61f9a702136667dad4b4826ec185))
+- Fix spacing on the Fail2ban page ([`3e712ce4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3e712ce4d139aba24918447321322023aa9e625d))
+
+## 1.25.1 — 2026-11-09
+
+### Fixes and improvements
+
+- Show read-only text boxes as locked, and mark read-only content fields ([`e3ebdcb8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e3ebdcb870c3e9628f82d9789d4487d0944a3e92))
+
+## 1.25.0 — 2026-11-08
+
+### Features
+
+- Add the API contract for a listener trigger node's state ([`e2d083b2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e2d083b2195368f3d8d477a7ee01d5ae70c855bd))
+- Allow *.domain egress for Core-sent requests, and a plugin OAuth2 token header and token fields ([`496d8e95`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/496d8e95ea7fcb662ac82fdf0a54af682ebebc79))
+- Add an OAuth2 token prefix and data-centre hosts to plugin credentials ([`edecf8ee`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/edecf8ee478dbe97e6d8378c21076f837a97295b))
+- Add a token exchange step to plugin credential types ([`15b3d8e9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/15b3d8e93c5b4d2a324dcadb83adebe69a57ad38))
+- Allow Basic auth with an empty username ([`0a5e7377`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0a5e73777be37bd0524d563360d56bcdc173a2a5))
+
+### Fixes and improvements
+
+- Tidy the Backups Repositories tab and make it live-update ([`82006428`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8200642860e27060269a6d212920323b15c50f60))
+- Use standard buttons for link-style actions ([`4f3a802d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4f3a802dca0e43e8bf3d6f032ce8fd56d36f6429))
+- Keep a request's JSON Content-Type when pagination sends its cursor in the body ([`c820a10d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c820a10d9be93cf3a4a75b516767701fdbda957b))
+- Send node request text bodies as text, and keep a Content-Type the request sets ([`7821726e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7821726e8fb15e68f47e22112d3b1e3ebc1bfc85))
+- Read catalog indexes up to 32 MiB ([`0f5abcb8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0f5abcb8676de0a807b83a3fc89cab4b00d52c26))
+- MQTT node and MQTT Trigger ([`842b0a8c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/842b0a8cd26a8075e93f652993e4ab7d19d0a0b3))
+- Sign plugin credential requests for AWS, Azure and Snowflake ([`1836ed67`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1836ed67b1b4bd1705c01e33a1548c1c116dafae))
+- RabbitMQ node and RabbitMQ Trigger ([`3794eec1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3794eec129fe00e174b753dcfd56fbe6cc1d2132))
+- Kafka node and Kafka Trigger ([`8e36253b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8e36253b719b40edd6466f9f3c44a2655e8a7624))
+- Fill plugin OAuth2 scopes from a credential's fields ([`768ab3f6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/768ab3f65f74af3db860471cbdda2cc2c95d3f55))
+- Build plugin OAuth2 addresses from a credential's fields ([`5c80bdb9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5c80bdb97ed882c671515f92ca4e2839001158d9))
+- Oracle Database node ([`72ecebb0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/72ecebb0d145129d732407e9ab0703d8a951edce))
+- Sign plugin credential requests with HMAC or a JWT ([`29027512`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/290275122ada8276dc33e9406099d8b8b1f03cb0))
+- MongoDB node ([`ab31eca5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ab31eca59be871d2f1adfe2ab654811a30090126))
+- Postgres Trigger (LISTEN/NOTIFY) ([`7617a1c3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7617a1c33ba91eae48b5a83bf5343ab81e94ad90))
+- Redis node and Redis Trigger, with listener triggers ([`0fb60c27`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0fb60c272b954de7fb06a1bc1262789ac9395756))
+- Let a credential type add a secret as a body field ([`e0a901c5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e0a901c53df1189d4697e2f35712edd1ae2060cd))
+- Let credential query parameter names hold underscores ([`3eaea2e2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3eaea2e2a502ad8a652cde994583d2e591a8d348))
+
+### Documentation, tests and tooling
+
+- Say who may read a listener trigger node's state in TestFlowPermissions ([`6fb1443d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6fb1443d98bedf44756cd24ad35f7fd6e5d1fe96))
+- Note the new credential auth types in the API 7 design ([`bdb83082`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bdb83082fd8189bf9d7d2ac30a2f102ee778b806))
+- Regenerate OpenAPI and clients for the new credential auth fields ([`7142305a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7142305a2fb26194e2e22fa5b157e459eb66268c))
+
+## 1.24.0 — 2026-11-08
+
+### Features
+
+- Add the Files manager: change files through the agent or over SFTP ([`20063edb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20063edbe6f806f4c6ae40035c7916c40fff6dce))
+- Add host file changes to the agent and share SSH login code ([`49f2f63f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/49f2f63fd64e3c1bac11f6c3bc5a2ac426f71f23))
+- Add --system-roots to install commands when Core's address is public ([`e7108114`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e7108114ea3f70af09fa05b4c63f31d3684b04d3))
+- Add Test Chat to the Builder; share the chat view with the hosted page ([`af4bbb42`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/af4bbb42ed6186024e850f8c70dce72b5f51361e))
+- Add the Builder's test-chat endpoint for Chat nodes ([`ab8759e5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ab8759e5d46ab15e8e430cf93d3d6391d0f68131))
+- Add the Schedule node and open Flow areas to workspace members ([`0fbcadcb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0fbcadcbc1b194712e137e3d1821f102bd54c14f))
+
+### Fixes and improvements
+
+- Build release images one step at a time ([`02f9d242`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/02f9d242e7bb8c8b9908d5197d7ff6cb0dfad195))
+- Copy the Builder's shared test fixture into the web build stage ([`e6880379`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e6880379b6f9e89edad23d25a3303417acd49126))
+- Copy the flow node docs into the web build stage ([`9438be1f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9438be1f1d8a12aa35dec367b2822392e59b6533))
+- pull images of services that can also be built ([`a8ed490c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a8ed490c6a341281c85f888b89d0d7eac81864ac))
+- Builder testing: browser and unit tests, docs; no nested forms in the editor ([`09d38a6e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/09d38a6e1024b9b65e7cb046b1c64a6f045a75ff))
+- Flows Builder: command bar, F2 rename, P pin, cURL import ([`491fe3c0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/491fe3c032f940a3cfcba0af5183eab40436eb7e))
+- Listen for Webhook and Form test events in the Builder ([`2d6f287f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2d6f287fb4bc0f3a46397049f77aa0a64aace25d))
+- Mark changed and stale nodes in the Builder; partial runs reuse the shown run ([`5164b473`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5164b473ca8a90550a2f436b2f0ee19c73ed7d49))
+- add SSH, SFTP and Git nodes with an SSH Credential type ([`95ae5229`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/95ae5229c93e2caab533e11bab7c543bc71fe50d))
+- AI Agent JSON replies and token budgets; XML, HTML, Markdown, JWT, TOTP and Compare Datasets nodes ([`e6a6f455`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e6a6f45522dbe3498a419c3ae0c68fe925b0c915))
+- Re-run only changed nodes in partial tests; Form test submissions ([`3ab58b1a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3ab58b1ac1349456e7e20eef77a01e38354aaae3))
+- keep file answers of declarative plugin node operations ([`6a1edd70`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6a1edd70ab36963ffc2238648675ec67bf12ad2e))
+- Match the Send Alert and MCP docs to non-admin Flow owners ([`aa6db859`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aa6db8591673779a7f897616e67278fab08ee44c))
+- Document the RAG nodes and the move to pgvector/pgvector ([`b8c04dab`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b8c04dabf13e369b01283ff06bb2aeea6668a2d5))
+- Link each node's reference page from Node Details ([`3b4f32e2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3b4f32e27c1d69eb75f2ed42d61552081c6ba4fc))
+- Document Flow insights and update the AI, plugin node and template docs ([`2574e41f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2574e41f11ea3bff78bd3c8aa6a4398099d94ac5))
+- Label the Core node group in the Builder's node panel ([`ab941c90`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ab941c90eda38c8a76132e9c748e8d17b1d19056))
+- Show the Flow node reference in the Wiki ([`49f3e8c3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/49f3e8c38c8293e11fc244677462a5abb4098672))
+- Correct stale help text in the API spec and add-on pages ([`ddab5752`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ddab5752b8449bf37150d8b7f8285a6ee589d75f))
+- List Cost, Live Updates, Teleport and Fail2ban in the Wiki ([`6bd9273f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6bd9273f4ee344314e153b3359c1f029b1540a78))
+- Publish each release's Wiki pages to the website's docs ([`d6a63ed8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d6a63ed8c65a4af1c30daa19d817db1c3d8feaac))
+
+### Documentation, tests and tooling
+
+- Lock the fake registry in the updates refresh test ([`b64bf187`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b64bf187e7f96a1daef4cd3018ae15618c47a08a))
+- Cap the govulncheck job and cache its modules ([`6223aa2a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6223aa2aa0129004b3589b49ec3b834753062f74))
+- Mark Automation v2 as built and map each MR to its docs ([`a1bc4dc2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a1bc4dc23b5b0a4b898ab5ae32bcd7343c192348))
+- Add the WeManageIt node pages and correct node, Credential and route docs ([`a274e2f9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a274e2f95ba87b72767fbd2977c47194b7745def))
+- Bring the Flows, Builder and Executions docs up to the merged Flows v2 ([`4ebafe9d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4ebafe9d225150e909a85f7df010db0e165a9361))
+- Bring add-on, Observe and operations docs up to date ([`042721b8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/042721b8cefedcc12da7a76b58342e30aa3ca61a))
+- Document Fail2ban and bring infrastructure docs up to date ([`3df31ceb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3df31cebb1b8432c52c05a4a485e6e69d1039b7f))
+- Fix Settings paths, variables, rights and the README for 1.22 ([`445e25bc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/445e25bcb8198934d151cff60f4f04c98936fb5c))
+- Mark the designs that shipped in 1.22.0 as built ([`c39ef49f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c39ef49fb0bfc7c540873bececfcaf4b3dbb9641))
+- Remove an unreferenced Environments spacing screenshot ([`7e2c95ed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7e2c95ed841eea6ac57e9d7963444fe88489120e))
+
+## 1.23.0 — 2026-11-06
+
+### Features
+
+- Add Build With AI, Fix With AI and Flow evaluations (Automation v2 MR 18) ([`ee875f92`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ee875f92780cfdec691314e29bd7febb0ce26a8b))
+- Add the Flow binary data store and file nodes ([`e24c95cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e24c95cfd6dbe37389f1ac17f4a5a6473c357568))
+- Add the two-browser co-editing test and document co-editing and Compare ([`28dba253`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/28dba253a47af9bca0ede4621361d31ad7351cdb))
+- Add the Executions drawer, per-node timeline, Copy to Editor and run search to the Builder ([`81e2bc77`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/81e2bc77b2b13853d3869b32f65bd600fa53bb2e))
+- Add the shared Flow document for co-editing ([`92db3879`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/92db387958ef9be1df27a2ecb0eb3d72ef697dee))
+- Add Executions v2 backend: automatic retry of failed runs, an Error Flow, and run search by data ([`a5cf34c8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a5cf34c85202f6b69faa77f5158687b709672b26))
+- Add the public Form page, show Flow-owned routes read-only, document the new endpoints ([`88efa6cc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/88efa6cc29d40cf2431342e664b376eff1e214af))
+- Add Webhook, Form and Respond to Webhook nodes on managed HTTP Routes ([`cd4d54b0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cd4d54b085c743b1abdcc3bf3671abb49cd9c3b2))
+- Add the node details view to the Flow Builder ([`68c7e76a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/68c7e76a97d0bf282ecacb8e6f2656026ec2850f))
+- Add the HTTP Request node and Flow egress settings ([`4533ff61`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4533ff61a221c6c5d302b5c4c08edf61f2baa5fc))
+- Add the WeManageIt nodes and WeManageIt Event trigger to graph Flows ([`5914cee5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5914cee53d17d9d266e71f165f90995b8e0186b9))
+- Add Automation v2 core nodes, part 1: conditions, data nodes, loops, waits, Credentials wiring ([`3f6c4038`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3f6c40386c3c1480db2e760b676f3772c1580fcf))
+- Add the Flow Builder canvas, and rename Builders to Build runners ([`ca8c48a1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ca8c48a19f61c72c96a05b2ac42b95f0bb03c106))
+- Add Expressions v2: helpers, dates, limits and autocomplete for graph Flows ([`9004b58d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9004b58d964424b32a76866aeaaa354b279d501b))
+- Add graph Flows: a DAG engine beside OpenFlow, with items, Merge, node records and conversion ([`e9cb26d7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e9cb26d7a8d83afab9d4d347a4022b83ecc2d82a))
+- Add the Credentials tab, credential picker, tests and docs ([`8210ee2c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8210ee2c0ad97abfd40f0f30d4a347040af48af8))
+- Add Credentials v2: credential types, OAuth2 and egress service ([`5d2f71f0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5d2f71f0d4076900a95e8f613011dda3c9c6491b))
+
+### Fixes and improvements
+
+- Fix the evaluation data race and rebalance the server test shards ([`bc79068b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc79068bf0cdc902a93ee01078911d5d7313181d))
+- Fix four Automation v2 bugs found by the docs check ([`de47ed5b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de47ed5b011a07a80d1d42d2b970059f9b4fe9f8))
+- Show an older If node's Test With mode as expression ([`4e9e7087`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4e9e7087adbb9de1417f361d5773af2cf3b80f1f))
+- Show older If nodes' expression condition in node details ([`f5fca8a6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f5fca8a60365bba60f93e1f333ea6aff976f515f))
+- retry creating its tables when Cores start together ([`2dbcc06b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2dbcc06ba1ad32ace5b59202ce918750a48d1d44))
+- Move Core's bundled PostgreSQL to pgvector automatically, with a progress page ([`04e864ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/04e864bac9f37d51bbac703fb47685da42242b4e))
+- Database, Object Storage and Send Email nodes (Automation v2 MR 13) ([`898b6dc3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/898b6dc3abf8e3016b7d8ef5bb7c40162320bad3))
+- templates gallery, workspace template library and n8n import (AV2 MR 14) ([`a1a41fbe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a1a41fbe06d3b93623ef5ed569429bd439c4044d))
+- RAG in Flows: vector stores on Core's Postgres, pgvector when present, and five RAG nodes ([`f791dfba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f791dfbae032a22a2c718c129ca3054a8f41172a))
+- Rename a test helper both merged branches defined, and format the Builder ([`890b1b74`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/890b1b74ed91eb86630985c4d8ff5f63a65eaac2))
+- AI in Flows: AI Agent with node tools, MCP Client, LLM Call, Chat trigger and AI usage limits ([`9e75447c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9e75447cdb722209a7054196c6401bf9deb9cba7))
+- API 7 docs, OpenAPI entries, step-up for webhook node secrets ([`e0bd12b8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e0bd12b839f0b46dca13c78bad6d2e50d6948186))
+- wmi plugin: node templates, local node runner, SDK types and plugin.schema.json (API 7) ([`6f3125ec`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6f3125eca702e0f66ae70b50a9e3f51da22249a1))
+- plugin nodes, operations, loaded choices, connections and webhook URLs (API 7) ([`fdf92eb9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fdf92eb93ddf7bf1b46d9393d579651a690c54ce))
+- plugin poll, webhook and event triggers (API 7) ([`31407974`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/31407974459afd6c5790a45ac085dac73ccd898c))
+- plugin node types, declarative runner, handler nodes, node options (API 7) ([`216d77c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/216d77c4da00f6038e70c4363a390da25fa1cb19))
+- node catalogue, connection requests, node handlers with Credentials, icons (API 7) ([`56f211c6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/56f211c688b3e42cc899a4e1584364348e776fee))
+- Credentials v2: credential types from plugins (API 7), and non-secret fields for nodes ([`8cd3ff6b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8cd3ff6ba54a12c6ad4b130e174ea67da1a0d8c9))
+- plugin API 7 nodes, operations, triggers, credential types and icons ([`75509546`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7550954671d37c02690df88730f8957ee5499dae))
+- Refuse paged file responses and extra uploads; keep Action routes' multipart body; browser test and docs for Flow files ([`52e95fe6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/52e95fe6824203da6fb43d294ec27968e8abe97d))
+- Show Flow insights on the Flows list and the Flow Insights dashboard ([`575104f9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/575104f9951c96f63c4fe24fe5378656b0ae358c))
+- Flow permissions: Developer, Operator and Viewer roles, owner-scoped runs, audit and docs ([`1b977677`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1b97767773f21724c0776f4b5a8824de851b06e5))
+- Show items' files in node details; Settings → Flows; form file uploads ([`59d3d225`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/59d3d225f1b0ee0ed5fd3b75f0d4ed38d5e63df2))
+- Describe the Flow binary data routes in the API ([`efd4f3a1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/efd4f3a11e57db14cb9603ec24974c74c46bfeb5))
+- Test Flow binary data through the server; fix reference inserts ([`c3e5a144`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c3e5a14456315da9fa4d4c28cbc4c4822c97753c))
+- Count Flow insights and export them as wmi_flow_* metrics ([`3910b81b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3910b81b1bcf31496b3ca536c66a6441e1f1d272))
+- Fix Executions start times, following and phone layout; add its browser test ([`40eaf919`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/40eaf919923aa77c612418f1ec7340d6b3c40897))
+- Keep your own restore's notice when the room announces it ([`e147ea55`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e147ea558b4ebf24f4cb84998fa32e908bb8da2c))
+- Co-edit Builder Flows with presence, and review version diffs on the canvas ([`5ac57fd9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5ac57fd9136b021f3c3fa6cb3eea3a8ee2fc2ae0))
+- Give Flows a co-editing room on the wmi.collab.v1 hub ([`3d0e1e73`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3d0e1e730979b6068e429f1edf9949de703c1e97))
+- Document every core node; mask credential headers in Webhook items, admin-only Flow settings ([`e738dc62`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e738dc62faeb2009f793971a23c7e3bc1712ac77))
+- Format the Flows module struct ([`baa07074`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/baa07074b36345d5a9485b072380d3d4590f1f9a))
+- Give every core node a docs page and icon; check the HMAC against crypto/hmac ([`6c73e407`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6c73e4073619612843546cd08675583dd82a3ed4))
+- Document the WeManageIt nodes, test them, and keep node paths to one segment ([`4dac7295`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4dac7295fa04040538678aded5d0c7489a7b397c))
+- Run Flow: send all items at once, or start the Flow without waiting ([`bce037bd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bce037bde74e8fe9928333adc8196f79dbfcba63))
+- Run Code nodes' JavaScript inside Core ([`7400e3e7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7400e3e7a1afe1febfdc403e115cc69332689e62))
+- Test the core data and flow-control nodes, loops and nested loops ([`8072372c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8072372c9eb1a030d8b4c0e6f9b4cf7e71f37bcf))
+- Let a graph test run stop at a node and reuse an earlier run's results ([`265aaf79`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/265aaf7911d846e072982b08f170a6c3a550b044))
+- Click through the Flow Builder in the browser, and fix what it found ([`e9e7e406`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e9e7e406f74782886de602f5281b23d7ca89245c))
+
+### Documentation, tests and tooling
+
+- Flow permission test: cover the co-editing, insights and file routes ([`3245e548`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3245e548cc690c5d036532dd543609b2fa60d8f9))
+- keep the approved pgvector mock's side tab ([`79dfffb7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/79dfffb76ae0014f3d4cfee203934dc79ea7a981))
+- Format two Flow browser tests the merged branches left unformatted ([`75d69203`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75d69203d79a5901c034c2cdebe7688156edeb9f))
+- move Core's PostgreSQL to pgvector automatically, with a progress page ([`ad0b0322`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ad0b032282e48b91a7850ee84da6aaa8fd8425e3))
+- Test against PostgreSQL 18 with pgvector in CI ([`6ba08ff3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6ba08ff3d1442a10b016e0cbd658693d8fd050a8))
+- Plugin API 7 design: nodes, declarative operations, credential types and triggers ([`458f202c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/458f202cb9631813b4fa8f11fc1499c9e2d1f24b))
+- Keep LF line endings and gofmt in the Executions v2 backend ([`cb821ad3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cb821ad31f6c331e95bf3b0378a350931c45ad23))
+- Regenerate the TypeScript client after merging Automation v2 MRs 1, 3 and 4 ([`e99783ec`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e99783ec3e2cec0ca56fd039a46064e0a0e6e3a8))
+
+## 1.22.1 — 2026-11-04
+
+### Fixes and improvements
+
+- Fix Server card footer overflow and two-line buttons ([`21350e78`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/21350e78e31935c367e036d7f076d2653a108df1))
+
+## 1.22.0 — 2026-11-03
+
+### Features
+
+- Add Pyroscope continuous profiling: add-ons, ingest, Profiles page ([`e954d115`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e954d115c98bfb2286df53c4f202fec96ac87b70))
+- Add the Cost page, Server and Stack Cost tabs, and Cost docs ([`a0b115e9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a0b115e926684b8d00f1efd1639bd42c46ff1e7e))
+- Add the Change Calendar pages, freeze refusal dialog and docs ([`2887b115`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2887b115f23c92829ed137f79a0c017a5af2326d))
+- Add the Cost view backend: contributes.costs, cost store, allocation, budgets ([`fded7366`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fded73660f3fc8d344ef5ed3eb992777a90c12ce))
+- Add the change calendar and freeze windows to the server ([`f303712c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f303712cfe779e2830e894d010fddf01407c4707))
+- Add optional Teleport support: Terminals, Servers, Approvals, Audit and Observe ([`94c30f38`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94c30f38e28a427acdde7f195886c740bce1eafb))
+- Add the Runbooks pages: editor, runs and panels on incidents, Servers and Stacks ([`b7c0fb89`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b7c0fb89165c05a1e5e06c9799758b714e35099d))
+- Add Runbooks: step-by-step procedures people work through ([`e8619562`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e8619562aa16cc4287a5920ddb844a9598598a26))
+- Add step-ca setup pages, SSH Logins, install option, tests and docs ([`ce858ec1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ce858ec1337a6e4dcc93e2e7369248163c6e8fc6))
+- Add step-ca as a Core add-on for agent certificates and SSH Logins ([`6863932a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6863932a9cff6d7e6ca0b1b4825758bba6de8c60))
+- Add a software inventory per Server and Stack from the stored SBOMs ([`93df3020`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93df302028deeff3cdb12fabe594af69fbcbbd5c))
+- Add OpenBao as a Core add-on and bao:// secret references ([`a8533b0e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a8533b0e1dc811f8d07357716cbe19ec3dbd4dee))
+- Add the Alloy Gateway Core add-on and Observe's Collectors tab ([`cf4951bb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cf4951bb28075ab0d25279d11f69298115c87c0c))
+- Add Valkey as a Core add-on for state Core replicas share ([`7a138d3a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7a138d3ac56ef5a48b691d15b6bba9d33b386b8e))
+- Add Apprise to My On-Call and a tag to Apprise Alerters ([`e27e0676`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e27e0676376b6ef29bab0e7985655dbc31e84213))
+- Add Apprise contact methods and tags for Apprise Alerters ([`94ad516b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94ad516b714d8cf74a404acdccd66a2ee850f7d6))
+- Add Apprise API as a Core add-on ([`72c82267`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/72c8226757250e621f345c7d290979881be620ed))
+
+### Fixes and improvements
+
+- Give database restores the lock table they need ([`672ed2cd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/672ed2cdfc69199234ce03f757afb5bff5bff91e))
+- Make the live throttle window per module in Observe ([`0b5ac576`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0b5ac57667246ce7c659713f574765f89ecb3ebb))
+- Wait for background budget checks in TestCostView ([`eb4b226e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eb4b226e2707d5bf159996cde5f3b4b2dd1c6960))
+- Offer change freezes in alert rules and gofmt the calendar ([`d9b1f856`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d9b1f856970baafa4f45354a790d8665d21d647a))
+- Number Runbook runs and change requests from sequences ([`a83d2e39`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a83d2e39cd0fedd9041e8d742343ecc699cc799d))
+- Share the maintenance window schedule between uptime and change freezes ([`84b5c67b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/84b5c67b40dee9c6f644586a4ca9da33922cf48d))
+- Deploy pulls services whose registry has a newer image ([`7f5d2f95`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7f5d2f95f55978fe96acb74577af6f3f99191481))
+- Show Fail2ban jails and bans per Server, with Ban and Unban and spike alerts ([`8caab933`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8caab933d4b713c8327030951447aea8cf505f82))
+- Compose Stacks: Pull Images, and Deploy that pulls a moved :latest ([`40cc4179`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/40cc41790e7263b86bc7ec3c47bcce4e64ae9d5b))
+- Detect config drift of Git Stacks against their repository ([`00fd55eb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/00fd55ebdab7520fea383b4c22127c9d40dd07fd))
+- Raise the add-on catalog version to 4 for its three new add-ons ([`33774d6d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/33774d6d231a6fa2c354b8e5dd9545183f228a17))
+- Connect Servers, Stacks and containers to Observe ([`4fad443c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4fad443cb14c9a47e2bd64dbee6a82604aac356e))
+- Observe fix-ups: agent data sources, container discovery, relabelling, rollup aggregates, exemplars, report attachments ([`4184a0ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4184a0ba190d85b95ae3f15c1947b88c5d7d3775))
+- Give Settings a category bar with a link per category ([`7ffd3aa6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ffd3aa64fc4cd05a1d96641ef666836ce89c9ed))
+- Make Observe pages and dialogs live-update ([`0892b746`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0892b7460bd9b1a5f29a61e6b6f71917d1b4f1ca))
+- Let administrators remove standalone containers, with Stop and Remove ([`cdfab064`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cdfab0643410e325fc4630027dfb7615cb17e513))
+- Name what uses a Git repository or account when its delete is blocked ([`321d21a8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/321d21a8482c470cfd8ba66de81c4c0032edb156))
+- Operate Proxmox clusters: polling, health, Guest power, migration and snapshots ([`60df6730`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/60df6730e55ac1f8153d5582ffaed5f34147f11f))
+- Fix the Relationships panel's spacing and item style ([`0985ff46`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0985ff462ece9ed0e1f221bf9dc28e1cc180fd17))
+- Index plugin pages again, and show a degraded index instead of an error ([`24ce1ddf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/24ce1ddf205a6955ab8a34b81c62f6c02ab0e1eb))
+- Don't replace containers whose image is unchanged; follow renamed ones ([`2dcc1882`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2dcc18828e7168fc27d8141a567dd45753da0a7f))
+- Keep a page that fails to render from blanking WeManageIt ([`9aadbc18`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9aadbc18c8f5dddc50489202384bc05c20fa69ab))
+- Export one platform for scans and say why an export or Trivy failed ([`5e568a31`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e568a31e3ff1dd07acf35dde7daaee9460b1f43))
+
+### Documentation, tests and tooling
+
+- Match TestGitStacks to the repository usages wording ([`466c71bf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/466c71bf81232cf30b267e9bc09edc7d8cabc16a))
+- Regenerate OpenAPI and clients for the search status fields ([`c7926c36`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c7926c3641a3e88c1bbead6386e2fefa7c79d5ed))
+- Test the Cost view: poller, attribution, allocation, budgets, access ([`fc4fbf33`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc4fbf33fccab3da6569f27bc89c68cec8902838))
+- Add the Automation v2 Architecture: Flows v2 and the Builder ([`bd37588d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bd37588dc5a034cd5cce2df67a9cf4141a7bb692))
+- Seed Valkey's test installation the way deployments are stored ([`ecd0ae41`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ecd0ae41b3fe8d8ac1d75e402ab5c0df2a87a08f))
+- Rename Observe's test query helper so it doesn't clash with collectors ([`9e785517`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9e7855179802ea9b3ce034cf1ac2820db4dd4568))
+- Count the Apprise add-on in the add-on API test ([`484786ae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/484786ae435e17e00be0a4cb357c38e1da2ec4b0))
+
+## 1.21.8 — 2026-11-01
+
+### Fixes and improvements
+
+- Give Trivy image exports in a form it reads, Docker archive or OCI layout ([`469be0b2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/469be0b28eac26b98936c1a79e6d150d910db117))
+- Let a remediation step that changed nothing pass on the canary ([`1f1691b3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1f1691b378a287440313ab7bf882d0db67f56c6b))
+
+## 1.21.7 — 2026-10-31
+
+### Fixes and improvements
+
+- Auth tests: hash passwords at the lowest bcrypt cost ([`304ac1e5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/304ac1e52c3f9d81d1fafdd8f852b0bfbf71be03))
+- Stop remediation steps hanging on a Compose recreate ([`985f2f1f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/985f2f1f23905d3ee801b55b980232b4d107f399))
+
+### Documentation, tests and tooling
+
+- Auth tests: reuse migrated schemas and share test RSA keys ([`fbd54fa8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fbd54fa8e667e8eb9cee169ce2cb3b564bedf007))
+
+## 1.21.6 — 2026-10-31
+
+### Fixes and improvements
+
+- refuse missing --stack-dirs, mark them optional, roll back options that stop the agent ([`1717dffe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1717dffe0e4433b5d7ffc2895d3c757e339a5af0))
+
+## 1.21.5 — 2026-10-28
+
+### Fixes and improvements
+
+- Stacks list and Git Stack info follow changes live ([`71b399d5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/71b399d54bb143e4a3dc14d10457377ac5c28183))
+- Regenerate the OpenAPI document and clients for the combined routes ([`04ac1951`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/04ac19516ac45875c3db60502a9a710d98cd3c02))
+- Stop listening for live updates when the database pool closes ([`5c31c516`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5c31c51650f47a31e5e668f714f52ab4ffceced6))
+- Leave live-update triggers out of Core snapshots ([`a04a363e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a04a363ecec73abfb20bc7bf96ef754e6aa0c171))
+- Keep remediation runs going past steps WeManageIt does not manage ([`b2a48976`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2a4897629a2fa9006e3bec3b46950c9a66ed05e))
+- Update open dialogs and pages live when their data changes ([`bee85df9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bee85df96ec0b6c8cc5e68231c557ef3c9d94eae))
+- Filter, search and sort the saved Compose Stacks list ([`7ca752f1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ca752f111bea7621c021dd09bbbcb1cbcff32e9))
+- Show a Git Stack's deployed and latest commits, files and config ([`d692c606`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d692c6067befb3622bf90f049aac1875c93fe76d))
+- Adopt running directories when Core has no projects directory set ([`b42aa7c5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b42aa7c572c6befaac35634612ed1b71efa1bc3a))
+- Keep adopted Git Stacks deploying from the directory they run in ([`8db79aa4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8db79aa41bb804461e79e483f7bb62de6debf444))
+- Agent Trust card: count offline agents, scroll the table; Versions mentions native upgrades ([`6aa00cf9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6aa00cf90280ca79d5edc575aba4ac9a9466ec17))
+- Web and API: Agent Trust card, trust problems on Servers, native upgrades in Versions ([`0e199adc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e199adc6c7f352761db1feebb40fb1a428b0a12))
+- --os-updates, --system-roots, --update-options and --upgrade ([`a84f9c2a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a84f9c2ada7caf2302e24bf827c43292fe3726ac))
+- Native agent upgrades: systemd agents replace their binary from Core ([`b4d9b276`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b4d9b2762ad5fe2418f1651bc70874f476f35727))
+- Bring the platform and operations docs up to date with main ([`aa2750a4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aa2750a4773084f3861c87ac5807e1f96fb2dd96))
+- Give every select one shape: centred text, an even chevron, 44px tall ([`609c6548`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/609c6548268894b4f4a1d1d2facf1f7983d6accd))
+- List every doc in the Wiki and fix old page names in help text ([`0b99ffdd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0b99ffdd683a8e0ed478b06222d1712cefb67bea))
+- Update the API, CLI and client docs and route notes ([`c3d24058`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c3d240581aa3ca38491d298a9d114fc4c5be2c59))
+- Bring security, backup, plugin and add-on docs up to date with main ([`5eb9d0f0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5eb9d0f0c4e6550ca312ff98b697265056fcffeb))
+- Let the Compose import dialog show long project names in full ([`d70de09d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d70de09daecc5e97108462f45f17e75a338044f8))
+- Agent Trust: Core sets which authorities agents trust for its certificate ([`354fa9ed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/354fa9ede1ee7dca0be42c959aa35ab27f92d362))
+- Archive old remediation plans in bulk, with optional retention ([`881bc7fe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/881bc7fe3be57f94c98c505233ef8e3d4adf0024))
+- Even out the spacing in the Execution Progress dialog ([`411e6a60`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/411e6a60499193ec13165dac2cf3bd073654b628))
+- Describe today's access model on the Access Boundaries card ([`b3d5b7f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b3d5b7f42888edd2cc51556b6ae13939e64d9ab4))
+
+### Documentation, tests and tooling
+
+- Check the kubectl shell's own request, not the cluster's last one ([`f2205b19`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f2205b1916e3fc486a572380c152cabf05f4741a))
+- Agent Trust, native agent upgrades and keeping agent options in one ExecStart ([`f1a55a5d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f1a55a5ddc408959201da53199d7cbbc4fe5755f))
+- Say which of Core's own spans Observe keeps without export ([`bf734ced`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bf734cedf7f9aa280f459d36a8f99016c33e2f5e))
+- Rewrite the README overview and refresh the architecture docs ([`6c936133`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6c936133ca3b4a38012efa4fe3ab483c46bcc4cb))
+- Give each design doc a status line and update the feature checklist ([`311dbb67`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/311dbb67b11678bbc34bb17abb1aeb72798546e4))
+- Document Observe, Incidents, Dashboards and Search as built ([`a4283912`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a428391248bf23640b3bdae3c2e23392363158dc))
+- Bring the automation and Git docs up to date with main ([`8c743a95`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8c743a954af795b222d6b2bb828b8f8ebed34980))
+- Bring the infrastructure docs up to date with main ([`9f79e547`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9f79e547bb0f962be874aafa49339f63bcc2fe6e))
+
+## 1.21.4 — 2026-10-26
+
+### Fixes and improvements
+
+- Explain release check failures instead of an unreadable response ([`3603611c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3603611c3391378df244c815cccafa315055dcda))
+
+## 1.21.3 — 2026-10-26
+
+### Fixes and improvements
+
+- Record a standby's role at once, and refuse locks without a schema ([`480a462a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/480a462a06737c0f27b1d05d0a8f7fda68c67f87))
+- Make Git a source of a Compose Stack, with Komodo's Stack settings ([`53aacca4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/53aacca4cf3020d86f87175979be6347580fafe2))
+
+## 1.21.2 — 2026-10-26
+
+### Fixes and improvements
+
+- Fix the Edit Thresholds link and the bright line under Incidents panels ([`46bfd7f3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/46bfd7f3f3209f97d9b59d0bdd2b3ab7ca5cc987))
+
+## 1.21.1 — 2026-10-25
+
+### Fixes and improvements
+
+- Keep the top bar's search input padding out of the palette ([`396c9066`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/396c9066583e1e7a08cc137057f960525d4e1d70))
+- Lay out the palette's key hints in a row and title stored Recent pages ([`da690ad0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/da690ad04f48fbf4b6e09bba73843c4010a3083e))
+- Bring the browser smoke test up to date with the current UI ([`db44d190`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/db44d1908df6d081382a0b1f2aa07cb985ab7b79))
+- Keep the Search page up when a search type has no fields ([`13c292e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/13c292e31520a3ac961c174805734b3e7234f109))
+
+## 1.21.0 — 2026-10-25
+
+### Features
+
+- Add an Infrastructure overview with live Server usage ([`2a27abe3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2a27abe383daff859fa81eca091cb81e9cd0bb70))
+
+### Fixes and improvements
+
+- Use Title Case for titles across the web app ([`1d0a0e53`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1d0a0e5318f0c0fd6e29be2815d91261f9617c77))
+
+## 1.20.3 — 2026-10-25
+
+### Fixes and improvements
+
+- Fix the blank page when an administrator opens the Metrics browser ([`d610529d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d610529ddd9e8d92489371656c6cfcab546b6795))
+
+### Documentation, tests and tooling
+
+- Give the import and move tests time to finish on slow runners ([`a9d85bb6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a9d85bb605e0f9334b93e154ed101ebe68427143))
+
+## 1.20.2 — 2026-10-25
+
+### Fixes and improvements
+
+- Use sentence case in the web app, with WeManageIt's object types capitalised ([`c47ccf48`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c47ccf48b9bc4416eb2cd5a9c8440516a746f03f))
+- Keep the workspace menu's rows from shrinking ([`bcd82c4c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bcd82c4cb6deb53259070097795c91437f693c82))
+
+## 1.20.1 — 2026-10-24
+
+### Fixes and improvements
+
+- Key the workspace switcher's icons and descriptions by area ([`050c5cda`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/050c5cdad58ff84baf2e9ce9a933bc1386871101))
+
+## 1.20.0 — 2026-10-24
+
+### Features
+
+- Add the Observe area: Explore, rules, sources, ingestion, storage (O2–O13) ([`0db4b7e0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0db4b7e0aa8e40817029b90a4fe7c29a0b938331))
+- Add the observability panel library (O3, O8, O14) ([`36d46a12`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/36d46a123a6a52f337ca37fced1486afff39d391))
+- Add the observability module: sources, query API, ingestion, storage ([`cdf46f8e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cdf46f8e7d93e80e6aa240d33c7cb2fdf66a3c79))
+- Add external data sources behind the guard (O5, O11) ([`eaa19da9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eaa19da9bd403bcc93dc334d5c646ec4e2c1491f))
+- Add the observability query layer (O2) ([`582a659f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/582a659fff8e7a143aacf99963ff22d52c5d394d))
+- Add the observability outbound guard and the source and ingest interfaces ([`b8b0b920`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b8b0b9201c75e880b991009076c9eef25a4485ff))
+- Add the telemetry model, Gorilla chunks, and PromQL and LogQL engines ([`cbbbe819`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cbbbe819313dfef0a49503d724acad0cacc8526d))
+- Add the Core add-on catalog and API ([`8eaf50c8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8eaf50c85a54387418a9618118ca17808fc794d0))
+- Add the Core add-on catalog and API ([`36d93bdd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/36d93bdd22ef2135fae6355706d923dac35ca0e5))
+
+### Fixes and improvements
+
+- Poll for the migration lock so a starting Core cannot deadlock search ([`9501462f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9501462f030e076e503dd4aa32b31431cadd5cbb))
+- read uptime monitor state as text, and name failing types ([`a59fff6e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a59fff6e7f51ae355c550c02cb927d1dbc42af41))
+- Escape Rust keywords in generated client argument names ([`0eb71c6d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0eb71c6d524afc230fda8c309c2e04069b723a07))
+- Regenerate the OpenAPI document and clients for the combined routes ([`c612fef7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c612fef7e39814bde75c6040c50e3065edde8294))
+- Keep a workspace connection's search documents in its workspace ([`91f6777e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/91f6777e65d768700470acc98290b6e022041497))
+- Keep step-up handlers out of live search types ([`7c5d7893`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7c5d7893a10d5099da8f94933c8b1074000cac80))
+- Search incidents, compliance findings and inventory assets ([`ee72b8f3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ee72b8f35fd4c267a64bd98aeaf849be434d5130))
+- Search logs through the Observe workspace's log store ([`1f161671`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1f16167114da0669c1da26a6aacad00d0f513137))
+- Let Observe alerts reach Incidents and match on their labels ([`5258a456`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5258a456bf6994151666c9eeaa8a0da290b7f742))
+- Link incidents and the service map ([`20b32472`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20b3247278411ae20c104a9158708f4550c76937))
+- Share inventory assets with Compliance, and findings with the inventory ([`8660a13b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8660a13b6cb5c4fd884325a8a32914c41ed8a342))
+- Wire plugin acknowledgements and agent fields to Incidents and access ([`a8fe96ab`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a8fe96ab60b8330a0b178bff1748031c2073fe69))
+- Run plugins' compliance checks over their fact families ([`ecb0b0b5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ecb0b0b5ff9cb53b78ab7e988064ac9b84704604))
+- Wire plugin assets into the inventory ([`1814ee86`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1814ee86d393681ce0b9b31e46e782f51cf65208))
+- Wire plugins to the Observe workspace ([`0c91e5b9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0c91e5b98e6ccdd6c43705cfbc6ea5fbf6fd5fc9))
+- Fix up the combined Core branch after merging ([`ede5e553`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ede5e553e1143b70f0e96a29cb25add3284b97b3))
+- Keep raw telemetry in its own schema, outside Core's snapshots ([`019f4dae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/019f4dae8c6c46f51ab610035594cd2a5dacdddc))
+- re-check workspace item hits with ItemLevel ([`9dbbfa6a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9dbbfa6aaacae1726fe2fdcb3a7a3dd4cb6c400b))
+- Plugin API 6: keep ctx.wmi's own operations enumerable alone ([`933a7f8d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/933a7f8daa622e38850bb0b6d8e8f391a8106b8a))
+- Connect the Core add-on engines to the Observe workspace (O12) ([`d0543a48`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d0543a4861104afcb6e8630fb7d9a94d32883b73))
+- Use bigserial for inventory history so Core database snapshots cover it ([`49fa35a6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/49fa35a6fd23bf86f16f53d6b6415e60241d2cac))
+- Show observability panels in dashboards, with the panel editor (O3, O8, O13) ([`13e9345d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/13e9345ddd5b2ca845d1de7f9ddebd1b5d75ad86))
+- build foreign indexes under the migration lock; update tests ([`66bb50b6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/66bb50b6ba226a7b26a9c5493a4fcd1bd166022c))
+- Plugin API 6: webhook signature formats, and the design and reference ([`8bad441e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8bad441eb7c351009811bf90428fad0e80debf60))
+- Plugin API 6: redact a call's secret fields by the manifest ([`d62e12ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d62e12baad3c8f79f7f7b63fdc89fc0b4d2abae8))
+- Let AssetsFor take asset IDs as well as keys ([`61b74083`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/61b74083aef1c4b9b177b183e8a85a94b3a37b6f))
+- Page WeManageIt log queries by their cursor ([`f8a4de52`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f8a4de528cf8feca191768b3238bb0f2911f70c9))
+- Plugin API 6: handler context typings and review grants in the web ([`34cc495e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/34cc495e9cc207fba65fcd60c4e71765b86ffa2c))
+- Plugin API 6: API contract and generated clients ([`e69263f1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e69263f1a15fed84fa39e366de0e1abbf2c9d2c6))
+- Plugin API 6: Core-managed connections and session base addresses ([`f2176ca3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f2176ca3bee166914be3d72fb92847ec1227f033))
+- Relationships panel on server, stack and container pages; browser test ([`9092b483`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9092b4834c44487d161b2a812019275f25e14967))
+- Plugin API 6: the Core-to-plugin call path, provisioners and import providers ([`97501247`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97501247bca9100062e167896ca1c42dfc26a092))
+- Collect metrics and logs on agents (O1, O4) ([`11f30b08`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/11f30b08e65970afdee31058cfb1114f08fe6ef5))
+- Plugin API 6: WebSockets to pinned hosts, and the API 6 module test ([`a13fc3c9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a13fc3c9d08d7b7076ba0f9cb228b4f65a8d0872))
+- align approvals v4 with compliance, add the search entry point ([`b10892f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b10892f414b35a8fe06d232f2c2b1a4fec74953d))
+- command palette, search page, logs and records, settings ([`aa356267`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aa3562678be6be96d7cb1886b77a68362d7dd001))
+- Wire reports, migrations and maintenance muting; prefix alert labels ([`271ba298`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/271ba298cc694b227cf7b9d179126d6f91de836c))
+- Plugin API 6: interfaces for Observability, Compliance, the inventory and Incidents ([`0bf96df3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0bf96df3d54f08aa89f9a49559d2751e720c1ade))
+- benchmark, faster scoped queries, user docs ([`0a2f7338`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0a2f7338f104d67085d5c952ddb9d8a8e41e0dff))
+- Inventory and service map pages, impact in confirmations ([`219b1619`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/219b16199273d8bc4cadaa6fe84457d700b48897))
+- Incidents UI: the Incidents area ([`bc690a6a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc690a6ad2e02a90462ee31901fe93587dd10e8f))
+- Extend dashboards for observability panels; wire Observe into Core (O3, O10) ([`a7c7ed57`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a7c7ed57d883cc6ed7b01d1c5ee52a853de53624))
+- fix the leader loop, fact redaction and command environments ([`f7ab66a7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f7ab66a78105a1536bd724201dd2a028f7a27c5d))
+- Incidents phases D-G: inbound events, swept sources, assets, reviews, reports, scopes and responder hooks ([`579a5616`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/579a56166d39948079698ee132262e362894f691))
+- Evaluate alert and recording rules, silences and SLOs (O9) ([`0dc4619d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0dc4619d68d7fb0682280f6acba9d6fff0932bb5))
+- assets, relationships, ownership, impact and plugin intake ([`b06ed111`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b06ed11123264adda7a2fe9be263a8c5d4e78b37))
+- Compliance and drift: web page, docs and tests ([`a314317d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a314317d1c7f9d2629ca9ef9d4d1f165cfe8d5b8))
+- Incidents phases B and C: on-call, escalation and paging with tests ([`1a1c5f9b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1a1c5f9b41ecf387134d8d13f231f0510bceecae))
+- Compliance and drift: backend (phases A–G) ([`52c3fbe7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/52c3fbe7eb565c5c581592529a20aae4a8c76d18))
+- Fix radio and Unlink spacing on dashboards and linked logins ([`38c8382c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/38c8382c732e65c96e634e9a183119b8643d659d))
+- plugin search types and extension points ([`c59987c1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c59987c1f92bab663af7f6b41d0bf860b354b854))
+- Plugin API 6: workspace connections, scopes, approvals and Core-held credentials ([`06b05d08`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/06b05d08fb77dfc27a7465f9b7acc2817a339a31))
+- Incidents phases B and C (wip): on-call schedules, escalation, paging, contact methods, acknowledge links ([`bc030672`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc0306726d780084cc889eb579649bb789f4aa2f))
+- Encode query frames as Apache Arrow IPC streams; local span sink ([`484686cb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/484686cb60dd290cdccd78e3b00c99093fc92f31))
+- index, scoped entity search, text search and saved searches ([`a75d4665`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a75d466547d887796a404af9eddacddfc9ca8f24))
+- query language parser ([`7f0b78d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7f0b78d07a281a1bc52db1d2b88379a1839880fd))
+- Incidents phase A: incidents from alerts, rules, lifecycle and visibility ([`6c30ffbf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6c30ffbf90792c02cfe9bc586f5483cb3f184857))
+- Don't reveal the server through stack, backup, monitor and site grants ([`fc98dfda`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc98dfda9d44a49542894f829b07399a63b5a5f5))
+- Hide a resource's server in the catalog and attention queue ([`a4131f2c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a4131f2c6c01912a5d55efa18eb556e567b556ea))
+- Plugin API 6: manifest version, fields and validation ([`e6834948`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e6834948994bfa0eb84e0aec62e02d38dd65ff66))
+- Convert Grafana dashboards, rules and alerting files (O10) ([`9aec17cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9aec17cf12c75466da31771b515d61ac7d916a2b))
+- Decode OTLP, remote write and Prometheus exposition by hand (O6) ([`adbbffd6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/adbbffd6c5f0eda68ca37e274712d1f5788638c3))
+- Store WeManageIt's metrics, logs and traces in Postgres (O1) ([`cbac45ad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cbac45adb67ea6a1fc9745e34681db171e125796))
+- Let Core read root-owned secret files after dropping to the wmi user ([`130124c1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/130124c1a2d432b861c3bc48403e89f2f3c990a2))
+- Incidents phase A (wip): alerts change hook, incidents schema and model ([`9a823e81`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9a823e819beb0fdd60b0616505eca02315e7a268))
+- Show Core add-ons in the Marketplace, apart from plugins ([`7c619b08`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7c619b0893800e55a3e61f3d294d08def9b4dff6))
+- Let the templates module deploy Core add-ons ([`5dfa17e5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5dfa17e57d50202f2e0a3aeb9e364adc8470693b))
+- Show Core add-ons in the Marketplace, apart from plugins ([`c8c1bf15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c8c1bf15c5ef59abb021133aee8a8d2e8f4030f0))
+- Let the templates module deploy Core add-ons ([`cae0d74e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cae0d74efae1609693fa7e4d4113f27e89607efb))
+
+### Documentation, tests and tooling
+
+- Read Core's uid from its status in the image smoke test ([`90689aac`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/90689aacca60fd805c7e5bc625fe371e139852e4))
+- Count the audit rows a database copy must hold before copying ([`cd1003c3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cd1003c3adef795ba072339e67d4ccb38bc8c8c4))
+- Let the SNMP wrong-community case run out its tries ([`c44dae8d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c44dae8de3b7f4c9bdc76601299c4967ae882633))
+- Give the SNMP test agent time to answer under -race ([`73acc63b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/73acc63bb21c003ef74131bad4b3ef49f29677cb))
+- Record in the plugin API 6 design that the Search items are wired ([`173883d2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/173883d2b81caa3c0dea2fa8113f01a9c9ea6685))
+- Format the websites test ([`f82efaf8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f82efaf8a5acbab48cd8e10dea142659313a37ec))
+- Check website and stack-grant search results against the index ([`1b0615b9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1b0615b9abd3fd112faef3575c71ef1455df488a))
+- Test Observe alerts and plugin acknowledgements through Incidents ([`c464dd7d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c464dd7d77ae6b2ad4eb9b31d303db04cbf43774))
+- Expect the DevOps template's incident management right in the IAM test ([`f5a59f90`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f5a59f90b4c0d46a90b270a3450ce5ab6dba8d83))
+- Regenerate the API document and clients for contributes.search ([`93839dad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93839dad7a5e3941fff33aad971d1218edcb25d6))
+- Document the Observe workspace; record built routes in the design ([`b9d7cc4e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b9d7cc4e805bb7aefd5d87785cab5dc99635b4c4))
+- Document the inventory and align its design with the build ([`bac4cd2f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bac4cd2fd81d090ea32894fc340b82f1272d14b7))
+- plugin API 6 ([`7d75a13e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7d75a13e4bf08cc61381a5c8286c15bc0fc71354))
+- Incidents and on-call ([`02946e64`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/02946e64fa219903276d06198668c09306c93c07))
+- Compliance and drift ([`5a7c68e9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5a7c68e9a2a7f63e5f017ddd156cdd1354fb1ade))
+- Service map and inventory ([`4bab1506`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4bab15063f5824f825776708b48f21261253fce8))
+- Observability workspace (Grafana parity) ([`da799e7f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/da799e7f6b5818d4cecfe34b4b3cd00e8f19c6e0))
+- Search everything ([`eafad9ab`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eafad9ab7dfa0bf9e2bb87ff3d16c10ba3116310))
+- Observability workspace (Grafana parity) ([`203cc5d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/203cc5d0c5b8712cd9b360a4acd120b6542362be))
+- Search everything ([`52dfc8f1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/52dfc8f16a9c805b30e6f7af614fc3f4f4999d8f))
+- Compliance and drift ([`5b48ff12`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5b48ff12277cc7e49edf9acba1ad7d0f9faf9380))
+- Service map and inventory ([`1eb523ce`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1eb523ce3385c33ca1c017c63e3ab5e3e8e824f5))
+- Incidents and on-call ([`6ffa7e0c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6ffa7e0c2eb50ed99d02f781c03b0c8166375457))
+- Document Core add-ons and how they differ from plugins ([`b4f93521`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b4f9352101cc1e58ab181266bc85be2372a662eb))
+- Document Core add-ons and how they differ from plugins ([`11055f5a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/11055f5a2f51a38581c73259b51aa2cb287ce531))
+
+## 1.19.0 — 2026-10-22
+
+### Features
+
+- Add the release signing public key ([`df079a0e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/df079a0e8bb7abd39a0c9488145fda67a63ff74a))
+- Add the Dashboard workspace: grid engine, editing and the first 14 widgets ([`d2e77f31`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d2e77f3182bd60c8a4a4e11c5c738eab3db9b4ec))
+- Add the dashboards module: personal dashboards, widget catalog and data read as the viewer ([`4c36f142`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4c36f142948fbd6885a76243caae80578e58c9e8))
+
+### Fixes and improvements
+
+- Give websites timings per Module and stop New's leader work on Close ([`e44c6616`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e44c66169b866443968f2ac8f5fd2c059ca9b5b6))
+- Enforce JSONata string caps before allocating ([`84b60bfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/84b60bfec7d0774e2cc608e4143dd7bc7776b4a3))
+- Wait for reset mail in TestPasswordReset ([`93ca6cd8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93ca6cd8c59ef555a2645261341735d3e93db57d))
+- Describe the users list's email, display name and MFA in the contract ([`1193e5cc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1193e5ccd13713c67c568de988c7897e4ae382c4))
+- Snapshot the Core database again with case-insensitive usernames ([`0c5edcb7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0c5edcb7a042b7bc88b2a7e6a688534285e36228))
+- Format DataTables.tsx and the wiki catalog with Prettier ([`c274a415`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c274a415a33e7bf614aebc6131596d183d76bf30))
+- Refuse executions raised without a grant again ([`21fe6db9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/21fe6db99252e9128a7f68b91b999982ab3ac21e))
+- Format the files gofmt flags ([`806fff36`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/806fff3647ebd43a2a2d93f6fda34abe3eee42db))
+- Regenerate the API contract and clients, and recount the feature checklist ([`bb726072`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bb7260728178d271f13a038414af4320b1a2e32a))
+- Regenerate the API contract and clients after rebasing on main ([`9718a233`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9718a233bcb308493f96bb1eb4deca14d3758e85))
+- Adopt the dispatcher's status and waiting reasons; fix narrow layouts ([`2e38a3f8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e38a3f86b3385166077bd3d07cb82c9165dbd1c))
+- Redesign Executions: queue header, summary strip, filter tokens, run beside the list ([`efca964e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/efca964efc1f3ffb546bddea3a3d625c16fb8e79))
+- Keep credentials out of exported traces, and keep traced clients' dial guards ([`97b246df`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97b246dffcd66a295a4bde52e424c4fff64b5c1d))
+- Run several Cores on one database with an active Core and hot standbys (WMI-1034, WMI-1035) ([`adaa668b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/adaa668b6568987afad90c4fdb676ce8607b48bb))
+- SQL models built into data tables, tested and versioned ([`0d7abdff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0d7abdff9a29cdf997610a670bae8b537aa03252))
+- Package Core for native installation on Linux, Windows and macOS (WMI-0672) ([`0b5d68c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0b5d68c4689afd4c018c9f96d971201449f60347))
+- Data tables and Database Studio ([`3f5759eb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3f5759ebbf77fbbdef771e76aab45d17ffba3af8))
+- Deploy Core on Docker Swarm, with plain Kubernetes manifests, and on AWS Fargate (WMI-0668, WMI-0671, WMI-1031) ([`47d4563f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/47d4563fafe03e18f881abda925bd11bf524ccdb))
+- Apply WeManageIt custom resources with a Kubernetes operator (WMI-1039) ([`ec2c9757`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ec2c97577081fea76762ae906ed5dadd0deb0d10))
+- Declare the instance and worker configuration as YAML, and apply it with wmi (WMI-1037, WMI-1038) ([`15370e0c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/15370e0cfd04779099ffb0f045a785c06367e4cd))
+- File inputs, file results and named volumes ([`5273e10e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5273e10e2de9793d4b5ae8b36bf4ab80c8e97da0))
+- Manage every workspace's settings in one place, and defaults for new ones (WMI-1036) ([`b6f70ad3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b6f70ad30cf7c96520ee7b11ebf205cf02e2e086))
+- Test the Websites UI flows in a browser (WMI-1189) ([`f42ba56a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f42ba56a2716f0ce19adf7053a23ce476a44e8be))
+- Compare website previews side by side and map regions to content (WMI-1181, WMI-1183) ([`d8f9b400`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d8f9b40072e1af32f2585d0e3152b517b3368cb4))
+- Build website previews on an agent and serve them on their own origin (WMI-1182) ([`cb8f49db`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cb8f49dbd1a53c0a66fe49e006d78fd97d0df550))
+- Guard the website HTTP check against server-side request forgery ([`77da1975`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/77da197522503d3ca5d9410be7e03ab64410132e))
+- Workspace storage: S3, R2, MinIO, Azure Blob and GCS, with file references ([`141bceb7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/141bceb73775e60a2e9ce4495cc77f749da651d6))
+- Raise alerts for critical failures of Core and its workers (WMI-1019) ([`eaefa992`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eaefa992189fb599787ece3be0aa640822f26e30))
+- Cloud database identities: AWS IAM for RDS, Entra ID for Azure ([`75a467ae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75a467ae7d482ece6edd61f245d53af2fedd117a))
+- Trace requests, executions and outbound HTTP, and export traces and logs over OTLP (WMI-1014, WMI-1015) ([`5d333b94`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5d333b94dd0107229d01553ca655800d345cbaa3))
+- External secret backends: Vault, Azure Key Vault, AWS Secrets Manager ([`e63a10b0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e63a10b0cba21965188c1f0eb5c895079337e058))
+- Archive service logs to S3-compatible storage, an hour per object (WMI-1016) ([`107e9d5e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/107e9d5e7f277098a54b34c2bd7602c9821bc304))
+- ﻿Workspace keys: rotate or import the key that seals resource secrets ([`00330f38`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/00330f38713b5cd4c20993009cb447e884890592))
+- Run a workspace's error handler for each failed Action and Flow run (WMI-1017) ([`54848ec4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54848ec4758ab4963f5c67e349734e7d1557d338))
+- Security 2: keep subprocesses for administrators' unsandboxed Actions ([`55fab402`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/55fab402e66302bd4730b1b3ea405a5f9af9eaa3))
+- Show queue delay and concurrency per pool, now and over time (WMI-1012) ([`7f7c583f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7f7c583f3ba939fbd32e421902bc20bfe634ebf4))
+- Connection resources: typed connections, custom types and masked secrets ([`75b6f1f9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75b6f1f92f36396d7c2546ace615b23e54eedbe4))
+- Keep the metrics settings version current after issuing a token, and fix the pending-age query ([`a9fc505d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a9fc505d58e7845fca7b8f107f6c5e548d282735))
+- Redeploy Compose services and check websites over HTTP (WMI-1190) ([`8155c5ca`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8155c5ca68aac720c9445ed010ba6c2ec4721c27))
+- Regenerate the API contract and clients for the security workstreams ([`04e942f0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/04e942f05d927af3604f423429e2ebcc81caab9c))
+- Security 12: API contracts for authority rotation and server approval ([`1af20a06`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1af20a06989a4eac4335bf60b5e2d9046aa17bd8))
+- Security 12: wire install keys' uptime capability to the vantage hook ([`100e94d2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/100e94d218829c0b68c083ef8d7dee2af2189d2d))
+- Security 12: uptime capability on onboarding keys ([`8ef0c2a8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8ef0c2a809038b63d68a01823053e8531a4aeb05))
+- Security 12: sign agent tasks, constrain the local CA, harden onboarding ([`0479eedf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0479eedfceda3fac29a083b31dd56030527f1214))
+- Security 7: skip self-hosted Kuma analytics without an integrity hash ([`a4f4190e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a4f4190ea24fe30b33197e72113a4bb1a22c7804))
+- Security 7: uptime agent trust and consensus ([`d0ae8295`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d0ae829541750663e8452e7acda3c504bfc0d8dc))
+- Describe GET /api/jobs/health in the API contract, and regenerate the clients ([`7d8bf384`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7d8bf384a2b77f75895f24b0b069082b2098a818))
+- Security 15: check the caller's own workspace access behind raised requests ([`4ca8de5a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4ca8de5adf10ce41230c4581257fe17f6e6919ae))
+- Security 14: robustness and the remaining fixes ([`a2d2ce4a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a2d2ce4ad45ec7a091be098a516af54fccc23e3f))
+- Ship bubblewrap in the Core image and report when it cannot sandbox ([`bb0d8b84`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bb0d8b84c5cc18a9476c06835223989d68d8cd38))
+- Keep the jobs queue moving: a dispatcher that recovers, and pending runs that say why ([`74e51525`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/74e51525ed5b85c0cd9996a7df31987491e9e1a7))
+- Security 13: generic public probe messages and guarded probe dialing ([`dfa098ae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dfa098aed61ead07cbd70f842857a0715866a5aa))
+- Security 1b: identity rights never reach administrators ([`7f0a3be2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7f0a3be2241ade8ac05e785fad95ebf343a25e10))
+- Security 11: match the most specific operation and require Terminal for pod consoles ([`d0f69a65`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d0f69a65712b8332d9bed3f8322ccdc6383f9471))
+- Security 11: re-check consoles from the person's own role ([`5f4bc9d4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5f4bc9d466be61d9a2608a893ebfc256e635d40a))
+- Security 11: scope aggregates in resource mode and close live sockets when access goes ([`aa4d5f46`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aa4d5f4611602790bfd197152be1ad64a6c724f3))
+- Security 5: sign-in rate limiting behind proxies and authentication hardening ([`3d4e299d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3d4e299d15a164513b884eb5b458dea9fdef612d))
+- Security 9: harden the plugin runtime (hooks, host functions, egress, sandbox, identity) ([`43160c71`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/43160c71082e55f787f76898a2669407e57a8193))
+- Limit remediation runs to the servers a plan was approved for ([`0d199972`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0d1999724ff8287488eaeff780806ab4f888e73d))
+- Security 3: sandbox HTTP route responses and harden route auth ([`ab44c238`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ab44c238ea40e614d186cf90d169e8dbe7c1ba82))
+- Let install.sh skip the agent checksum only with --insecure-skip-checksum ([`3ef54b71`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3ef54b71cf757a3f3826e0941dd4409c5f8e48cf))
+- Refuse rolled-back, frozen or cross-channel catalogs, and keep tokens on their host ([`4816120e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4816120e53abd877ca048f25c83849a028c9995c))
+- Security 2: close code execution on Core (H3, H4, H5) ([`2468f505`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2468f50506a6814e1146f26ead40e58c3706fd2e))
+- Export Prometheus metrics at /metrics, behind a scrape token (WMI-1013) ([`fe20354e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fe20354e51eb949f636a6dcbabad70675604e1c4))
+- Sign releases, verify in-app upgrades by digest, and harden CI and images ([`e2b500ac`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e2b500acae4eca283b62186da8ef8ff2ec7e2d84))
+- Let administrators release a deleted account's sign-in, and guide the link ([`45616977`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/45616977e665e7ab669865d1b2f4335f94e554bc))
+- Redact write-only secrets from the audit trail and anchor its chain ([`b2a7264e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2a7264e00cf9f5aaf56ce5e73037b59f84c7632))
+- Security 1: close the authorization boundary gaps ([`00e0cf72`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/00e0cf72876b6d56bad36ad436d37a4f046e712a))
+- Ask for a step-up once when importing several accounts ([`46abada6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/46abada668812dc833cf626f74b9a64837885ad4))
+
+### Documentation, tests and tooling
+
+- Pass the release version to the signing script ([`4210d70c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4210d70ce53a68ddde2b4584243e3b9f2f79ee9b))
+- Send publicURL under its own name in TestBehindPangolin ([`0766e4a9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0766e4a9a13ed4fe547a6f7f82f540518b46efb2))
+- Approve the servers the restic-gated backup tests enrol ([`ea8efe2d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ea8efe2d9614a31f7730b4c0eac0d409cc3a13f4))
+- Give the Kuma backup fixture a push token Kuma imports keep ([`c8389979`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c838997994a6269eb3ff49e6bef49dd47203fa30))
+- Prove the status domain's ownership with a TXT record in TestStatusDomains ([`6f29e252`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6f29e252a777d2badd2d1c37687dd95442b95253))
+- Approve the servers the server tests enrol for work ([`9b376b93`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9b376b9379366c389ba2eb68414734a9d6aa78ce))
+- Expect the Action's bound secret to be masked in TestActionRuntimes ([`061896d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/061896d096d59d64c9de015c7f854f3ac42a81f5))
+- Create the registries test's local engines directly ([`0f865884`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0f865884a01800f9f2351327e386771f2c1636ed))
+- Approve the test servers the agent tests enrol ([`8957ea6a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8957ea6a3001916130b6baf69794c3f2075521b7))
+- Reset the sign-in limiter in the released-identity test ([`5d76fe19`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5d76fe194cb8919031c32b3ee678362392a61320))
+- Make run-link locators exact in browser tests ([`9a3cdc7c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9a3cdc7c64c13cf97218cf3fad4a58da4418e595))
+- Design note: object storage and files ([`28320e37`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/28320e3704007c759032ac12b3b0613d4007f62a))
+- Name the connection resources live check CONNRES-LIVE ([`0fd2d456`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0fd2d45651a7578098a7c10b68b9606476ffda3c))
+- Wait for the dispatcher's lock before testing restore's running-Core guard ([`4c423f85`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4c423f85811eedff937a408bc76ae5c2fb88f81e))
+- Document the dispatcher's standby, restarts, watchdog and pending reasons ([`75d769d8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75d769d8d11dbedad9e78e0494e7068527235f3f))
+- Security 9: fix the tests for the official namespace and queued installs ([`d73e960d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d73e960d08743d109c8e0c1e197efdeb6ac18265))
+- Record the approved Dashboard design decisions ([`56f85ebe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/56f85ebe8b28cc51b98abfffe5892568a3244aa3))
+- Design the customizable Dashboard workspace ([`93cb1442`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93cb1442a007b4afaab52f9fd801f6a373663682))
+- Start the Platform design note (deployment, hosting and observability) ([`97838ba3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97838ba3da84863230be075605372e781609793e))
+- Start the security hardening integration branch ([`94162f82`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94162f8289a7f92c15c9ffe360da5363ea559f99))
+- Start the Automation (Windmill parity) design notes ([`f2c17abd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f2c17abd4cfd0a2f2b5798a2810edf5d390af23e))
+
+## 1.18.6 — 2026-10-20
+
+### Fixes and improvements
+
+- Draw chart time axes over the chosen range, with labels that never collide ([`a478b2c6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a478b2c62504cbfdc40f4ec65b76735159e80743))
+
+## 1.18.5 — 2026-10-19
+
+### Fixes and improvements
+
+- Keep agents small, and upload them compressed in CI ([`60336a98`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/60336a98db116e080a3f96f57882413fb0ed6cfe))
+- Import from Uptime Kuma, and export in its format ([`c4259455`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c42594557abab9c723f472f8b3cce3a6cb67cb14))
+- Verify outages from agents: vantage points, consensus and watchers ([`e0dd1b8f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e0dd1b8f59c4750f31e1147797e5f7c0db04715e))
+- Watch Docker hosts outside WeManageIt through a read-only socket proxy ([`8c05be7d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8c05be7d1916ecd94fb97b5f7f624c8245a19312))
+- Design status pages with templates, slots and a live preview ([`07b4646f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/07b4646f202d7d1d3abd2110fa12b788792cfecf))
+- Serve status pages on custom domains, verified and with certificates ([`63381ef1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/63381ef1f532908a6588acb3060c542abbb013fd))
+- Document custom domains, and list their certificates under HTTPS ([`ba61d6da`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ba61d6da90ea34966a7955ed2701b9aa68196ba5))
+- Serve other modules' names with ACME or local-authority certificates ([`efaabf00`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/efaabf005f768a2815426dc3d4d9a23ade6ffd78))
+- List status pages in the Wiki and the design system ([`214ec720`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/214ec7206a52d965baa353c0ce408bfb755c4156))
+- Publish status pages with incidents, custom CSS, badges and feeds ([`e95a494c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e95a494cc29f7dda3869113673c85a625eddc62d))
+- Store status pages, incidents and page files ([`ac657bd0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ac657bd02bd530aea865198fe308bf14a056c5cd))
+- Say why a provider link failed, and never link someone else's account ([`fc90a542`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc90a54262db2f17edb80f868763a543e863fc22))
+
+### Documentation, tests and tooling
+
+- Build the packaged agents lean, and fail CI when an agent grows ([`de36ecd0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de36ecd0c0997853ad37d19292c27422312bb59b))
+
+## 1.18.4 — 2026-10-19
+
+### Fixes and improvements
+
+- Stop Core starving its own database connection pool ([`a549981c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a549981ce53b76d794afdaaab0d4389511aefa69))
+
+## 1.18.3 — 2026-10-19
+
+### Fixes and improvements
+
+- Choose Alerters on monitors, and pick any destination kind in the form ([`1c795334`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1c7953340b60f72e8cd6b19e265318f33e908374))
+- Notify uptime monitors through Alerters, with Uptime Kuma's destinations ([`d96f9f8e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d96f9f8ee5f8bd89fbd4e092c04782fed59fb3c2))
+- Route alerts to chosen Alerters and register destination kinds ([`a490e411`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a490e4111148c2f73a937a18df816c718b5d9a11))
+
+### Documentation, tests and tooling
+
+- Record the full server test run for the uptime engine ([`8de2aa27`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8de2aa279607c8edb372b96a1c5e727dd692dbfb))
+
+## 1.18.2 — 2026-10-19
+
+### Fixes and improvements
+
+- Keep overflowing tab rows tidy: no scrollbar, chevrons instead ([`1095c10a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1095c10aa30820a4064d6b8e52e0d12c42cb3727))
+
+## 1.18.1 — 2026-10-18
+
+### Fixes and improvements
+
+- Stop timing and platform flakes in the uptime checker tests ([`3e6e437a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3e6e437a31d65a14281d6a8b2991be56522ea7c4))
+- Review, approve and dry-run patch plans, and show fixes in the UI ([`7ee612da`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ee612da8c77f8df955e43d9a14fb67b451a14a9))
+- Fix servers' vulnerable packages through the agent ([`62b1d424`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/62b1d4246c3da7b3fb341e839f0e573e02e9aeed))
+- Fix vulnerability findings through what owns each image ([`191e6dbb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/191e6dbb4261fe999a6d167697a226b9a1bed478))
+
+## 1.18.0 — 2026-10-18
+
+### Features
+
+- Add the Status workspace for uptime monitors ([`bbc91e51`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bbc91e519013aa3ee95c6b3e3bd2e1a564e8c2ad))
+
+### Fixes and improvements
+
+- Label update-image plan steps on the Remediation tab ([`4dced2d7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4dced2d783ad4014b98dc15e9a213848a22cb243))
+- Find and check updates that fix vulnerability findings ([`259412f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/259412f4add7426f876aa105835ee984b0cdcb18))
+- Harden uptime checkers and fix push and monitor-page details ([`23b211dc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/23b211dcecfbf77541349c0745914aa1cd0ad230))
+- Check service uptime from Core: monitors, scheduler and history ([`03786e83`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/03786e835a5c99946627586e5a9636f90adc6680))
+- Guide SSO access rules and unify sign-up into one mode ([`d6e5dc48`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d6e5dc489bdf5cfeb0f1821cf5cfe471ab175187))
+- Name SSO accounts from provider claims instead of oidc-<hex> ([`b2e9d217`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2e9d217b5668ccbebbce73735058338492a527f))
+
+### Documentation, tests and tooling
+
+- Record how the remediation design was built ([`c7f92bf0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c7f92bf0cafe3dbc26b65b6ef021545d9fffddb6))
+- Record phase (b) decisions in the remediation design ([`307d543e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/307d543e6041eac303eaf02cfc2ebcb522de59d9))
+- Record phase (a) decisions in the remediation design ([`fe66e1dc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fe66e1dc725cc8d6ea679139a035335d76d2d9ed))
+- Design fix candidates and patch plans for vulnerabilities ([`199bb0f5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/199bb0f5c2deb6f3c16d983f019c68a383a17576))
+- Design built-in uptime monitoring and status pages ([`19d7e311`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/19d7e311fa3a74178141a265be4dac59f58229e5))
+
+## 1.17.3 — 2026-10-18
+
+### Fixes and improvements
+
+- Create Core's base tables under an advisory lock ([`28965614`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/28965614c847aa87eefdda4bd9aaaeb2b3b85e47))
+- Page the fake Azure listing in a stable order ([`a3726dc7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a3726dc71a21b0ffcac5db9606bfbe20e62a4427))
+- Open plugin cards anywhere and click through the plugin preview ([`aaf81b12`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aaf81b12a997ee2831f1e948234e247263817496))
+- Never leave a plugin install pending forever ([`84e867a6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/84e867a6565fff79a865387e1e5912699f8840f5))
+- Read the embed policy's host list as an array too ([`cecfa338`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cecfa33843005f3f4f2c1693134b9a7badc67167))
+- Stop Web views from blanking the app on real servers ([`8ab15281`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8ab152811ddc32acd6c3d828744fc221bfd21a39))
+
+## 1.17.2 — 2026-10-18
+
+### Fixes and improvements
+
+- Regenerate the OpenAPI contract and clients on current main ([`dbc8d869`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dbc8d869d494c6898250ea3ff38e67f9cf4398bf))
+- Stop naming PBS as a built-in connection now that it is a plugin ([`b0fa6243`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b0fa62434568800b479f46bb0ae5b95a58112baf))
+- Encryption status: say Tip on encrypted rows; show the authority fingerprint ([`e75a2c4f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e75a2c4fd87dce4933ce9767929f2501e4996dff))
+- Show how every connection is encrypted in Settings → Encryption ([`f284c6bb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f284c6bb5f3b37223870cc19b3c6f127776051a1))
+- Reach PostgreSQL over a Unix socket in Compose, or TLS when remote ([`24126cd9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/24126cd98ee641ebd4c58e4783571a1c55ff0944))
+- Connect agents over mutual TLS and pin Core's own authority ([`7397eef0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7397eef0d34bf0bd0c013eb3932d1317a4d03b84))
+- Serve HTTPS by default, with plain HTTP redirected on the same port ([`3403dfe8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3403dfe8b99d0eee5e85812c8de3def653d73373))
+- Fit recovery into the restyled Backups workspace ([`a4add5f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a4add5f475492c3002043bc5b5b09a8e2f3209db))
+- Make the restore flow harder to get wrong ([`8e8a96b8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8e8a96b8015596234b892ffecd4684ae94c68aeb))
+- Restore containers and whole machines from a Recovery section ([`7bca4e52`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7bca4e5227d11d365f3479bdf378aac3bb9030dc))
+- Orchestrate container and machine recovery in Core ([`bcea38e2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bcea38e293beead8a68952e3862f65152a4d25d4))
+- Capture containers and whole machines, and restore them, in the agent ([`74c5db58`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/74c5db582d99e28e2df6157b15bdca9c9aa7716d))
+- Draw plugin API 5 fields, results and paged tables ([`18c84328`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/18c8432881040d03ff0805fce63c0cf68e852aa1))
+- Validate plugin API 5 manifests and check their results ([`411020ad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/411020ad48788b2b247a02c6b036f595ca0226f4))
+- Load optionsFrom choices on plugin pages ([`55418425`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/554184254f64b82586d365813131a3c672577fc5))
+- Backups overview: per-source errors, no unknown as zero, chart scale ([`26f6d5b5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/26f6d5b55f1b38dcec76fe8da2860553ac57e640))
+- Restyle the backup workspace: verdict, run history and capacity ([`bbdafa8a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bbdafa8abf2a8e0f1ed5056f760e2ead62d95abc))
+- Move Proxmox Backup Server out of Core into its plugin ([`eeb76686`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eeb7668691f2d812a1ac240d03882b133aa5f168))
+
+### Documentation, tests and tooling
+
+- Find fake Docker containers by their ID, as Docker does ([`721fc82e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/721fc82ef97043608ab69fd38ad6bab27ed4b2e1))
+- Note the netboot recovery limit with Core's own authority ([`aac143aa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aac143aa4f40e8c93409a5c5940e354a7e550799))
+- Regenerate the OpenAPI contract and clients ([`307e20af`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/307e20aff90fa5e4645ee869e89cc5f10d400d62))
+- Test that AWS Builders hand Core's own authority to instances ([`bc0c6db6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc0c6db688543b28f822f021e180f779cd4cda9e))
+- Design encryption in transit for every WeManageIt path ([`2c91b6c7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2c91b6c7b49966ae7d0406b795fd81ea07e64ab5))
+- Record the verification status of container and machine recovery ([`35d55f43`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/35d55f435efec1410ff066f553a031e7aba7b716))
+- Document container and whole-machine backups and recovery ([`15aad8c3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/15aad8c36ed2105ea58b2d28cfaf81e73dede74e))
+- Format the recovery browser test ([`47d72d4c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/47d72d4c97f9a40ddd3ac3efbe09aeb1f5173b12))
+- Design backup sources and restore for containers and whole machines ([`64a0675f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/64a0675f1abd87385af7e429651703f550fc6583))
+- Document plugin API 5 with an example plugin and browser test ([`de8c0ffe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de8c0ffe594acf28216214fe8fb901a70c3251f7))
+- Record verification of the PBS plugin move and the backup workspace ([`7df5daed`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7df5daedeb0309b155ccf39f4fe8317427e6c855))
+- Regenerate the OpenAPI document and clients for policies' run history ([`c2a8767e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c2a8767eb81996f16d27b4fb56f2c1691bc24677))
+
+## 1.17.1 — 2026-10-18
+
+### Fixes and improvements
+
+- Keep the page gap between Environments cards and the Omni panel ([`86d4ad18`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/86d4ad18ce154fa2516545c72d0d1c5f1c243a1b))
+
+## 1.17.0 — 2026-10-18
+
+### Features
+
+- Add Web views: boards of embedded pages and container web UIs ([`2589b3a7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2589b3a78544d93419fe77cc379b8ce383a7b247))
+
+## 1.16.1 — 2026-10-17
+
+### Fixes and improvements
+
+- Upgrade Core and agents on :latest from Settings → Versions ([`cbf63bf8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cbf63bf80ca2c090330a1b25bbc1417a466693c1))
+
+## 1.16.0 — 2026-10-17
+
+### Features
+
+- Add a one-line agent install command to Add environment ([`81f8f456`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/81f8f456dea2aaf1dd6b03f45af613f7c4e80aa3))
+- Add animated network background to the sign-in story panel ([`c959ab4a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c959ab4a1fe3995eba0e3fc2a717c54ea4efcbe7))
+
+### Documentation, tests and tooling
+
+- Fix two racy waits in the Actions and Versions server tests ([`adb40181`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/adb401815e4c712114f1b723f2c8d64824dd0347))
+
+## 1.15.0 — 2026-10-16
+
+### Features
+
+- Add plugin API 4: charts, row details, events, Flow steps and files ([`ad986b7b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ad986b7b5ce964b0e62cfa52c5936111133d9851))
+- Add plugin API 3 manifest types: schedules, hooks, host functions and contributions ([`f5511ba3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f5511ba32d79b2935ae19e169e9b7f8743f915b2))
+- Add a built-in Wiki beside the notifications bell ([`804ddafa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/804ddafac452ee4062abcdd05fcc3737a78ec494))
+- Add Kubernetes cluster roles and tenancy ([`e337cb59`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e337cb59580d0d4873cbf073a74caf56b4355e22))
+- Add the Kubernetes cluster dashboard ([`85b21632`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/85b2163231e74c1d16961eacc966367cd20a4922))
+- Add the Mailcow integration plugin with linked mailboxes ([`8a91b856`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8a91b856ba684ca0511af94bf310e2bcbe625e1e))
+
+### Fixes and improvements
+
+- Document plugin API 4 across Flows, triggers and alerts, and track it ([`fd016d2c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fd016d2ce26c382e80479883a9c8fbbd316046df))
+- Offer a pin and an agent in one egress entry, and document plugin API 4 ([`225e8d10`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/225e8d101e1949c8d0ae4329ccd567af2e68db33))
+- Let API 4 plugins pin a self-signed certificate ([`db084527`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/db0845277384c2e5391a7cf74cba1c4b373e7362))
+- Draw plugin API 4 in the web app ([`16d7a6ce`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/16d7a6ce738a6ade0252f26964c0a36e2ee775bf))
+- Describe plugin API 4 in the API document, clients and wmi plugin ([`5c5fafe7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5c5fafe7d68aa25c063446a75e9523cfab1866a8))
+- Place the Kubernetes and Swarm docs in the Wiki after merging main ([`f0887840`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f088784046af40a39026f7dd542a461e88c43844))
+- Read the official catalog's v2 channel; document plugin API 3 and the Pangolin plugin ([`7781bbce`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7781bbce4be0bc3399c9a5f052875bd0a69c7c93))
+- Run plugin install steps, recreate legacy connections, migrate Procedure steps ([`dbd4d952`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dbd4d952e00002eda607431d624019cf286d32ee))
+- Draw plugin blocks, connections and contributions in the web app ([`5fc014b5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5fc014b583d70de1e858119e853e2b92f73ab183))
+- Remove Pangolin from Core; plugins reach the places it did ([`a4d7c827`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a4d7c827b0de44a570e005849358f833c9180bc3))
+- Let plugins add alert types, Procedure steps and Resource Sync tables ([`ba46ef57`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ba46ef57a2ba615b39d6a6532d3550ffc96ef7e8))
+- Give API 3 plugins storage, secrets, named connections, jobs, schedules, hooks and contributions ([`93dc23c7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93dc23c7e02540a469936e1b578f2f038454b40e))
+- Generate valid clients for wildcard path parameters ([`eaf89df3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eaf89df37adf612e96b9a8db852b71e16ece8e69))
+- Read the official catalog's v2 channel ([`70ba6f82`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/70ba6f829651039c23779224dec189c0e4e898fe))
+- Polish the sign-in page and fix touching and misaligned boxes ([`fa339fee`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fa339fee9b557e798f5534d63b2a5035969d3c2a))
+- Manage Swarm overlay networks and cluster volumes ([`afee73fe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/afee73feb2fe79615dd5eca8077b9a295f853f2e))
+- Manage Swarm configs and secrets with rotation ([`21b36ce8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/21b36ce879ab3a0cb2bce1756957ca6566e2e792))
+- Deploy Swarm stacks and containers as services ([`8fb8b55d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8fb8b55daeef24ba1cc67c44c7dd542e9729db05))
+- Manage Swarm services and tasks ([`932dff41`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/932dff41163986a86a64fe23d212cd454a1c16c6))
+- Connect Docker Swarms with health, alerts and node management ([`3eb8ece1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3eb8ece144d7fb0ac7cf9cddc1cb302042fed2be))
+- Serve the kubectl shell loopback over TLS ([`e3609ecb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e3609ecb6eaa56348e8ba44724b88bb3651cbf3d))
+- Manage EKS, AKS, GKE and Talos clusters ([`5664cbcd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5664cbcd80f2d76bea12abca42d98760aec8a9ba))
+- Deploy Kubernetes from Git only, where required ([`e66f602b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e66f602b9f28f29ac30904168ef2faa111372780))
+- Manage Kubernetes admission and security policies ([`127fe6f2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/127fe6f21696dcb55799afe0e161e732eed9978e))
+- Declare each Kubernetes proxy route for the API contract ([`be8f2338`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/be8f23389b5ab808e5b77927ee5e9bfa4fc582d2))
+- Use kubectl through WeManageIt, as the person ([`e81cb1c2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e81cb1c2b2d66cecf2e695759d7b968a7ec2693c))
+- Open consoles in Kubernetes pods ([`6d453066`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6d4530668729cb880895f7ac5b600e35d60f6d4d))
+- Show Kubernetes metrics ([`c0831bc2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c0831bc290fdd1e8b99aeef5c9a7d8c442174474))
+- Deploy Kubernetes manifests from Git ([`29a9e758`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/29a9e75878eb4b75fdfccc66f108df6a185e3cdf))
+- Install and manage Helm charts ([`078e34f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/078e34f468ef41c770ce0581fdc85349fb434c29))
+- Deploy and manage Kubernetes applications ([`c252a98c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c252a98cc1e5e43d7ca1d066d44991244ff005e7))
+- Manage Kubernetes storage ([`74bc9ff1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/74bc9ff1c97616fe525bdf7d569d8e1413851c23))
+- Manage Kubernetes Services and Ingresses ([`89b8593a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/89b8593aa9c21b0400eb6544138e322fb818ac52))
+- Manage Kubernetes Secrets ([`0f090a26`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0f090a2699f15f11351180e17a23a8930d085993))
+- Manage Kubernetes ConfigMaps and apply manifests ([`ffc5846c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ffc5846c13b162c9fc30e1544d04f8a3dcc59ee5))
+- Manage Kubernetes namespaces ([`c41e9feb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c41e9feb73a43ba1157092e6a22fe47cd64930ce))
+- Review plugin access to WeManageIt in the Marketplace and CLI ([`49416cb8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/49416cb85b577d91a97bfbbf8a364e766ca70f03))
+- Let plugins call WeManageIt and reach services through agents ([`0980a10e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0980a10e4171bc4e134e5abbffda019642fe9f41))
+- Link mailboxes, routing and a DNS check in the Mailcow plugin ([`871d4833`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/871d48332805e224b72eecb7660eb76d54821583))
+- Revert "Add the Mailcow integration plugin with linked mailboxes" ([`d6d80002`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d6d80002b70d4f51c5c5e643467f70fb739160dd))
+
+### Documentation, tests and tooling
+
+- Wait for the recorded Helm upgrade and GitOps sync in the loop tests ([`1fa2ca61`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1fa2ca61c8c2777a892d5fb6455272ccbb7278e1))
+- Note plugin API 4's base in its verification record ([`fdb94cab`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fdb94cab55b38224ae544d28ee770b6be1887145))
+- Record verification of plugin API 4 ([`080cd0c2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/080cd0c202d4d8863542f7808389014d6290b134))
+- Test plugin API 4 in the browser ([`41f6a44c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/41f6a44c40d8c14bc79ee08cd421b8d674d1f7ec))
+- Regenerate the API document and clients after rebasing onto main ([`e382e005`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e382e005ef877eadae5aa28772354a4752a3c332))
+- Describe the official catalog's channels once ([`8e89eb37`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8e89eb379358f2bce9624cb05694c7271a014d8f))
+- Record verification of plugin API 3 and the Pangolin plugin ([`b8e33628`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b8e336288efe8f09a08bb238bc8aa8fd66b764ce))
+- Test plugin host functions, schedules, hooks and contributions end to end ([`393c5d89`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/393c5d8923b9f7f17cffcdc1d55ffd6bdeaa7695))
+- Give the Kubernetes loop tests two minutes to finish a pass ([`ff14970c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ff14970cb3d45f1ea1b5b93adb648a6c146b144c))
+- Log the Kubernetes loop's state when the Helm follow check fails ([`0a4d54fc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0a4d54fcb17b804d486dff5e2f839aa5876dd88a))
+- Let the Kubernetes loop tests retry a skipped pass ([`bbb3fec6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bbb3fec64f57aadda0a694120dec3d07be7b0a40))
+- Renumber the plugin access checklist items to WMI-1214 and WMI-1215 ([`9c07080b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9c07080bd778e9eda1bd478b177fb24cc14cacef))
+- Describe every way to connect a Kubernetes cluster ([`d1a0b7aa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d1a0b7aac5877b5fea047693eaf139c9d600c516))
+
+## 1.14.3 — 2026-10-14
+
+### Fixes and improvements
+
+- Set the official plugin catalog's public key ([`61953abf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/61953abf5f1af474ab611ee240346126d8453ce7))
+
+## 1.14.2 — 2026-10-14
+
+### Fixes and improvements
+
+- Read the official plugin catalog from the public repository ([`3486c292`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3486c29286ea0196de0da5f3e7915b23f1d19455))
+
+## 1.14.1 — 2026-10-14
+
+### Fixes and improvements
+
+- Read official plugins from the wemanageit-plugins catalog ([`06e4ea5c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/06e4ea5c3586069fe467474bf1ff4c4b124fadc1))
+
+## 1.14.0 — 2026-10-13
+
+### Features
+
+- Add plugins and a Marketplace for integrations ([`2b82d05f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2b82d05fa216412a0bb145acb69a02512c5be37c))
+
+### Documentation, tests and tooling
+
+- Expect the Backup operations heading in the workspaces suite ([`471f0cde`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/471f0cde9cbbeb291b9072bf3b4398ff797bcbc1))
+
+## 1.13.0 — 2026-10-13
+
+### Features
+
+- Add identity-provider guest users for apps ([`3e93ea5a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3e93ea5ac6b1942d5d1b478ea7f3bad0b9984026))
+- Add SAML 2.0 sign-in ([`2163fbff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2163fbffa98a6830beacc7d7075d48069e1a060d))
+- Add SCIM 2.0 provisioning of accounts and groups ([`f5c19d89`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f5c19d89a9c49bbb528252b8a275cca2d76990f8))
+- Add service accounts, trusted JWT issuers and CI/CD token exchange ([`5cf0aadf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5cf0aadf25ea33ec16622c3fc4afcc6bc4a11c9e))
+- Add workspace developer and operator roles and folder and item permissions ([`97a060ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97a060bad044b7dca93b4993ff8841385594e05f))
+- Add groups, resource permissions, rights, role templates and super administrators ([`9da2ebc0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9da2ebc0c67af8ba1f049b408cbf19661e94e360))
+- Add a tamper-evident audit trail with filters, export and SIEM forwarding ([`ae08699f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ae08699fd860142a90de8de70a90bb519dd43c55))
+
+## 1.12.1 — 2026-10-13
+
+### Fixes and improvements
+
+- Move sign-in providers and settings to Identity & access ([`56c696ef`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/56c696ef6a6ab38bcdc54f1061c6422b295d56d9))
+
+## 1.12.0 — 2026-10-13
+
+### Features
+
+- Add Docker and Podman operations, repository-file deploys and Azure containers ([`44cc59d6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/44cc59d6d69d427130ec9c1ec1ce4a7ca48bc4a6))
+- Add Builders: server pools and temporary AWS build instances ([`2c2c34cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2c2c34cfe8deee70d7938e4220a306d01f525712))
+
+### Fixes and improvements
+
+- IAM 5: identity and access validation ([`b2be7fb3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2be7fb33256363a568774c0944a0fd174a92c41))
+- IAM 4: Pangolin organization and role alignment ([`37a3f954`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/37a3f954e1e29d651281d8df5f00ef0d49504eb4))
+- IAM 3: authentication assurance, sessions and recovery ([`7a437fba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7a437fba1a850e99b6d2cdc065e3fa660adc724d))
+- IAM 2: user lifecycle and delegated administration ([`11f3b497`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/11f3b497ac35a3c01e8da6bf779275bb16e5fd45))
+- Serve Core over HTTPS and add environment security restrictions ([`6e01aba3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6e01aba324c8415234549829507f33f11d6d9ef7))
+- IAM 1: provider administration and trustworthy mapping ([`ed2e25ff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ed2e25ff164ddacb55f40c33ce78002e3da139da))
+
+### Documentation, tests and tooling
+
+- Push release images per platform and retry CI checkouts ([`52cf5aa0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/52cf5aa0cad1aa73b5ddef6db55f510b7817060b))
+
+## 1.11.0 — 2026-10-13
+
+### Features
+
+- Add script isolation: process and container sandboxes for Actions ([`b2a6a4d2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2a6a4d2347eb386f82aacc1df50ef87b8493c4b))
+- Add application templates, catalogs and self-service deployment ([`2b336e17`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2b336e17ef570d501d48644a634ded45fa8a6d2c))
+- Add fleets: environment and Edge groups, fleet deployments, Edge jobs and governance ([`01a911d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/01a911d0dd3f854ae1f3d27759210b3e6f3ee446))
+
+### Fixes and improvements
+
+- Fix Core database snapshots after fleets; stop versioning settings routes ([`41050e1d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/41050e1dcbaa16b98849e14b1168dce9de7ee092))
+
+## 1.10.2 — 2026-10-12
+
+### Fixes and improvements
+
+- Rebuild Scripts as a Windmill-style workspace and import from Windmill ([`e3b6ea41`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e3b6ea414fc8aa0782af92ec813ef500c67d357d))
+
+## 1.10.1 — 2026-10-12
+
+### Fixes and improvements
+
+- Graphite evolution F: evidence, finish review fixes and design record ([`2380d76e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2380d76e041ff67cfaffce84e1b468eaf79bcf6c))
+- Graphite evolution E: role mappings, access explanations and sessions ([`b1fd94a2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b1fd94a26990f97aec1e5e3d70fa76f5c58cfa43))
+- Graphite evolution D: Automation authoring, language matrix and honest promotion states ([`3bf35cbd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3bf35cbd669e61397433d1a6d5a734ffe6161451))
+- Graphite evolution C: holds, retention preview, replication, PBS connector and contextual links ([`3b15a794`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3b15a7949ba4da804541d66b69183d63aa25f56a))
+- Graphite evolution C: backup operations around recovery points ([`9a513a96`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9a513a968d2580ab0afa5e7eb10333144a16e2f5))
+- Name the cluster summary and nodes table for assistive technology ([`e35234cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e35234cff8b5e66ba941486f361ca15db2036733))
+- Graphite evolution B: Kubernetes keeps its own hierarchy ([`13659870`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/136598704e3edb10fcaa1acae312ed9a828cb075))
+- Graphite evolution B: server, stack and container workspaces ([`3619c9eb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3619c9eb08cc41dcaa1c08dbcd57f3708894cd63))
+- Graphite evolution A: shared foundations and the operations overview ([`7b79e92c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7b79e92c4e25e8c84d8be3eb165810b9242272da))
+
+### Documentation, tests and tooling
+
+- Reorganize the feature checklist and remove stale planning docs ([`efaee156`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/efaee156ac058e3e1738db7606ab5f1f96bb9d00))
+
+## 1.10.0 — 2026-10-12
+
+### Features
+
+- Add the Websites area, site registry and site roles ([`67c8242e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67c8242ee8ee00d0176ab7135190754e9af1948a))
+
+### Fixes and improvements
+
+- Find websites in global search ([`a872f3ad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a872f3adbbcbe5fc998d86d46b9d1a34df79558d))
+- Propose content extraction with AI ([`50a5b43d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/50a5b43db0c9e40bd47eb20900e5907d0eee8960))
+- Report how a website is built and what needs attention ([`8a1d4fc7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8a1d4fc783896f9825a609b9fddbb26820098a3e))
+- Edit website source in Code mode ([`c59625b1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c59625b1c02759520056d7a51d33107cf131d784))
+- Manage website images ([`7bdbd2f2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7bdbd2f2afc68002960ef999343e835986f9b354))
+- Deploy website releases by commit tag ([`24ef6191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/24ef619148864458e22341c3ae4a0b545414954e))
+- Review and publish website changes ([`799ea6df`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/799ea6dfe8ae4deb474fa6874c50b6c5c4b9f0ce))
+- Edit website content in forms with a shared draft ([`1c81b619`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1c81b619fecbe4e6e253074e23de673de2aca754))
+- Read website content and write it back without reformatting ([`5daeabe8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5daeabe8b816071597bac7a2d73ab4f0f7f7cea6))
+
+### Documentation, tests and tooling
+
+- Plan the Websites workspace ([`d85a64fb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d85a64fb4816ceafb9dd91a1a79a9ac1160d41a9))
+- Split the race-enabled server tests across parallel CI jobs ([`b1f49f4e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b1f49f4e0f294114eb161ae3560263e071d4bf51))
+
+## 1.9.0 — 2026-10-12
+
+### Features
+
+- Add authenticator QR codes and administrator MFA resets (WMI-1128) ([`410f7cf3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/410f7cf331c44dcf44125c9d24ca75e35a6002ce))
+- Add optional anonymous deployment telemetry (WMI-1106) ([`0606d195`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0606d195af20c3a2458c15f6425821824a0edf39))
+- Add rate-limited self-service password reset by email (WMI-1100) ([`020afd93`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/020afd93559a67b9abcf08db1292aeacca7166af))
+- Add a backup dashboard alongside workspace status (WMI-1073) ([`9b19d5df`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9b19d5df4e8045fea3045d639f47d9cc0101e1c5))
+- Add backup retention, integrity-check and restore handlers (WMI-1066) ([`9ba062ec`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9ba062ec4e1439900cdf80a4f9640e37d7f7d163))
+- Add triggers, workers, run history and delivery ([`54b4015d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/54b4015d4991bb8508242cedfdfecd31ed6e1214))
+- Add full-code internal applications ([`d2fc5b68`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d2fc5b68246ef57761f21f3393f7e0fc3dc7ff41))
+- Add approvals, schedule runnables and HTTP routes ([`3cc3649b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3cc3649b2d96a4cf3208b64c4c70d32455b740ea))
+- Add durable workflows as code to Actions ([`fb73b42e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fb73b42e2024d36f91f5804e204ea62ac75947ae))
+- Add Flows: visual workflows with loops, branches and subflows ([`d7f92cc5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d7f92cc5289f39c5c42c89cbf6326e85885e847b))
+- Add Action dependencies, shared modules and codebases ([`31115352`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/311153527f55038f47e1956848e8fe9bfb2847d8))
+- Add Action inputs, drafts, tests, deploys and rich results ([`491ef55a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/491ef55a227387174139db530748ae75246e0251))
+- Add Action runtimes for other languages, containers and SQL ([`50b172c7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/50b172c7c37d234e3e26c154e6a99e8c55c78e2e))
+- Add automation workspaces with members, folders, trash, search and co-editing ([`df1e18cd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/df1e18cdbc5535a47ab804eb53f02a62871444fd))
+
+### Fixes and improvements
+
+- Keep the server's modules out of the wmi binary ([`737fb743`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/737fb7431eab4b73c885f397c638ebcd437c429e))
+- Enforce Pangolin's published contract in connector tests (WMI-1144) ([`cdcca57a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cdcca57adfa7ce4496d79515cf0dab0611ea3af7))
+- Correlate Pangolin health and events with alerts and audit (WMI-1143) ([`c347e9e1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c347e9e18384d582cef06b4a53e2ef8e58d0d44d))
+- Protect self-hosted Pangolin with a reviewed backup recipe (WMI-1142) ([`4a969284`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4a9692841baa7e6bca04c9e3005fe2962271cbf3))
+- Recover applications to another server and move their Pangolin routes (WMI-1141) ([`63eb2187`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/63eb2187079dd578491c0ffd81cdedd5b4e260a9))
+- Contain vulnerable workloads with reviewed Pangolin restrictions (WMI-1140) ([`20227010`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20227010a523e93480b2403789b59bc53309094e))
+- Run WeManageIt safely behind Pangolin (WMI-1139) ([`d43df2ff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d43df2ff73845811361c02d613a256318f364c0f))
+- Run reviewed Pangolin target switches and access changes from Procedures (WMI-1138) ([`1daa9221`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1daa9221b9326d1ae96deada2360395c89d8aa7e))
+- Apply Pangolin blueprints from resource syncs with one owner per object (WMI-1137) ([`ffd71315`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ffd7131536b039c40c248de2226f0c409f79c51e))
+- Provision, adopt, rotate and update Pangolin site connectors (WMI-1136) ([`0e310da4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e310da47af675e99661a86c4de364879a329943))
+- Publish workloads through Pangolin from reviewed plans (WMI-1135) ([`ae2f91cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ae2f91cf66a925b8247c9ca2985c20d5c4b8e826))
+- Prioritize vulnerabilities by Pangolin exposure (WMI-1134) ([`de9b89b9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de9b89b9c7d50d5f7254d64bcba11ec992198155))
+- Show each workload's Pangolin networking and access (WMI-1133) ([`d11ec41e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d11ec41ee6c8e3f2ed4faf1aee7dfbbfc4805d6a))
+- Import Pangolin inventory and map targets to workloads (WMI-1132) ([`2e3b2434`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e3b2434f9754eba4a9b509bdf638c79d6a532e2))
+- Discover Pangolin capabilities, retry reads and undo partial changes (WMI-1131) ([`e077e369`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e077e3698dc7cf55d506bfe309d9f9c301b09fc1))
+- Connect Pangolin organizations with least-privilege keys (WMI-1130) ([`288e23b5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/288e23b5bc47bc860672e006c729924883d45356))
+- Let people choose a display name separate from their login (WMI-1129) ([`b20f1829`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b20f182944c2b7cdff482472eff3d8da32c8288b))
+- Document backup administration across deployments with CLI commands (WMI-1107) ([`3648af5c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3648af5c67c3d27d1897db809f2f445a8a547795))
+- Show Core and agent versions and update availability (WMI-1105) ([`5080a3b9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5080a3b982d9970c64b9dcd66f21766e2e63157d))
+- Package the backup agent for Windows, macOS, armv7 and MIPS (WMI-1104) ([`2aadec52`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2aadec525809fa5d59fae3c9ab584681cca72374))
+- Package the web UI as an installable app (WMI-1103) ([`644cbe70`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/644cbe703eb5e0fa5b99904b35de370b83d336b8))
+- Keep informational and problem runs for separate periods (WMI-1102) ([`7f0a4ce0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7f0a4ce059867a068de93844749cedf17706f279))
+- Separate liveness from readiness probes (WMI-1101) ([`dfa3822a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dfa3822a28a5077a898ef2c9201fea1076960f9a))
+- Ping Healthchecks.io-compatible checks from backup runs (WMI-1098) ([`d7d8c04d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d7d8c04dd6a13e191e8b482e70b7c26d142ebdd7))
+- Retry alert deliveries with bounded backoff and show outcomes (WMI-1097) ([`a42446ab`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a42446ab46788dfcc01cac67c426dfe16867426a))
+- Keep a per-user notification inbox with unread counts (WMI-1096) ([`cc5002e8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cc5002e83000c0da201e8417c5ad56d64ed4ae89))
+- Send backup and repository maintenance events to Alerters (WMI-1095) ([`22e5d7cb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/22e5d7cbe7e63327b08111c7a2deaab92fb00e4e))
+- Protect Kubernetes volumes with snapshots and restore drills (WMI-1094) ([`8d21ba0b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8d21ba0bdcd783ffdcdea1f9ca24662febe14526))
+- Back up, verify and restore Proxmox guests with vzdump (WMI-1093) ([`d7b63422`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d7b634225b10befc86109dce813e1dab96450422))
+- Rotate, revoke and reveal repository keys (WMI-1091) ([`35a5244b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/35a5244bfc0b49b99b288b21ad657f7d0191074e))
+- Apply bandwidth limits to backup and repository transfers (WMI-1090) ([`d2b25aa8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d2b25aa80bf0131eeff8c0f2317a53de722e4cde))
+- Orchestrate Proxmox guest updates with approval and rollback (WMI-1089) ([`38d8becb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/38d8becb76d220a0c464f069487028c75ceca975))
+- Run reviewed OS package updates in maintenance windows (WMI-1088) ([`b7de4a0d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b7de4a0dccb2ffc17737102e3343ebd0c7a12caa))
+- align sign-in gate wordmark with Graphite branding ([`bf6d7880`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bf6d7880be429d976f237680af38427e222b970b))
+- Roll back unhealthy image updates and hold data decisions (WMI-1087) ([`6b42a192`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6b42a192fe6b4f7a90f9d04b5eaf407551eabdc4))
+- Gate updates on verified backups of the affected data (WMI-1086) ([`1eb275df`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1eb275dfb232b92dc84d4d7b300f898062082ca1))
+- Flag floating and untagged image references (WMI-1085) ([`9d477c0c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9d477c0c3d48fe7b0999b0f8f14671ecb6923896))
+- Detect pending OS package updates with evidence and freshness (WMI-1084) ([`7d318a35`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7d318a35e67e74d547ac0d4f47091f19a18687fc))
+- Discover Proxmox VE inventory with scoped tokens (WMI-1083) ([`ca12d4f2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ca12d4f290495f2f642883d6dbfd9d5166aada21))
+- Read host status only for administrators (WMI-1082) ([`65f1c582`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/65f1c582c42a00d19af0c2c42d44d31dff28bc48))
+- Report host uptime and restart needs (WMI-1082) ([`7d3f326f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7d3f326fd41017d0ab5ebd8d0ba070a163bedeb4))
+- Map backup coverage of servers, volumes and containers (WMI-1081) ([`975d5d2f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/975d5d2f4943310d529deeac1b849e0fc2fb1793))
+- Validate application recovery with checks and evidence (WMI-1080) ([`f62df714`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f62df7147d8bdb8238e14159f4a6418d20ce552e))
+- Test restores by reading recovered data back (WMI-1079) ([`7301c768`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7301c768322706d7190b31ba638fcf2d0502c360))
+- Guard in-place restores against running containers (WMI-1078) ([`61235d5b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/61235d5bcad6424792c84dde34e93f038f52f8e0))
+- Restore snapshots through reviewed plans, in place or elsewhere (WMI-1077) ([`1ed0042d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1ed0042d049ec41c5ff24c1f44095526f8af04d2))
+- Stream snapshot files and ZIP directories through tickets (WMI-1076) ([`c21c8c08`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c21c8c08103f9fbcf2fbe919f5a052e5ad6173ab))
+- Browse snapshot directories through any online agent (WMI-1075) ([`2bdc4a7c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2bdc4a7c5c63d3d8b297e7217e6a9100ae3ef9c2))
+- Check repository integrity by mode and on schedules (WMI-1074) ([`5c40c5c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5c40c5c45996bdb0c757643cd888cc9d75462efb))
+- Keep recoverable snapshot history after deletions (WMI-1072) ([`2819782b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2819782b40858e59bbc85f533e3b104b5cc1886b))
+- Remove snapshot catalog records with confirmation and audit (WMI-1071) ([`67e40c56`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67e40c56d8e1f7cb8aa1c0e84f99f674c8dbc6dd))
+- List backup snapshots with filters and pages (WMI-1070) ([`b0a39968`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b0a399683bbd7c50569891befb0f9e49b2499e55))
+- Reconcile and synchronize the backup snapshot catalog (WMI-1069) ([`fe0bf1b6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fe0bf1b648720040f2f6b5ad9764696c52a9a10b))
+- Retry backups interrupted by a lost server connection, opt-in (WMI-1068) ([`51c95395`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/51c95395e0f9cd81c414cb28b9ccdf16ab3c51ba))
+- Serialize backup work per repository with waits and deadlines (WMI-1067) ([`c8768911`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c8768911c6ffb2ca35542b8b78f1b3b5b932bcbd))
+- Translate host paths through authorized agent backup mounts (WMI-1065) ([`55c4294a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/55c4294ade00e88cdc6e4b497c7f78e6f92ae92b))
+- Mark append-only and object-locked backup repositories (WMI-1064) ([`b266cf73`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b266cf7310a82d20193971743e6ad2de223714b3))
+- Measure backup repositories as serialized maintenance (WMI-1063) ([`a6598363`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a6598363533d20d945fd867e0f19d0e4e58b3524))
+- Import existing restic repositories and their history ([`3f00ac65`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3f00ac65fb1d67bc541110aeb1d589060f57ca3c))
+- Take repository secrets from shared values, one record per repository ([`f08790d6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f08790d6e34d0df253a5731bb685f1829a143c9e))
+- Test and disable backup repositories before policies use them ([`4c5de16c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4c5de16c13159ac6bd675d022d2a2be50cd27d5b))
+- Back up to any rclone backend with its options ([`785c5ffa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/785c5ffa31f621c7071525696a89c09d1783cd0d))
+- Back up to authenticated REST servers, including append-only ones ([`8bb556d8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8bb556d8c7591e797e0c9a27bd39cdd76856e9cc))
+- Back up to SFTP servers with a password or key and a verified host key ([`6f738c70`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6f738c701d43d172aa01f45c59fd6fee2aea6362))
+- Back up to S3-compatible repositories described by their fields ([`6667eeb6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6667eeb672bdf3cca224c34d764941b4be7abcd6))
+
+### Documentation, tests and tooling
+
+- Accept an unconfirmed restart in the host update test ([`1fd6a52b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1fd6a52b206f66b3350e06ed9d94229eb9edac78))
+- Give the race-enabled Go tests time to finish ([`2bfddc52`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2bfddc5293e9a4fd03cdffec3aad6d4d6da3f50e))
+- Keep agent-build artifacts under the upload limit ([`dfa5c1e1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dfa5c1e1f1a5de00a2cae4a7d361f3ec2005e533))
+- Move the Pangolin integration to completed checklist sections ([`9daf1b22`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9daf1b225cb8d2fd145724f18b7ea867104b595a))
+- Record Pangolin integration verification ([`9eb8e2bf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9eb8e2bf1a512e5b57be16ebb919cb60e344dc87))
+- Move completed backup and recovery items to the completed checklist ([`d660016d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d660016d70573483dccaa062fb93e2c128ec1ead))
+- Record backup and recovery verification ([`7d37cfe0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7d37cfe085b306f44b6f4a3a0f6e222c76396cc1))
+- Cover backup safety risks with integration tests (WMI-1108) ([`a231567e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a231567e3d3e3770352eafbb9c6c553f19c25a4d))
+- Document tested webhook payloads and chat/automation recipes (WMI-1099) ([`4ccada4c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4ccada4cce475d50c8a76b85307bfff10d86bb3e))
+- Add a tested full-Core disaster-recovery runbook (WMI-1092) ([`2251a2c2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2251a2c2967c53884053c49c46c9956e40d67c73))
+- Move triggers, workers, run history and delivery to completed features ([`ef0d4b2d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ef0d4b2dc3c45ed1848c5816cc3b0722abace7c0))
+- Move full-code internal applications to completed features ([`8eeca8da`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8eeca8dab663ef48d3c08e177d80a8ed1106b676))
+- Move approvals, schedules and HTTP routes to completed features ([`f59e709e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f59e709e4e417fa71fb2f2271dc1cd2eb21ecd93))
+- Move durable workflows as code to completed features ([`1ccbaa18`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1ccbaa18409edb828d6ec1798c827ced7160202a))
+- retain existing workspace dropdown in design references ([`283f10b9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/283f10b985e019e267c7fbc5c39b0f7b0d38b0d1))
+- add approved Graphite evolution design and Claude handoff ([`d3e9d396`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d3e9d396edced6caf221e51c0ffe1e5d8ec644fc))
+- Move visual workflow orchestration to completed features ([`4c6ced69`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4c6ced699b2b86b8ee0c0dfb142905a654345e1a))
+- Move dependencies and shared code to completed features ([`909eb2d6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/909eb2d61e30cbebb527152313a566720583d70e))
+- Move script editor, input forms and results to completed features ([`0a62bc0e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0a62bc0ed1ebe5ea9213a859a3672483945b006b))
+- Move script languages and execution targets to completed features ([`3a578e2b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3a578e2b2e0546ae2cc78404754b3874d1cbc1de))
+- Move platform and workspace organization to completed features ([`0c0c4ac3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0c0c4ac3324fbcc237e88a0a2284cf965715b54a))
+
+## 1.8.2 — 2026-10-10
+
+### Fixes and improvements
+
+- Fix unexplained redirect errors when importing from Komodo or Portainer ([`aa338c11`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aa338c11a4a4b26dfeb6969f9ed43897382662e6))
+
+## 1.8.1 — 2026-10-10
+
+### Fixes and improvements
+
+- Relicense WeManageIt under the GNU AGPL v3 ([`fb0b8ea4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fb0b8ea4fcae9e374ff251b9228488fa0bc8e1ba))
+
+## 1.8.0 — 2026-10-10
+
+### Features
+
+- Add six-area workspace navigation and contextual sidebars ([`d2da20ce`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d2da20ce05bddd4086cf95a607bb9b7e1018a30f))
+
+### Documentation, tests and tooling
+
+- normalize bundled font license whitespace ([`eaec8fa6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eaec8fa6859c0ed61e756e3f23bb96e9dc827803))
+- use Press Start 2P for sidebar wordmark ([`a7c73137`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a7c73137416409f60fa4e5e27fe167837159c0fd))
+
+## 1.7.0 — 2026-10-10
+
+### Features
+
+- Add vulnerability remediation runs, mitigations, reports and AI drafts ([`6107bd0d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6107bd0d20a3f7e04d34b8ee28431fc4e4486065))
+
+### Documentation, tests and tooling
+
+- Move CVE remediation, recovery and reporting to completed features ([`3f949384`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3f94938426e7b24045e7588ec82ea4e297450977))
+
+## 1.6.0 — 2026-10-10
+
+### Features
+
+- Add vulnerability prioritization, workflow, exceptions, gates and plans ([`d9b3bc5a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d9b3bc5a8170433d98241bae938e5d9a53d6f231))
+- Add vulnerability discovery with SBOMs, Trivy and finding history ([`669c3401`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/669c340106bad81bf4b959a324d818f79b57c851))
+
+### Documentation, tests and tooling
+
+- Move CVE prioritization and governance to completed features ([`e1ba53d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e1ba53d0fa3ee9861a2c1d69eda96b6731972bc2))
+- Move CVE discovery and evidence to completed features ([`c02303ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c02303bae94830a9d356901e3560aa7f3b251483))
+- preserve automation design plan and interactive design library ([`f22ccf6e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f22ccf6e64f4f384286dfdcec0b76824f221bcb3))
+- Expand identity security and Pangolin role mapping roadmap ([`93ad4bdc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/93ad4bdc804ade5b98759e18f9c51b6d0d5ece98))
+- Add phased Pangolin integration requirements ([`9dc1b659`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9dc1b659d043cabe5baec7e6bc6463e09c141148))
+
+## 1.5.0 — 2026-10-10
+
+### Features
+
+- Add backup policies for servers' files, volumes and databases with restic ([`e005c703`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e005c7032b94edc7526b73fe770e688532da2eaa))
+
+### Fixes and improvements
+
+- Fix import read errors hidden behind Cloudflare ([`e9b2ae83`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e9b2ae83350f5c0e24d71e7457ec00650115fc0c))
+
+### Documentation, tests and tooling
+
+- Move backup engine, policies and sources to completed features ([`6f2342a7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6f2342a7fceeabd7a848c0c62d23bdc3e834e6d4))
+
+## 1.4.0 — 2026-10-10
+
+### Features
+
+- Add moving stacks, Git deployments and containers between servers ([`746bb7d8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/746bb7d8d41b69620c4a5070f79c82cad1d2d8bc))
+
+### Fixes and improvements
+
+- Fix moving workloads lost when merging the import feature ([`c49da9dc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c49da9dc46ebf96ac11d06e9e1b14da57a4587ee))
+
+## 1.3.0 — 2026-10-10
+
+### Features
+
+- Add importing from Komodo and Portainer ([`0cc2be1c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0cc2be1cd206f767f8383dec9429c9f60295e7b6))
+
+## 1.2.0 — 2026-10-09
+
+### Features
+
+- Add personal reading and accessibility preferences ([`4a522d54`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4a522d544d89069989fb6bcda8f45eb9bb4cea1e))
+
+### Documentation, tests and tooling
+
+- Update compose.yaml ([`11d1088d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/11d1088def96f23f5e2597f75fae04bad1f3ec0e))
+- Update compose.yaml ([`ca447dbb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ca447dbb93fec10c1764023cdee44252edf28133))
+- Fix the release job failing when there is nothing to release ([`e8c24e2f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e8c24e2f0af127fb1b58cf536ed86e11be2ef245))
+- change image of compose ([`806a245c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/806a245c55a62ba144ac224225b8d88b33f09a4b))
+
+## 1.1.0 — 2026-10-09
+
+### Features
+
+- Add database backups, alerting, log search and container commands ([`79f49192`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/79f4919282a581ed1c30d649fcdac78c55e6cae3))
+
+### Fixes and improvements
+
+- Fix cancelled image pulls being reported as successful ([`ee02a380`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ee02a3805c2a8a2752cc1e9f8f12dac91b895f62))
+
+### Documentation, tests and tooling
+
+- Retry multi-platform image pushes in the release job ([`a26608e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a26608e32cdd7cd019d44e6d98c849767e962af7))
+- Fix flaky terminal round-trip test waiting for the resize ([`cae363f9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cae363f962657d377606408d4d2e58b45c09edc0))
+- Expand backup and CVE roadmap and deduplicate feature checklist ([`72a4d9ad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/72a4d9ad3a8cb2782be525aa85b6162d1291a79f))
+- Split Compose into server and agent files using the GitLab registry [patch] ([`c29d160d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c29d160d97106630d341d6de34e996b138f78256))
+
+## 1.0.0 — 2026-10-09
+
+### Features
+
+- Add Docker volume management ([`59cee676`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/59cee676106ad51c3d2dfef67c71d1da0ccbe6be))
+- Add Docker network management ([`c804a016`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c804a01628b89b647db0ee5ef31ab4c4a30763a1))
+- Add integrated Docker image builds ([`913ed229`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/913ed22966d117f8a3b8aa709b1458ecc516ab45))
+- Add shared configuration variables and secrets ([`8bb957a1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8bb957a149e0b82a9128e24306f335989761d158))
+- Add client libraries, Terraform, Ansible and migration tooling ([`0aaacc89`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0aaacc89623b960ff1c6ae706268d8e15627275b))
+- Add Docker image update monitoring ([`ee46ed38`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ee46ed3845bfb1c4594b8c83cf39fdd5ca3ed3e2))
+- Add repository checkouts on servers ([`f0bd6c66`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f0bd6c665859f3dfde19e5aaa92b7d1a6965550d))
+- Add resource organization: details, search, paging and themes ([`e43ca2ea`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e43ca2eac2b7ad7134b71de18e4d12d27877dd97))
+- Add connection methods: async agents and Kubernetes ([`d1c3c6a4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d1c3c6a4a7cd4608f5ec9f0b88b75d801a1696b6))
+- Add GitOps deployment automation ([`6738473f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6738473f36e21c287fddd104726ac7d7b0b47259))
+- Add Docker image management ([`d4c84f26`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d4c84f26cea3845212b3c1ef21fa18a41171c878))
+- Add container registries ([`8a32f944`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8a32f944d7f4802d62e3283d48df6814afdd066e))
+- Add browser terminals ([`91c1b6a6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/91c1b6a69280b53c6eb3411099d4364a0f4de518))
+- Add the wmi command-line client ([`899cf2c9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/899cf2c9b8773d8d6b0fe17f18e75ea4ce0753ab))
+- Add Actions: TypeScript automation run with Deno ([`e38a9a38`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e38a9a386fa47bce55d55959118d10edd3079b82))
+- Add configurable Git push triggers and continuous deployment workflows ([`6713c4b6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6713c4b6d84997816f2e5d7a18dd5ddfb68386ff))
+- Add host/server monitoring ([`da4fce9d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/da4fce9de00fbb32a1e7402553fea40017c5f622))
+- Add host management module ([`4050de6e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4050de6edefe32722458f60f60cb2c1f8c84f88b))
+- Add management API contract, explorer and WebSocket transport ([`9a3dc676`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9a3dc6766eca9f529149316bc4e8ed7a2e6d4960))
+- Add Docker Compose stack management ([`72a13d14`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/72a13d14e6a11b916f9a5c854eab564991be9a54))
+- Add persistent Procedure schedules with cron and timezone support ([`1fa2cf8d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1fa2cf8d0822055b2c58565028f184bfaf624ab1))
+- Add Procedures workflow automation (WMI-0158–0169) ([`1834b01d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1834b01d6847089c11d3e70f78cdd2d89def7bcf))
+- Add authentication, MFA and enterprise directory synchronization ([`7056e6d1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7056e6d1d434f10ae5f6ad50418a36fbaca7330a))
+- Add Resource syncs: declarative configuration from Git (GitOps) ([`96b51c1a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/96b51c1ab00dc659de42e8f153709fc416fcdba8))
+- Add job resource leases and stop the dispatcher cleanly ([`2dfa0da6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2dfa0da6cdb3feb521abe33e92f34354bd8d2dd9))
+- Add outbound agents for multi-server management ([`30fce460`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/30fce4601a2921ac671a226309f4d670257842f7))
+- Add multi-repository Git integration and webhook deployments ([`de56ad99`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de56ad9970f3c1a3aa8030c7a2db7b2a640c5e1d))
+- Add queued container creation, editing and redeployment ([`63e4ae39`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/63e4ae3973dd3b00d2124aaeba1f8ba719b378b0))
+- Add durable Jobs & Executions for Compose and image pulls ([`a22f1ac3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a22f1ac3e6a6d60e765c74f57ef431388143c2ea))
+
+### Fixes and improvements
+
+- Apply Graphite UI theme and reorganize account actions ([`bd494f37`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bd494f37f3a1e5610d3d87566f54bc62b4cdd1b0))
+- Triage SAST findings and harden webhook target guards ([`3a7604e2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3a7604e2014542ea377ae75eb76326a84553175c))
+- Fix the container images and release versioned images from GitLab CI ([`08587ea0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/08587ea0f3916c002fcf08dd0c9e6f9db5d3ef83))
+- Expose Git, stack and container operations for declarative syncs ([`4600b1d8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4600b1d87152dde193ef101989de5c8b619e79ee))
+- Build WeManageIt Docker and Compose first milestone ([`74f875f1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/74f875f189e58c0db143fbd427b78b94616b52cf))
+
+### Documentation, tests and tooling
+
+- Fix registry authentication in the release job ([`f138a794`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f138a794915175d48e91fafecd11ecfaa10e59fa))
+- Fix data races in agent and terminal tests ([`f8157e11`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f8157e1152d31c58a2d8b5c45a2f825f4436c4c3))
+- restore Windmill feature checklist ([`1c0b788c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1c0b788c23666efe838fe2de897f04c4eb51f9fc))
+- Repair mangled characters in the verification log ([`43dabfd1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/43dabfd1aba371c922377c29f9ebaa03f469121b))
+- Move completed declarative GitOps into completed checklist ([`de811a87`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/de811a8772a38b3b470df39585d331b2c5bfe516))
+- Restore completed module checklists above remaining work ([`9535d114`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9535d1143f3f4ed6147706d0652de1edd1cff7da))
+- Make the feature checklist a remaining-work backlog ([`8bf0299f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8bf0299f242762e7bb61c3d1558da82b366a8075))
+- Configure Secret Detection in `.gitlab-ci.yml`, creating this file if it does not already exist ([`d365cab6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d365cab68793baab101f9a0a834341e02e2bf2f4))
+- Configure SAST in `.gitlab-ci.yml`, creating this file if it does not already exist ([`a796c6b8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a796c6b89f811d40f96fa9c308e1a25b26198f5d))
+- Initial commit ([`7197d273`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7197d273802c4072032c92334f3e0da8dce3c6f7))

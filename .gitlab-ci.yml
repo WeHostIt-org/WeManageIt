@@ -21,8 +21,10 @@
 # CI/CD variables:
 #   RELEASE_BUMP     patch, minor or major: force the next bump (run a pipeline
 #                    on the default branch with it set).
-#   RELEASE_TOKEN    project access token (api scope, Maintainer), only needed
-#                    when the job token may not create releases and tags.
+#   RELEASE_TOKEN    project access token (api scope, Maintainer), needed
+#                    when the job token may not create releases and tags, and
+#                    to commit CHANGELOG.md to the default branch after a
+#                    release (it must be allowed to push there).
 #   COSIGN_PRIVATE_KEY, COSIGN_PASSWORD
 #                    the release signing key (scripts/release-sign.sh).
 #   IMAGE_PLATFORMS  defaults to linux/amd64,linux/arm64.

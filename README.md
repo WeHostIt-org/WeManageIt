@@ -1,10 +1,90 @@
-# WeManageIt
+<div align="center">
 
-**Infrastructure, together.** An AGPL-3.0-licensed, self-hosted infrastructure management platform built with Go, React/TypeScript, and PostgreSQL.
+<a href="https://wemanageit.dev"><img src="docs/readme/banner.svg" alt="WeManageIt. Infrastructure, together. A WeHostIt Software House project." width="880"></a>
 
-WeManageIt manages servers, containers, Compose stacks, clusters, automation, backups, security and monitoring from one Core server and outbound agents on the managed hosts. It aims to replace Komodo and Portainer; what is implemented, what remains and what is not planned is tracked in the [feature checklist](docs/FEATURE-CHECKLIST.md). There are no paid feature tiers.
+<br><br>
 
-## Start with Docker
+<a href="https://wemanageit.dev"><img src="docs/readme/button-wemanageit.svg" alt="WeManageIt, Infrastructure Together: wemanageit.dev" height="54"></a>
+&nbsp;
+<a href="https://wehostit.dev"><img src="docs/readme/button-wehostit-dev.svg" alt="WeHostIt Software House: wehostit.dev" height="54"></a>
+&nbsp;
+<a href="https://wehostit.org"><img src="docs/readme/button-wehostit-org.svg" alt="WeHostIt Hosting Services: wehostit.org" height="54"></a>
+
+<br><br>
+
+[![Pipeline](https://git.wehostit.org/wehostit_staff/WeManageIt/badges/main/pipeline.svg?key_text=main)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines?ref=main)
+[![Staging Pipeline](https://git.wehostit.org/wehostit_staff/WeManageIt/badges/staging/pipeline.svg?key_text=staging)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines?ref=staging)
+[![Latest Release](https://git.wehostit.org/wehostit_staff/WeManageIt/-/badges/release.svg)](https://git.wehostit.org/wehostit_staff/WeManageIt/-/releases)
+[![Status: Stable, Actively Maintained](docs/readme/badge-status.svg)](#project)
+[![License: AGPL-3.0](docs/readme/badge-license.svg)](LICENSE)
+[![Price: Free, No Paid Tiers](docs/readme/badge-price.svg)](#project)
+
+[![Go 1.26](docs/readme/badge-go.svg)](go.mod)
+[![Web: React and TypeScript](docs/readme/badge-web.svg)](web)
+[![Database: PostgreSQL 18](docs/readme/badge-database.svg)](compose.yaml)
+[![Desktop: Rust and Slint](docs/readme/badge-desktop.svg)](desktop)
+
+**[Quick Start](#quick-start)** · **[Apps](#wemanageit-apps)** · **[Features](#features)** · **[Documentation](#documentation)** · **[Contributing](CONTRIBUTING.md)** · **[Changelog](CHANGELOG.md)**
+
+</div>
+
+---
+
+WeManageIt runs your servers, containers, Compose stacks, clusters, automation, backups, security and monitoring from one self-hosted tool: one Core server, and outbound agents on the hosts it manages. It is built with Go, React/TypeScript and PostgreSQL, licensed AGPL-3.0, and has no paid feature tiers. It aims to replace Komodo and Portainer; what is implemented, what remains and what is not planned is tracked in the [feature checklist](docs/FEATURE-CHECKLIST.md).
+
+## Project
+
+| | |
+|---|---|
+| **Maintained By** | [WeHostIt Software House](https://wehostit.dev), where a hosting company builds its own tools. [WeHostIt Hosting Services](https://wehostit.org) runs on them. |
+| **Status** | Stable and actively maintained: fixes and new features are released continuously, each as a signed, versioned release. |
+| **Website** | [wemanageit.dev](https://wemanageit.dev), with the [documentation](https://www.wemanageit.dev/docs) of the latest release |
+| **Trackers** | [Issues](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues) · [Merge Requests](https://git.wehostit.org/wehostit_staff/WeManageIt/-/merge_requests) · [Milestones](https://git.wehostit.org/wehostit_staff/WeManageIt/-/milestones) · [Pipelines](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines) |
+| **Releases** | [Releases](https://git.wehostit.org/wehostit_staff/WeManageIt/-/releases) · [Changelog](CHANGELOG.md) · [How Releases Work](docs/RELEASES.md) |
+| **Contributing** | [Contribution guide](CONTRIBUTING.md): changes go to the `staging` branch, which merges into `main` once it is stable. |
+| **Security** | Report a vulnerability as a [confidential issue](https://git.wehostit.org/wehostit_staff/WeManageIt/-/issues/new?issue[confidential]=true). Past reviews are in [docs/security](docs/security/README.md). |
+| **License** | [AGPL-3.0-only](LICENSE), with every feature included |
+
+## At A Glance
+
+| Feature Modules | API Operations | Guides | Workspace Areas | Standalone Apps | Image Platforms |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| **83** | **1,860** | **115** | **14** | **4** | **amd64, arm64** |
+
+Counted at release 1.31.0. Live graphs on GitLab: [Contributors](https://git.wehostit.org/wehostit_staff/WeManageIt/-/graphs/main) · [Commit Activity](https://git.wehostit.org/wehostit_staff/WeManageIt/-/graphs/main/charts) · [Pipeline Analytics](https://git.wehostit.org/wehostit_staff/WeManageIt/-/pipelines/charts) · [Branch Graph](https://git.wehostit.org/wehostit_staff/WeManageIt/-/network/main).
+
+```mermaid
+flowchart LR
+    people["Browser, Desktop App,<br>wmi CLI and API Clients"] -->|HTTPS| core
+    subgraph install["Your WeManageIt Installation"]
+        core["Core<br>Web App and API"]
+        db[("PostgreSQL")]
+        workers["Runner and Workers<br>Scripts, Flows, Builds"]
+        core --- db
+        core --- workers
+    end
+    agent1["Agent<br>on a Host"] -->|"Outbound, Mutual TLS"| core
+    agent2["Agent<br>on a Host"] -->|"Outbound, Mutual TLS"| core
+    agent1 --- engines1["Docker, Compose,<br>Swarm, Podman"]
+    agent2 --- engines2["Files, Backups,<br>Metrics, Scans"]
+    core -->|API| platforms["Kubernetes, Proxmox,<br>Registries, Git"]
+```
+
+## WeManageIt Apps
+
+WeManageIt also comes as four standalone apps. Each is an edition of the same Core: one binary and one database schema, released with the same version and the same signed manifest. Start with one app, and move up to the full WeManageIt on the same database without losing data. See [Editions](docs/EDITIONS.md).
+
+| App | What It Does | Image | Start It | Guide |
+|---|---|---|---|---|
+| **WeManageIt** | Everything | `server` | `sh scripts/start.sh` | [Quick Start](#quick-start) |
+| **WeMonitorIt** | Uptime monitors, status pages and vantage points | `wemonitorit` | `docker compose -f compose.status.yaml up -d` | [Installing WeMonitorIt](docs/WEMONITORIT.md) |
+| **WeObserveIt** | Metrics, logs and traces, with dashboards, alert rules and external data sources | `weobserveit` | `docker compose -f compose.observe.yaml up -d` | [Installing WeObserveIt](docs/WEOBSERVEIT.md) |
+| **WeSecureIt** | Vulnerability scans of servers, containers and registries, the software inventory and remediation | `wesecureit` | `docker compose -f compose.vulnerabilities.yaml up -d` | [Installing WeSecureIt](docs/WESECUREIT.md) |
+| **WeRecoverIt** | Backup policies, repositories and restores of your servers' data | `werecoverit` | `docker compose -f compose.backup.yaml up -d` | [Installing WeRecoverIt](docs/WERECOVERIT.md) |
+
+Every app includes sign-in, users and security, the audit trail, settings, executions with Procedures and Schedules, alerts and notification channels, upgrades and the API. Each guide has the app's full installation steps.
+
+## Quick Start
 
 Requires Docker Engine and the Docker Compose plugin, or Docker Desktop using Linux containers. The images are in the private GitLab registry, so log in first with a token that has `read_registry`:
 
@@ -36,34 +116,44 @@ To manage other Docker hosts, run an agent on each with `compose.agent.yaml` and
 
 `compose.yaml` runs `registry.wehostit.org/wehostit_staff/wemanageit/server:latest`, and `compose.agent.yaml` the matching `…/agent:latest`. On `:latest`, administrators see **Update available** in the header and upgrade Core, then agents, from **Settings → Updates & Platform → Versions**: Core backs up its database first, replaces itself with the signed image and puts the old container back if the new one does not become healthy. To upgrade by hand, back up the database, then run `docker compose pull app && docker compose up -d app`; to pin a version, change the `image:` line to a version tag such as `:1.4.0` or `:1`. Upgrade Core before agents. See [Upgrades](docs/UPGRADES.md).
 
-### Install it as an app
+### Install It As An App
 
 Served over HTTPS (or on localhost), WeManageIt can be installed as an app from the browser: **Install app** in Chrome or Edge, **Add to Home Screen** on iOS and Android. It opens in its own window with the same desktop and mobile layouts and the same sign-in. A service worker (`/sw.js`) keeps the page, scripts, styles and icons so the app starts even when Core cannot be reached, and then says so; it never stores API responses, sign-in pages, agent, webhook or app traffic, so nothing a signed-in person sees is kept on the device, and signing out still ends the session. The manifest is `/manifest.webmanifest`; `web/scripts/icons.mjs` renders the icons from `web/public/icons/icon.svg`.
 
-### Released images
+### Released Images
 
-GitLab CI publishes versioned server and agent images (`<registry>/<project>/server:<version>` and `…/agent:<version>`, for amd64 and arm64), signed with cosign, and a GitLab release with a changelog whenever a change to shipped code reaches the default branch. Versions start at 1.0.0 and follow semantic versioning. CI also packs native server archives for Linux, Windows and macOS. See [Releases and images](docs/RELEASES.md).
+GitLab CI publishes versioned images of the server, the agent, the runner and each standalone app (`<registry>/<project>/server:<version>`, `…/agent:<version>`, `…/wemonitorit:<version>` and so on, for amd64 and arm64), signed with cosign, and a GitLab release with a changelog whenever a change to shipped code reaches the default branch. Each release also updates [CHANGELOG.md](CHANGELOG.md). Versions follow semantic versioning. CI also packs native server archives for Linux, Windows and macOS, and WeManageIt Desktop's installers. See [Releases and images](docs/RELEASES.md).
 
-## What it does
+## Features
 
-The header's area switcher groups the pages into workspace areas. Settings and your account stay global, and **Ctrl+K** searches everything you may open.
+The header's area switcher groups the pages into workspace areas. Settings and your account stay global, and **Ctrl+K** searches everything you may open. Open an area below for what it includes.
 
-### Everywhere
+<details>
+<summary><b>Everywhere</b>: The Wiki, search and settings, on every page</summary>
 
 - Wiki: the book button beside the notifications bell opens this documentation inside the app, built from `docs/` with each release: an index by workspace area, full-text search, page outlines and links between pages, and the page about where you are one click away. Notes for the people building WeManageIt (the feature checklist, verification log, design plans and SAST triage) stay in the repository.
 - Search everything: one index of servers, containers, stacks and their services, workspace items, websites, monitors, people, plugins and settings, plus the audit trail, alerts, incidents, execution output and logs, with a query language, saved searches and commands. Every result is limited to what you may open. See [Search](docs/SEARCH.md).
 - Settings in eight categories (General, Your Account, People & Access, Security, Notifications, Observability, Search, and Updates & Platform), each with its own link, a filter that finds any setting, and links to the settings that live on other pages; reading preferences, dark and high-contrast themes.
 
-### Dashboard
+</details>
+
+<details>
+<summary><b>Dashboard</b>: Dashboards you build from widgets</summary>
 
 - Dashboards: your own grids of widgets (servers, alerts, monitors, approvals, notes, bookmarks, clocks, observability panels and more), dragged and resized on a snapping grid with a layout for each screen width, and fully usable from the keyboard. Every widget reads its data as you, so it shows only what you may see. See [Dashboards](docs/DASHBOARDS.md).
 
-### Overview
+</details>
+
+<details>
+<summary><b>Overview</b>: What needs attention, activity, service logs and alerts</summary>
 
 - **Overview**: counts of environments, workloads and backups, and one queue of what needs attention, critical first. **Search** is the full search page. **Activity** is the history of configuration changes and recorded engine and Compose operations; **Service Logs** are Core's and its workers' searchable logs; **Alerts** lists open and past alerts.
 - Resource organization: tags, descriptions and quick links on every resource, server-side paging and sorting for large installations, and dark and high-contrast themes. See [Resource organization](docs/RESOURCES.md).
 
-### Infrastructure
+</details>
+
+<details>
+<summary><b>Infrastructure</b>: Servers, containers, stacks, Swarm, Kubernetes, Proxmox, images, volumes and networks</summary>
 
 - Infrastructure Overview: every Server with live CPU, memory and disk against its thresholds (sampled every 10 seconds while the page is open), agent state, and what needs attention across servers, containers, stacks, Swarms, image updates and deployments. See [Monitoring](docs/MONITORING.md#infrastructure-overview).
 - Inventory, Service Map and Hardware: one inventory of every asset WeManageIt knows (servers, clusters, Proxmox guests, stacks, containers, volumes, websites, endpoints, certificates, backups, monitors, automation items, plugin assets and assets added by hand), with typed relationships, owners, projects, criticality and stage, change history, the impact of a disruptive action before you confirm it, a service map, hardware lifecycle and warranties, and Backstage catalog import. Inventory replaces the former Resources page. See [Inventory and service map](docs/INVENTORY.md).
@@ -91,7 +181,10 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 - Application templates: built-in, community (Portainer-format lists) and custom templates for Compose stacks and Kubernetes manifests, with typed parameters substituted safely inside YAML values and predefined values people cannot see or change; published catalogs for self-service deployment by operators of a group's environments, within policy guardrails and optional approval. See [Application templates](docs/TEMPLATES.md).
 - Browser terminals: persistent, shareable host shells on agent-managed servers and shells in containers or stack services, with scrollback on reconnect, a default shell, idle timeout, global switches, API command execution and `wmi ssh`/`wmi exec`. See [Terminals](docs/TERMINALS.md).
 
-### Automation
+</details>
+
+<details>
+<summary><b>Automation</b>: Scripts, Flows, Procedures, schedules, triggers, apps, builds and GitOps</summary>
 
 - Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings. See [Jobs & Executions](docs/JOBS.md).
 - Actions (shown as **Scripts** in the sidebar): TypeScript automation run with Deno through Jobs & Executions, a browser editor with autocomplete and inline API docs, an API client authenticated per run without embedded keys, command execution with captured output, and cancellation. See [Actions](docs/ACTIONS.md).
@@ -121,13 +214,19 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 - Resource syncs (declarative configuration / GitOps): repositories, Compose stacks and container deployments defined in TOML in Git, a reviewed plan with per-resource diffs, ordered cross-server apply using `after`, source repositories synced before dependent stacks, deploy-on-change, ownership and optional pruning, TOML export and a JSON Schema for editors. See [Resource syncs](docs/GITOPS.md).
 - GitOps automation: polling Git repositories and Resource Syncs for new commits, scheduled reconciliation that corrects drift, optional automatic apply, change windows that also hold webhook deployments, and Git-only locks on managed stacks, containers and repositories. See [GitOps automation](docs/GITOPS-AUTOMATION.md).
 
-### Backup & Recovery
+</details>
+
+<details>
+<summary><b>Backup &amp; Recovery</b>: Encrypted restic backups, database snapshots and restores</summary>
 
 - Backup policies: servers' files, Docker volumes (including volumes added later) and streamed database dumps backed up by the agent with restic. Snapshots are deduplicated, incremental and encrypted on the server, restorable with restic alone. Policies have hooks, exclusions, write-only variables with redaction, prioritized repositories with per-repository results, and cron schedules through Procedures. See [Backup policies](docs/BACKUP-POLICIES.md). Deploying and administering backups with systemd, Compose or Helm, from the UI, API or CLI: [Backup administration](docs/BACKUP-ADMINISTRATION.md).
 - Database backups: scheduled gzip SQL snapshots of Core's database with retention, a default daily Procedure, downloads, a Procedure step, and CLI backup, restore and copy. See [Backups](docs/BACKUPS.md) and the tested [disaster-recovery runbook](docs/DISASTER-RECOVERY.md).
 - Kubernetes volume snapshots, restore drills and restores: [Kubernetes volume protection](docs/KUBERNETES-PROTECTION.md). Proxmox Backup Server is an official plugin: [Proxmox Backup Server](docs/PBS.md).
 
-### Security & Access
+</details>
+
+<details>
+<summary><b>Security &amp; Access</b>: Sign-in, permissions, vulnerabilities, compliance and the audit trail</summary>
 
 - **Security** (also **Account & Security** in the account menu): your own sign-in: authenticator app, passkeys, recovery codes, linked login methods, local password, API keys and signed-in sessions.
 - Vulnerabilities: CycloneDX SBOMs of every image (by image ID and platform) and of agent servers' packages, matched with Trivy against advisory data with distribution backports. Findings carry aliases, evidence and history, uncertainty flags and disputes, with automatic scans when images change, offline database uploads and SBOM import/export (CycloneDX and SPDX). Priorities combine CVSS, CISA KEV, EPSS, exposure and server criticality, with their rationale. Findings have owners, due dates and workflow states, and risk acceptances, suppressions and gate exceptions with approval and automatic re-evaluation. Deployment and build gates and reviewed remediation plans complete it. Reviewed plans run in maintenance windows with backup gates, canary batches, health checks, rollback and verification by rescanning; compensating mitigations record their residual risk. Reports go out through the UI, API, CLI and Alerters, with optional reviewed AI drafts, server-scoped access and retention. See [Vulnerabilities](docs/VULNERABILITIES.md).
@@ -142,7 +241,10 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 - Audit trail: every API operation recorded before it runs, sensitive reads, failed sign-ins and refused requests, configuration changes with before and after values, a tamper-evident hash chain, filters and exports, and forwarding to syslog (RFC 5424, CEF) and SIEM collectors (JSON lines, Splunk HEC). See [Audit trail](docs/AUDIT.md).
 - Security reviews and their fixes are recorded in [docs/security](docs/security/README.md).
 
-### Integrations
+</details>
+
+<details>
+<summary><b>Integrations</b>: Plugins, add-ons, the API, the CLI, registries and Git</summary>
 
 - Plugins and the Marketplace: integrations that add their own Integrations page, such as the official Pangolin, Mailcow, Cloudflare and Proxmox Backup Server plugins from [wemanageit-plugins](https://git.wehostit.org/wehostit_public/wemanageit-plugins), installed after a review from the official catalog, other signed catalogs or uploaded bundles, with handlers sandboxed to the hosts they declare. Plugin API 6 lets plugins take part in Core itself: automation workspaces, approvals, search, Inventory and compliance. See [Plugins](docs/PLUGINS.md).
 - Core add-ons: optional services WeManageIt deploys and uses itself, listed apart from plugins in the Marketplace: VictoriaMetrics, VictoriaLogs, VictoriaTraces, Jaeger, Alloy Gateway, Pyroscope and Alloy Profiler for Observe; ntfy and Apprise API for Alerters and on-call; Valkey for shared state between Core replicas; OpenBao for secrets read by `bao://` reference; step-ca for agent certificates and SSH Logins; and Garage, PgBouncer, guacd, Ollama, CrowdSec and Meilisearch. Each is pinned by digest and shows its footprint, its status and the Core features that use it. See [Core add-ons](docs/ADDONS.md).
@@ -156,35 +258,58 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 - Command-line client `wmi`: API-key sign-in, stack deploys, Action and Procedure runs with streamed output and exit codes, execution control, shared variables, every API operation by name, and on-Core password reset and administrator promotion. See [CLI](docs/CLI.md).
 - Client libraries and integrations: official TypeScript and Rust clients generated from the API catalog, a Terraform provider, an Ansible collection with an agent-installing role, and `wmi import` for migrating Komodo and Portainer configuration. See [Client libraries and integrations](docs/CLIENTS.md).
 
-### Websites
+</details>
+
+<details>
+<summary><b>Websites</b>: Edit the sites your team already runs</summary>
 
 - Websites: edit websites your team already runs, with Git holding the source and a WeManageIt-managed container running the image built from it. Editors change content through forms with a live preview; changes are reviewed and published as one commit and one redeployed image. Sites keep their own framework and design. See [Websites](docs/WEBSITES.md).
 
-### Web Views
+</details>
+
+<details>
+<summary><b>Web Views</b>: Boards of your tools’ web pages</summary>
 
 - Web views: boards of embedded web pages, as a resizable, reorderable grid or as tabs. Add any address, or the web interfaces WeManageIt finds on your containers from published ports, Traefik, Caddy and Homepage labels and Pangolin routes. Pages run sandboxed; pages that refuse framing say so, with a link to open them in their own tab. Administrators set an embed policy. See [Web views](docs/WEB-VIEWS.md).
 
-### Status
+</details>
+
+<details>
+<summary><b>Status</b>: Uptime monitors and public status pages</summary>
 
 - Status: built-in uptime monitoring, replacing Uptime Kuma. Every Kuma monitor type (HTTP with keywords and JSON queries, ports, ping, DNS, databases, brokers, gRPC, game servers, real browsers and more), plus the containers, stacks, servers, Kubernetes workloads and Swarm services WeManageIt runs; Kuma's retry rules and push URLs, maintenance windows, uptime and response-time history, checks verified by agents as vantage points, Docker hosts outside WeManageIt watched through a read-only socket proxy, and Uptime Kuma import. See [Status](docs/STATUS.md). Public [status pages](docs/STATUS-PAGES.md) show chosen monitors, incidents and maintenance with your own CSS, Kuma-compatible badges and JSON, served sandboxed with no script.
 
-### Incidents
+</details>
+
+<details>
+<summary><b>Incidents</b>: Incidents, on-call, alerting and cost</summary>
 
 - Incidents and on-call: alerts, failed executions, vulnerability and compliance findings and inbound events (PagerDuty Events v2, Alertmanager and Grafana webhooks) become incidents a person owns, through ordered rules with deduplication, grouping and auto-resolve. On-call schedules with layers and overrides, escalation policies, personal contact methods and notification rules decide who is paged; reviews with action items, reports of MTTA and MTTR, and scoped keys for automated responders whose proposals wait for approval. See [Incidents and on-call](docs/INCIDENTS.md).
 - Alerting: server usage, offline servers, stopped or unhealthy containers, unhealthy stacks and image updates. Alerters deliver to Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise, email or signed webhooks, each with its own types, levels, allowlists and blocklists. See [Alerts](docs/ALERTS.md).
 - Cost: what Servers, Stacks, providers, tags and Environments cost, from provider plugins and manual costs, with a forecast, a 13-month trend, budgets that alert through Alerters, and each Server's cost split over its Stacks by what they use. See [Cost](docs/COST.md).
 
-### Observe
+</details>
+
+<details>
+<summary><b>Observe</b>: Metrics, logs, traces and profiles</summary>
 
 - Observability: WeManageIt keeps its own metrics, logs and traces (in PostgreSQL, or in the VictoriaMetrics, VictoriaLogs and VictoriaTraces add-ons), reads the monitoring systems you already run as data sources, and imports Grafana dashboards. **Explore**, **Metrics Browser**, **Logs Browser** and **Traces** query them; **Alert Rules** and **Silences** raise WeManageIt alerts; **Profiles** shows flame graphs from the Pyroscope add-on; **SLOs**, **Correlations** and **Snapshots** complete it; **Data Sources**, **Ingestion** (agents, OpenTelemetry, Prometheus scrape and remote write) and **Telemetry Storage** configure it. See [Observability](docs/OBSERVABILITY.md), [Metrics](docs/METRICS.md) and [Tracing](docs/TRACING.md).
 
-### Platform
+</details>
+
+<details>
+<summary><b>Platform</b>: Deployment, license and CI</summary>
 
 - Docker deployment, AGPL-3.0 license, modular feature directories, GitLab CI.
 
-## Limits and safety notes
+</details>
 
-This is an early implementation for evaluation on non-critical environments; live verification of many features is still outstanding (see the [verification log](docs/VERIFICATION.md)). A compatible Docker API does not establish Podman support.
+## Limits And Safety Notes
+
+<details>
+<summary><b>Access, Compose, executions and the Docker socket</b>: read before connecting production engines</summary>
+
+A compatible Docker API does not establish Podman support.
 
 Access is by role (administrators, operators and viewers), refined by groups and per-resource permissions ([Permissions](docs/PERMISSIONS.md)). Without resource permissions, environments are visible to all workspace users; only administrators create workloads or change configuration, operators may operate existing containers and read logs, and viewers see inventory and health. Inspect data and Compose definitions can contain secrets and are administrator-only. Container inventory can still expose names, image names, ports and labels.
 
@@ -198,7 +323,9 @@ Pending work resumes on startup. Work that was running when the server stopped b
 
 The default installation mounts the Docker socket, and Core joins its group. This grants host-level Docker control. Only connect engines you intend this workspace to administer. Remote Docker endpoints require HTTPS and client certificates; private keys are encrypted in PostgreSQL and never returned by environment APIs.
 
-## Data and recovery
+</details>
+
+## Data And Recovery
 
 Persist **both** the PostgreSQL volume and the application `/data` volume. `/data/master.key` encrypts TLS credentials and Compose definitions. It also encrypts agent CA keys and existing job/Git secrets. Losing it makes these values unrecoverable. Keep `.secrets/db_password` with installation backups. Do not commit any of these files. Core backs up its own database on a schedule (**Backup & Recovery → Backups → Core Database**); keep copies and `master.key` off Core. See [Backups](docs/BACKUPS.md) and the [disaster-recovery runbook](docs/DISASTER-RECOVERY.md).
 
@@ -232,7 +359,9 @@ TEST_DATABASE_URL='postgres://USER:PASSWORD@localhost:5432/TEST_DB?sslmode=disab
 
 Integration tests create and clean up an isolated schema. Use a dedicated test database with schema-creation permission. Never point tests at production. Linux CI also runs Go's race detector.
 
-## Module layout
+The pipeline in `.gitlab-ci.yml` tests every branch and releases images from the default branch; its runner must allow privileged Docker-in-Docker. Merge requests target `staging`. See [Contributing](CONTRIBUTING.md) and [Releases and images](docs/RELEASES.md).
+
+### Module Layout
 
 ```text
 cmd/server/                  Core: the application entry point
@@ -269,11 +398,7 @@ Modules register their own routes. Shared platform code does not know individual
 - **Security & Access:** [Authentication](docs/AUTHENTICATION.md), [Permissions](docs/PERMISSIONS.md), [Audit trail](docs/AUDIT.md), [Vulnerabilities](docs/VULNERABILITIES.md), [Compliance and drift](docs/COMPLIANCE.md), [Fail2ban](docs/FAIL2BAN.md), [Teleport](docs/TELEPORT.md), [Security reviews](docs/security/README.md).
 - **Integrations:** [Plugins](docs/PLUGINS.md), [Core add-ons](docs/ADDONS.md), [API integration](docs/API-INTEGRATION.md), [API reference](docs/API.md), [CLI](docs/CLI.md), [MCP](docs/MCP.md), [Client libraries](docs/CLIENTS.md), [Import](docs/IMPORT.md).
 - **Other areas:** [Dashboards](docs/DASHBOARDS.md), [Search](docs/SEARCH.md), [Websites](docs/WEBSITES.md), [Web views](docs/WEB-VIEWS.md), [Status](docs/STATUS.md), [Status pages](docs/STATUS-PAGES.md), [Incidents and on-call](docs/INCIDENTS.md), [Alerts](docs/ALERTS.md), [Notifications](docs/NOTIFICATIONS.md), [Cost](docs/COST.md), [Observability](docs/OBSERVABILITY.md).
-- **For contributors:** [Architecture](docs/ARCHITECTURE.md), [Feature checklist](docs/FEATURE-CHECKLIST.md), [Verification](docs/VERIFICATION.md), [design library](docs/design/README.md).
-
-## Move to GitLab
-
-This directory is a standalone Git repository. Move the entire directory, including `.git`, to your preferred location, create a GitLab project, add its URL as the `origin` remote and push `main`. No remote, publication, or push is configured automatically. The pipeline in `.gitlab-ci.yml` tests every branch and releases images from the default branch; its runner must allow privileged Docker-in-Docker. See [Releases and images](docs/RELEASES.md).
+- **For contributors:** [Contributing](CONTRIBUTING.md), [Changelog](CHANGELOG.md), [Architecture](docs/ARCHITECTURE.md), [Feature checklist](docs/FEATURE-CHECKLIST.md), [Verification](docs/VERIFICATION.md), [design library](docs/design/README.md).
 
 ## License
 
