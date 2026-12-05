@@ -91,17 +91,18 @@ apps=
 apps_json=
 apps_notes=
 if [ -f "$dir/edition-images.txt" ]; then
-	while read -r key repo digest; do
-		[ -n "$key" ] || continue
-		case $key in
+	# The fields are not read into $key: that is the signing key.
+	while read -r app repo digest; do
+		[ -n "$app" ] || continue
+		case $app in
 		server | agent | runner | *[!a-z0-9]*)
-			echo "$key is not a standalone app's image name." >&2
+			echo "$app is not a standalone app's image name." >&2
 			exit 1
 			;;
 		esac
 		digest=$(indexed "$repo" "$digest")
 		apps="$apps $repo@$digest"
-		apps_json="$apps_json$(printf ',"%s":{"repository":"%s","digest":"%s"}' "$key" "$repo" "$digest")"
+		apps_json="$apps_json$(printf ',"%s":{"repository":"%s","digest":"%s"}' "$app" "$repo" "$digest")"
 		apps_notes="$apps_notes$(printf '\n- `%s@%s`' "$repo" "$digest")"
 	done <"$dir/edition-images.txt"
 fi
