@@ -274,11 +274,13 @@ func (m *Module) runPublish(ctx context.Context, in publishJob, out io.Writer) (
 		if err != nil {
 			state, msg = ReleaseFailed, err.Error()
 		}
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE website_releases SET state=$2,error=$3,updated_at=now() WHERE id=$1 AND state=$4`, in.Release, state, msg, ReleasePublishing)
 		if err != nil {
 			// The draft is editable again; its approval no longer holds.
+			// It is reset before the release is marked failed, so whoever
+			// sees the failed release never finds the draft still locked.
 			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE website_drafts SET review_state='editing',approved_by=NULL,review_note=$3 WHERE site_id=$1 AND version=$2 AND review_state='publishing'`, in.Site, in.Version, "Publishing failed: "+msg)
 		}
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE website_releases SET state=$2,error=$3,updated_at=now() WHERE id=$1 AND state=$4`, in.Release, state, msg, ReleasePublishing)
 	}()
 	s, err := m.Get(ctx, in.Site)
 	if err != nil {
