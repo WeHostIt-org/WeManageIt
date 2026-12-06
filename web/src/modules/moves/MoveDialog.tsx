@@ -115,7 +115,8 @@ export default function MoveDialog({
         <>
           <Field
             label="Move to"
-            hint="It is stopped here, created there with the same configuration, its data is copied, and it starts there. Expect downtime while data is copied."
+            keepHint
+            hint="It stops here and starts there once its data is copied. Expect downtime while data is copied."
           >
             <select
               value={destination}

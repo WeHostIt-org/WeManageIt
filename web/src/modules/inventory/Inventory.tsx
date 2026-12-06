@@ -464,9 +464,7 @@ function AssetList({
             )
           }
         >
-          {filtered
-            ? "Try other filters."
-            : "Assets appear as WeManageIt collects Servers, Stacks, containers, clusters and the rest; collection runs every few minutes."}
+          {filtered ? "Try other filters." : "No assets collected yet."}
         </Empty>
       ) : (
         <TableWrap>
@@ -789,7 +787,7 @@ function NewAsset({ onClose }: { onClose: () => void }) {
         <ErrorBox error={error} />
         <Field
           label="Kind"
-          hint="Services group components; hardware is equipment WeManageIt does not discover; external assets are SaaS and third parties you depend on."
+          hint="Hardware is equipment WeManageIt does not discover; external means SaaS and third parties."
         >
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="service">Service</option>
@@ -990,10 +988,9 @@ function Projects() {
   }
   return (
     <>
-      <p className="muted">
-        Projects group and scope assets, infrastructure included: lists, the
-        map, exports, compliance scores and dashboards can name one. They do not
-        grant access; who may read an asset is still decided by permissions.
+      <p className="muted help-text">
+        Projects group and scope assets for lists, the map, exports and
+        dashboards. They do not grant access.
       </p>
       <div className="inv-actions">
         <button className="primary" onClick={() => setEditing({})}>
@@ -1141,12 +1138,10 @@ function Matches() {
   }
   return (
     <>
-      <p className="muted">
-        The same machine seen through several sources (an agent, Proxmox, a
-        cloud provider, a plugin) merges when two trusted strong identifiers
-        agree. Weaker matches wait here. A conflict is two assets of the same
-        kind claiming one identity, such as cloned virtual machines: nothing
-        merges.
+      <p className="muted help-text">
+        A machine seen by several sources merges when two trusted identifiers
+        agree; weaker matches wait here. Conflicts, such as cloned virtual
+        machines, never merge.
       </p>
       <div className="toolbar">
         <select
@@ -1300,10 +1295,7 @@ function SettingsTab() {
       )}
       <form onSubmit={save} className="panel details-form inv-settings">
         <h2>Collection</h2>
-        <Field
-          label="Collect every (seconds)"
-          hint="60 to 3600. Modules also ask for collection after their own changes."
-        >
+        <Field label="Collect every (seconds)" hint="60 to 3600.">
           <input
             type="number"
             min={60}
@@ -1379,10 +1371,9 @@ function SettingsTab() {
           </select>
         </Field>
         <h2>Impact Policy</h2>
-        <p className="muted small">
-          Impact is shown before disruptive operations. These rules add
-          friction; they never replace step-up or approvals. All are off by
-          default.
+        <p className="muted small help-text">
+          These rules add friction before disruptive operations; they never
+          replace step-up or approvals.
         </p>
         <Field label="Typed confirmation when impact reaches criticality">
           <select
@@ -1496,11 +1487,10 @@ function SettingsTab() {
       </section>
       <section className="panel details-form">
         <h2>Backstage Catalog Import</h2>
-        <p className="muted small">
-          Reads catalog-info.yaml files from Git repositories WeManageIt knows.
-          Components and Systems become services, Resources external assets,
-          Domains projects; dependsOn and partOf become relationships. Nothing
-          is written to the repositories and no location URL is followed.
+        <p className="muted small help-text">
+          Reads catalog-info.yaml files from known Git repositories into
+          services, external assets, projects and relationships. Nothing is
+          written to the repositories.
         </p>
         {backstage?.repositories.map((r, i) => (
           <div className="link-row" key={i}>

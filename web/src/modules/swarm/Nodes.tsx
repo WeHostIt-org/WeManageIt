@@ -234,6 +234,7 @@ function ManageNode({
         <div className="form-grid">
           <Field
             label="Role"
+            keepHint
             hint={
               node.via
                 ? "WeManageIt connects through this manager; demote it through another one."
@@ -249,10 +250,7 @@ function ManageNode({
               <option value="manager">Manager</option>
             </select>
           </Field>
-          <Field
-            label="Node labels"
-            hint="key=value, one per line. Placement constraints such as node.labels.zone==a use them."
-          >
+          <Field label="Node labels" hint="key=value, one per line.">
             <textarea
               className="mono"
               rows={4}

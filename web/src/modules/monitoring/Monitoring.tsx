@@ -482,8 +482,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
       <ErrorBox error={error} />
       {!loading && supported.length === 0 ? (
         <Empty title="No Agent-Managed Servers Yet">
-          Metrics are collected from Servers enrolled with the WeManageIt agent.
-          Enroll one in Servers to start collecting.
+          Metrics come from Servers enrolled with the WeManageIt agent.
         </Empty>
       ) : (
         <>

@@ -281,9 +281,8 @@ export default function ContainerWorkspace({
       />
       {replaced && (
         <p className="notice" role="status">
-          This container was replaced by a new instance with the same name, for
-          example by a redeploy. The page now shows the new instance; the
-          earlier samples were cleared.
+          This container was replaced by a new instance with the same name. The
+          page now shows the new instance; the earlier samples were cleared.
         </p>
       )}
       {gone ? (
@@ -543,7 +542,7 @@ export default function ContainerWorkspace({
         {active === "terminal" && admin && (
           <Panel title="Terminal">
             <div className="terminal-gate">
-              <p>
+              <p className="help-text">
                 A terminal runs a shell inside <strong>{name}</strong> on{" "}
                 <strong>{environment.name}</strong>. Nothing connects until you
                 choose to; viewing this page sends no commands.

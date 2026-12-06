@@ -143,11 +143,10 @@ export function IncidentsOverview({ role }: { role: Role }) {
       <ErrorBox error={error} />
       {admin && noRules && builtin && (
         <Panel title="Turn Incidents On">
-          <p>
-            No incident rule is on, so alerts do not open incidents yet. The
-            built-in rule opens a SEV2 incident for every critical alert. It
-            pages nobody until you give it an escalation policy, and Alerters
-            keep notifying as before.
+          <p>No incident rule is on, so alerts do not open incidents yet.</p>
+          <p className="help-text">
+            The built-in rule opens a SEV2 incident for every critical alert. It
+            pages nobody until you give it an escalation policy.
           </p>
           <button type="button" className="primary" onClick={turnOn}>
             Turn On
@@ -333,8 +332,7 @@ export function IncidentList({ role }: { role: Role }) {
             ) : undefined
           }
         >
-          Incidents open from alerts by your incident rules, from inbound
-          integrations, or by hand.
+          No incidents to show.
         </Empty>
       ) : (
         <Panel title="Incidents" flush>

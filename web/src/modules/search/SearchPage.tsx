@@ -249,10 +249,8 @@ function Resources({
   if (!q.trim())
     return (
       <p className="muted search-hint">
-        Search by name, or narrow with fields:{" "}
-        <code>type:container state:exited</code>,{" "}
-        <code>tag:prod -type:stack</code>, <code>server:web-01</code>. Type a
-        field name for suggestions.
+        Search by name, or narrow with fields such as{" "}
+        <code>type:container state:exited</code>.
       </p>
     );
   const facets = Object.entries(page?.facets ?? {}).filter(

@@ -438,9 +438,11 @@ export function GuestPage({
                       </p>
                     ) : (
                       <p className="panel-note">
-                        Not linked to a Server. When the WeManageIt agent runs
-                        in this Guest, the inventory links them by its SMBIOS
-                        UUID and network addresses.
+                        Not linked to a Server.{" "}
+                        <span className="help-text">
+                          When the WeManageIt agent runs in this Guest, the
+                          inventory links them.
+                        </span>
                       </p>
                     )}
                   </Panel>

@@ -164,8 +164,7 @@ export default function Software({
       </FilterBar>
       {page && page.servers === 0 ? (
         <Empty title="No Inventory Yet">
-          Software is listed after Servers are scanned for vulnerabilities. Scan
-          a Server from Vulnerabilities to start.
+          No Server has been scanned for vulnerabilities yet.
         </Empty>
       ) : page && page.items.length === 0 ? (
         <p className="muted">No packages match these filters.</p>

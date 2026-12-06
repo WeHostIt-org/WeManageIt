@@ -402,3 +402,6 @@ a.brand {
 :root[data-help="off"] .empty p:has(> .help-text:only-child) {
   display: none;
 }
+:root[data-help="off"] .resource-meta:has(> .help-text:only-child) {
+  display: none;
+}

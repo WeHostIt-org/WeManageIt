@@ -332,10 +332,7 @@ export default function Overview({
         </Panel>
         <Panel title="Continue Working" meta="In this browser" flush>
           {recent.length === 0 ? (
-            <p className="panel-note">
-              Pages and resources you open appear here, so you can pick up where
-              you left off.
-            </p>
+            <p className="panel-note">Nothing opened yet.</p>
           ) : (
             <ul className="recent-list">
               {recent.slice(0, 6).map((v) => (
@@ -373,8 +370,8 @@ export default function Overview({
               )
             }
           >
-            Add a local or remote Docker engine, an agent-managed Server or a
-            Kubernetes cluster to start managing your workloads.
+            Connect a Docker engine, an agent-managed Server or a Kubernetes
+            cluster.
           </Empty>
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Estate health">

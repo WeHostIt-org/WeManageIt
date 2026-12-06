@@ -94,7 +94,7 @@ export function QueueSettings({
             <h3 id={heading + "-capacity"}>Capacity</h3>
             <Field
               label="Concurrent workers"
-              hint="Shared slots, between 1 and 32. Procedure runs, Flow runs and plugin installs have up to four slots each of their own. Operations on the same resource never overlap."
+              hint="Shared slots, between 1 and 32."
             >
               <input
                 type="number"
@@ -107,7 +107,7 @@ export function QueueSettings({
             </Field>
             <Field
               label="Execution timeout (minutes)"
-              hint="Between 1 and 1440. Applies when a waiting run starts; running ones keep theirs."
+              hint="Between 1 and 1440."
             >
               <input
                 type="number"
@@ -143,7 +143,8 @@ export function QueueSettings({
             <h3 id={heading + "-history"}>History</h3>
             <Field
               label="Keep successful runs (days)"
-              hint="Runs that succeeded without interruption. Older ones are deleted hourly; 0 keeps them forever."
+              keepHint
+              hint="Older runs are deleted hourly; 0 keeps them forever."
             >
               <input
                 type="number"
@@ -155,7 +156,7 @@ export function QueueSettings({
             </Field>
             <Field
               label="Keep failed, cancelled and interrupted runs (days)"
-              hint="Warnings and errors, often worth keeping longer; 0 keeps them forever."
+              hint="0 keeps them forever."
             >
               <input
                 type="number"

@@ -326,7 +326,8 @@ export function AddonDetail({
       <p className="addon-not-plugin state-surface">
         <Boxes size={16} aria-hidden="true" />
         <span>
-          <strong>This is a Core add-on, not a plugin.</strong> {addonExplainer}
+          <strong>This is a Core add-on, not a plugin.</strong>{" "}
+          <span className="help-text">{addonExplainer}</span>
         </span>
       </p>
       <div className="plugin-overview">
@@ -384,8 +385,7 @@ export function AddonDetail({
                   </button>
                 }
               >
-                Installing deploys it as a Stack on a Server you choose. It
-                appears in Stacks and its deployment in Executions.
+                Installing deploys it as a Stack on a Server you choose.
               </Empty>
             ) : (
               <ul className="addon-installs">

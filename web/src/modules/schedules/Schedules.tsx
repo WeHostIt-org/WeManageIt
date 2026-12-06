@@ -511,6 +511,7 @@ export function Editor({
             </fieldset>
             <Field
               label="Cron expression"
+              keepHint
               hint="Minute · hour · day of month · month · day of week. Example: 0 2 * * * runs daily at 02:00."
             >
               <input
@@ -585,7 +586,7 @@ export function Editor({
             <option value="once">Run once to catch up</option>
           </select>
         </Field>
-        <p className="muted">
+        <p className="muted help-text">
           Runs less than one minute late are accepted. Catch-up combines missed
           runs into one. An active run causes the overlapping run to be skipped.
         </p>
@@ -599,7 +600,7 @@ export function Editor({
               "Check before running",
               check,
               setCheck,
-              "An Action that receives state, scheduledFor and schedule. false skips the run; a list (or {items, state}) starts one run per new item with the item's fields as arguments, and its state comes back next time.",
+              "An Action that receives state, scheduledFor and schedule. false skips the run; a list starts one run per item.",
             )}
           {actionSelect(
             "On failure",
@@ -1257,8 +1258,8 @@ export default function Schedules({
           }
         >
           {s.targets.length
-            ? "Schedule a Procedure, Flow or Action, choose its timezone and preview when it will run."
-            : "Schedules run saved Procedures, Flows and Actions. Add one, then return here."}
+            ? "No Schedules yet."
+            : "There is nothing to schedule yet."}
         </Empty>
       ) : (
         <div className="procedure-list">
