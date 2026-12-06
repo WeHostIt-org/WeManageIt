@@ -124,7 +124,7 @@ export function ResultTable({
     );
   return (
     <>
-      <TableWrap className="flush cn-grid">
+      <TableWrap className="flush cn-grid" grid>
         <table aria-label={label}>
           <thead>
             <tr>
@@ -740,7 +740,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                     </Empty>
                   ) : data && table ? (
                     <>
-                      <TableWrap className="flush cn-grid">
+                      <TableWrap className="flush cn-grid" grid>
                         <table aria-label="Rows">
                           <thead>
                             <tr>

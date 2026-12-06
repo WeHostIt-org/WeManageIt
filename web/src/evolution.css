@@ -679,6 +679,28 @@ td {
   font-size: var(--text-detail);
   font-weight: 400;
 }
+/* Field's error: under the control, an icon and words in the error colour,
+   so it is never told by colour alone; the control takes the same edge. */
+.field .field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  color: var(--status-bad);
+  font-weight: 600;
+}
+.field .field-error svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+.field-invalid > :is(input, select, textarea),
+.field-invalid [aria-invalid="true"] {
+  border-color: var(--status-bad);
+}
+@media (forced-colors: active) {
+  .field .field-error {
+    color: CanvasText;
+  }
+}
 /* The skip link's target: focus lands on the page, not a control. */
 #main-content:focus {
   outline: none;
@@ -3320,5 +3342,176 @@ input[type="file"]::file-selector-button {
   :root :is(div, p):is(.error, .success, .notice)::before {
     forced-color-adjust: none;
     background: CanvasText;
+  }
+}
+
+/* Tables on phones. Under 600px wide a list table (lib/tableCards.ts marks
+   it data-cards) restacks as one card per row instead of scrolling
+   sideways: the row's select box and title lead, each other cell follows
+   on its own line with its column's label, and the row's actions close
+   the card (a single menu button sits top right). Header cells with a
+   sort button or select-all box stay above the cards as controls; the
+   rest of the header is kept for screen readers only. Data grids
+   (data-grid) keep scrolling in their own box. */
+@media (max-width: 600px) {
+  :is(.table-wrap, .table-scroll):has(> table[data-cards]) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  table[data-cards] {
+    display: block;
+    white-space: normal;
+  }
+  table[data-cards] > thead {
+    display: block;
+  }
+  table[data-cards] > thead > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    padding-bottom: var(--space-12);
+  }
+  table[data-cards] > thead > tr:has(> [data-control])::before {
+    content: "Sort By" / "";
+    color: var(--muted);
+    font-size: var(--text-detail);
+    font-weight: 600;
+  }
+  table[data-cards]
+    > thead
+    > tr:not(:has(> [data-control] .sort-header))::before {
+    content: none;
+  }
+  table[data-cards] > thead > tr > th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    letter-spacing: 0;
+  }
+  table[data-cards] > thead > tr > th:not([data-control]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  table[data-cards] > thead .sort-header {
+    min-height: 2.75rem;
+    padding: 0 var(--space-12);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--panel);
+    color: var(--foreground);
+  }
+  table[data-cards]
+    > thead
+    > tr
+    > th:is([aria-sort="ascending"], [aria-sort="descending"])
+    .sort-header {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  table[data-cards] > thead > tr > th:has(> input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    flex-basis: 100%;
+    min-height: 2.75rem;
+    order: -1;
+  }
+  table[data-cards] > thead > tr > th:has(> input[type="checkbox"])::after {
+    content: "Select All" / "";
+    font-size: var(--text-detail);
+    color: var(--secondary);
+  }
+  table[data-cards] > tbody {
+    display: grid;
+    gap: var(--space-12);
+  }
+  table[data-cards] > tbody > tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--space-12);
+    row-gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-inset);
+    background: var(--panel);
+  }
+  table[data-cards] > tbody > tr > :is(td, th) {
+    grid-column: 1 / -1;
+    position: relative;
+    min-width: 0;
+    padding: 0 0 0 calc(35% + var(--space-12));
+    border: 0;
+    background: none;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] > tbody > tr > :is(td, th)::before {
+    content: attr(data-label) / "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 35%;
+    color: var(--muted);
+    font-size: var(--text-detail);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] > tbody > tr > :is(td, th):empty {
+    display: none;
+  }
+  table[data-cards]
+    > tbody
+    > tr
+    > :is([data-label=""], [data-select], [data-primary], [data-actions]) {
+    padding-left: 0;
+  }
+  table[data-cards]
+    > tbody
+    > tr
+    > :is(
+      [data-label=""],
+      [data-select],
+      [data-primary],
+      [data-actions]
+    )::before {
+    content: none;
+  }
+  table[data-cards] > tbody > tr > [data-select] {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+  }
+  table[data-cards] > tbody > tr > [data-primary] {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  table[data-cards] > tbody > tr:not(:has(> [data-select])) > [data-primary] {
+    grid-column-start: 1;
+  }
+  table[data-cards] > tbody > tr:has(> [data-actions="menu"]) > [data-primary] {
+    grid-column-end: 3;
+  }
+  table[data-cards] > tbody > tr > [data-actions="menu"] {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+  }
+  table[data-cards] > tbody > tr > [data-actions="row"] {
+    order: 1;
+    padding-top: var(--space-4);
+  }
+  table[data-cards] > tbody > tr > [data-actions="row"] > * {
+    flex-wrap: wrap;
   }
 }

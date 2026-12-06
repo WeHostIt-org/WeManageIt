@@ -18,6 +18,15 @@ import { Brand, Field, ErrorBox } from "../../components/ui";
 import { passkey, passwordlessSignIn } from "./passkeys";
 import { NetworkBackground } from "./NetworkBackground";
 import { isStandalone, useEdition } from "../../lib/edition";
+import { useFormErrors } from "../../lib/formErrors";
+
+// The words that name each sign-in field in an error from Core.
+const signInTerms = {
+  token: ["setup token", "token"],
+  username: "username",
+  password: "password",
+};
+const inviteTerms = { username: "username", password: "password" };
 
 type SignInProvider = {
   id: string;
@@ -81,8 +90,11 @@ export default function Auth({
   const edition = useEdition(),
     standalone = isStandalone(edition),
     product = edition.product;
+  // Errors show under the field they name, else above the form.
+  const errs = useFormErrors(),
+    error = errs.error,
+    setError = errs.setForm;
   const [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [registration, setRegistration] = useState(false),
     [register, setRegister] = useState(false),
@@ -111,7 +123,7 @@ export default function Auth({
       setError("");
       setForgot(false);
     } catch (err) {
-      setError(message(err));
+      errs.fail(err, { account: ["account", "username", "email"] });
     } finally {
       setBusy(false);
     }
@@ -120,7 +132,7 @@ export default function Auth({
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     if (form.get("password") !== form.get("again")) {
-      setError("The passwords do not match");
+      errs.setField("again", "The passwords do not match");
       return;
     }
     setBusy(true);
@@ -134,7 +146,7 @@ export default function Auth({
       setError("");
       setReset("");
     } catch (err) {
-      setError(message(err));
+      errs.fail(err, { password: "password" });
     } finally {
       setBusy(false);
     }
@@ -250,7 +262,7 @@ export default function Auth({
         "Account created. Sign in with your new username and password.",
       );
     } catch (err) {
-      setError(message(err));
+      errs.fail(err, inviteTerms);
     } finally {
       setBusy(false);
     }
@@ -340,7 +352,7 @@ export default function Auth({
         onLogin(result);
       }
     } catch (e) {
-      setError(message(e));
+      errs.fail(e, setup ? signInTerms : inviteTerms);
     } finally {
       setBusy(false);
     }
@@ -423,7 +435,7 @@ export default function Auth({
                 `. The account expires ${offer.accountDays} days after you accept`}
               .{offer.note && ` “${offer.note}”`}
             </p>
-            <ErrorBox error={error} />
+            <ErrorBox error={error} stay />
             {offer.providerId ? (
               <button
                 className="primary full"
@@ -434,8 +446,12 @@ export default function Auth({
               </button>
             ) : (
               <>
-                <form onSubmit={acceptInvite} aria-label="Create your account">
-                  <Field label="Choose a username">
+                <form
+                  ref={errs.formRef}
+                  onSubmit={acceptInvite}
+                  aria-label="Create your account"
+                >
+                  <Field label="Choose a username" {...errs.field("username")}>
                     <input
                       name="username"
                       required
@@ -445,7 +461,11 @@ export default function Auth({
                       autoFocus
                     />
                   </Field>
-                  <Field label="Choose a password" hint="12 to 72 characters.">
+                  <Field
+                    label="Choose a password"
+                    hint="12 to 72 characters."
+                    {...errs.field("password")}
+                  >
                     <input
                       name="password"
                       type="password"
@@ -492,10 +512,18 @@ export default function Auth({
             </button>
           </div>
         ) : reset && !setup ? (
-          <form onSubmit={confirmReset} aria-label="Choose a new password">
+          <form
+            ref={errs.formRef}
+            onSubmit={confirmReset}
+            aria-label="Choose a new password"
+          >
             <h3>Choose a New Password</h3>
-            <ErrorBox error={error} />
-            <Field label="New password" hint="12 to 72 characters.">
+            <ErrorBox error={error} stay />
+            <Field
+              label="New password"
+              hint="12 to 72 characters."
+              {...errs.field("password")}
+            >
               <input
                 name="password"
                 type="password"
@@ -506,7 +534,7 @@ export default function Auth({
                 autoFocus
               />
             </Field>
-            <Field label="New password again">
+            <Field label="New password again" {...errs.field("again")}>
               <input
                 name="again"
                 type="password"
@@ -524,14 +552,18 @@ export default function Auth({
             </button>
           </form>
         ) : forgot && !setup ? (
-          <form onSubmit={requestReset} aria-label="Reset your password">
+          <form
+            ref={errs.formRef}
+            onSubmit={requestReset}
+            aria-label="Reset your password"
+          >
             <h3>Reset Your Password</h3>
             <p className="muted">
               Enter your username or email address. If your account has a local
               password and an email address, a reset link is sent there.
             </p>
-            <ErrorBox error={error} />
-            <Field label="Username or email">
+            <ErrorBox error={error} stay />
+            <Field label="Username or email" {...errs.field("account")}>
               <input name="account" required maxLength={254} autoFocus />
             </Field>
             <button className="primary full" disabled={busy}>
@@ -548,7 +580,7 @@ export default function Auth({
         ) : mfa ? (
           <>
             <h3>Verify Your Sign-In</h3>
-            <ErrorBox error={error} />
+            <ErrorBox error={error} stay />
             {mfa.passkey && (
               <button
                 className="primary full"
@@ -581,12 +613,13 @@ export default function Auth({
           </>
         ) : (
           <>
-            <form onSubmit={submit}>
-              <ErrorBox error={error} />
+            <form ref={errs.formRef} onSubmit={submit}>
+              <ErrorBox error={error} stay />
               {setup && (
                 <Field
                   label="Setup token"
                   keepHint
+                  {...errs.field("token")}
                   hint={`Find the one-time token in the ${product} server startup log.`}
                 >
                   <input
@@ -616,7 +649,7 @@ export default function Auth({
                     </select>
                   </Field>
                 )}
-              <Field label="Username">
+              <Field label="Username" {...errs.field("username")}>
                 <input
                   name="username"
                   required
@@ -628,6 +661,7 @@ export default function Auth({
               </Field>
               <Field
                 label="Password"
+                {...errs.field("password")}
                 hint={
                   setup
                     ? "At least 12 characters. Use a unique password."

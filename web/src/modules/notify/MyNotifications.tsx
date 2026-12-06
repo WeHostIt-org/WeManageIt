@@ -267,7 +267,7 @@ export function MyNotifications() {
             flush
           >
             <TableWrap>
-              <table className="notify-matrix">
+              <table className="notify-matrix" data-grid>
                 <caption className="sr-only">
                   Which formats and levels reach you, by event type
                 </caption>

@@ -59,6 +59,7 @@ import {
   type TerminalRequest,
   type Resource,
 } from "../../lib/api";
+import { useFormErrors } from "../../lib/formErrors";
 import { useLive } from "../../lib/live";
 import {
   Details,
@@ -103,6 +104,8 @@ function filtersFromLocation() {
   return parse(page === PAGE_HASH ? query : "");
 }
 // Name shows a long name breaking only after "-", "_" and ".".
+// projectName is Compose's rule for a project name, as Core checks it.
+const projectName = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 function Name({ children }: { children: string }) {
   return (
     <>
@@ -151,13 +154,20 @@ export default function Stacks({
     [name, setName] = useState(""),
     [env, setEnv] = useState(environments[0]?.id || ""),
     [definition, setDefinition] = useState(example),
-    [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [jobId, setJobId] = useState(""),
     [output, setOutput] = useState(""),
     [confirm, setConfirm] = useState(""),
     [impactReady, setImpactReady] = useState(true),
     [dirty, setDirty] = useState(false);
+  // Errors from Core and the project name check show under their field.
+  const errs = useFormErrors({
+      name: ["project name", "name"],
+      // Named only so an error about both stays above the form.
+      definition: ["definition", "compose file"],
+    }),
+    error = errs.error,
+    setError = errs.setForm;
   const [configuration, setConfiguration] =
       useState<StackConfiguration>(emptyConfiguration),
     [version, setVersion] = useState(0),
@@ -390,6 +400,15 @@ export default function Stacks({
     setServiceTarget("");
   }
   async function save() {
+    if (!selected && !projectName.test(name)) {
+      errs.setField(
+        "name",
+        name.trim()
+          ? "Use lowercase letters, digits, dashes and underscores, starting with a letter or digit"
+          : "Enter a project name",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -419,7 +438,7 @@ export default function Stacks({
           : "Definition saved. Validate it before deploying.",
       );
     } catch (e) {
-      setError(message(e));
+      errs.fail(e);
     } finally {
       setBusy(false);
     }
@@ -805,8 +824,8 @@ export default function Stacks({
               )}
             </aside>
           )}
-          <section className="editor-panel">
-            <ErrorBox error={error} />
+          <section className="editor-panel" ref={errs.formRef}>
+            <ErrorBox error={error} stay />
             {selected && (
               <Details
                 actions={
@@ -863,9 +882,10 @@ export default function Stacks({
                 </Field>
               }
               project={
-                <Field label="Project name">
+                <Field label="Project name" {...errs.field("name")}>
                   <input
                     required
+                    maxLength={63}
                     value={name}
                     disabled={!!selected || busy || importCandidate}
                     placeholder="my-application"

@@ -147,6 +147,7 @@ export default function RecoveryPage({
           ) : (
             <div
               className="table-scroll rc-list"
+              data-own-cards
               tabIndex={0}
               aria-label="Containers and machines"
             >
