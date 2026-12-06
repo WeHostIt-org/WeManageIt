@@ -107780,6 +107780,44 @@
                   }
                 ]
               },
+              "commands": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "command": {
+                          "type": "string"
+                        },
+                        "env": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": {
+                                "type": "string"
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "mode": {
+                          "type": "string"
+                        },
+                        "timeoutSeconds": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "destroyBeforeDeploy": {
                 "type": "boolean"
               },
@@ -108005,6 +108043,49 @@
         },
         "type": "object"
       },
+      "StackCommandDetection": {
+        "additionalProperties": false,
+        "properties": {
+          "directory": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "suggestions": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "string"
+                    },
+                    "file": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "StackConfiguration": {
         "additionalProperties": false,
         "properties": {
@@ -108058,6 +108139,44 @@
               {
                 "additionalProperties": {
                   "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "commands": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "command": {
+                      "type": "string"
+                    },
+                    "env": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "timeoutSeconds": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
                 },
                 "type": "object"
               },
@@ -334288,7 +334407,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Include current version when supplying configuration. Name/environment are immutable.",
+        "description": "Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands.",
         "operationId": "put_api_stacks_id_",
         "parameters": [
           {
@@ -334432,6 +334551,138 @@
           }
         ],
         "summary": "Update a Compose stack",
+        "tags": [
+          "stacks"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/stacks/{id}/commands": {
+      "get": {
+        "description": "Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.",
+        "operationId": "get_api_stacks_id_commands",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StackCommandDetection"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Suggest Stack commands",
         "tags": [
           "stacks"
         ],

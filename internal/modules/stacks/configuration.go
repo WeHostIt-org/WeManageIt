@@ -58,10 +58,11 @@ type Configuration struct {
 	// with --env-file before its own environment, such as the .env of a
 	// project taken over in place. A missing one is skipped.
 	HostEnvFiles []string `json:"hostEnvFiles,omitempty"`
-	// A per-Stack deploy or update command (a project's own script, such
-	// as mailcow's update.sh) would be one more host-source setting here,
-	// run in WorkingDirectory by the host branch of execute in place of
-	// Compose up.
+	// Commands choose, per action (deploy, update, pull, stop, down),
+	// between WeManageIt's Compose behaviour and a command run in
+	// WorkingDirectory, such as mailcow's ./update.sh --force
+	// (commands.go). Setting them needs more than editing the Stack.
+	Commands map[string]StackCommand `json:"commands,omitempty"`
 }
 
 var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -178,7 +179,7 @@ func validateConfiguration(c Configuration, definition string) error {
 			return err
 		}
 	}
-	return nil
+	return validateCommands(c)
 }
 func validateArguments(action string, args []string, host bool) error {
 	if action != "global" && action != "deploy" && action != "start" && action != "stop" && action != "down" && action != "validate" {

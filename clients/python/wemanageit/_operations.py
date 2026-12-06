@@ -4425,7 +4425,7 @@ class Operations:
     def update_compose_stack(self, id: str, body: Any) -> Any:
         """Update a Compose stack.
 
-        Include current version when supplying configuration. Name/environment are immutable.
+        Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands.
 
         ``PUT /api/stacks/{id}`` · requires administrator.
         Body schema: ``StackInput`` in the OpenAPI contract.
@@ -4544,6 +4544,15 @@ class Operations:
         ``GET /api/stacks/{id}/source`` · requires administrator.
         """
         return self.call("GET", self._path("/api/stacks/{id}/source", {"id": id}), query, None)
+
+    def suggest_stack_commands(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest Stack commands.
+
+        Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.
+
+        ``GET /api/stacks/{id}/commands`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/commands", {"id": id}), query, None)
 
     def read_compose_service_logs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Compose service logs.

@@ -312,6 +312,29 @@ export type StackConfiguration = {
   workingDirectory?: string;
   // hostEnvFiles are env files on the Server a Stack of host files reads.
   hostEnvFiles?: string[];
+  // commands choose per action between Compose and the Stack's own script.
+  commands?: Partial<Record<StackCommandAction, StackCommand>>;
+};
+export type StackCommandAction = "deploy" | "update" | "pull" | "stop" | "down";
+// StackCommand is how one action of a Stack of host files runs: Compose
+// (the default) or a command in its working directory, run without a shell.
+export type StackCommand = {
+  mode: "compose" | "script" | "";
+  command?: string;
+  env?: Record<string, string>;
+  timeoutSeconds?: number;
+};
+// StackCommandDetection is what a Stack's working directory suggests.
+export type StackCommandDetection = {
+  directory: string;
+  project?: string;
+  suggestions: {
+    action: StackCommandAction;
+    command: string;
+    file: string;
+    note?: string;
+  }[];
+  error?: string;
 };
 export type ResourceKind =
   | "environment"

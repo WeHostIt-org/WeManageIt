@@ -4609,7 +4609,7 @@ impl Client {
 
     /// Update a Compose stack.
     ///
-    /// Include current version when supplying configuration. Name/environment are immutable.
+    /// Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands.
     ///
     /// `PUT /api/stacks/{id}` · requires administrator.
     ///
@@ -4732,6 +4732,15 @@ impl Client {
     /// `GET /api/stacks/{id}/source` · requires administrator.
     pub async fn read_where_stack_s_definition_comes_from(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/stacks/{id}/source", &[("id", id)]), query, None).await
+    }
+
+    /// Suggest Stack commands.
+    ///
+    /// Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.
+    ///
+    /// `GET /api/stacks/{id}/commands` · requires administrator.
+    pub async fn suggest_stack_commands(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/commands", &[("id", id)]), query, None).await
     }
 
     /// Read Compose service logs.

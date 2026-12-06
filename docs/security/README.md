@@ -30,6 +30,7 @@ left for later.
 | 20 | [Sign-in and session hardening](20-auth-hardening.md) (review 2026-11: M-6, M-7, L-1, L-3, L-4, L-22) | In progress |
 | 21 | [Secrets, outbound requests and dependencies](21-secrets-ssrf-deps.md) (review 2026-11: M-3, M-13, M-17, L-12, L-13, L-14, L-16, L-21, I-5, I-6; release path L-19, L-20, I-14 on 2026-11-17) | In progress |
 | 22 | [Host Scripts](22-host-scripts.md) (trust model of the agent's `-host-scripts`) | On branch, not merged |
+| 23 | [Stack commands](23-stack-commands.md) (who may set a Stack's own scripts, how they run, older agents) | On branch, not merged |
 
 Workstreams from 16 on fix findings from the second review (2026-11-14); their records cite
 its finding IDs (H-1, M-2, …).

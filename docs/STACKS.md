@@ -150,7 +150,46 @@ Project name and environment remain fixed after saving; saved definitions remain
 - **Another tool still running:** when the project came from Komodo, Portainer or Coolify, the dialog warns that the tool may still manage it. Stop managing it there after taking over, or it can recreate the containers.
 - **Activity:** each take over is recorded as `stack.take-over` with the project, the tool and the files.
 
-The API is `GET /api/environments/{id}/compose-projects/{project}/take-over` (what it would save, or why it cannot: `ready` and `reason`) and `POST` to the same path (saves the Stack; 409 when it already is one or cannot be taken over).
+The API is `GET /api/environments/{id}/compose-projects/{project}/take-over` (what it would save, or why it cannot: `ready` and `reason`) and `POST` to the same path (saves the Stack; 409 when it already is one or cannot be taken over). After taking over, the dialog lists the scripts it found in the project's directory (see [Commands](#commands)); none is turned on.
+
+## Commands
+
+Some projects deploy and update themselves with their own scripts rather than plain Compose. mailcow is the best known: it is installed with `generate_config.sh` and updated with `update.sh`, which pulls its Git repository, migrates its configuration, pulls images and recreates containers. `docker compose pull && docker compose up -d` is not the supported way to update it.
+
+A Stack of host files with a working directory (any project you took over in place) has a **Commands** card under **Advanced** in its settings. For each of **Deploy**, **Update**, **Pull**, **Stop** and **Down** choose:
+
+- **Compose (Default):** what WeManageIt does for any Stack.
+- **Script:** a command run in the Stack's working directory, such as `./update.sh --force`, with optional environment and a timeout (30 minutes unless you set one, at most 4 hours; the execution timeout in Settings also applies).
+
+Which action is which: **Deploy** is Deploy; **Update** is Pull and Redeploy, an automatic image update and a scheduled or Flow update that pulls first; **Pull** is Pull Images; **Stop** and **Down** are Stop and Tear Down. Start, Recreate (deploying from the images on the Server), rollbacks and any action on chosen services always use Compose, since a script runs for the whole Stack. Bulk actions, schedules, Flows, GitOps and automatic updates queue the same executions, so they run the script too, and the confirmation of a Stack whose action is a script names the command.
+
+**Find Scripts** reads the working directory (only reads: nothing is run) and suggests what it finds: `update.sh`, `upgrade.sh`, `deploy.sh`, `install.sh`, and `Makefile` targets `update`, `upgrade` and `deploy`. A non-interactive flag (`--force`, `--yes`, `--non-interactive` and the like) is added only when the script's own text parses it; otherwise the suggestion says the script may ask questions. **Use** fills the action in; nothing is saved until you save the settings.
+
+### How a command runs
+
+- It runs without a shell. The first word is the program: a path inside the working directory such as `./update.sh`, an absolute path, or a program on the agent's `PATH` such as `make`. The rest are its arguments. Quotes group words and a backslash escapes a character, but variables, globs, pipes, redirects and `&&` mean nothing; put several steps in a script and run that. No other Stack field is ever put into the command.
+- It runs as the agent's user in the working directory, which the Server must allow with `WMI_STACK_DIRS` as for Compose; otherwise it stops with a message naming the directory to allow. Its environment is the agent's `PATH` and `HOME`, `DOCKER_HOST` for the Server's engine, `WMI_STACK_ACTION` (deploy, update, pull, stop or down), registry credentials as Compose gets them, and the variables you set. A variable may be a `bao://` reference: it is read from OpenBao when the run is queued and shown as `[REDACTED]` in the output.
+- Input is closed. A script that asks a question gets no answer, so it usually stops; when its last output looks like a question, the execution says to add its non-interactive flag.
+- It is an execution like any deploy: live output, exit code, duration and who ran it, in Executions and the activity log. **Cancel** stops it with everything it started; so does its timeout. A second run for the same Stack while one runs is refused.
+- Afterwards the Stack's page reads its services again, and after an Update the image update check asks the registries again, so updates the script made show at once.
+- A Server with restrictions (an agent started with `-docker-restricted`, or Stack restrictions on the Server) refuses commands, since a script could do anything.
+
+### Worked example: mailcow
+
+1. On the agent's Server, allow mailcow's directory: `install.sh --update-options --stack-dirs /opt/mailcow-dockerized`. mailcow's `update.sh` must run as root, so the agent must run as root (the systemd service does).
+2. In Compose Stacks, open **Not Managed Yet**, choose **Take Over** on `mailcowdockerized` and confirm. The dialog lists `update.sh --force` for Update.
+3. Open the new Stack's settings. Under **Commands**, press **Find Scripts**, then **Use** beside Update (or set Update to **Script** and enter `./update.sh --force`). Leave Deploy, Pull, Stop and Down on Compose. Save.
+4. Press **Pull Images**, then **Pull and Redeploy**: the confirmation names `./update.sh --force`, and the execution shows the script's output as it runs.
+
+`--force` is the flag mailcow's `update.sh` documents as "Force update, do not ask questions"; WeManageIt suggests it only when the script in the directory parses it. Some of its prompts have no flag (a hostname without a subdomain, `SYSCTL_IPV6_DISABLED=1` in `mailcow.conf`): with input closed they end the run, so fix the cause and run it again. `update.sh` can also change files outside its directory; under the agent's systemd sandbox only allowed directories are writable.
+
+### Who may set commands
+
+A command runs any program on the Server, so changing a Stack's commands takes more than editing the Stack. Only an instance administrator acting as themselves (not raised by a workspace role, a right or a delegation) who may manage the Server and deploy the Stack may set or change them, as for Scripts that run on Server hosts. Each change is recorded as `stack.commands` with the old and new commands (variable names, never their values). Running a Stack whose action is a script needs only the Stack's deploy permission: the command is the one saved with the Stack when the run was queued, never one from the request. **Find Scripts** needs what changing commands needs.
+
+### Older agents
+
+Core sends a run with a Stack command only as a task older agents do not know, so an agent from before Stack commands refuses it with a message to upgrade it (or set the action back to Compose) and never runs Compose in its place. Runs that use Compose reach older agents as before. Find Scripts on an older agent says it predates Stack commands.
 
 
 ## API additions
@@ -162,6 +201,7 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 - `POST /api/stacks/{id}/webhook/secret` generates a Git Stack's webhook secret (returned once), or sets `{"secret":"…"}` (never returned).
 - `POST /api/stacks` optionally accepts `import: true` to require an existing engine project.
 - Host Stacks take `hostEnvFiles` (absolute paths, up to 8) and `workingDirectory` (the directory Compose runs in, allowed with `WMI_STACK_DIRS`), as Take Over saves them. `GET /api/environments/{id}/compose-projects` returns each project's `tool` when another tool's labels show one.
+- Host Stacks with a working directory take `commands`: for `deploy`, `update`, `pull`, `stop` and `down`, `mode` (`compose` or `script`), `command`, `env` and `timeoutSeconds` (10 to 14400). Changing them needs an instance administrator (see [Who may set commands](#who-may-set-commands)); others get 403. `GET /api/stacks/{id}/commands` suggests commands from the working directory (`project`, `suggestions` with `action`, `command`, `file` and `note`).
 - `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
 - `GET /api/stacks/status` returns every saved stack's state (running, partial, stopped or unknown) and latest finished deploy, listing each server's containers once; the Compose Stacks list filters and sorts on it.

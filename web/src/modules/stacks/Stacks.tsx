@@ -61,6 +61,7 @@ import {
   type Resource,
 } from "../../lib/api";
 import { useLive } from "../../lib/live";
+import { commandFor } from "./commands";
 import {
   Details,
   DetailsEditor,
@@ -482,6 +483,10 @@ export default function Stacks({
           version={version}
           services={serviceNames}
           initial={pulling}
+          scripts={{
+            update: commandFor(current.configuration, "update")?.command,
+            pull: commandFor(current.configuration, "pull")?.command,
+          }}
           onClose={() => setPulling(null)}
           onQueued={(id) => {
             setPulling(null);
@@ -1186,6 +1191,24 @@ export default function Stacks({
                     ? "This applies the saved definition and may recreate services or remove orphan containers in this project."
                     : "This changes the state of the existing services in this project."}
           </p>
+          {(() => {
+            const sc =
+              !serviceTarget &&
+              (confirm === "deploy" || confirm === "stop" || confirm === "down")
+                ? commandFor(
+                    stacks.find((s) => s.id === selected)?.configuration,
+                    confirm,
+                  )
+                : undefined;
+            return (
+              sc && (
+                <p className="notice" role="note">
+                  Runs the Stack&apos;s script instead of Compose:{" "}
+                  <code>{sc.command}</code>
+                </p>
+              )
+            );
+          })()}
           {confirm === "deploy" && (
             <p className="muted">
               Core first asks each image's registry for its latest version and

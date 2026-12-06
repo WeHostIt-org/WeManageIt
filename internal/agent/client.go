@@ -1071,7 +1071,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		} else {
 			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
 		}
-	case "compose-v2":
+	// v3 may carry a Stack command (agentprotocol.ComposeV3Task), which
+	// runs in the Stack's working directory below WMI_STACK_DIRS and is
+	// refused under -docker-restricted (restrictProject's Security).
+	case "compose-v2", agentprotocol.ComposeV3Task:
 		if err = c.checkCompose(task.Definition, task.Body); err != nil {
 			break
 		}
@@ -1174,6 +1177,18 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		result := (&stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}).Probe(in)
 		var body []byte
 		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.StackCommandsTask:
+		// Read-only: scripts in a Stack's working directory to suggest.
+		var in agentprotocol.StackCommandsRequest
+		if len(task.Body) > 64<<10 || json.Unmarshal(task.Body, &in) != nil {
+			err = errors.New("Invalid Stack commands request")
+			break
+		}
+		var body []byte
+		if body, err = json.Marshal(stacks.DetectCommands(in.Directory, c.config.StackDirs)); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}

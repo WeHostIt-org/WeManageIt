@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Modal } from "../../components/ui";
-import { api, message, type TakeOverPlan } from "../../lib/api";
+import {
+  api,
+  message,
+  type StackCommandDetection,
+  type TakeOverPlan,
+} from "../../lib/api";
+import { commandActions } from "./commands";
 
 // takeOverPath is the take-over endpoint of a Compose project on a Server.
 export const takeOverPath = (environment: string, project: string) =>
@@ -24,7 +30,8 @@ export default function TakeOver({
   const [plan, setPlan] = useState<TakeOverPlan | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [done, setDone] = useState("");
+    [done, setDone] = useState(""),
+    [found, setFound] = useState<StackCommandDetection | null>(null);
   useEffect(() => {
     api<TakeOverPlan>(takeOverPath(environment, project))
       .then(setPlan)
@@ -40,6 +47,12 @@ export default function TakeOver({
       );
       setDone(r.id);
       onDone(r.id);
+      // Scripts the project updates itself with are only suggested; the
+      // person sets them under the Stack's Commands. Nothing is said when
+      // they cannot be read (an older agent, no permission).
+      api<StackCommandDetection>(`/stacks/${encodeURIComponent(r.id)}/commands`)
+        .then(setFound)
+        .catch(() => setFound(null));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -107,6 +120,27 @@ export default function TakeOver({
         <p role="status">
           {project} is now a Stack. Find it under Compose Stacks.
         </p>
+      )}
+      {done && found && found.suggestions.length > 0 && (
+        <>
+          <p>
+            {found.project
+              ? `Found ${found.project}'s scripts:`
+              : "Found scripts:"}
+          </p>
+          <ul>
+            {found.suggestions.map((s) => (
+              <li key={s.action + s.command}>
+                {commandActions.find((a) => a.key === s.action)?.label}:{" "}
+                <code>{s.command}</code>
+              </li>
+            ))}
+          </ul>
+          <p className="help-text">
+            To use one, open the Stack&apos;s Settings and choose Script under
+            Commands. Until then every action uses Compose.
+          </p>
+        </>
       )}
       {error && (
         <p className="inline-error" role="alert">

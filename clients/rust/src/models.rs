@@ -53452,6 +53452,33 @@ pub struct Stack {
     pub webhook_secret: bool,
 }
 
+/// `StackCommandDetection` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackCommandDetection {
+    #[serde(rename = "directory")]
+    pub directory: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "suggestions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suggestions: ::std::option::Option<::std::vec::Vec<StackCommandDetectionSuggestionsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackCommandDetectionSuggestionsItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "file")]
+    pub file: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+}
+
 /// `StackConfiguration` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -53462,6 +53489,8 @@ pub struct StackConfiguration {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
     #[serde(rename = "bindings", skip_serializing_if = "::std::option::Option::is_none")]
     pub bindings: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, StackConfigurationCommandsValue>>,
     #[serde(rename = "destroyBeforeDeploy")]
     pub destroy_before_deploy: bool,
     #[serde(rename = "envFile")]
@@ -53501,6 +53530,8 @@ pub struct StackConfiguration2 {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
     #[serde(rename = "bindings", skip_serializing_if = "::std::option::Option::is_none")]
     pub bindings: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, StackConfiguration2CommandsValue>>,
     #[serde(rename = "destroyBeforeDeploy")]
     pub destroy_before_deploy: bool,
     #[serde(rename = "envFile")]
@@ -53538,6 +53569,19 @@ pub struct StackConfiguration2AdditionalEnvFilesItem {
     pub path: ::std::string::String,
     #[serde(rename = "track")]
     pub track: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackConfiguration2CommandsValue {
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "env", skip_serializing_if = "::std::option::Option::is_none")]
+    pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53593,6 +53637,19 @@ pub struct StackConfigurationAdditionalEnvFilesItem {
     pub path: ::std::string::String,
     #[serde(rename = "track")]
     pub track: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackConfigurationCommandsValue {
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "env", skip_serializing_if = "::std::option::Option::is_none")]
+    pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

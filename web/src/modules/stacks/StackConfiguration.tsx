@@ -14,6 +14,8 @@ import {
 import { useLive } from "../../lib/live";
 import { ReferenceButton, TestReference } from "../connections/SecretReference";
 import { appendReference } from "../connections/references";
+import { cleanCommands } from "./commands";
+import { StackCommands } from "./StackCommands";
 export const emptyConfiguration = (): StackConfiguration => ({
   source: "editor",
   files: [],
@@ -87,12 +89,18 @@ export function cleanConfiguration(c: StackConfiguration): StackConfiguration {
         .trim()
         .replace(/\/+$/, "");
       out.hostEnvFiles = trimmed(c.hostEnvFiles || []);
+      const commands = cleanCommands(c.commands);
+      if (commands) out.commands = commands;
+      else delete out.commands;
     } else {
       delete out.workingDirectory;
       out.preBuild = false;
     }
   }
-  if (c.source !== "host") delete out.hostEnvFiles;
+  if (c.source !== "host") {
+    delete out.hostEnvFiles;
+    delete out.commands;
+  }
   return out;
 }
 
@@ -1222,6 +1230,25 @@ export function StackSettings({
                   onChange={(workingDirectory) =>
                     onChange({ ...value, workingDirectory })
                   }
+                  stack={stack}
+                />
+              </SettingRow>
+            )}
+            {value.source === "host" && (
+              <SettingRow
+                id="stack-commands"
+                title="Commands"
+                description={
+                  <span className="help-text">
+                    Each action uses Compose, or the project&apos;s own script
+                    in the working directory, such as mailcow&apos;s update.sh.
+                    Only instance administrators may change them.
+                  </span>
+                }
+              >
+                <StackCommands
+                  value={value}
+                  onChange={onChange}
                   stack={stack}
                 />
               </SettingRow>

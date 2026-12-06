@@ -6524,7 +6524,7 @@
     "Method": "PUT",
     "Path": "/api/stacks/{id}",
     "Title": "Update a Compose stack",
-    "Note": "Include current version when supplying configuration. Name/environment are immutable.",
+    "Note": "Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands.",
     "Access": "admin",
     "Input": "StackInput",
     "Output": "IDVersion",
@@ -6693,6 +6693,20 @@
     "Access": "admin",
     "Input": "",
     "Output": "StackSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suggestStackCommands",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/commands",
+    "Title": "Suggest Stack commands",
+    "Note": "Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackCommandDetection",
     "Params": [
       "id"
     ],

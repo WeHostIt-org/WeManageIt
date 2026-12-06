@@ -62,6 +62,14 @@ type ExecutionOptions struct {
 	// checks the configuration Compose resolves on the server before it
 	// runs anything. It can only add restrictions, never lift them.
 	Security *environments.Security `json:"security,omitempty"`
+	// Run names the Stack command (Configuration.Commands) Core chose for
+	// this execution when it was queued: deploy, update, pull, stop or
+	// down. Agents receive such executions only as compose-v3 tasks, which
+	// older agents refuse instead of running Compose.
+	Run string `json:"run,omitempty"`
+	// CommandEnv is that command's environment, its bao:// references
+	// resolved by Core.
+	CommandEnv map[string]string `json:"commandEnv,omitempty"`
 }
 
 func composeArgs(action string) ([]string, error) {
@@ -167,7 +175,11 @@ func (m *Module) deploy(ctx context.Context, raw json.RawMessage, out io.Writer)
 	if json.Unmarshal(raw, &in) == nil && in.Environment.ID != "" {
 		refresh, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		if err := m.RefreshUpdates(refresh, in.Environment.ID, false); err != nil {
+		// After a Stack's own update script, ask the registries again: the
+		// script may have changed which images the Stack names.
+		var run struct{ Options *ExecutionOptions }
+		online := json.Unmarshal(raw, &run) == nil && run.Options != nil && run.Options.Run == "update"
+		if err := m.RefreshUpdates(refresh, in.Environment.ID, online); err != nil {
 			fmt.Fprintf(out, "Could not refresh image updates: %v\n", err)
 		}
 	}
@@ -195,6 +207,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	if in.Options != nil {
 		for _, v := range in.Options.Variables {
 			values = append(values, v)
+		}
+		if sc, ok := in.Options.Configuration.script(in.Options.Run); ok {
+			values = append(values, scriptSecrets(sc, in.Options.CommandEnv)...)
 		}
 	}
 	redactor := sharedvalues.NewRedactor(output, values)
@@ -225,6 +240,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 				return errors.New("Invalid bound variable")
 			}
 		}
+	}
+	// A Stack command Core chose for this run replaces Compose for it.
+	script, isScript := scriptFor(in)
+	if in.Options != nil && in.Options.Run != "" && !isScript && commandKey(in.Action, in.Options) == in.Options.Run {
+		return fmt.Errorf("The Stack's %s command is not a script in this run's settings; run it again", in.Options.Run)
 	}
 	// Core fetches a Git Stack's commit; the agent receives its files.
 	if in.Options != nil && in.Options.Configuration.Source == "git" && in.Archive == "" {
@@ -330,10 +350,18 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 			opts.DockerConfig = dockerConfig
 			opts.Security = restrictionsFor(in.Environment.Security)
 			in.Options = &opts
+			options, _ := json.Marshal(in.Options)
+			// Only agents that run Stack commands know compose-v3; older
+			// ones refuse it rather than run Compose in its place.
+			if isScript {
+				if m.Environments == nil || m.Environments.AgentComposeV3 == nil {
+					return errors.New("Stack commands are unavailable on this Core")
+				}
+				return m.Environments.AgentComposeV3(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, options, output)
+			}
 			if m.Environments == nil || m.Environments.AgentComposeV2 == nil {
 				return errors.New("Upgraded agent Compose transport unavailable")
 			}
-			options, _ := json.Marshal(in.Options)
 			return m.Environments.AgentComposeV2(ctx, strings.TrimPrefix(in.Environment.Endpoint, "agent://"), in.Action, in.Name, in.Definition, options, output)
 		}
 		if m.Environments == nil || m.Environments.AgentCompose == nil {
@@ -406,6 +434,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 		} else if c.Source == "host" {
 			if !strings.HasPrefix(in.Environment.Endpoint, "unix://") {
 				return errors.New("Host files require execution on the Docker host")
+			}
+			if isScript {
+				return m.runScript(ctx, in, script, dockerConfig, output)
 			}
 			base = []string{"compose", "--ansi", "never", "--project-name", in.Name}
 			for _, hostFile := range c.HostFiles {

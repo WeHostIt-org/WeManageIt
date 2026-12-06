@@ -90,6 +90,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/stacks/{id}/{action}", m.run)
 	mux.HandleFunc("GET /api/stacks/{id}/services", m.services)
 	mux.HandleFunc("GET /api/stacks/{id}/source", m.source)
+	mux.HandleFunc("GET /api/stacks/{id}/commands", m.commandSuggestions)
 	mux.HandleFunc("POST /api/stacks/working-directories", m.adoptDirectories)
 	mux.HandleFunc("GET /api/stacks/{id}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/compose-projects", m.projects)
@@ -264,6 +265,21 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	// Commands run arbitrary programs on the Server: changing them needs
+	// what running scripts on it needs, besides deploying the Stack.
+	var oldCommands map[string]StackCommand
+	if id != "" {
+		if old, err := m.load(r.Context(), id); err == nil {
+			oldCommands = old.Configuration.Commands
+		}
+	}
+	commandsChanged := !sameCommands(oldCommands, c.Commands)
+	if commandsChanged {
+		if err := mayChangeCommands(r, in.EnvironmentID, id); err != nil {
+			platform.Error(w, 403, err.Error())
+			return
+		}
+	}
 	raw, _ := json.Marshal(c)
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
@@ -290,6 +306,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'stack.save',$2,'success')`, platform.CurrentUser(r).Username, id); err != nil {
 		platform.Error(w, 500, "Could not audit stack")
 		return
+	}
+	if commandsChanged {
+		entry := platform.Entry(r, "stack.commands", id, "success", map[string]any{"old": auditCommands(oldCommands), "new": auditCommands(c.Commands)})
+		if err = platform.WriteAudit(r.Context(), tx, entry); err != nil {
+			platform.Error(w, 500, "Could not audit the Stack's commands")
+			return
+		}
 	}
 	if tx.Commit(r.Context()) != nil {
 		platform.Error(w, 500, "Could not save stack")
