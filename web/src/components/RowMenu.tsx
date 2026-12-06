@@ -118,12 +118,14 @@ export default function RowMenu({
                   }}
                 >
                   {a.label}
-                  {reasonId && (
-                    <span id={reasonId} className="a11y-hidden">
-                      {a.reason}
-                    </span>
-                  )}
                 </button>
+                {/* Beside the button, not in it, so the reason describes
+                    the action without becoming part of its name. */}
+                {reasonId && (
+                  <span id={reasonId} className="a11y-hidden">
+                    {a.reason}
+                  </span>
+                )}
               </li>
             );
           })}
