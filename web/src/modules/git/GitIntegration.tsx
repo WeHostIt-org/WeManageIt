@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { GitBranch, Plus, RefreshCw } from "lucide-react";
 import MoveDialog from "../moves/MoveDialog";
+import RepositoryMove from "./RepositoryMove";
 import { api, message, type Environment, type Resource } from "../../lib/api";
 import {
   Details,
@@ -49,6 +50,8 @@ type Repo = {
   version: number;
   lastCommit: string;
   syncedAt: string;
+  /** remote is the address reduced to host/path, to find duplicates. */
+  remote?: string;
 };
 function AccountForm({
   account,
@@ -467,6 +470,10 @@ export default function GitIntegration({
     [repo, setRepo] = useState<Repo | "new" | null>(null),
     [job, setJob] = useState(""),
     [moving, setMoving] = useState<Repo | null>(null),
+    // rehoming moves what uses a repository; target is a Merge Into's.
+    [rehoming, setRehoming] = useState<{ from: Repo; target?: string } | null>(
+      null,
+    ),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState<{
       kind: string;
@@ -627,6 +634,22 @@ export default function GitIntegration({
                 <Badge>{r.lastCommit ? "Synced" : "Not synced"}</Badge>
               </div>
               <p className="git-address">{r.url}</p>
+              {repos
+                .filter(
+                  (o) => o.id !== r.id && !!r.remote && o.remote === r.remote,
+                )
+                .map((o) => (
+                  <div className="git-same-remote" key={o.id}>
+                    <span>Same remote as {o.name}</span>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => setRehoming({ from: r, target: o.id })}
+                    >
+                      Merge Into {o.name}
+                    </button>
+                  </div>
+                ))}
               <Details
                 resource={details[r.id]}
                 onEdit={
@@ -691,6 +714,11 @@ export default function GitIntegration({
                   </button>
                 )}
                 <button onClick={() => setRepo(r)}>Edit</button>
+                {repos.length > 1 && (
+                  <button onClick={() => setRehoming({ from: r })}>
+                    Move Everything To Another Repository
+                  </button>
+                )}
                 <button onClick={() => snapshot(r)}>Snapshot</button>
                 {r.webhook && (
                   <button
@@ -802,6 +830,14 @@ export default function GitIntegration({
             setMoving(null);
             setJob(id);
           }}
+        />
+      )}
+      {rehoming && (
+        <RepositoryMove
+          from={rehoming.from}
+          target={rehoming.target}
+          onClose={() => setRehoming(null)}
+          onMoved={() => void load()}
         />
       )}
       {job && (

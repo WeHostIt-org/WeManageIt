@@ -7,6 +7,10 @@ import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
 import PullImages from "./PullImages";
+import { BulkBar, BulkDialog } from "./BulkStacks";
+import RepositoryMove from "../git/RepositoryMove";
+import { DriftDialog, DriftNotice } from "./GitDrift";
+import { drifted, withUpdates, type BulkAction } from "./bulk";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -21,6 +25,7 @@ import {
   ArrowRightLeft,
   Download,
   ArrowUpRight,
+  GitCompareArrows,
 } from "lucide-react";
 import FilterBar, {
   CheckGroup,
@@ -180,6 +185,8 @@ export default function Stacks({
     [projectError, setProjectError] = useState(""),
     [projectFilter, setProjectFilter] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
+  // reviewing is the Stack whose differences from Git are open.
+  const [reviewing, setReviewing] = useState<Stack | null>(null);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   useEffect(() => {
     // Git Stacks choose a saved repository; without access the list is empty.
@@ -188,6 +195,11 @@ export default function Stacks({
       .catch(() => setRepositories([]));
   }, []);
   const [moving, setMoving] = useState(false);
+  // picked are the Stacks ticked for a bulk action; bulk the action open.
+  const [picked, setPicked] = useState<string[]>([]),
+    [bulk, setBulk] = useState<BulkAction | null>(null),
+    // rehoming opens Change Repository for the ticked Git Stacks.
+    [rehoming, setRehoming] = useState(false);
   // pulling holds the services Pull Images opens with (all when empty).
   const [pulling, setPulling] = useState<string[] | null>(null);
   const [services, setServices] = useState<Service[]>([]),
@@ -367,6 +379,14 @@ export default function Stacks({
   const groups = filters.group
     ? grouped(listed)
     : [{ server: "", rows: listed }];
+  // The selection keeps Stacks a filter hides; acting asks about all of them.
+  const pickedRows = rows.filter((r) => picked.includes(r.stack.id));
+  const allShown =
+    listed.length > 0 && listed.every((r) => picked.includes(r.stack.id));
+  const toggle = (id: string, on: boolean) =>
+    setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
+  const select = (ids: string[]) =>
+    setPicked((p) => [...new Set([...p, ...ids])]);
   const set = (over: Partial<Filters>) =>
     setFilters((f) => ({ ...f, ...over }));
   const gitRows = rows.filter((r) => source(r.stack) === "git");
@@ -746,6 +766,53 @@ export default function Stacks({
                   </label>
                 </FilterBar>
               )}
+              {listed.length > 0 && (
+                <div className="stack-select">
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={allShown}
+                      onChange={(e) => {
+                        const ids = listed.map((r) => r.stack.id);
+                        if (e.target.checked) select(ids);
+                        else
+                          setPicked((p) => p.filter((x) => !ids.includes(x)));
+                      }}
+                    />
+                    Select All Shown ({listed.length})
+                  </label>
+                  {withUpdates(listed).length > 0 && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => select(withUpdates(listed))}
+                    >
+                      Select Stacks With Updates ({withUpdates(listed).length})
+                    </button>
+                  )}
+                  {drifted(listed).length > 0 && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => select(drifted(listed))}
+                    >
+                      Select Drifted Stacks ({drifted(listed).length})
+                    </button>
+                  )}
+                </div>
+              )}
+              {pickedRows.length > 0 && (
+                <BulkBar
+                  rows={pickedRows}
+                  onAction={setBulk}
+                  onChangeRepository={
+                    pickedRows.some((r) => source(r.stack) === "git")
+                      ? () => setRehoming(true)
+                      : undefined
+                  }
+                  onClear={() => setPicked([])}
+                />
+              )}
               {groups.map((g) => (
                 <Fragment key={g.server}>
                   {filters.group && (
@@ -758,48 +825,76 @@ export default function Stacks({
                     const s = r.stack;
                     const state = r.status?.state ?? "unknown";
                     return (
-                      <button
-                        disabled={dirty || busy}
-                        className={
-                          selected === s.id ? "stack-item active" : "stack-item"
-                        }
-                        key={s.id}
-                        title={r.server ? `${s.name} on ${r.server}` : s.name}
-                        onClick={() => choose(s)}
-                      >
-                        <Layers3 size={19} aria-hidden="true" />
-                        <span className="stack-item-text">
-                          <strong>
-                            <Name>{s.name}</Name>
-                          </strong>
-                          {!filters.group && (
-                            <small>
-                              <Name>{r.server || "Unknown environment"}</Name>
-                            </small>
-                          )}
-                          {!!r.drift && (
-                            <small className="stack-drift">
-                              Running config differs from Git
-                            </small>
-                          )}
-                          {serviceMatches(r, filters.text).map((v) => (
-                            <small className="service-match" key={v.name}>
-                              <Name>{v.name}</Name> ·{" "}
-                              <Name>
-                                {v.image || (v.build ? "built" : "no image")}
-                              </Name>
-                            </small>
-                          ))}
-                        </span>
-                        {r.status && (
-                          <span className={"stack-state " + state}>
-                            <i aria-hidden="true" />
-                            <span className="sr-only">
-                              {STATE_LABELS[state]}
+                      <Fragment key={s.id}>
+                        <div className="stack-row">
+                          <input
+                            type="checkbox"
+                            className="stack-pick"
+                            aria-label={`Select ${s.name}`}
+                            checked={picked.includes(s.id)}
+                            onChange={(e) => toggle(s.id, e.target.checked)}
+                          />
+                          <button
+                            disabled={dirty || busy}
+                            className={
+                              selected === s.id
+                                ? "stack-item active"
+                                : "stack-item"
+                            }
+                            title={
+                              r.server ? `${s.name} on ${r.server}` : s.name
+                            }
+                            onClick={() => choose(s)}
+                          >
+                            <Layers3 size={19} aria-hidden="true" />
+                            <span className="stack-item-text">
+                              <strong>
+                                <Name>{s.name}</Name>
+                              </strong>
+                              {!filters.group && (
+                                <small>
+                                  <Name>
+                                    {r.server || "Unknown environment"}
+                                  </Name>
+                                </small>
+                              )}
+                              {!!r.drift && (
+                                <small className="stack-drift">
+                                  Drifted from Git
+                                </small>
+                              )}
+                              {serviceMatches(r, filters.text).map((v) => (
+                                <small className="service-match" key={v.name}>
+                                  <Name>{v.name}</Name> ·{" "}
+                                  <Name>
+                                    {v.image ||
+                                      (v.build ? "built" : "no image")}
+                                  </Name>
+                                </small>
+                              ))}
                             </span>
-                          </span>
+                            {r.status && (
+                              <span className={"stack-state " + state}>
+                                <i aria-hidden="true" />
+                                <span className="sr-only">
+                                  {STATE_LABELS[state]}
+                                </span>
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                        {!!r.drift && (
+                          <button
+                            type="button"
+                            className="text-button stack-drift-fix"
+                            aria-label={`Review ${s.name}'s differences from Git`}
+                            onClick={() => setReviewing(s)}
+                          >
+                            <GitCompareArrows size={14} aria-hidden="true" />
+                            Review Git Differences
+                          </button>
                         )}
-                      </button>
+                      </Fragment>
                     );
                   })}
                 </Fragment>
@@ -826,6 +921,9 @@ export default function Stacks({
           )}
           <section className="editor-panel" ref={errs.formRef}>
             <ErrorBox error={error} stay />
+            {current?.configuration.source === "git" && !dirty && (
+              <DriftNotice key={current.id} stack={current} />
+            )}
             {selected && (
               <Details
                 actions={
@@ -1231,6 +1329,29 @@ export default function Stacks({
             </button>
           </div>
         </Modal>
+      )}
+      {bulk && (
+        <BulkDialog
+          action={bulk}
+          rows={pickedRows}
+          onClose={() => setBulk(null)}
+          onDone={(failed) => {
+            setPicked(failed);
+            void load();
+          }}
+        />
+      )}
+      {rehoming && (
+        <RepositoryMove
+          stacks={pickedRows
+            .filter((r) => source(r.stack) === "git")
+            .map((r) => ({ id: r.stack.id, name: r.stack.name }))}
+          onClose={() => setRehoming(false)}
+          onMoved={() => void load()}
+        />
+      )}
+      {reviewing && (
+        <DriftDialog stack={reviewing} onClose={() => setReviewing(null)} />
       )}
       {shared && <SharedValues close={() => setShared(false)} />}
       {adopting && (

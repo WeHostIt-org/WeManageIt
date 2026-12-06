@@ -225,6 +225,40 @@ func (s complianceSources) wire(c *compliance.Module) {
 		}
 		c.JobFinished(kind, "", state)
 	}
+	// A Stack's Compose executions are named by their compose: resource;
+	// a deploy checks the Stack for drift again at once.
+	ended := s.queue.Ended
+	s.queue.Ended = func(id, kind, state string) {
+		if ended != nil {
+			ended(id, kind, state)
+		}
+		if !strings.HasPrefix(kind, "compose.") || state != "succeeded" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if stack := s.stackOfJob(ctx, id); stack != "" {
+			c.StackJobEnded(ctx, stack, kind, state)
+		}
+	}
+}
+
+// stackOfJob is the saved Stack a Compose execution ran for, from its
+// resource compose:<endpoint>:<project>, or "".
+func (s complianceSources) stackOfJob(ctx context.Context, id string) string {
+	var resource string
+	if s.db.QueryRow(ctx, `SELECT resource FROM jobs WHERE id::text=$1`, id).Scan(&resource) != nil {
+		return ""
+	}
+	rest, ok := strings.CutPrefix(resource, "compose:")
+	i := strings.LastIndex(rest, ":")
+	if !ok || i < 0 {
+		return ""
+	}
+	var stack string
+	_ = s.db.QueryRow(ctx, `SELECT s.id::text FROM stacks s JOIN environments e ON e.id=s.environment_id
+ WHERE rtrim(e.endpoint,'/')=$1 AND s.name=$2 LIMIT 1`, rest[:i], rest[i+1:]).Scan(&stack)
+	return stack
 }
 
 // endpoints discovers TLS endpoints: Core's own names, HTTPS uptime

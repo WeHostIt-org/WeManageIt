@@ -9,6 +9,7 @@
 //! saved definition, and deleting a shared value is permanent too: both
 //! stay in the browser. Logs open the Stack's own page.
 
+pub mod bulk;
 pub mod dialogs;
 pub mod filters;
 pub mod pull;
@@ -79,6 +80,9 @@ pub struct Choice {
     /// The Filters panel is open.
     pub filters_open: bool,
     pub output: String,
+    /// The Stacks ticked for an action on several at once (kept when a
+    /// filter hides them).
+    pub picked: Vec<String>,
 }
 
 static VIEW: Mutex<Option<View>> = Mutex::new(None);
@@ -487,10 +491,21 @@ pub fn draw(st: &AppState, v: &View, c: &Choice, now: i64) {
             lines: ModelRc::new(VecModel::from(lines.iter().map(|l| SharedString::from(l.as_str())).collect::<Vec<_>>())),
             state: state_dot(&state(v, &id)),
             selected: id == c.selected,
+            picked: c.picked.contains(&id),
             count: 0,
         });
     }
     st.set_stk_rows(ModelRc::new(VecModel::from(items)));
+    // Ticking several Stacks for one action, as the web's bulk bar.
+    let shown_ids: Vec<String> = rows.iter().map(|(i, _)| s(&v.stacks[*i], "id")).collect();
+    let picked: Vec<String> = c.picked.iter().filter(|p| stack(v, p).is_some()).cloned().collect();
+    st.set_stk_shown_count(shown_ids.len() as i32);
+    st.set_stk_all_shown(!shown_ids.is_empty() && shown_ids.iter().all(|i| picked.contains(i)));
+    st.set_stk_updates_shown(bulk::with_updates(v, &shown_ids).len() as i32);
+    st.set_stk_drift_shown(bulk::drifted(v, &shown_ids).len() as i32);
+    st.set_stk_picked_count(picked.len() as i32);
+    st.set_stk_lead(bulk::suggested(v, &picked).into());
+    st.set_stk_rehome(!bulk::git_ids(v, &picked).is_empty());
     st.set_stk_total(v.stacks.len() as i32);
     let n = rows.len();
     let word = if v.stacks.len() == 1 { "Stack" } else { "Stacks" };
@@ -756,6 +771,54 @@ impl App {
                     self.open_form(details_form(&x, resource(&v, &c.selected)));
                 }
             }
+            "pick-all" | "pick-updates" | "pick-drifted" => {
+                let now = crate::operations::now();
+                let shown: Vec<String> = shown(&v, &c, now).iter().map(|(i, _)| s(&v.stacks[*i], "id")).collect();
+                let all = !shown.is_empty() && shown.iter().all(|i| c.picked.contains(i));
+                let add = match what {
+                    "pick-updates" => bulk::with_updates(&v, &shown),
+                    "pick-drifted" => bulk::drifted(&v, &shown),
+                    _ => shown.clone(),
+                };
+                set_choice(|c| {
+                    if what == "pick-all" && all {
+                        c.picked.retain(|i| !shown.contains(i));
+                    } else {
+                        for i in add {
+                            if !c.picked.contains(&i) {
+                                c.picked.push(i);
+                            }
+                        }
+                    }
+                });
+                self.redraw_stacks();
+            }
+            "pick-clear" => {
+                set_choice(|c| c.picked.clear());
+                self.redraw_stacks();
+            }
+            w if w.starts_with("bulk:") => {
+                if !busy {
+                    self.stk_bulk_open(&w[5..]);
+                }
+            }
+            // Change Repository: the ticked Git Stacks move to another saved repository.
+            "rehome" => {
+                let stacks: Vec<(String, String)> =
+                    bulk::git_ids(&v, &c.picked).iter().filter_map(|i| stack(&v, i).map(|x| (i.clone(), s(x, "name")))).collect();
+                if !stacks.is_empty() && !busy {
+                    self.repo_move_open(None, stacks, String::new());
+                }
+            }
+            // Review Git Differences: the web's drift review (file diffs,
+            // Deploy From Git, Keep Server Changes) on the Stack's own page,
+            // in the app's web view.
+            w if w.starts_with("review:") => {
+                let id = &w[7..];
+                if stack(&v, id).is_some() {
+                    self.open_browser(&format!("/#stack/{}/overview", crate::search::encode(id)));
+                }
+            }
             "save" => self.form_send(None),
             "services" => {
                 set_choice(|c| c.services_for.clear());
@@ -859,6 +922,22 @@ pub fn wire(app: &std::rc::Rc<App>, s: &AppState) {
         if let Some(r) = rows.and_then(|r| slint::Model::row_data(&r, i.max(0) as usize)) {
             if !r.header {
                 a.stk_choose(&r.id);
+            }
+        }
+    });
+    let a = app.clone();
+    s.on_stk_tick(move |i, on| {
+        let rows = a.ui.upgrade().map(|ui| slint::ComponentHandle::global::<AppState>(&ui).get_stk_rows());
+        if let Some(r) = rows.and_then(|r| slint::Model::row_data(&r, i.max(0) as usize)) {
+            if !r.header {
+                let id = r.id.to_string();
+                set_choice(|c| {
+                    c.picked.retain(|x| *x != id);
+                    if on {
+                        c.picked.push(id);
+                    }
+                });
+                a.redraw_stacks();
             }
         }
     });

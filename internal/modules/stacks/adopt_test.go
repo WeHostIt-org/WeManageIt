@@ -56,6 +56,11 @@ func TestAdoptedWorkingDirectories(t *testing.T) {
 	if s, _ = m.load(ctx, blog); s.Configuration.WorkingDirectory != "" {
 		t.Fatal("the preview changed the Stack")
 	}
+	// ids limits it to those Stacks (Deploy From Git asks about one).
+	_ = json.Unmarshal(stackRequest(t, h, u, "POST", "/api/stacks/working-directories", map[string]any{"ids": []string{blog}}, 200), &rows)
+	if len(rows) != 1 || rows[0].ID != blog || rows[0].Outcome != "found" {
+		t.Fatalf("one Stack %+v", rows)
+	}
 	_ = json.Unmarshal(stackRequest(t, h, u, "POST", "/api/stacks/working-directories", map[string]bool{"apply": true}, 200), &rows)
 	if s, _ = m.load(ctx, blog); s.Configuration.WorkingDirectory != "/etc/komodo/stacks/blog" {
 		t.Fatalf("adopted %+v", rows)

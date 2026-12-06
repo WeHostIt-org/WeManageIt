@@ -171,6 +171,16 @@ pub fn open(app: &App, id: &str, item: Option<&Value>) -> bool {
         "rg-edit" => registry(app, item.cloned()),
         "gr-add" => repository(app, None),
         "gr-edit" => repository(app, item.cloned()),
+        // Move Everything To Another Repository, and Merge Into the first
+        // repository with the same remote (repomove.rs).
+        "gr-move" | "gr-merge" => match item {
+            Some(r) => {
+                let target = if id == "gr-merge" { r["sameRemote"][0]["id"].as_str().unwrap_or_default().to_string() } else { String::new() };
+                let from = (r["id"].as_str().unwrap_or_default().to_string(), r["name"].as_str().unwrap_or_default().to_string());
+                app.repo_move_open(Some(from), vec![], target);
+            }
+            None => app.summary("Choose a repository first."),
+        },
         "ga-add" => app.open_form(account_form(None)),
         "ga-edit" => app.open_form(account_form(item)),
         "wh-add" => webhook(app, None),

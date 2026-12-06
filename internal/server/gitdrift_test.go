@@ -192,3 +192,91 @@ func TestGitStackDrift(t *testing.T) {
 		t.Fatalf("%d findings after redeploy", n)
 	}
 }
+
+// TestGitStackDrift's Stack, deployed: a successful compose.deploy of a
+// Git Stack checks it for drift at once (Deploy From Git), so its marker
+// clears without waiting for the drift interval.
+func TestDeployChecksDriftAtOnce(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	root, err := platform.OpenDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	schema := "deploydrift_test_" + strings.ReplaceAll(platform.ID(), "-", "")
+	if _, err = root.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
+		t.Fatal(err)
+	}
+	defer root.Exec(context.Background(), "DROP SCHEMA "+schema+" CASCADE")
+	u, _ := url.Parse(raw)
+	q := u.Query()
+	q.Set("search_path", schema)
+	u.RawQuery = q.Encode()
+	db, err := platform.OpenDatabase(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	vault, _ := platform.NewVault(bytes.Repeat([]byte{23}, 32))
+	app, err := New(db, vault, "setup", t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	stackID, envID := platform.ID(), platform.ID()
+	fake := &fakeGitStacks{id: stackID, check: compliance.GitStackCheck{Head: strings.Repeat("b", 40), Deployed: strings.Repeat("b", 40), Items: []compliance.DriftItem{}}}
+	app.Compliance.GitStacks = fake
+	srv := httptest.NewServer(app)
+	defer srv.Close()
+	app.Jobs.PollInterval = 20 * time.Millisecond
+	workerCtx, stopWorker := context.WithCancel(context.Background())
+	workerDone := make(chan error, 1)
+	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
+	defer func() { stopWorker(); <-workerDone }()
+	jar, _ := cookiejar.New(nil)
+	admin := &http.Client{Jar: jar}
+	b, _ := json.Marshal(map[string]string{"username": "deploy-admin", "password": "deploy-drift-long-password", "setupToken": "setup"})
+	req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+"/api/auth/setup", bytes.NewReader(b))
+	req.Header.Set("X-WMI-Request", "1")
+	req.Header.Set("Content-Type", "application/json")
+	res, err := admin.Do(req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("setup: %v %v", err, res)
+	}
+	res.Body.Close()
+	if _, err = db.Exec(ctx, `INSERT INTO environments(id,name,endpoint,tags) VALUES($1::uuid,'edge-01','agent://'||$1::text,'{}')`, envID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `INSERT INTO stacks(id,environment_id,name,definition) VALUES($1,$2,'blog','')`, stackID, envID); err != nil {
+		t.Fatal(err)
+	}
+	jobID := platform.ID()
+	if _, err = db.Exec(ctx, `INSERT INTO jobs(id,kind,resource,label,actor,actor_id,state,payload,finished_at) SELECT $1,'compose.deploy',$2,'blog','deploy-admin',id,'succeeded','',now() FROM users LIMIT 1`,
+		jobID, "compose:agent://"+envID+":blog"); err != nil {
+		t.Fatal(err)
+	}
+	checked := func() bool {
+		var n int
+		_ = db.QueryRow(ctx, `SELECT count(*) FROM compliance_stack_checks WHERE stack_id::text=$1`, stackID).Scan(&n)
+		return n > 0
+	}
+	// A failed deploy, or another kind, checks nothing.
+	app.Jobs.Ended(jobID, "compose.deploy", "failed")
+	app.Jobs.Ended(jobID, "compose.validate", "succeeded")
+	time.Sleep(300 * time.Millisecond)
+	if checked() {
+		t.Fatal("checked after a failed deploy")
+	}
+	app.Jobs.Ended(jobID, "compose.deploy", "succeeded")
+	for deadline := time.Now().Add(time.Minute); !checked(); {
+		if time.Now().After(deadline) {
+			t.Fatal("the deploy did not check the Stack for drift")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}

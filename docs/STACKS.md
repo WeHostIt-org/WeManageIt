@@ -10,16 +10,29 @@ The list shows every saved Stack with its Server, state (**Running**, **Partly R
 - **Filters**: **Server**, **Status**, **Source** (Editor, Host Files or Git), **Git Repository** and **Git Branch**, **Auto Update** (on or off), **Show Only** (**Git Behind**, **Drifted from Git**, **Image Updates Available**, **Webhook On**), **Tag** (Stacks with every tag chosen), **Last Deploy** (Succeeded, Failed or Never) and **Deployed Within** (1, 7 or 30 days). Clearing the filters keeps the sort and grouping.
 - **Sort** by **Name**, **Server**, **Status** (what needs attention first: partly running, stopped, unknown, then running), **Last Deployed** (newest first) or **Services** (most first); ties fall back to the name. **Group by Server** groups the list by Server.
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
-- A Git Stack whose running configuration differs from its repository says **Running config differs from Git**; see [Git Stacks](COMPLIANCE.md#git-stacks) in Compliance.
+- A Git Stack whose running configuration differs from its repository says **Drifted from Git**, with **Review Git Differences** under its name: the differences and how to resolve them, with **Deploy From Git** and **Keep Server Changes** ([Bringing a Stack back in line with Git](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). **Select Drifted Stacks** ticks every drifted Stack shown, to deploy them together.
 
-The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser.
+### Acting on several Stacks at once
+
+Tick the box beside each Stack, or use **Select All Shown** (every Stack the search and filters show), **Select Stacks With Updates** (Stacks with image updates available) or **Select Drifted Stacks** (Git Stacks that differ from their repository; **Deploy** then brings them all back in line with Git). A bar then shows how many are selected and the actions; **Clear Selection** unticks them all. The selection keeps Stacks a filter later hides, and the bar counts them.
+
+- **Update** pulls every image again, then deploys (as **Pull and Redeploy** does). It leads the bar when a selected Stack has image updates.
+- **Deploy**, **Pull Images**, **Start** and **Stop** run the same action as on one Stack. **Restart** stops each Stack, then starts it once the stop has finished.
+
+One confirmation names the action and lists the Stacks. Stop and Restart say that services go down. Stacks the action does not apply to are listed as skipped with the reason (Start skips a running Stack or one with no containers yet; Stop skips one that is not running). The impact check and change windows apply to the whole batch, as for one Stack.
+
+Three Stacks run at a time; each is an execution of its own through the single Stack's endpoint (`POST /api/stacks/{id}/{action}`), so it shows in Executions and the audit trail as it would alone. The dialog shows each Stack's outcome: **Done**, **Failed** with the error the execution ended with, or **Skipped** with the reason (including a Stack you may not act on, or one a Git-only lock or freeze window holds), with a link to its execution. **Stop Queueing** lets running executions finish and starts no more. When the batch ends, the Stacks that failed or never started stay selected, so the same action can be tried again.
+
+**Change Repository** points the ticked Git Stacks at another saved repository, after a preview that checks each Stack's files there. Nothing is redeployed; see [One repository per remote](GIT.md#one-repository-per-remote).
+
+The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser. Ticking several Stacks for one action and **Change Repository** work there too. **Review Git Differences** opens the Stack's page from the web app inside the desktop app's window, where the differences, **Deploy From Git** and **Keep Server Changes** are.
 
 ## A Stack's page
 
 Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the services, the Server, health, the saved version and the Stack's **Links**; **Review and Deploy** opens its configuration. A summary strip shows services (and how many are ignored for health), instances running, the source (WeManageIt, host files, the Git repository with the commit deployed or available, or the Resource Sync that owns it, with whether it drifted) and the version. Its tabs:
 
 - **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
-- **Info** (Git Stacks): the repository, branch, run directory, files, the commit deployed and the latest one fetched, and the **Drift** panel with **Check Now**, **View Diff** and **Redeploy from Git** ([Git Stack drift](COMPLIANCE.md#git-stacks)).
+- **Info** (Git Stacks): the repository, branch, run directory, files, the commit deployed and the latest one fetched, and the **Drift** panel with **Check Now**, **View Diff**, **Deploy From Git** and **Keep Server Changes** ([Git Stack drift](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). On the other tabs, a drifted Stack shows a notice with **Review Git Differences**.
 - **Configuration**: the Stack's settings, in **General** (Server, Source, Compose Files, Environment, Image Updates, Git Polling, Links, Webhooks) and **Advanced** (Project Name, Extra Args, Ignore Services, Image Registry, Deploy Steps) sections, and its deploy and lifecycle actions.
 - **Software**: the packages in the images the Stack runs, from their SBOMs, with CycloneDX and SPDX exports ([Software inventory](VULNERABILITIES.md#software-inventory)).
 - **Logs**: all services' logs together, read live from the engine; **Open in Explore** opens the Stack's stored logs.

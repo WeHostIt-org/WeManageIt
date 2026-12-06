@@ -16,7 +16,7 @@ checks:
     severity: medium
     title: The Git Stack runs its branch as committed
     fix:
-      text: 'Redeploy the Stack from Git, or commit the change made on the Server to the repository.'
+      text: 'Deploy the Stack from Git (Review Git Differences on the Stack), or keep the change made on the Server with Keep Server Changes, which proposes it to the repository.'
     controls: ["iso27001-2022 A.8.9", "iso27001-2022 A.8.32 partial", "soc2-2017 CC7.1 partial", "soc2-2017 CC8.1 partial", "cis-controls-v8 4.1 partial"]
   - id: drift.container
     asset: container
