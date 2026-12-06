@@ -3687,6 +3687,46 @@ td .resource-details {
 .stack-drift {
   color: var(--status-warn) !important;
 }
+/* Bulk selection on the Stacks list, as on Containers (.bulk-actions). */
+.stack-select {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+  padding: 0 7px var(--space-8);
+  font-size: var(--text-detail);
+}
+.stack-select .check {
+  margin: 0;
+}
+.stack-bulk-bar {
+  display: flex;
+  margin: 0 0 var(--space-8);
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+  font-size: var(--text-detail);
+}
+.stack-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.stack-row > .stack-pick {
+  flex: none;
+  width: auto;
+  margin: 15px 0 0 var(--space-4);
+}
+.stack-row > .stack-item {
+  flex: 1;
+  min-width: 0;
+}
+.bulk-results {
+  max-height: 20rem;
+  overflow-y: auto;
+}
 .drift-headlines {
   display: flex;
   flex-direction: column;

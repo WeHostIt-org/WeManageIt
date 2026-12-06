@@ -12,7 +12,18 @@ The list shows every saved Stack with its Server, state (**Running**, **Partly R
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
 - A Git Stack whose running configuration differs from its repository says **Running config differs from Git**; see [Git Stacks](COMPLIANCE.md#git-stacks) in Compliance.
 
-The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser.
+### Acting on several Stacks at once
+
+Tick the box beside each Stack, or use **Select All Shown** (every Stack the search and filters show) or **Select Stacks With Updates** (Stacks with image updates available). A bar then shows how many are selected and the actions; **Clear Selection** unticks them all. The selection keeps Stacks a filter later hides, and the bar counts them.
+
+- **Update** pulls every image again, then deploys (as **Pull and Redeploy** does). It leads the bar when a selected Stack has image updates.
+- **Deploy**, **Pull Images**, **Start** and **Stop** run the same action as on one Stack. **Restart** stops each Stack, then starts it once the stop has finished.
+
+One confirmation names the action and lists the Stacks. Stop and Restart say that services go down. Stacks the action does not apply to are listed as skipped with the reason (Start skips a running Stack or one with no containers yet; Stop skips one that is not running). The impact check and change windows apply to the whole batch, as for one Stack.
+
+Three Stacks run at a time; each is an execution of its own through the single Stack's endpoint (`POST /api/stacks/{id}/{action}`), so it shows in Executions and the audit trail as it would alone. The dialog shows each Stack's outcome: **Done**, **Failed** with the error the execution ended with, or **Skipped** with the reason (including a Stack you may not act on, or one a Git-only lock or freeze window holds), with a link to its execution. **Stop Queueing** lets running executions finish and starts no more. When the batch ends, the Stacks that failed or never started stay selected, so the same action can be tried again.
+
+The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser. Ticking several Stacks for one action is in the browser only for now.
 
 ## A Stack's page
 
