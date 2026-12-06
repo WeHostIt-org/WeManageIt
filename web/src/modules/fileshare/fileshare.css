@@ -234,6 +234,9 @@
 .fs-portal-top .fs-right {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
   align-items: center;
   gap: 0.6rem;
   font-size: 0.9375rem;
