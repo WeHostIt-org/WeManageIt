@@ -21,7 +21,7 @@ Choose **Accessibility** in the header to open the panel. Changes apply at once 
 
 | Section | Setting | Choices |
 |---|---|---|
-| Display | Colour Mode | System, Light or Dark. System follows your device. |
+| Display | Colour Mode | System, Light or Dark. System follows your device and is the default; a choice you make is kept. |
 | Display | Contrast | System, Standard or High. System follows your device. |
 | Display | Colour Vision | Standard, Protan, Deutan, Tritan or Monochrome. Changes the colours used for status so they stay apart for that type of colour vision. |
 | Text | Size | Standard, Large or Largest. |

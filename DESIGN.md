@@ -117,7 +117,7 @@ The approved Graphite direction uses neutral charcoal surfaces, cyan primary act
 
 The Graphite evolution (October 2026) refined this world rather than replacing it. Every server, stack and container has one linkable page that says what it is, how fresh that knowledge is, and what you may do to it; lists lead into those pages and Back returns you where you were. Measurements sit in a strip divided by rules, not in a wall of cards, and state is always written in words beside an icon. Quiet dividers that separate content are distinct from the stronger control boundaries that mark what you can operate.
 
-Graphite is the default theme; explicit light, system and high-contrast preferences remain supported, and every token below has a light and a high-contrast value. Concept-image data is illustrative and must never ship as live data.
+Graphite is the dark theme. With no stored choice the page follows the operating system (light or dark, live); explicit light, dark and high-contrast preferences remain supported, and every token below has a light and a high-contrast value. Concept-image data is illustrative and must never ship as live data.
 
 **Key Characteristics:**
 - Charcoal canvas, panels and raised surfaces; depth comes from tone and thin borders, not shadow.

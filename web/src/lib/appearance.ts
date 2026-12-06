@@ -42,7 +42,7 @@ export type Resolved = {
 };
 export const textSizes = [14, 16, 18, 20, 22, 24, 26, 28];
 export const defaultAppearance: Appearance = {
-  theme: "dark",
+  theme: "system",
   contrast: "system",
   textSize: 16,
   readingSpacing: false,
@@ -84,7 +84,7 @@ export function parseAppearance(stored: string | null): Appearance {
       help: saved.help === true,
       theme: ["system", "light", "dark"].includes(saved.theme)
         ? saved.theme
-        : "dark",
+        : "system",
       contrast: ["standard", "more"].includes(saved.contrast)
         ? saved.contrast
         : "system",

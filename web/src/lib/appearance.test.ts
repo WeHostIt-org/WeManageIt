@@ -45,9 +45,16 @@ test("the pre-paint colours are the stylesheet's --canvas", () => {
 });
 
 test("the stored theme, not the system, picks the browser's colour", () => {
-  const dark = parseAppearance(null);
-  // The default is dark, also on a light system.
+  const dark = parseAppearance(JSON.stringify({ theme: "dark" }));
+  // A stored dark stays dark, also on a light system.
   assert.equal(canvasColour(resolveAppearance(dark, light)), "#0f1215");
+  // With nothing stored the system decides, from the first paint.
+  const unset = parseAppearance(null);
+  assert.equal(canvasColour(resolveAppearance(unset, light)), "#f3f5f7");
+  assert.equal(
+    canvasColour(resolveAppearance(unset, { dark: true, more: false })),
+    "#0f1215",
+  );
   const chosenLight = parseAppearance(JSON.stringify({ theme: "light" }));
   assert.equal(
     canvasColour(resolveAppearance(chosenLight, { dark: true, more: true })),
@@ -114,7 +121,15 @@ test("nothing stored, or something unreadable, gives the default", () => {
   assert.deepEqual(parseAppearance(""), defaultAppearance);
   assert.deepEqual(parseAppearance("{not json"), defaultAppearance);
   assert.deepEqual(parseAppearance("null"), defaultAppearance);
-  assert.equal(parseAppearance(null).theme, "dark");
+  assert.equal(parseAppearance(null).theme, "system");
+  assert.equal(
+    parseAppearance(JSON.stringify({ theme: "dark" })).theme,
+    "dark",
+  );
+  assert.equal(
+    parseAppearance(JSON.stringify({ theme: "light" })).theme,
+    "light",
+  );
 });
 
 test("stored choices are kept and unknown values fall back", () => {
@@ -152,7 +167,7 @@ test("stored choices are kept and unknown values fall back", () => {
       density: "tight",
     }),
   );
-  assert.equal(b.theme, "dark");
+  assert.equal(b.theme, "system");
   assert.equal(b.contrast, "system");
   assert.equal(b.textSize, 16);
   assert.equal(b.reduceMotion, false);
@@ -224,7 +239,12 @@ test("system follows the operating system; the desktop's theme wins", () => {
 test("the attributes on <html> carry the whole preference", () => {
   const root = { style: {}, dataset: {} } as unknown as HTMLElement;
   const a = parseAppearance(
-    JSON.stringify({ textSize: 18, density: "compact", reduceMotion: true }),
+    JSON.stringify({
+      theme: "dark",
+      textSize: 18,
+      density: "compact",
+      reduceMotion: true,
+    }),
   );
   setAppearance(root, a, resolveAppearance(a, light), false);
   assert.equal(root.style.fontSize, "112.5%");

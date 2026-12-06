@@ -59,13 +59,13 @@ impl SavedServer {
     }
 }
 
-/// Light, dark or the system's choice. Dark by default, as in the web app.
+/// Light, dark or the system's choice. The system's by default, as in the web app.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
+    #[default]
     System,
     Light,
-    #[default]
     Dark,
 }
 
@@ -239,6 +239,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("wmi-desktop-test-{name}-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_new_settings_file_follows_the_system_and_a_saved_choice_stays() {
+        assert_eq!(Settings::default().theme, Theme::System);
+        let dark: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(dark.theme, Theme::Dark);
+        let light: Settings = serde_json::from_str(r#"{"theme":"light"}"#).unwrap();
+        assert_eq!(light.theme, Theme::Light);
     }
 
     #[test]

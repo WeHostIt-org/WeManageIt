@@ -241,7 +241,7 @@ Choose **Accessibility** in the top bar, or **Appearance** in the account menu, 
 
 | Section | Setting | Choices |
 |---|---|---|
-| Display | Colour Mode | System, Light or Dark. System follows your computer. |
+| Display | Colour Mode | System, Light or Dark. System follows your computer and is the default for a new settings file; a saved choice is kept. |
 | Display | Contrast | Standard or High. High strengthens text, borders and dividers. |
 | Display | Colour Vision | Standard, Protan, Deutan, Tritan or Monochrome. Moves the status colours (dots, badges, counts) to the web's pairs for that type. |
 | Display | Bolder Text | Makes regular text heavier; headings and labels keep their weight. |
