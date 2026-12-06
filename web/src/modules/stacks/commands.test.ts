@@ -66,3 +66,14 @@ test("cleaning keeps scripts and kept commands, drops empty Compose", () => {
   );
   assert.equal(cleanCommands({ pull: { mode: "compose" } }), undefined);
 });
+
+test("stored commands round-trip unchanged, including Compose with a timeout", () => {
+  const stored: StackConfiguration["commands"] = {
+    deploy: { mode: "compose", timeoutSeconds: 600 },
+    update: { mode: "script", command: "./update.sh", timeoutSeconds: 3600 },
+    pull: { mode: "compose", env: { A: "1" } },
+    down: { mode: "compose", command: "./down.sh" },
+  };
+  assert.deepEqual(cleanCommands(stored), stored);
+  assert.deepEqual(cleanCommands(cleanCommands(stored)), stored);
+});

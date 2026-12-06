@@ -62,7 +62,11 @@ export function cleanCommands(
     if (!sc) continue;
     const command = (sc.command || "").trim();
     const env = sc.env && Object.keys(sc.env).length ? sc.env : undefined;
-    if (sc.mode !== "script" && !command && !env) continue;
+    // A Compose entry keeps a command, variables or timeout it has, so a
+    // save that does not touch commands sends them back unchanged (Core
+    // asks for an instance administrator when they differ).
+    if (sc.mode !== "script" && !command && !env && !sc.timeoutSeconds)
+      continue;
     out[key] = {
       mode: sc.mode === "script" ? "script" : "compose",
       ...(command ? { command } : {}),
