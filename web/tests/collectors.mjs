@@ -108,7 +108,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-collector-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -145,7 +145,13 @@ try {
   ).toBeVisible();
   const own = page.getByRole("region", { name: "Your Own Collector" });
   await expect(own.locator("pre")).toContainText("otelcol.receiver.otlp");
-  await expect(own.locator("pre")).toContainText(base + "/otlp");
+  // Core's own address: its listen address when no public URL is set, so
+  // 127.0.0.1 where the browser uses localhost.
+  await expect(own.locator("pre")).toContainText(
+    new RegExp(
+      "http://(localhost|127\\.0\\.0\\.1):" + new URL(base).port + "/otlp",
+    ),
+  );
   await own.getByLabel("OpenTelemetry Collector").check();
   await expect(own.locator("pre")).toContainText("otlphttp/wemanageit");
   await own.getByLabel("Traces").uncheck();
@@ -229,11 +235,17 @@ try {
   assert.ok(overflow <= 1, `page scrolls sideways by ${overflow}px`);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
-  // Uninstall revokes its token.
-  const removed = await call(
-    "DELETE",
-    `/api/addons/alloy-gateway/installations/${install.body.id}`,
-  );
+  // Uninstall revokes its token. It waits for the install's own run to
+  // finish first.
+  let removed;
+  for (let i = 0; i < 60; i++) {
+    removed = await call(
+      "DELETE",
+      `/api/addons/alloy-gateway/installations/${install.body.id}`,
+    );
+    if (removed.status !== 409) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
   assert.equal(removed.status, 200, JSON.stringify(removed.body));
   const after = await call("GET", "/api/observe/ingest-tokens");
   assert.ok(

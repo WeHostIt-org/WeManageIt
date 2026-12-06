@@ -82,7 +82,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ws-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -107,7 +107,7 @@ try {
   );
   await nav(page, "Workspace Settings").click();
   await page.getByLabel("New workspace name").fill("Platform Operations");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await expect(page.getByLabel("Automation workspace")).toHaveValue(/.+/);
   await expect(
     page.getByRole("heading", { name: "Workspace settings" }),
@@ -122,7 +122,7 @@ try {
   const create = page.locator("dialog", { hasText: "New script" });
   await create.getByLabel(fieldLabel("Name")).fill("rotate-logs");
   await create.getByLabel("Description").fill("Rotates old logs");
-  await create.getByRole("button", { name: "Create script" }).click();
+  await create.getByRole("button", { name: "Create script" }).first().click();
   await page.getByTestId("action-editor").locator(".view-lines").waitFor();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Script saved as version 1.")).toBeVisible();
@@ -141,7 +141,7 @@ try {
 
   // A folder, then filing the Action in it from its details.
   await nav(page, "Folders").click();
-  await page.getByRole("button", { name: "New folder" }).click();
+  await page.getByRole("button", { name: "New folder" }).first().click();
   await page.getByLabel("Folder name").fill("Maintenance");
   await page.getByRole("button", { name: "Save folder" }).click();
   await expect(page.getByRole("table", { name: "Folders" })).toContainText(
@@ -164,7 +164,7 @@ try {
   await page.getByLabel("Search content").fill("listenvironments");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const results = page.getByRole("region", { name: "Search results" });
-  await expect(results).toContainText("1 item match");
+  await expect(results).toContainText(/1 item match/i);
   await expect(results).toContainText("script line 2");
   await expect(results).toContainText("await wmi.listEnvironments()");
 

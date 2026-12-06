@@ -6,7 +6,7 @@ import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Needs git and sh on PATH,
 // WMI_AGENT_EXECUTABLE (cmd/agent) and WMI_FIXTURE_CERT/KEY (127.0.0.1).
@@ -179,7 +179,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-checkouts-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
 
   // Enroll a real agent with checkouts enabled.
@@ -190,6 +190,8 @@ try {
         days: 1,
         maxUses: 1,
         tags: ["build"],
+        // Servers from other keys wait for an administrator's approval.
+        autoApprove: true,
       })
     ).text,
   );
@@ -243,13 +245,13 @@ try {
   await page.reload();
 
   // Create a checkout.
-  await navigation().getByRole("button", { name: "Checkouts" }).click();
+  await openPage(page, "Checkouts");
   await expect(page.getByText("Nothing checked out yet")).toBeVisible();
-  await page.getByRole("button", { name: "New checkout" }).click();
+  await page.getByRole("button", { name: "New checkout" }).first().click();
   const form = page.locator("dialog", { hasText: "New checkout" });
   await form.getByLabel(fieldLabel("Name")).fill("tools");
   await expect(form.getByLabel("Git repository")).toContainText("ops-tools");
-  await expect(form.getByLabel("Server")).toContainText("builder-01");
+  await expect(form.getByLabel("Runs on")).toContainText("builder-01");
   await form
     .getByLabel("On-clone script")
     .fill('echo "cloned $WMI_REPOSITORY at $WMI_COMMIT"');
@@ -308,8 +310,8 @@ try {
   assert.ok(fs.existsSync(path.join(checkouts, "tools", "out", "app")));
 
   // Procedures can pull and run checkouts.
-  await navigation().getByRole("button", { name: "Procedures" }).click();
-  await page.getByRole("button", { name: "Create Procedure" }).click();
+  await openPage(page, "Procedures");
+  await page.getByRole("button", { name: "Create Procedure" }).first().click();
   const procedure = page.locator("dialog", { hasText: "Create Procedure" });
   await procedure
     .getByLabel(fieldLabel("Action 1.1"))
@@ -318,7 +320,7 @@ try {
   await procedure.getByRole("button", { name: "Close dialog" }).click();
 
   // Remove from the server, then delete.
-  await navigation().getByRole("button", { name: "Checkouts" }).click();
+  await openPage(page, "Checkouts");
   await card.getByRole("button", { name: "Remove from Server" }).click();
   await page
     .locator("dialog", { hasText: "Remove tools from builder-01?" })

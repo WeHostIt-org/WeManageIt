@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine over TLS that keeps networks in memory.
@@ -203,7 +203,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-networks-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   for (const [route, body] of [
     [
@@ -227,7 +227,7 @@ try {
     assert.ok([200, 201].includes((await request(route, "POST", body)).status));
   await page.reload();
 
-  await navigation().getByRole("button", { name: "Networks" }).click();
+  await openPage(page, "Networks");
   const table = page.getByRole("table", { name: "Networks" });
   const bridge = table.getByRole("row", { name: /bridge/ });
   await expect(bridge).toContainText("predefined");
@@ -235,7 +235,7 @@ try {
   await expect(bridge.getByRole("button", { name: "Remove" })).toHaveCount(0);
 
   // Create, with validation of the gateway.
-  await page.getByRole("button", { name: "Create network" }).click();
+  await page.getByRole("button", { name: "Create network" }).first().click();
   const form = page.locator("dialog", { hasText: "Create network" });
   await form.getByLabel("Network name").fill("backend");
   await form.getByLabel("Subnet").fill("10.50.0.0/24");
@@ -245,10 +245,10 @@ try {
     .getByLabel("Driver options")
     .fill("com.docker.network.bridge.name=br-backend");
   await form.getByLabel("Labels").fill("team=web");
-  await form.getByRole("button", { name: "Create network" }).click();
+  await form.getByRole("button", { name: "Create network" }).first().click();
   await expect(form).toContainText("must be an address inside 10.50.0.0/24");
   await form.getByLabel("Gateway").fill("10.50.0.1");
-  await form.getByRole("button", { name: "Create network" }).click();
+  await form.getByRole("button", { name: "Create network" }).first().click();
   await expect(form).toHaveCount(0);
   const backend = table.getByRole("row", { name: /backend/ });
   await expect(backend).toContainText("internal");
@@ -342,7 +342,7 @@ try {
     .fill("browser-networks-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();
-  await navigation(viewer).getByRole("button", { name: "Networks" }).click();
+  await openPage(viewer, "Networks");
   await expect(viewer.getByRole("table", { name: "Networks" })).toContainText(
     "bridge",
   );

@@ -87,7 +87,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-perm-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -206,7 +206,7 @@ try {
     .click();
   await nav(page, "Flows").click();
   await expect(
-    page.getByRole("button", { name: "New Flow", exact: true }),
+    page.getByRole("button", { name: "New Flow", exact: true }).first(),
   ).toBeVisible();
   assert.deepEqual(errors, []);
   console.log(

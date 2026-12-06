@@ -88,7 +88,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-flows-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -118,7 +118,7 @@ try {
     .click();
   await nav("Flows");
   // New Flow makes a Builder Flow; this test builds an Outline Flow.
-  await page.getByRole("button", { name: "New Flow options" }).click();
+  await page.getByRole("button", { name: "New Flow options" }).first().click();
   await page.getByRole("menuitem", { name: /Outline Flow/ }).click();
   await page.getByLabel(fieldLabel("Name")).fill("pipeline");
 
@@ -197,7 +197,7 @@ try {
   await page.getByRole("button", { name: "Move up" }).click();
   await page.getByRole("button", { name: "Move down" }).click();
   // A sticky note with Markdown.
-  await page.getByRole("button", { name: "Add note" }).click();
+  await page.getByRole("button", { name: "Add note" }).first().click();
   const note = graph().getByRole("note", { name: "Sticky note" });
   await note.getByRole("button", { name: "Edit" }).click();
   await note.getByLabel("Note text").fill("**Remember** to test");
@@ -337,7 +337,7 @@ try {
     .click();
   // Schedules can run a Flow.
   await nav("Schedules");
-  await page.getByRole("button", { name: "New Schedule" }).click();
+  await page.getByRole("button", { name: "New Schedule" }).first().click();
   const runs = page
     .locator("dialog", { hasText: "New Schedule" })
     .getByLabel("Runs");

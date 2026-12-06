@@ -115,7 +115,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-workflows-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();

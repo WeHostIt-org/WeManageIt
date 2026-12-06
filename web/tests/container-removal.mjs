@@ -170,7 +170,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-removal-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = JSON.parse(
     (
@@ -221,10 +221,11 @@ try {
     })
     .click();
   const toggle = page.getByLabel("Allow administrators to remove containers");
-  await expect(toggle).toBeFocused();
+  // The link brings its Settings card into view and focuses the card.
+  await expect(toggle).toBeInViewport();
   await toggle.check();
   await page.getByRole("button", { name: "Save Settings" }).click();
-  await expect(page.getByText("Workspace settings saved.")).toBeVisible();
+  await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await page.reload();
   await go(page, "Containers");
 

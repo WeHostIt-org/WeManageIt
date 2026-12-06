@@ -85,7 +85,7 @@ const card = (text) => cards().filter({ hasText: text });
 const preview = () =>
   gallery().getByRole("complementary", { name: "Template preview" });
 async function newMenu(item) {
-  await page.getByRole("button", { name: "New Flow options" }).click();
+  await page.getByRole("button", { name: "New Flow options" }).first().click();
   await page.getByRole("menuitem", { name: new RegExp("^" + item) }).click();
 }
 
@@ -96,7 +96,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-templates-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();

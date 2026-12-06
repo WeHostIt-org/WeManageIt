@@ -69,7 +69,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-apps-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -96,10 +96,10 @@ try {
   await expect(page.getByText("No apps yet")).toBeVisible();
 
   // A React app from its template.
-  await page.getByRole("button", { name: "New app" }).click();
+  await page.getByRole("button", { name: "New app" }).first().click();
   const dialog = page.locator("dialog", { hasText: "New app" });
   await dialog.getByLabel("App name").fill("Orders board");
-  await dialog.getByRole("button", { name: "Create app" }).click();
+  await dialog.getByRole("button", { name: "Create app" }).first().click();
   const files = page.getByRole("navigation", { name: "Files" });
   await expect(
     files.getByRole("button", { name: "backend/hello.ts" }),

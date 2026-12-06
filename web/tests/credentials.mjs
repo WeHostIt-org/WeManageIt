@@ -132,7 +132,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-cr-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -149,7 +149,7 @@ try {
   await page.goto(base + "/#Connections");
   await page.getByRole("tab", { name: /Credentials/ }).click();
   await expect(page.getByText("No credentials yet")).toBeVisible();
-  await page.getByRole("button", { name: "New credential" }).click();
+  await page.getByRole("button", { name: "New credential" }).first().click();
   const create = page.getByRole("region", { name: "New credential" });
   await create.getByLabel(fieldLabel("Name")).fill("acme-oauth");
   await create.getByLabel("Type").selectOption({ label: "OAuth2" });
@@ -163,7 +163,10 @@ try {
   await create
     .getByLabel("Allowed hosts *")
     .fill(`127.0.0.1:${provider.address().port}`);
-  await create.getByRole("button", { name: "Create credential" }).click();
+  await create
+    .getByRole("button", { name: "Create credential" })
+    .first()
+    .click();
 
   const table = page.getByRole("table", { name: "Credentials" });
   await expect(table).toContainText("acme-oauth");

@@ -67,7 +67,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-dt-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -124,12 +124,12 @@ try {
   await page.reload();
 
   // A table from the form, with its SQL previewed before it runs.
-  await page.getByRole("button", { name: "New table" }).click();
+  await page.getByRole("button", { name: "New table" }).first().click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Table name").fill("orders");
-  await dialog.getByRole("button", { name: "Add a column" }).click();
+  await dialog.getByRole("button", { name: "Add a column" }).first().click();
   await dialog.getByLabel("Column name").nth(1).fill("item");
-  await dialog.getByRole("button", { name: "Add a column" }).click();
+  await dialog.getByRole("button", { name: "Add a column" }).first().click();
   await dialog.getByLabel("Column name").nth(2).fill("qty");
   await dialog.getByLabel("Column type").nth(2).selectOption("integer");
   await dialog.getByLabel("Column default").nth(2).selectOption("0");
@@ -146,11 +146,11 @@ try {
 
   // Rows: add, edit.
   await tree.getByRole("button", { name: "orders" }).click();
-  await page.getByRole("button", { name: "Add row" }).click();
+  await page.getByRole("button", { name: "Add row" }).first().click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel(/^item/).fill("lamp");
   await dialog.getByLabel(/^qty/).fill("2");
-  await dialog.getByRole("button", { name: "Add row" }).click();
+  await dialog.getByRole("button", { name: "Add row" }).first().click();
   const rows = page.getByRole("table", { name: "Rows" });
   await expect(rows).toContainText("lamp");
   await page.getByRole("button", { name: "Edit row 1" }).click();

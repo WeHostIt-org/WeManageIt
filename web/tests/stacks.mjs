@@ -162,7 +162,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-compose-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
@@ -195,7 +195,10 @@ try {
       "browser-shared-secret",
     ),
   );
-  await page.getByRole("button", { name: "New Value", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Value", exact: true })
+    .first()
+    .click();
   await page.getByLabel(fieldLabel("Shared value name")).fill("APP_REGION");
   await page.getByLabel(fieldLabel("Value type")).selectOption("variable");
   await page.getByLabel(fieldLabel("Shared value")).fill("ca-central");
@@ -268,6 +271,7 @@ try {
   await api(`/jobs/${job.id}/cancel`, "POST");
   await page
     .getByRole("button", { name: "Import Project", exact: true })
+    .first()
     .click();
   await page
     .getByRole("button", { name: "Select imported-app", exact: true })
@@ -275,11 +279,16 @@ try {
   await page
     .getByLabel(fieldLabel("Compose YAML"))
     .fill("services:\n  worker:\n    image: alpine:latest\n");
-  await page.getByRole("button", { name: "Import Stack", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Import Stack", exact: true })
+    .first()
+    .click();
   await expect(
     page.getByRole("button", { name: "Deploy worker", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^app Production fixture$/ }).click();
+  await page
+    .getByRole("button", { name: /^app Production fixture( |$)/ })
+    .click();
   await page.getByLabel(fieldLabel("Compose source")).selectOption("host");
   await page
     .getByLabel(fieldLabel("Host Compose files"))
@@ -301,7 +310,10 @@ try {
   });
   await page.reload();
   await go("Compose Stacks");
-  await page.getByRole("button", { name: "New Stack", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Stack", exact: true })
+    .first()
+    .click();
   const index = page.getByRole("navigation", { name: "Stack settings" });
   for (const section of [
     "Source",
@@ -328,7 +340,10 @@ try {
   await page
     .getByLabel(fieldLabel("File paths"))
     .fill("compose.yaml\ncompose.prod.yaml");
-  await page.getByRole("button", { name: "Add Env File", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add Env File", exact: true })
+    .first()
+    .click();
   await page.getByLabel(fieldLabel("Env file 1")).fill("common.env");
   await page.getByText("Webhook enabled", { exact: true }).click();
   await page
@@ -392,7 +407,9 @@ try {
   // Reload abandons the deliberately rejected host edit; the saved editor bundle persists.
   await page.reload();
   await go("Compose Stacks");
-  await page.getByRole("button", { name: /^app Production fixture$/ }).click();
+  await page
+    .getByRole("button", { name: /^app Production fixture( |$)/ })
+    .click();
   await expect(page.getByLabel(fieldLabel("Override 1 filename"))).toHaveValue(
     "production.yaml",
   );
@@ -412,6 +429,7 @@ try {
   await go("Containers");
   await page
     .getByRole("button", { name: "Create Container", exact: true })
+    .first()
     .click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel(fieldLabel("Name")).fill("shared-app");
@@ -426,6 +444,7 @@ try {
   );
   await editor
     .getByRole("button", { name: "Create Container", exact: true })
+    .first()
     .click();
   const response = await created;
   assert.equal(response.status(), 202);

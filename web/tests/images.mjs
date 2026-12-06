@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts
 // the server itself. WMI_FIXTURE_CERT/KEY serve both fixtures over HTTPS.
@@ -239,7 +239,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-images-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   for (const [path, body] of [
     [
@@ -276,9 +276,7 @@ try {
       201,
     );
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Images", exact: true })
-    .click();
+  await openPage(page, "Images");
   const table = page.getByRole("table", { name: "Images" });
   await expect(table.locator("tbody tr")).toHaveCount(3);
   await expect(page.getByRole("status").first()).toContainText(
@@ -367,9 +365,7 @@ try {
     "images-operator",
     "browser-images-operator-2026",
   );
-  await navigation(operator.page)
-    .getByRole("button", { name: "Images", exact: true })
-    .click();
+  await openPage(operator.page, "Images");
   await expect(
     operator.page.getByRole("button", { name: "Check for updates" }),
   ).toBeVisible();
@@ -381,9 +377,7 @@ try {
   ).toHaveCount(0);
   await operator.context.close();
   const viewer = await signIn("images-viewer", "browser-images-viewer-2026");
-  await navigation(viewer.page)
-    .getByRole("button", { name: "Images", exact: true })
-    .click();
+  await openPage(viewer.page, "Images");
   await expect(
     viewer.page.getByRole("table", { name: "Images" }).locator("tbody tr"),
   ).toHaveCount(3);

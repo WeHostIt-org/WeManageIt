@@ -78,7 +78,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-schedules-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -99,7 +99,10 @@ try {
   await nav("Schedules");
 
   // The builder writes cron; an Action's inputs become the arguments.
-  await page.getByRole("button", { name: "New Schedule", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Schedule", exact: true })
+    .first()
+    .click();
   await editor().getByLabel(fieldLabel("Schedule name")).fill("weekly report");
   await editor().getByLabel("Runs").selectOption({ label: "report" });
   await editor().getByLabel("Frequency").selectOption("weekly");
@@ -130,7 +133,10 @@ try {
   assert.ok(saved.primary && saved.errorHandlerId, JSON.stringify(saved));
 
   // A one-time run.
-  await page.getByRole("button", { name: "New Schedule", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Schedule", exact: true })
+    .first()
+    .click();
   await editor().getByLabel(fieldLabel("Schedule name")).fill("one-off");
   await editor().getByLabel("Runs").selectOption({ label: "report" });
   await editor().getByRole("button", { name: "Once", exact: true }).click();

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine over TLS. Optional executable mode starts the server.
@@ -131,7 +131,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-organization-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = JSON.parse(
     (
@@ -194,10 +194,21 @@ try {
   // Global search: a stack service opens the stack filtered to it.
   await page.keyboard.press("/");
   await expect(searchBox()).toBeFocused();
-  await search("redis");
   const results = page.getByRole("listbox", { name: "Search results" });
+  // Search reads containers from the engines once a minute, so the
+  // fixture engine's containers can take that long to appear.
+  await expect
+    .poll(
+      async () => {
+        await search("");
+        await search("redis");
+        return results.getByRole("option", { name: /redis-cache/ }).count();
+      },
+      { timeout: 75000, intervals: [3000] },
+    )
+    .toBeGreaterThan(0);
   await expect(results.getByRole("option", { name: /^cache/ })).toContainText(
-    "shop · redis:7",
+    "shop · production · redis:7",
   );
   await expect(
     results.getByRole("option", { name: /redis-cache/ }),
@@ -254,13 +265,14 @@ try {
   await expect(page.locator(".table-footer")).toContainText("21 of 60");
 
   // Resource details: description, tags and quick links on a stack.
-  await navigation().getByRole("button", { name: "Resources" }).click();
+  await openPage(page, "Resources");
   const table = page.getByRole("table", { name: "Resources" });
   await expect(table).toContainText("Compose Stack");
   await expect(table).toContainText("Weekly capacity report");
   await table
     .getByRole("row", { name: /shop/ })
     .getByRole("button", { name: "Add details" })
+    .first()
     .click();
   const editor = page.locator("dialog", { hasText: "Details · shop" });
   await editor
@@ -306,11 +318,14 @@ try {
     .getByRole("button", { name: /^Environments/ })
     .click();
   const card = page.locator("article", { hasText: "production" });
-  await card.getByRole("button", { name: "Add details" }).click();
-  await page.locator("dialog").getByLabel("Description").fill("Main site");
-  await page.locator("dialog").getByLabel("Tags").fill("eu, critical");
+  await card.getByRole("button", { name: "Add details" }).first().click();
   await page
-    .locator("dialog")
+    .locator("dialog[open]")
+    .getByLabel("Description")
+    .fill("Main site");
+  await page.locator("dialog[open]").getByLabel("Tags").fill("eu, critical");
+  await page
+    .locator("dialog[open]")
     .getByRole("button", { name: "Save details" })
     .click();
   await expect(card).toContainText("Main site");
@@ -340,7 +355,7 @@ try {
   );
   await page.getByRole("radio", { name: "High" }).check();
   await expect(page.locator("html")).toHaveAttribute("data-contrast", "more");
-  await navigation().getByRole("button", { name: "Overview" }).click();
+  await openPage(page, "Overview");
   await shot("overview-dark-contrast.png");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -390,7 +405,7 @@ try {
   const viewerStatus = viewer.getByRole("region", { name: "Workspace status" });
   await expect(viewerStatus).toContainText("Alerts");
   await expect(viewerStatus).not.toContainText("Executions");
-  await navigation(viewer).getByRole("button", { name: "Resources" }).click();
+  await openPage(viewer, "Resources");
   const viewerTable = viewer.getByRole("table", { name: "Resources" });
   await expect(viewerTable.locator("tbody tr")).toHaveCount(1);
   await expect(viewerTable).toContainText("Main site");
@@ -422,7 +437,7 @@ try {
   await viewerContext.close();
 
   // Mobile layout with the search in the top bar.
-  await navigation().getByRole("button", { name: "Overview" }).click();
+  await openPage(page, "Overview");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(
     () => document.querySelector(".sidebar").getBoundingClientRect().right <= 1,

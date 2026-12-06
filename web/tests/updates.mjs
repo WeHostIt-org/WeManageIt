@@ -5,7 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine and registry over TLS. Optional executable mode starts the server.
@@ -190,7 +190,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-updates-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = JSON.parse(
     (
@@ -235,7 +235,7 @@ try {
   await page.reload();
 
   // Settings: on by default; add a notification webhook.
-  await navigation().getByRole("button", { name: "Image updates" }).click();
+  await openPage(page, "Image updates");
   await expect(page.getByText("Nothing checked yet")).toBeVisible();
   const summary = page.getByLabel("Update summary");
   await expect(summary).toContainText("On");
@@ -249,7 +249,7 @@ try {
   await expect(page.locator("form")).toContainText("A webhook is configured");
 
   // Check now: web has an update, api is current; the webhook is notified.
-  await page.getByRole("button", { name: "Check now" }).click();
+  await page.getByRole("button", { name: "Check now" }).first().click();
   const output = page.getByLabel("Execution output");
   await expect(output).toContainText(
     `update available for ${host}/team/web:1`,
@@ -304,19 +304,20 @@ try {
     });
 
   // The dashboard and Procedures.
-  await navigation().getByRole("button", { name: "Overview" }).click();
+  await openPage(page, "Overview");
+  // The overview counts image updates and lists them under Needs Attention.
   await expect(
-    page.getByRole("region", { name: "Workspace status" }),
-  ).toContainText("1 container on older images");
-  await navigation().getByRole("button", { name: "Procedures" }).click();
-  await page.getByRole("button", { name: "Create Procedure" }).click();
+    page.getByRole("region", { name: "Needs Attention" }),
+  ).toContainText("1 image update waiting");
+  await openPage(page, "Procedures");
+  await page.getByRole("button", { name: "Create Procedure" }).first().click();
   await page
-    .locator("dialog")
+    .locator("dialog[open]")
     .getByLabel(fieldLabel("Action 1.1"))
     .selectOption("image.updates");
-  await expect(page.locator("dialog")).toContainText("production");
+  await expect(page.locator("dialog[open]")).toContainText("production");
   await page
-    .locator("dialog")
+    .locator("dialog[open]")
     .getByRole("button", { name: "Close dialog" })
     .click();
 
@@ -333,9 +334,7 @@ try {
     .fill("browser-updates-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();
-  await navigation(viewer)
-    .getByRole("button", { name: "Image updates" })
-    .click();
+  await openPage(viewer, "Image updates");
   await expect(viewer.getByRole("table", { name: "Images" })).toContainText(
     "Update available",
   );

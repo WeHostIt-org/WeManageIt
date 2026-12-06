@@ -84,7 +84,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-executions-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -107,7 +107,9 @@ try {
 
   // --- An empty history, then a paused queue ---
   await page.goto(base + "/#Executions");
-  await expect(page.getByRole("heading", { name: "Executions" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Executions", level: 1 }),
+  ).toBeVisible();
   await expect(page.getByText("No executions yet")).toBeVisible();
   await expect(page.getByText("Queue running")).toBeVisible();
   await page.getByRole("button", { name: "Pause Queue", exact: true }).click();
@@ -188,7 +190,7 @@ try {
   await expect(
     page.getByRole("button", { name: "Failed", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  assert.equal(await hash(), "#Executions?q=state:failed");
+  await expect.poll(hash).toBe("#Executions?q=state:failed");
   await expect(row("Action: greet")).toHaveCount(0);
   await page.reload();
   await expect(page.getByLabel("Filter executions")).toHaveValue(
@@ -211,7 +213,7 @@ try {
   await expect(filter).toHaveValue("kind:action.run ");
   await filter.pressSequentially("boom");
   await filter.press("Enter");
-  assert.equal(await hash(), "#Executions?q=kind:action.run+boom");
+  await expect.poll(hash).toBe("#Executions?q=kind:action.run+boom");
   await expect(row("Action: fail")).toBeVisible();
   await expect(row("Action: greet")).toHaveCount(0);
   await expect(
@@ -318,7 +320,7 @@ try {
     const p = await phone.newPage();
     p.on("pageerror", (e) => errors.push(e.message));
     await p.goto(base + "/#Executions");
-    await p.getByRole("heading", { name: "Executions" }).waitFor();
+    await p.getByRole("heading", { name: "Executions", level: 1 }).waitFor();
     await p.locator("tbody .row-link").first().waitFor();
     const wide = await p.evaluate(
       () => document.scrollingElement.scrollWidth - window.innerWidth,

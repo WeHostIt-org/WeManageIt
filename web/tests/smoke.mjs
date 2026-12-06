@@ -17,8 +17,11 @@ const browser = await chromium.launch({
     ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
     : {}),
 });
+// The service worker fetches the app's scripts itself, out of reach of
+// page.route, so the stale-bundle check below could not fail a chunk.
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
+  serviceWorkers: "block",
 });
 const page = await context.newPage();
 const errors = [];
@@ -66,7 +69,7 @@ try {
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("browser-admin");
   await page.getByLabel(fieldLabel("Password")).fill(password);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   assert.equal(await page.getByText("Every Fleet Starts with One").count(), 1);
   if (process.env.WMI_SCREENSHOT_DIR)
@@ -133,7 +136,10 @@ try {
   await page
     .getByLabel(fieldLabel("Passkey name"))
     .fill("Browser authenticator");
-  await page.getByRole("button", { name: "Add Passkey", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add Passkey", exact: true })
+    .first()
+    .click();
   await page.getByLabel(fieldLabel("Recovery codes")).waitFor();
   const recovery = (
     await page.getByLabel(fieldLabel("Recovery codes")).inputValue()
@@ -147,6 +153,7 @@ try {
     .fill("Read-only browser key");
   await page
     .getByRole("button", { name: "Create API Key", exact: true })
+    .first()
     .click();
   const apiKey = await page.getByLabel(fieldLabel("New API key")).inputValue();
   assert.equal(
@@ -184,6 +191,7 @@ try {
   await providersTab();
   await page
     .getByRole("button", { name: "Add Identity Provider", exact: true })
+    .first()
     .click();
   await page
     .getByRole("radiogroup", { name: "Provider template" })
@@ -207,11 +215,13 @@ try {
   await signup.goto(base);
   await signup
     .getByRole("button", { name: "Create an Account", exact: true })
+    .first()
     .click();
   await signup.getByLabel(fieldLabel("Username")).fill("pending-member");
   await signup.getByLabel(fieldLabel("Password")).fill(password);
   await signup
     .getByRole("button", { name: "Create Account", exact: true })
+    .first()
     .click();
   await signup
     .getByText(
@@ -378,11 +388,15 @@ try {
   await go(page, "Servers");
   await page
     .getByRole("button", { name: "Create Onboarding Key", exact: true })
+    .first()
     .click();
   await page.getByLabel(fieldLabel("Key name")).fill("Fleet onboarding");
   await page.getByLabel("Default tags").fill("production, toronto");
   await page.getByLabel("Maximum enrolments").fill("2");
-  await page.getByRole("button", { name: "Create Key", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Create Key", exact: true })
+    .first()
+    .click();
   const enrollmentKey = await page
     .getByLabel(fieldLabel("Onboarding key"))
     .inputValue();
@@ -507,6 +521,7 @@ try {
   ]) {
     await page
       .getByRole("button", { name: "Add Account", exact: true })
+      .first()
       .click();
     await page.getByLabel(fieldLabel("Account name")).fill(name);
     await page.getByLabel(fieldLabel("Account address")).fill(address);
@@ -530,6 +545,7 @@ try {
   ]) {
     await page
       .getByRole("button", { name: "Add Repository", exact: true })
+      .first()
       .click();
     await page.getByLabel(fieldLabel("Repository name")).fill(name);
     await page.getByLabel(fieldLabel("Repository URL")).fill(address);
@@ -648,13 +664,20 @@ try {
   await go(page, "Containers");
   await page
     .getByRole("button", { name: "Create Container", exact: true })
+    .first()
     .click();
   await page.getByLabel(fieldLabel("Name")).fill("browser-container");
   await page.getByLabel(fieldLabel("Image")).fill("nginx:alpine");
   await page.getByLabel(fieldLabel("Network")).fill("bridge");
-  await page.getByRole("button", { name: "Add Port", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add Port", exact: true })
+    .first()
+    .click();
   await page.getByLabel(fieldLabel("Protocol 1")).selectOption("udp");
-  await page.getByRole("button", { name: "Add Mount", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Add Mount", exact: true })
+    .first()
+    .click();
   await page.getByLabel(fieldLabel("Mount type 1")).selectOption("bind");
   await page.getByLabel(fieldLabel("Source 1")).fill("/srv/data");
   await page.getByLabel(fieldLabel("Container path 1")).fill("/data");
@@ -673,6 +696,7 @@ try {
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Create Container", exact: true })
+    .first()
     .click();
   await page
     .getByRole("dialog")
@@ -852,10 +876,15 @@ try {
     .click();
   await page.getByLabel("Workspace name").fill("Browser Test Workspace");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await page.getByText("Workspace settings saved.").waitFor();
+  await page.getByText("Saved.", { exact: true }).waitFor();
+  // Accounts are under People & Access.
+  await page
+    .getByRole("tablist", { name: "Settings categories" })
+    .getByRole("tab", { name: /^People & Access/ })
+    .click();
   await page.getByLabel("New username").fill("browser-viewer");
   await page.getByLabel("Initial password").fill(password);
-  await page.getByRole("button", { name: "Add user" }).click();
+  await page.getByRole("button", { name: "Add user" }).first().click();
   await page.getByText("User created.").waitFor();
   await go(page, "Activity");
   await page.getByRole("cell", { name: "user.create", exact: true }).waitFor();

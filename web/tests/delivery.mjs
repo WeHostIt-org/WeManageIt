@@ -86,7 +86,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-delivery-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -109,7 +109,7 @@ try {
   await area("Automation");
   await nav("Triggers");
   await expect(page.getByText("No triggers in this workspace")).toBeVisible();
-  await page.getByRole("button", { name: "New trigger" }).click();
+  await page.getByRole("button", { name: "New trigger" }).first().click();
   const dialog = page.locator("dialog", { hasText: "New trigger" });
   await dialog.getByLabel("Name").fill("grid");
   await dialog.getByLabel("Source").selectOption({ label: "Azure Event Grid" });
@@ -183,7 +183,7 @@ try {
 
   // --- Workers: a group and its token ---
   await nav("Workers");
-  await page.getByRole("button", { name: "New worker group" }).click();
+  await page.getByRole("button", { name: "New worker group" }).first().click();
   const wg = page.locator("dialog", { hasText: "New worker group" });
   await wg.getByLabel("Name").fill("gpu");
   await wg.getByLabel("Tags").fill("gpu, cuda");
@@ -241,7 +241,7 @@ try {
   await page.getByLabel("Tested item").fill("greet");
   await page.getByLabel("Tested kind").selectOption({ label: "Action" });
   await page.getByLabel("Test Action").selectOption({ label: "greet-test" });
-  await page.getByRole("button", { name: "Add test" }).click();
+  await page.getByRole("button", { name: "Add test" }).first().click();
   await expect(page.getByRole("region", { name: "CI tests" })).toContainText(
     "greet-test",
   );

@@ -75,7 +75,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-inventory-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.waitForURL(/#Overview|\/$/);
   // The session cookie is set once setup finishes.
   await expect

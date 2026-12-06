@@ -70,7 +70,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-addon-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -104,9 +104,10 @@ try {
       /Unlike plugins, they don't manage an outside product; they extend Core\./,
     ),
   ).toBeVisible();
-  await expect(section.getByRole("article")).toHaveCount(11);
+  // One card per add-on in Core's catalogue (internal/modules/addons/catalog).
+  await expect(section.getByRole("article")).toHaveCount(18);
   await expect(section.getByText("Core add-on", { exact: true })).toHaveCount(
-    11,
+    18,
   );
   const card = (name) =>
     section.getByRole("article").filter({
@@ -117,7 +118,7 @@ try {
   await expect(card("Ollama").getByText("Heavy · opt-in")).toBeVisible();
   await expect(card("Meilisearch").getByText("Not used by Core")).toBeVisible();
   await expect(
-    card("VictoriaMetrics").getByText("Core integration planned"),
+    card("VictoriaMetrics").getByText("Used by Core today"),
   ).toBeVisible();
   await expect(card("Garage").getByText("Used by Core today")).toBeVisible();
   await expect(card("Garage").getByText("Not installed")).toBeVisible();
@@ -129,9 +130,10 @@ try {
     .getByRole("navigation", { name: "Marketplace sections" })
     .getByRole("button", { name: /Core Add-Ons/ })
     .click();
-  await expect(addonsSection().getByRole("article")).toHaveCount(11);
+  await expect(addonsSection().getByRole("article")).toHaveCount(18);
   await page.getByRole("searchbox").fill("push notifications");
-  await expect(addonsSection().getByRole("article")).toHaveCount(1);
+  // ntfy, and Apprise API, which also sends push notifications.
+  await expect(addonsSection().getByRole("article")).toHaveCount(2);
   await expect(
     addonsSection().getByRole("button", { name: /^ntfy: Core add-on details/ }),
   ).toBeVisible();

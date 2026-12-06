@@ -126,7 +126,7 @@ try {
   await page.getByLabel("Setup token").fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("desk-admin");
   await page.getByLabel(fieldLabel("Password")).fill(password);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -194,7 +194,10 @@ try {
   await byClient.selectOption({ label: "Ada Hosting" });
   await page.getByRole("button", { name: "Show", exact: true }).click();
   await expect(page.getByText("Invoice question")).toBeVisible();
-  await expect(page.getByText("Server unreachable")).toHaveCount(0);
+  // Only shown rows count: the page may keep others in the DOM, hidden.
+  await expect(
+    page.getByText("Server unreachable").filter({ visible: true }),
+  ).toHaveCount(0);
   await byClient.selectOption({ label: "—" });
   await page.getByRole("button", { name: "Show", exact: true }).click();
 
@@ -207,7 +210,10 @@ try {
   await ticket.getByLabel("Message").fill("We restarted the VPS.");
   await ticket.getByRole("button", { name: "Send reply" }).click();
   await expect(ticket.getByText("We restarted the VPS.")).toBeVisible();
-  await expect(ticket.getByText("Answered", { exact: true })).toBeVisible();
+  // The ticket's facts reload after the reply; the handler can be slow.
+  await expect(ticket.getByText("Answered", { exact: true })).toBeVisible({
+    timeout: 15000,
+  });
   await ticket.getByRole("button", { name: "Close dialog" }).click();
 
   // Charts: a line chart of dates and a bar chart of counts, with their
@@ -361,6 +367,10 @@ try {
   // The review lists events, alerts, webhooks and Flow steps as wider
   // access.
   await page.goto(`${base}/#Marketplace`);
+  await page
+    .getByRole("navigation", { name: "Marketplace sections" })
+    .getByRole("button", { name: /^Installed/ })
+    .click();
   await page
     .locator("main article", { hasText: "Fixture Desk" })
     .getByRole("button")

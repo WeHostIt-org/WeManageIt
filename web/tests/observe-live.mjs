@@ -92,7 +92,10 @@ try {
   await a.page.getByLabel("Setup token").fill(token);
   await a.page.getByLabel(fieldLabel("Username")).fill(username);
   await a.page.getByLabel(fieldLabel("Password")).fill(password);
-  await a.page.getByRole("button", { name: "Create Workspace" }).click();
+  await a.page
+    .getByRole("button", { name: "Create Workspace" })
+    .first()
+    .click();
   await a.page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -149,11 +152,14 @@ try {
   // other; an open edit dialog follows a change made elsewhere.
   await open(a, "silences", "Silences");
   await open(b, "silences", "Silences");
-  await a.page.getByRole("button", { name: "New Silence" }).click();
+  await a.page.getByRole("button", { name: "New Silence" }).first().click();
   let dialog = a.page.getByRole("dialog", { name: "New Silence" });
   await dialog.getByLabel("Value of matcher 1").fill("LiveCheck");
   await dialog.getByLabel("Comment").fill("Planned work from window A");
-  await dialog.getByRole("button", { name: "Create the Silence" }).click();
+  await dialog
+    .getByRole("button", { name: "Create the Silence" })
+    .first()
+    .click();
   await expect(dialog).toHaveCount(0);
   const row = b.page.getByRole("row", { name: /Planned work from window A/ });
   await expect(row).toBeVisible(soon);

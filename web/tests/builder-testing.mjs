@@ -127,7 +127,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-testing-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -232,7 +232,7 @@ try {
     await panel().getByRole("button", { name: "Close node details" }).click();
   await http.click();
   await tab("Settings").click();
-  await panel().getByRole("button", { name: "Import cURL" }).click();
+  await panel().getByRole("button", { name: "Import cURL" }).first().click();
   const curl = page.getByRole("dialog", { name: "Import cURL" });
   await curl
     .getByLabel("cURL command")

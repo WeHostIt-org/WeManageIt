@@ -85,7 +85,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-settings-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await expect(page.getByText("Workspace area")).toBeVisible({
     timeout: 30000,
   });
@@ -101,6 +101,7 @@ try {
     "People & Access",
     "Security",
     "Notifications",
+    "Flows",
     "Observability",
     "Search",
     "Updates & Platform",

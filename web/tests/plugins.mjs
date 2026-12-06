@@ -193,7 +193,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-plugin-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -339,7 +339,7 @@ try {
   await page.getByRole("button", { name: /^Installed/ }).click();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Fixture Mail", exact: true })
+    .getByRole("button", { name: /^Fixture Mail: details/ })
     .click();
   await page.getByRole("button", { name: "Uninstall" }).click();
   await page

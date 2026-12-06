@@ -268,7 +268,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -625,7 +625,10 @@ try {
 
   // Recovery media.
   await page.getByLabel("Recovery Server name").fill("recovery-2026");
-  await page.getByRole("button", { name: "Create recovery command" }).click();
+  await page
+    .getByRole("button", { name: "Create recovery command" })
+    .first()
+    .click();
   assert.equal(installed.method, "recovery");
   await expect(page.getByLabel("Command for the live system")).toHaveValue(
     /--method recovery/,
@@ -668,7 +671,7 @@ try {
     return json(r, []);
   });
   await page.getByRole("tab", { name: "Policies" }).click();
-  await page.getByRole("button", { name: "New policy" }).click();
+  await page.getByRole("button", { name: "New policy" }).first().click();
   await page.getByLabel(fieldLabel("Name")).fill("shop");
   await page.getByLabel("Kind").first().selectOption("container");
   await page.getByLabel(fieldLabel("Container")).fill("shop-db");

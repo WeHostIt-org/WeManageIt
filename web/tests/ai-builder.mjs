@@ -216,7 +216,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-ai-builder-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -263,7 +263,7 @@ try {
   await page.getByRole("button", { name: "Build With AI" }).click();
   const build = page.getByRole("complementary", { name: "Build With AI" });
   await build.getByLabel("Model Credential").selectOption(cred.id);
-  await build.getByRole("tab", { name: "Create" }).click();
+  await build.getByRole("button", { name: "Create", exact: true }).click();
   await build
     .getByLabel("Describe the Flow")
     .fill("Greet whoever runs this by name");
@@ -318,15 +318,18 @@ try {
 
   // --- Evaluations: import cases, run on v3, see the scores live ---
   await tab("Evaluations");
-  await page.getByRole("button", { name: "New Evaluation" }).click();
+  await page.getByRole("button", { name: "New Evaluation" }).first().click();
   const editor = page.getByRole("dialog", { name: "New Evaluation" });
   await editor.getByLabel(fieldLabel("Name")).fill("Greetings");
   await editor.getByLabel("Field").fill("reply");
-  await editor.getByRole("button", { name: "Add Check" }).click();
+  await editor.getByRole("button", { name: "Add Check" }).first().click();
   await editor.getByLabel("Check").nth(1).selectOption("judge");
   await editor.getByLabel("Rubric").fill("Is the reply friendly?");
   await editor.getByLabel("Model Credential").selectOption(cred.id);
-  await editor.getByRole("button", { name: "Create Evaluation" }).click();
+  await editor
+    .getByRole("button", { name: "Create Evaluation" })
+    .first()
+    .click();
   await expect(page.locator(".ev-head h3")).toHaveText("Greetings");
   await page.getByRole("button", { name: "Import" }).click();
   const importer = page.getByRole("dialog", { name: "Import Cases" });

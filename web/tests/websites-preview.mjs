@@ -128,7 +128,7 @@ try {
     .fill("browser-sites-password-2026");
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/auth/setup") && r.ok()),
-    page.getByRole("button", { name: "Create workspace" }).click(),
+    page.getByRole("button", { name: "Create workspace" }).first().click(),
   ]);
 
   // A real site connection; its repository is never fetched here.

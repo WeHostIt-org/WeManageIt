@@ -104,7 +104,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-dependencies-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -125,7 +125,7 @@ try {
   await expect(sets).toContainText("No dependency sets in this workspace.");
 
   // A set with a bad line is refused; a default npm set is kept.
-  await sets.getByRole("button", { name: "New set" }).click();
+  await sets.getByRole("button", { name: "New set" }).first().click();
   await sets.getByLabel("Set name").fill("bad");
   await sets.getByLabel("Packages").fill("not $valid");
   await sets.getByRole("button", { name: "Save set" }).click();

@@ -84,7 +84,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-schedule-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -117,7 +117,10 @@ try {
   });
   await page.reload();
   await openAutomation("Schedules");
-  await page.getByRole("button", { name: "New Schedule", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Schedule", exact: true })
+    .first()
+    .click();
   await page
     .getByLabel(fieldLabel("Schedule name"))
     .fill("Nightly production refresh");

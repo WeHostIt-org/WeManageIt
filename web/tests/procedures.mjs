@@ -85,7 +85,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-procedure-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -103,6 +103,7 @@ try {
   await expect(page.getByText("Give repeatable work a routine")).toBeVisible();
   await page
     .getByRole("button", { name: "Create Procedure", exact: true })
+    .first()
     .click();
   await page
     .getByLabel(fieldLabel("Procedure name"))
@@ -114,7 +115,7 @@ try {
   await page.getByLabel(fieldLabel("Action 1.1")).selectOption("image.pull");
   await page.getByRole("checkbox", { name: /Production north/ }).check();
   await page.getByLabel("Public image reference").fill("alpine:latest");
-  await page.getByRole("button", { name: "Add next stage" }).click();
+  await page.getByRole("button", { name: "Add next stage" }).first().click();
   await page
     .getByLabel(fieldLabel("Stage 2 name"))
     .fill("Refresh application image");

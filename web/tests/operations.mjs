@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Backups, alerting, log access settings and the container log viewer,
 // inspection and command dialogs. Backups and Alerters run against the real
@@ -84,7 +84,7 @@ const area = async (name) => {
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page
     .getByRole("navigation", { name: "Workspace areas" })
-    .getByRole("button", { name: new RegExp("^" + name) })
+    .getByRole("button", { name: new RegExp("^" + name, "i") })
     .click();
 };
 
@@ -95,26 +95,24 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-operations-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
 
   // Backups: a manual snapshot, retention, download and delete.
   await area("Backup & Recovery");
-  await navigation()
-    .getByRole("button", { name: "Backups", exact: true })
-    .click();
+  await openPage(page, "Backups");
   await page.getByRole("tab", { name: "Core database" }).click();
   await expect(page.getByText("No snapshots yet")).toBeVisible();
-  await page.getByRole("button", { name: "Back up now" }).click();
+  await page.getByRole("button", { name: "Back up now" }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Wrote wemanageit-", { timeout: 20000 });
   await expect(dialog).toContainText("master.key");
   await dialog.getByRole("button", { name: "Close dialog" }).click();
   const snapshots = page.getByRole("table", { name: "Snapshots" });
   await expect(snapshots.getByRole("row")).toHaveCount(2);
-  await expect(snapshots).toContainText("Back Up Now");
+  await expect(snapshots).toContainText("Back up now");
   await expect(snapshots).toContainText("ops-admin");
   const name = (await snapshots.locator("strong.mono").textContent()).trim();
   const download = page.waitForEvent("download");
@@ -135,14 +133,12 @@ try {
   // Channels (Alerters): create a webhook, send a test, keep its secret on
   // edit. They live in the Notifications workspace.
   await area("Notifications");
-  await navigation()
-    .getByRole("button", { name: "Channels", exact: true })
-    .click();
+  await openPage(page, "Channels");
   await expect(page.getByText("No Channels Yet")).toBeVisible();
-  await page.getByRole("button", { name: "Add Channel" }).click();
+  await page.getByRole("button", { name: "Add Channel" }).first().click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Name").fill("Ops webhook");
-  await editor.getByLabel("Destination").selectOption("webhook");
+  await editor.getByLabel(fieldLabel("Destination")).selectOption("webhook");
   await editor.getByLabel("URL").fill(hookURL);
   await editor.getByLabel("Signing secret").fill("browser-secret");
   await editor.getByLabel("Stack unhealthy or down").uncheck();
@@ -233,9 +229,7 @@ try {
     });
   });
   await area("Overview");
-  await navigation()
-    .getByRole("button", { name: "Alerts", exact: true })
-    .click();
+  await openPage(page, "Alerts");
   await page.getByLabel("Alerts to show").selectOption("all");
   const table = page.getByRole("table", { name: "Alerts" });
   await expect(table).toContainText(
@@ -251,6 +245,7 @@ try {
 
   // Settings: who reads logs and inspections.
   await administration().getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "People & Access" }).click();
   await page.getByLabel("Who can read logs").selectOption("viewer");
   await page.getByLabel("Who can inspect containers").selectOption("operator");
   await page
@@ -379,9 +374,7 @@ try {
     return route.fallback();
   });
   await area("Infrastructure");
-  await navigation()
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
+  await openPage(page, "Containers");
   await page.getByLabel("Environment").selectOption(id);
   await page
     .getByRole("button", { name: /^Logs of / })
@@ -432,7 +425,7 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Close dialog" })
     .click();
-  await page.getByRole("button", { name: "Create container" }).click();
+  await page.getByRole("button", { name: "Create container" }).first().click();
   const create = page.getByRole("dialog");
   await create.getByLabel(fieldLabel("Name")).fill("limited");
   await create.getByLabel(fieldLabel("Image")).fill("nginx:1");
@@ -441,7 +434,10 @@ try {
     .fill(
       "--memory 512m --health-cmd 'curl -f http://localhost/' --cap-drop=ALL",
     );
-  await create.getByRole("button", { name: "Create container" }).click();
+  await create
+    .getByRole("button", { name: "Create container" })
+    .first()
+    .click();
   await expect
     .poll(() => created?.args)
     .toEqual([

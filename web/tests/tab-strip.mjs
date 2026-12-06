@@ -63,7 +63,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-tabs-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   // Setup signs in; wait for the app before moving on.
   await expect(page.getByText("Workspace area")).toBeVisible({
     timeout: 30000,

@@ -667,7 +667,11 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("graphite-evidence-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
+  // Signed in once the overview shows; network idle can come before that.
+  await page
+    .getByRole("heading", { name: "Operations Overview", exact: true })
+    .waitFor();
   await page.waitForLoadState("networkidle");
   await api("/jobs/settings", "PUT", {
     concurrency: 2,

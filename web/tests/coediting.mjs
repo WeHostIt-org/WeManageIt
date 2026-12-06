@@ -95,7 +95,7 @@ try {
   await kyle
     .getByLabel(fieldLabel("Password"))
     .fill("browser-coediting-password-2026");
-  await kyle.getByRole("button", { name: "Create workspace" }).click();
+  await kyle.getByRole("button", { name: "Create workspace" }).first().click();
   await kyle
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();

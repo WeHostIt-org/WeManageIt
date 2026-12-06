@@ -85,7 +85,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-approvals-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -121,7 +121,7 @@ try {
   await automation(page);
   await nav(page, "Workspace Settings");
   const groups = page.getByRole("region", { name: "Groups" });
-  await groups.getByRole("button", { name: "New group" }).click();
+  await groups.getByRole("button", { name: "New group" }).first().click();
   const groupDialog = page.locator("dialog", { hasText: "New group" });
   await groupDialog.getByLabel("Group name").fill("release");
   await groupDialog.getByLabel("release-lead").check();
@@ -213,11 +213,14 @@ try {
   // A Flow approval step, built in the editor and answered in the run view.
   await nav(page, "Flows");
   // New Flow makes a Builder Flow; this step is built in an Outline Flow.
-  await page.getByRole("button", { name: "New Flow options" }).click();
+  await page.getByRole("button", { name: "New Flow options" }).first().click();
   await page.getByRole("menuitem", { name: /Outline Flow/ }).click();
   await page.getByLabel(fieldLabel("Name")).fill("gated");
   const graph = () => page.getByRole("region", { name: "Flow graph" });
-  await graph().getByRole("button", { name: "Add the first step" }).click();
+  await graph()
+    .getByRole("button", { name: "Add the first step" })
+    .first()
+    .click();
   await page
     .locator("dialog", { hasText: "Add a step" })
     .getByRole("button", { name: "Approval", exact: true })

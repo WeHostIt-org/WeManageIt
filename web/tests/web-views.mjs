@@ -60,7 +60,10 @@ const pages = createServer((req, res) => {
   res.end("<title>Status</title><h1>All systems normal</h1>");
 });
 await new Promise((resolve) => pages.listen(0, "127.0.0.1", resolve));
-const pagesBase = `http://127.0.0.1:${pages.address().port}`;
+// The pages share WeManageIt's host name (localhost or 127.0.0.1), so they
+// count as its own host.
+const pagesHost = new URL(base).hostname;
+const pagesBase = `http://${pagesHost}:${pages.address().port}`;
 
 const env = {
   id: "5f0c2c1e-8f3a-4c55-9d7e-0a1b2c3d4e5f",
@@ -74,7 +77,7 @@ const env = {
 const discovery = {
   environmentId: env.id,
   environment: env.name,
-  address: "127.0.0.1",
+  address: pagesHost,
   addressSource: "saved",
   notes: [],
   states: {
@@ -181,7 +184,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-views-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.waitForURL(/#Overview|\/$/);
   await page.goto(base + "/#Boards");
 
@@ -190,7 +193,7 @@ try {
     page.getByRole("heading", { name: "Your web apps, beside your Servers" }),
   ).toBeVisible();
   await shot("welcome");
-  await page.getByRole("button", { name: /Status Page/ }).click();
+  await page.getByRole("button", { name: /^Status page/ }).click();
   await expect(page.getByRole("heading", { name: "My board" })).toBeVisible();
   await expect(tile("Status page")).toBeVisible();
   await expect(tile("Status page").getByText("Healthy")).toBeVisible();
@@ -206,7 +209,7 @@ try {
 
   // The picker: search a container, then paste an address that refuses
   // framing.
-  await page.getByRole("button", { name: "Add page" }).click();
+  await page.getByRole("button", { name: "Add page" }).first().click();
   const picker = page.getByRole("dialog", { name: "Add a page to My board" });
   await picker
     .getByLabel("Search containers, or paste an address")
@@ -225,15 +228,15 @@ try {
   ).toBeVisible();
   await picker
     .getByLabel("Search containers, or paste an address")
-    .fill(`127.0.0.1:${pages.address().port}/deny`);
-  await picker.getByRole("button", { name: "Add this page" }).click();
+    .fill(`${pagesHost}:${pages.address().port}/deny`);
+  await picker.getByRole("button", { name: "Add this page" }).first().click();
   await expect(picker.getByRole("status")).toHaveText("1 added to My board");
   await shot("picker");
   await picker.getByRole("button", { name: "Done" }).click();
   const router = tile("Router");
   await expect(
     router.getByText(
-      `127.0.0.1:${pages.address().port} does not allow embedding`,
+      `${pagesHost}:${pages.address().port} does not allow embedding`,
     ),
   ).toBeVisible();
   await expect(

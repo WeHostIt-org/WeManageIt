@@ -132,7 +132,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-details-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -280,7 +280,7 @@ try {
   await page.getByRole("button", { name: /^details/ }).click();
   await page
     .getByRole("toolbar", { name: "Flow views" })
-    .getByRole("tab", { name: "Builder" })
+    .getByRole("button", { name: "Builder", exact: true })
     .click();
   await node("split").click();
   await panel().getByRole("button", { name: "Expand node details" }).click();

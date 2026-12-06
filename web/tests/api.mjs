@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -75,7 +75,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-api-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
@@ -142,9 +142,9 @@ try {
     role: "viewer",
     days: 1,
   });
-  await navigation().getByRole("button", { name: "API", exact: true }).click();
+  await openPage(page, "API");
   await page
-    .getByRole("heading", { name: "API explorer.", exact: true })
+    .getByRole("heading", { name: "API Explorer", exact: true })
     .waitFor();
   const detail = page.getByRole("region", { name: "Endpoint detail" });
   const endpoints = page.getByRole("complementary", { name: "API endpoints" });

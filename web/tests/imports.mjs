@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
-import { fieldLabel } from "./support.mjs";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Importing from a fake Komodo Core through the Import page: read, map,
 // select, apply and review results.
@@ -119,7 +119,7 @@ try {
   await page
     .getByLabel(fieldLabel("Password"))
     .fill("browser-import-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -130,10 +130,7 @@ try {
   });
   assert.equal(env.status, 200);
   await page.reload();
-  await page
-    .getByRole("navigation", { name: "Administration", exact: true })
-    .getByRole("button", { name: "Import" })
-    .click();
+  await openPage(page, "Import");
 
   // Portainer asks for a token; Komodo for a key and secret.
   await page.getByLabel("Portainer").check();
@@ -181,7 +178,7 @@ try {
     .getByRole("table", { name: "Settings" })
     .getByLabel("Import Workspace name")
     .check();
-  await page.getByRole("button", { name: /^Import \d+ item\(s\)$/ }).click();
+  await page.getByRole("button", { name: /^Import \d+ item\(s\)$/i }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Import", exact: true })
