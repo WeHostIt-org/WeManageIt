@@ -441,7 +441,7 @@ func (a *applying) stack(st migrate.InvStack, t target) (string, []string, error
 		if !ok {
 			return "", nil, errors.New("its repository is missing from the import")
 		}
-		repoID, repoNotes, err := a.sourceRepository(r)
+		repoID, branch, commit, repoNotes, err := a.sourceRepository(r)
 		if err != nil {
 			return "", nil, err
 		}
@@ -456,7 +456,7 @@ func (a *applying) stack(st migrate.InvStack, t target) (string, []string, error
 			envFiles = append(envFiles, map[string]any{"path": f.Path, "track": f.Track})
 		}
 		config["source"], definition = "git", ""
-		config["git"] = map[string]any{"repositoryId": repoID, "branch": "", "commit": "", "runDirectory": st.RunDirectory, "filePaths": files, "reclone": st.Reclone}
+		config["git"] = map[string]any{"repositoryId": repoID, "branch": branch, "commit": commit, "runDirectory": st.RunDirectory, "filePaths": files, "reclone": st.Reclone}
 		config["envFilePath"], config["additionalEnvFiles"] = st.EnvFilePath, envFiles
 		config["webhook"] = map[string]any{"enabled": st.Webhook, "auth": "", "forceDeploy": st.ForceDeploy}
 		notes = append(notes, "Created as a Git Stack of "+strings.Join(files, ", ")+" in "+orRoot(st.RunDirectory)+".")
@@ -569,12 +569,22 @@ func orRoot(dir string) string {
 }
 
 // sourceRepository finds or creates the saved repository a Git Stack
-// deploys from: one already saved with the same address, branch and pin is
-// reused.
-func (a *applying) sourceRepository(r migrate.Repo) (string, []string, error) {
+// deploys from, and the branch and pin the Stack sets itself ("" for the
+// repository's own). One already saved with the same address, branch and
+// pin is reused as it is; one with the same remote (written another way,
+// or on another branch) is reused with the Stack following its own branch
+// and pin, rather than saving a copy.
+func (a *applying) sourceRepository(r migrate.Repo) (string, string, string, []string, error) {
 	var id string
 	if a.m.DB.QueryRow(a.ctx, `SELECT id::text FROM git_repositories WHERE url=$1 AND branch=$2 AND commit_pin=$3 AND environment_id IS NULL ORDER BY name LIMIT 1`, r.URL, r.Branch, r.Commit).Scan(&id) == nil {
-		return id, nil, nil
+		return id, "", "", nil, nil
+	}
+	if same, ok := sameRemote(a.m.savedRepositories(a.ctx), r.URL); ok {
+		branch := r.Branch
+		if branch == same.branch {
+			branch = ""
+		}
+		return same.id, branch, r.Commit, []string{"Uses repository " + same.name + ", which has the same remote, instead of saving a copy."}, nil
 	}
 	body := map[string]any{"name": short(r.Name), "url": r.URL, "provider": r.Provider, "branch": r.Branch, "commit": r.Commit}
 	var notes []string
@@ -592,9 +602,9 @@ func (a *applying) sourceRepository(r migrate.Repo) (string, []string, error) {
 		err = a.call("POST", "/api/git/repositories", body, &created)
 	}
 	if err != nil {
-		return "", nil, err
+		return "", "", "", nil, err
 	}
-	return created.ID, append(notes, "Its repository was saved as "+body["name"].(string)+"."), nil
+	return created.ID, "", "", append(notes, "Its repository was saved as "+body["name"].(string)+"."), nil
 }
 
 // stepTarget resolves a source resource named in a Procedure step.

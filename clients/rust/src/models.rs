@@ -22485,6 +22485,101 @@ pub struct GitOpsAutomationWindowsItem {
     pub start: ::std::string::String,
 }
 
+/// `GitRepositoryMove` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMove {
+    #[serde(rename = "apply", skip_serializing_if = "::std::option::Option::is_none")]
+    pub apply: ::std::option::Option<bool>,
+    #[serde(rename = "from", skip_serializing_if = "::std::option::Option::is_none")]
+    pub from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::vec::Vec<GitRepositoryMoveOverridesItem>>,
+    #[serde(rename = "stacks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stacks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMoveOverridesItem {
+    #[serde(rename = "branch", skip_serializing_if = "::std::option::Option::is_none")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "runDirectory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_directory: ::std::option::Option<::std::string::String>,
+}
+
+/// `GitRepositoryMovePlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMovePlan {
+    #[serde(rename = "applied")]
+    pub applied: bool,
+    #[serde(rename = "hidden")]
+    pub hidden: i64,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<GitRepositoryMovePlanItemsItem>>,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "targetName")]
+    pub target_name: ::std::string::String,
+    #[serde(rename = "unused", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unused: ::std::option::Option<::std::vec::Vec<GitRepositoryMovePlanUnusedItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMovePlanItemsItem {
+    #[serde(rename = "branch")]
+    pub branch: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "files", skip_serializing_if = "::std::option::Option::is_none")]
+    pub files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "fromName")]
+    pub from_name: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "keepsCommit")]
+    pub keeps_commit: bool,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "missing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub missing: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "needsDeploy")]
+    pub needs_deploy: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "runDirectory")]
+    pub run_directory: ::std::string::String,
+    #[serde(rename = "sameRemote")]
+    pub same_remote: bool,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMovePlanUnusedItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "route")]
+    pub route: ::std::string::String,
+}
+
 /// `GitSnapshot` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -49606,6 +49701,8 @@ pub struct Repository {
     pub project: ::std::option::Option<::std::string::String>,
     #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
     pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "remote", skip_serializing_if = "::std::option::Option::is_none")]
+    pub remote: ::std::option::Option<::std::string::String>,
     #[serde(rename = "repositoryFiles", skip_serializing_if = "::std::option::Option::is_none")]
     pub repository_files: ::std::option::Option<bool>,
     #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]

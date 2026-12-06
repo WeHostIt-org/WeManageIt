@@ -27,6 +27,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/git/repositories/{id}/snapshot", m.snapshot)
 	private.HandleFunc("POST /api/git/repositories/{id}/webhook-secret", m.rotateSecret)
 	private.HandleFunc("POST /api/git/repositories/{id}/convert", m.convert)
+	private.HandleFunc("POST /api/git/repository-moves", m.repositoryMove)
 	private.HandleFunc("POST /api/git/repositories/{id}/{action}", m.run)
 	private.HandleFunc("POST /api/stacks/{id}/webhook/secret", m.stackSecret)
 	private.HandleFunc("GET /api/stacks/{id}/git", m.stackInfo)
@@ -222,6 +223,7 @@ func (m *Module) repositories(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not read repository")
 			return
 		}
+		v.Remote = NormalizeRemote(v.URL)
 		out = append(out, v)
 	}
 	if rows.Err() != nil {

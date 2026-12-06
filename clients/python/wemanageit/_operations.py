@@ -4826,6 +4826,16 @@ class Operations:
         """
         return self.call("GET", self._path("/api/git/repositories/{id}/usages", {"id": id}), query, None)
 
+    def move_what_uses_repository_to_another(self, body: Any) -> Any:
+        """Move what uses a repository to another.
+
+        Points Git Stacks (stacks) or everything that uses a repository (from) at the saved repository target. Without apply it is a preview: each Git Stack is ready, adjust (its Compose or env files are missing at its run directory on the branch it would follow; overrides set the branch and run directory per Stack) or blocked. With apply only ready items move, each audited as git.repository.move. Nothing is redeployed and no credential is copied. The deployed commit is kept when the target has it; otherwise needsDeploy. A target with the same remote (sameRemote) is a straight swap. unused lists source repositories nothing uses afterwards; they are never removed automatically. Needs write access to each item and read access to the target.
+
+        ``POST /api/git/repository-moves`` · requires administrator.
+        Body schema: ``GitRepositoryMove`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/git/repository-moves", None, body)
+
     def read_fetched_compose_snapshot(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a fetched Compose snapshot.
 

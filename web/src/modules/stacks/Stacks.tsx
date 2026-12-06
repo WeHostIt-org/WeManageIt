@@ -8,6 +8,7 @@ import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
 import PullImages from "./PullImages";
 import { BulkBar, BulkDialog } from "./BulkStacks";
+import RepositoryMove from "../git/RepositoryMove";
 import { DriftDialog, DriftNotice } from "./GitDrift";
 import { drifted, withUpdates, type BulkAction } from "./bulk";
 import { Fragment, useEffect, useMemo, useState } from "react";
@@ -186,7 +187,9 @@ export default function Stacks({
   const [moving, setMoving] = useState(false);
   // picked are the Stacks ticked for a bulk action; bulk the action open.
   const [picked, setPicked] = useState<string[]>([]),
-    [bulk, setBulk] = useState<BulkAction | null>(null);
+    [bulk, setBulk] = useState<BulkAction | null>(null),
+    // rehoming opens Change Repository for the ticked Git Stacks.
+    [rehoming, setRehoming] = useState(false);
   // pulling holds the services Pull Images opens with (all when empty).
   const [pulling, setPulling] = useState<string[] | null>(null);
   const [services, setServices] = useState<Service[]>([]),
@@ -783,6 +786,11 @@ export default function Stacks({
                 <BulkBar
                   rows={pickedRows}
                   onAction={setBulk}
+                  onChangeRepository={
+                    pickedRows.some((r) => source(r.stack) === "git")
+                      ? () => setRehoming(true)
+                      : undefined
+                  }
                   onClear={() => setPicked([])}
                 />
               )}
@@ -1315,6 +1323,15 @@ export default function Stacks({
             setPicked(failed);
             void load();
           }}
+        />
+      )}
+      {rehoming && (
+        <RepositoryMove
+          stacks={pickedRows
+            .filter((r) => source(r.stack) === "git")
+            .map((r) => ({ id: r.stack.id, name: r.stack.name }))}
+          onClose={() => setRehoming(false)}
+          onMoved={() => void load()}
         />
       )}
       {reviewing && (

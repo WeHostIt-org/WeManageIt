@@ -16,6 +16,22 @@ Each repository card has a **Used By** section listing what references it, group
 
 Deleting a repository or account first checks what uses it. While anything does, the delete dialog lists those items and **Delete** stays off: point them at another repository (or move the repositories to another account) or remove them first. The API refuses such a delete with 409, a message such as "42 Stacks and 6 Checkouts" and the same list (`usages`).
 
+### One repository per remote
+
+Two saved repositories can point at the same remote, for example when an import added its own record for a repository you already had. Addresses are compared without their scheme, user, default port, the case of the server name, a trailing slash and `.git`, so `git@git.example.org:team/compose.git` and `https://git.example.org/team/compose` match. Such a card says **Same remote as** the other repository, with **Merge Into** that repository.
+
+**Move Everything To Another Repository** on a repository card, **Merge Into**, and **Change Repository** for the Stacks ticked on Compose Stacks all open the same dialog. Choose the repository to move to and press **Preview**. Each item shows one of three states:
+
+- **Matches**: the target has the Stack's Compose files and additional env files at its run directory on the branch it would follow (its current branch when the target has it, otherwise the target's branch).
+- **Needs Changes**: a file is missing there, or the Stack's pinned commit is not in the target. Change the row's **Branch** and **Run Directory** and press **Check Again**.
+- **Cannot Move**: for example the Stack already uses the target, you may not change it, or the target cannot be read.
+
+A target with the same remote is a straight swap: no paths are checked and the deployed commit is kept. **Move N Items** saves only the items that match; the rest stay where they are.
+
+Moving redeploys nothing; everything keeps running as it is. A Stack keeps its deployed commit when the target has it; otherwise it shows as needing a deploy. Credentials are never copied: moved items use the target's own account, so check it can read the repository. Moving everything from a repository also moves its Checkouts, Builds, Fleet Deployments, Resource Syncs (which are planned again), Git Webhooks (pushes must then arrive at the target's webhook address) and Websites; their paths and branches are not checked unless the remote is the same. A repository's own deployment (set on the repository) is not moved.
+
+When nothing uses a source repository afterwards, the dialog says so and offers **Delete** with the usual confirmation. It is never removed for you. Moving needs administrator rights, write access to each item and read access to the target. Each moved item is audited as `git.repository.move`, naming both repositories. The API is `POST /api/git/repository-moves`: `target`, either `from` (a repository) or `stacks` (Stack ids), optional `overrides` (`id`, `branch`, `runDirectory` per Stack) and `apply`; without `apply` it is a preview.
+
 The worker uses temporary bare Git repositories, an isolated Git environment, verified HTTPS and disabled redirects. It does not check out files or run repository hooks, filters, submodules or LFS helpers. Credentials are supplied through the child process environment, not URL arguments or persisted Git config. Remote Git output is suppressed so credentials cannot be echoed into progress/errors. Temp repositories are removed on normal completion/cancellation; abrupt process termination may leave temporary files for operator cleanup. Repository objects are temporary plaintext disk data; PostgreSQL credentials, job payloads and saved Compose snapshots are encrypted. Git objects fetched from configured servers should be trusted; there is no repository transfer/disk quota yet.
 
 ## Git Stacks

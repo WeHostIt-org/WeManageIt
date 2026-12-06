@@ -23,7 +23,9 @@ One confirmation names the action and lists the Stacks. Stop and Restart say tha
 
 Three Stacks run at a time; each is an execution of its own through the single Stack's endpoint (`POST /api/stacks/{id}/{action}`), so it shows in Executions and the audit trail as it would alone. The dialog shows each Stack's outcome: **Done**, **Failed** with the error the execution ended with, or **Skipped** with the reason (including a Stack you may not act on, or one a Git-only lock or freeze window holds), with a link to its execution. **Stop Queueing** lets running executions finish and starts no more. When the batch ends, the Stacks that failed or never started stay selected, so the same action can be tried again.
 
-The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser. Ticking several Stacks for one action is in the browser only for now.
+**Change Repository** points the ticked Git Stacks at another saved repository, after a preview that checks each Stack's files there. Nothing is redeployed; see [One repository per remote](GIT.md#one-repository-per-remote).
+
+The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser. Ticking several Stacks for one action, and **Change Repository**, are in the browser only for now.
 
 ## A Stack's page
 

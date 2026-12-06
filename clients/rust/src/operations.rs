@@ -5027,6 +5027,17 @@ impl Client {
         self.call("GET", &crate::path("/api/git/repositories/{id}/usages", &[("id", id)]), query, None).await
     }
 
+    /// Move what uses a repository to another.
+    ///
+    /// Points Git Stacks (stacks) or everything that uses a repository (from) at the saved repository target. Without apply it is a preview: each Git Stack is ready, adjust (its Compose or env files are missing at its run directory on the branch it would follow; overrides set the branch and run directory per Stack) or blocked. With apply only ready items move, each audited as git.repository.move. Nothing is redeployed and no credential is copied. The deployed commit is kept when the target has it; otherwise needsDeploy. A target with the same remote (sameRemote) is a straight swap. unused lists source repositories nothing uses afterwards; they are never removed automatically. Needs write access to each item and read access to the target.
+    ///
+    /// `POST /api/git/repository-moves` · requires administrator.
+    ///
+    /// Body schema: `GitRepositoryMove` in the OpenAPI contract.
+    pub async fn move_what_uses_repository_to_another<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/git/repository-moves", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a fetched Compose snapshot.
     ///
     /// May contain secrets.

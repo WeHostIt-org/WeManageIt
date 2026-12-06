@@ -7113,6 +7113,18 @@
     "Status": 200
   },
   {
+    "Name": "moveWhatUsesRepositoryToAnother",
+    "Method": "POST",
+    "Path": "/api/git/repository-moves",
+    "Title": "Move what uses a repository to another",
+    "Note": "Points Git Stacks (stacks) or everything that uses a repository (from) at the saved repository target. Without apply it is a preview: each Git Stack is ready, adjust (its Compose or env files are missing at its run directory on the branch it would follow; overrides set the branch and run directory per Stack) or blocked. With apply only ready items move, each audited as git.repository.move. Nothing is redeployed and no credential is copied. The deployed commit is kept when the target has it; otherwise needsDeploy. A target with the same remote (sameRemote) is a straight swap. unused lists source repositories nothing uses afterwards; they are never removed automatically. Needs write access to each item and read access to the target.",
+    "Access": "admin",
+    "Input": "GitRepositoryMove",
+    "Output": "GitRepositoryMovePlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readFetchedComposeSnapshot",
     "Method": "GET",
     "Path": "/api/git/repositories/{id}/snapshot",

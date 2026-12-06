@@ -487,6 +487,8 @@ export type GitConvert = { adopted: boolean; stackId: string; };
 export type GitConvertInput = { version?: number; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
 export type GitOpsAutomationInput = { autoApply?: boolean; enabled: boolean; gitOnly?: boolean; pollMinutes?: number; reconcileMinutes?: number; timezone?: string; version: number; windows?: ({ days?: string[] | null; end?: string; start?: string; })[] | null; };
+export type GitRepositoryMove = { apply?: boolean; from?: string; overrides?: ({ branch?: string; id?: string; runDirectory?: string; })[] | null; stacks?: string[] | null; target: string; };
+export type GitRepositoryMovePlan = { applied: boolean; hidden: number; items: ({ branch: string; detail: string; files: string[] | null; from: string; fromName: string; id: string; keepsCommit: boolean; kind: string; missing: string[] | null; name: string; needsDeploy: boolean; reason: string; runDirectory: string; sameRemote: boolean; state: string; })[] | null; target: string; targetName: string; unused: ({ detail: string; id: string; kind: string; name: string; route: string; })[] | null; };
 export type GitSnapshot = { commit: string; content: string; };
 export type GitUsages = { hidden: number; items: ({ detail: string; id: string; kind: string; name: string; route: string; })[] | null; };
 export type GrafanaImportInput = { constants?: Record<string, string> | null; dashboard?: unknown; dryRun?: boolean; folderId?: string; gnetId?: number; inputs?: Record<string, string> | null; keepColours?: boolean; revision?: number; };
@@ -999,7 +1001,7 @@ export type Removed = { removed: number; };
 export type ReplicaList = { current: string; highAvailability: boolean; replicas: ({ current: boolean; id: string; role: string; seenAt: string; stale: boolean; startedAt: string; url: string; version: string; })[] | null; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
 export type ReportSent = { sent: string; };
-export type Repository = { accountId?: string; autoDeploy?: boolean; branch?: string; commit?: string; composePath?: string; environmentId?: string; id?: string; lastCommit?: string; name?: string; project?: string; provider?: string; repositoryFiles?: boolean; syncedAt?: string; url?: string; version?: number; webhook?: boolean; };
+export type Repository = { accountId?: string; autoDeploy?: boolean; branch?: string; commit?: string; composePath?: string; environmentId?: string; id?: string; lastCommit?: string; name?: string; project?: string; provider?: string; remote?: string; repositoryFiles?: boolean; syncedAt?: string; url?: string; version?: number; webhook?: boolean; };
 export type ResourceAccess = { access: string; blocked: ({ expires: string | null; keys: number; role: string; source: string; status: string; userId: string; username: string; via: string; })[] | null; holders: ({ expires: string | null; keys: number; role: string; source: string; status: string; userId: string; username: string; via: string; })[] | null; notes: string[] | null; resource: string; };
 export type ResourceDetails = { description?: string; links?: ({ title?: string; url?: string; })[] | null; tags?: string[] | null; };
 export type ResourceExport = { toml: string; };
@@ -4431,6 +4433,12 @@ export interface Operations {
    * `GET /api/git/repositories/{id}/usages` · requires administrator.
    */
   listWhatUsesGitRepository(id: string, query?: Query): Promise<GitUsages>;
+  /**
+   * Move what uses a repository to another.
+   * Points Git Stacks (stacks) or everything that uses a repository (from) at the saved repository target. Without apply it is a preview: each Git Stack is ready, adjust (its Compose or env files are missing at its run directory on the branch it would follow; overrides set the branch and run directory per Stack) or blocked. With apply only ready items move, each audited as git.repository.move. Nothing is redeployed and no credential is copied. The deployed commit is kept when the target has it; otherwise needsDeploy. A target with the same remote (sameRemote) is a straight swap. unused lists source repositories nothing uses afterwards; they are never removed automatically. Needs write access to each item and read access to the target.
+   * `POST /api/git/repository-moves` · requires administrator.
+   */
+  moveWhatUsesRepositoryToAnother(body: GitRepositoryMove): Promise<GitRepositoryMovePlan>;
   /**
    * Read a fetched Compose snapshot.
    * May contain secrets.
@@ -12314,6 +12322,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveNotificationRouteToTrash: ["DELETE","/api/notify/routes/{id}",["id"],false],
   moveNotificationTemplateToTrash: ["DELETE","/api/notify/templates/{id}",["id"],false],
   moveWebhookSourceToTrash: ["DELETE","/api/notify/sources/{id}",["id"],false],
+  moveWhatUsesRepositoryToAnother: ["POST","/api/git/repository-moves",[],true],
   moveWorkload: ["POST","/api/moves",[],true],
   muteYourNotifications: ["PUT","/api/me/notify/mute",[],true],
   openHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],

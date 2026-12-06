@@ -3727,6 +3727,29 @@ td .resource-details {
   max-height: 20rem;
   overflow-y: auto;
 }
+/* Change Repository and Move Everything: one row per item to move. */
+.move-plan th small,
+.move-plan td small {
+  display: block;
+  font-weight: normal;
+  color: var(--muted);
+}
+.move-plan td p {
+  margin: 0 0 var(--space-4);
+  overflow-wrap: anywhere;
+}
+.move-paths {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 12rem;
+}
+.git-same-remote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-detail);
+}
 /* Review Git Differences under a drifted Stack, in line with its name. */
 .stack-drift-fix {
   display: inline-flex;

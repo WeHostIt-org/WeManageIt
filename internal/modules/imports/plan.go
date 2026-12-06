@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"wemanageit/internal/migrate"
+	gitmodule "wemanageit/internal/modules/git"
 	"wemanageit/internal/platform"
 )
 
@@ -247,6 +249,7 @@ func (m *Module) plan(ctx context.Context, user platform.User, s stored) (planne
 	if err != nil {
 		return p, err
 	}
+	saved := m.savedRepositories(ctx)
 	var title string
 	_ = m.DB.QueryRow(ctx, `SELECT value->>'instanceName' FROM settings WHERE key='general'`).Scan(&title)
 
@@ -354,6 +357,12 @@ func (m *Module) plan(ctx context.Context, user platform.User, s stored) (planne
 		if r.Account != "" {
 			it.Detail += " with " + r.Account
 		}
+		// A repository already saved with the same remote is used instead
+		// of a copy.
+		if same, ok := sameRemote(saved, r.URL); ok {
+			name, it.Name, it.Status = same.name, same.name, "exists"
+			it.Notes = append(it.Notes, "Uses repository "+same.name+", which has the same remote, instead of saving a copy")
+		}
 		add(it, target{name: name})
 		if r.Server != "" {
 			name := slug(r.Name, "")
@@ -407,6 +416,11 @@ func (m *Module) plan(ctx context.Context, user platform.User, s stored) (planne
 				files = []string{st.File}
 			}
 			it.Detail = "Git Stack of " + strings.Join(files, ", ") + " from repository " + st.Repo
+			if r, ok := repoOf(inv, st.Repo); ok {
+				if same, ok := sameRemote(saved, r.URL); ok {
+					it.Notes = append(it.Notes, "Uses repository "+same.name+", which has the same remote, instead of saving a copy")
+				}
+			}
 		case len(st.HostFiles) > 0:
 			it.Detail = "Compose files on the server: " + strings.Join(st.HostFiles, ", ")
 		default:
@@ -525,4 +539,48 @@ func (m *Module) plan(ctx context.Context, user platform.User, s stored) (planne
 		add(it, target{name: role})
 	}
 	return p, nil
+}
+
+// savedRepository is a repository WeManageIt already has, for imports to
+// reuse rather than save a copy of the same remote.
+type savedRepository struct{ id, name, url, branch string }
+
+// savedRepositories lists the saved repositories that are sources only
+// (not themselves deployments), by name.
+func (m *Module) savedRepositories(ctx context.Context) []savedRepository {
+	out := []savedRepository{}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,url,branch FROM git_repositories WHERE environment_id IS NULL ORDER BY name`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r savedRepository
+		if rows.Scan(&r.id, &r.name, &r.url, &r.branch) == nil {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// sameRemote finds the saved repository with the same remote as url
+// (gitmodule.SameRemote: scheme, .git, trailing slash, host case and SSH
+// or HTTPS forms aside).
+func sameRemote(saved []savedRepository, url string) (savedRepository, bool) {
+	for _, r := range saved {
+		if gitmodule.SameRemote(r.url, url) {
+			return r, true
+		}
+	}
+	return savedRepository{}, false
+}
+
+// repoOf finds a repository of the import by name.
+func repoOf(inv migrate.Inventory, name string) (migrate.Repo, bool) {
+	for _, r := range inv.Repositories {
+		if r.Name == name {
+			return r, true
+		}
+	}
+	return migrate.Repo{}, false
 }
