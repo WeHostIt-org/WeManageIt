@@ -78,6 +78,16 @@ func allowedDirectory(dir string, allowed []string) (string, error) {
 	return "", fmt.Errorf("The working directory %s is not below a directory this server allows with WMI_STACK_DIRS (%s)", dir, strings.Join(allowed, ", "))
 }
 
+// allowedHostDirectory checks the working directory of a Stack of host
+// files taken over in place, as allowedDirectory does for Git Stacks, and
+// says what to allow when the Server does not allow it.
+func allowedHostDirectory(dir string, allowed []string) (string, error) {
+	if len(allowed) == 0 {
+		return "", fmt.Errorf("This Server does not allow Stacks to run in %s. Allow it with WMI_STACK_DIRS=%s (install.sh --update-options --stack-dirs %s, or ReadWritePaths= in a systemd drop-in such as deploy/wemanageit-agent-stack-dirs.conf), then restart the agent", dir, dir, dir)
+	}
+	return allowedDirectory(dir, allowed)
+}
+
 // movedMount is a bind mount an existing container of the project has
 // inside the directory it ran from.
 type movedMount struct {

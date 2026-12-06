@@ -775,3 +775,29 @@ func (m *Module) preverify(r *http.Request) (*x509.Certificate, error) {
 	}
 	return cert, nil
 }
+
+// ComposeV3 runs a Compose bundle with a Stack command on an agent
+// (agentprotocol.ComposeV3Task). An agent predating Stack commands does
+// not know the task and is refused here, never asked to run Compose.
+func (m *Module) ComposeV3(ctx context.Context, id, action, project, definition string, options []byte, out io.Writer) error {
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.ComposeV3Task, Action: action, Project: project, Definition: definition, Body: options})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return errors.New("This Server's agent predates Stack commands, so the command was not run (and Compose was not run in its place). Upgrade the agent, or set this action back to Compose (Default)")
+		}
+		return err
+	}
+	defer response.Body.Close()
+	_, err = io.Copy(out, response.Body)
+	return err
+}
+
+// StackCommands reads a Stack's working directory on an agent for scripts
+// to suggest as Stack commands, into out.
+func (m *Module) StackCommands(ctx context.Context, id, directory string, out any) error {
+	body, err := json.Marshal(agentprotocol.StackCommandsRequest{Directory: directory})
+	if err != nil {
+		return err
+	}
+	return m.agentJSON(ctx, id, agentprotocol.Task{Kind: agentprotocol.StackCommandsTask, Body: body}, "Stack commands", out)
+}

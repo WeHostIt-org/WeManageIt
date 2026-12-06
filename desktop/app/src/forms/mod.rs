@@ -738,6 +738,9 @@ pub struct Form {
     pub notice: String,
     pub busy: bool,
     pub loading: bool,
+    /// A 403 shows Core's own reason (who may change a Stack's commands)
+    /// rather than the general sentence about roles.
+    pub refusal: bool,
 }
 
 fn no_adjust(_: &mut Form) {}
@@ -800,6 +803,7 @@ impl Form {
             notice: String::new(),
             busy: false,
             loading: false,
+            refusal: false,
         }
     }
 
@@ -1143,7 +1147,7 @@ impl App {
                     return;
                 }
                 Err(e) => {
-                    f.error = crate::pages::explain(&e);
+                    f.error = if f.refusal { crate::pages::explain_refusal(&e) } else { crate::pages::explain(&e) };
                     false
                 }
             }

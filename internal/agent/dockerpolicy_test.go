@@ -96,3 +96,23 @@ func TestTunnelPorts(t *testing.T) {
 		t.Fatal("tunnel opened to a port outside -tunnel-ports")
 	}
 }
+
+// TestBundleCommandOnlyInV3: a Stack command (Options.Run) is refused in
+// any Compose bundle but the v3 kind, which is the only one Core sends it in.
+func TestBundleCommandOnlyInV3(t *testing.T) {
+	withRun := []byte(`{"run":"update","configuration":{"source":"host"}}`)
+	if err := checkBundleCommand("compose-v2", withRun); err == nil || !strings.Contains(err.Error(), agentprotocol.ComposeV3Task) {
+		t.Fatalf("v2 with a command: %v", err)
+	}
+	if err := checkBundleCommand(agentprotocol.ComposeV3Task, withRun); err != nil {
+		t.Fatalf("v3 with a command: %v", err)
+	}
+	for _, body := range [][]byte{nil, []byte(`{"pull":true}`), []byte(`{"run":""}`)} {
+		if err := checkBundleCommand("compose-v2", body); err != nil {
+			t.Fatalf("v2 without a command %s: %v", body, err)
+		}
+	}
+	if err := checkBundleCommand("compose-v2", []byte(`{`)); err == nil {
+		t.Fatal("unreadable options accepted")
+	}
+}

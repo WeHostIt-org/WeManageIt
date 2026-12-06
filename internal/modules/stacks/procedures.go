@@ -85,6 +85,20 @@ func (m *Module) prepareStack(ctx context.Context, id, action string, services [
 				return jobs.Prepared{}, err
 			}
 		}
+		// The Stack's own command for this action, as saved now: a run
+		// request never names it.
+		if key := commandKey(action, opts); key != "" {
+			if sc, ok := config.script(key); ok {
+				if e.Security.Any() {
+					return jobs.Prepared{}, errors.New("This Server restricts what Stacks may run, and a command could do anything, so the Stack's " + key + " command is refused. Set it back to Compose (Default)")
+				}
+				env, err := m.resolveCommandEnv(ctx, sc)
+				if err != nil {
+					return jobs.Prepared{}, err
+				}
+				opts.Run, opts.CommandEnv = key, env
+			}
+		}
 		encoded, err := json.Marshal(opts)
 		if err != nil {
 			return jobs.Prepared{}, err

@@ -34,6 +34,8 @@ type Project struct {
 	Name       string `json:"name"`
 	Services   int    `json:"services"`
 	Containers int    `json:"containers"`
+	// Tool is the other tool its containers' labels name (Komodo, Portainer), if any.
+	Tool string `json:"tool,omitempty"`
 }
 
 func (m *Module) inventory(ctx context.Context, environment, project string) ([]Container, error) {
@@ -80,7 +82,7 @@ func (m *Module) projectInventory(ctx context.Context, environment string) ([]Pr
 	for _, row := range rows {
 		name := row.Labels["com.docker.compose.project"]
 		if groups[name] == nil {
-			groups[name] = &Project{Name: name}
+			groups[name] = &Project{Name: name, Tool: containers.ToolOf(row.Labels)}
 			services[name] = map[string]bool{}
 		}
 		groups[name].Containers++

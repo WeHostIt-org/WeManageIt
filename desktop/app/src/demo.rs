@@ -205,7 +205,7 @@ fn stacks_page(s: &AppState, which: &str) {
             let list = raw["sharedValues"].as_array().map(Vec::as_slice).unwrap_or(&[]);
             Some(dialogs::shared_form(list, list.get(2)))
         }
-        "stacks-import" => Some(dialogs::import_form("media-02", raw["projects"].as_array().map(Vec::as_slice), &["authentik".to_string()])),
+        "stacks-import" => Some(dialogs::import_form("e1", "media-02", raw["projects"].as_array().map(Vec::as_slice), &["authentik".to_string()])),
         "stacks-adopt" => Some(dialogs::adopt_form(
             Some(&[json!({"id": "s1", "name": "media", "workingDirectory": "/etc/komodo/stacks/media/deploy", "outcome": "found"})]),
             false,

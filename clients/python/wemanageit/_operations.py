@@ -4425,7 +4425,7 @@ class Operations:
     def update_compose_stack(self, id: str, body: Any) -> Any:
         """Update a Compose stack.
 
-        Include current version when supplying configuration. Name/environment are immutable.
+        Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands and where they run. When the old or new configuration has a script action, changing workingDirectory, source, hostFiles or hostEnvFiles counts as changing the commands (403 otherwise).
 
         ``PUT /api/stacks/{id}`` · requires administrator.
         Body schema: ``StackInput`` in the OpenAPI contract.
@@ -4555,6 +4555,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/stacks/{id}/source", {"id": id}), query, None)
 
+    def suggest_stack_commands(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Suggest Stack commands.
+
+        Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.
+
+        ``GET /api/stacks/{id}/commands`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/stacks/{id}/commands", {"id": id}), query, None)
+
     def read_compose_service_logs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Compose service logs.
 
@@ -4567,11 +4576,29 @@ class Operations:
     def discover_compose_projects(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Discover Compose projects.
 
-        Uses engine Compose labels; excludes one-off containers.
+        Uses engine Compose labels; excludes one-off containers. tool names Komodo, Portainer or Coolify when their labels show the project came from one.
 
         ``GET /api/environments/{id}/compose-projects`` · requires administrator.
         """
         return self.call("GET", self._path("/api/environments/{id}/compose-projects", {"id": id}), query, None)
+
+    def preview_taking_over_compose_project(self, id: str, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview taking over a Compose project.
+
+        What Take Over would save for a Compose project running on the Server: its Compose files, env files and working directory read from its containers' labels (Portainer's paths mapped to its data on the host), the other tool it came from with a warning, or why it cannot be taken over (ready=false, reason).
+
+        ``GET /api/environments/{id}/compose-projects/{project}/take-over`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/compose-projects/{project}/take-over", {"id": id, "project": project}), query, None)
+
+    def take_over_compose_project(self, id: str, project: str) -> Any:
+        """Take over a Compose project.
+
+        Saves a running Compose project as a Stack of its host files in place (same name, files, env files and working directory), without moving files or recreating containers. 409 when it is already a Stack or cannot be taken over. The Server must allow the working directory with WMI_STACK_DIRS before the Stack runs Compose.
+
+        ``POST /api/environments/{id}/compose-projects/{project}/take-over`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/compose-projects/{project}/take-over", {"id": id, "project": project}), None, None)
 
     def list_shared_configuration_values(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List shared configuration values.
@@ -12708,7 +12735,7 @@ class Operations:
     def move_workload(self, body: Any) -> Any:
         """Move a workload.
 
-        Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+        Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers. 403 for a Stack with Stack commands unless the caller may set commands on the destination Server (an instance administrator acting as themselves who may write to it and deploy the Stack).
 
         ``POST /api/moves`` · requires administrator.
         Body schema: ``MoveRequest`` in the OpenAPI contract.

@@ -14,6 +14,8 @@ import {
 import { useLive } from "../../lib/live";
 import { ReferenceButton, TestReference } from "../connections/SecretReference";
 import { appendReference } from "../connections/references";
+import { cleanCommands } from "./commands";
+import { StackCommands } from "./StackCommands";
 export const emptyConfiguration = (): StackConfiguration => ({
   source: "editor",
   files: [],
@@ -80,10 +82,24 @@ export function cleanConfiguration(c: StackConfiguration): StackConfiguration {
   } else {
     delete out.git;
     delete out.envFilePath;
-    delete out.workingDirectory;
     delete out.additionalEnvFiles;
     delete out.webhook;
-    if (c.source !== "host") out.preBuild = false;
+    if (c.source === "host") {
+      out.workingDirectory = (c.workingDirectory || "")
+        .trim()
+        .replace(/\/+$/, "");
+      out.hostEnvFiles = trimmed(c.hostEnvFiles || []);
+      const commands = cleanCommands(c.commands);
+      if (commands) out.commands = commands;
+      else delete out.commands;
+    } else {
+      delete out.workingDirectory;
+      out.preBuild = false;
+    }
+  }
+  if (c.source !== "host") {
+    delete out.hostEnvFiles;
+    delete out.commands;
   }
   return out;
 }
@@ -848,25 +864,43 @@ export function StackSettings({
                   </Field>
                 </>
               ) : value.source === "host" ? (
-                <Field
-                  label="Host Compose files"
-                  keepHint
-                  hint="One absolute Linux path per line, in merge order."
-                >
-                  <textarea
-                    rows={3}
-                    value={value.hostFiles.join("\n")}
-                    onChange={(e) =>
-                      onChange({
-                        ...value,
-                        hostFiles: e.target.value.split("\n"),
-                      })
-                    }
-                    placeholder={
-                      "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
-                    }
-                  />
-                </Field>
+                <>
+                  <Field
+                    label="Host Compose files"
+                    keepHint
+                    hint="One absolute Linux path per line, in merge order."
+                  >
+                    <textarea
+                      rows={3}
+                      value={value.hostFiles.join("\n")}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          hostFiles: e.target.value.split("\n"),
+                        })
+                      }
+                      placeholder={
+                        "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Host env files"
+                    hint="Optional. One absolute path per line, such as the project's .env, passed with --env-file before the environment below. A missing file is skipped."
+                  >
+                    <textarea
+                      rows={2}
+                      value={(value.hostEnvFiles ?? []).join("\n")}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          hostEnvFiles: e.target.value.split("\n"),
+                        })
+                      }
+                      placeholder="/opt/my-app/.env"
+                    />
+                  </Field>
+                </>
               ) : (
                 <>
                   {editor}
@@ -1192,17 +1226,40 @@ export function StackSettings({
             >
               {project}
             </SettingRow>
-            {git && (
+            {(git || value.source === "host") && (
               <SettingRow
                 id="stack-workdir"
                 title="Working Directory"
-                description="For a Stack adopted from another tool: the directory its containers already run from. Deploys write the repository's files there and keep files it does not track. Empty uses the projects directory."
+                description={
+                  git
+                    ? "For a Stack adopted from another tool: the directory its containers already run from. Deploys write the repository's files there and keep files it does not track. Empty uses the projects directory."
+                    : "For a project taken over in place, the directory its containers already run from. Compose runs there, so relative paths keep working. Empty uses the first file's directory."
+                }
               >
                 <WorkingDirectory
                   value={value.workingDirectory || ""}
                   onChange={(workingDirectory) =>
                     onChange({ ...value, workingDirectory })
                   }
+                  stack={stack}
+                />
+              </SettingRow>
+            )}
+            {value.source === "host" && (
+              <SettingRow
+                id="stack-commands"
+                title="Commands"
+                description={
+                  <span className="help-text">
+                    Each action uses Compose, or the project&apos;s own script
+                    in the working directory, such as mailcow&apos;s update.sh.
+                    Only instance administrators may change them.
+                  </span>
+                }
+              >
+                <StackCommands
+                  value={value}
+                  onChange={onChange}
                   stack={stack}
                 />
               </SettingRow>
