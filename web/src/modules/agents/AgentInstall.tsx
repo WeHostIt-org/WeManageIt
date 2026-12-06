@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Copy } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
+import { useFormErrors } from "../../lib/formErrors";
 import { AgentOptionList } from "./AgentOptionList";
 import { agentOptions, available } from "./agentOptions";
 import { poll } from "../../lib/poll";
@@ -33,13 +34,20 @@ export default function AgentInstall({
     [install, setInstall] = useState<Install | null>(null),
     [connected, setConnected] = useState<Host | null>(null),
     [copied, setCopied] = useState(false),
-    [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     // New installs restrict Docker unless unticked (Security 18); nothing
     // else is on by default.
     [ticked, setTicked] = useState<Set<string>>(
       () => new Set(["docker-restricted"]),
     );
+  // Errors from Core show under the field they name.
+  const errs = useFormErrors({
+      name: ["name", "server name"],
+      tags: ["tag", "tags"],
+      hours: ["hours", "valid for"],
+    }),
+    error = errs.error,
+    setError = errs.setForm;
   // Servers enrolled before the command was made; a new one is ours.
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -85,7 +93,7 @@ export default function AgentInstall({
       );
       onGenerated?.();
     } catch (e) {
-      setError(message(e));
+      errs.fail(e);
     } finally {
       setBusy(false);
     }
@@ -163,8 +171,8 @@ export default function AgentInstall({
       </div>
     );
   return (
-    <form onSubmit={generate}>
-      <ErrorBox error={error} />
+    <form ref={errs.formRef} onSubmit={generate}>
+      <ErrorBox error={error} stay />
       <p className="help-text">
         Generate a command to paste on a Linux Server. It installs the agent,
         enrols the Server and adds it here as an environment.
@@ -172,11 +180,16 @@ export default function AgentInstall({
       <Field
         label="Server name"
         keepHint
+        {...errs.field("name")}
         hint="Optional; defaults to the Server's hostname. Names must be unique."
       >
         <input name="name" placeholder="production-toronto-01" maxLength={80} />
       </Field>
-      <Field label="Tags" hint="Separate tags with commas.">
+      <Field
+        label="Tags"
+        hint="Separate tags with commas."
+        {...errs.field("tags")}
+      >
         <input name="tags" placeholder="production, toronto" />
       </Field>
       <fieldset className="terminal-choice">
@@ -223,7 +236,7 @@ export default function AgentInstall({
           </small>
         )}
       </section>{" "}
-      <Field label="Command valid for">
+      <Field label="Command valid for" {...errs.field("hours")}>
         <select name="hours" defaultValue={24}>
           <option value={1}>1 hour</option>
           <option value={24}>24 hours</option>

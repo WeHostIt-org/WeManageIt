@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useId,
   useState,
@@ -16,6 +17,7 @@ import {
   X,
   ArrowUpRight,
   Layers3,
+  AlertCircle,
   AlertTriangle,
   Ban,
   CheckCircle2,
@@ -25,6 +27,7 @@ import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
 import { parseBlock } from "../modules/agents/agentOptions";
 import { splitRequestId } from "../lib/api";
+import { fieldErrorEvent, relayTarget } from "../lib/formErrors";
 import { isStandalone, productParts, useEdition } from "../lib/edition";
 /** Brand is the wordmark: WeManageIt, or a standalone app's own name
  * (lib/edition) with a quiet line saying it is part of WeManageIt. */
@@ -154,27 +157,131 @@ export function AddEnvironment({
 // or "(optional)". A short hint (a format, such as "One per line.") always
 // shows; a longer one is an explanation and shows only with Help on, unless
 // keepHint says it is a warning the person must see.
+//
+// error shows under the control, with an icon and in the error colour,
+// linked to it with aria-describedby and aria-invalid, and announced once
+// when it appears (useFormErrors in lib/formErrors gives it and onEdit).
+// The browser's own checks (required, minLength, type, pattern) show here
+// too instead of its bubble: on submit, and on leaving a field that was
+// changed; focus goes to the form's first invalid field. The input stays.
+type FieldControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+const isControl = (el: EventTarget | null): el is FieldControl =>
+  el instanceof HTMLInputElement ||
+  el instanceof HTMLSelectElement ||
+  el instanceof HTMLTextAreaElement;
+const nativeControls = new Set(["input", "select", "textarea"]);
+const joinIds = (...ids: (string | undefined | false)[]) =>
+  ids.filter(Boolean).join(" ") || undefined;
 export function Field({
   label,
   children,
   hint,
   required,
   keepHint,
+  error,
+  onEdit,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
   required?: boolean;
   keepHint?: boolean;
+  error?: string;
+  // onEdit runs when the person changes the control (it clears error).
+  onEdit?: () => void;
 }) {
   const id = useId();
-  const native =
-    isValidElement(children) &&
-    !!(children.props as { required?: unknown }).required;
+  const wrap = useRef<HTMLDivElement>(null);
+  const [checked, setChecked] = useState(""),
+    // relayed is an error a form's ErrorBox moved here (relayTarget).
+    [relayed, setRelayed] = useState("");
+  const shown = error || relayed || checked;
+  const errorId = id + "-error";
+  const child = isValidElement(children)
+    ? (children as ReactElement<{
+        id?: string;
+        required?: unknown;
+        "aria-describedby"?: string;
+        "aria-required"?: boolean;
+        "aria-invalid"?: boolean;
+      }>)
+    : null;
+  const native = !!child?.props.required;
+  // A native control gets the error through its props; anything else
+  // (a component or a group) has its first control marked below.
+  const direct = !!child && nativeControls.has(String(child.type));
   const marked =
     (required ?? native) && !/[(,]\s*(required|optional)\)/i.test(label);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const edited = new WeakSet<EventTarget>();
+    // invalid does not bubble, so it is caught on the way down.
+    const onInvalid = (e: Event) => {
+      if (!isControl(e.target)) return;
+      e.preventDefault();
+      setChecked(e.target.validationMessage);
+      const form = e.target.form;
+      const first = form
+        ? Array.from(form.elements).find(
+            (c) => isControl(c) && c.willValidate && !c.validity.valid,
+          )
+        : e.target;
+      if (first === e.target) e.target.focus();
+    };
+    const onRelay = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail;
+      setRelayed(text);
+      if (text)
+        el.querySelector<HTMLElement>(
+          "input:not([type=hidden]), select, textarea, [role=combobox]",
+        )?.focus();
+    };
+    const onInput = (e: Event) => {
+      setRelayed("");
+      if (!isControl(e.target)) return;
+      edited.add(e.target);
+      if (e.target.validity.valid) setChecked("");
+    };
+    const onLeave = (e: Event) => {
+      if (!isControl(e.target) || !edited.has(e.target)) return;
+      setChecked(e.target.validity.valid ? "" : e.target.validationMessage);
+    };
+    el.addEventListener(fieldErrorEvent, onRelay);
+    el.addEventListener("invalid", onInvalid, true);
+    el.addEventListener("input", onInput);
+    el.addEventListener("change", onInput);
+    el.addEventListener("focusout", onLeave);
+    return () => {
+      el.removeEventListener(fieldErrorEvent, onRelay);
+      el.removeEventListener("invalid", onInvalid, true);
+      el.removeEventListener("input", onInput);
+      el.removeEventListener("change", onInput);
+      el.removeEventListener("focusout", onLeave);
+    };
+  }, []);
+  useEffect(() => {
+    if (direct || !shown) return;
+    const control = wrap.current?.querySelector<HTMLElement>(
+      "input:not([type=hidden]), select, textarea, [role=combobox], [role=listbox], [role=radiogroup], [contenteditable=true]",
+    );
+    if (!control) return;
+    const before = control.getAttribute("aria-describedby");
+    control.setAttribute("aria-invalid", "true");
+    control.setAttribute("aria-describedby", joinIds(before ?? "", errorId)!);
+    return () => {
+      control.removeAttribute("aria-invalid");
+      if (before === null) control.removeAttribute("aria-describedby");
+      else control.setAttribute("aria-describedby", before);
+    };
+  }, [direct, shown, errorId]);
   return (
-    <div className="field">
+    <div
+      className={shown ? "field field-invalid" : "field"}
+      ref={wrap}
+      onInput={onEdit}
+      onChange={onEdit}
+    >
       <label htmlFor={id}>
         {label}
         {marked && (
@@ -185,20 +292,24 @@ export function Field({
           </span>
         )}
       </label>
-      {isValidElement(children)
-        ? cloneElement(
-            children as ReactElement<{
-              id?: string;
-              "aria-describedby"?: string;
-              "aria-required"?: boolean;
-            }>,
-            {
-              id,
-              "aria-describedby": hint ? id + "-hint" : undefined,
-              ...(required && !native ? { "aria-required": true } : {}),
-            },
-          )
+      {child
+        ? cloneElement(child, {
+            id,
+            "aria-describedby": joinIds(
+              child.props["aria-describedby"],
+              hint && id + "-hint",
+              direct && shown && errorId,
+            ),
+            ...(required && !native ? { "aria-required": true } : {}),
+            ...(direct && shown ? { "aria-invalid": true } : {}),
+          })
         : children}
+      {shown && (
+        <small id={errorId} className="field-error" role="alert">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>{shown}</span>
+        </small>
+      )}
       {hint && (
         <small
           id={id + "-hint"}
@@ -408,13 +519,42 @@ export function LiveNotice({
 // explanation with Change Agent Options (AgentOptionBlock).
 // An API error's request ID (message() in lib/api.ts adds it) shows under
 // the message, quieter, with Copy, for a bug report or Core's log.
-export function ErrorBox({ error }: { error: string }) {
+//
+// In a form (or just before one), an error that names exactly one of the
+// form's Field labels shows under that Field instead (relayTarget in
+// lib/formErrors); stay keeps it here, for forms that place their errors
+// themselves with useFormErrors.
+export function ErrorBox({
+  error,
+  stay = false,
+}: {
+  error: string;
+  stay?: boolean;
+}) {
+  const box = useRef<HTMLElement>(null);
+  const [moved, setMoved] = useState("");
   const block = parseBlock(error);
+  useLayoutEffect(() => {
+    if (stay || block || !error || !box.current) return;
+    const field = relayTarget(box.current, error);
+    if (!field) return;
+    const send = (detail: string) =>
+      field.dispatchEvent(new CustomEvent(fieldErrorEvent, { detail }));
+    send(splitRequestId(error).text);
+    setMoved(error);
+    return () => {
+      send("");
+      setMoved("");
+    };
+  }, [error, stay, !!block]);
   if (block) return <AgentOptionBlock block={block} />;
   if (!error) return null;
+  // A moved error leaves a marker, so the next error is placed from here.
+  if (moved === error)
+    return <span hidden ref={box as RefObject<HTMLSpanElement>} />;
   const { text, requestId } = splitRequestId(error);
   return (
-    <div className="error" role="alert">
+    <div className="error" role="alert" ref={box as RefObject<HTMLDivElement>}>
       {text}
       {requestId && <RequestId id={requestId} />}
     </div>

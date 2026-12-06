@@ -679,6 +679,28 @@ td {
   font-size: var(--text-detail);
   font-weight: 400;
 }
+/* Field's error: under the control, an icon and words in the error colour,
+   so it is never told by colour alone; the control takes the same edge. */
+.field .field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  color: var(--status-bad);
+  font-weight: 600;
+}
+.field .field-error svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+.field-invalid > :is(input, select, textarea),
+.field-invalid [aria-invalid="true"] {
+  border-color: var(--status-bad);
+}
+@media (forced-colors: active) {
+  .field .field-error {
+    color: CanvasText;
+  }
+}
 /* The skip link's target: focus lands on the page, not a control. */
 #main-content:focus {
   outline: none;

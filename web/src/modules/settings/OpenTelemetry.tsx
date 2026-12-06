@@ -4,6 +4,7 @@ import { Waypoints, Plus, X } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import { useFormErrors } from "../../lib/formErrors";
 import { Ago, Facts, Status } from "../../components/workspace";
 
 type Stats = {
@@ -38,8 +39,16 @@ export function OpenTelemetry() {
     [logs, setLogs] = useState(true),
     [headers, setHeaders] = useState<HeaderRow[]>([]),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // Errors from Core show under the field they name.
+  const errs = useFormErrors({
+      endpoint: ["endpoint", "collector"],
+      service: ["service name"],
+      ratio: ["sample", "ratio"],
+      headers: ["header", "headers"],
+    }),
+    error = errs.error,
+    setError = errs.setForm;
   function show(v: Settings) {
     setS(v);
     setEndpoint(v.endpoint);
@@ -90,7 +99,7 @@ export function OpenTelemetry() {
       show(await fn());
       setNotice(done);
     } catch (e) {
-      setError(message(e));
+      errs.fail(e);
     } finally {
       setBusy(false);
     }
@@ -140,7 +149,7 @@ export function OpenTelemetry() {
         )}
       </p>
       <LiveNotice stale={live.stale} onReload={live.reload} />
-      <ErrorBox error={error} />
+      <ErrorBox error={error} stay />
       {notice && (
         <p className="success" role="status">
           {notice}
@@ -164,10 +173,11 @@ export function OpenTelemetry() {
           ]}
         />
       )}
-      <form onSubmit={submit}>
+      <form ref={errs.formRef} onSubmit={submit}>
         <div className="form-grid">
           <Field
             label="Collector endpoint"
+            {...errs.field("endpoint")}
             hint="Its OTLP/HTTP address, such as https://otel.example.org:4318."
           >
             <input
@@ -178,6 +188,7 @@ export function OpenTelemetry() {
           </Field>
           <Field
             label="Service name"
+            {...errs.field("service")}
             hint="service.name on every span and log."
           >
             <input
@@ -187,6 +198,7 @@ export function OpenTelemetry() {
           </Field>
           <Field
             label="Sample traces (%)"
+            {...errs.field("ratio")}
             hint="Of traces Core starts. A caller's sampled trace is always followed."
           >
             <input
