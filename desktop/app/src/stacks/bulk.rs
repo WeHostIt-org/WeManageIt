@@ -135,7 +135,7 @@ pub fn refused(status: Option<u16>) -> bool {
 /// The last non-empty line of an execution's output: the error a failed
 /// execution ended with.
 pub fn last_line(output: &str) -> String {
-    output.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or_default().to_string()
+    output.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or_default().to_string()
 }
 
 /// The shown Stacks with image updates.
