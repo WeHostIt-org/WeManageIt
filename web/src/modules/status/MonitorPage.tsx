@@ -485,6 +485,8 @@ export default function MonitorPage({
                 <Panel title="Last Screenshot">
                   <img
                     className="st-shot"
+                    loading="lazy"
+                    decoding="async"
                     src={`/api/uptime/monitors/${m.id}/screenshot?v=${m.state.lastCheck ?? ""}`}
                     alt={`The page ${target(m)} as the last check saw it`}
                   />

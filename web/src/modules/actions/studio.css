@@ -215,6 +215,7 @@ button.studio-test {
     "scripts split-explorer editor split-inspector inspector"
     "split-drawer split-drawer split-drawer split-drawer split-drawer"
     "drawer drawer drawer drawer drawer";
+  height: max(40rem, calc(100vh - 13rem));
   height: max(40rem, calc(100dvh - 13rem));
   border: 1px solid var(--st-divider);
   border-radius: var(--radius-panel);
@@ -1038,9 +1039,11 @@ button.inspector-test kbd:first-of-type {
     display: block;
   }
   .region-code {
+    height: 70vh;
     height: 70dvh;
   }
   .region-results {
+    height: 70vh;
     height: 70dvh;
   }
   .drawer-output {

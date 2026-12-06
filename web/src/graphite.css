@@ -445,7 +445,18 @@ button:disabled {
 }
 main {
   max-width: 1800px;
-  padding: 30px 28px;
+  padding: var(--main-pad-y) var(--main-pad-x);
+}
+:root {
+  --main-pad-y: 30px;
+  --main-pad-x: 28px;
+}
+/* The footer is its own landmark after <main>, lined up with main's content
+   and spaced as it was inside it (45px below the content). */
+.main-shell > .main-footer {
+  margin: calc(45px - var(--main-pad-y))
+    max(var(--main-pad-x), calc((100% - 1800px) / 2 + var(--main-pad-x)))
+    var(--main-pad-y);
 }
 h1 {
   font-size: 2.125rem;
@@ -665,8 +676,9 @@ td {
   .topbar .header-actions {
     gap: 8px;
   }
-  main {
-    padding: 24px 20px;
+  :root {
+    --main-pad-y: 24px;
+    --main-pad-x: 20px;
   }
 }
 @media (max-width: 800px) {
@@ -707,8 +719,9 @@ td {
   .global-search input {
     width: 100%;
   }
-  main {
-    padding: 24px 16px;
+  :root {
+    --main-pad-y: 24px;
+    --main-pad-x: 16px;
   }
   h1 {
     font-size: 1.8125rem;

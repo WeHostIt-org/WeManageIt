@@ -958,7 +958,12 @@ function ImageInput({
   return (
     <div className="image-input">
       {site && current ? (
-        <img src={imageSource(site, current.path, current.draft)} alt="" />
+        <img
+          src={imageSource(site, current.path, current.draft)}
+          alt=""
+          width={104}
+          height={65}
+        />
       ) : (
         <span className="image-missing" aria-hidden="true" />
       )}
@@ -1008,6 +1013,8 @@ function ImageInput({
                   <img
                     src={imageSource(site, a.path, a.draft)}
                     alt=""
+                    width={160}
+                    height={100}
                     loading="lazy"
                   />
                   <span>

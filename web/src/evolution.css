@@ -931,13 +931,22 @@ td {
   .action-menu-list button:hover:not(:disabled) {
     background: var(--panel);
   }
+  .action-menu-list button[aria-disabled="true"]:hover {
+    background: none;
+  }
 }
 .action-menu-list button.destructive {
   color: var(--status-bad);
 }
-.action-menu-list button:disabled {
+/* An unavailable action stays focusable (aria-disabled) so its reason is
+   read out; it looks and behaves disabled. */
+.action-menu-list button:disabled,
+.action-menu-list button[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
+}
+.action-menu-list button[aria-disabled="true"]:active {
+  transform: none;
 }
 /* Why a menu action is unavailable, under it. */
 .action-menu-list .menu-hint {

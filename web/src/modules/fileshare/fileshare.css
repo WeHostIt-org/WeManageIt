@@ -191,6 +191,7 @@
 
 /* The File Share page. */
 .fs-portal {
+  min-height: 100vh;
   min-height: 100dvh;
   background: var(--canvas);
   color: var(--foreground);
@@ -238,6 +239,15 @@
   align-items: center;
   gap: 0.6rem;
   font-size: 0.9375rem;
+}
+/* The Help switch and the Accessibility panel (components/AccessibilityPanel). */
+.fs-portal-top .fs-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.fs-portal-top .fs-logo + .fs-tools {
+  margin-left: auto;
 }
 .fs-portal-main {
   max-width: 72rem;

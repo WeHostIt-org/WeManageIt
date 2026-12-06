@@ -405,3 +405,22 @@ a.brand {
 :root[data-help="off"] .resource-meta:has(> .help-text:only-child) {
   display: none;
 }
+/* Target size (WCAG 2.5.8): these controls draw smaller than 24px. An
+   invisible layer grows the hit area to at least 24px without changing how
+   they look. */
+.chips .icon-button,
+.bn-note-tools .bn-swatch,
+.bn-edge-label button,
+.fx-twist,
+.inbox-actions .icon-button {
+  position: relative;
+}
+.chips .icon-button::after,
+.bn-note-tools .bn-swatch::after,
+.bn-edge-label button::after,
+.fx-twist::after,
+.inbox-actions .icon-button::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
+}

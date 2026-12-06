@@ -378,7 +378,12 @@ export default function Changes({
                       <div className="change-images">
                         {!a.new && (
                           <figure>
-                            <img src={imageSource(site, a.path)} alt="" />
+                            <img
+                              src={imageSource(site, a.path)}
+                              alt=""
+                              width={176}
+                              height={110}
+                            />
                             <figcaption>Live</figcaption>
                           </figure>
                         )}
@@ -386,6 +391,8 @@ export default function Changes({
                           <img
                             src={imageSource(site, a.path, true, a.sha256)}
                             alt=""
+                            width={176}
+                            height={110}
                           />
                           <figcaption>Draft · {sizeLabel(a.size)}</figcaption>
                         </figure>

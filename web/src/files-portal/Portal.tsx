@@ -33,6 +33,10 @@ import {
   type PortalShare,
 } from "./api";
 import MyAccess from "./MyAccess";
+import {
+  AccessibilityButton,
+  HelpButton,
+} from "../components/AccessibilityPanel";
 import "../modules/fileshare/fileshare.css";
 
 const go = (url: string) => {
@@ -104,6 +108,10 @@ export default function Portal() {
           </a>
         </nav>
         <span className="fs-right">
+          <span className="fs-tools">
+            <HelpButton />
+            <AccessibilityButton />
+          </span>
           {me.user.displayName || me.user.username}
           {me.user.kind === "share" && (
             <span className="fs-kind">Share User</span>

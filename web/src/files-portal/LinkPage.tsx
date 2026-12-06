@@ -18,6 +18,10 @@ import {
   type LinkInfo,
 } from "../modules/fileshare/model";
 import { call, Failure, linkUpload, type Entry } from "./api";
+import {
+  AccessibilityButton,
+  HelpButton,
+} from "../components/AccessibilityPanel";
 import "../modules/fileshare/fileshare.css";
 
 const day = (at: string) => expiryText(at);
@@ -82,6 +86,16 @@ function Logo({ title }: { title?: string }) {
   );
 }
 
+/** Tools are the Help switch and the Accessibility panel, in the header. */
+function Tools() {
+  return (
+    <span className="fs-tools">
+      <HelpButton />
+      <AccessibilityButton />
+    </span>
+  );
+}
+
 /** Card is the centred card of the password and drop-box pages. */
 function Card({
   title,
@@ -100,6 +114,7 @@ function Card({
           style={{ border: 0, padding: 0, background: "none" }}
         >
           <Logo title={title} />
+          <Tools />
         </span>
         {children}
       </main>
@@ -418,6 +433,7 @@ function Files({
           {info.sharedBy ? `Shared by ${info.sharedBy} · ` : ""}link expires{" "}
           {day(info.expiresAt)}
         </span>
+        <Tools />
       </header>
       <main className="fs-portal-main">
         <div className="fs-head">

@@ -2975,19 +2975,19 @@ export default function App() {
               </PageSuspense>
             </div>
           </ErrorBoundary>
-          <footer className="main-footer">
-            {standalone ? (
-              <span>
-                {edition.product} <b> / </b> Part of {edition.family}.
-              </span>
-            ) : (
-              <span>
-                WeManageIt <b> / </b> Infrastructure, together.
-              </span>
-            )}
-            <span>Self-hosted · AGPL-3.0 licensed</span>
-          </footer>
         </main>
+        <footer className="main-footer">
+          {standalone ? (
+            <span>
+              {edition.product} <b> / </b> Part of {edition.family}.
+            </span>
+          ) : (
+            <span>
+              WeManageIt <b> / </b> Infrastructure, together.
+            </span>
+          )}
+          <span>Self-hosted · AGPL-3.0 licensed</span>
+        </footer>
       </div>
       {connect && (
         <ErrorBoundary label="Dialog" compact>

@@ -141,10 +141,11 @@ export default function ReadingPreferences() {
               type="checkbox"
               checked={look.readingSpacing}
               onChange={(e) => choose({ readingSpacing: e.target.checked })}
+              aria-describedby="reading-spacing-help"
             />
             Extra reading space
           </label>
-          <p className="muted small help-text">
+          <p id="reading-spacing-help" className="muted small help-text">
             More space between lines, letters, and words. Code and terminal
             alignment stays intact.
           </p>
@@ -153,10 +154,11 @@ export default function ReadingPreferences() {
               type="checkbox"
               checked={look.underlineLinks}
               onChange={(e) => choose({ underlineLinks: e.target.checked })}
+              aria-describedby="underline-links-help"
             />
             Underline text links
           </label>
-          <p className="muted small help-text">
+          <p id="underline-links-help" className="muted small help-text">
             Recognize links without relying on colour.
           </p>
           <fieldset className="segmented" aria-describedby="motion-help">
@@ -183,7 +185,11 @@ export default function ReadingPreferences() {
             Minimal is used when your device asks for less motion, until you
             choose otherwise.
           </p>
-          <div className="reading-sample" aria-label="Reading preview">
+          <div
+            className="reading-sample"
+            role="group"
+            aria-label="Reading preview"
+          >
             <strong>Preview: production environment</strong>
             <p>
               Review container health, read logs, and manage your

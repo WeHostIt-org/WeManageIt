@@ -251,6 +251,7 @@
   right: 0;
   z-index: 20;
   width: min(26rem, calc(100vw - 2rem));
+  max-height: min(36rem, calc(100vh - 8rem));
   max-height: min(36rem, calc(100dvh - 8rem));
   overflow: auto;
   padding: var(--space-16);
@@ -615,6 +616,7 @@
 .ex-inspector {
   position: sticky;
   top: 5rem;
+  max-height: calc(100vh - 6rem);
   max-height: calc(100dvh - 6rem);
   overflow: auto;
   overscroll-behavior: contain;
@@ -957,6 +959,7 @@
 }
 .ex-inspector .ex-log-output,
 .ex-run-sheet .ex-log-output {
+  max-height: max(18rem, calc(100vh - 28rem));
   max-height: max(18rem, calc(100dvh - 28rem));
 }
 .ex-log-output.wrap {
@@ -1030,7 +1033,9 @@
   margin: 0 0 0 auto;
   width: min(32rem, 100vw);
   max-width: 100vw;
+  height: 100vh;
   height: 100dvh;
+  max-height: 100vh;
   max-height: 100dvh;
   padding: 0;
   border: 0;

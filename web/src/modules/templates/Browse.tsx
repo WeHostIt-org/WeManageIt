@@ -81,7 +81,7 @@ export default function Browse({
               <li key={(o.catalog?.id ?? "") + o.template.id}>
                 <div className="app-logo" aria-hidden>
                   {o.template.logo ? (
-                    <img src={o.template.logo} alt="" />
+                    <img src={o.template.logo} alt="" width={40} height={40} />
                   ) : (
                     o.template.title.slice(0, 1)
                   )}

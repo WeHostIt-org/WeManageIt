@@ -1,7 +1,9 @@
 // RowMenu is a table row's floating action menu: fixed to the viewport so
 // scrolling tables never clip it, opening upward near the bottom, with
-// arrow-key movement and Escape returning focus to its button.
-import { useEffect, useRef, useState } from "react";
+// arrow-key movement and Escape returning focus to its button. Unavailable
+// actions stay focusable (aria-disabled) so keyboard and screen reader users
+// still reach the reason.
+import { useEffect, useId, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 
 export type RowAction = {
@@ -26,6 +28,7 @@ export default function RowMenu({
     up: boolean;
   } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const id = useId();
   function place(button: HTMLButtonElement) {
     const r = button.getBoundingClientRect();
     const up = r.bottom > window.innerHeight * 0.6;
@@ -97,23 +100,33 @@ export default function RowMenu({
             }
           }}
         >
-          {actions.map((a) => (
-            <li key={a.label}>
-              <button
-                type="button"
-                className={a.danger ? "destructive" : ""}
-                disabled={a.disabled}
-                title={a.reason}
-                aria-description={a.reason}
-                onClick={() => {
-                  setMenu(null);
-                  a.onSelect();
-                }}
-              >
-                {a.label}
-              </button>
-            </li>
-          ))}
+          {actions.map((a, i) => {
+            const reasonId =
+              a.disabled && a.reason ? `${id}-reason-${i}` : undefined;
+            return (
+              <li key={a.label}>
+                <button
+                  type="button"
+                  className={a.danger ? "destructive" : ""}
+                  aria-disabled={a.disabled || undefined}
+                  aria-describedby={reasonId}
+                  title={a.reason}
+                  onClick={() => {
+                    if (a.disabled) return;
+                    setMenu(null);
+                    a.onSelect();
+                  }}
+                >
+                  {a.label}
+                  {reasonId && (
+                    <span id={reasonId} className="a11y-hidden">
+                      {a.reason}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

@@ -367,7 +367,7 @@ h1 {
   line-height: 1.15;
 }
 h1 > span {
-  color: var(--text-86a177);
+  color: var(--secondary);
 }
 h2 {
   font-size: 1.25rem;
@@ -406,6 +406,7 @@ pre,
 }
 .app-shell {
   display: flex;
+  min-height: 100vh;
   min-height: 100dvh;
 }
 .sidebar {
@@ -659,14 +660,14 @@ main {
 }
 .welcome-strip p {
   font-size: 0.875rem;
-  color: var(--text-708067);
+  color: var(--secondary);
   margin: 4px 0 0;
 }
 .strip-label {
   margin-left: auto;
   font-size: 0.875rem;
   letter-spacing: 1.4px;
-  color: var(--text-708067);
+  color: var(--secondary);
 }
 .stats-grid {
   display: grid;
@@ -742,7 +743,7 @@ main {
   border-radius: 5px;
   padding: 3px 6px;
   margin-left: 8px;
-  color: var(--text-748368);
+  color: var(--secondary);
 }
 .empty {
   text-align: center;
@@ -803,7 +804,7 @@ main {
 }
 .getting-started > p {
   font-size: 0.875rem;
-  color: var(--text-7d8672);
+  color: var(--secondary);
   max-width: 225px;
   margin-bottom: 20px;
 }
@@ -822,7 +823,7 @@ main {
   font-family: Georgia, serif;
   font-size: 1.0625rem;
   font-weight: 400;
-  color: var(--text-80906e);
+  color: var(--secondary);
 }
 .getting-started strong {
   font-size: 0.875rem;
@@ -830,14 +831,14 @@ main {
 }
 .getting-started small {
   font-size: 0.875rem;
-  color: var(--text-8b9480);
+  color: var(--secondary);
   display: block;
   font-weight: 400;
   margin-top: 4px;
 }
 .getting-started svg {
   margin-left: auto;
-  color: var(--text-839573);
+  color: var(--secondary);
   width: 14px;
 }
 .fleet-row {
@@ -914,7 +915,7 @@ main {
 }
 .main-footer b {
   font-weight: 400;
-  color: var(--text-bcc4b7);
+  color: var(--secondary);
   margin: 0 8px;
 }
 .card-grid {
@@ -1039,7 +1040,7 @@ main {
 .search svg {
   position: absolute;
   left: 12px;
-  color: var(--text-92a089);
+  color: var(--secondary);
 }
 .search input {
   padding-left: 39px;
@@ -1079,13 +1080,13 @@ td strong {
 }
 td small {
   display: block;
-  color: var(--text-8c9885);
+  color: var(--secondary);
   font-size: 0.875rem;
   margin-top: 7px;
 }
 td.mono {
   font-size: 0.875rem;
-  color: var(--text-718169);
+  color: var(--secondary);
 }
 .table-footer {
   display: flex;
@@ -1610,6 +1611,7 @@ td.mono {
 .auth-layout {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
+  min-height: 100vh;
   min-height: 100dvh;
 }
 .auth-story {
@@ -1619,6 +1621,7 @@ td.mono {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  min-height: 100vh;
   min-height: 100dvh;
 }
 .auth-story > .brand {
@@ -1708,7 +1711,7 @@ td.mono {
 .step {
   font-size: 0.875rem;
   letter-spacing: 1.5px;
-  color: var(--text-8b9c80);
+  color: var(--secondary);
   font-weight: 600;
 }
 .full {
@@ -1723,9 +1726,10 @@ td.mono {
   gap: 8px;
   font-size: 0.875rem;
   margin-top: 29px;
-  color: var(--text-95a18b);
+  color: var(--secondary);
 }
 .boot {
+  min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -3459,7 +3463,7 @@ dialog .form-actions {
 .global-search > svg {
   position: absolute;
   left: 11px;
-  color: var(--text-92a089);
+  color: var(--secondary);
   pointer-events: none;
 }
 .global-search > input {
