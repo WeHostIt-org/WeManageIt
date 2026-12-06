@@ -93,6 +93,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/stacks/working-directories", m.adoptDirectories)
 	mux.HandleFunc("GET /api/stacks/{id}/logs", m.logs)
 	mux.HandleFunc("GET /api/environments/{id}/compose-projects", m.projects)
+	mux.HandleFunc("GET /api/environments/{id}/compose-projects/{project}/take-over", m.takeOverPreview)
+	mux.HandleFunc("POST /api/environments/{id}/compose-projects/{project}/take-over", m.takeOver)
 	mux.HandleFunc("GET /api/shared-values", m.listValues)
 	mux.HandleFunc("PUT /api/shared-values/{name}", m.saveValue)
 	mux.HandleFunc("DELETE /api/shared-values/{name}", m.deleteValue)

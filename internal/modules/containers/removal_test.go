@@ -22,11 +22,16 @@ func TestManagedBy(t *testing.T) {
 		{map[string]string{"team": "ops"}, "", ""},
 		{map[string]string{"io.wemanageit.managed": "true"}, "", ""},
 		{map[string]string{"com.docker.compose.project": "blog", "com.docker.compose.service": "web"}, "stack", "Managed by Stack blog; remove it from the Stack"},
-		{map[string]string{"com.docker.compose.project": "shop"}, "compose", "Part of Compose project shop"},
-		{map[string]string{"com.docker.compose.project": "pangolin", "com.docker.compose.project.working_dir": "/etc/komodo/stacks/pangolin"}, "tool", "Managed by Komodo"},
-		{map[string]string{"komodo.skip": ""}, "tool", "Managed by Komodo"},
-		{map[string]string{"coolify.managed": "true"}, "tool", "Managed by Coolify"},
+		{map[string]string{"com.docker.compose.project": "shop"}, "compose", "Part of Compose project shop; Take Over"},
+		// Another tool's labels do not make an owner: WeManageIt manages them.
+		{map[string]string{"com.docker.compose.project": "pangolin", "com.docker.compose.project.working_dir": "/etc/komodo/stacks/pangolin"}, "", ""},
+		{map[string]string{"com.docker.compose.project": "wiki", "com.docker.compose.project.working_dir": "/data/compose/12"}, "", ""},
+		{map[string]string{"komodo.skip": ""}, "", ""},
+		{map[string]string{"coolify.managed": "true"}, "", ""},
+		// An imported Stack is WeManageIt's, whatever labels Komodo left.
+		{map[string]string{"com.docker.compose.project": "blog", "com.docker.compose.project.working_dir": "/etc/komodo/stacks/blog", "komodo.skip": ""}, "stack", "Managed by Stack blog"},
 		{map[string]string{"com.docker.swarm.task.id": "x", "com.docker.swarm.service.name": "api"}, "swarm", "Swarm task of service api"},
+		{map[string]string{"com.docker.swarm.task.id": "x", "com.docker.swarm.service.name": "api", "komodo.skip": ""}, "swarm", "Swarm task of service api"},
 		{map[string]string{"io.kubernetes.pod.name": "web-1", "io.kubernetes.pod.namespace": "prod"}, "kubernetes", "Kubernetes pod prod/web-1"},
 	} {
 		got := managedBy(c.labels, stacks)
@@ -38,6 +43,36 @@ func TestManagedBy(t *testing.T) {
 		}
 		if got == nil || got.Kind != c.kind || !strings.HasPrefix(got.Reason, c.reason) {
 			t.Errorf("%v: got %+v, want %s %q", c.labels, got, c.kind, c.reason)
+		}
+	}
+}
+
+func TestOriginOf(t *testing.T) {
+	stacks := map[string]bool{"blog": true}
+	for _, c := range []struct {
+		labels        map[string]string
+		tool, project string
+	}{
+		{map[string]string{"team": "ops"}, "", ""},
+		{map[string]string{"com.docker.compose.project": "shop"}, "", ""},
+		{map[string]string{"com.docker.compose.project": "pangolin", "com.docker.compose.project.working_dir": "/etc/komodo/stacks/pangolin"}, "Komodo", "pangolin"},
+		{map[string]string{"com.docker.compose.project": "wiki", "com.docker.compose.project.working_dir": "/data/compose/12"}, "Portainer", "wiki"},
+		{map[string]string{"com.docker.compose.project": "wiki", "com.docker.compose.project.working_dir": "/data/compose/web"}, "", ""},
+		{map[string]string{"komodo.skip": ""}, "Komodo", ""},
+		{map[string]string{"coolify.managed": "true"}, "Coolify", ""},
+		// Taken over or imported: WeManageIt's, no warning.
+		{map[string]string{"com.docker.compose.project": "blog", "com.docker.compose.project.working_dir": "/etc/komodo/stacks/blog"}, "", ""},
+		{map[string]string{"com.docker.swarm.service.name": "api", "komodo.skip": ""}, "", ""},
+	} {
+		got := originOf(c.labels, stacks)
+		if c.tool == "" {
+			if got != nil {
+				t.Errorf("%v: got origin %+v", c.labels, got)
+			}
+			continue
+		}
+		if got == nil || got.Tool != c.tool || got.Project != c.project || !strings.Contains(got.Warning, c.tool+" may still manage") {
+			t.Errorf("%v: got %+v, want %s %q", c.labels, got, c.tool, c.project)
 		}
 	}
 }

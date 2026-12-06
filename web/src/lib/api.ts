@@ -196,14 +196,39 @@ export type Container = {
   Ports: { PublicPort?: number; PrivatePort: number; Type: string }[];
   Labels: Record<string, string>;
   Created?: number;
-  // ManagedBy is set when a Stack, Compose, Swarm, Kubernetes or another
-  // tool owns the container, so WeManageIt will not remove it.
+  // ManagedBy is set when a Stack, an unmanaged Compose project, Swarm or
+  // Kubernetes owns the container, so WeManageIt will not remove it alone.
   ManagedBy?: ContainerManager;
+  // Origin is set when another tool's labels mark the container; it is
+  // managed here, with a warning.
+  Origin?: ContainerOrigin;
 };
 export type ContainerManager = {
-  kind: "stack" | "compose" | "swarm" | "kubernetes" | "tool";
+  kind: "stack" | "compose" | "swarm" | "kubernetes";
   name?: string;
   reason: string;
+};
+// ContainerOrigin names another tool (Komodo, Portainer, Coolify) whose
+// labels a container still carries.
+export type ContainerOrigin = {
+  tool: string;
+  // project is its Compose project when that is not a Stack yet.
+  project?: string;
+  warning: string;
+};
+// TakeOverPlan is what taking over a running Compose project does.
+export type TakeOverPlan = {
+  project: string;
+  tool?: string;
+  stackId?: string;
+  services: number;
+  containers: number;
+  hostFiles: string[];
+  hostEnvFiles: string[];
+  workingDirectory: string;
+  ready: boolean;
+  reason?: string;
+  warning?: string;
 };
 // ContainerRemoval previews what removing a container does.
 export type ContainerRemoval = {
@@ -216,6 +241,7 @@ export type ContainerRemoval = {
   stopTimeout: number;
   allowed: boolean;
   managedBy?: ContainerManager;
+  origin?: ContainerOrigin;
   volumes: { name: string; destination: string; anonymous: boolean }[];
 };
 export type TerminalRequest = {
@@ -281,8 +307,11 @@ export type StackConfiguration = {
   preBuild?: boolean;
   destroyBeforeDeploy?: boolean;
   webhook?: { enabled: boolean; auth: string; forceDeploy: boolean };
-  // workingDirectory is where an adopted Git Stack runs on its Server.
+  // workingDirectory is where an adopted Git Stack, or a Stack of host
+  // files taken over in place, runs on its Server.
   workingDirectory?: string;
+  // hostEnvFiles are env files on the Server a Stack of host files reads.
+  hostEnvFiles?: string[];
 };
 export type ResourceKind =
   | "environment"

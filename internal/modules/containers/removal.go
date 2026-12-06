@@ -16,10 +16,64 @@ import (
 // removes only standalone containers; the rest are removed where they are
 // managed, or they come back or leave their owner inconsistent.
 type Manager struct {
-	// Kind is stack, compose, swarm, kubernetes or tool.
+	// Kind is stack, compose, swarm or kubernetes.
 	Kind   string `json:"kind"`
 	Name   string `json:"name,omitempty"`
 	Reason string `json:"reason"`
+}
+
+// Origin names another tool (Komodo, Portainer, Coolify) whose labels a
+// container still carries. WeManageIt manages such a container fully; the
+// warning says the other tool may still act on it while it runs.
+type Origin struct {
+	Tool string `json:"tool"`
+	// Project is its Compose project when that is not a WeManageIt Stack
+	// yet: Take Over adopts it as one.
+	Project string `json:"project,omitempty"`
+	Warning string `json:"warning"`
+}
+
+// portainerDir matches the directories Portainer runs Compose stacks in,
+// as its containers record them (/data/compose/<stack id>).
+var portainerDir = regexp.MustCompile(`^/data/compose/[0-9]+(/|$)`)
+
+// ToolOf names the other tool a container's labels show it came from, or
+// "" when none does.
+func ToolOf(labels map[string]string) string {
+	for k := range labels {
+		if strings.HasPrefix(k, "komodo.") {
+			return "Komodo"
+		}
+	}
+	dir := labels["com.docker.compose.project.working_dir"]
+	switch {
+	case labels["com.docker.compose.project"] != "" && strings.Contains(dir, "/komodo/"):
+		return "Komodo"
+	case labels["com.docker.compose.project"] != "" && portainerDir.MatchString(dir):
+		return "Portainer"
+	case labels["coolify.managed"] == "true":
+		return "Coolify"
+	}
+	return ""
+}
+
+// originOf reports the other tool a container came from, or nil when it
+// came from none or its Compose project is a WeManageIt Stack: then it is
+// WeManageIt's, whatever labels the other tool left.
+func originOf(labels map[string]string, stacks map[string]bool) *Origin {
+	tool := ToolOf(labels)
+	project := labels["com.docker.compose.project"]
+	if tool == "" || (project != "" && stacks[project]) {
+		return nil
+	}
+	if labels["com.docker.swarm.service.name"] != "" || labels["io.kubernetes.pod.name"] != "" {
+		return nil
+	}
+	o := &Origin{Tool: tool, Project: project, Warning: tool + " may still manage this container. While " + tool + " runs, it can recreate it or undo changes made here."}
+	if project != "" {
+		o.Warning = tool + " may still manage the Compose project " + project + ". While " + tool + " runs, it can recreate this container or undo changes made here. Take Over the project to manage it as a Stack."
+	}
+	return o
 }
 
 // Removal describes what removing a container does, for its confirmation.
@@ -34,9 +88,12 @@ type Removal struct {
 	// container is killed.
 	StopTimeout int `json:"stopTimeout"`
 	// Allowed is false while container removal is off in Settings.
-	Allowed   bool            `json:"allowed"`
-	ManagedBy *Manager        `json:"managedBy,omitempty"`
-	Volumes   []RemovalVolume `json:"volumes"`
+	Allowed   bool     `json:"allowed"`
+	ManagedBy *Manager `json:"managedBy,omitempty"`
+	// Origin is set for a container another tool's labels mark; removal is
+	// allowed, with its warning.
+	Origin  *Origin         `json:"origin,omitempty"`
+	Volumes []RemovalVolume `json:"volumes"`
 }
 
 // RemovalVolume is a volume mounted in the container. Anonymous volumes are
@@ -52,7 +109,9 @@ var anonymousVolume = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 // managedBy reports what owns a container from its labels, or nil when it
 // is standalone. stacks holds the Compose project names of this Server's
-// WeManageIt Stacks.
+// WeManageIt Stacks. Another tool's labels do not make an owner: such a
+// container is managed here (originOf), and its Compose project can be
+// taken over as a Stack.
 func managedBy(labels map[string]string, stacks map[string]bool) *Manager {
 	if pod := labels["io.kubernetes.pod.name"]; pod != "" {
 		if ns := labels["io.kubernetes.pod.namespace"]; ns != "" {
@@ -68,19 +127,8 @@ func managedBy(labels map[string]string, stacks map[string]bool) *Manager {
 	if project != "" && stacks[project] {
 		return &Manager{Kind: "stack", Name: project, Reason: "Managed by Stack " + project + "; remove it from the Stack"}
 	}
-	for k := range labels {
-		if strings.HasPrefix(k, "komodo.") {
-			return &Manager{Kind: "tool", Name: "Komodo", Reason: "Managed by Komodo; remove it in Komodo"}
-		}
-	}
-	if project != "" && strings.Contains(labels["com.docker.compose.project.working_dir"], "/komodo/") {
-		return &Manager{Kind: "tool", Name: "Komodo", Reason: "Managed by Komodo (Stack " + project + "); remove it in Komodo"}
-	}
-	if labels["coolify.managed"] == "true" {
-		return &Manager{Kind: "tool", Name: "Coolify", Reason: "Managed by Coolify; remove it in Coolify"}
-	}
-	if project != "" {
-		return &Manager{Kind: "compose", Name: project, Reason: "Part of Compose project " + project + "; remove it with docker compose down, or adopt the project as a Stack"}
+	if project != "" && ToolOf(labels) == "" {
+		return &Manager{Kind: "compose", Name: project, Reason: "Part of Compose project " + project + "; Take Over the project as a Stack, or remove it with docker compose down"}
 	}
 	return nil
 }
@@ -136,7 +184,7 @@ func stopTimeout(in *inspection) int {
 }
 
 func describeRemoval(in *inspection, server string, stacks map[string]bool) Removal {
-	out := Removal{ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: stringValue(in.Config["Image"]), Server: server, State: "exited", Running: in.State.Running, StopTimeout: stopTimeout(in), ManagedBy: managedBy(labelsOf(in), stacks), Volumes: []RemovalVolume{}}
+	out := Removal{ID: in.ID, Name: strings.TrimPrefix(in.Name, "/"), Image: stringValue(in.Config["Image"]), Server: server, State: "exited", Running: in.State.Running, StopTimeout: stopTimeout(in), ManagedBy: managedBy(labelsOf(in), stacks), Origin: originOf(labelsOf(in), stacks), Volumes: []RemovalVolume{}}
 	switch {
 	case in.State.Paused:
 		out.State = "paused"
@@ -261,6 +309,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request, e *Engine, envir
 		defer cancel()
 		_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "container.remove", id, outcome, details))
 	}
+	if about.Origin != nil {
+		details["origin"] = about.Origin.Tool
+	}
 	if about.ManagedBy != nil {
 		details["managedBy"] = about.ManagedBy.Reason
 		audit("refused")
@@ -295,7 +346,8 @@ func (e *removalError) Error() string { return e.message }
 var errRunning = &removalError{"This container is running; choose Stop and Remove to stop it first"}
 
 // annotateManagers adds ManagedBy to the rows of containers that are not
-// standalone, so lists can explain why they cannot be removed.
+// standalone, so lists can explain why they cannot be removed, and Origin
+// to those another tool's labels mark, so lists can offer Take Over.
 func (m *Module) annotateManagers(ctx context.Context, environmentID string, rows []map[string]any) {
 	stacks := m.stackProjects(ctx, environmentID)
 	for _, row := range rows {
@@ -305,6 +357,9 @@ func (m *Module) annotateManagers(ctx context.Context, environmentID string, row
 		}
 		if manager := managedBy(labels, stacks); manager != nil {
 			row["ManagedBy"] = manager
+		}
+		if origin := originOf(labels, stacks); origin != nil {
+			row["Origin"] = origin
 		}
 	}
 }

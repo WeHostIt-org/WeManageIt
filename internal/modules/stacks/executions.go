@@ -416,6 +416,23 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 				base = append(base, "--file", hostFile)
 			}
 			workingDir = filepath.Dir(c.HostFiles[0])
+			// A project taken over in place runs from the directory its
+			// containers ran from, which the Server must allow.
+			if c.WorkingDirectory != "" {
+				dir, err := allowedHostDirectory(c.WorkingDirectory, m.StackDirs)
+				if err != nil {
+					return err
+				}
+				base = append(base, "--project-directory", dir)
+				workingDir = dir
+			}
+			for _, envFile := range c.HostEnvFiles {
+				if info, err := os.Stat(envFile); err != nil || !info.Mode().IsRegular() {
+					fmt.Fprintf(output, "Env file %s is not there; skipped.\n", envFile)
+					continue
+				}
+				base = append(base, "--env-file", envFile)
+			}
 		} else {
 			for _, f := range c.Files {
 				p := filepath.Join(dir, f.Name)

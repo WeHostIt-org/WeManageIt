@@ -511,8 +511,13 @@ pub fn adopt_form(rows: Option<&[Value]>, applied: bool) -> Form {
     f
 }
 
-/// Import Existing Compose Project: the projects on the Server.
-pub fn import_form(server: &str, projects: Option<&[Value]>, taken: &[String]) -> Form {
+/// The title of the projects a Server runs that are not Stacks yet.
+pub const IMPORT_TITLE: &str = "Compose Projects Not Managed Yet";
+
+/// Compose Projects Not Managed Yet: the projects on the Server, each with
+/// Take Over (adopt it where it runs) and Supply Definition (import it with
+/// a Compose definition given here).
+pub fn import_form(env: &str, server: &str, projects: Option<&[Value]>, taken: &[String]) -> Form {
     let mut fields = vec![];
     match projects {
         None => fields.push(note("", "", "Loading…")),
@@ -522,26 +527,47 @@ pub fn import_form(server: &str, projects: Option<&[Value]>, taken: &[String]) -
                 let name = s(p, "name");
                 let sv = p["services"].as_i64().unwrap_or(0);
                 let ct = p["containers"].as_i64().unwrap_or(0);
-                let mut n =
-                    note("_project", &name, &format!("{sv} service{} · {ct} container{}", if sv == 1 { "" } else { "s" }, if ct == 1 { "" } else { "s" }));
+                let tool = s(p, "tool");
+                let from = if tool.is_empty() { String::new() } else { format!(" · from {tool}") };
+                let mut n = note(
+                    "_project",
+                    &name,
+                    &format!("{sv} service{} · {ct} container{}{from}", if sv == 1 { "" } else { "s" }, if ct == 1 { "" } else { "s" }),
+                );
                 // The web rules the list off from its words above.
                 n.item = if fields.is_empty() { 4 } else { 1 };
                 if taken.contains(&name) {
                     n.button = "Already a Stack".into();
                     n.button_off = 1;
-                } else {
-                    n.button = "Select".into();
+                    fields.push(n);
+                    continue;
                 }
+                n.button = "Take Over".into();
                 fields.push(n);
+                let mut d = note("_define", "", "Or import it with a Compose definition you give.").placeholder(&name);
+                d.button = "Supply Definition".into();
+                fields.push(d);
             }
         }
     }
-    let mut f = Form::new("stk-import", "Import Existing Compose Project", "POST", "", fields);
-    f.intro = format!("Projects discovered on {server}. Import by exact project name, then supply its configuration.");
+    let mut f = Form::new("stk-import", IMPORT_TITLE, "POST", "", fields);
+    f.intro = format!("Compose projects running on {server}.");
+    f.data = json!({"env": env});
     f.submit = String::new();
     f.cancel = String::new();
     f.act = Some(|app, i, _| {
-        let name = app.form.borrow().as_ref().map(|f| f.fields[i].label.clone()).unwrap_or_default();
+        let (key, name, env) = app
+            .form
+            .borrow()
+            .as_ref()
+            .map(|f| {
+                let x = &f.fields[i];
+                (x.key, if x.key == "_define" { x.placeholder.clone() } else { x.label.clone() }, s(&f.data, "env"))
+            })
+            .unwrap_or_default();
+        if key == "_project" {
+            return app.open_form(take_over_form(&env, &name));
+        }
         app.close_form();
         set_choice(|c| {
             c.selected.clear();
@@ -551,6 +577,18 @@ pub fn import_form(server: &str, projects: Option<&[Value]>, taken: &[String]) -
         app.drop_forms();
         app.redraw_stacks();
     });
+    f
+}
+
+/// Take Over: saves a running Compose project as a Stack where it runs,
+/// with its files, env files and directory, as the web's dialog does.
+pub fn take_over_form(env: &str, project: &str) -> Form {
+    let path = format!("/api/environments/{}/compose-projects/{}/take-over", crate::search::encode(env), crate::search::encode(project));
+    let mut f = Form::new("stk-takeover", &format!("Take Over {project}?"), "POST", path, vec![]);
+    f.intro = format!("Saves {project} as a Stack where it runs, with its Compose files, env files and directory. No file is moved or rewritten and no container is recreated until you deploy it. The Server must allow the project's directory with WMI_STACK_DIRS before the Stack runs Compose there. If another tool such as Komodo or Portainer still manages it, stop managing it there, or it can recreate the containers.");
+    f.submit = "Take Over".into();
+    f.base = json!({});
+    f.done = format!("{project} is now a Stack.");
     f
 }
 
@@ -914,17 +952,17 @@ impl App {
         let Some(env) = env else { return };
         let server = env_name(&v, &env);
         let taken: Vec<String> = v.stacks.iter().filter(|x| x["environmentId"] == env.as_str()).map(|x| s(x, "name")).collect();
-        self.open_form(import_form(&server, None, &taken));
+        self.open_form(import_form(&env, &server, None, &taken));
         let Some(client) = self.client() else { return };
         self.rt.spawn(async move {
             let r = client.call("GET", &format!("/api/environments/{}/compose-projects", crate::search::encode(&env)), &[], None).await;
             crate::on_ui(move |app, _| {
-                let still = app.form.borrow().as_ref().is_some_and(|f| f.title == "Import Existing Compose Project");
+                let still = app.form.borrow().as_ref().is_some_and(|f| f.title == IMPORT_TITLE);
                 if !still {
                     return;
                 }
                 match r {
-                    Ok(p) => app.open_form(import_form(&server, Some(p.as_array().map(Vec::as_slice).unwrap_or(&[])), &taken)),
+                    Ok(p) => app.open_form(import_form(&env, &server, Some(p.as_array().map(Vec::as_slice).unwrap_or(&[])), &taken)),
                     Err(e) => {
                         if let Some(f) = app.form.borrow_mut().as_mut() {
                             f.error = crate::pages::explain(&e);

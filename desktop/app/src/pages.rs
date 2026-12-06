@@ -200,7 +200,7 @@ pub(crate) fn fleet_heading(s: &AppState, section: Section) {
             vec![
                 action("stk-shared", "Shared Values", false, false),
                 action("stk-adopt", "Adopt Running Directories", false, false),
-                action("stk-import", "Import Project", false, false),
+                action("stk-import", "Not Managed Yet", false, false),
                 action("stk-new", "+  New Stack", true, false),
             ],
             "Find a Stack…",
@@ -703,7 +703,7 @@ impl App {
             Section::Stacks => vec![
                 action("stk-shared", "Shared Values", false, false),
                 action("stk-adopt", "Adopt Running Directories", false, false),
-                action("stk-import", "Import Project", false, false),
+                action("stk-import", "Not Managed Yet", false, false),
                 action("stk-new", "+  New Stack", true, false),
             ],
             Section::Azure => vec![action("aci-connect", "+  Connect Azure", true, false)],
@@ -3079,6 +3079,7 @@ impl App {
         match id {
             "ctr-kill" => self.open_form(crate::docker::kill_form(&e, &c)),
             "ctr-duplicate" => self.open_form(crate::docker::duplicate_form(&e, &c)),
+            "ctr-takeover" => self.open_form(crate::docker::take_over_form(&e, &c)),
             "ctr-exec" => self.open_form(crate::docker::exec_form(&e, &c)),
             // The web's editor (ports, mounts, build sources) and its move
             // plan with a data copy: the web view's.

@@ -80,11 +80,19 @@ export function cleanConfiguration(c: StackConfiguration): StackConfiguration {
   } else {
     delete out.git;
     delete out.envFilePath;
-    delete out.workingDirectory;
     delete out.additionalEnvFiles;
     delete out.webhook;
-    if (c.source !== "host") out.preBuild = false;
+    if (c.source === "host") {
+      out.workingDirectory = (c.workingDirectory || "")
+        .trim()
+        .replace(/\/+$/, "");
+      out.hostEnvFiles = trimmed(c.hostEnvFiles || []);
+    } else {
+      delete out.workingDirectory;
+      out.preBuild = false;
+    }
   }
+  if (c.source !== "host") delete out.hostEnvFiles;
   return out;
 }
 
@@ -842,24 +850,42 @@ export function StackSettings({
                   </Field>
                 </>
               ) : value.source === "host" ? (
-                <Field
-                  label="Host Compose files"
-                  hint="One absolute Linux path per line, in merge order. Files are read on the agent host, or inside Core for its local socket. Relative paths use the first file’s directory."
-                >
-                  <textarea
-                    rows={3}
-                    value={value.hostFiles.join("\n")}
-                    onChange={(e) =>
-                      onChange({
-                        ...value,
-                        hostFiles: e.target.value.split("\n"),
-                      })
-                    }
-                    placeholder={
-                      "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
-                    }
-                  />
-                </Field>
+                <>
+                  <Field
+                    label="Host Compose files"
+                    hint="One absolute Linux path per line, in merge order. Files are read on the agent host, or inside Core for its local socket. Relative paths use the first file’s directory."
+                  >
+                    <textarea
+                      rows={3}
+                      value={value.hostFiles.join("\n")}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          hostFiles: e.target.value.split("\n"),
+                        })
+                      }
+                      placeholder={
+                        "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Host env files"
+                    hint="Optional. One absolute path per line, such as the project's .env, passed with --env-file before the environment below. A missing file is skipped."
+                  >
+                    <textarea
+                      rows={2}
+                      value={(value.hostEnvFiles ?? []).join("\n")}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          hostEnvFiles: e.target.value.split("\n"),
+                        })
+                      }
+                      placeholder="/opt/my-app/.env"
+                    />
+                  </Field>
+                </>
               ) : (
                 <>
                   {editor}
@@ -1181,11 +1207,15 @@ export function StackSettings({
             >
               {project}
             </SettingRow>
-            {git && (
+            {(git || value.source === "host") && (
               <SettingRow
                 id="stack-workdir"
                 title="Working Directory"
-                description="For a Stack adopted from another tool, the directory on the Server its containers already run from, so relative bind mounts such as ./data keep their data. Deploys write the repository's files there and keep every file it does not track. Empty uses the projects directory."
+                description={
+                  git
+                    ? "For a Stack adopted from another tool, the directory on the Server its containers already run from, so relative bind mounts such as ./data keep their data. Deploys write the repository's files there and keep every file it does not track. Empty uses the projects directory."
+                    : "For a project taken over in place, the directory its containers already run from. Compose runs there, so relative paths keep working. Empty uses the first file's directory."
+                }
               >
                 <WorkingDirectory
                   value={value.workingDirectory || ""}

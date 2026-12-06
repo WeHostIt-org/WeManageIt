@@ -394,6 +394,7 @@ export default function Containers({
                           state: c.State,
                           project: c.Labels?.["com.docker.compose.project"],
                           managedBy: c.ManagedBy,
+                          origin: c.Origin,
                         }}
                         environment={selected}
                         environments={environments.filter(

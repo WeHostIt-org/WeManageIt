@@ -246,7 +246,45 @@ pub fn row_menu(c: &ContainerItem, operator: bool, admin: bool, servers: usize) 
         items.push(item("ctr-edit", "Edit / Redeploy"));
         items.push(item("ctr-duplicate", "Duplicate"));
     }
+    // A Compose project that is not a Stack yet: Take Over adopts it.
+    if admin && !unmanaged_project(c).is_empty() {
+        items.push(item("ctr-takeover", "Take Over Project"));
+    }
     RowButtons { items: ModelRc::new(VecModel::from(items)) }
+}
+
+/// The Compose project of a container that is not a Stack yet: one Core
+/// marks as an unmanaged Compose project, or one another tool's labels mark.
+pub fn unmanaged_project(c: &ContainerItem) -> String {
+    match (&c.managed_by, &c.origin) {
+        (Some(m), _) if m.kind == "compose" => m.name.clone(),
+        (None, Some(o)) => o.project.clone(),
+        _ => String::new(),
+    }
+}
+
+/// Take Over: saves the container's running Compose project as a Stack in
+/// place, as the web's dialog does. Nothing is recreated until it is
+/// deployed.
+pub fn take_over_form(e: &Environment, c: &ContainerItem) -> Form {
+    let project = unmanaged_project(c);
+    let path = format!(
+        "/api/environments/{}/compose-projects/{}/take-over",
+        crate::operations::catalog::urlencode(&e.id),
+        crate::operations::catalog::urlencode(&project)
+    );
+    let mut f = Form::new("ctr-takeover", &format!("Take Over {project}?"), "POST", path, vec![]);
+    let mut intro = format!(
+        "Saves {project} as a Stack where it runs, with its Compose files, env files and directory. No file is moved or rewritten and no container is recreated until you deploy it. The Server must allow the project's directory with WMI_STACK_DIRS before the Stack runs Compose there."
+    );
+    if let Some(o) = &c.origin {
+        intro = format!("{} {intro}", o.warning);
+    }
+    f.intro = intro;
+    f.submit = "Take Over".into();
+    f.base = json!({});
+    f.done = format!("{project} is now a Stack. Find it under Compose Stacks.");
+    f
 }
 
 /// Draws the Containers page from every Server's containers: returns the
@@ -557,5 +595,24 @@ mod tests {
         assert_eq!(x.body(), json!({"command": "ls /", "shell": true, "user": "", "workdir": ""}));
         let l = lifecycle_form(&env(), &ctr("running"), "stop");
         assert_eq!((l.title.as_str(), l.submit.as_str()), ("Stop jellyfin?", "Stop Container"));
+    }
+
+    #[test]
+    fn take_over_is_offered_for_projects_not_managed_yet() {
+        use wmi_desktop_core::models::{ContainerManager, ContainerOrigin};
+        let menu = |c: &ContainerItem| slint::Model::iter(&row_menu(c, true, true, 1).items).map(|x| x.label.to_string()).collect::<Vec<_>>();
+        let mut c = ctr("running");
+        assert!(!menu(&c).contains(&"Take Over Project".to_string()), "a standalone container has no project");
+        c.managed_by = Some(ContainerManager { kind: "compose".into(), name: "mailcow".into(), reason: String::new() });
+        assert!(menu(&c).contains(&"Take Over Project".to_string()));
+        let f = take_over_form(&env(), &c);
+        assert_eq!((f.path.as_str(), f.submit.as_str()), ("/api/environments/e1/compose-projects/mailcow/take-over", "Take Over"));
+        c.managed_by = Some(ContainerManager { kind: "stack".into(), name: "blog".into(), reason: String::new() });
+        assert!(!menu(&c).contains(&"Take Over Project".to_string()), "a Stack is managed already");
+        c.managed_by = None;
+        c.origin = Some(ContainerOrigin { tool: "Komodo".into(), project: "blog".into(), warning: "Komodo may still manage it.".into() });
+        assert!(menu(&c).contains(&"Take Over Project".to_string()));
+        assert!(take_over_form(&env(), &c).intro.starts_with("Komodo may still manage it."));
+        assert!(removable(&c), "a container from another tool can be removed");
     }
 }

@@ -274,10 +274,13 @@ try {
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await api(`/jobs/${job.id}/cancel`, "POST");
   await page
-    .getByRole("button", { name: "Import Project", exact: true })
+    .getByRole("button", { name: "Not Managed Yet", exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Select imported-app", exact: true })
+    .getByRole("button", {
+      name: "Supply a definition for imported-app",
+      exact: true,
+    })
     .click();
   await page
     .getByLabel("Compose YAML", { exact: true })

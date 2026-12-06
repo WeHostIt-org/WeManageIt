@@ -471,6 +471,19 @@ pub struct ContainerItem {
     /// What manages it (a Stack, a policy…): such a container is not
     /// picked for bulk removal, as the web's.
     pub managed_by: Option<ContainerManager>,
+    /// Another tool (Komodo, Portainer, Coolify) whose labels it carries;
+    /// it is managed here, with a warning.
+    pub origin: Option<ContainerOrigin>,
+}
+
+/// The other tool a container came from, as Core reports it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct ContainerOrigin {
+    pub tool: String,
+    /// Its Compose project when that is not a Stack yet.
+    pub project: String,
+    pub warning: String,
 }
 
 /// What manages a container, as Core reports it.

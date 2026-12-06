@@ -4745,11 +4745,29 @@ impl Client {
 
     /// Discover Compose projects.
     ///
-    /// Uses engine Compose labels; excludes one-off containers.
+    /// Uses engine Compose labels; excludes one-off containers. tool names Komodo, Portainer or Coolify when their labels show the project came from one.
     ///
     /// `GET /api/environments/{id}/compose-projects` · requires administrator.
     pub async fn discover_compose_projects(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/compose-projects", &[("id", id)]), query, None).await
+    }
+
+    /// Preview taking over a Compose project.
+    ///
+    /// What Take Over would save for a Compose project running on the Server: its Compose files, env files and working directory read from its containers' labels (Portainer's paths mapped to its data on the host), the other tool it came from with a warning, or why it cannot be taken over (ready=false, reason).
+    ///
+    /// `GET /api/environments/{id}/compose-projects/{project}/take-over` · requires administrator.
+    pub async fn preview_taking_over_compose_project(&self, id: &str, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/compose-projects/{project}/take-over", &[("id", id), ("project", project)]), query, None).await
+    }
+
+    /// Take over a Compose project.
+    ///
+    /// Saves a running Compose project as a Stack of its host files in place (same name, files, env files and working directory), without moving files or recreating containers. 409 when it is already a Stack or cannot be taken over. The Server must allow the working directory with WMI_STACK_DIRS before the Stack runs Compose.
+    ///
+    /// `POST /api/environments/{id}/compose-projects/{project}/take-over` · requires administrator.
+    pub async fn take_over_compose_project(&self, id: &str, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/compose-projects/{project}/take-over", &[("id", id), ("project", project)]), &[], None).await
     }
 
     /// List shared configuration values.

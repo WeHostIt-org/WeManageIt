@@ -6,6 +6,7 @@ import { ChangeGateNotice } from "../changes/Gate";
 import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
+import TakeOver from "./TakeOver";
 import PullImages from "./PullImages";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
@@ -91,7 +92,12 @@ type Service = {
   ignored: boolean;
   containers: Container[];
 };
-type Project = { name: string; services: number; containers: number };
+type Project = {
+  name: string;
+  services: number;
+  containers: number;
+  tool?: string;
+};
 type ImageUpdates = {
   images: { state: string; targets?: { kind: string; id: string }[] }[];
   policies: { kind: string; target: string }[];
@@ -162,7 +168,8 @@ export default function Stacks({
       useState<StackConfiguration>(emptyConfiguration),
     [version, setVersion] = useState(0),
     [editorKey, setEditorKey] = useState(0);
-  const [adopting, setAdopting] = useState(false);
+  const [adopting, setAdopting] = useState(false),
+    [takingOver, setTakingOver] = useState("");
   const [shared, setShared] = useState(false),
     [importing, setImporting] = useState(false),
     [importCandidate, setImportCandidate] = useState(false),
@@ -538,7 +545,7 @@ export default function Stacks({
                 disabled={dirty || busy || !env}
                 onClick={() => discover()}
               >
-                Import Project
+                Not Managed Yet
               </Button>
               <button
                 className="primary"
@@ -1225,14 +1232,18 @@ export default function Stacks({
       )}
       {importing && (
         <Modal
-          title="Import Existing Compose Project"
+          title="Compose Projects Not Managed Yet"
           onClose={() => setImporting(false)}
           medium
         >
           <p>
-            Projects discovered on{" "}
-            {environments.find((e) => e.id === env)?.name}. Import by exact
-            project name, then supply its configuration.
+            Compose projects running on{" "}
+            {environments.find((e) => e.id === env)?.name}.
+          </p>
+          <p className="help-text">
+            Take Over adopts a project where it runs, with its files and
+            directory. Supply Definition imports it with a Compose definition
+            you give.
           </p>
           <ErrorBox error={projectError} />
           {projects.length > 8 && (
@@ -1265,26 +1276,36 @@ export default function Stacks({
                         {p.services} {p.services === 1 ? "service" : "services"}{" "}
                         · {p.containers}{" "}
                         {p.containers === 1 ? "container" : "containers"}
+                        {p.tool && " · from " + p.tool}
                       </p>
                     </div>
                     {managed ? (
                       <Badge>Already a Stack</Badge>
                     ) : (
-                      <button
-                        aria-label={"Select " + p.name}
-                        onClick={() => {
-                          const environment = env;
-                          choose();
-                          setEnv(environment);
-                          setName(p.name);
-                          setDefinition("");
-                          setImportCandidate(true);
-                          setDirty(true);
-                          setImporting(false);
-                        }}
-                      >
-                        Select
-                      </button>
+                      <div className="form-actions">
+                        <button
+                          className="primary"
+                          aria-label={"Take Over " + p.name}
+                          onClick={() => setTakingOver(p.name)}
+                        >
+                          Take Over
+                        </button>
+                        <button
+                          aria-label={"Supply a definition for " + p.name}
+                          onClick={() => {
+                            const environment = env;
+                            choose();
+                            setEnv(environment);
+                            setName(p.name);
+                            setDefinition("");
+                            setImportCandidate(true);
+                            setDirty(true);
+                            setImporting(false);
+                          }}
+                        >
+                          Supply Definition
+                        </button>
+                      </div>
                     )}
                   </li>
                 );
@@ -1292,6 +1313,14 @@ export default function Stacks({
             </ul>
           )}
         </Modal>
+      )}
+      {takingOver && (
+        <TakeOver
+          environment={env}
+          project={takingOver}
+          onClose={() => setTakingOver("")}
+          onDone={() => void load()}
+        />
       )}
     </>
   );

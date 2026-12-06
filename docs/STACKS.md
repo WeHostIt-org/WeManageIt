@@ -12,7 +12,7 @@ The list shows every saved Stack with its Server, state (**Running**, **Partly R
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
 - A Git Stack whose running configuration differs from its repository says **Running config differs from Git**; see [Git Stacks](COMPLIANCE.md#git-stacks) in Compliance.
 
-The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser.
+The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Not Managed Yet with Take Over, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser.
 
 ## A Stack's page
 
@@ -32,7 +32,7 @@ Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the se
 
 **Files on the host** accepts 1–8 absolute Linux paths. It runs on the selected agent host, or inside Core when using Core's local Docker socket. For a containerized Core, explicitly mount the required host directory into Core and enter the path visible inside that container. A remote HTTPS Docker endpoint cannot provide access to that host's filesystem; use an agent for host-file stacks. Upgrade agents alongside Core before using advanced stack settings: they use the new `compose-v2` operation. Old agents reject that operation rather than silently discarding options.
 
-Host paths are captured in a job, but their contents are read by Compose at execution time. They are not immutable content snapshots. The first file's directory is the project working directory, so companion files, relative mounts and build contexts must exist there. Host files are never rewritten or removed. The application checks that the selected files are regular files no larger than 256 KiB each, but host administrators can still change them between checks and execution. Editor/uploaded bundles contain only the supplied YAML files and `.env` contents; arbitrary companion files and build contexts are not uploaded. For companion files and build contexts kept in Git, use a Git Stack (below).
+Host paths are captured in a job, but their contents are read by Compose at execution time. They are not immutable content snapshots. The first file's directory is the project working directory, so companion files, relative mounts and build contexts must exist there, unless the Stack has its own **working directory** and **host env files**, as a project taken over in place has (see [Taking over a running project](#taking-over-a-running-project)). Host files are never rewritten or removed. The application checks that the selected files are regular files no larger than 256 KiB each, but host administrators can still change them between checks and execution. Editor/uploaded bundles contain only the supplied YAML files and `.env` contents; arbitrary companion files and build contexts are not uploaded. For companion files and build contexts kept in Git, use a Git Stack (below).
 
 ## Git Stacks
 
@@ -130,7 +130,28 @@ Compose's `up` pulls only images that are missing on the Server. A Stack that fo
 
 **Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use **Refresh Services** to update the view.
 
-**Import Project** discovers existing projects on the chosen environment. Select the exact project name, supply its Compose definition or host paths, then save. The server rechecks the project exists. Importing does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics. Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
+**Not Managed Yet** lists the Compose projects running on the chosen Server, whoever started them: by hand with `docker compose`, by Komodo, by Portainer or by another tool (the list says which tool, when its labels show one). Projects that already are Stacks say so. Each other project has two ways in:
+
+- **Take Over** adopts it as a Stack where it runs; see [Taking over a running project](#taking-over-a-running-project).
+- **Supply Definition** imports it by exact project name with a Compose definition or host paths you give, then save. The server rechecks the project exists. This does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics.
+
+Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
+
+### Taking over a running project
+
+**Take Over** (on Not Managed Yet, or **Take Over Project** under **More** on any of the project's containers) saves a running Compose project as a Stack in place, so WeManageIt manages it fully from then on. It works for any project its containers describe, such as mailcow started by hand in `/opt/mailcow-dockerized`, a Komodo Stack in `/etc/komodo/stacks/<stack>` or a Portainer stack.
+
+- **What it reads:** the containers' Compose labels: the project name, its Compose files in order (`com.docker.compose.project.config_files`, so several `-f` files are kept), the directory it runs from (`com.docker.compose.project.working_dir`) and its env files (`com.docker.compose.project.environment_file`, or that directory's `.env` when none is recorded). The dialog shows them before anything is saved.
+- **What it saves:** a Stack of host files with the same project name, those files, a **working directory** and **host env files** (Configuration). Nothing is moved, rewritten or recreated by taking over, and no execution runs.
+- **How it runs afterwards:** every deploy, pull, start, stop, service action, logs view, Tear Down and Forget works as for any Stack. Compose runs from the working directory (`--project-directory`) with the same files and env files, so relative paths, `COMPOSE_FILE` style multi-file setups and the project's `.env` keep working. A missing env file is skipped with a note.
+- **Allow the directory:** the Server runs a Stack in its working directory only when it allows that directory with `WMI_STACK_DIRS` (for an agent, `install.sh --update-options --stack-dirs /opt/mailcow-dockerized`, or `ReadWritePaths=` in a drop-in such as `deploy/wemanageit-agent-stack-dirs.conf`; for Core's own engine, Core's `WMI_STACK_DIRS`). Until then, actions stop with a message naming the directory to allow. Taking over itself does not need it.
+- **Portainer:** Portainer keeps its stacks' files in its own data (`/data/compose/<id>`). When Portainer runs on the same Server, Take Over maps those paths to where its data volume is on the host. When it does not, use [Import](IMPORT.md) from Portainer, or Supply Definition.
+- **When it cannot:** a project whose containers do not record their Compose files, one on a Server reached over a plain Docker connection (taking over needs the agent or Core's local engine), or one with more than eight files gives the reason and points to Supply Definition.
+- **Another tool still running:** when the project came from Komodo, Portainer or Coolify, the dialog warns that the tool may still manage it. Stop managing it there after taking over, or it can recreate the containers.
+- **Activity:** each take over is recorded as `stack.take-over` with the project, the tool and the files.
+
+The API is `GET /api/environments/{id}/compose-projects/{project}/take-over` (what it would save, or why it cannot: `ready` and `reason`) and `POST` to the same path (saves the Stack; 409 when it already is one or cannot be taken over).
+
 
 ## API additions
 
@@ -140,6 +161,7 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 - Git Stacks use `source: "git"` with `git` (`repositoryId`, `branch`, `commit`, `runDirectory`, `filePaths`, `reclone`), `envFilePath` and `additionalEnvFiles` (`path`, `track`). Every source takes `links` (`label`, `url`), `prePull`, `destroyBeforeDeploy` and, for host and Git Stacks, `preBuild`; Git Stacks take `webhook` (`enabled`, `auth`: empty, `github` or `gitlab`, `forceDeploy`). Lists also return `gitCommit`, `gitLatest` and whether a webhook secret is set.
 - `POST /api/stacks/{id}/webhook/secret` generates a Git Stack's webhook secret (returned once), or sets `{"secret":"…"}` (never returned).
 - `POST /api/stacks` optionally accepts `import: true` to require an existing engine project.
+- Host Stacks take `hostEnvFiles` (absolute paths, up to 8) and `workingDirectory` (the directory Compose runs in, allowed with `WMI_STACK_DIRS`), as Take Over saves them. `GET /api/environments/{id}/compose-projects` returns each project's `tool` when another tool's labels show one.
 - `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
 - `GET /api/stacks/status` returns every saved stack's state (running, partial, stopped or unknown) and latest finished deploy, listing each server's containers once; the Compose Stacks list filters and sorts on it.

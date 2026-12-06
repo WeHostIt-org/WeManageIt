@@ -1078,7 +1078,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition)+len(task.Body) > 2<<20 {
 			err = errors.New("Compose bundle too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
+			err = (&stacks.Module{StackDirs: c.config.StackDirs}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
 		}
 	case "stats":
 		// Aggregate usage only; unlike host management this needs no -host-root.

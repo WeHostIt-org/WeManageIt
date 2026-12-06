@@ -10643,6 +10643,8 @@ pub struct ComposeProject {
     pub name: ::std::string::String,
     #[serde(rename = "services")]
     pub services: i64,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
 }
 
 /// `ComposeService` in the OpenAPI contract.
@@ -11014,6 +11016,8 @@ pub struct ContainerRemoval {
     pub managed_by: ::std::option::Option<ContainerRemovalManagedBy>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "origin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub origin: ::std::option::Option<ContainerRemovalOrigin>,
     #[serde(rename = "running")]
     pub running: bool,
     #[serde(rename = "server")]
@@ -11035,6 +11039,17 @@ pub struct ContainerRemovalManagedBy {
     pub name: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ContainerRemovalOrigin {
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
+    #[serde(rename = "warning")]
+    pub warning: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53457,6 +53472,8 @@ pub struct StackConfiguration {
     pub files: ::std::option::Option<::std::vec::Vec<StackConfigurationFilesItem>>,
     #[serde(rename = "git", skip_serializing_if = "::std::option::Option::is_none")]
     pub git: ::std::option::Option<StackConfigurationGit>,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
     pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "ignoredServices", skip_serializing_if = "::std::option::Option::is_none")]
@@ -53494,6 +53511,8 @@ pub struct StackConfiguration2 {
     pub files: ::std::option::Option<::std::vec::Vec<StackConfiguration2FilesItem>>,
     #[serde(rename = "git", skip_serializing_if = "::std::option::Option::is_none")]
     pub git: ::std::option::Option<StackConfiguration2Git>,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
     pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "ignoredServices", skip_serializing_if = "::std::option::Option::is_none")]
@@ -57119,6 +57138,73 @@ pub struct TOTPFinish {
     pub challenge: ::std::string::String,
     #[serde(rename = "code")]
     pub code: ::std::string::String,
+}
+
+/// `TakeOverPlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TakeOverPlan {
+    #[serde(rename = "containers")]
+    pub containers: i64,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "services")]
+    pub services: i64,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
+    #[serde(rename = "warning")]
+    pub warning: ::std::string::String,
+    #[serde(rename = "workingDirectory")]
+    pub working_directory: ::std::string::String,
+}
+
+/// `TakeOverResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TakeOverResult {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "plan")]
+    pub plan: TakeOverResultPlan,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TakeOverResultPlan {
+    #[serde(rename = "containers")]
+    pub containers: i64,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "services")]
+    pub services: i64,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
+    #[serde(rename = "warning")]
+    pub warning: ::std::string::String,
+    #[serde(rename = "workingDirectory")]
+    pub working_directory: ::std::string::String,
 }
 
 /// `Telemetry` in the OpenAPI contract.

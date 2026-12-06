@@ -73,6 +73,17 @@ With **Start containers and deploy stacks that were running at the source**, con
 
 One item failing does not stop the others. Each result appears in the plan and in the execution output. An import can be applied again: imported items now show as *Already here*, and failed or new ones can be retried. Deleting an import removes its saved scan and secrets; imported resources stay.
 
+## After importing: WeManageIt manages everything
+
+What an import brings over is WeManageIt's from then on, whatever labels Komodo or Portainer left on the containers:
+
+- **Imported Stacks** deploy, pull, start, stop, restart, edit, redeploy and are forgotten (with Tear Down first to remove their containers) like any other Stack, including Git Stacks whose checkout lives in Komodo's directory.
+- **Their containers** belong to their Stack, so the Stack's actions apply to them, and container actions work as for a native Stack's containers.
+- **Containers still labelled by Komodo, Portainer or Coolify that were not imported** are managed here too: a lone one is a standalone container (edit, duplicate, move, remove), and removal shows one warning line that the other tool may still manage it. A Compose project that is not a Stack yet can be taken over in one step with **Take Over**, from Compose Stacks › **Not Managed Yet** or from any of its containers; it is adopted where it runs, with its files and directory. See [Taking over a running project](STACKS.md#taking-over-a-running-project).
+
+While the other tool still runs, it can recreate containers or undo changes made in WeManageIt. Stop managing the imported Stacks and containers there once they are in WeManageIt.
+
+
 ## API
 
 | Method | Path | |

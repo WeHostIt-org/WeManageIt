@@ -161,6 +161,12 @@ pub fn settings_form(v: &View, stack: Option<&Value>, import: &str, origin: &str
         "host",
     ));
     fields.push(group(
+        rows(Field::new("configuration.hostEnvFiles", "Host env files", Kind::Lines), 2)
+            .placeholder("/opt/my-app/.env")
+            .hint("Optional. One absolute path per line, such as the project's .env, passed with --env-file before the environment. A missing file is skipped."),
+        "host",
+    ));
+    fields.push(group(
         button(
             note(
                 "_upload",
@@ -334,6 +340,13 @@ pub fn settings_form(v: &View, stack: Option<&Value>, import: &str, origin: &str
             "For a Stack adopted from another tool, the directory on the Server its containers already run from, so relative bind mounts such as ./data keep their data. Deploys write the repository's files there and keep every file it does not track. Empty uses the projects directory.",
         ),
         "git",
+    ));
+    fields.push(group(
+        Field::text("configuration.workingDirectory", "Working directory").placeholder("/opt/my-app").hint("An absolute path on the Server. The agent must allow it with WMI_STACK_DIRS.").setting(
+            "Working Directory",
+            "For a project taken over in place, the directory its containers already run from. Compose runs there, so relative paths keep working. Empty uses the first file's directory.",
+        ),
+        "host",
     ));
     let running_from = choice().services["services"]
         .as_array()
@@ -535,12 +548,20 @@ fn shape(f: &Form, b: &mut Value) {
         o.insert("envFilePath".into(), json!(ep));
         o.insert("additionalEnvFiles".into(), json!(envs));
     } else {
-        for k in ["git", "envFilePath", "workingDirectory", "additionalEnvFiles", "webhook"] {
+        for k in ["git", "envFilePath", "additionalEnvFiles", "webhook"] {
             o.remove(k);
         }
-        if src != "host" {
+        if src == "host" {
+            // A project taken over in place keeps its directory.
+            let wd = o.get("workingDirectory").and_then(Value::as_str).unwrap_or_default().trim().trim_end_matches('/').to_string();
+            o.insert("workingDirectory".into(), json!(wd));
+        } else {
+            o.remove("workingDirectory");
             o.insert("preBuild".into(), json!(false));
         }
+    }
+    if src != "host" {
+        o.remove("hostEnvFiles");
     }
     if src != "editor" {
         b["definition"] = json!("");

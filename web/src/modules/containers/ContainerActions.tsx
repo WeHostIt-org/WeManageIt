@@ -5,6 +5,7 @@ import {
   Copy,
   Zap,
   Eye,
+  FolderInput,
   Globe,
   MoreHorizontal,
   Pause,
@@ -23,6 +24,7 @@ import LogViewer from "./LogViewer";
 import { RemoveContainer } from "./RemoveContainer";
 import { removalOff, settingsLink } from "./removal";
 import MoveDialog from "../moves/MoveDialog";
+import TakeOver from "../stacks/TakeOver";
 import { serves, useEdition } from "../../lib/edition";
 import { JobDialog, type Job } from "../jobs/Executions";
 import {
@@ -34,6 +36,7 @@ import {
   api,
   message,
   type ContainerManager,
+  type ContainerOrigin,
   type Environment,
   type Settings,
   type TerminalRequest,
@@ -49,6 +52,8 @@ export type ActionTarget = {
   project?: string;
   // managedBy names what owns a container that is not standalone.
   managedBy?: ContainerManager;
+  // origin names another tool whose labels it carries.
+  origin?: ContainerOrigin;
 };
 
 // What each lifecycle action does, so confirmations explain the impact.
@@ -114,6 +119,7 @@ export default function ContainerActions({
     [moving, setMoving] = useState(false),
     [signal, setSignal] = useState<string | null>(null),
     [removing, setRemoving] = useState(false),
+    [takingOver, setTakingOver] = useState(false),
     [copy, setCopy] = useState<{
       name: string;
       keepPorts: boolean;
@@ -148,7 +154,11 @@ export default function ContainerActions({
     canLogs = allows(user.role, settings.logsRole ?? "operator"),
     canInspect = allows(user.role, settings.inspectRole ?? "admin"),
     canReveal = admin && !settings.maskEnvironment,
-    base = `/environments/${environment}/containers/${target.id}`;
+    base = `/environments/${environment}/containers/${target.id}`,
+    unmanagedProject =
+      target.managedBy?.kind === "compose"
+        ? target.managedBy.name
+        : target.origin?.project;
   useEffect(() => {
     if (!menu) return;
     const close = (e: PointerEvent) => {
@@ -353,6 +363,16 @@ export default function ContainerActions({
           ] as [string, typeof Square, () => void],
         ]
       : []),
+    // A Compose project that is not a Stack yet: Take Over adopts it.
+    ...(admin && unmanagedProject
+      ? [
+          ["Take Over Project", FolderInput, () => setTakingOver(true)] as [
+            string,
+            typeof Square,
+            () => void,
+          ],
+        ]
+      : []),
     ...(admin
       ? [
           [
@@ -535,6 +555,14 @@ export default function ContainerActions({
             setRemoving(false);
             (onRemoved ?? onChanged)();
           }}
+        />
+      )}
+      {takingOver && unmanagedProject && (
+        <TakeOver
+          environment={environment}
+          project={unmanagedProject}
+          onClose={() => setTakingOver(false)}
+          onDone={() => onChanged()}
         />
       )}
       {jobId && (
