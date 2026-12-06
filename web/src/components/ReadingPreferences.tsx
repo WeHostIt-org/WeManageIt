@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   appearance,
+  resolved,
   saveAppearance,
   defaultAppearance,
   textSizes,
@@ -22,9 +23,9 @@ export default function ReadingPreferences() {
       aria-labelledby="reading-title"
     >
       <h2 id="reading-title">Appearance &amp; Reading</h2>
-      <p className="muted">
-        Changes apply immediately throughout the app and are saved in this
-        browser. Device accessibility settings are respected.
+      <p className="muted help-text">
+        Saved in this browser. The Accessibility button in the header has the
+        same settings.
       </p>
       <div className="reading-columns">
         <div>
@@ -67,7 +68,7 @@ export default function ReadingPreferences() {
               choose({ textSize: textSizes[Number(e.target.value)] })
             }
           />
-          <p id="reading-size-help" className="muted small">
+          <p id="reading-size-help" className="muted small help-text">
             Eight steps, from 88% to 175%. Comfortable is 100%. Use the arrow
             keys to adjust.
           </p>
@@ -75,8 +76,9 @@ export default function ReadingPreferences() {
             <legend>Spacing</legend>
             {(
               [
-                ["comfortable", "Comfortable"],
                 ["compact", "Compact"],
+                ["comfortable", "Comfortable"],
+                ["roomy", "Roomy"],
               ] as const
             ).map(([density, label]) => (
               <label key={density}>
@@ -90,9 +92,9 @@ export default function ReadingPreferences() {
               </label>
             ))}
           </fieldset>
-          <p id="density-help" className="muted small">
-            Compact fits more rows on screen by tightening padding. Text size
-            stays as set above.
+          <p id="density-help" className="muted small help-text">
+            Compact fits more on screen. Roomy puts more space between settings
+            and headings.
           </p>
           <fieldset className="segmented">
             <legend>Theme</legend>
@@ -142,7 +144,7 @@ export default function ReadingPreferences() {
             />
             Extra reading space
           </label>
-          <p className="muted small">
+          <p className="muted small help-text">
             More space between lines, letters, and words. Code and terminal
             alignment stays intact.
           </p>
@@ -154,20 +156,32 @@ export default function ReadingPreferences() {
             />
             Underline text links
           </label>
-          <p className="muted small">
+          <p className="muted small help-text">
             Recognize links without relying on colour.
           </p>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={look.reduceMotion}
-              onChange={(e) => choose({ reduceMotion: e.target.checked })}
-            />
-            Reduce motion
-          </label>
-          <p className="muted small">
-            Limit animation and blinking cursors. Also enabled when your device
-            requests reduced motion.
+          <fieldset className="segmented" aria-describedby="motion-help">
+            <legend>Motion</legend>
+            {(
+              [
+                ["minimal", "Minimal"],
+                ["balanced", "Balanced"],
+                ["full", "Full"],
+              ] as const
+            ).map(([motion, label]) => (
+              <label key={motion}>
+                <input
+                  type="radio"
+                  name="motion"
+                  checked={resolved(look).motion === motion}
+                  onChange={() => choose({ motion })}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+          <p id="motion-help" className="muted small help-text">
+            Minimal is used when your device asks for less motion, until you
+            choose otherwise.
           </p>
           <div className="reading-sample" aria-label="Reading preview">
             <strong>Preview: production environment</strong>

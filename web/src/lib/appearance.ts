@@ -13,13 +13,32 @@ export type Appearance = {
   textSize: number;
   readingSpacing: boolean;
   underlineLinks: boolean;
+  // reduceMotion is the older on/off choice. motion replaces it; a stored
+  // "true" still reads as Minimal.
   reduceMotion: boolean;
+  // "auto" is Balanced, or Minimal when the operating system asks for less
+  // motion. A choice made here overrides the operating system.
+  motion: "auto" | "minimal" | "balanced" | "full";
   // Density changes padding and row height, never text size.
-  density: "comfortable" | "compact";
+  density: "comfortable" | "compact" | "roomy";
+  colourVision: ColourVision;
+  bolderText: boolean;
+  easyFont: boolean;
+  // help shows the explanations on every page; off hides them.
+  help: boolean;
 };
+export const colourVisions = [
+  "standard",
+  "protan",
+  "deutan",
+  "tritan",
+  "mono",
+] as const;
+export type ColourVision = (typeof colourVisions)[number];
 export type Resolved = {
   theme: "light" | "dark";
   contrast: "standard" | "more";
+  motion: "minimal" | "balanced" | "full";
 };
 export const textSizes = [14, 16, 18, 20, 22, 24, 26, 28];
 export const defaultAppearance: Appearance = {
@@ -29,7 +48,12 @@ export const defaultAppearance: Appearance = {
   readingSpacing: false,
   underlineLinks: true,
   reduceMotion: false,
+  motion: "auto",
   density: "comfortable",
+  colourVision: "standard",
+  bolderText: false,
+  easyFont: false,
+  help: false,
 };
 export const appearanceKey = "wmi.appearance";
 
@@ -43,8 +67,21 @@ export function parseAppearance(stored: string | null): Appearance {
       textSize: textSizes.includes(saved.textSize) ? saved.textSize : 16,
       readingSpacing: saved.readingSpacing === true,
       underlineLinks: saved.underlineLinks !== false,
-      reduceMotion: saved.reduceMotion === true,
-      density: saved.density === "compact" ? "compact" : "comfortable",
+      reduceMotion: false,
+      motion: ["minimal", "balanced", "full"].includes(saved.motion)
+        ? saved.motion
+        : saved.reduceMotion === true
+          ? "minimal"
+          : "auto",
+      density: ["compact", "roomy"].includes(saved.density)
+        ? saved.density
+        : "comfortable",
+      colourVision: colourVisions.includes(saved.colourVision)
+        ? saved.colourVision
+        : "standard",
+      bolderText: saved.bolderText === true,
+      easyFont: saved.easyFont === true,
+      help: saved.help === true,
       theme: ["system", "light", "dark"].includes(saved.theme)
         ? saved.theme
         : "dark",
@@ -61,15 +98,19 @@ export function parseAppearance(stored: string | null): Appearance {
 // WeManageIt Desktop the page takes the desktop's theme.
 export function resolveAppearance(
   a: Appearance,
-  system: { dark: boolean; more: boolean },
+  system: { dark: boolean; more: boolean; reduce?: boolean },
   host?: EmbedHost,
 ): Resolved {
+  const motion =
+    a.motion === "auto" ? (system.reduce ? "minimal" : "balanced") : a.motion;
   if (host?.theme)
     return {
       theme: host.theme,
       contrast: host.contrast === "more" ? "more" : "standard",
+      motion,
     };
   return {
+    motion,
     theme: a.theme === "system" ? (system.dark ? "dark" : "light") : a.theme,
     contrast:
       a.contrast === "system"
@@ -132,8 +173,13 @@ export function setAppearance(
   root.style.colorScheme = r.theme;
   root.dataset.readingSpacing = String(a.readingSpacing);
   root.dataset.underlineLinks = String(a.underlineLinks);
-  root.dataset.reduceMotion = String(a.reduceMotion);
+  root.dataset.reduceMotion = String(r.motion === "minimal");
+  root.dataset.motion = r.motion;
   root.dataset.density = a.density;
+  root.dataset.colourVision = a.colourVision;
+  root.dataset.bolderText = String(a.bolderText);
+  root.dataset.easyFont = String(a.easyFont);
+  root.dataset.help = a.help ? "on" : "off";
   root.dataset.theme = r.theme;
   root.dataset.contrast = r.contrast;
   root.dataset.embedded = String(embedded);

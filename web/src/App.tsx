@@ -2036,7 +2036,7 @@ export default function App() {
         className={"sidebar " + (mobile ? "open" : "")}
         inert={narrow && !mobile}
       >
-        <Brand />
+        <Brand home />
         <button
           className="mobile-close icon-button"
           aria-label="Close navigation"
@@ -2165,6 +2165,7 @@ export default function App() {
         </div>
         <nav aria-label="Administration">
           <button
+            aria-current={page === "Settings" ? "page" : undefined}
             className={page === "Settings" ? "active" : ""}
             onClick={() => go("Settings")}
           >

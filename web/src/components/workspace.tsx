@@ -110,8 +110,7 @@ export type Tab = { id: string; label: string; badge?: ReactNode };
 
 // reduceMotion reports the person's reduced-motion choice, or the system's.
 export const reduceMotion = () =>
-  document.documentElement.dataset.reduceMotion === "true" ||
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.documentElement.dataset.reduceMotion === "true";
 
 // TabStrip keeps a row of tabs on one line however many there are: the row
 // scrolls by wheel, touch and keyboard without a scrollbar of its own, a

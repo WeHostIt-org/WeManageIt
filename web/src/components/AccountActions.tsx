@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type User } from "../lib/api";
 import NotificationInbox from "./NotificationInbox";
+import { AccessibilityButton, HelpButton } from "./AccessibilityPanel";
 import { appearance, saveAppearance, useTheme } from "../lib/theme";
 import { wikiHash } from "../lib/wiki";
 
@@ -66,6 +67,8 @@ export default function AccountActions({
   };
   return (
     <div className="header-actions">
+      <HelpButton />
+      <AccessibilityButton onMore={onReading} />
       <a
         className="wiki-button"
         href={wikiHash()}

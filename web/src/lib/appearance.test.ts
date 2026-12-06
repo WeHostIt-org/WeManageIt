@@ -134,8 +134,13 @@ test("stored choices are kept and unknown values fall back", () => {
     textSize: 20,
     readingSpacing: true,
     underlineLinks: false,
-    reduceMotion: true,
+    reduceMotion: false,
+    motion: "minimal",
     density: "compact",
+    colourVision: "standard",
+    bolderText: false,
+    easyFont: false,
+    help: false,
   });
   const b = parseAppearance(
     JSON.stringify({
@@ -154,6 +159,34 @@ test("stored choices are kept and unknown values fall back", () => {
   assert.equal(b.underlineLinks, true);
 });
 
+test("the panel's settings are stored, and motion follows the device", () => {
+  const a = parseAppearance(
+    JSON.stringify({
+      motion: "full",
+      density: "roomy",
+      colourVision: "tritan",
+      bolderText: true,
+      easyFont: true,
+      help: true,
+    }),
+  );
+  assert.equal(a.motion, "full");
+  assert.equal(a.density, "roomy");
+  assert.equal(a.colourVision, "tritan");
+  assert.ok(a.bolderText && a.easyFont && a.help);
+  const unset = parseAppearance(JSON.stringify({ colourVision: "x" }));
+  assert.equal(unset.colourVision, "standard");
+  assert.equal(unset.help, false);
+  // No choice: Balanced, or Minimal when the device asks for less motion.
+  assert.equal(resolveAppearance(unset, light).motion, "balanced");
+  assert.equal(
+    resolveAppearance(unset, { ...light, reduce: true }).motion,
+    "minimal",
+  );
+  // A choice overrides the device.
+  assert.equal(resolveAppearance(a, { ...light, reduce: true }).motion, "full");
+});
+
 test("system follows the operating system; the desktop's theme wins", () => {
   const system = parseAppearance(
     JSON.stringify({ theme: "system", contrast: "system" }),
@@ -161,10 +194,12 @@ test("system follows the operating system; the desktop's theme wins", () => {
   assert.deepEqual(resolveAppearance(system, light), {
     theme: "light",
     contrast: "standard",
+    motion: "balanced",
   });
   assert.deepEqual(resolveAppearance(system, { dark: true, more: true }), {
     theme: "dark",
     contrast: "more",
+    motion: "balanced",
   });
   const chosen = parseAppearance(
     JSON.stringify({ theme: "light", contrast: "standard" }),
@@ -172,14 +207,16 @@ test("system follows the operating system; the desktop's theme wins", () => {
   assert.deepEqual(resolveAppearance(chosen, { dark: true, more: true }), {
     theme: "light",
     contrast: "standard",
+    motion: "balanced",
   });
   assert.deepEqual(
     resolveAppearance(chosen, light, { theme: "dark", contrast: "more" }),
-    { theme: "dark", contrast: "more" },
+    { theme: "dark", contrast: "more", motion: "balanced" },
   );
   assert.deepEqual(resolveAppearance(chosen, light, { page: "x" }), {
     theme: "light",
     contrast: "standard",
+    motion: "balanced",
   });
 });
 
@@ -197,7 +234,12 @@ test("the attributes on <html> carry the whole preference", () => {
       readingSpacing: "false",
       underlineLinks: "true",
       reduceMotion: "true",
+      motion: "minimal",
       density: "compact",
+      colourVision: "standard",
+      bolderText: "false",
+      easyFont: "false",
+      help: "off",
       theme: "dark",
       contrast: "standard",
       embedded: "false",

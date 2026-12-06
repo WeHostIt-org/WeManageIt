@@ -11,11 +11,9 @@ const DEPTH = 2.4; // camera distance from the centre of the field
 const SPREAD = 1.25; // half-size of the field along the panel's longer side
 const ZOOM = 0.45; // screen pixels per unit, as a share of the longer side
 
+// The field turns only under Full motion: Balanced keeps the background still.
 function reducedMotion() {
-  return (
-    document.documentElement.dataset.reduceMotion === "true" ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return document.documentElement.dataset.motion !== "full";
 }
 
 // makePoints fills a box shaped like the panel; x and z share a size so the

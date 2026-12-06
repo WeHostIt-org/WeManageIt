@@ -28,29 +28,40 @@ import { splitRequestId } from "../lib/api";
 import { isStandalone, productParts, useEdition } from "../lib/edition";
 /** Brand is the wordmark: WeManageIt, or a standalone app's own name
  * (lib/edition) with a quiet line saying it is part of WeManageIt. */
-export function Brand() {
+export function Brand({ home = false }: { home?: boolean }) {
   const edition = useEdition();
-  if (!isStandalone(edition))
-    return (
-      <div className="brand">
-        <span>
-          We<span className="brand-manage">Manage</span>
-          <span className="brand-it">It</span>
-        </span>
-      </div>
+  if (!isStandalone(edition)) {
+    const mark = (
+      <span>
+        We<span className="brand-manage">Manage</span>
+        <span className="brand-it">It</span>
+      </span>
     );
+    // home makes the wordmark the link to the start page.
+    return home ? (
+      <a className="brand" href="/" aria-label="WeManageIt home">
+        {mark}
+      </a>
+    ) : (
+      <div className="brand">{mark}</div>
+    );
+  }
   const [we, middle, it] = productParts(edition.product);
   // The pixel wordmark is sized for ten glyphs; longer names step down.
   const wide = edition.product.length > 10;
+  const Tag = home ? "a" : "div";
   return (
-    <div className={"brand" + (wide ? " brand-wide" : "")}>
+    <Tag
+      className={"brand" + (wide ? " brand-wide" : "")}
+      {...(home ? { href: "/", "aria-label": edition.product + " home" } : {})}
+    >
       <span>
         {we}
         <span className="brand-manage">{middle}</span>
         <span className="brand-it">{it}</span>
         <small className="brand-family">Part Of {edition.family}</small>
       </span>
-    </div>
+    </Tag>
   );
 }
 export function Badge({
@@ -140,17 +151,21 @@ export function AddEnvironment({
 // Field labels its control. A required control (the single child's
 // `required` prop, or `required` here when Field holds something else) shows
 // a "Required" marker in words, unless the label already says "(required)"
-// or "(optional)".
+// or "(optional)". A short hint (a format, such as "One per line.") always
+// shows; a longer one is an explanation and shows only with Help on, unless
+// keepHint says it is a warning the person must see.
 export function Field({
   label,
   children,
   hint,
   required,
+  keepHint,
 }: {
   label: string;
   children: ReactNode;
   hint?: string;
   required?: boolean;
+  keepHint?: boolean;
 }) {
   const id = useId();
   const native =
@@ -184,7 +199,18 @@ export function Field({
             },
           )
         : children}
-      {hint && <small id={id + "-hint"}>{hint}</small>}
+      {hint && (
+        <small
+          id={id + "-hint"}
+          className={
+            !keepHint && hint.trim().split(/\s+/).length >= 8
+              ? "help-text"
+              : undefined
+          }
+        >
+          {hint}
+        </small>
+      )}
     </div>
   );
 }
@@ -431,7 +457,7 @@ export function SectionTitle({
     <div className="section-title">
       <div>
         <h1>{title}</h1>
-        <p>{description}</p>
+        <p className="help-text">{description}</p>
       </div>
       {action}
     </div>

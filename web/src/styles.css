@@ -1,5 +1,5 @@
 :root {
-  font-family: "Segoe UI", sans-serif;
+  font-family: var(--font-body);
   color: var(--text-243633);
   background: var(--surface-f5f6f2);
   font-synthesis: none;
@@ -287,6 +287,14 @@ button.danger {
   background: var(--surface-a63935);
   border-color: var(--border-a63935);
   color: var(--text-ffffff);
+}
+@media (hover: hover) {
+  /* Keeps the danger colour under the white label; the general hover rule
+     would swap it for a pale surface. */
+  button.danger:hover:not(:disabled) {
+    background: var(--surface-a63935);
+    filter: brightness(0.88);
+  }
 }
 button.icon-button {
   border: 0;
@@ -901,7 +909,7 @@ main {
   border-top: 1px solid var(--line);
   display: flex;
   justify-content: space-between;
-  color: var(--text-96a08f);
+  color: var(--secondary);
   font-size: 0.875rem;
 }
 .main-footer b {
@@ -949,7 +957,7 @@ main {
   border: 1px solid var(--border-e5e9df);
   border-radius: 4px;
   padding: 3px 6px;
-  color: var(--text-869273);
+  color: var(--secondary);
 }
 .env-facts {
   display: flex;
@@ -1171,7 +1179,7 @@ td.mono {
 .pick-list > li p {
   margin: 4px 0 0;
   font-size: 0.875rem;
-  color: var(--text-72806d);
+  color: var(--secondary);
 }
 .pick-list > li > :last-child:not(div) {
   flex-shrink: 0;
@@ -1202,7 +1210,7 @@ td.mono {
 }
 .modal > p {
   font-size: 0.875rem;
-  color: var(--text-72806d);
+  color: var(--secondary);
 }
 .error,
 .success,
@@ -1226,7 +1234,7 @@ td.mono {
 }
 .notice {
   background: var(--surface-f2f4eb);
-  color: var(--text-7e876a);
+  color: var(--secondary);
 }
 /* An API error's request ID (ErrorBox): under the message, smaller, in
    the box's own colour so it keeps the message's contrast. */

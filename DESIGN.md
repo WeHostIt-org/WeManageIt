@@ -46,7 +46,7 @@ typography:
     fontSize: "1.0625rem"
     fontWeight: 650
   body:
-    fontFamily: "Segoe UI, sans-serif"
+    fontFamily: "Lexend, Segoe UI, system-ui, sans-serif"
     fontSize: "1rem"
   data:
     fontSize: "0.9375rem"
@@ -166,7 +166,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 ## Typography
 
-**Interface Font:** the shared sans stack set in styles.css (Segoe UI, sans-serif)
+**Interface Font:** the shared sans stack set in styles.css (Lexend, served by the app, then Segoe UI and the system sans; accessibility.css)
 **Mono Font:** Cascadia Code (with Consolas, monospace) for code, logs, digests and identifiers
 **Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License). It loads with `font-display: swap`, and the pre-paint script (src/boot/appearance.ts) preloads it only on pages that draw the wordmark (not /apps/, /approve/, /form/, /chat/, /files/ or /s/). The full font file ships as is: a subset would need a renamed font under the licence's Reserved Font Name rule, and a subsetting tool.
 

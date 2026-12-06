@@ -31,6 +31,7 @@ try {
     {
       dark: matchMedia("(prefers-color-scheme: dark)").matches,
       more: matchMedia("(prefers-contrast: more)").matches,
+      reduce: matchMedia("(prefers-reduced-motion: reduce)").matches,
     },
     host,
   );
