@@ -73,7 +73,7 @@ export default function Groups({
           </button>
         )}
       </div>
-      <p className="muted">
+      <p className="muted help-text">
         Approvals in workflows and Flows can be limited to a group's members.
       </p>
       {editing === undefined && <ErrorBox error={error} />}

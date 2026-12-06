@@ -71,10 +71,8 @@ export default function Browse({
         {offers.length === 0 ? (
           <div className="quiet-state">
             <strong>No applications to deploy</strong>
-            <p>
-              Administrators publish catalogs of application templates. You can
-              deploy from them to environments you operate through an
-              environment group.
+            <p className="help-text">
+              Administrators publish catalogs you can deploy from.
             </p>
           </div>
         ) : (

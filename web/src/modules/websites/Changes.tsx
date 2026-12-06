@@ -320,7 +320,7 @@ export default function Changes({
     <div className="section-title">
       <div>
         <h1>Changes</h1>
-        <p>
+        <p className="help-text">
           Review the draft field by field. Publishing makes one commit to{" "}
           <code>{content?.branch ?? site.branch ?? "the site's branch"}</code>.
         </p>
@@ -349,8 +349,9 @@ export default function Changes({
             title="No Changes in the Draft"
             action={<button onClick={onEdit}>Edit Content</button>}
           >
-            Changes made in Content collect here for review before they are
-            published.
+            <span className="help-text">
+              Changes made in Content wait here for review.
+            </span>
           </Empty>
         )
       ) : (

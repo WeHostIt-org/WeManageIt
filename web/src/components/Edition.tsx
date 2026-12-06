@@ -81,10 +81,11 @@ export function NotIncludedPage({
           </button>
         }
       >
-        {title} is part of the full {edition.family}. {edition.product} runs{" "}
-        {editionRuns(edition)} of {edition.family} on their own. Switching to
-        the full {edition.family} image on the same database adds this page and
-        keeps everything you have here.
+        {title} is part of the full {edition.family}.{" "}
+        <span className="help-text">
+          Switching to the full {edition.family} image on the same database adds
+          this page and keeps everything you have here.
+        </span>
       </NotIncluded>
     </div>
   );
@@ -102,7 +103,7 @@ export function EditionAbout() {
         <Info size={20} aria-hidden="true" />
         {edition.product} Is Part Of {edition.family}
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         This app runs {editionRuns(edition)} of {edition.family} on their own.
         Your data uses the same database layout, so you can switch to the full{" "}
         {edition.family} image later and keep everything.

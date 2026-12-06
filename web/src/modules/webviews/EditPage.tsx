@@ -148,7 +148,7 @@ export default function EditPage({
             />
             <span>
               <strong>Standard</strong>
-              <small>
+              <small className="help-text">
                 The page keeps its own sign-in and storage, and may open pop-ups
                 and downloads. It cannot reach WeManageIt.
               </small>
@@ -163,10 +163,9 @@ export default function EditPage({
             />
             <span>
               <strong>Isolated</strong>
-              <small>
-                The page runs without its cookies or storage, pop-ups or
-                downloads. Use it for pages you do not trust; many apps cannot
-                sign in this way.
+              <small className="help-text">
+                No cookies, storage, pop-ups or downloads. For pages you do not
+                trust; many apps cannot sign in this way.
                 {own &&
                   " Pages on WeManageIt's own host always run isolated, so they cannot act as you."}
               </small>

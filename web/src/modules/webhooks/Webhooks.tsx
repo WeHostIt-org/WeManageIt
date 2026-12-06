@@ -213,63 +213,53 @@ function Editor({
           </Field>
         )}
         {action === "git.sync" && (
-          <p>
-            Fetches an isolated snapshot of the pushed commit. It does not keep
-            a working checkout on the host.
+          <p className="help-text">
+            Fetches an isolated snapshot of the pushed commit.
           </p>
         )}
         {action === "stack.deploy" && (
-          <p>
-            Deploys the Git Stack at the pushed commit, with its files,
-            environment and deploy steps. Only Git Stacks deploying from this
-            repository are listed.
+          <p className="help-text">
+            Deploys the Git Stack at the pushed commit. Only Git Stacks
+            deploying from this repository are listed.
           </p>
         )}
         {action === "stack.refresh" && (
-          <p>
-            Updates the saved Compose definition without deploying it. The Stack
-            must match the repository's environment and project; host files are
-            not supported.
+          <p className="help-text">
+            Updates the saved Compose definition without deploying it. Host
+            files are not supported.
           </p>
         )}
         {action === "procedure.run" && (
-          <p>
-            Runs the saved Procedure with its normal target snapshots. Git steps
-            inside the Procedure keep their own configured refs.
+          <p className="help-text">
+            Runs the saved Procedure. Its Git steps keep their own refs.
           </p>
         )}
         {action === "flow.run" && (
-          <p>
-            Runs the saved Flow with its default inputs, as one execution with
-            its steps as child executions.
+          <p className="help-text">
+            Runs the saved Flow with its default inputs.
           </p>
         )}
         {action === "build.run" && (
           <p>
-            Builds the pushed commit. A push that arrives while an earlier build
-            of this trigger is still queued or running cancels it, so only the
-            newest commit finishes.
+            A new push cancels an earlier build of this trigger that is still
+            queued or running.
           </p>
         )}
         {action === "checkout.pull" && (
-          <p>
-            Pulls the pushed commit into the checkout and runs its scripts. On a
-            Builder, each push clones afresh on a Server the Builder chooses and
-            then runs the saved command, such as a build or tests.
+          <p className="help-text">
+            Pulls the pushed commit into the checkout and runs its scripts.
           </p>
         )}
         {action === "gitops.refresh" && (
-          <p>
-            Builds a plan for the pushed commit. Review and apply it from
-            Resource syncs.
+          <p className="help-text">
+            Builds a plan for the pushed commit to review in Resource syncs.
           </p>
         )}
         {action === "gitops.apply" && (
           <>
             <p>
-              First review the plan in Resource syncs. This trigger only accepts
-              its exact commit and digest. A newer plan requires updating this
-              approval.
+              Review the plan in Resource syncs first. This trigger only accepts
+              its exact commit and digest.
             </p>
             <Field label="Reviewed commit">
               <input
@@ -296,7 +286,7 @@ function Editor({
           />
           Enabled
         </label>
-        <p>
+        <p className="help-text">
           After saving, generate a secret and configure a push webhook at your
           Git provider.
         </p>
@@ -437,9 +427,7 @@ export default function Webhooks() {
             </button>
           }
         >
-          Save a repository, then create a webhook for its branch. Image builds
-          and scripting Actions will become available when those modules are
-          implemented.
+          No webhooks yet.
         </Empty>
       ) : (
         <div className="webhook-list">
@@ -556,6 +544,7 @@ export default function Webhooks() {
           </Field>
           <Field
             label="Secret"
+            keepHint
             hint="Copy now. Closing this dialog discards the only displayed copy."
           >
             <input
@@ -564,9 +553,9 @@ export default function Webhooks() {
               onFocus={(e) => e.target.select()}
             />
           </Field>
-          <p>
-            Busy targets return 409. Redeliver after the current execution
-            finishes. An accepted delivery is queued only once.
+          <p className="help-text">
+            Busy targets return 409; redeliver after the current execution
+            finishes.
           </p>
           <div className="form-actions">
             <button className="button primary" onClick={() => setSecret(null)}>

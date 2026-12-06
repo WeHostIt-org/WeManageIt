@@ -152,9 +152,9 @@ function SiteForm({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         {!site.id && (
-          <p className="notice">
-            Connecting reads the site's repository. Nothing in the repository or
-            the running site changes until someone publishes a reviewed change.
+          <p className="notice help-text">
+            Connecting only reads the repository. Nothing changes until someone
+            publishes a reviewed change.
           </p>
         )}
         <div className="form-grid">
@@ -179,6 +179,7 @@ function SiteForm({
         <div className="form-grid">
           <Field
             label="Git repository"
+            keepHint={!repositories.length}
             hint={
               repositories.length
                 ? "A repository saved in Integrations › Git repositories."
@@ -247,7 +248,7 @@ function SiteForm({
           </Field>
           <Field
             label="Container or Compose service"
-            hint="The container that serves the site. For a Compose service, its container, such as site-web-1; the project must be saved under Stacks."
+            hint="The site's container, such as site-web-1. A Compose project must be saved under Stacks."
           >
             <input
               disabled={!form.environmentId}
@@ -258,7 +259,7 @@ function SiteForm({
           </Field>
           <Field
             label="Image repository"
-            hint="The image CI pushes, without a tag. Releases deploy the tag of the published commit."
+            hint="The image CI pushes, without a tag."
           >
             <input
               className="mono"
@@ -386,9 +387,9 @@ function Members({ site, admin }: { site: Site; admin: boolean }) {
         <h2 id="site-members">People</h2>
       </div>
       <ErrorBox error={error} />
-      <p className="muted site-roles-note">
-        Editors change content and assets and request review. Publishers also
-        approve and publish. Administrators can do everything on every site.
+      <p className="muted site-roles-note help-text">
+        Editors change content and request review. Publishers also approve and
+        publish.
       </p>
       {members.length === 0 ? (
         <p className="muted">Only administrators can open this site.</p>
@@ -566,8 +567,8 @@ export default function Sites({
           }
         >
           {admin
-            ? "Connect a site from its Git repository. Editors then change its content in forms, preview it and publish reviewed changes."
-            : "An administrator adds you to a site when there is one for you to work on."}
+            ? "Connect a site from its Git repository."
+            : "You have not been added to a site."}
         </Empty>
       ) : (
         <TableWrap className="panel sites-table">

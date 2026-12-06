@@ -836,6 +836,7 @@ function ChangeDialog({
         ) : (
           <Field
             label={dialog.kind === "move" ? "Move To Folder" : "Name"}
+            keepHint
             hint={
               dialog.kind === "move"
                 ? "A folder in this share, such as /archive."

@@ -51,12 +51,14 @@ export function PreviewSettingsPanel() {
           <h2 id="preview-settings">Previews</h2>
           {saved && <span className="muted small">Saved</span>}
         </div>
-        <p className="muted small">
+        <p className="muted small help-text">
           Each preview gets its own address, such as <code>{example}</code>,
           apart from WeManageIt's, so a site's scripts can never act as someone
-          signed in here. Point a wildcard DNS record for the domain, and a
-          certificate that covers it, at WeManageIt. Leave the domain empty to
-          turn previews off.
+          signed in here. Point a wildcard DNS record and certificate for the
+          domain at WeManageIt.
+        </p>
+        <p className="muted small">
+          Leave the domain empty to turn previews off.
         </p>
         <ErrorBox error={error} />
         <div className="form-grid">
@@ -70,6 +72,7 @@ export function PreviewSettingsPanel() {
           </Field>
           <Field
             label="Minutes a preview runs"
+            keepHint
             hint="From 10 to 1440, counted from when it is ready."
           >
             <input

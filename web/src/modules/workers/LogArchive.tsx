@@ -106,15 +106,14 @@ export function LogArchive() {
         <ArchiveIcon size={18} />
         Archive to S3
       </h3>
-      <p className="muted small">
+      <p className="muted small help-text">
         Each complete hour becomes one object,{" "}
         <code>
           {(form.prefix ? form.prefix + "/" : "") +
             "service-logs/YYYY/MM/DD/HH.jsonl.gz"}
         </code>{" "}
         (UTC, gzip-compressed JSON lines), written before retention deletes the
-        lines here. While archiving is on, lines not archived yet are kept past
-        the retention.
+        lines here.
       </p>
       <p>
         {!a.enabled ? (

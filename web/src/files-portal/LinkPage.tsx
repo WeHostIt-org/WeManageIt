@@ -142,7 +142,6 @@ function Password({
         <h1 id="fs-pw">Password Needed</h1>
         <p className="muted">
           {info.sharedBy || "Someone"} shared “{info.label}” with a password.
-          Ask them for it if you don’t have it.
         </p>
         <Field label="Password">
           <input
@@ -331,8 +330,10 @@ function DropBox({ info, token }: { info: LinkInfo; token: string }) {
         />
       </Field>
       <Progress jobs={jobs} />
-      <p className="detail muted">
+      <p className="detail muted help-text">
         A file with the same name as one already there is saved as “name (2)”.
+      </p>
+      <p className="detail muted">
         This drop box closes {day(info.expiresAt)}.
       </p>
     </Card>
