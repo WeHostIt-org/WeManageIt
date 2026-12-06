@@ -155,6 +155,14 @@ func (f *incidentFixture) incidents(c *http.Client, query string) []incidents.In
 // notes, merge and the timeline; and visibility in resource mode.
 func TestIncidentsCore(t *testing.T) {
 	f := newIncidentFixture(t)
+	// No time-window grouping: this test covers dedup and rules. All its
+	// containers share the server prod, and whether inventory has filed
+	// that server as an asset by the time the alerts arrive depends on
+	// timing; once it has, grouping folds every alert into one incident.
+	var incidentSettings incidents.Settings
+	f.decode(f.call(f.admin, "GET", "/api/incidents/settings", nil, 200), &incidentSettings)
+	incidentSettings.GroupMinutes = 0
+	f.call(f.admin, "PUT", "/api/incidents/settings", incidentSettings, 200)
 
 	// The built-in rule ships off: alerts make no incidents.
 	f.raise("web-1", "critical", "web-1 stopped", nil)
