@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { CircleHelp, PersonStanding, X } from "lucide-react";
 import {
   appearance,
@@ -132,6 +132,9 @@ export function AccessibilityButton({
   onMore?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // room is the height left below the button, so the panel never runs off
+  // the bottom of the window.
+  const [room, setRoom] = useState(0);
   const [look, choose] = useAppearance();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -186,7 +189,12 @@ export function AccessibilityButton({
         className="header-toggle"
         aria-expanded={open}
         aria-haspopup="dialog"
-        onClick={() => setOpen(!open)}
+        title="Accessibility settings"
+        onClick={() => {
+          const r = button.current?.getBoundingClientRect();
+          if (r) setRoom(Math.max(240, window.innerHeight - r.bottom - 24));
+          setOpen(!open);
+        }}
       >
         <PersonStanding size={20} aria-hidden="true" />
         <span>Accessibility</span>
@@ -198,6 +206,9 @@ export function AccessibilityButton({
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
+          style={
+            room ? ({ "--a11y-room": `${room}px` } as CSSProperties) : undefined
+          }
         >
           <header>
             <h2 id={titleId}>Accessibility</h2>

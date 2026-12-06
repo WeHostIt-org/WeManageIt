@@ -789,6 +789,21 @@ td {
   max-height: 70vh;
   overflow: auto;
 }
+/* On a phone the bell is not at the right edge, so the inbox opens below
+   the row of header buttons, aligned to its right edge, and stays on
+   screen. */
+@media (max-width: 800px) {
+  .topbar .header-actions {
+    position: relative;
+  }
+  .header-actions > .notification-inbox {
+    position: static;
+  }
+  .header-actions > .notification-inbox .inbox-popover {
+    top: calc(100% + 8px);
+    right: 0;
+  }
+}
 .inbox-popover ul {
   list-style: none;
   margin: 0;

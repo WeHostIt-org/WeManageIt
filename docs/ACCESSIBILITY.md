@@ -1,6 +1,6 @@
 # Help and accessibility
 
-Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. On a narrow screen they show as icons.
+Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. On a laptop or smaller screen they show as icons; hover over one to see its name.
 
 ## Help
 

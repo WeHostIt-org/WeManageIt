@@ -175,7 +175,9 @@
   z-index: 50;
   width: min(25rem, calc(100vw - 2rem));
   max-height: calc(100vh - 6rem);
-  max-height: calc(100dvh - 6rem);
+  /* --a11y-room is the space below the button (AccessibilityPanel), so the
+     panel's foot stays on screen when the header wraps. */
+  max-height: min(calc(100dvh - 6rem), var(--a11y-room, 100dvh));
   overflow: auto;
   border: 1px solid var(--edge);
   border-radius: var(--radius-panel);
@@ -346,7 +348,9 @@
 .a11y-panel footer button {
   min-height: 2.25rem;
 }
-@media (max-width: 1100px) {
+/* Icons only until the header has room for the words on one row beside
+   the workspace switcher and search. */
+@media (max-width: 1440px) {
   .header-toggle {
     width: 40px;
     padding: 0;
@@ -359,6 +363,34 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+}
+/* Tighter gaps between the header buttons keep them on the search's row
+   on a laptop screen (graphite.css sets 8px below 1100px). */
+@media (min-width: 1101px) and (max-width: 1440px) {
+  .topbar .header-actions {
+    gap: var(--space-10);
+  }
+}
+/* On a phone the header's buttons keep their size and wrap onto a second
+   row rather than squeezing each other. */
+@media (max-width: 800px) {
+  .topbar .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .header-toggle,
+  .a11y-anchor,
+  .header-actions > .wiki-button,
+  .header-actions > .notification-inbox {
+    flex-shrink: 0;
+  }
+}
+/* The switcher's own words need the row; its label is for sighted people
+   only (the switcher is named for screen readers). */
+@media (max-width: 560px) {
+  .topbar .workspace-switcher .workspace-label {
+    display: none;
   }
 }
 @media (max-width: 800px) {
