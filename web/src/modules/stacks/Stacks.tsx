@@ -793,7 +793,7 @@ export default function Stacks({
                 />
               )}
               {stacks.length === 0 && stacksRead && (
-                <p className="muted">Saved definitions will appear here.</p>
+                <p className="muted">No Stacks yet.</p>
               )}
               {stacks.length > 0 && listed.length === 0 && (
                 <p className="muted">No Stack matches these filters.</p>
@@ -832,9 +832,8 @@ export default function Stacks({
                 <strong>
                   <BreakableName name={name} />
                 </strong>
-                . Supply its Compose definition, host file paths or Git
-                repository. Saving does not change running containers; a later
-                deploy may recreate them.
+                . Saving does not change running containers; a later deploy may
+                recreate them.
               </p>
             )}
             <StackSettings
@@ -881,7 +880,8 @@ export default function Stacks({
                 <>
                   <Field
                     label="Upload Compose files"
-                    hint="The first selected file becomes compose.yaml; remaining files are applied in order. This replaces the current editor files."
+                    keepHint
+                    hint="The first file becomes compose.yaml. This replaces the current editor files."
                   >
                     <input
                       type="file"
@@ -918,12 +918,9 @@ export default function Stacks({
                 </>
               }
             />
-            <p className="muted small">
-              Editor files use an isolated temporary directory. Host files use
-              the first file’s directory for relative paths. Git Stacks keep the
-              commit's files in a project directory on the Server. Deploying
-              manages the exact project name on the selected engine. Upgrade
-              agents before using advanced Stack settings.
+            <p className="muted small help-text">
+              Editor files use a temporary directory; host files use the first
+              file’s directory for relative paths.
             </p>
             {selected && updatesAvailable && !dirty && (
               <p className="notice pull-notice">
@@ -1048,10 +1045,9 @@ export default function Stacks({
                   </button>
                 </div>
                 <ErrorBox error={serviceError} />
-                <p className="muted small">
-                  Health reflects discovered containers, excluding one-off
-                  containers and ignored services. Services without containers
-                  are not represented.
+                <p className="muted small help-text">
+                  Health counts discovered containers, except one-off containers
+                  and ignored services.
                 </p>
                 {services.length === 0 ? (
                   <p>No service containers discovered.</p>
@@ -1231,8 +1227,11 @@ export default function Stacks({
         >
           <p>
             Projects discovered on{" "}
-            {environments.find((e) => e.id === env)?.name}. Import by exact
-            project name, then supply its configuration.
+            {environments.find((e) => e.id === env)?.name}.
+            <span className="help-text">
+              {" "}
+              Import by exact project name, then supply its configuration.
+            </span>
           </p>
           <ErrorBox error={projectError} />
           {projects.length > 8 && (

@@ -94,9 +94,7 @@ export default function HostRunPanel({
       <div className="drawer-body">
         {!run ? (
           <p className="drawer-empty">
-            {actionId
-              ? "Run the deployed version to see each Server's result here."
-              : "Save the script to run it."}
+            {actionId ? "No run yet." : "Save the script to run it."}
           </p>
         ) : (
           <>

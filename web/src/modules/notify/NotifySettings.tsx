@@ -72,7 +72,6 @@ export function NotificationSettings({ user }: { user: User }) {
     <div className="workspace-page notify-page">
       <ResourceHeader
         title="Notification Settings"
-        meta="Retention, digest windows, inbound limits and the sender name."
         actions={
           admin && (
             <Button
@@ -108,7 +107,7 @@ export function NotificationSettings({ user }: { user: User }) {
             <div className="notify-form">
               <Field
                 label="Keep Events And Their Traces (Days)"
-                hint="7 to 90 days. Alerts are kept separately, as before."
+                hint="7 to 90 days."
               >
                 <input
                   type="number"
@@ -118,10 +117,7 @@ export function NotificationSettings({ user }: { user: User }) {
                   onChange={(e) => set({ eventDays: num(e.target.value) })}
                 />
               </Field>
-              <Field
-                label="Keep Sent Messages (Days)"
-                hint="The rendered text of each delivery, for its expandable row. 1 to 30 days."
-              >
+              <Field label="Keep Sent Messages (Days)" hint="1 to 30 days.">
                 <input
                   type="number"
                   min={1}
@@ -132,7 +128,7 @@ export function NotificationSettings({ user }: { user: User }) {
               </Field>
               <Field
                 label="Keep Delivery Records (Days)"
-                hint="Who was sent what, when, and whether it arrived. 30 to 365 days."
+                hint="30 to 365 days."
               >
                 <input
                   type="number"
@@ -175,7 +171,7 @@ export function NotificationSettings({ user }: { user: User }) {
               </Field>
               <Field
                 label="New Sources Accept Up To (Requests a Minute)"
-                hint="For a newly added source. Each source can change its own. 1 to 6000."
+                hint="1 to 6000."
               >
                 <input
                   type="number"
@@ -202,7 +198,7 @@ export function NotificationSettings({ user }: { user: User }) {
                   onChange={(e) => set({ senderName: e.target.value })}
                 />
               </Field>
-              <p className="muted notify-small">
+              <p className="muted notify-small help-text">
                 Email and SMS to subscribers go out through the instance's Mail
                 Server and the SMS provider in{" "}
                 <a href="#Incident%20settings">Incident Settings</a>.

@@ -683,7 +683,7 @@ export default function DesignEditor({
           onClose={() => setDialog(null)}
           wide
         >
-          <p className="st-quiet">
+          <p className="st-quiet help-text">
             A starter replaces the draft's template and CSS and sets its theme.
             Nothing is public until you publish.
           </p>
@@ -1101,7 +1101,7 @@ function HistoryDrawer({
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <p className="st-quiet">
+        <p className="st-quiet help-text">
           Every publish is kept. Restoring copies a version into the draft;
           visitors see it only after you publish.
         </p>

@@ -124,7 +124,6 @@ export default function LogsBrowser(_props: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Logs Browser" }]}
         title="Logs Browser"
-        meta="Services, levels over time and the labels in your logs"
         actions={
           <>
             <TimePicker value={range} onChange={setRange} />
@@ -188,8 +187,10 @@ export default function LogsBrowser(_props: { user: User }) {
           {!labels && <LoadingPlaceholder label="Reading labels…" />}
           {labels && labels.length === 0 && (
             <p className="muted">
-              No logs in the store yet. Agents send warnings and errors by
-              default; see Ingestion.
+              No logs in the store yet.{" "}
+              <span className="help-text">
+                Agents send warnings and errors by default; see Ingestion.
+              </span>
             </p>
           )}
           <ul className="ox-namelist">

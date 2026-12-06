@@ -51,12 +51,15 @@ export default function VantageFields({
   const chosen = value.agents.length > 0;
   return section(
     <>
-      <p className="st-quiet st-vantage-intro">
-        Approved uptime agents check monitors from their own networks. A monitor
-        goes down only when its vantage points agree, so{" "}
-        {currentEdition().product}'s own network trouble never reads as an
-        outage; agents overrule {currentEdition().product}
-        only when at least two of them, a majority, see it up.
+      <p
+        className={
+          "st-quiet st-vantage-intro" + (live.length === 0 ? "" : " help-text")
+        }
+      >
+        <span className="help-text">
+          Approved uptime agents check monitors from their own networks. A
+          monitor goes down only when its vantage points agree.
+        </span>
         {live.length === 0 &&
           ` No agent runs uptime checks yet; until one does, ${currentEdition().product} checks alone.`}
       </p>
@@ -189,8 +192,6 @@ export default function VantageFields({
               <small>
                 Passwords, tokens, headers, bodies and proxy passwords are sent
                 to those servers, and anyone who controls one can read them.
-                Without this, a monitor with credentials is checked only by
-                agents marked trusted on the Vantage points page.
               </small>
             </span>
           </label>

@@ -265,9 +265,7 @@ export default function GitDrift({ stack }: { stack: Stack }) {
           <LoadingPlaceholder label="Loading…" />
         ) : !summary.checkedAt ? (
           <p className="panel-text">
-            <Status tone="unknown">Not checked yet</Status> Compliance checks
-            Git Stacks for drift on its schedule; choose Check Now to check it
-            now.
+            <Status tone="unknown">Not checked yet</Status>
           </p>
         ) : (
           <>

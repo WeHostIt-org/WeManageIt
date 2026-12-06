@@ -257,10 +257,7 @@ function General({
           onChange={(e) => set("description", e.target.value)}
         />
       </Field>
-      <Field
-        label="Tags"
-        hint="Comma separated; search and dashboard links use them"
-      >
+      <Field label="Tags" hint="Comma separated">
         <input
           value={tags}
           onChange={(e) => {
@@ -323,11 +320,11 @@ function General({
           onChange={(e) => set("keepColours", e.target.checked)}
         />
         Keep original colours
-        <small className="row-detail">
-          For wall screens: imported colours are kept as they are instead of
-          being mapped to the contrast-checked palette. Some may be hard to
-          read.
+        <small className="row-detail help-text">
+          For wall screens: imported colours are not mapped to the
+          contrast-checked palette.
         </small>
+        <small className="row-detail">Some may be hard to read.</small>
       </label>
       <label className="check">
         <input
@@ -432,6 +429,7 @@ function General({
       <Field
         label="Refresh choices"
         hint="Comma separated, for example 10s, 1m, 5m; at least 5s"
+        keepHint
       >
         <input
           value={(t.refreshIntervals ?? []).join(", ")}
@@ -537,8 +535,11 @@ function Variables({
       )}
       {value.length === 0 ? (
         <p className="dg-note">
-          No variables. Variables make dashboards interactive: pick a server, a
-          service or an interval at the top and every panel follows.
+          No variables.{" "}
+          <span className="help-text">
+            Pick a server, a service or an interval at the top and every panel
+            follows.
+          </span>
         </p>
       ) : (
         <table>
@@ -708,6 +709,7 @@ function VariableForm({
         <Field
           label="Name"
           hint="Letters, digits and underscores; queries use it as $name"
+          keepHint
         >
           <input
             value={v.name}
@@ -824,6 +826,7 @@ function VariableForm({
           <Field
             label="Values"
             hint="Comma separated; write text : value to show other words"
+            keepHint
           >
             <textarea
               rows={3}
@@ -948,10 +951,9 @@ function VariableForm({
           </>
         )}
         {v.type === "adhoc" && (
-          <p className="dg-note">
+          <p className="dg-note help-text">
             Filters added in the variables bar are added to every query of this
-            data source: as label matchers for PromQL, stream selectors for
-            LogQL, and the $__adhocFilters macro for SQL.
+            data source.
           </p>
         )}
       </div>
@@ -1006,10 +1008,8 @@ function Annotations({
     onChange(value.map((x, j) => (j === i ? { ...x, ...a } : x)));
   return (
     <div className="dg-settings-list">
-      <p className="dg-note">
-        Annotations mark events on time series panels. Each is drawn with a
-        marker and listed in the panel's data table, so the colour is never the
-        only cue.
+      <p className="dg-note help-text">
+        Annotations mark events on time series panels.
       </p>
       {value.map((a, i) => {
         const uid = a.datasource?.uid ?? "wmi-annotations";
@@ -1179,9 +1179,9 @@ function Links({
     onChange(value.map((x, j) => (j === i ? { ...x, ...l } : x)));
   return (
     <div className="dg-settings-list">
-      <p className="dg-note">
+      <p className="dg-note help-text">
         Links show above the panels: to an address, or to the dashboards with
-        some tags. They can carry the time range and the variables.
+        some tags.
       </p>
       {value.map((l, i) => (
         <fieldset key={i} className="dg-group">
@@ -1348,7 +1348,7 @@ function Versions({
   return (
     <div className="dg-settings-list">
       {error && <p className="inline-error">{error}</p>}
-      <p className="dg-note">
+      <p className="dg-note help-text">
         The last 50 saved versions are kept. Tick two to compare them.
       </p>
       {!list ? (
@@ -1555,11 +1555,16 @@ function Permissions({
   }, [board.folderId, folders.length]);
   if (!board.folderId)
     return (
-      <p className="dg-note">
-        This dashboard is in no folder, so only its owner and admins may open
-        it. Move it into a folder (General tab) to share it with the people and
-        groups the folder names. Sharing is for signed-in people only.
-      </p>
+      <>
+        <p className="dg-note">
+          This dashboard is in no folder, so only its owner and admins may open
+          it.
+        </p>
+        <p className="dg-note help-text">
+          Move it into a folder (General tab) to share it with the people and
+          groups the folder names.
+        </p>
+      </>
     );
   if (!folder)
     return (
@@ -1570,10 +1575,11 @@ function Permissions({
   return (
     <div className="dg-settings-list">
       <p className="dg-note">
-        This dashboard is in {chain.map((f) => f.title).join(" / ")}. It follows
-        the permissions of that folder and of the folders above it. The owner
-        and admins always have full access. Your access:{" "}
-        {board.access || (board.canEdit ? "edit" : "view")}.
+        This dashboard is in {chain.map((f) => f.title).join(" / ")}. Your
+        access: {board.access || (board.canEdit ? "edit" : "view")}.
+      </p>
+      <p className="dg-note help-text">
+        It follows the permissions of that folder and the folders above it.
       </p>
       {error && <p className="inline-error">{error}</p>}
       <p className="sr-only" aria-live="polite">
@@ -1876,9 +1882,8 @@ function JsonModel({
         readOnly={!canEdit}
         onChange={(e) => setText(e.target.value)}
       />
-      <small>
-        Saving checks it: the server answers with what is wrong if it is not a
-        valid dashboard.
+      <small className="help-text">
+        Saving checks that it is a valid dashboard.
       </small>
       {error && (
         <p className="inline-error" role="alert">

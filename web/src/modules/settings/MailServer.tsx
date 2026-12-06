@@ -73,11 +73,9 @@ export function MailServer() {
         <Mail size={20} />
         Mail Server
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         Account email, such as password reset links, is sent through this SMTP
-        server. People reset a forgotten password themselves once it is set, the
-        public address is set under Authentication, and they have an email
-        address.
+        server.
       </p>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />

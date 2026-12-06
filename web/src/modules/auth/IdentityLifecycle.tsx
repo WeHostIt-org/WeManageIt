@@ -798,7 +798,7 @@ export function Reviews({
               }
             />
           </Field>
-          <p className="muted identity-wide">
+          <p className="muted identity-wide help-text">
             Each account is reviewed by its owner, or by you when it has none.
             Nobody reviews their own access.
           </p>
@@ -1168,7 +1168,7 @@ function PendingApprovals({
           </li>
         ))}
       </ul>
-      <p className="muted identity-note">
+      <p className="muted identity-note help-text">
         New accounts start as viewers. Declining disables the account; it can be
         approved later from its page.
       </p>

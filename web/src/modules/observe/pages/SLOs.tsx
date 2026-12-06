@@ -78,7 +78,6 @@ export default function SLOs({ user }: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "SLOs" }]}
         title="Service Level Objectives"
-        meta="Targets for how often a service is good, and how fast the error budget burns"
         actions={
           canWrite && (
             <button
@@ -106,9 +105,7 @@ export default function SLOs({ user }: { user: User }) {
             ) : undefined
           }
         >
-          An SLO measures an indicator, such as the share of successful
-          requests, against a target over 7 to 30 days, and can alert when the
-          budget burns too fast.
+          An SLO measures an indicator against a target over 7 to 30 days.
         </Empty>
       )}
       {slos.data && slos.data.length > 0 && (

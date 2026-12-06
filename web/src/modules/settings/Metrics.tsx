@@ -95,10 +95,9 @@ export function Metrics() {
         <Activity size={20} />
         Prometheus Metrics
       </h3>
-      <p className="muted">
-        Core serves request rates and latencies, executions, agents, workers,
-        backup outcomes, its database pool and its own runtime in the Prometheus
-        text format. Nothing is served until you turn it on.
+      <p className="muted help-text">
+        Core serves request rates, executions, agents, workers, backup outcomes
+        and its own runtime in the Prometheus text format.
       </p>
       <p>
         {s.enabled ? (
@@ -140,7 +139,8 @@ export function Metrics() {
         <div className="metrics-token" role="status">
           <Field
             label="New scrape token"
-            hint="Shown once. Configure your scraper with it as a bearer token (authorization: credentials in a Prometheus scrape_config). Issuing another replaces it."
+            keepHint
+            hint="Shown once. Use it as your scraper's bearer token. Issuing another replaces it."
           >
             <textarea
               readOnly
@@ -164,13 +164,14 @@ export function Metrics() {
           />
           Allow scrapes from this machine without the token
         </label>
-        <p className="muted small">
+        <p className="muted small help-text">
           For a scraper on Core&apos;s own host (127.0.0.1 or ::1). Requests a
           reverse proxy forwards never count as local.
         </p>
         <Field
           label="Allowed networks"
-          hint="One address or CIDR range per line, such as 10.0.0.0/8. Leave empty to accept scrapes from anywhere that has the token."
+          keepHint
+          hint="One address or CIDR range per line. Empty accepts scrapes from anywhere that has the token."
         >
           <textarea
             rows={3}

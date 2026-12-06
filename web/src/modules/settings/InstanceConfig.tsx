@@ -74,12 +74,10 @@ export function InstanceConfig() {
         <FileCode2 size={20} />
         Configuration as Code
       </h3>
-      <p className="muted">
-        The instance and worker configuration (general settings, executions,
-        service logs, monitoring and worker groups) as one YAML document, for
-        Git and review. Sections a document leaves out are not changed, and
-        secrets are never part of it. From a terminal:{" "}
-        <code>wmi instance apply -f instance.yaml</code>.
+      <p className="muted help-text">
+        The instance and worker configuration as one YAML document, for Git and
+        review. Sections a document leaves out are not changed, and secrets are
+        never part of it.
       </p>
       <div className="button-row">
         <button type="button" onClick={() => void download()}>

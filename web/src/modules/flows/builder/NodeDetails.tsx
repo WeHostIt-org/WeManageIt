@@ -276,14 +276,14 @@ export default function NodeDetails({
         <div className="split-menu" role="menu">
           <button role="menuitem" onClick={() => run1("node")}>
             <strong>Run This Node</strong>
-            <small>
+            <small className="help-text">
               Reuses the shown run's results; only this node, the nodes changed
               since, and the ones after them run.
             </small>
           </button>
           <button role="menuitem" onClick={() => run1("to")}>
             <strong>Run to Here</strong>
-            <small>
+            <small className="help-text">
               Runs everything from the trigger up to and including this node
               again.
             </small>
@@ -737,10 +737,7 @@ function InputPane({
         empty={
           <div className="nd-empty">
             <strong>No input data yet</strong>
-            <span>
-              Run the nodes before this one to see the items it gets, then drag
-              their fields into its parameters.
-            </span>
+            <span>Run the nodes before this one to see the items it gets.</span>
             {onRunTo && (
               <button type="button" className="primary" onClick={onRunTo}>
                 <Play size={15} /> Run to Here
@@ -911,7 +908,7 @@ export function ItemsView({
             : `Load More (${items.length} of ${total})`}
         </button>
       )}
-      {hint && draggable && <p className="hint">{hint}</p>}
+      {hint && draggable && <p className="hint help-text">{hint}</p>}
     </>
   );
 }
@@ -1347,7 +1344,7 @@ function SettingsPane({
   return (
     <div className="nd-settings">
       {(spec?.description || docsSlug(spec)) && (
-        <p className="muted small">
+        <p className="muted small help-text">
           {spec?.description}
           {docsSlug(spec) && (
             <>
@@ -1382,7 +1379,7 @@ function SettingsPane({
               );
           }}
         />
-        <small>
+        <small className={problem ? undefined : "help-text"}>
           {problem || "Expressions refer to the node by this name."}
         </small>
       </div>
@@ -1511,7 +1508,7 @@ function SettingsPane({
                 <option value="once">Once for all items</option>
                 <option value="perItem">Once for each item</option>
               </select>
-              <small>
+              <small className="help-text">
                 Once for all its input items, or once for each item.
               </small>
             </div>
@@ -1558,7 +1555,7 @@ function SettingsPane({
                 );
               }}
             />
-            <small>
+            <small className="help-text">
               How many more times a failed run of this node is tried.
             </small>
           </div>
@@ -1741,7 +1738,15 @@ function Param({
         </small>
       ) : null}
       {asExpr && at && <Preview at={at} template={asText(value)} />}
-      {hint && <small>{hint}</small>}
+      {hint && (
+        <small
+          className={
+            hint.trim().split(/\s+/).length >= 8 ? "help-text" : undefined
+          }
+        >
+          {hint}
+        </small>
+      )}
     </div>
   );
 
@@ -1972,7 +1977,9 @@ function JsonParam({
         }}
       />
       {(error || spec.description) && (
-        <small>{error || spec.description}</small>
+        <small className={error ? undefined : "help-text"}>
+          {error || spec.description}
+        </small>
       )}
     </div>
   );

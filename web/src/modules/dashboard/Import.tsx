@@ -397,7 +397,7 @@ export default function Import() {
                 onChange={(e) => setKeepColours(e.target.checked)}
               />{" "}
               Keep original colours
-              <small className="row-detail">
+              <small className="row-detail help-text">
                 Otherwise colours are mapped to the nearest contrast-checked
                 palette colour, with a note in the report.
               </small>

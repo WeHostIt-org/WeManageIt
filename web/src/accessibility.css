@@ -398,3 +398,7 @@ a.brand {
 :root[data-underline-links="true"] a.brand {
   text-decoration: none;
 }
+/* An empty state whose whole body is help leaves no gap behind. */
+:root[data-help="off"] .empty p:has(> .help-text:only-child) {
+  display: none;
+}

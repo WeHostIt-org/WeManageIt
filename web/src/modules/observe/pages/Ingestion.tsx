@@ -123,11 +123,6 @@ export default function Ingestion({
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Ingestion" }]}
         title="Ingestion"
-        meta={
-          withAddons()
-            ? `How metrics, logs, traces and profiles reach ${currentEdition().product}`
-            : `How metrics, logs and traces reach ${currentEdition().product}`
-        }
       />
       <Tabs
         label="Ingestion"
@@ -171,13 +166,13 @@ function Agents() {
   return (
     <>
       <ErrorBox error={list.error} />
-      <p className="muted">
+      <p className="muted help-text">
         Agents send Server metrics and, by default, warning and error log lines.
         Choose per Server what they collect.
       </p>
       {list.data && list.data.length === 0 && (
         <Empty title="No Servers with Agents">
-          Add a Server under Infrastructure; its agent then appears here.
+          Add a Server under Infrastructure first.
         </Empty>
       )}
       {list.data && list.data.length > 0 && (
@@ -437,6 +432,7 @@ function AgentForm({
         <Field
           label="Allowed file paths"
           hint="The agent reads files only under these paths; one per line."
+          keepHint
         >
           <textarea
             rows={3}
@@ -782,7 +778,7 @@ function TokenForm({
             />
           </Field>
         </div>
-        <p className="muted ox-small">
+        <p className="muted ox-small help-text">
           Creating a token asks you to confirm your sign-in.
         </p>
         <ErrorBox error={error} />
@@ -845,8 +841,11 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
       <ErrorBox error={error || list.error} />
       {list.data && list.data.length === 0 && (
         <p className="muted">
-          No scrape jobs. A job reads Prometheus /metrics endpoints on a
-          schedule, from {currentEdition().product} or an agent.
+          No scrape jobs.{" "}
+          <span className="help-text">
+            A job reads Prometheus /metrics endpoints on a schedule, from{" "}
+            {currentEdition().product} or an agent.
+          </span>
         </p>
       )}
       {list.data && list.data.length > 0 && (

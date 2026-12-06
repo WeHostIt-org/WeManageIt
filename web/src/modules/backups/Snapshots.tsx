@@ -143,10 +143,9 @@ export default function Snapshots({
     setFilter({ ...filter, [k]: v });
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar help-text">
         <span className="muted">
-          Every snapshot {currentEdition().product} knows of, in every
-          repository: made by policies, or found in a repository and imported.
+          Snapshots made by policies, or found in a repository and imported.
         </span>
       </div>
       <div className="form-grid" aria-label="Filter snapshots" role="search">
@@ -252,8 +251,9 @@ export default function Snapshots({
             ) : undefined
           }
         >
-          Snapshots appear here after backups, and when a repository's catalog
-          is synchronized or imported.
+          {Object.values(filter).some(Boolean)
+            ? "No snapshots match these filters."
+            : "No backups have run or been imported yet."}
         </Empty>
       )}
       {page && page.items.length > 0 && (
@@ -622,9 +622,7 @@ function AddAgain({
         <p className="muted">
           The repository's password and backend credentials were deleted with
           its record. Enter them again; the {detached.snapshots} kept snapshots
-          attach to it when the location matches. A repository of another kind
-          (S3, SFTP, rclone) can also be added under Repositories, with the same
-          location.
+          attach to it when the location matches.
         </p>
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} />
@@ -1141,7 +1139,7 @@ function ReviewedRestore({
             ],
           ]}
         />
-        <p className="muted">
+        <p className="muted help-text">
           When it runs, the restore plans again first, and stops without writing
           anything if the destination or the snapshot changed since this review.
         </p>
@@ -1293,7 +1291,8 @@ function ReviewedRestore({
         </fieldset>
         <Field
           label="Restore through"
-          hint="By default the Server that made the snapshot, which must be online. Another Server receives the repository's credentials."
+          keepHint
+          hint="By default the Server that made the snapshot. Another Server receives the repository's credentials."
         >
           <select
             value={server}

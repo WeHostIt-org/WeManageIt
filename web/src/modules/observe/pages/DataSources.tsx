@@ -92,7 +92,6 @@ export default function DataSources({
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Data Sources" }]}
         title="Data Sources"
-        meta="Where Explore, dashboards and rules read metrics, logs, traces and tables"
         actions={
           admin && (
             <button
@@ -397,7 +396,6 @@ function SourceForm({
   if (!kind)
     return (
       <Modal title="Add a Data Source" onClose={onClose} wide>
-        <p>Choose the kind of source.</p>
         <ul className="ox-kinds">
           {kinds.map((k) => (
             <li key={k.id}>
@@ -443,7 +441,7 @@ function SourceForm({
         >
           {tab === "connection" && (
             <>
-              <Note>
+              <Note help>
                 Changing credentials, private network access, the agent or a
                 plugin connection asks you to confirm your sign-in.
               </Note>
@@ -549,14 +547,14 @@ function SourceForm({
                 Allow private network addresses
               </label>
               <p className="muted ox-small">
-                {currentEdition().product} refuses loopback, link-local and
-                private addresses by default so a data source cannot be used to
-                reach internal services. Allow it only for a source you run on
-                your own network.
+                Loopback, link-local and private addresses are refused by
+                default so a data source cannot reach internal services. Allow
+                them only for a source on your own network.
               </p>
               <Field
                 label="Connect through"
-                hint="An agent on that Server makes the requests, for sources only it can reach. The agent must run with -plugin-relay."
+                hint="The agent on that Server makes the requests. It must run with -plugin-relay."
+                keepHint
               >
                 <select
                   value={viaAgent}
@@ -583,7 +581,7 @@ function SourceForm({
               {kind.pluginCredentials && withPlugins && (
                 <fieldset className="ox-secrets">
                   <legend>Use a plugin connection</legend>
-                  <p className="muted ox-small">
+                  <p className="muted ox-small help-text">
                     Instead of entering credentials, reuse a connection an
                     installed plugin already holds. Every use is audited.
                   </p>
@@ -643,9 +641,8 @@ function SourceForm({
           {tab === "access" && (
             <>
               <p className="muted">
-                Administrators can always query. Choose the groups and people
-                who may query this source; with none chosen, only administrators
-                can.
+                Administrators can always query. With no groups or people
+                chosen, only administrators can.
               </p>
               <fieldset className="ox-checks">
                 <legend>Groups</legend>
@@ -735,7 +732,7 @@ function SettingInput({
           onChange={(e) => onChange(e.target.checked)}
         />
         {field.label}
-        {field.help && <small className="muted"> {field.help}</small>}
+        {field.help && <small className="muted help-text"> {field.help}</small>}
       </label>
     );
   return (

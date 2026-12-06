@@ -81,10 +81,7 @@ export function ProviderList({
   if (providers.length === 0)
     return (
       <Panel title="Identity Providers" action={add}>
-        <p className="muted">
-          No providers yet. Add OpenID Connect, Google, GitHub, LDAP or Active
-          Directory sign-in; local passwords keep working alongside them.
-        </p>
+        <p className="muted">No providers yet.</p>
       </Panel>
     );
   return (
@@ -381,10 +378,9 @@ function Overview({
               ],
             ]}
           />
-          <p className="muted identity-note">
-            Test sign-ins work before the provider is enabled. They record the
-            claims the provider sends, redacted, and never create an account or
-            a session.
+          <p className="muted identity-note help-text">
+            Test sign-ins work before the provider is enabled and never create
+            an account or a session.
           </p>
           {checks && (
             <ul className="identity-list" aria-label="Connection checks">
@@ -420,10 +416,7 @@ function TestResult({
   if (!test)
     return (
       <Panel title="Last Test">
-        <p className="muted">
-          Not tested yet. A test sign-in shows exactly what {p.name} reports and
-          what the role mappings would grant.
-        </p>
+        <p className="muted">Not tested yet.</p>
       </Panel>
     );
   const ev = test.mapping;
@@ -577,7 +570,7 @@ function DirectoryTest({
     <Modal title={`Test Sign-In to ${p.name}`} onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
         <ErrorBox error={error} />
-        <p>
+        <p className="help-text">
           Checks a directory account&apos;s password and reads its groups. No
           account or session is created.
         </p>
@@ -701,7 +694,7 @@ function PolicyForm({
           </label>
           <Field
             label="Email domains"
-            hint="One per line. People who enter an address at these domains are pointed here. This is a convenience, never proof of identity."
+            hint="One per line. Never proof of identity."
           >
             <textarea
               rows={3}
@@ -744,7 +737,7 @@ function PolicyForm({
               )}
             </fieldset>
           ) : (
-            <p className="muted">
+            <p className="muted help-text">
               Directory accounts are provisioned by the directory&apos;s own
               setting under Security.
             </p>
@@ -793,18 +786,15 @@ function PolicyForm({
             </Status>
           </p>
         )}
-        <p className="muted identity-note">
-          The instance&apos;s sign-up mode under Sign-in settings decides
-          whether any provider may add accounts. New accounts start as viewers
-          (or with an invitation&apos;s access); access rules may then grant
-          more.
+        <p className="muted identity-note help-text">
+          The sign-up mode under Sign-in settings decides whether any provider
+          may add accounts. New accounts start as viewers.
         </p>
       </Panel>
       {sso && (
         <Panel title="Account Names">
-          <p className="muted identity-note">
-            New accounts are named from {p.name}&apos;s claims. A name another
-            account holds gets a suffix, such as kyle-2. Names and email
+          <p className="muted identity-note help-text">
+            New accounts are named from {p.name}&apos;s claims. Names and email
             addresses never link to an existing account: only the exact subject
             does.
           </p>
@@ -842,9 +832,8 @@ function PolicyForm({
               Update display name and email from {p.name} at each sign-in
             </label>
           </div>
-          <p className="muted identity-note">
-            Usernames never change at sign-in. Accounts a directory or SCIM
-            manages keep their own name and email.
+          <p className="muted identity-note help-text">
+            Usernames never change at sign-in.
           </p>
         </Panel>
       )}
@@ -997,7 +986,7 @@ function PolicyForm({
                 </Field>
               </div>
             )}
-            <p className="muted identity-note">
+            <p className="muted identity-note help-text">
               Without trust, or when the claims are missing, a sign-in through{" "}
               {p.name} counts as one factor. Logouts at {p.name} end{" "}
               {currentEdition().product}
@@ -1077,11 +1066,10 @@ function RenamePanel({ p }: { p: IdentityProvider }) {
   const count = plan?.renames.length ?? 0;
   return (
     <Panel title="Rename From Last Sign-In" className="identity-renames">
-      <p className="muted identity-note">
+      <p className="muted identity-note help-text">
         Accounts {p.name} created before names came from claims are called{" "}
-        <code>{p.kind}-</code> followed by 16 characters. Preview the names the
-        claims of their last sign-in give them. Usernames set any other way are
-        never changed.
+        <code>{p.kind}-</code> followed by 16 characters. Usernames set any
+        other way are never changed.
       </p>
       <ErrorBox error={error} />
       {notice && (
@@ -1240,7 +1228,7 @@ function Credentials({
             <Status tone={p.staged ? "good" : "neutral"}>
               {p.staged ? "New credentials staged" : "Nothing staged"}
             </Status>
-            <small className="muted">
+            <small className="muted help-text">
               The live credentials stay in use until promotion.
             </small>
           </li>
@@ -1476,10 +1464,9 @@ function MigrationPanel({
         </p>
       )}
       <Panel title="Migrate to Another Provider">
-        <p className="muted identity-note">
+        <p className="muted identity-note help-text">
           Each person needs the exact subject the new provider reports for them.
-          Emails and names are never matched, and existing subjects are never
-          reinterpreted.
+          Emails and names are never matched.
         </p>
         <div className="identity-form-grid">
           <Field label="Target provider">

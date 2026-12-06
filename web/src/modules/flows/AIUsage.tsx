@@ -403,7 +403,7 @@ function LimitsDialog({
             placeholder="No budget"
             onChange={(e) => setBudget(e.target.value)}
           />
-          <small>
+          <small className="help-text">
             Every input, output and cache token counts. Models without a price
             count against the token budget only.
           </small>
@@ -466,7 +466,7 @@ function Prices() {
           Price a Model
         </button>
       </div>
-      <p className="muted small">
+      <p className="muted small help-text">
         Dollars per million tokens. Claude models' prices are built in; price
         other models for their calls to count against spending caps.
       </p>

@@ -35,7 +35,7 @@ const providerFields: Record<
     {
       key: "accessKeyId",
       label: "Access key ID",
-      hint: "An IAM user or role key that may describe the cluster and is mapped to a Kubernetes group with an EKS access entry.",
+      hint: "An IAM key that may describe the cluster, mapped to a Kubernetes group with an EKS access entry.",
     },
     { key: "secretAccessKey", label: "Secret access key", secret: true },
   ],
@@ -117,7 +117,7 @@ export function CloudFields({
           )}
         </Field>
       ))}
-      <p className="muted">
+      <p className="muted help-text">
         WeManageIt reads the cluster&apos;s address from{" "}
         {providerNames[auth.provider]}, stores the credentials encrypted and
         signs in with short-lived tokens.
@@ -351,6 +351,7 @@ function UpgradeDialog({
       <form onSubmit={submit}>
         <Field
           label="Version"
+          keepHint
           hint={
             pool
               ? "Node pools can run up to the control plane's version. Nodes are replaced one by one."
@@ -543,9 +544,7 @@ export function OmniPanel({ onChanged }: { onChanged: () => void }) {
       )}
       {o && o.clusters.length === 0 && (
         <p className="panel-note">
-          {o.connected
-            ? "No clusters yet. New clusters are built from Omni machine classes and connected here once Omni reports them ready."
-            : "Connect Omni with a service account key to provision Talos Linux clusters on its machines."}
+          {o.connected ? "No clusters yet." : "Omni is not connected."}
         </p>
       )}
       {o && o.clusters.length > 0 && (
@@ -706,6 +705,7 @@ function OmniConnect({
         </Field>
         <Field
           label="Service account key"
+          keepHint
           hint="omnictl serviceaccount create wemanageit --role Operator prints it. Stored encrypted."
         >
           <input
@@ -843,7 +843,7 @@ function OmniCreate({
           </Field>
           <Field label="Worker class">{classSelect("workerClass")}</Field>
         </div>
-        <p className="muted">
+        <p className="muted help-text">
           Omni allocates machines from the classes and installs Talos. When the
           cluster is ready, WeManageIt connects it as a Kubernetes environment.
         </p>

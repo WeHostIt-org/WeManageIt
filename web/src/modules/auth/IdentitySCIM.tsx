@@ -56,7 +56,12 @@ export function ScimConnectors({
   return (
     <Panel
       title="SCIM Provisioning"
-      meta="Identity providers create, update, deactivate and group accounts through SCIM 2.0."
+      meta={
+        <span className="help-text">
+          Identity providers create, update, deactivate and group accounts
+          through SCIM 2.0.
+        </span>
+      }
       action={
         <button
           onClick={() =>
@@ -82,8 +87,10 @@ export function ScimConnectors({
     >
       <ErrorBox error={error} />
       <p className="muted">
-        Tenant URL: <code className="mono">{base}</code>. Each connector sees
-        only the accounts and groups it created.
+        Tenant URL: <code className="mono">{base}</code>.{" "}
+        <span className="help-text">
+          Each connector sees only the accounts and groups it created.
+        </span>
       </p>
       {token && (
         <div className="success" role="status">

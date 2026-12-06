@@ -100,10 +100,7 @@ export default function Vantage({ role }: { role: Role }) {
     alerters.find((a) => a.id === id)?.name ?? "An Alerter";
   return (
     <div className="workspace-page st-page">
-      <ResourceHeader
-        title="Vantage Points"
-        meta={`${currentEdition().product} and the agents that check monitors`}
-      />
+      <ResourceHeader title="Vantage Points" />
       <ErrorBox error={error} />
       <p className="st-verdict">
         {v.core.degraded ? (
@@ -188,9 +185,8 @@ export default function Vantage({ role }: { role: Role }) {
             ))}
           </ul>
           <p className="st-quiet st-pad">
-            These Servers' agents run uptime checks but are not vantage points:
-            their results are ignored until you approve them. Approve only
-            Servers you control; an approved agent's answers count toward
+            Their results are ignored until you approve them. Approve only
+            Servers you control: an approved agent&apos;s answers count toward
             whether monitors are up.
           </p>
         </Panel>
@@ -227,11 +223,7 @@ export default function Vantage({ role }: { role: Role }) {
       >
         {v.agents.length === 0 ? (
           <Empty title="No Agent Runs Uptime Checks Yet">
-            Start an agent with <code>-uptime</code>, or tick{" "}
-            <strong>Run uptime checks</strong> in its install command (Add
-            Environment, at the top of every page), then approve it here.
-            Monitors then check from {currentEdition().product} and the agents,
-            and an outage is confirmed before anyone is told.
+            Start an agent with <code>-uptime</code>, then approve it here.
           </Empty>
         ) : (
           <div className="table-scroll">
@@ -351,13 +343,9 @@ export default function Vantage({ role }: { role: Role }) {
             </table>
           </div>
         )}
-        <p className="st-quiet st-pad">
-          Fresh agents posted results in the last 90 seconds. A stale agent is
-          connected but sends none; an offline one does not reach{" "}
-          {currentEdition().product}. Neither counts toward agreement, and their
-          buffered results arrive, marked late, once they reconnect. Only
-          approved agents get monitors to check; trusted ones also get the
-          credentials of monitors that have them and can be watchers.
+        <p className="st-quiet st-pad help-text">
+          Fresh agents posted results in the last 90 seconds. Stale and offline
+          agents do not count toward agreement.
         </p>
       </Panel>
       <div className="workspace-columns st-even">
@@ -392,7 +380,7 @@ export default function Vantage({ role }: { role: Role }) {
               ))}
             </ul>
           )}
-          <p className="st-quiet st-pad">
+          <p className="st-quiet st-pad help-text">
             When most canaries fail, or 30 % of {currentEdition().product}'s
             checks (5 at least) fail within a minute while agents see those
             services up, its network counts as degraded and one alert says so.
@@ -441,12 +429,10 @@ export default function Vantage({ role }: { role: Role }) {
               ))}
             </ol>
           )}
-          <p className="st-quiet st-pad">
+          <p className="st-quiet st-pad help-text">
             A watcher that cannot reach {currentEdition().product} for 3 minutes
-            tells its Alerters directly; watcher 2 and 3 wait 2 minutes more
-            each and stay quiet when {currentEdition().product} answers the
-            other watchers. Watchers keep sealed copies of those Alerters'
-            addresses and tokens.
+            tells its Alerters directly; watchers 2 and 3 wait 2 minutes more
+            each.
           </p>
         </Panel>
       </div>
@@ -500,11 +486,9 @@ function Defaults({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <fieldset disabled={!admin} className="st-fieldset">
-          <p className="st-quiet">
-            Once an agent runs uptime checks, monitors left at the default are
-            checked from {currentEdition().product} and some of the agents. Each
-            monitor keeps the same agents while they last, and monitors are
-            spread over them.
+          <p className="st-quiet help-text">
+            Monitors left at the default are checked from{" "}
+            {currentEdition().product} and some of the agents.
           </p>
           <div className="form-grid">
             <Field label="Agents per monitor" hint="1–10.">
@@ -610,7 +594,7 @@ function WatchersEditor({
     <Modal title="Watchers" onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="st-quiet">
+        <p className="st-quiet help-text">
           Up to three trusted agents, first to last. Each tells the Alerters you
           tick when it cannot reach {currentEdition().product}. Only Alerters
           that are one HTTPS request qualify ({kinds.join(", ")}).
@@ -619,9 +603,8 @@ function WatchersEditor({
           <span>
             The Alerters' addresses and tokens are copied, sealed, to the
             watcher, and anyone who controls that Server can send through them.
-            Give watchers Alerters made only for outage notices (a dedicated
-            webhook or topic), not your main channels. Withdrawing or revoking
-            the agent removes them.
+            Give watchers Alerters made only for outage notices, not your main
+            channels.
           </span>
         </p>
         <ol className="st-watch-edit">

@@ -297,7 +297,7 @@ function Verdict(ctx: Context) {
 function Recent(ctx: Context) {
   const visits = recentVisits(ctx.user.id).slice(0, num(ctx.config.limit, 6));
   return visits.length === 0 ? (
-    <p className="dg-note">Pages and resources you open appear here.</p>
+    <p className="dg-note">Nothing opened yet.</p>
   ) : (
     <ul className="recent-list">
       {visits.map((v) => (

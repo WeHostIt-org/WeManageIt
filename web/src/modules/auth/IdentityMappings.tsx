@@ -294,14 +294,11 @@ export function Mappings({
           {provider.kind === "ldap" || provider.kind === "ad"
             ? "attribute"
             : "claim"}
-          . Rules match exact values, so use stable identifiers rather than
-          display names. Deny rules win over every allow rule; each target gets
-          the highest role its matching rules grant
-          {provider.policy.maxRole
-            ? `, never above ${provider.policy.maxRole}`
-            : ""}
-          . Rules change only what they granted and never lower a grant made by
-          hand.
+          .{" "}
+          <span className="help-text">
+            Rules match exact values, so use stable identifiers rather than
+            display names. Deny rules win over every allow rule.
+          </span>
         </p>
       )}
       <Panel

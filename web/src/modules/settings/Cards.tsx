@@ -169,13 +169,13 @@ export function ContainerAccess(props: GeneralProps) {
           />
           Allow administrators to remove containers
         </label>
-        <p className="muted small">
+        <p className="muted small help-text">
           Only standalone containers can be removed; Stack, Compose, Swarm and
-          Kubernetes containers are removed where they are managed. Removal asks
-          for confirmation, and running containers are stopped first.
+          Kubernetes containers are removed where they are managed.
         </p>
         <Field
           label="Who can read logs"
+          keepHint
           hint="Container and Compose service logs can contain sensitive output."
         >
           <select
@@ -230,7 +230,7 @@ export function AccessBoundaries({ admin }: { admin: boolean }) {
         <ShieldCheck size={20} />
         Access Boundaries
       </h3>
-      <div className="role-info">
+      <div className="role-info help-text">
         <strong>Administrator</strong>
         <p>
           Manage every Server, Stack, build, Procedure, user and setting, and
@@ -248,9 +248,8 @@ export function AccessBoundaries({ admin }: { admin: boolean }) {
         </p>
       </div>
       <div className="notice">
-        These are baseline roles. Groups, resource permissions (Read, Execute or
-        Write on Servers, Stacks and other resources, plus Logs, Inspect and
-        Terminal) and role templates refine them per resource.
+        Groups, resource permissions and role templates refine these baseline
+        roles per resource.
         {admin && (
           <>
             {" "}
@@ -472,7 +471,7 @@ export function SignIn({ onOpen }: { onOpen: (hash: string) => void }) {
         <UserCog size={20} />
         Sign-In and Security
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         Your authenticator app, passkeys, recovery codes, linked sign-in
         methods, API keys and signed-in sessions.
       </p>

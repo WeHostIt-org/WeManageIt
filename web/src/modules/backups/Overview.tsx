@@ -200,8 +200,7 @@ export default function Overview({
           </div>
         }
       >
-        Add a repository and a backup policy; their recovery points, runs and
-        snapshots show here.
+        Backups need a repository and a backup policy.
       </Empty>
     );
   const copies = points?.flatMap((p) => p.copies) ?? [];
@@ -367,7 +366,12 @@ export default function Overview({
         title="Policies"
         className="bk-policies"
         flush
-        meta="Run history, then each destination as a separate copy with its own freshness"
+        meta={
+          <span className="help-text">
+            Run history, then each destination as a separate copy with its own
+            freshness
+          </span>
+        }
         action={
           <button type="button" onClick={onRepositories}>
             Repositories
@@ -583,9 +587,12 @@ export default function Overview({
           retry("restore tests", "tests")
         ) : tests.length === 0 ? (
           <p className="panel-note">
-            No restore tests yet. Test a snapshot from Snapshots, or add the
-            step "Test restoring a backup policy's latest snapshot" to a
-            scheduled Procedure.
+            No restore tests yet.{" "}
+            <span className="help-text">
+              Test a snapshot from Snapshots, or add the step &quot;Test
+              restoring a backup policy&apos;s latest snapshot&quot; to a
+              scheduled Procedure.
+            </span>
           </p>
         ) : (
           <ul className="attention-list">

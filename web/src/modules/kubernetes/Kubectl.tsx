@@ -41,7 +41,7 @@ export function KubectlTab({
       <Panel title="kubectl">
         <p className="muted">
           Clusters connected through an agent are read-only. Connect this
-          cluster with credentials to use kubectl through WeManageIt.
+          cluster with credentials to use kubectl.
         </p>
       </Panel>
     );
@@ -49,9 +49,11 @@ export function KubectlTab({
     return (
       <Panel title="kubectl">
         <p>
-          kubectl reaches the cluster as you, so the cluster must know your
-          role: WeManageIt keeps ClusterRoles and role bindings in the cluster
-          for that. They are switched off for {name}.
+          <span className="help-text">
+            kubectl reaches the cluster as you, so the cluster must know your
+            role through role bindings.{" "}
+          </span>
+          Role bindings are switched off for {name}.
         </p>
         {me?.admin ? (
           <button className="primary" onClick={onAccess}>
@@ -144,11 +146,12 @@ function Shell({ cluster }: { cluster: string }) {
       <div className="kube-shell" aria-live="polite">
         {runs.length === 0 && (
           <p className="kube-shell-hint">
-            Try <code>get pods -n default</code>,{" "}
-            <code>describe deployment web</code> or{" "}
-            <code>auth can-i --list</code>. Commands cannot be interactive or
-            follow output, and there are no files: pass a manifest as input and
-            use <code>-f -</code>.
+            <span className="help-text">
+              Try <code>get pods -n default</code> or{" "}
+              <code>auth can-i --list</code>.{" "}
+            </span>
+            Commands cannot be interactive or follow output. For a manifest,
+            pass it as input and use <code>-f -</code>.
           </p>
         )}
         {runs.map((r) => (

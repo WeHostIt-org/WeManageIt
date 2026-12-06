@@ -152,7 +152,7 @@ export default function StatusSettings({ role }: { role: Role }) {
             <div className="form-grid">
               <Field
                 label="Keep every check for (days)"
-                hint="1–365. Uptime statistics are kept longer: by minute for a day, by hour for 92 days and by day for 5 years."
+                hint="1–365. Uptime statistics are kept longer."
               >
                 <input
                   type="number"
@@ -202,16 +202,16 @@ export default function StatusSettings({ role }: { role: Role }) {
             <h3 className="st-subhead">
               {currentEdition().product}'s Own Network
             </h3>
-            <p className="st-quiet">
+            <p className="st-quiet help-text">
               {currentEdition().product} checks these canaries every 30 seconds.
-              When most of them fail, its network counts as degraded: downs
-              resting only on its own checks are held back and one alert says
-              so. See Vantage points.
+              When most of them fail, its network counts as degraded and one
+              alert says so.
             </p>
             <div className="form-grid">
               <Field
                 label="Canaries"
-                hint={`Comma separated: gateway (the default gateway, by ping), public (${currentEdition().product}'s public URL), host:port over TCP, or an http(s) address. Up to 10.`}
+                keepHint
+                hint="Comma separated, up to 10: gateway, public, host:port or an http(s) address."
               >
                 <input
                   value={canaries}
@@ -226,12 +226,9 @@ export default function StatusSettings({ role }: { role: Role }) {
               </Field>
             </div>
             <h3 className="st-subhead">Dead-Man's Switch</h3>
-            <p className="st-quiet">
+            <p className="st-quiet help-text">
               {currentEdition().product} requests this address while it checks
-              monitors, so an outside service (healthchecks.io, Cronitor, Better
-              Stack, an Uptime Kuma push monitor…) can tell you when{" "}
-              {currentEdition().product} itself stops. The address is stored
-              encrypted.
+              monitors, so an outside service can tell you when it stops.
             </p>
             <div className="form-grid">
               <Field label="Heartbeat URL">
@@ -288,10 +285,8 @@ export default function StatusSettings({ role }: { role: Role }) {
         </Panel>
         <Panel title="Custom Domains">
           <fieldset disabled={!admin} className="st-fieldset">
-            <p className="st-quiet">
-              A status page can also answer on names of your own; add them in
-              the page's Domains section. A base domain gives every published
-              page a name of its own without adding one.
+            <p className="st-quiet help-text">
+              A base domain gives every published page a name of its own.
             </p>
             <div className="form-grid">
               <Field
@@ -362,10 +357,7 @@ export default function StatusSettings({ role }: { role: Role }) {
         meta="Alerters live under Overview → Alerts"
       >
         {alerterList.length === 0 ? (
-          <p className="st-quiet st-pad">
-            No Alerters yet. Monitors notify the Alerters ticked on them, or
-            those whose rules select uptime alerts.
-          </p>
+          <p className="st-quiet st-pad">No Alerters yet.</p>
         ) : (
           <ul className="st-list">
             {alerterList.map((a) => (
@@ -387,7 +379,7 @@ export default function StatusSettings({ role }: { role: Role }) {
             ))}
           </ul>
         )}
-        <p className="st-quiet st-pad">
+        <p className="st-quiet st-pad help-text">
           Prometheus can scrape <code>/api/uptime/metrics</code> with an API
           key, using Uptime Kuma's metric names.
         </p>
@@ -408,9 +400,7 @@ export default function StatusSettings({ role }: { role: Role }) {
           }
         >
           {tags.length === 0 ? (
-            <p className="st-quiet st-pad">
-              No tags yet. Tags group monitors in lists and filters.
-            </p>
+            <p className="st-quiet st-pad">No tags yet.</p>
           ) : (
             <ul className="st-list">
               {tags.map((t) => (

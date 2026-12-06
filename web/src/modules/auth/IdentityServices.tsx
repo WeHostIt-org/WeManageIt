@@ -90,7 +90,12 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
     <>
       <Panel
         title="Service Accounts"
-        meta="Automation identities: they never sign in, and act only through keys and trusted tokens."
+        meta={
+          <span className="help-text">
+            Automation identities: they never sign in, and act only through keys
+            and trusted tokens.
+          </span>
+        }
         action={
           <button
             onClick={() =>
@@ -380,6 +385,7 @@ function ServiceKeys({
       </form>
       <Field
         label="Overlap when rotating (hours)"
+        keepHint
         hint="The old key keeps working this long, at most a week"
       >
         <input
@@ -476,7 +482,12 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
   return (
     <Panel
       title="Trusted Token Issuers"
-      meta="Signed JWTs from these issuers act as service accounts; CI pipelines exchange their tokens for short-lived keys."
+      meta={
+        <span className="help-text">
+          Signed JWTs from these issuers act as service accounts; CI pipelines
+          exchange their tokens for short-lived keys.
+        </span>
+      }
       action={
         <button
           disabled={accounts.length === 0}

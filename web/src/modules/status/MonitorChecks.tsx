@@ -92,15 +92,22 @@ export default function MonitorChecks({
         </div>
         {v.where === "core" ? (
           <p className="st-quiet st-decision">
-            Only {currentEdition().product} checks this monitor. Choose agents
-            under Settings → Vantage points so outages are confirmed before
-            anyone is told.
+            Only {currentEdition().product} checks this monitor.{" "}
+            <span className="help-text">
+              Choose agents under Settings → Vantage points so outages are
+              confirmed before anyone is told.
+            </span>
           </p>
         ) : (
-          <p className="st-quiet st-decision">
-            An agent counts while it is online and its result is at most twice
-            the interval plus 30 seconds old; others are no answer, never up or
-            down.
+          <p
+            className={
+              "st-quiet st-decision" + (v.degraded ? "" : " help-text")
+            }
+          >
+            <span className="help-text">
+              An agent counts while it is online and its result is at most twice
+              the interval plus 30 seconds old.
+            </span>
             {v.degraded &&
               ` ${currentEdition().product}'s network is degraded: its own failures do not count now.`}
           </p>

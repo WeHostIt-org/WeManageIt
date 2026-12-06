@@ -105,10 +105,8 @@ export default function StatusOverview({
             )
           }
         >
-          Status checks websites, APIs, ports, databases and the containers,
-          stacks and servers {currentEdition().product} already runs, records
-          every result and keeps uptime history. Status pages and notifications
-          build on these monitors.
+          Monitors check websites, APIs, ports, databases and what{" "}
+          {currentEdition().product} already runs.
         </Empty>
       ) : (
         <>

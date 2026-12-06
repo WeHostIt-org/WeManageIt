@@ -148,7 +148,12 @@ export default function DockerSockets({ role }: { role: Role }) {
     <div className="workspace-page st-page">
       <ResourceHeader
         title="Docker Sockets"
-        meta={`Watch containers on Docker hosts ${currentEdition().product} does not manage, through a read-only socket proxy`}
+        meta={
+          <span className="help-text">
+            Watch containers on Docker hosts {currentEdition().product} does not
+            manage, through a read-only socket proxy
+          </span>
+        }
         actions={addButton}
       />
       <ErrorBox error={error} />
@@ -165,10 +170,8 @@ export default function DockerSockets({ role }: { role: Role }) {
             </a>
           }
         >
-          Add a NAS, a customer's server or any Docker host you cannot install
-          an agent on. {currentEdition().product} only reads its containers'
-          state; container monitors can then pick it. For hosts you control, an
-          agent is the better choice.
+          Add a Docker host you cannot install an agent on.{" "}
+          {currentEdition().product} only reads its containers&apos; state.
         </Empty>
       ) : (
         <Panel

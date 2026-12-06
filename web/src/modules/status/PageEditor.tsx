@@ -567,9 +567,11 @@ export default function PageEditor({
                 <>
                   <p className="st-quiet">
                     PNG, JPEG, GIF, WebP, SVG or ICO images and WOFF or WOFF2
-                    fonts, up to 1 MiB each and 50 per page. Refer to a file
-                    from your CSS by its path, such as{" "}
-                    <code>url(assets/…)</code>.
+                    fonts, up to 1 MiB each and 50 per page.{" "}
+                    <span className="help-text">
+                      Refer to a file from your CSS by its path, such as{" "}
+                      <code>url(assets/…)</code>.
+                    </span>
                   </p>
                   <div className="button-row st-upload">
                     <input
@@ -671,10 +673,9 @@ export default function PageEditor({
                 </p>
               ) : (
                 <div className="st-design-entry">
-                  <p>
-                    Write the page's own template and CSS beside a live preview,
-                    or start from a starter design. Changes stay in a draft
-                    until you publish them.
+                  <p className="help-text">
+                    Write the page's own template and CSS beside a live preview.
+                    Changes stay in a draft until you publish them.
                   </p>
                   {/* A link, so it stays usable in the read-only view. */}
                   <a
@@ -743,13 +744,13 @@ export default function PageEditor({
                   checked={d.options.externalImages}
                   onChange={(v) => setOpt({ externalImages: v })}
                   label="Allow images from other sites"
-                  hint="Lets the CSS and descriptions load https: images from elsewhere. Every visitor's browser then tells those sites that it viewed this page."
+                  hint="Every visitor's browser then tells those sites that it viewed this page."
                 />
                 <Check
                   checked={d.options.showDetails}
                   onChange={(v) => setOpt({ showDetails: v })}
                   label="Show check details"
-                  hint="Shows each failed check's own message, which can name internal addresses, users and agents. Otherwise visitors see words such as “timed out” or “unexpected status 503”."
+                  hint="Failed checks' own messages can name internal addresses, users and agents."
                 />
               </div>
               <div className="form-grid">
@@ -780,7 +781,7 @@ export default function PageEditor({
                 </Field>
               </div>
               <h3 className="st-subhead">Analytics</h3>
-              <p className="st-quiet">
+              <p className="st-quiet help-text">
                 Core writes the provider's snippet from its site ID; pasted code
                 is never accepted.
               </p>
@@ -863,7 +864,8 @@ export default function PageEditor({
                   !(analytics.provider === "plausible" && !analytics.url) && (
                     <Field
                       label="Script integrity"
-                      hint="The script's SRI hash (sha384-…), required unless the script comes from the provider's own servers (cloud.umami.is, plausible.io, *.matomo.cloud). The page then runs only that exact script."
+                      keepHint
+                      hint="The script's SRI hash (sha384-…). Required unless the script comes from the provider's own servers."
                     >
                       <input
                         value={analytics.integrity ?? ""}
@@ -1081,9 +1083,8 @@ function GroupsEditor({
 
   return (
     <div className="st-groups">
-      <p className="st-quiet">
-        Visitors see each group as a titled list, in this order. A monitor can
-        appear in several groups.
+      <p className="st-quiet help-text">
+        Visitors see each group as a titled list, in this order.
       </p>
       <p className="sr-only" aria-live="polite">
         {announce}

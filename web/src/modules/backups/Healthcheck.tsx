@@ -42,12 +42,9 @@ export function HealthcheckDialog({
   const base = `/backup-policies/${policy.id}/healthcheck`;
   return (
     <Modal title={"Health check of " + policy.name} onClose={onClose}>
-      <p className="muted">
-        Each run pings a Healthchecks.io check (or a self-hosted Healthchecks):{" "}
-        <em>start</em> when it begins, then <em>success</em> or <em>fail</em>{" "}
-        with a summary, under the execution's run ID. A backup interrupted and
-        tried again is only logged, so the check never reports success early; a
-        cancelled run fails it.
+      <p className="muted help-text">
+        Each run pings a Healthchecks.io check: <em>start</em> when it begins,
+        then <em>success</em> or <em>fail</em>.
       </p>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}

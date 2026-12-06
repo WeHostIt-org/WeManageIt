@@ -195,8 +195,8 @@ export default function RunPanel({
         >
           {!run ? (
             <p className="drawer-empty">
-              Test the draft with <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, or choose
-              a run under History. Its log and result appear here.
+              No run chosen. Test the draft with <kbd>Ctrl</kbd> +{" "}
+              <kbd>Enter</kbd>, or choose a run under History.
             </p>
           ) : (
             <>

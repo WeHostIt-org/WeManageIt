@@ -467,7 +467,8 @@ function Editor({
         {kind === "restic" && (
           <Field
             label="Repository"
-            hint="Where restic keeps the backups: an absolute path on the policy's Server (mounted into the agent's container), or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address. It is created by the first backup."
+            keepHint
+            hint="An absolute path on the policy's Server, or s3:, sftp:, rest:, rclone:, b2:, azure:, gs: or swift: followed by its address."
           >
             <input
               className="mono"
@@ -669,7 +670,7 @@ function Editor({
               </button>
               {tested && <CheckBadge check={tested} />}
             </div>
-            <small id="repository-test-from-hint">
+            <small id="repository-test-from-hint" className="help-text">
               Opens the repository from this Server without changing it.
             </small>
           </div>
@@ -725,7 +726,7 @@ export default function Repositories({
   return (
     <>
       <div className="toolbar">
-        <span className="muted">
+        <span className="muted help-text">
           Encrypted restic repositories. Several policies can share one.
         </span>
         <button
@@ -774,8 +775,7 @@ export default function Repositories({
             </button>
           }
         >
-          Add a repository for backup policies to save to: a directory on the
-          Server, S3-compatible storage, SFTP, a REST server or rclone.
+          Backup policies need a repository to save to.
         </Empty>
       )}
       {items && items.length > 0 && (
@@ -1172,9 +1172,9 @@ function TestDialog({
   return (
     <Modal title={"Test " + repository.name} onClose={onClose}>
       <ErrorBox error={error} />
-      <p className="muted">
+      <p className="muted help-text">
         Opens the repository from a Server with its password, without changing
-        anything. An empty repository is created by the first backup.
+        anything.
       </p>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
@@ -1243,10 +1243,10 @@ function ImportDialog({
   return (
     <Modal title={"Import the history of " + repository.name} onClose={onClose}>
       <ErrorBox error={error} />
-      <p className="muted">
-        Lists the repository's snapshots from a Server that can reach it, and
-        adds them to the catalog as imported, whatever made them. Nothing in the
-        repository changes; its policy and its original Server are not needed.
+      <p className="muted help-text">
+        Adds the repository&apos;s snapshots to the catalog as imported. Nothing
+        in the repository changes; its policy and its original Server are not
+        needed.
       </p>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
@@ -1341,7 +1341,7 @@ function MeasureDialog({
       onClose={onClose}
     >
       <ErrorBox error={error} />
-      <p className="muted">
+      <p className="muted help-text">
         {maintenance[action].about} It runs as maintenance of the repository,
         one at a time.
       </p>
@@ -1436,7 +1436,7 @@ export function RestoreDialog({
       )}
       <form onSubmit={run}>
         <ErrorBox error={error} />
-        <p className="muted">
+        <p className="muted help-text">
           Restores into an empty or new directory on the Server, never over
           existing files. The Server's agent must be allowed to write there.
         </p>
@@ -1578,7 +1578,7 @@ function QueueSettings() {
           <div className="form-grid">
             <Field
               label="Wait for a busy repository (minutes)"
-              hint="Backups, retention, checks, measurements and restores of one repository run one at a time. Work waiting longer than this fails, and says what held the repository."
+              hint="Work waiting longer than this fails."
             >
               <input
                 type="number"
@@ -1591,7 +1591,7 @@ function QueueSettings() {
             </Field>
             <Field
               label="Sync catalogs every (hours)"
-              hint="Synchronizes the catalog of every enabled repository, from a Server of a policy using it, as you. 0: only after backups and when asked."
+              hint="0: only after backups and when asked."
             >
               <input
                 type="number"
@@ -1754,10 +1754,9 @@ function CheckScheduleDialog({
         }}
       >
         <ErrorBox error={error} />
-        <p className="muted">
-          Checks the repository's integrity on a schedule of its own, separate
-          from the policies that save to it. It runs as the Procedure
-          "Repository check: {repository.name}" and its Schedule.
+        <p className="muted help-text">
+          Checks the repository&apos;s integrity on a schedule of its own. It
+          runs as the Procedure &quot;Repository check: {repository.name}&quot;.
         </p>
         <Field
           label="Cron schedule"

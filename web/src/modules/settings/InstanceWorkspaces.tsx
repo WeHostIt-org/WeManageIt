@@ -141,11 +141,9 @@ export function InstanceWorkspaces() {
         Workspaces Across the Instance
       </h3>
       <LiveNotice stale={live.stale} onReload={live.reload} />
-      <p className="muted">
-        Every automation workspace&apos;s settings in one place. Super
-        administrators change them for many workspaces at once and choose what
-        new workspaces start with; each workspace keeps its own Workspace
-        settings.
+      <p className="muted help-text">
+        Super administrators change settings for many workspaces at once and
+        choose what new workspaces start with.
       </p>
       {!sup && (
         <p>

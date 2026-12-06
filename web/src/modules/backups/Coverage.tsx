@@ -63,11 +63,10 @@ export default function Coverage() {
     at ? new Date(at).toLocaleString() : "Never";
   return (
     <>
-      <div className="toolbar">
+      <div className="toolbar help-text">
         <span className="muted">
-          What backups protect on each Server: the Server's files, its Docker
-          volumes, and its containers through the volumes and directories they
-          mount.
+          What backups protect on each Server: its files, Docker volumes and
+          containers.
         </span>
       </div>
       <div className="form-grid" role="search" aria-label="Coverage limits">
@@ -230,11 +229,9 @@ function UpdateGate() {
   return (
     <form className="panel" aria-label="Update gate" onSubmit={save}>
       <h3>Backup Gate Before Updates</h3>
-      <p className="muted">
+      <p className="muted help-text">
         Image updates and vulnerability fixes check that the data they affect
-        (each container's volumes and mounts, or the Server's files) has a
-        recent copy in enough repositories and a passed restore test. An
-        unverified or unknown backup does not count.
+        has a recent copy and a passed restore test.
       </p>
       <ErrorBox error={error} />
       <div className="form-grid">

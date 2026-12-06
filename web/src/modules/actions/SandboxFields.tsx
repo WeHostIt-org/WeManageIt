@@ -51,7 +51,7 @@ export function SandboxFields({
           label="Sandbox"
           hint={
             mode === "process"
-              ? "Linux namespaces (bubblewrap) around the process on Core or a Linux worker. Container runtimes on Core get the same limits in their container."
+              ? "Linux namespaces (bubblewrap) around the process on Core or a Linux worker."
               : mode === "container"
                 ? "A container with no capabilities and no privilege escalation, on a Docker Server" +
                   (kind === "deno"
@@ -313,16 +313,15 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
               Require a sandbox for every run: Actions without one, and without
               a default, do not run
             </label>
-            <p className="muted">
+            <p className="muted help-text">
               Actions with their own sandbox use it instead of the default. SQL
-              and SSH Actions run their work elsewhere and are never sandboxed.
-              Workers run process sandboxes; container sandboxes run from Core
-              on a Docker Server.
+              and SSH Actions are never sandboxed.
             </p>
             {fallback !== null && (
               <Field
                 label="Default Docker Server for Container Runtimes"
-                hint="Scripts set to run on WeManageIt use it when no runner offers their language, and always for Container Image and Browser scripts and scripts with dependencies. Runs by people who are not administrators use it only when they may run on that Server. With none, those runs fail and say why."
+                hint="Used when no runner offers a script's language, and for Container Image, Browser and dependency scripts. With none, those runs fail."
+                keepHint
               >
                 <select
                   value={fallback}
@@ -341,7 +340,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
               </Field>
             )}
             {fallback !== null && (
-              <p className="muted">
+              <p className="muted help-text">
                 In-app upgrades replace Core only. Update the bundled runner on
                 Core&apos;s host with{" "}
                 <code>

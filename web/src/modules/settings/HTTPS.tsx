@@ -267,8 +267,10 @@ export function HTTPS() {
       )}
       {s.authority && (
         <p className="muted small">
-          Trust the local certificate authority once on each device to remove
-          browser warnings; regenerated certificates keep the same authority.{" "}
+          <span className="help-text">
+            Trust the local certificate authority once on each device to remove
+            browser warnings.
+          </span>{" "}
           <a href="/api/tls/authority" download>
             <Download size={14} aria-hidden="true" /> Download authority
           </a>
@@ -277,10 +279,9 @@ export function HTTPS() {
       {s.acme.available && (
         <details open={s.acme.enabled}>
           <summary>Certificates from Let&rsquo;s Encrypt</summary>
-          <p className="muted small">
-            For public names that reach Core on port 443 (or 80). Core asks in
-            the background, renews 30 days before expiry and keeps serving its
-            current certificate until one arrives, so access never breaks.
+          <p className="muted small help-text">
+            For public names that reach Core on port 443 (or 80). Core renews 30
+            days before expiry.
           </p>
           {s.acme.names.length > 0 && (
             <ul className="acme-names">
@@ -383,9 +384,10 @@ export function HTTPS() {
       )}
       {files ? (
         <p className="muted small">
-          Core reads its certificate from TLS_CERT_FILE and TLS_KEY_FILE and
-          picks up replaced files within 30 seconds. Replace those files to
-          change it.
+          Core reads its certificate from TLS_CERT_FILE and TLS_KEY_FILE.{" "}
+          <span className="help-text">
+            Replaced files are picked up within 30 seconds.
+          </span>
         </p>
       ) : (
         <>

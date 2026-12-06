@@ -149,11 +149,9 @@ export function FlowBinaryData() {
   return (
     <section className="panel flow-binary" aria-label="Binary Data">
       {title}
-      <p className="muted">
-        Files in Flow items, such as downloads, uploads and converted reports,
-        are kept encrypted in a store, once for each distinct content. They are
-        removed when the runs that hold them are pruned, and pinned files when
-        their Flow is.
+      <p className="muted help-text">
+        Files in Flow items are kept encrypted, once for each distinct content,
+        and removed when the runs that hold them are pruned.
       </p>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
@@ -196,13 +194,14 @@ export function FlowBinaryData() {
           ))}
         </div>
         {store === "local" ? (
-          <p className="muted small">
+          <p className="muted small help-text">
             In the flow-binary folder of Core&apos;s data directory.
           </p>
         ) : (
           <div className="form-grid">
             <Field
               label="Backup Repository"
+              keepHint
               hint={
                 repos.length
                   ? "Its bucket and access keys are used; rotating its keys rotates them here too."
@@ -329,7 +328,7 @@ export function FlowPrivateHosts() {
         <Network size={20} />
         Private Hosts
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         HTTP Request nodes without a Credential may not call private, loopback
         or link-local addresses, except these hosts. Cloud metadata addresses
         are always refused.
@@ -345,7 +344,8 @@ export function FlowPrivateHosts() {
         <form onSubmit={submit}>
           <Field
             label="Allowed private hosts"
-            hint="One per line, such as grafana.internal or 10.0.0.12, without ports or paths; at most 50."
+            keepHint
+            hint="One per line, without ports or paths; at most 50."
           >
             <textarea
               rows={4}

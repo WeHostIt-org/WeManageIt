@@ -94,7 +94,7 @@ export function HostFields({
         </Field>
         <Field
           label="Timeout (seconds)"
-          hint={`Stops the script on a host after this long; at most ${hostMaxTimeout} (24 hours).`}
+          hint={`At most ${hostMaxTimeout} (24 hours).`}
         >
           <input
             type="number"
@@ -204,7 +204,8 @@ export function HostFields({
       )}
       <Field
         label="Approvers"
-        hint="Workspace groups whose members approve each run, separated by commas. Empty: the workspace's administrators."
+        hint="Workspace groups, separated by commas. Empty: the workspace's administrators."
+        keepHint
       >
         <input
           value={(value.approvers ?? []).join(", ")}
@@ -233,10 +234,9 @@ export function HostFields({
         />
         Let Whoever Starts a Run Approve It
       </label>
-      <p className="muted">
-        Each run waits for an Approval naming the script, its version and every
-        Server. Only the deployed version runs on hosts; testing a draft needs
-        an instance administrator and always an Approval.
+      <p className="muted help-text">
+        Each run waits for an Approval. Only the deployed version runs on hosts;
+        testing a draft needs an instance administrator.
       </p>
     </fieldset>
   );

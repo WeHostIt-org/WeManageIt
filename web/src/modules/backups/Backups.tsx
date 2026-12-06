@@ -106,11 +106,6 @@ export default function Backups({
       <ResourceHeader
         crumbs={[{ label: "Backup & Recovery" }, { label: "Backups" }]}
         title="Backups"
-        meta={
-          policies
-            ? "Servers' files, containers, whole machines and databases with restic, and snapshots of Core's own database"
-            : "Snapshots of Core's own database"
-        }
       />
       {serves(edition, "plugins") && <LegacyNotice />}
       {!policies && (
@@ -223,7 +218,7 @@ function CoreDatabase() {
         />
       )}
       <div className="toolbar">
-        <span className="muted">
+        <span className="muted help-text">
           Compressed snapshots of Core's database: every resource, setting,
           credential and history entry.
         </span>
@@ -369,6 +364,7 @@ function CoreDatabase() {
               <form onSubmit={save}>
                 <Field
                   label="Snapshots to keep"
+                  keepHint
                   hint="After each backup, older snapshots beyond this number are deleted from Core."
                 >
                   <input
@@ -399,12 +395,13 @@ docker compose run --rm --entrypoint wmi app \\
 docker compose start app`}
               </pre>
               <p className="muted">
-                Name a snapshot instead of <code>--latest</code> to restore an
-                older one. On another installation, copy the snapshot into its
-                backups directory and also bring <code>master.key</code> from
+                <span className="help-text">
+                  Name a snapshot instead of <code>--latest</code> to restore an
+                  older one.
+                </span>{" "}
+                On another installation, also bring <code>master.key</code> from
                 this data directory: saved credentials cannot be read without
-                it. Snapshots are plain SQL, so{" "}
-                <code>gunzip -c snapshot.sql.gz | psql</code> also loads them.
+                it.
               </p>
             </section>
           </div>

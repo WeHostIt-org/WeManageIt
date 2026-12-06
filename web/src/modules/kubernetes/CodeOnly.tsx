@@ -92,12 +92,9 @@ export function CodeOnlyPanel({
             />
             <span>
               Deploy from Git only
-              <small>
-                GitOps deployments and Helm releases from Git folders keep
-                working. The application, Service, Ingress and claim forms, Helm
-                charts from repositories and kubectl writes are refused, and the
-                forms are hidden. ConfigMaps and Secrets stay editable;
-                restarting, scaling and removing stay possible.
+              <small className="help-text">
+                GitOps and Helm releases from Git keep working. The forms, Helm
+                charts from repositories and kubectl writes are refused.
               </small>
             </span>
           </label>
@@ -145,7 +142,7 @@ export function CodeOnlyPanel({
                   />
                   <span>
                     {label}
-                    <small>{hint}</small>
+                    <small className="help-text">{hint}</small>
                   </span>
                 </label>
               ))}

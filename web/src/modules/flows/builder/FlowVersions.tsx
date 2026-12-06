@@ -46,7 +46,7 @@ export function FlowVersions({
   if (!list) return <LoadingPlaceholder label="Loading versions…" />;
   return (
     <section aria-label="Versions">
-      <p className="muted small">
+      <p className="muted small help-text">
         Every save keeps a version. Restoring one saves it again as the newest
         version.
       </p>

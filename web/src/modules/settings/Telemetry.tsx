@@ -68,11 +68,10 @@ export function Telemetry() {
         Anonymous Telemetry
       </h3>
       <p className="muted">
-        Off unless you turn it on. Once a week it sends a random installation
-        ID, the version, operating system and database version, counts in ranges
-        (such as 6–20 servers), agent platforms and which features are used.
-        Never names, addresses, credentials, backup contents or vulnerability
-        findings. Turning it off forgets the ID.
+        Once a week it sends a random installation ID, versions, counts in
+        ranges and which features are used. Never names, addresses, credentials,
+        backup contents or vulnerability findings.{" "}
+        <span className="help-text">Turning it off forgets the ID.</span>
       </p>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error || s.error} />

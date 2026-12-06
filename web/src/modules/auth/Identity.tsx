@@ -1171,7 +1171,7 @@ function AccountPanel({
         </ul>
       )}
       {!admin && (
-        <p className="muted identity-note">
+        <p className="muted identity-note help-text">
           You are this account&apos;s owner: you can see its access and review
           it, and an administrator makes changes.
         </p>

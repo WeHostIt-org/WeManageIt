@@ -65,7 +65,12 @@ export function SettingFields({
             </label>
           );
         return (
-          <Field key={s.name} label={s.label} hint={hint || undefined}>
+          <Field
+            key={s.name}
+            label={s.label}
+            hint={hint || undefined}
+            keepHint={s.type === "secret" && isNew}
+          >
             {s.type === "select" ? (
               <select
                 value={value}

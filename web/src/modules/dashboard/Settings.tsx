@@ -333,7 +333,9 @@ function GroupForm({
           </button>
         </div>
       )}
-      <small>Each widget in a group keeps its default settings.</small>
+      <small className="help-text">
+        Each widget in a group keeps its default settings.
+      </small>
     </div>
   );
 }
@@ -498,6 +500,7 @@ function form(
           <Field
             label="Other time zones"
             hint="Comma-separated, such as Europe/Berlin, America/New_York (up to 6)"
+            keepHint
           >
             <input
               value={strings(c.zones).join(", ")}
