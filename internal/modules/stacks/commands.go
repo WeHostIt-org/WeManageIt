@@ -484,12 +484,14 @@ func (m *Module) runCommand(ctx context.Context, run commandRun, out io.Writer) 
 	return fmt.Errorf("Could not run the %s command: %w", run.Key, err)
 }
 
+var errCommandRestricted = errors.New("This Server restricts what Stacks may run, and a command could do anything, so Stack commands are refused here. Set the action back to Compose (Default)")
+
 // runScript runs an execution's Stack command on this host: the Docker
 // host the Stack runs on (the agent, or Core's local engine).
 func (m *Module) runScript(ctx context.Context, in execution, sc StackCommand, dockerConfig []byte, out io.Writer) error {
 	c := in.Options.Configuration
 	if in.Environment.Security.Any() {
-		return errors.New("This Server restricts what Stacks may run, and a command could do anything, so Stack commands are refused here. Set the action back to Compose (Default)")
+		return errCommandRestricted
 	}
 	if c.Source != "host" || c.WorkingDirectory == "" {
 		return errors.New("Commands other than Compose need a Stack of host files with a working directory")

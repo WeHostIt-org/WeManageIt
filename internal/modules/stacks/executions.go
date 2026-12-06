@@ -246,6 +246,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, output io.Wri
 	if in.Options != nil && in.Options.Run != "" && !isScript && commandKey(in.Action, in.Options) == in.Options.Run {
 		return fmt.Errorf("The Stack's %s command is not a script in this run's settings; run it again", in.Options.Run)
 	}
+	// Refuse a command on a restricted Server before anything else reads
+	// the Stack's files, so the reason given is the restriction.
+	if isScript && in.Environment.Security.Any() {
+		return errCommandRestricted
+	}
 	// Core fetches a Git Stack's commit; the agent receives its files.
 	if in.Options != nil && in.Options.Configuration.Source == "git" && in.Archive == "" {
 		checkout, skip, err := m.fetchGit(ctx, in, output)
