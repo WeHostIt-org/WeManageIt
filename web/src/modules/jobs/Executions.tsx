@@ -691,6 +691,7 @@ export default function Executions({
           ) : (
             <div
               className="table-scroll ex-table"
+              data-own-cards
               ref={listRef}
               onKeyDown={rowKeys}
             >

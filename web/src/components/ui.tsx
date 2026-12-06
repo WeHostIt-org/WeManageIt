@@ -358,15 +358,19 @@ function tableLabel(wrap: HTMLElement) {
 // TableWrap holds a table that may scroll sideways: like .table-scroll it
 // is a named region in the Tab order, so the keyboard can scroll it. label
 // names it; without one it takes the table's or its section's title.
+// On a phone its list table restacks as cards (lib/tableCards.ts); grid
+// keeps a data grid, such as a log or a wide metric table, scrolling.
 export function TableWrap({
   label,
   className,
   children,
+  grid = false,
   ...rest
 }: {
   label?: string;
   className?: string;
   children: ReactNode;
+  grid?: boolean;
 } & Omit<HTMLAttributes<HTMLDivElement>, "children" | "className">) {
   const ref = useRef<HTMLDivElement>(null);
   const [derived, setDerived] = useState<string>();
@@ -382,6 +386,7 @@ export function TableWrap({
       tabIndex={0}
       role="region"
       aria-label={label ?? derived}
+      data-grid={grid || undefined}
     >
       {children}
     </div>

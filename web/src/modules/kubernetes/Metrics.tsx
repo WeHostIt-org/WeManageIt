@@ -368,6 +368,7 @@ export function MetricsTab({
           >
             <div
               className="table-scroll"
+              data-grid
               tabIndex={0}
               aria-label="Node resources"
             >
@@ -456,6 +457,7 @@ export function MetricsTab({
           <Panel title="Namespaces" flush>
             <div
               className="table-scroll"
+              data-grid
               tabIndex={0}
               aria-label="Namespace usage"
             >

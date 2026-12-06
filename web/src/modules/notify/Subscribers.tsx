@@ -1584,7 +1584,7 @@ function SubscriberPreferences({
         </p>
       )}
       <TableWrap>
-        <table className="notify-matrix">
+        <table className="notify-matrix" data-grid>
           <caption className="sr-only">
             Which formats and levels reach {sub.name}, by event type
           </caption>
@@ -1719,7 +1719,7 @@ function ReadOnlyPreferences({ prefs }: { prefs: Preferences }) {
   };
   return (
     <TableWrap>
-      <table className="notify-matrix">
+      <table className="notify-matrix" data-grid>
         <thead>
           <tr>
             <th scope="col">Event Types</th>

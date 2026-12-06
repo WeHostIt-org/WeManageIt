@@ -67,6 +67,7 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 - Small buttons, such as the actions in the notifications list, respond to taps and clicks across at least 24 by 24 pixels.
 - Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
 - On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.
+- On a screen narrower than about 600 pixels, lists such as Containers and Users show each row as a card instead of a table you scroll sideways. The row's name is the card's title, every other column is on its own line with its column name, and the row's select box and actions stay on the card. Sorting is in the **Sort By** buttons above the cards, beside **Select All** where the list has one. Screen readers still read the list as a table. Wide data grids, such as logs, still scroll sideways inside their own box.
 - On a touch screen, the link icon beside each Wiki heading is always visible.
 - The page footer is a separate landmark from the main content, so screen readers can jump past it.
 

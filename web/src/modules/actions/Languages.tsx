@@ -80,7 +80,7 @@ export function LanguageMatrix({
         Conditional checks run only where the test suite has that interpreter.
       </p>
       <TableWrap>
-        <table className="language-matrix">
+        <table className="language-matrix" data-grid>
           <caption className="sr-only">
             What each Action language supports
           </caption>
