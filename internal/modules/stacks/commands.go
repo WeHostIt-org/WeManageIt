@@ -128,8 +128,14 @@ func validCommandEnv(name string) bool {
 			return false
 		}
 	}
+	// A helper a program asks for a password (SSH_ASKPASS, GIT_ASKPASS,
+	// SUDO_ASKPASS) is a program it runs.
+	if strings.HasSuffix(upper, "_ASKPASS") {
+		return false
+	}
 	switch upper {
-	case "GCONV_PATH", "PS4", "PROMPT_COMMAND", "CDPATH", "LOCPATH", "NLSPATH", "HOSTALIASES", "RES_OPTIONS", "LOCALDOMAIN":
+	case "GCONV_PATH", "PS4", "PROMPT_COMMAND", "CDPATH", "LOCPATH", "NLSPATH", "HOSTALIASES", "RES_OPTIONS", "LOCALDOMAIN",
+		"BASH_ENV", "ENV", "NODE_OPTIONS", "RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS":
 		return false
 	}
 	return true
@@ -567,6 +573,33 @@ func mayChangeCommands(r *http.Request, environmentID, stackID string) error {
 		return errCommandAdmin
 	}
 	return nil
+}
+
+// samePlace reports whether two configurations run a Stack command in the
+// same place: a relative command such as ./update.sh is found in the
+// working directory, so changing it, the source or the Stack's files on the
+// Server changes which program runs.
+func samePlace(a, b Configuration) bool {
+	return a.Source == b.Source && a.WorkingDirectory == b.WorkingDirectory && slices.Equal(a.HostFiles, b.HostFiles) && slices.Equal(a.HostEnvFiles, b.HostEnvFiles)
+}
+
+// MayChangeCommands is mayChangeCommands for other modules: moving a Stack
+// with scripts to another Server sets where its commands run.
+func MayChangeCommands(r *http.Request, environmentID, stackID string) error {
+	return mayChangeCommands(r, environmentID, stackID)
+}
+
+// auditCommandPlace is what the audit trail keeps of a Stack's commands and
+// where they run.
+func auditCommandPlace(c Configuration) map[string]any {
+	hostFiles, hostEnvFiles := c.HostFiles, c.HostEnvFiles
+	if hostFiles == nil {
+		hostFiles = []string{}
+	}
+	if hostEnvFiles == nil {
+		hostEnvFiles = []string{}
+	}
+	return map[string]any{"commands": auditCommands(c.Commands), "source": c.Source, "workingDirectory": c.WorkingDirectory, "hostFiles": hostFiles, "hostEnvFiles": hostEnvFiles}
 }
 
 // auditCommands is what the audit trail keeps of a Stack's commands: each

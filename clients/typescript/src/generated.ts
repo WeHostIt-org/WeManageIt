@@ -4177,7 +4177,7 @@ export interface Operations {
   createOrImportStack(body: StackInput): Promise<IDVersion>;
   /**
    * Update a Compose stack.
-   * Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands.
+   * Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands and where they run. When the old or new configuration has a script action, changing workingDirectory, source, hostFiles or hostEnvFiles counts as changing the commands (403 otherwise).
    * `PUT /api/stacks/{id}` · requires administrator.
    */
   updateComposeStack(id: string, body: StackInput): Promise<IDVersion>;
@@ -9441,7 +9441,7 @@ export interface Operations {
   planMovingWorkload(body: MoveRequest): Promise<MovePlan>;
   /**
    * Move a workload.
-   * Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+   * Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers. 403 for a Stack with Stack commands unless the caller may set commands on the destination Server (an instance administrator acting as themselves who may write to it and deploy the Stack).
    * `POST /api/moves` · requires administrator.
    */
   moveWorkload(body: MoveRequest): Promise<Job>;

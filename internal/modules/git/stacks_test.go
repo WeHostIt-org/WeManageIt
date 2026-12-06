@@ -253,6 +253,17 @@ func TestGitStacks(t *testing.T) {
 	if r.EnvironmentID != "" || r.Project != "" || r.ComposePath != "" || !r.Webhook {
 		t.Fatalf("converted repository %+v", r)
 	}
+	// A Stack with commands is not converted: they run only for host files,
+	// so the Git Stack could not run its actions.
+	mailcow := idFrom(request(t, mux, user, "POST", "/api/git/repositories", map[string]any{"name": "mailcow", "url": address, "provider": "gitlab", "accountId": account, "branch": "main", "composePath": "deploy/compose.yaml", "environmentId": envID, "project": "mailcow"}, 200))
+	scripted, _ := json.Marshal(stacks.Configuration{Source: "host", HostFiles: []string{"/opt/mailcow/docker-compose.yml"}, WorkingDirectory: "/opt/mailcow",
+		Commands: map[string]stacks.StackCommand{"update": {Mode: "script", Command: "./update.sh --force"}}})
+	if _, err := m.DB.Exec(ctx, `INSERT INTO stacks(id,environment_id,name,definition,configuration) VALUES($1,$2,'mailcow',$3,$4)`, platform.ID(), envID, m.Vault.Seal(""), m.Vault.Seal(string(scripted))); err != nil {
+		t.Fatal(err)
+	}
+	if body := request(t, mux, user, "POST", "/api/git/repositories/"+mailcow+"/convert", nil, 409); !strings.Contains(string(body), "back to Compose") {
+		t.Fatalf("scripted Stack converted: %s", body)
+	}
 	// Pushes to the repository's webhook deploy its Git Stacks.
 	var secret struct{ Secret string }
 	_ = json.Unmarshal(request(t, mux, user, "POST", "/api/git/repositories/"+legacy+"/webhook-secret", nil, 200), &secret)

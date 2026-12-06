@@ -126,6 +126,24 @@ func (c *Client) checkCompose(definition string, options []byte) error {
 	return stacks.CheckAgentCompose(definition, opts)
 }
 
+// checkBundleCommand refuses a Stack command in a Compose bundle of any
+// kind but v3, the only one Core sends commands in.
+func checkBundleCommand(kind string, options []byte) error {
+	if kind == agentprotocol.ComposeV3Task || len(options) == 0 {
+		return nil
+	}
+	var opts struct {
+		Run string `json:"run"`
+	}
+	if json.Unmarshal(options, &opts) != nil {
+		return errors.New("Invalid Compose options")
+	}
+	if opts.Run != "" {
+		return errors.New("Stack commands come only in " + agentprotocol.ComposeV3Task + " tasks")
+	}
+	return nil
+}
+
 // checkTerminal refuses terminals -docker-restricted does not allow: a
 // command in the agent's own container.
 func (c *Client) checkExecTerminal(container string) error {

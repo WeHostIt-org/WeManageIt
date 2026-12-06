@@ -173,6 +173,9 @@ Which action is which: **Deploy** is Deploy; **Update** is Pull and Redeploy, an
 - It is an execution like any deploy: live output, exit code, duration and who ran it, in Executions and the activity log. **Cancel** stops it with everything it started; so does its timeout. A second run for the same Stack while one runs is refused.
 - Afterwards the Stack's page reads its services again, and after an Update the image update check asks the registries again, so updates the script made show at once.
 - A Server with restrictions (an agent started with `-docker-restricted`, or Stack restrictions on the Server) refuses commands, since a script could do anything.
+- Variables that make an interpreter or a password helper run code first are refused, such as `LD_PRELOAD`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, `PERL5OPT`, `PYTHONSTARTUP` and any name ending in `_ASKPASS`.
+- Like every execution, its saved output keeps the latest 64 KiB; earlier output is replaced by a line saying it was cut.
+- A Git repository deployment of the same project cannot be converted into a Git Stack while any action is a Script: set the actions back to Compose (Default) first.
 
 ### Worked example: mailcow
 
@@ -185,7 +188,7 @@ Which action is which: **Deploy** is Deploy; **Update** is Pull and Redeploy, an
 
 ### Who may set commands
 
-A command runs any program on the Server, so changing a Stack's commands takes more than editing the Stack. Only an instance administrator acting as themselves (not raised by a workspace role, a right or a delegation) who may manage the Server and deploy the Stack may set or change them, as for Scripts that run on Server hosts. Each change is recorded as `stack.commands` with the old and new commands (variable names, never their values). Running a Stack whose action is a script needs only the Stack's deploy permission: the command is the one saved with the Stack when the run was queued, never one from the request. **Find Scripts** needs what changing commands needs.
+A command runs any program on the Server, so changing a Stack's commands takes more than editing the Stack. Only an instance administrator acting as themselves (not raised by a workspace role, a right or a delegation) who may manage the Server and deploy the Stack may set or change them, as for Scripts that run on Server hosts. A command such as `./update.sh` is found in the working directory, so on a Stack with any Script action the same goes for changing its working directory, its source, its Compose files on the Server or its env files on the Server; on a Stack without scripts those stay ordinary settings. Moving a Stack with scripts to another Server (Move) needs the same on the Server it moves to. Each change is recorded as `stack.commands` with the old and new commands and where they run (source, working directory and files on the Server; variable names, never their values). Running a Stack whose action is a script needs only the Stack's deploy permission: the command is the one saved with the Stack when the run was queued, never one from the request. **Find Scripts** needs what changing commands needs.
 
 ### Older agents
 

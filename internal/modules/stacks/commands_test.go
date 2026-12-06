@@ -157,6 +157,21 @@ func TestValidateCommands(t *testing.T) {
 	}
 }
 
+// TestCommandEnvRefusesInterpreterHooks: variables that make an interpreter
+// or a password helper run code before the command are refused.
+func TestCommandEnvRefusesInterpreterHooks(t *testing.T) {
+	for _, name := range []string{"NODE_OPTIONS", "RUBYOPT", "RUBYLIB", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "PERL5OPT", "PYTHONSTARTUP", "BASH_ENV", "ENV", "SSH_ASKPASS", "GIT_ASKPASS", "SUDO_ASKPASS", "node_options", "LD_PRELOAD"} {
+		if validCommandEnv(name) {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	for _, name := range []string{"TOKEN", "MAILCOW_HOSTNAME", "ASKPASS_HINT", "NODE_ENV"} {
+		if !validCommandEnv(name) {
+			t.Errorf("%s refused", name)
+		}
+	}
+}
+
 func TestCommandRefusedOutsideAllowedDirectories(t *testing.T) {
 	sc := StackCommand{Mode: "script", Command: "./update.sh"}
 	// No WMI_STACK_DIRS: refused, saying what to allow.
@@ -313,6 +328,28 @@ func TestMayChangeCommands(t *testing.T) {
 		if err := mayChangeCommands(r.WithContext(ctx), "e1", "s1"); err == nil {
 			t.Fatalf("allowed without %s permission", missing)
 		}
+	}
+}
+
+// TestSamePlace: where a relative command is found is part of the command.
+func TestSamePlace(t *testing.T) {
+	base := hostConfig("/opt/mailcow", nil)
+	if !samePlace(base, hostConfig("/opt/mailcow", map[string]StackCommand{"update": {Mode: "script", Command: "./x"}})) {
+		t.Fatal("same place differs")
+	}
+	moved := []Configuration{hostConfig("/opt/other", nil), {Source: "git", HostFiles: base.HostFiles, WorkingDirectory: base.WorkingDirectory}}
+	files := hostConfig("/opt/mailcow", nil)
+	files.HostFiles = []string{"/opt/other/compose.yaml"}
+	envs := hostConfig("/opt/mailcow", nil)
+	envs.HostEnvFiles = []string{"/opt/other/.env"}
+	for _, c := range append(moved, files, envs) {
+		if samePlace(base, c) {
+			t.Errorf("%+v is the same place", c)
+		}
+	}
+	audit, _ := json.Marshal(auditCommandPlace(envs))
+	if !strings.Contains(string(audit), `"workingDirectory":"/opt/mailcow"`) || !strings.Contains(string(audit), `"hostEnvFiles":["/opt/other/.env"]`) {
+		t.Fatalf("audit %s", audit)
 	}
 }
 

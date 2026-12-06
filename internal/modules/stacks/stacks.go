@@ -267,13 +267,17 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 	}
 	// Commands run arbitrary programs on the Server: changing them needs
 	// what running scripts on it needs, besides deploying the Stack.
-	var oldCommands map[string]StackCommand
+	// Where a script runs (its working directory, the Stack's source and
+	// files) decides which program a relative command such as ./update.sh
+	// names, so on a Stack with scripts changing those counts too.
+	var oldConfig Configuration
 	if id != "" {
 		if old, err := m.load(r.Context(), id); err == nil {
-			oldCommands = old.Configuration.Commands
+			oldConfig = old.Configuration
 		}
 	}
-	commandsChanged := !sameCommands(oldCommands, c.Commands)
+	oldCommands := oldConfig.Commands
+	commandsChanged := !sameCommands(oldCommands, c.Commands) || ((oldConfig.HasScripts() || c.HasScripts()) && !samePlace(oldConfig, c))
 	if commandsChanged {
 		if err := mayChangeCommands(r, in.EnvironmentID, id); err != nil {
 			platform.Error(w, 403, err.Error())
@@ -308,7 +312,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if commandsChanged {
-		entry := platform.Entry(r, "stack.commands", id, "success", map[string]any{"old": auditCommands(oldCommands), "new": auditCommands(c.Commands)})
+		entry := platform.Entry(r, "stack.commands", id, "success", map[string]any{"old": auditCommandPlace(oldConfig), "new": auditCommandPlace(c)})
 		if err = platform.WriteAudit(r.Context(), tx, entry); err != nil {
 			platform.Error(w, 500, "Could not audit the Stack's commands")
 			return

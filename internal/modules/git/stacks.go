@@ -373,6 +373,11 @@ func (m *Module) Convert(ctx context.Context, id string, version int, actor plat
 				return ConvertResult{}, errors.New("Could not read the existing Stack's settings")
 			}
 		}
+		// Stack commands run only for a Stack of host files; a Git Stack
+		// with them could not run its actions.
+		if c.HasScripts() {
+			return ConvertResult{}, fmt.Errorf("The Stack %s runs commands for some actions. Set its actions back to Compose (Default) under Commands first, then convert", repo.Project)
+		}
 		c.Source, c.Files, c.HostFiles = "git", []stacks.ComposeFile{}, []string{}
 	case errors.Is(err, pgx.ErrNoRows):
 		stackID = platform.ID()

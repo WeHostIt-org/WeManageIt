@@ -1075,6 +1075,9 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	// runs in the Stack's working directory below WMI_STACK_DIRS and is
 	// refused under -docker-restricted (restrictProject's Security).
 	case "compose-v2", agentprotocol.ComposeV3Task:
+		if err = checkBundleCommand(task.Kind, task.Body); err != nil {
+			break
+		}
 		if err = c.checkCompose(task.Definition, task.Body); err != nil {
 			break
 		}
