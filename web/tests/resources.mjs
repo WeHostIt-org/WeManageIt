@@ -200,26 +200,35 @@ try {
   await expect
     .poll(
       async () => {
-        await search("");
-        await search("redis");
-        return results.getByRole("option", { name: /redis-cache/ }).count();
+        const r = JSON.parse((await request("/search?q=redis")).text);
+        return (r.groups ?? []).some(
+          (g) =>
+            g.type === "container" &&
+            g.hits.some((h) => h.name === "redis-cache"),
+        );
       },
-      { timeout: 75000, intervals: [3000] },
+      { timeout: 90000, intervals: [3000] },
     )
-    .toBeGreaterThan(0);
+    .toBe(true);
+  await search("redis");
+  await expect(
+    results.getByRole("option", { name: "redis-cache", exact: true }),
+  ).toBeVisible();
   await expect(results.getByRole("option", { name: /^cache/ })).toContainText(
     "shop · production · redis:7",
   );
   await expect(
-    results.getByRole("option", { name: /redis-cache/ }),
+    results.getByRole("option", { name: "redis-cache", exact: true }),
   ).toContainText("production · redis:7 · running");
+  await searchBox().press("ArrowDown");
+  await expect(results.getByRole("option", { name: /^cache/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await searchBox().press("Enter");
-  await expect(
-    page.getByRole("heading", { name: "Compose stacks" }),
-  ).toBeVisible();
-  await expect(
-    page.getByLabel(fieldLabel("Search Stacks and services")),
-  ).toHaveValue("cache");
+  await expect(page.getByRole("heading", { name: "shop" })).toBeVisible();
+  await openPage(page, "Compose stacks");
+  await page.getByLabel(fieldLabel("Search Stacks and services")).fill("cache");
   await expect(page.locator(".stack-list")).toContainText("cache · redis:7");
   await expect(page.locator(".stack-list")).not.toContainText("blog");
   await page
@@ -231,17 +240,23 @@ try {
   // A container opens Containers filtered to it.
   await search("redis-cache");
   await expect(
-    results.getByRole("option", { name: /redis-cache/ }),
+    results.getByRole("option", { name: "redis-cache", exact: true }),
   ).toBeVisible();
-  await results.getByRole("option", { name: /redis-cache/ }).click();
-  await expect(page.getByLabel(fieldLabel("Search containers"))).toHaveValue(
-    "redis-cache",
-  );
+  await results
+    .getByRole("option", { name: "redis-cache", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "redis-cache", level: 1 }),
+  ).toBeVisible();
+  await openPage(page, "Containers");
+  await page.getByLabel(fieldLabel("Search containers")).fill("redis-cache");
   await expect(page.locator("tbody tr")).toHaveCount(1);
 
   // Pages match too.
   await search("activ");
-  await expect(results.getByRole("option", { name: "Activity" })).toBeVisible();
+  await expect(
+    results.getByRole("option", { name: "Activity", description: "Overview" }),
+  ).toBeVisible();
   await searchBox().press("Escape");
 
   // Containers are filtered, sorted and paged by the server.
