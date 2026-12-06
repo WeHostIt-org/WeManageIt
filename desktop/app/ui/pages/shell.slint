@@ -69,13 +69,20 @@ component IconButton inherits Rectangle {
     in property <image> icon;
     in property <string> label;
     in property <bool> active;
+    // An on/off button (Help): on shows the selected tint and a cyan edge,
+    // as the web's pressed header toggle, and says it is checked.
+    in property <bool> toggle;
     callback clicked;
     width: Tokens.icon-button;
     height: Tokens.icon-button;
     border-radius: self.width / 2;
-    background: touch.has-hover || root.active ? Graphite.panel-raised : transparent;
+    background: root.toggle && root.active ? Graphite.selected : touch.has-hover || root.active ? Graphite.panel-raised : transparent;
+    border-width: root.toggle && root.active ? 1px : 0px;
+    border-color: Graphite.cyan;
     accessible-role: AccessibleRole.button;
     accessible-label: root.label;
+    accessible-checkable: root.toggle;
+    accessible-checked: root.toggle && root.active;
     accessible-action-default => {
         root.clicked();
     }
@@ -85,7 +92,7 @@ component IconButton inherits Rectangle {
         width: 20px;
         height: 20px;
         source: root.icon;
-        colorize: Graphite.secondary;
+        colorize: root.toggle && root.active ? Graphite.cyan : Graphite.secondary;
         accessible-role: AccessibleRole.none;
     }
     touch := PressArea {
@@ -325,6 +332,38 @@ component TopBar inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 8px;
+            // Help shows or hides the explanations on every page; the web's
+            // header has the same switch.
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: AppState.help-icon;
+                    label: "Help";
+                    toggle: true;
+                    active: AppState.help-choice;
+                    clicked => {
+                        AppState.help-choice = !AppState.help-choice;
+                        AppState.appearance-changed();
+                    }
+                }
+            }
+            // Accessibility opens the Appearance page, which holds the web
+            // Accessibility panel's settings.
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    icon: AppState.accessibility-icon;
+                    label: "Accessibility";
+                    active: AppState.section == Section.appearance;
+                    clicked => {
+                        AppState.switcher-open = false;
+                        AppState.inbox-open = false;
+                        AppState.account-open = false;
+                        AppState.area-open = false;
+                        AppState.choose-section(Section.appearance);
+                    }
+                }
+            }
             VerticalLayout {
                 alignment: center;
                 IconButton {
@@ -798,7 +837,7 @@ component EditionCard inherits Panel {
             font-size: 17px;
             font-weight: 700;
         }
-        Body {
+        if AppState.help-choice: Body {
             text: AppState.edition-product + " is a separated module that is part of WeManageIt" + (AppState.edition-about != "" ? ": " + AppState.edition-about + "." : ".") + " This server runs WeManageIt with only these parts turned on, together with sign-in, users and security, the audit trail, settings, executions and alerts.";
         }
         AboutRow {
@@ -853,7 +892,7 @@ component AboutPage inherits VerticalLayout {
     Heading {
         text: "About WeManageIt Desktop";
     }
-    Body {
+    if AppState.help-choice: Body {
         text: "The native WeManageIt client. It talks to WeManageIt Core through the same API as the web app and keeps sign-ins only in " + AppState.keychain-name + ".";
     }
     // A standalone edition: what it is, and how it becomes full WeManageIt.

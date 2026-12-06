@@ -1169,15 +1169,24 @@ export global AppState {
     // True on macOS, where shortcuts say ⌘.
     in property <bool> platform-mac;
 
-    // Appearance (saved in the settings file): theme 0 System, 1 Light,
-    // 2 Dark; more contrast; compact density; motion Reduced (false is
-    // System, which follows the computer).
+    // Appearance and accessibility (saved in the settings file), as the
+    // web's Accessibility panel: theme 0 System, 1 Light, 2 Dark; high
+    // contrast; spacing 0 Compact, 1 Comfortable, 2 Roomy; motion 0 Auto
+    // (Balanced, or Minimal when the computer asks), 1 Minimal, 2 Balanced,
+    // 3 Full; colour vision 0 Standard, 1 Protan, 2 Deutan, 3 Tritan,
+    // 4 Monochrome; Bolder Text; Help (off hides explanations).
     in-out property <int> theme-choice: 2;
     in-out property <bool> more-contrast-choice;
-    in-out property <bool> compact-choice;
-    in-out property <bool> reduce-motion-choice;
+    in-out property <int> density-choice: 1;
+    in-out property <int> motion-choice;
+    in-out property <int> colour-vision-choice;
+    in-out property <bool> bolder-text-choice;
+    in-out property <bool> help-choice;
     // The computer asks for less motion (platform::reduce_motion).
     in property <bool> reduce-motion;
+    // The page's description is data (a count, a live time), not help, so
+    // it shows whatever Help is set to (the web's keepDescription).
+    in property <bool> list-description-keep;
     callback appearance-changed();
     // The account menu under the avatar.
     in-out property <bool> account-open;
@@ -1840,6 +1849,8 @@ export global AppState {
     in property <image> search-icon;
     in property <image> docs-icon;
     in property <image> bell-icon;
+    in property <image> help-icon;
+    in property <image> accessibility-icon;
     callback open-docs();
     in property <int> image-update-count;
     callback output-action(string);

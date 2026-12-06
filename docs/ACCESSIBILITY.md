@@ -69,4 +69,14 @@ The File Share pages, both for signed-in Share Users and for public links, have 
 
 ## WeManageIt Desktop
 
-The desktop app has its own **Appearance** page, described in [WeManageIt Desktop](DESKTOP.md#appearance). Web pages shown inside the desktop app follow the desktop's theme.
+The desktop app has the same **Help** switch and an **Accessibility** button in its top bar. Accessibility opens the desktop's **Appearance** page, described in [WeManageIt Desktop](DESKTOP.md#appearance), with these settings from the panel: Colour Mode, Contrast (Standard or High), Colour Vision, Bolder Text, Spacing, Motion and Show Help Text On Pages, and **Reset**. They are saved on that computer.
+
+Web pages shown inside the desktop app follow the desktop's colour mode, contrast, Help, Motion, Spacing, Colour Vision and Bolder Text, and change at once when you change them in the desktop.
+
+Not in the desktop app yet:
+
+- **Text size** and **Easier-To-Read Font**. Web pages inside the desktop app keep the size and font last chosen for them.
+- **Lexend**: the desktop's own pages use Segoe UI.
+- **Extra Reading Space** and **Underline Links**.
+- **Monochrome** greys the status colours only; the teal and pink accents keep their colour.
+- **Contrast** has no System choice, and **Balanced** and **Full** motion look the same, as the desktop has no moving backgrounds.

@@ -7,6 +7,7 @@ import {
   setAppearance,
   setThemeColor,
   themeCanvas,
+  withHost,
 } from "./appearance";
 
 declare const require: (id: string) => any;
@@ -245,4 +246,36 @@ test("the attributes on <html> carry the whole preference", () => {
       embedded: "false",
     },
   );
+});
+
+test("inside the desktop, its settings lay over the stored ones", () => {
+  const stored = parseAppearance(
+    JSON.stringify({ help: false, density: "compact", textSize: 20 }),
+  );
+  assert.equal(withHost(stored, undefined), stored);
+  const a = withHost(stored, {
+    theme: "light",
+    help: true,
+    motion: "minimal",
+    density: "roomy",
+    colourVision: "tritan",
+    bolderText: true,
+  });
+  assert.equal(a.help, true);
+  assert.equal(a.motion, "minimal");
+  assert.equal(a.density, "roomy");
+  assert.equal(a.colourVision, "tritan");
+  assert.equal(a.bolderText, true);
+  // What the desktop does not send stays as stored.
+  assert.equal(a.textSize, 20);
+  assert.equal(a.easyFont, false);
+  // Unknown values keep the stored choice.
+  const b = withHost(stored, {
+    density: "huge" as never,
+    colourVision: "x",
+    textSize: 99,
+  });
+  assert.equal(b.density, "compact");
+  assert.equal(b.colourVision, "standard");
+  assert.equal(b.textSize, 20);
 });

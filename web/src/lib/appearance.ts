@@ -94,6 +94,27 @@ export function parseAppearance(stored: string | null): Appearance {
   }
 }
 
+// withHost lays the desktop's settings over the stored preference inside
+// WeManageIt Desktop (lib/embed.ts), so an embedded page matches the app.
+// A value the desktop does not send, or does not know, keeps the stored
+// choice. Theme and contrast are settled in resolveAppearance.
+export function withHost(a: Appearance, host?: EmbedHost): Appearance {
+  if (!host) return a;
+  const out = { ...a };
+  if (typeof host.help === "boolean") out.help = host.help;
+  if (typeof host.bolderText === "boolean") out.bolderText = host.bolderText;
+  if (typeof host.easyFont === "boolean") out.easyFont = host.easyFont;
+  if (["auto", "minimal", "balanced", "full"].includes(host.motion ?? ""))
+    out.motion = host.motion as Appearance["motion"];
+  if (["compact", "comfortable", "roomy"].includes(host.density ?? ""))
+    out.density = host.density as Appearance["density"];
+  if (colourVisions.includes(host.colourVision as ColourVision))
+    out.colourVision = host.colourVision as ColourVision;
+  if (textSizes.includes(host.textSize ?? 0))
+    out.textSize = host.textSize as number;
+  return out;
+}
+
 // resolveAppearance settles "system" against the operating system. Inside
 // WeManageIt Desktop the page takes the desktop's theme.
 export function resolveAppearance(

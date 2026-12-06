@@ -7,6 +7,7 @@ import {
   resolveAppearance,
   setAppearance,
   setThemeColor,
+  withHost,
 } from "./appearance";
 
 // The preference itself (its type, defaults, parsing and the attributes it
@@ -20,14 +21,15 @@ const dark = window.matchMedia("(prefers-color-scheme: dark)"),
   reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export function appearance(): Appearance {
-  if (sessionAppearance) return sessionAppearance;
+  // Inside WeManageIt Desktop, the desktop's settings win (lib/embed.ts).
+  if (sessionAppearance) return withHost(sessionAppearance, embedHost());
   let stored: string | null = null;
   try {
     stored = localStorage.getItem(key);
   } catch {
     // Storage refused: the default applies.
   }
-  return parseAppearance(stored);
+  return withHost(parseAppearance(stored), embedHost());
 }
 
 export function resolved(a = appearance()) {

@@ -717,7 +717,8 @@ component Workspace inherits Rectangle {
             wrap: word-wrap;
         }
         if AppState.form-open && AppState.form-inline && AppState.form-place == 4: FormBody { }
-        Text {
+        // An explanation: shown when Help is on.
+        if AppState.help-choice: Text {
             text: "Editor files use an isolated temporary directory. Host files use the first file’s directory for relative paths. Git Stacks keep the commit's files in a project directory on the Server. Deploying manages the exact project name on the selected engine. Upgrade agents before using advanced Stack settings.";
             color: Graphite.secondary;
             font-size: 13px;

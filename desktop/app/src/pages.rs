@@ -665,6 +665,9 @@ impl App {
         self.close_pane();
         let s = ui.global::<AppState>();
         s.set_section(section);
+        // A description is help (hidden with Help off) unless the page says
+        // it is data.
+        s.set_list_description_keep(false);
         // An error report names the area, never a record.
         crate::reports::set_area(&format!("{section:?}"));
         s.set_list_text_only(false);
@@ -1087,6 +1090,8 @@ impl App {
         s.set_list_area(format!("Infrastructure › {}", platforms::title(page.kind)).into());
         s.set_list_title(page.name.as_str().into());
         s.set_list_description(page.about.as_str().into());
+        // Its facts (kind, version, counts) are data, not help.
+        s.set_list_description_keep(true);
         let tone = platforms::state_tone(&page.state);
         s.set_list_tag(rows::title_case(&page.state).into());
         s.set_list_tag_tone(if tone == 0 { 4 } else { tone });

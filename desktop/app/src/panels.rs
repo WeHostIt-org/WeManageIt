@@ -25,6 +25,9 @@ pub fn show(st: &AppState, owner: &str, meta: &str, actions: Vec<ActionItem>, mu
     // Plain words wrap as the web's description; a page with Status parts
     // sets them after.
     st.set_list_description(meta.into());
+    // A line with numbers in it (counts, times) is data and shows with Help
+    // off; words alone are the page's explanation, shown with Help on.
+    st.set_list_description_keep(meta.chars().any(|c| c.is_ascii_digit()));
     st.set_list_meta(ModelRc::default());
     st.set_list_header_actions(ModelRc::new(VecModel::from(actions)));
     st.set_list_header_menu_id(SharedString::new());

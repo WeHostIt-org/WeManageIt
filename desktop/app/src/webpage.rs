@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::webview::{Ask, Pane};
+use crate::webview::{Ask, Look, Pane};
 use crate::{on_ui, App, AppState, AppWindow, Graphite, Page, Section};
 
 pub fn wire(app: &Rc<App>, ui: &AppWindow) {
@@ -147,11 +147,11 @@ impl App {
             }
             gtk::init().map_err(|e| format!("Web pages open in your browser: GTK did not start ({e})."))?;
         }
-        let g = ui.global::<Graphite>();
+        let look = look(ui);
         // Beside the settings file; with none (test runs), WebView2's default.
         let data = self.settings_file.as_ref().and_then(|_| wmi_desktop_platform::config_dir()).map(|d| d.join("webview"));
         let rt = self.rt.handle().clone();
-        let pane = Pane::new(&handle, data, rt, g.get_dark_mode(), g.get_more_contrast(), page, |ask| on_ui(move |app, _| app.web_ask(ask)))
+        let pane = Pane::new(&handle, data, rt, &look, page, |ask| on_ui(move |app, _| app.web_ask(ask)))
             .map_err(|e| format!("Web pages open in your browser: this computer has no web view ({e})."))?;
         #[cfg(target_os = "linux")]
         {
@@ -223,12 +223,11 @@ impl App {
         let _ = slint::run_event_loop_until_quit();
     }
 
-    /// The theme changed: the page follows.
+    /// Appearance changed: the page follows at once.
     pub fn web_theme(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
-        let g = ui.global::<Graphite>();
         if let Some(p) = self.web.borrow().as_ref() {
-            p.set_theme(g.get_dark_mode(), g.get_more_contrast());
+            p.set_look(&look(&ui));
         }
     }
 
@@ -236,7 +235,14 @@ impl App {
         let web = self.web.borrow();
         let Some(pane) = web.as_ref() else { return };
         match ask {
-            Ask::Reset => pane.stop_streams(),
+            // A page loaded (a link, Back, Reload): its start-up script has the
+            // appearance from when the view was made, so it gets today's.
+            Ask::Reset => {
+                pane.stop_streams();
+                if let Some(ui) = self.ui.upgrade() {
+                    pane.set_look(&look(&ui));
+                }
+            }
             Ask::Close(id) => {
                 if let Some(h) = pane.streams.borrow_mut().remove(&id) {
                     h.abort();
@@ -273,6 +279,27 @@ impl App {
                 p.deliver(id, kind, data);
             }
         }
+    }
+}
+
+/// The app's appearance as a web page takes it. Read from the choices
+/// themselves, not from Graphite and Tokens, which follow them only once
+/// the window has updated.
+fn look(ui: &AppWindow) -> Look {
+    let s = ui.global::<AppState>();
+    let dark = match s.get_theme_choice() {
+        1 => false,
+        2 => true,
+        _ => ui.global::<Graphite>().get_dark_mode(),
+    };
+    Look {
+        dark,
+        contrast: s.get_more_contrast_choice(),
+        help: s.get_help_choice(),
+        motion: ["auto", "minimal", "balanced", "full"].get(s.get_motion_choice().max(0) as usize).copied().unwrap_or("auto"),
+        density: ["compact", "comfortable", "roomy"].get(s.get_density_choice().max(0) as usize).copied().unwrap_or("comfortable"),
+        colour_vision: wmi_desktop_core::settings::COLOUR_VISIONS.get(s.get_colour_vision_choice().max(0) as usize).copied().unwrap_or("standard"),
+        bolder_text: s.get_bolder_text_choice(),
     }
 }
 

@@ -30,26 +30,33 @@ export component AppWindow inherits Window {
     background: Graphite.canvas;
     default-font-family: "Segoe UI";
     default-font-size: Tokens.body-font;
+    // Bolder Text lifts the regular weight, as the web's; text that sets
+    // its own weight (headings, labels) keeps it.
+    default-font-weight: AppState.bolder-text-choice ? 500 : 400;
 
     // Appearance: System leaves the standard widgets on the computer's own
     // scheme and follows it; Light and Dark set both them and Graphite.
     property <int> theme: AppState.theme-choice;
     property <bool> contrast: AppState.more-contrast-choice;
-    property <bool> dense: AppState.compact-choice;
-    // Less motion when chosen (Reduced) or when the computer asks for it.
-    property <bool> still: AppState.reduce-motion-choice || AppState.reduce-motion;
+    property <int> density: AppState.density-choice;
+    property <int> vision: AppState.colour-vision-choice;
+    // Minimal when chosen, or on Auto when the computer asks for less.
+    property <bool> still: AppState.motion-choice == 1 || (AppState.motion-choice == 0 && AppState.reduce-motion);
     property <bool> os-dark: Palette.color-scheme == ColorScheme.unknown ? Palette.background == #1c1c1c : Palette.color-scheme == ColorScheme.dark;
     function apply-appearance() {
         Palette.color-scheme = theme == 1 ? ColorScheme.light : theme == 2 ? ColorScheme.dark : ColorScheme.unknown;
         Graphite.dark-mode = theme == 2 || (theme == 0 && os-dark);
         Graphite.more-contrast = contrast;
-        Tokens.compact = dense;
+        Tokens.compact = density == 0;
+        Tokens.roomy = density == 2;
+        Tokens.colour-vision = vision;
         Tokens.reduce-motion = still;
     }
     changed still => { apply-appearance(); }
     changed theme => { apply-appearance(); }
     changed contrast => { apply-appearance(); }
-    changed dense => { apply-appearance(); }
+    changed density => { apply-appearance(); }
+    changed vision => { apply-appearance(); }
     changed os-dark => { apply-appearance(); }
     init => { apply-appearance(); }
     // A dialog that closes gives the focus back to the control that opened
