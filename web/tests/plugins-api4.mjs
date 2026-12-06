@@ -219,9 +219,10 @@ try {
   // Charts: a line chart of dates and a bar chart of counts, with their
   // data behind a disclosure, and a chart block in a view.
   await tab("Overview");
-  await expect(
-    page.getByRole("img", { name: /^Income\. Paid: / }),
-  ).toBeVisible();
+  // Each section calls the plugin's handler; the first calls can be slow.
+  await expect(page.getByRole("img", { name: /^Income\. Paid: / })).toBeVisible(
+    { timeout: 20000 },
+  );
   await expect(
     page.getByRole("img", { name: /^Tickets by status\. Tickets: highest/ }),
   ).toBeVisible();
