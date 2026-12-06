@@ -22,7 +22,7 @@ A [Script on Server hosts](ACTIONS.md#scripts-on-server-hosts) records `action.h
 
 ### Operations are recorded before they run
 
-Before an API operation that can change something runs, an entry with outcome `started` is written with the operation's route and title, its query parameters and its JSON body (up to 64 KiB). **If that entry cannot be written, the operation is refused** (`503`) and nothing changes, so there is no change without a record. When the response is complete the entry gets its outcome and status:
+Before an API operation that can change something runs, an entry with outcome `started` is written with the operation's route and title, its query parameters and its JSON body (up to 64 KiB). **If that entry cannot be written, the operation is refused** (`503`) and nothing changes, so there is no change without a record. A busy database is waited for: the operation waits up to 30 seconds for the entry, trying again when a connection could not be opened or the server had no free connection slots. It is refused at once when the database rejects the entry, and after 30 seconds otherwise; Core's log then says why (`Audit: the started entry could not be written`), with how many pooled connections were in use. When the response is complete the entry gets its outcome and status:
 
 | Outcome | Status |
 | --- | --- |
