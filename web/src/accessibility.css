@@ -359,7 +359,7 @@ label > input:is([type="radio"], [type="checkbox"]) {
 }
 /* Icons only until the header has room for the words on one row beside
    the workspace switcher and search. */
-@media (max-width: 1440px) {
+@media (max-width: 1600px) {
   .header-toggle {
     width: 40px;
     padding: 0;
@@ -376,7 +376,7 @@ label > input:is([type="radio"], [type="checkbox"]) {
 }
 /* Tighter gaps between the header buttons keep them on the search's row
    on a laptop screen (graphite.css sets 8px below 1100px). */
-@media (min-width: 1101px) and (max-width: 1440px) {
+@media (min-width: 1101px) and (max-width: 1600px) {
   .topbar .header-actions {
     gap: var(--space-10);
   }
