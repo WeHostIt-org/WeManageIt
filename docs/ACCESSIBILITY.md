@@ -47,7 +47,25 @@ When your device asks for less motion, the app uses Minimal until you choose ano
 
 ### Typeface
 
-The app is set in Lexend, which it serves itself, so it looks the same on every device. Code and terminals use a monospaced font.
+The app is set in Lexend, which it serves itself, so it looks the same on every device. Code and terminals use a monospaced font. No text is smaller than 12px at the Standard size, and all text grows with the Size setting.
+
+### Messages and status
+
+- Error, success and information boxes start with an icon: a blocked circle for an error, a check for success, and an "i" for information. Errors and successes also have a coloured border and tint, so you can tell them apart without relying on colour.
+- An action you cannot use in a row's **Actions** menu stays in the menu, greyed out. You can still move to it with the keyboard, and a screen reader reads out why it is unavailable. Hover over it to see the reason.
+- The loading bar under the header waits about a third of a second before it shows, so fast pages do not flash it. Once shown, it stays for at least half a second.
+
+### Keyboard, touch and screen readers
+
+- Small buttons, such as the actions in the notifications list, respond to taps and clicks across at least 24 by 24 pixels.
+- Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
+- On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.
+- On a touch screen, the link icon beside each Wiki heading is always visible.
+- The page footer is a separate landmark from the main content, so screen readers can jump past it.
+
+### File Share
+
+The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser.
 
 ## WeManageIt Desktop
 
