@@ -155,7 +155,9 @@ export default function RecoveryPage({
                   <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Newest point</th>
-                    <th scope="col">Points</th>
+                    <th scope="col" className="numeric">
+                      Points
+                    </th>
                     <th scope="col">Restore test</th>
                     <th scope="col">
                       <span className="sr-only">Actions</span>

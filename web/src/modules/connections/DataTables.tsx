@@ -1166,9 +1166,9 @@ function AssetTable({ assets }: { assets: Asset[] }) {
         <thead>
           <tr>
             <th>Table</th>
-            <th>Reads</th>
+            <th className="numeric">Reads</th>
             <th>Last read</th>
-            <th>Writes</th>
+            <th className="numeric">Writes</th>
             <th>Last written</th>
           </tr>
         </thead>

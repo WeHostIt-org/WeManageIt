@@ -176,9 +176,15 @@ export function InstanceWorkspaces() {
               )}
               <th scope="col">Workspace</th>
               <th scope="col">Colour</th>
-              <th scope="col">Trash kept</th>
-              <th scope="col">Items</th>
-              <th scope="col">Members</th>
+              <th scope="col" className="num">
+                Trash kept
+              </th>
+              <th scope="col" className="num">
+                Items
+              </th>
+              <th scope="col" className="num">
+                Members
+              </th>
             </tr>
           </thead>
           <tbody>
