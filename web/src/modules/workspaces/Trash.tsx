@@ -65,7 +65,7 @@ export default function Trash({
       )}
       {entries?.length === 0 && (
         <Empty title="The Trash Is Empty">
-          Deleted Actions, Procedures and Schedules appear here.
+          No deleted items are waiting here.
         </Empty>
       )}
       {entries && entries.length > 0 && (

@@ -117,10 +117,7 @@ function AccountForm({
             placeholder="https://git.example.org/team"
           />
         </Field>
-        <Field
-          label="Git username"
-          hint="Use the username required by your provider for HTTPS token authentication."
-        >
+        <Field label="Git username">
           <input
             name="username"
             defaultValue={account?.username}
@@ -131,7 +128,7 @@ function AccountForm({
           label="Access token"
           hint={
             account?.hasToken
-              ? "A token is saved. Leave blank to keep it; enter a replacement to rotate it."
+              ? "Saved. Leave blank to keep it."
               : "Optional for public repositories. Use a token with repository read access."
           }
         >
@@ -149,7 +146,7 @@ function AccountForm({
             label="CA certificate"
             hint={
               account?.hasCA
-                ? "A CA certificate is saved. Leave blank to keep it."
+                ? "Saved. Leave blank to keep it."
                 : "Optional PEM CA certificate for a self-hosted server. Certificate verification stays enabled."
             }
           >
@@ -259,7 +256,8 @@ function RepoForm({
         </div>
         <Field
           label="Repository URL"
-          hint="Direct HTTPS clone URL. Embedded credentials, SSH URLs and redirects are not supported."
+          keepHint
+          hint="Direct HTTPS clone URL. No embedded credentials, SSH URLs or redirects."
         >
           <input
             name="url"
@@ -282,7 +280,7 @@ function RepoForm({
         <div className="editor-grid">
           <Field
             label="Branch"
-            hint="Short branch name, for example main or release/stable."
+            hint="Short name, such as main or release/stable."
           >
             <input
               name="branch"
@@ -292,6 +290,7 @@ function RepoForm({
           </Field>
           <Field
             label="Pinned commit"
+            keepHint
             hint="Optional full 40-character SHA. A pin overrides the branch and ignores push webhooks."
           >
             <input
@@ -304,7 +303,8 @@ function RepoForm({
         </div>
         <Field
           label="Compose file path"
-          hint="Optional repository-relative file, for example deploy/compose.yaml. On its own it must be self-contained and image-based; deploy with the repository's files (below) for relative build contexts, .env and companion files. For several Compose files, an environment, webhooks and image updates, use a Git Stack."
+          keepHint
+          hint="Optional repository-relative file, such as deploy/compose.yaml. Without the repository's files (below) it must be self-contained and image-based."
         >
           <input
             name="composePath"
@@ -342,11 +342,10 @@ function RepoForm({
           />
           Deploy with the repository's files
         </label>
-        <p className="editor-hint">
-          Keeps the commit's files in a project directory on the Server, so
-          relative bind mounts, env_file, configs, includes and build contexts
-          work. Needs a server whose agent runs with -projects, or Core's local
-          engine. Files the containers create there are kept between deploys.
+        <p className="editor-hint help-text">
+          Keeps the commit's files on the Server, so relative paths and build
+          contexts work. Needs an agent run with -projects, or Core's local
+          engine.
         </p>
         <label className="git-check">
           <input
@@ -358,7 +357,7 @@ function RepoForm({
         </label>
         {hook && (
           <>
-            <p className="editor-hint">
+            <p className="editor-hint help-text">
               GitHub, GitLab, Gitea and Forgejo push events only. After saving,
               generate a webhook secret from the repository card and configure
               it with your provider.
@@ -722,9 +721,7 @@ export default function GitIntegration({
                 </button>
               }
             >
-              Add public or private repositories from any supported HTTPS Git
-              server. Each repository can use its own account and deployment
-              target.
+              No repositories have been added yet.
             </Empty>
           )}
         </div>
@@ -760,8 +757,7 @@ export default function GitIntegration({
                 </button>
               }
             >
-              Save separate accounts for different providers, servers or teams.
-              Tokens are encrypted and never included in account listings.
+              No Git accounts have been saved yet.
             </Empty>
           )}
         </div>

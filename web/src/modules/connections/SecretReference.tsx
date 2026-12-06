@@ -385,7 +385,7 @@ export function ReferencePicker({
           <>
             <Field
               label="Reference"
-              hint="Choose a secret above, or type a reference: bao://<mount>/<path>#<key>"
+              hint="Or type a reference: bao://<mount>/<path>#<key>"
             >
               <input
                 spellCheck={false}

@@ -105,15 +105,18 @@ export default function AgentInstall({
       <div className="agent-install">
         <ErrorBox error={error} />
         <p>
-          Run this on the Linux Server as a user who can use sudo. It installs
-          the agent{" "}
-          {method === "docker"
-            ? "as a Docker container"
-            : "as a system service"}
-          , enrols it and connects it here. No inbound port is needed.
+          Run this on the Linux Server as a user who can use sudo.{" "}
+          <span className="help-text">
+            It installs the agent{" "}
+            {method === "docker"
+              ? "as a Docker container"
+              : "as a system service"}
+            , enrols it and connects it here.
+          </span>
         </p>
         <Field
           label="Install command"
+          keepHint
           hint={`Contains a single-use onboarding key, valid until ${new Date(install.expiresAt).toLocaleString()}. It is shown once.`}
         >
           <textarea
@@ -132,14 +135,13 @@ export default function AgentInstall({
           </button>
         </div>
         {install.pinnedAuthority && (
-          <p className="muted">
+          <p className="muted help-text">
             Core uses its own certificate authority, so the command first
-            fetches it and checks its fingerprint. Everything after that,
-            including the agent&rsquo;s connection, is verified against it.
+            fetches it and checks its fingerprint.
           </p>
         )}
         {method === "docker" && (
-          <p className="muted">
+          <p className="muted help-text">
             If the agent image's registry is private, run{" "}
             <code>docker login</code> for it on the Server first.
           </p>
@@ -163,12 +165,13 @@ export default function AgentInstall({
   return (
     <form onSubmit={generate}>
       <ErrorBox error={error} />
-      <p>
+      <p className="help-text">
         Generate a command to paste on a Linux Server. It installs the agent,
         enrols the Server and adds it here as an environment.
       </p>
       <Field
         label="Server name"
+        keepHint
         hint="Optional; defaults to the Server's hostname. Names must be unique."
       >
         <input name="name" placeholder="production-toronto-01" maxLength={80} />
@@ -200,7 +203,7 @@ export default function AgentInstall({
         aria-labelledby="agent-allow-title"
       >
         <h3 id="agent-allow-title">What Should This Server Allow?</h3>
-        <p className="muted small">
+        <p className="muted small help-text">
           These are set on the Server, not from {currentEdition().product}:
           change them later with Change Agent Options on the Server.
         </p>

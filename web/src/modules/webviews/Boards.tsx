@@ -520,10 +520,9 @@ export default function Boards({
           </div>
           <div className="wv-welcome-copy">
             <h1 id="wv-welcome">Your Web Apps, Beside Your Servers</h1>
-            <p>
-              Pin the dashboards and admin pages you check every day, such as
-              Grafana, your router or a container's own interface, to a board.
-              Each board is yours: arrange pages as a grid or as tabs.
+            <p className="help-text">
+              Pin the dashboards and admin pages you check every day to a board.
+              Each board is yours.
             </p>
             <div className="wv-welcome-actions">
               <button

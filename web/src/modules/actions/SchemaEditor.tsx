@@ -83,13 +83,15 @@ export default function SchemaEditor({
     });
   return (
     <div className="schema-editor">
-      <p className="muted small">
+      <p
+        className={"muted small" + (context === "resource" ? "" : " help-text")}
+      >
         {/* A saved schema already says whether it came from main(), before
             the editor's own inference answers. */}
         {context === "flow"
           ? "Add the Flow's inputs here."
           : context === "resource"
-            ? "Add the fields a resource of this type holds. Hidden fields are secret: sealed on Core and never shown again."
+            ? "Hidden fields are secret: sealed on Core and never shown again."
             : inferred.main || s["x-wmi-main"]
               ? "Inputs are read from the script's parameters as you type; customize them here."
               : inferred.supported

@@ -106,19 +106,19 @@ export function Protection({
     <section aria-label="Volume protection">
       <h3>Volume Protection</h3>
       <p className="muted">
-        CSI volume snapshots of a namespace's claims. <strong>Quiesce</strong>{" "}
-        stops the deployments or stateful sets that write to them while the
-        snapshots are taken, so the copies are consistent;{" "}
-        <strong>crash</strong> takes them while running, which is not a verified
-        application backup until a restore drill passes. Drills restore into an
-        isolated namespace and run your check, such as starting the database on
-        the restored files. Snapshots stay in this cluster.
+        <span className="help-text">
+          CSI volume snapshots of a namespace&apos;s claims.{" "}
+          <strong>Quiesce</strong> stops the writers while the snapshots are
+          taken, so the copies are consistent. Drills restore into an isolated
+          namespace and run your check.{" "}
+        </span>
+        A <strong>crash</strong> snapshot is not a verified application backup
+        until a restore drill passes. Snapshots stay in this cluster.
       </p>
       {!direct && (
         <p className="notice" role="note">
           This cluster is connected through an agent, which is read-only.
-          Connect it with credentials that may manage snapshots, claims, jobs
-          and namespaces to protect its volumes.
+          Connect it with credentials to protect its volumes.
         </p>
       )}
       <ErrorBox error={error} />
@@ -242,6 +242,7 @@ export function Protection({
             {form.mode === "quiesce" && (
               <Field
                 label="Writers to stop"
+                keepHint
                 hint="deployment/NAME or statefulset/NAME; scaled to 0 and back."
               >
                 <input
@@ -276,6 +277,7 @@ export function Protection({
             </Field>
             <Field
               label="Drill check image"
+              keepHint
               hint="Optional, such as postgres:16. Claims are mounted at /restore/<claim>."
             >
               <input

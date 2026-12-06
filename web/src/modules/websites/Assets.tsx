@@ -178,6 +178,8 @@ export default function Assets({ site }: { site: Site }) {
                   <img
                     src={imageSource(site, a.path, a.draft, stamp)}
                     alt=""
+                    width={160}
+                    height={100}
                     loading="lazy"
                   />
                   <span>
@@ -200,6 +202,7 @@ export default function Assets({ site }: { site: Site }) {
             <aside className="panel asset-detail" aria-labelledby="asset-name">
               <img
                 className="asset-preview"
+                decoding="async"
                 src={imageSource(site, asset.path, asset.draft, stamp)}
                 alt={`${asset.path.split("/").pop()} as the draft has it`}
               />

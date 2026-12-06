@@ -94,7 +94,15 @@ function TransformField({
           />
         )}
       </div>
-      {hint && <small className="muted">{hint}</small>}
+      {hint && (
+        <small
+          className={
+            hint.trim().split(/\s+/).length >= 8 ? "muted help-text" : "muted"
+          }
+        >
+          {hint}
+        </small>
+      )}
     </div>
   );
 }
@@ -148,11 +156,9 @@ function ApprovalSettings({
   return (
     <section className="flow-approval" aria-label="Approval">
       <h4>Approval</h4>
-      <p className="muted small">
-        After this step the run waits, without holding a worker, until someone
-        approves in the run view, Approvals or the approval page, or another
-        system calls its resume link (resume_urls.{step.id} in earlier steps).
-        Later steps read the response as resume or results.{step.id}.payload.
+      <p className="muted small help-text">
+        The run waits until someone approves or another system calls its resume
+        link (resume_urls.{step.id}). Later steps read the response as resume.
       </p>
       <Field label="Description" hint="Markdown shown to approvers.">
         <textarea
@@ -384,7 +390,7 @@ export default function StepEditor({
           />
           <div className="actions-script-label">
             <span>Script</span>
-            <small>
+            <small className="help-text">
               <code>main</code>'s parameters are the step's inputs; its return
               value is the step's result.
             </small>
@@ -485,7 +491,7 @@ export default function StepEditor({
               )}
             </div>
           ))}
-          <small className="muted">{hint}</small>
+          <small className="muted help-text">{hint}</small>
           <div className="flow-add-input">
             <input
               aria-label="New input name"
@@ -555,10 +561,9 @@ export default function StepEditor({
       )}
       {v.type === "whileloopflow" && (
         <>
-          <p className="muted small">
-            Repeats its steps until one of them meets its stop condition
-            (Options → Stop when), at most 1000 times. flow_input.iter.index
-            counts the iterations.
+          <p className="muted small help-text">
+            Repeats its steps until one meets its stop condition, at most 1000
+            times.
           </p>
           <label className="check">
             <input
@@ -573,7 +578,7 @@ export default function StepEditor({
       {(v.type === "branchone" || v.type === "branchall") && (
         <section className="flow-branches" aria-label="Branches">
           <h4>Branches</h4>
-          <p className="muted small">
+          <p className="muted small help-text">
             {v.type === "branchone"
               ? "The first branch whose condition is true runs; otherwise the default does."
               : "Every branch runs; the result is the list of their results."}

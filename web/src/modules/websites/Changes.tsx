@@ -320,7 +320,7 @@ export default function Changes({
     <div className="section-title">
       <div>
         <h1>Changes</h1>
-        <p>
+        <p className="help-text">
           Review the draft field by field. Publishing makes one commit to{" "}
           <code>{content?.branch ?? site.branch ?? "the site's branch"}</code>.
         </p>
@@ -349,8 +349,9 @@ export default function Changes({
             title="No Changes in the Draft"
             action={<button onClick={onEdit}>Edit Content</button>}
           >
-            Changes made in Content collect here for review before they are
-            published.
+            <span className="help-text">
+              Changes made in Content wait here for review.
+            </span>
           </Empty>
         )
       ) : (
@@ -377,7 +378,12 @@ export default function Changes({
                       <div className="change-images">
                         {!a.new && (
                           <figure>
-                            <img src={imageSource(site, a.path)} alt="" />
+                            <img
+                              src={imageSource(site, a.path)}
+                              alt=""
+                              width={176}
+                              height={110}
+                            />
                             <figcaption>Live</figcaption>
                           </figure>
                         )}
@@ -385,6 +391,8 @@ export default function Changes({
                           <img
                             src={imageSource(site, a.path, true, a.sha256)}
                             alt=""
+                            width={176}
+                            height={110}
                           />
                           <figcaption>Draft · {sizeLabel(a.size)}</figcaption>
                         </figure>

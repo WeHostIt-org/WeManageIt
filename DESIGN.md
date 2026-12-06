@@ -46,7 +46,7 @@ typography:
     fontSize: "1.0625rem"
     fontWeight: 650
   body:
-    fontFamily: "Segoe UI, sans-serif"
+    fontFamily: "Lexend, Segoe UI, system-ui, sans-serif"
     fontSize: "1rem"
   data:
     fontSize: "0.9375rem"
@@ -117,7 +117,7 @@ The approved Graphite direction uses neutral charcoal surfaces, cyan primary act
 
 The Graphite evolution (October 2026) refined this world rather than replacing it. Every server, stack and container has one linkable page that says what it is, how fresh that knowledge is, and what you may do to it; lists lead into those pages and Back returns you where you were. Measurements sit in a strip divided by rules, not in a wall of cards, and state is always written in words beside an icon. Quiet dividers that separate content are distinct from the stronger control boundaries that mark what you can operate.
 
-Graphite is the default theme; explicit light, system and high-contrast preferences remain supported, and every token below has a light and a high-contrast value. Concept-image data is illustrative and must never ship as live data.
+Graphite is the dark theme. With no stored choice the page follows the operating system (light or dark, live); explicit light, dark and high-contrast preferences remain supported, and every token below has a light and a high-contrast value. Concept-image data is illustrative and must never ship as live data.
 
 **Key Characteristics:**
 - Charcoal canvas, panels and raised surfaces; depth comes from tone and thin borders, not shadow.
@@ -166,7 +166,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 ## Typography
 
-**Interface Font:** the shared sans stack set in styles.css (Segoe UI, sans-serif)
+**Interface Font:** the shared sans stack set in styles.css (Lexend, served by the app, then Segoe UI and the system sans; accessibility.css)
 **Mono Font:** Cascadia Code (with Consolas, monospace) for code, logs, digests and identifiers
 **Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License). It loads with `font-display: swap`, and the pre-paint script (src/boot/appearance.ts) preloads it only on pages that draw the wordmark (not /apps/, /approve/, /form/, /chat/, /files/ or /s/). The full font file ships as is: a subset would need a renamed font under the licence's Reserved Font Name rule, and a subsetting tool.
 

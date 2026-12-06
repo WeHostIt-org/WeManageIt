@@ -7,6 +7,7 @@ import "../theme.css";
 import "../styles.css";
 import "../graphite.css";
 import "../reading.css";
+import "../accessibility.css";
 import "../evolution.css";
 import "../loading.css";
 import { applyAppearance } from "../lib/theme";

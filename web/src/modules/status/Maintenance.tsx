@@ -73,7 +73,12 @@ export default function Maintenance({ role }: { role: Role }) {
     <div className="workspace-page st-page">
       <ResourceHeader
         title="Maintenance"
-        meta="Monitors in a window record maintenance instead of checking, and notify nobody"
+        meta={
+          <span className="help-text">
+            Monitors in a window record maintenance instead of checking, and
+            notify nobody
+          </span>
+        }
         actions={
           operator && (
             <button
@@ -102,8 +107,7 @@ export default function Maintenance({ role }: { role: Role }) {
             )
           }
         >
-          Plan upgrades so they do not count as outages: once, every week, every
-          month, every few days, on a cron schedule, or until you turn it off.
+          Plan upgrades so they do not count as outages.
         </Empty>
       ) : (
         <Panel title="Windows" flush>

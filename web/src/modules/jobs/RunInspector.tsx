@@ -499,7 +499,7 @@ function RunBody({
                     </button>
                   </div>
                 )}
-                <p className="ex-quiet">
+                <p className="ex-quiet help-text">
                   Resolving keeps the run's outcome; it marks the failure as
                   handled.
                 </p>

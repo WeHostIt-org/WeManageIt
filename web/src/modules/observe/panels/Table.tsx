@@ -171,6 +171,8 @@ function Cell({
           src={src}
           alt={col.field.config?.custom?.cellOptions?.alt ?? col.name}
           className="obs-cell-image"
+          loading="lazy"
+          decoding="async"
         />
       ) : (
         <span className="obs-note">

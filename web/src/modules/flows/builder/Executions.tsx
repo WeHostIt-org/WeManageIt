@@ -572,8 +572,10 @@ function RunList({
           <p className="muted small fx-pad">
             {list.runs.length}
             {list.more ? "+" : ""} {list.runs.length === 1 ? "run" : "runs"}
-            {list.older ? "" : " in the last 30 days"} match. Search covers what
-            the runs kept, with secrets masked.
+            {list.older ? "" : " in the last 30 days"} match.{" "}
+            <span className="help-text">
+              Search covers what the runs kept, with secrets masked.
+            </span>
           </p>
         )}
         {searching && !list.older && (
@@ -691,7 +693,7 @@ export function ExecutionsPanel({
           <div className="fx-empty muted">
             {list.runs.length
               ? "Choose a run to see its nodes."
-              : "Test or run the Flow to see its runs here."}
+              : "No runs yet."}
           </div>
         ) : (
           <>
@@ -1426,8 +1428,7 @@ function CopyToEditor({
       <div className="fx-copy">
         <p>
           Pins this run&apos;s items on the nodes you choose, so the next test
-          starts from the same data without calling anything. You can undo this,
-          and nothing is saved until you save the Flow.
+          starts from the same data. Nothing is saved until you save the Flow.
         </p>
         <fieldset>
           <legend className="fx-sr">Nodes to pin</legend>

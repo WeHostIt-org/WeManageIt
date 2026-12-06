@@ -1,0 +1,82 @@
+# Help and accessibility
+
+Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. On a laptop or smaller screen they show as icons; hover over one to see its name.
+
+## Help
+
+Pages show their controls, data and warnings, and leave the explanations out. Choose **Help** in the header to show the explanations on every page: what a section is for, how a setting works, and tips. Choose it again to hide them. The choice is kept in this browser until you change it.
+
+Some text always shows, whatever Help is set to:
+
+- Warnings about what an action does, such as deleting data, exposing something publicly or ending sessions.
+- Errors, status and empty lists.
+- Short hints a field needs, such as "One per line."
+- Everything in a confirmation dialog.
+
+The guide for each area is in the Wiki: choose the book icon in the header.
+
+## Accessibility
+
+Choose **Accessibility** in the header to open the panel. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Appearance & Reading**, which also has a text size slider with eight steps.
+
+| Section | Setting | Choices |
+|---|---|---|
+| Display | Colour Mode | System, Light or Dark. System follows your device and is the default; a choice you make is kept. |
+| Display | Contrast | System, Standard or High. System follows your device. |
+| Display | Colour Vision | Standard, Protan, Deutan, Tritan or Monochrome. Changes the colours used for status so they stay apart for that type of colour vision. |
+| Text | Size | Standard, Large or Largest. |
+| Text | Bolder Text | Makes regular text heavier. |
+| Text | Easier-To-Read Font | Uses Lexend Exa, a wider version of the app's typeface. |
+| Text | Extra Reading Space | More space between lines, letters and words. Code and terminals keep their alignment. |
+| Text | Underline Links | On by default, so links do not rely on colour. |
+| Spacing | Spacing | Compact, Comfortable or Roomy. Compact fits more on screen. |
+| Motion | Motion | Minimal, Balanced or Full. |
+| Help | Show Help Text On Pages | The same switch as the Help button. |
+
+### Status shapes
+
+Status never relies on colour alone. Under **Colour Vision** the panel shows the shapes used with status colours: a filled circle for on, a diamond for caution, and a hollow circle for off or a problem. Status text also carries an icon and words.
+
+### Motion
+
+- **Minimal**: no movement. Changes are instant or a simple fade, and loading placeholders stand still.
+- **Balanced**: short transitions, and backgrounds stay still. This is the default.
+- **Full**: all motion, including the moving background on the sign-in page.
+
+When your device asks for less motion, the app uses Minimal until you choose another setting here. Your choice then overrides the device.
+
+### Typeface
+
+The app is set in Lexend, which it serves itself, so it looks the same on every device. Code and terminals use a monospaced font. No text is smaller than 12px at the Standard size, and all text grows with the Size setting.
+
+### Messages and status
+
+- Error, success and information boxes start with an icon: a blocked circle for an error, a check for success, and an "i" for information. Errors and successes also have a coloured border and tint, so you can tell them apart without relying on colour.
+- An action you cannot use in a row's **Actions** menu stays in the menu, greyed out. You can still move to it with the keyboard, and a screen reader reads out why it is unavailable. Hover over it to see the reason.
+- The loading bar under the header waits about a third of a second before it shows, so fast pages do not flash it. Once shown, it stays for at least half a second.
+
+### Keyboard, touch and screen readers
+
+- Small buttons, such as the actions in the notifications list, respond to taps and clicks across at least 24 by 24 pixels.
+- Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
+- On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.
+- On a touch screen, the link icon beside each Wiki heading is always visible.
+- The page footer is a separate landmark from the main content, so screen readers can jump past it.
+
+### File Share
+
+The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser.
+
+## WeManageIt Desktop
+
+The desktop app has the same **Help** switch and an **Accessibility** button in its top bar. Accessibility opens the desktop's **Appearance** page, described in [WeManageIt Desktop](DESKTOP.md#appearance), with these settings from the panel: Colour Mode, Contrast (Standard or High), Colour Vision, Bolder Text, Spacing, Motion and Show Help Text On Pages, and **Reset**. They are saved on that computer.
+
+Web pages shown inside the desktop app follow the desktop's colour mode, contrast, Help, Motion, Spacing, Colour Vision and Bolder Text, and change at once when you change them in the desktop.
+
+Not in the desktop app yet:
+
+- **Text size** and **Easier-To-Read Font**. Web pages inside the desktop app keep the size and font last chosen for them.
+- **Lexend**: the desktop's own pages use Segoe UI.
+- **Extra Reading Space** and **Underline Links**.
+- **Monochrome** greys the status colours only; the teal and pink accents keep their colour.
+- **Contrast** has no System choice, and **Balanced** and **Full** motion look the same, as the desktop has no moving backgrounds.

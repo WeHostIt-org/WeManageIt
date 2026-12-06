@@ -243,6 +243,7 @@ function Display({ value }: { value: unknown }): ReactNode {
         <img
           className="result-image"
           alt="Result"
+          decoding="async"
           src={`data:${images[k]};base64,${v}`}
         />
       );
@@ -251,6 +252,7 @@ function Display({ value }: { value: unknown }): ReactNode {
         <img
           className="result-image"
           alt="Result"
+          decoding="async"
           src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(v)}
         />
       );

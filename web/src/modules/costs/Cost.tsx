@@ -285,9 +285,10 @@ function Overview({
   )
     return (
       <Empty title="No Costs Yet">
-        Costs come from provider plugins that report them (OVHcloud, Hetzner,
-        DigitalOcean, AWS) and from manual costs you add, such as licences, a
-        colocation rack or a Proxmox node's monthly cost.
+        <span className="help-text">
+          Costs come from provider plugins that report them and from manual
+          costs you add.
+        </span>
       </Empty>
     );
   return (
@@ -526,10 +527,9 @@ function BreakdownTab({
       <LiveNotice stale={stale} onReload={load} />
       <ErrorBox error={error} />
       {unattached && (
-        <p className="muted">
-          Costs WeManageIt could not tie to a Server: account costs, resources
-          it does not know, and manual costs with no target. Assign To Server
-          ties a resource's costs to a Server from now on.
+        <p className="muted help-text">
+          Costs WeManageIt could not tie to a Server. Assign To Server ties a
+          resource's costs to a Server from now on.
         </p>
       )}
       {data && data.rows.length === 0 ? (
@@ -730,9 +730,10 @@ function Budgets({ onEditing }: { onEditing: (v: boolean) => void }) {
             ) : undefined
           }
         >
-          A budget is a monthly limit on all costs, a provider, a Server, a
-          Stack, a tag or an Environment. It warns through your Alerters as
-          spend or the forecast nears it.
+          <span className="help-text">
+            A budget is a monthly limit that warns through your Alerters as
+            spend or the forecast nears it.
+          </span>
         </Empty>
       ) : (
         data && (
@@ -1080,9 +1081,10 @@ function ManualCosts({ onEditing }: { onEditing: (v: boolean) => void }) {
             </button>
           }
         >
-          Add costs no plugin reports: licences, a colocation rack, support
-          contracts, a Proxmox node's monthly cost, or a fixed monthly cost for
-          a Server.
+          <span className="help-text">
+            Add costs no plugin reports, such as licences or a fixed monthly
+            cost for a Server.
+          </span>
         </Empty>
       ) : (
         costs && (
@@ -1448,7 +1450,7 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
         <div className="form-grid">
           <Field
             label="Reporting Currency"
-            hint="Every total is shown in it; three letters, such as EUR or USD."
+            hint="Three letters, such as EUR or USD."
           >
             <input
               value={s.currency}
@@ -1524,7 +1526,7 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
           />
           Read the European Central Bank's daily reference rates
         </label>
-        <p className="muted small">
+        <p className="muted small help-text">
           An override replaces the ECB's rate for a currency from its date on. A
           closed month uses the average of its days; the current month uses the
           latest rate.

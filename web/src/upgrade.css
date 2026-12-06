@@ -1,5 +1,6 @@
 /* In-app upgrades: the full-window progress page and the header notice. */
 .upgrade-page {
+  min-height: 100vh;
   min-height: 100dvh;
   display: grid;
   place-items: center;
@@ -297,12 +298,15 @@
   background: var(--panel-raised);
   overflow: hidden;
 }
+/* The fill scales from the left (transform, not width, so it does not lay
+   the page out on every frame); the bar's own rounding clips it. */
 .maintenance-bar > span {
   display: block;
+  width: 100%;
   height: 100%;
-  border-radius: 3px;
   background: var(--cyan);
-  transition: width 0.4s;
+  transform-origin: left;
+  transition: transform var(--duration-300) var(--ease-standard);
 }
 .maintenance-bar > span[data-indeterminate] {
   opacity: 0.35;

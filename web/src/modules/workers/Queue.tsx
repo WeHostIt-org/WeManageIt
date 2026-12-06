@@ -210,9 +210,15 @@ export function QueuePanel() {
             <tr>
               <th scope="col">Pool</th>
               <th scope="col">Tags</th>
-              <th scope="col">Waiting</th>
-              <th scope="col">Oldest wait</th>
-              <th scope="col">Running</th>
+              <th scope="col" className="num">
+                Waiting
+              </th>
+              <th scope="col" className="num">
+                Oldest wait
+              </th>
+              <th scope="col" className="num">
+                Running
+              </th>
               <th scope="col">Workers</th>
             </tr>
           </thead>

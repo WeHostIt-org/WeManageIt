@@ -401,9 +401,11 @@ export default function ContainerEditor({
         </fieldset>
         <fieldset disabled={busy}>
           <legend>Storage</legend>
+          <p className="editor-hint help-text">
+            Bind paths refer to the Linux Docker host.
+          </p>
           <p className="editor-hint">
-            Bind paths refer to the Linux Docker host. Changing mount rows
-            replaces their mount options; review paths and access carefully.
+            Changing mount rows replaces their mount options.
           </p>
           {mounts.map((m, i) => (
             <div className="editor-mount-row" key={i}>
@@ -485,10 +487,7 @@ export default function ContainerEditor({
         </fieldset>
         <fieldset disabled={busy}>
           <legend>Environment & configuration</legend>
-          <Field
-            label="Environment variables"
-            hint="One KEY=value per line. Values are stored encrypted in execution snapshots."
-          >
+          <Field label="Environment variables" hint="One KEY=value per line.">
             <textarea
               name="env"
               rows={3}
@@ -498,7 +497,8 @@ export default function ContainerEditor({
           </Field>
           <Field
             label="Shared value bindings"
-            hint="One ENV_KEY=SHARED_NAME per line. Manage values in Shared configuration. Bindings override literal environment values; removing a binding removes its injected value. Redeploy to apply rotations."
+            keepHint
+            hint="One ENV_KEY=SHARED_NAME per line. Bindings override literal environment values."
           >
             <textarea
               name="bindings"
@@ -512,7 +512,8 @@ export default function ContainerEditor({
           </Field>
           <Field
             label="Command arguments"
-            hint="One argument per line, including the executable when needed. No shell quoting. Blank uses the image default; the existing entrypoint is preserved."
+            keepHint
+            hint="One argument per line. No shell quoting. Blank uses the image default."
           >
             <textarea
               name="command"
@@ -523,7 +524,7 @@ export default function ContainerEditor({
           </Field>
           <Field
             label="Additional docker run options"
-            hint="For example --memory 512m --cpus 1.5 --cap-add NET_ADMIN --health-cmd 'curl -f http://localhost/'. Limits, capabilities, devices, user, hostname, healthcheck, logging, DNS and similar options are supported; ports, storage, environment and labels use their own fields."
+            hint="For example --memory 512m --cpus 1.5. Ports, storage, environment and labels use their own fields."
           >
             <textarea
               name="args"
@@ -535,6 +536,7 @@ export default function ContainerEditor({
           </Field>
           <Field
             label="Labels"
+            keepHint
             hint="One KEY=value per line. Compose and Swarm labels are reserved."
           >
             <textarea

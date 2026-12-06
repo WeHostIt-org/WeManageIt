@@ -1,9 +1,11 @@
-// Appearance: theme, contrast and density, the desktop app's own version of
-// the web app's reading preferences (which live in the browser). Saved in
-// the settings file on this computer.
+// Appearance and accessibility: the desktop app's own version of the web
+// app's Accessibility panel (which lives in the browser). Saved in the
+// settings file on this computer, and handed to the web pages the app
+// shows (webview.rs), so they match.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Panel, Heading, Body, Small, TabKeys } from "../components/basics.slint";
+import { Panel, Heading, Body, Small, TabKeys, Button } from "../components/basics.slint";
+import { ComboBox } from "../components/inputs.slint";
 import { AppState } from "../state.slint";
 
 // A row of mutually exclusive choices: one Tab stop, Left and Right (and
@@ -11,7 +13,9 @@ import { AppState } from "../state.slint";
 component Segmented inherits HorizontalLayout {
     in property <string> label;
     in property <[string]> options;
-    in-out property <int> current;
+    // The parent keeps the choice: chosen() tells it, and the binding shows
+    // it (a Reset included).
+    in property <int> current;
     callback chosen(int);
     property <bool> ring;
     spacing: 0px;
@@ -21,7 +25,6 @@ component Segmented inherits HorizontalLayout {
             count: root.options.length;
             current: root.current;
             chosen(n) => {
-                root.current = n;
                 root.chosen(n);
             }
             ring(on) => {
@@ -50,7 +53,6 @@ component Segmented inherits HorizontalLayout {
         accessible-label: root.label + ": " + option;
         accessible-checked: i == root.current;
         accessible-action-default => {
-            root.current = i;
             root.chosen(i);
         }
         text := Text {
@@ -64,13 +66,13 @@ component Segmented inherits HorizontalLayout {
         touch := TouchArea {
             mouse-cursor: pointer;
             clicked => {
-                root.current = i;
                 root.chosen(i);
             }
         }
     }
 }
 
+// A setting's name, with its explanation when Help is on.
 component Setting inherits HorizontalLayout {
     in property <string> label;
     in property <string> description;
@@ -86,14 +88,39 @@ component Setting inherits HorizontalLayout {
             font-weight: 600;
             accessible-role: AccessibleRole.none;
         }
-        Small {
+        if AppState.help-choice && root.description != "": Small {
             text: root.description;
         }
     }
     @children
 }
 
+// A group of settings under a small heading, as the panel's sections.
+component Group inherits Panel {
+    in property <string> title;
+    VerticalLayout {
+        padding: Tokens.panel-padding;
+        spacing: 20px;
+        Text {
+            text: root.title;
+            color: Graphite.secondary;
+            font-size: Tokens.small-font;
+            font-weight: 500;
+            accessible-role: AccessibleRole.text;
+        }
+        @children
+    }
+}
+
 export component AppearancePage inherits VerticalLayout {
+    // Minimal, Balanced or Full as it applies now: Auto shows Balanced, or
+    // Minimal when the computer asks for less motion.
+    property <int> motion-now: AppState.motion-choice == 0 ? (AppState.reduce-motion ? 0 : 1) : AppState.motion-choice - 1;
+    // The box keeps its own index once chosen from; a Reset moves it back.
+    property <int> vision: AppState.colour-vision-choice;
+    changed vision => {
+        vision-box.current-index = vision;
+    }
     spacing: 16px;
     alignment: start;
     Small {
@@ -102,68 +129,129 @@ export component AppearancePage inherits VerticalLayout {
     Heading {
         text: "Appearance";
     }
-    Body {
-        text: "How WeManageIt Desktop looks on this computer. The web app keeps its own appearance in your browser.";
+    if AppState.help-choice: Body {
+        text: "How WeManageIt Desktop looks on this computer. Web pages shown in the app follow it; the web app in a browser keeps its own.";
     }
-    Panel {
-        VerticalLayout {
-            padding: 20px;
-            spacing: 20px;
-            Setting {
-                label: "Theme";
-                description: "System follows your computer's light or dark setting.";
-                Segmented {
-                    label: "Theme";
-                    options: ["System", "Light", "Dark"];
-                    current: AppState.theme-choice;
-                    chosen(i) => {
-                        AppState.theme-choice = i;
-                        AppState.appearance-changed();
-                    }
+    Group {
+        title: "Display";
+        Setting {
+            label: "Colour Mode";
+            description: "System follows your computer's light or dark setting.";
+            Segmented {
+                label: "Colour Mode";
+                options: ["System", "Light", "Dark"];
+                current: AppState.theme-choice;
+                chosen(i) => {
+                    AppState.theme-choice = i;
+                    AppState.appearance-changed();
                 }
             }
-            Setting {
+        }
+        Setting {
+            label: "Contrast";
+            description: "High strengthens text, borders and dividers.";
+            Segmented {
                 label: "Contrast";
-                description: "More contrast strengthens text, borders and dividers.";
-                Segmented {
-                    label: "Contrast";
-                    options: ["Standard", "More"];
-                    current: AppState.more-contrast-choice ? 1 : 0;
-                    chosen(i) => {
-                        AppState.more-contrast-choice = i == 1;
-                        AppState.appearance-changed();
-                    }
+                options: ["Standard", "High"];
+                current: AppState.more-contrast-choice ? 1 : 0;
+                chosen(i) => {
+                    AppState.more-contrast-choice = i == 1;
+                    AppState.appearance-changed();
                 }
             }
-            Setting {
-                label: "Density";
-                description: "Compact fits more rows on the screen; text keeps its size.";
-                Segmented {
-                    label: "Density";
-                    options: ["Comfortable", "Compact"];
-                    current: AppState.compact-choice ? 1 : 0;
-                    chosen(i) => {
-                        AppState.compact-choice = i == 1;
-                        AppState.appearance-changed();
-                    }
+        }
+        Setting {
+            label: "Colour Vision";
+            description: "Status colours move to pairs that stay apart for each type. Shapes and words show the state as well.";
+            vision-box := ComboBox {
+                width: 340px;
+                accessible-label: "Colour Vision";
+                model: ["Standard: the usual colours", "Protan: protanopia, protanomaly", "Deutan: deuteranopia, deuteranomaly", "Tritan: tritanopia, tritanomaly", "Monochrome: achromatopsia, monochromacy"];
+                current-index: AppState.colour-vision-choice;
+                selected => {
+                    AppState.colour-vision-choice = self.current-index;
+                    AppState.appearance-changed();
                 }
             }
-            Setting {
-                label: "Motion";
-                description: "Reduced stops loading animations and transitions. System follows your computer's setting.";
-                Segmented {
-                    label: "Motion";
-                    options: ["System", "Reduced"];
-                    current: AppState.reduce-motion-choice ? 1 : 0;
-                    chosen(i) => {
-                        AppState.reduce-motion-choice = i == 1;
-                        AppState.appearance-changed();
-                    }
+        }
+        Setting {
+            label: "Bolder Text";
+            description: "Lifts the weight of regular text. Headings and labels keep theirs.";
+            Segmented {
+                label: "Bolder Text";
+                options: ["Off", "On"];
+                current: AppState.bolder-text-choice ? 1 : 0;
+                chosen(i) => {
+                    AppState.bolder-text-choice = i == 1;
+                    AppState.appearance-changed();
                 }
             }
         }
     }
-    Small {
-        text: "Saved in " + AppState.settings-location;
+    Group {
+        title: "Spacing and Motion";
+        Setting {
+            label: "Spacing";
+            description: "Compact fits more on screen. Roomy puts more space between rows and panels. Text keeps its size.";
+            Segmented {
+                label: "Spacing";
+                options: ["Compact", "Comfortable", "Roomy"];
+                current: AppState.density-choice;
+                chosen(i) => {
+                    AppState.density-choice = i;
+                    AppState.appearance-changed();
+                }
+            }
+        }
+        Setting {
+            label: "Motion";
+            description: (root.motion-now == 0 ? "No movement: changes are instant." : root.motion-now == 1 ? "Short transitions, still background." : "All purposeful motion.") + (AppState.motion-choice == 0 && AppState.reduce-motion ? " Your computer asks for less motion." : "");
+            Segmented {
+                label: "Motion";
+                options: ["Minimal", "Balanced", "Full"];
+                current: root.motion-now;
+                chosen(i) => {
+                    AppState.motion-choice = i + 1;
+                    AppState.appearance-changed();
+                }
+            }
+        }
+    }
+    Group {
+        title: "Help";
+        Setting {
+            label: "Show Help Text On Pages";
+            description: "The Help button at the top of every page does the same.";
+            Segmented {
+                label: "Show Help Text On Pages";
+                options: ["Off", "On"];
+                current: AppState.help-choice ? 1 : 0;
+                chosen(i) => {
+                    AppState.help-choice = i == 1;
+                    AppState.appearance-changed();
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: start;
+        Small {
+            vertical-alignment: center;
+            text: "Saved in " + AppState.settings-location;
+        }
+        Button {
+            text: "Reset";
+            clicked => {
+                AppState.theme-choice = 2;
+                AppState.more-contrast-choice = false;
+                AppState.colour-vision-choice = 0;
+                AppState.bolder-text-choice = false;
+                AppState.density-choice = 1;
+                AppState.motion-choice = 0;
+                AppState.help-choice = false;
+                AppState.appearance-changed();
+            }
+        }
     }
 }

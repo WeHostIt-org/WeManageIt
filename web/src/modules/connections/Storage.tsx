@@ -90,10 +90,9 @@ function Configure({
         }}
       >
         <ErrorBox error={error} />
-        <p className="muted small">
-          Files are stored in a bucket or container of one of this workspace's
-          connection resources. Reads and writes use it as you, checked each
-          time, so choose one you may use.
+        <p className="muted small help-text">
+          Files are stored in a bucket of one of this workspace's resources,
+          used as you.
         </p>
         <Field label="Resource">
           <select
@@ -117,7 +116,7 @@ function Configure({
         )}
         <Field
           label="Prefix"
-          hint="Optional: a folder in the bucket for this workspace's files, such as automation/platform."
+          hint="Optional folder, such as automation/platform."
         >
           <input
             value={prefix}
@@ -340,9 +339,14 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
                 ) : undefined
               }
             >
-              {role >= 2
-                ? "Upload files here, or write them from a run with wmi.storage.write(key, data)."
-                : "Runs and operators add files here."}
+              {role >= 2 ? (
+                <span className="help-text">
+                  Upload files, or write them from a run with
+                  wmi.storage.write(key, data).
+                </span>
+              ) : (
+                "Runs and operators add files here."
+              )}
             </Empty>
           ) : (
             <TableWrap className="flush">
@@ -350,9 +354,9 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
                 <thead>
                   <tr>
                     <th>Name</th>
-                    <th>Size</th>
+                    <th className="numeric">Size</th>
                     <th>Written by</th>
-                    <th>Reads</th>
+                    <th className="numeric">Reads</th>
                     <th>Changed</th>
                     <th aria-label="Actions" />
                   </tr>

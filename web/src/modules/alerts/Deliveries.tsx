@@ -80,7 +80,7 @@ export function Deliveries() {
           </span>
         )}
       </div>
-      <p className="muted small">
+      <p className="muted small help-text">
         A failed delivery is retried after 30 seconds, then twice as long each
         time up to an hour, at most {list?.deliveries[0]?.maxAttempts ?? 8}{" "}
         times; then it gives up until you retry it.

@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../modules/observe/lib/testing";
-import { Field, TableWrap } from "./ui";
+import { Brand, Field, TableWrap } from "./ui";
 import { nextTabIndex } from "./workspace";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -91,4 +91,37 @@ test("a table wrapper is a named, focusable scroll region", () => {
     ),
     /class="table-wrap compact"/,
   );
+});
+
+test("a long hint is help text; a short or kept one always shows", () => {
+  const long = "The claim whose value names new accounts, such as email.";
+  assert.match(
+    html(
+      <Field label="Claim" hint={long}>
+        <input />
+      </Field>,
+    ),
+    /<small id="[^"]+" class="help-text">/,
+  );
+  assert.doesNotMatch(
+    html(
+      <Field label="Tenants" hint="One per line.">
+        <input />
+      </Field>,
+    ),
+    /help-text/,
+  );
+  assert.doesNotMatch(
+    html(
+      <Field label="Claim" hint={long} keepHint>
+        <input />
+      </Field>,
+    ),
+    /help-text/,
+  );
+});
+
+test("the wordmark links home only where asked", () => {
+  assert.match(html(<Brand home />), /^<a class="brand" href="\/"/);
+  assert.match(html(<Brand />), /^<div class="brand">/);
 });

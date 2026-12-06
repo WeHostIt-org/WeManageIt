@@ -136,6 +136,7 @@ export default function Settings({
             </Field>
             <Field
               label="Keep deleted items (days)"
+              keepHint
               hint="Items in the trash are removed for good afterwards."
             >
               <input
@@ -161,11 +162,10 @@ export default function Settings({
         </form>
         <section className="panel" aria-label="Members">
           <h3>Members</h3>
-          <p className="muted small">
-            Administrators have every workspace. Members read its items,
-            folders, runs and trash; workspace admins also manage members,
-            invitations, settings and folders. Only administrators create, edit,
-            run, move or restore items.
+          <p className="muted small help-text">
+            Members read the workspace&apos;s items; workspace admins also
+            manage members, settings and folders. Only administrators create,
+            edit, run, move or restore items.
           </p>
           {members.length === 0 ? (
             <p className="muted">No members yet.</p>
@@ -287,8 +287,10 @@ export default function Settings({
           )}
           {manage && (
             <p className="muted small">
-              Use an existing account's exact user name. They accept the
-              invitation under Automation.
+              Use an existing account's exact user name.{" "}
+              <span className="help-text">
+                They accept the invitation under Automation.
+              </span>
             </p>
           )}
           {manage && invitations.length > 0 && (

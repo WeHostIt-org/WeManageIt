@@ -38,8 +38,10 @@ export default function Transformations({
     <div className="oe-transforms">
       {value.length === 0 && (
         <p className="dg-note">
-          No transformations. They change the query results before the panel
-          draws them: join, reduce, filter, rename and more.
+          No transformations.{" "}
+          <span className="help-text">
+            They change the query results before the panel draws them.
+          </span>
         </p>
       )}
       <ol>
@@ -106,7 +108,7 @@ export default function Transformations({
                   </button>
                 </div>
               </header>
-              {info && <p className="dg-note">{info.description}</p>}
+              {info && <p className="dg-note help-text">{info.description}</p>}
               <JsonOpt
                 label={`${name} options`}
                 value={t.options ?? {}}

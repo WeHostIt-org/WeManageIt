@@ -135,10 +135,9 @@ export function ValkeyCore({
       meta={status && <Status tone={tone}>{label}</Status>}
       className="valkey-core"
     >
-      <p className="muted">
+      <p className="muted help-text">
         Core replicas share sign-in rate limits, live updates and execution
-        wake-ups through Valkey. Without it, or while it is unreachable, each
-        Core keeps them in process and in Postgres.
+        wake-ups through Valkey.
       </p>
       <LiveNotice
         stale={stale}

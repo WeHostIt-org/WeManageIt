@@ -159,8 +159,7 @@ export default function Incidents({ role }: { role: Role }) {
       <ErrorBox error={error} />
       {incidents && incidents.length === 0 ? (
         <Empty title="No Incidents" action={newButton}>
-          When something goes wrong, tell the visitors of your status pages what
-          is happening and keep them updated until it is resolved.
+          Tell status page visitors when something goes wrong.
         </Empty>
       ) : (
         <>

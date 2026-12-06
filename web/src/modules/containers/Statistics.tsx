@@ -202,8 +202,12 @@ export function ContainerStatistics({
                 <thead>
                   <tr>
                     <th scope="col">Interface</th>
-                    <th scope="col">Received</th>
-                    <th scope="col">Sent</th>
+                    <th scope="col" className="numeric">
+                      Received
+                    </th>
+                    <th scope="col" className="numeric">
+                      Sent
+                    </th>
                     <th scope="col">Errors and drops</th>
                   </tr>
                 </thead>
@@ -351,11 +355,21 @@ export function EngineStatistics({
             <thead>
               <tr>
                 <th scope="col">Container</th>
-                <th scope="col">CPU</th>
-                <th scope="col">Memory</th>
-                <th scope="col">Network</th>
-                <th scope="col">Disk I/O</th>
-                <th scope="col">Processes</th>
+                <th scope="col" className="numeric">
+                  CPU
+                </th>
+                <th scope="col" className="numeric">
+                  Memory
+                </th>
+                <th scope="col" className="numeric">
+                  Network
+                </th>
+                <th scope="col" className="numeric">
+                  Disk I/O
+                </th>
+                <th scope="col" className="numeric">
+                  Processes
+                </th>
               </tr>
             </thead>
             <tbody>

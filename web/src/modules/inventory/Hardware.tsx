@@ -113,8 +113,7 @@ export default function Hardware() {
             )
           }
         >
-          Servers with host management report their vendor, model and serial;
-          add other equipment by hand or import a CSV.
+          No equipment recorded yet.
         </Empty>
       ) : (
         <TableWrap>

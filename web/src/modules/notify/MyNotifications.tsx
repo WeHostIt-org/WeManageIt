@@ -155,7 +155,6 @@ export function MyNotifications() {
     <div className="workspace-page notify-page">
       <ResourceHeader
         title="My Notifications"
-        meta="What reaches you, where, and when."
         actions={
           <>
             {muted && saved?.mutedUntil && (
@@ -217,8 +216,7 @@ export function MyNotifications() {
             <div className="notify-my-methods">
               {methods?.length === 0 && (
                 <p className="muted notify-small">
-                  No contact methods yet. Your inbox works without one; add
-                  email, SMS, a push app or chat to be reached elsewhere.
+                  No contact methods yet. Your inbox works without one.
                 </p>
               )}
               {methods?.map((c) => (
@@ -242,7 +240,7 @@ export function MyNotifications() {
                   </Button>
                 </div>
               ))}
-              <p className="muted notify-small">
+              <p className="muted notify-small help-text">
                 The same contact methods page you about incidents; remove or set
                 their paging on My On-Call.
               </p>
@@ -314,8 +312,15 @@ export function MyNotifications() {
                 </tbody>
               </table>
             </TableWrap>
-            <p className="muted notify-small notify-my-foot">
-              Critical events are never held for a digest or quiet hours.
+            <p
+              className={
+                "muted notify-small notify-my-foot" +
+                (saved.requiredRoutes.length > 0 ? "" : " help-text")
+              }
+            >
+              <span className="help-text">
+                Critical events are never held for a digest or quiet hours.
+              </span>
               {saved.requiredRoutes.length > 0 && (
                 <>
                   {" "}
@@ -511,7 +516,7 @@ export function QuietHoursField({
         <div>
           <strong>Quiet Hours</strong>
           <div>{quietText(value)}</div>
-          <p className="muted notify-small">
+          <p className="muted notify-small help-text">
             Critical notifications still arrive unless a route says otherwise.
           </p>
         </div>
@@ -688,7 +693,8 @@ export function AddRow({
       >
         <Field
           label="Event Types"
-          hint="An event type such as gitlab.pipeline.failed, or a glob such as gitlab.*. Suggestions come from the event types Core knows."
+          keepHint
+          hint="An event type such as gitlab.pipeline.failed, or a glob such as gitlab.*."
         >
           <input
             className="notify-mono"
@@ -707,7 +713,7 @@ export function AddRow({
           ))}
         </datalist>
         <ErrorBox error={error} />
-        <p className="muted notify-small">
+        <p className="muted notify-small help-text">
           The new row starts as a copy of Default, so nothing changes until a
           box is changed.
         </p>

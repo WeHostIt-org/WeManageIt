@@ -314,7 +314,7 @@ function Editor({
             </Field>
             <Field
               label="Arguments"
-              hint="Merging passes the query, path parameters and a JSON body as arguments, checked against the inputs. A preprocessor Action receives the request and returns the arguments."
+              hint="Merging passes the query, path parameters and JSON body, checked against the inputs."
             >
               <select
                 value={v.input}
@@ -524,9 +524,10 @@ function Files({ route, close }: { route: Route; close: () => void }) {
   return (
     <Modal title={`${route.name} · Files`} onClose={close}>
       <ErrorBox error={error} />
-      <p className="muted">
-        Uploading replaces every file. A folder serves its index.html. Pages are
-        sandboxed: they cannot act as signed-in users.
+      <p className="muted">Uploading replaces every file.</p>
+      <p className="muted help-text">
+        A folder serves its index.html. Pages are sandboxed: they cannot act as
+        signed-in users.
       </p>
       <div className="form-actions">
         <label className="button">
@@ -649,7 +650,7 @@ function Tokens({
         </button>
       </div>
       <ErrorBox error={error} />
-      <p className="muted">
+      <p className="muted help-text">
         Send a token as Authorization: Bearer or ?token=. Action and Flow
         endpoints: POST /hooks/actions/&lt;id&gt; or /hooks/flows/&lt;id&gt;
         (add /wait for the result); they run as the token's creator.
@@ -824,8 +825,7 @@ export default function Routes({
             ) : undefined
           }
         >
-          Give an Action or Flow its own URL, with a method, path parameters and
-          its own authentication.
+          Give an Action or Flow its own URL.
         </Empty>
       ) : (
         <div className="procedure-list">
@@ -973,8 +973,9 @@ export default function Routes({
           title={`${secret.route} · Signing Secret`}
           onClose={() => setSecret(null)}
         >
-          <p>
-            Shown once. Send X-WMI-Timestamp (unix seconds, within 5 minutes),
+          <p>Shown once.</p>
+          <p className="help-text">
+            Send X-WMI-Timestamp (unix seconds, within 5 minutes),
             X-WMI-Delivery (an ID unique to each delivery) and X-WMI-Signature:
             sha256= and the hex HMAC-SHA256 of timestamp.delivery.METHOD.
             path?query.body, where path?query is the request URI, such as

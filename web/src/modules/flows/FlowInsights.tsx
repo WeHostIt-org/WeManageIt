@@ -230,9 +230,9 @@ export function SavedTimeField({
           />
           <span className="muted">minutes</span>
         </div>
-        <small id={id + "-hint"}>
+        <small id={id + "-hint"} className={flowId ? "help-text" : undefined}>
           {flowId
-            ? "How long this would take someone by hand. It counts for each successful run, but not for tests. Empty leaves this Flow out of time saved."
+            ? "How long this would take someone by hand, for each successful run. Empty leaves this Flow out of time saved."
             : "Save the Flow first."}
         </small>
       </div>

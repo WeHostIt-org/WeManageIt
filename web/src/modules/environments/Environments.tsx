@@ -230,16 +230,10 @@ export function EnvironmentForm({
       <Modal title="Connect an Environment" onClose={onClose}>
         {choice}
         <div>
-          <p>
-            A host you cannot install an agent on, such as a NAS or a customer's
-            server, can be watched through a read-only Docker socket proxy.
-            {currentEdition().product} then reads its containers' state for
-            container monitors, and nothing else.
-          </p>
-          <p>
-            These hosts are not environments: they can be watched but not
-            managed, so they do not appear in Infrastructure. You add them under
-            Status.
+          <p className="help-text">
+            A host you cannot install an agent on, such as a NAS, can be watched
+            through a read-only Docker socket proxy. It is not managed and does
+            not appear in Infrastructure.
           </p>
           <div className="form-actions">
             <button type="button" onClick={onClose}>
@@ -300,7 +294,8 @@ export function EnvironmentForm({
           <>
             <Field
               label="Kubeconfig"
-              hint="Paste it, or choose a file. Embedded certificates and tokens are needed: kubectl config view --minify --flatten --raw. Only the chosen context's credentials are stored, encrypted."
+              keepHint
+              hint="Paste it or choose a file. It must embed certificates and tokens: kubectl config view --minify --flatten --raw."
             >
               <textarea
                 rows={6}
@@ -360,6 +355,7 @@ export function EnvironmentForm({
           </>
         ) : (
           <Field
+            keepHint
             label={
               type === "kubernetes"
                 ? "Kubernetes API server"
@@ -370,7 +366,7 @@ export function EnvironmentForm({
                 ? "Managed by an outbound agent. Connection identity cannot be changed."
                 : type === "kubernetes"
                   ? "HTTPS address of the API server, such as https://k8s.example.com:6443."
-                  : "Use a mounted local socket (Docker: unix:///var/run/docker.sock; Podman: unix:///run/podman/podman.sock, or a rootless one under /run/user/<uid>/) or an HTTPS Docker API secured with client certificates."
+                  : "A local socket (unix:///var/run/docker.sock, or unix:///run/podman/podman.sock for Podman) or an HTTPS Docker API with client certificates."
             }
           >
             <input

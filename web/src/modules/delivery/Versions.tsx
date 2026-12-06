@@ -261,7 +261,9 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
         {!loaded && <LoadingPlaceholder label="Loading versions…" inset />}
         {loaded && list.length === 0 && (
           <Empty title="No Versions Yet">
-            Deploying an item keeps a version of it here.
+            <span className="help-text">
+              Deploying an item keeps a version of it here.
+            </span>
           </Empty>
         )}
       </TableWrap>

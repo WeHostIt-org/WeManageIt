@@ -306,8 +306,7 @@ function ConnectPanel({ me }: { me: Me }) {
       <div className="panel-body fs-form">
         {list.length === 0 ? (
           <p className="muted">
-            No file programs are turned on for this server yet. Use this page to
-            upload and download.
+            No file programs are turned on for this server yet.
           </p>
         ) : (
           <>
@@ -348,16 +347,16 @@ function ConnectDetail({ c, me }: { c: Connect; me: Me }) {
     return (
       <>
         <CopyRow text={c.url} />
-        <p>
+        <p className="help-text">
           <strong>Windows:</strong> File Explorer → This PC → Map Network Drive
           → paste the address → sign in with your username and file access
           password.
         </p>
-        <p>
+        <p className="help-text">
           <strong>macOS:</strong> Finder → Go → Connect To Server (⌘K) → paste
           the address.
         </p>
-        <p className="muted">
+        <p className="muted help-text">
           Large uploads are faster and resumable on this page or over SFTP.
         </p>
       </>
@@ -497,6 +496,7 @@ function KeyDialog({
         <ErrorBox error={error} />
         <Field
           label="Public Key"
+          keepHint
           hint="Paste the contents of ~/.ssh/id_ed25519.pub. Never the private key."
         >
           <textarea

@@ -139,12 +139,56 @@ pub async fn proxy(client: Option<Client>, request: http::Request<Vec<u8>>) -> R
     }
 }
 
+/// The desktop's appearance and accessibility settings as the web page
+/// takes them (web/src/lib/embed.ts, `EmbedHost`), so a page shown in the
+/// app matches the app. Text size and the easier-to-read font are not
+/// desktop settings, so the page keeps its own for those.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Look {
+    pub dark: bool,
+    pub contrast: bool,
+    pub help: bool,
+    /// "auto", "minimal", "balanced" or "full".
+    pub motion: &'static str,
+    /// "compact", "comfortable" or "roomy".
+    pub density: &'static str,
+    /// One of wmi_desktop_core::settings::COLOUR_VISIONS.
+    pub colour_vision: &'static str,
+    pub bolder_text: bool,
+}
+
+impl Default for Look {
+    fn default() -> Look {
+        Look { dark: true, contrast: false, help: false, motion: "auto", density: "comfortable", colour_vision: "standard", bolder_text: false }
+    }
+}
+
+impl Look {
+    fn json(&self) -> Value {
+        json!({
+            "theme": if self.dark { "dark" } else { "light" },
+            "contrast": if self.contrast { "more" } else { "standard" },
+            "help": self.help,
+            "motion": self.motion,
+            "density": self.density,
+            "colourVision": self.colour_vision,
+            "bolderText": self.bolder_text,
+        })
+    }
+}
+
 /// The script run before the web app on every page: it tells the web app
-/// it is embedded (page, theme), and replaces `EventSource` with one the
-/// app feeds.
-pub fn init_script(page: &str, dark: bool, contrast: bool) -> String {
-    let host = json!({ "page": page, "theme": if dark { "dark" } else { "light" }, "contrast": if contrast { "more" } else { "standard" } });
+/// it is embedded (page, appearance), and replaces `EventSource` with one
+/// the app feeds.
+pub fn init_script(page: &str, look: &Look) -> String {
+    let mut host = look.json();
+    host["page"] = json!(page);
     format!("(function(){{var host={host};{BRIDGE}}})();")
+}
+
+/// The call that updates an open page's appearance (the bridge's setLook).
+fn set_look_script(look: &Look) -> String {
+    format!("window.__WMI_EMBED__&&window.__WMI_EMBED__.setLook({})", look.json())
 }
 
 const BRIDGE: &str = r#"
@@ -175,7 +219,7 @@ window.EventSource = Bridged;
 host.desktop = true;
 host.deliver = function (id, t, data) { var s = streams.get(id); if (s) s._emit(t, data); };
 host.ended = function (id) { var s = streams.get(id); if (!s) return; s.readyState = 2; streams.delete(id); s._emit("error", ""); };
-host.setTheme = function (theme, contrast) { host.theme = theme; host.contrast = contrast; window.dispatchEvent(new CustomEvent("wmi-embed-theme")); };
+host.setLook = function (look) { for (var k in look) host[k] = look[k]; window.dispatchEvent(new CustomEvent("wmi-embed-theme")); };
 window.__WMI_EMBED__ = host;
 post({ op: "reset" });
 "#;
@@ -222,8 +266,7 @@ impl Pane {
         window: &impl wry::raw_window_handle::HasWindowHandle,
         data_dir: Option<std::path::PathBuf>,
         rt: tokio::runtime::Handle,
-        dark: bool,
-        contrast: bool,
+        look: &Look,
         page: &str,
         on_ask: impl Fn(Ask) + 'static,
     ) -> wry::Result<Pane> {
@@ -232,8 +275,8 @@ impl Pane {
         let shared = client.clone();
         let builder = WebViewBuilder::new_with_web_context(&mut context)
             .with_visible(false)
-            .with_background_color(if dark { (15, 18, 21, 255) } else { (243, 245, 247, 255) })
-            .with_initialization_script(init_script(page, dark, contrast))
+            .with_background_color(if look.dark { (15, 18, 21, 255) } else { (243, 245, 247, 255) })
+            .with_initialization_script(init_script(page, look))
             .with_asynchronous_custom_protocol("wmi".into(), move |_id, request, responder| {
                 let client = shared.read().ok().and_then(|c| c.clone());
                 rt.spawn(async move { responder.respond(proxy(client, request).await) });
@@ -291,13 +334,9 @@ impl Pane {
         let _ = self.view.set_visible(visible);
     }
 
-    pub fn set_theme(&self, dark: bool, contrast: bool) {
-        let js = format!(
-            "window.__WMI_EMBED__&&window.__WMI_EMBED__.setTheme({},{})",
-            json!(if dark { "dark" } else { "light" }),
-            json!(if contrast { "more" } else { "standard" })
-        );
-        let _ = self.view.evaluate_script(&js);
+    /// Hands the page the app's appearance; it applies it at once.
+    pub fn set_look(&self, look: &Look) {
+        let _ = self.view.evaluate_script(&set_look_script(look));
     }
 
     /// Hands one event of stream `id` to the page.
@@ -382,8 +421,29 @@ mod tests {
 
     #[test]
     fn the_script_carries_no_secrets() {
-        let s = init_script("/#Boards", true, false);
+        let s = init_script("/#Boards", &Look::default());
         assert!(s.contains("\"theme\":\"dark\"") && s.contains("EventSource"));
         assert!(!s.to_lowercase().contains("cookie"));
+    }
+
+    #[test]
+    fn the_page_gets_every_setting() {
+        let look = Look { dark: false, contrast: true, help: true, motion: "minimal", density: "roomy", colour_vision: "tritan", bolder_text: true };
+        let s = init_script("/#Boards", &look);
+        for part in [
+            "\"page\":\"/#Boards\"",
+            "\"theme\":\"light\"",
+            "\"contrast\":\"more\"",
+            "\"help\":true",
+            "\"motion\":\"minimal\"",
+            "\"density\":\"roomy\"",
+            "\"colourVision\":\"tritan\"",
+            "\"bolderText\":true",
+        ] {
+            assert!(s.contains(part), "{part}");
+        }
+        let live = set_look_script(&look);
+        assert!(live.starts_with("window.__WMI_EMBED__&&window.__WMI_EMBED__.setLook({") && live.contains("\"density\":\"roomy\""));
+        assert!(!live.contains("page"));
     }
 }

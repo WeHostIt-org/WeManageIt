@@ -126,11 +126,9 @@ export function OpenTelemetry() {
         <Waypoints size={20} />
         OpenTelemetry
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         Sends traces of API requests, executions and outbound HTTP requests, and
         Core&apos;s service logs, to an OpenTelemetry collector over OTLP/HTTP.
-        Requests that carry a <code>traceparent</code> header continue their
-        caller&apos;s trace, and outbound requests carry one while export is on.
       </p>
       <p>
         {!s.enabled ? (
@@ -170,7 +168,7 @@ export function OpenTelemetry() {
         <div className="form-grid">
           <Field
             label="Collector endpoint"
-            hint="Its OTLP/HTTP address, such as https://otel.example.org:4318. Traces go to /v1/traces and logs to /v1/logs."
+            hint="Its OTLP/HTTP address, such as https://otel.example.org:4318."
           >
             <input
               value={endpoint}
@@ -219,7 +217,9 @@ export function OpenTelemetry() {
         <fieldset className="otel-headers">
           <legend>Headers</legend>
           <p className="muted small">
-            Sent with every export, such as Authorization or an API key header.
+            <span className="help-text">
+              Sent with every export, such as Authorization.
+            </span>{" "}
             Values are stored encrypted and never shown; leave one empty to keep
             it.
           </p>

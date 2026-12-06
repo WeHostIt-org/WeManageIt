@@ -362,7 +362,7 @@ function PromQLEditor({
                       }
                     />
                   )}
-                  <small className="muted">{spec.hint}</small>
+                  <small className="muted help-text">{spec.hint}</small>
                   <button
                     type="button"
                     className="icon-button"

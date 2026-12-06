@@ -62,7 +62,7 @@ export default function EmbedPolicy() {
         <form className="wv-policy" onSubmit={save}>
           <Field
             label="Who may embed any address"
-            hint="Everyone else may embed the allowed hosts below, your Servers' own addresses and WeManageIt's. Container pages found on Servers follow each person's access to that Server."
+            hint="Everyone else may embed only the allowed hosts, your Servers' addresses and WeManageIt's."
           >
             <select
               value={policy.anyUrlRole}
@@ -77,7 +77,8 @@ export default function EmbedPolicy() {
           </Field>
           <Field
             label="Allowed hosts"
-            hint="One per line: a host such as status.example.com, or *.example.com for every host under it. Add your reverse proxy's domains here."
+            keepHint
+            hint="One per line, such as status.example.com or *.example.com."
           >
             <textarea
               rows={5}
@@ -97,10 +98,9 @@ export default function EmbedPolicy() {
             />
             <span>
               <strong>Allow plain http:// addresses</strong>
-              <small>
-                Many self-hosted apps have no certificate. When WeManageIt
-                itself is served over https://, browsers open http:// pages in
-                their own tab instead.
+              <small className="help-text">
+                When WeManageIt uses https://, browsers open http:// pages in
+                their own tab.
               </small>
             </span>
           </label>
@@ -112,17 +112,16 @@ export default function EmbedPolicy() {
             />
             <span>
               <strong>Let WeManageIt check pages</strong>
-              <small>
-                WeManageIt fetches a page when it is added to read its title and
-                icon, and to see whether it refuses to be framed, so the board
-                can say so instead of showing a blank tile. It never connects to
-                loopback, link-local or cloud metadata addresses.
+              <small className="help-text">
+                WeManageIt fetches each added page to read its title and icon
+                and see whether it can be framed. It never connects to loopback,
+                link-local or cloud metadata addresses.
               </small>
             </span>
           </label>
-          <p className="wv-quiet">
-            Pages already on boards stay when the policy tightens; they show as
-            blocked until the policy allows them again.
+          <p className="wv-quiet help-text">
+            Pages already on boards show as blocked until the policy allows them
+            again.
           </p>
           <div className="form-actions">
             <span className="wv-quiet" role="status">

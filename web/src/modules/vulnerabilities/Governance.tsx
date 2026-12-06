@@ -340,10 +340,9 @@ export function Exceptions({
   return (
     <>
       <div className="toolbar">
-        <span className="muted">
-          Approved exceptions cover findings until they expire, or until a
-          covered finding changes: another version, a higher severity or new
-          exploitation.
+        <span className="muted help-text">
+          Approved exceptions cover findings until they expire or a covered
+          finding changes.
           {data.policy.secondApprover &&
             " Someone other than the requester approves."}
         </span>
@@ -880,13 +879,15 @@ export function Plans({
       {plans?.length === 0 &&
         (archived ? (
           <Empty title="No Archived Plans">
-            Archived plans keep their runs and audit history, and can be
-            restored.
+            <span className="help-text">
+              Archived plans keep their history and can be restored.
+            </span>
           </Empty>
         ) : (
           <Empty title="No Remediation Plans">
-            A plan turns open findings into steps: package upgrades, fixed
-            images, rebuilds, mitigations and documented no-fix conditions.
+            <span className="help-text">
+              A plan turns open findings into steps.
+            </span>
           </Empty>
         ))}
       {plans && plans.length > 0 && shown.length === 0 && (
@@ -1230,9 +1231,8 @@ const hostLabels: Record<string, [string, string]> = {
 export function CoverageTab({ data }: { data: Overview }) {
   return (
     <>
-      <p className="muted">
-        What the last scan of each Server covered, kept apart from what it
-        found: a Server with no findings is only covered if it was scanned.
+      <p className="muted help-text">
+        A Server with no findings is only covered if it was scanned.
       </p>
       <TableWrap>
         <table aria-label="Coverage">

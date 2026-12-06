@@ -418,7 +418,7 @@ export default function StackWorkspace({
                     </p>
                     <p className="panel-text">
                       {source.owner.gitOnly
-                        ? "Git-only: manual saves are refused. Change the Compose file in Git, review it there, then the sync deploys the reviewed commit."
+                        ? "Git-only: manual saves are refused. Change the Compose file in Git; the sync deploys it."
                         : "Changes made here are overwritten by the next sync. Prefer a reviewed change in Git."}
                     </p>
                     <button
@@ -473,7 +473,7 @@ export default function StackWorkspace({
                         ],
                       ]}
                     />
-                    <p className="panel-text">
+                    <p className="panel-text help-text">
                       Each deploy fetches the commit with its files and runs
                       Compose in a project directory on the Server. Change the
                       repository and file paths under Configuration.
@@ -498,7 +498,7 @@ export default function StackWorkspace({
                         ["Version", `v${source.version}`],
                       ]}
                     />
-                    <p className="panel-text">
+                    <p className="panel-text help-text">
                       Edits are validated before saving and deploy only when you
                       choose Deploy. Each save keeps a new version.
                     </p>

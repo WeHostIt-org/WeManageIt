@@ -272,6 +272,7 @@ pub fn render(s: &AppState, infra: &Infra, admin: bool, now: i64) -> Vec<usize> 
     s.set_infra_on(true);
     s.set_list_main_title(SharedString::new());
     s.set_empty_title(SharedString::new());
+    s.set_list_description_keep(true);
     s.set_list_description(
         if o.generated_at.is_empty() { "●  Live".to_string() } else { format!("●  Live · updated {}", freshness(&o.generated_at, now)) }.into(),
     );

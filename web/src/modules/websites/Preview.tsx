@@ -186,8 +186,7 @@ function Lane({
                     })}
                   </time>{" "}
                   (<Ago at={preview.expiresAt} />
-                  ). It is a copy built from the site's source; the live site is
-                  not touched.
+                  ). The live site is not touched.
                 </p>
               </div>
             ) : (
@@ -222,10 +221,10 @@ function Lane({
             )}
           </>
         ) : (
-          <p className="muted pv-empty">
+          <p className="muted pv-empty help-text">
             {source === "draft"
-              ? "Build the draft to see the site with your unpublished changes, exactly as its own code renders them."
-              : "Build what is live now, from the deployed commit, to compare against the draft."}
+              ? "Build the draft to see your unpublished changes."
+              : "Build what is live now to compare against the draft."}
           </p>
         )}
         <div className="button-row pv-actions">
@@ -339,10 +338,9 @@ export default function PreviewPage({
       <div className="section-title">
         <div>
           <h1>Preview</h1>
-          <p>
-            Each preview is built from the site's own source with its Dockerfile
-            and served at its own address, apart from WeManageIt, with no
-            production settings or secrets. Previews stop by themselves.
+          <p className="help-text">
+            Previews are built from the site's source, with no production
+            settings or secrets, and stop by themselves.
           </p>
         </div>
       </div>

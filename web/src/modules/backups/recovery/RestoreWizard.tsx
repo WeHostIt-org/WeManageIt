@@ -396,7 +396,7 @@ export default function RestoreWizard({
                     Nothing that exists is changed.
                   </p>
                 )}
-                <p className="muted">
+                <p className="muted help-text">
                   The Server plans again first and stops without writing
                   anything if its{" "}
                   {plan.kind === "machine" ? "disks" : "containers or volumes"}{" "}
@@ -746,7 +746,7 @@ function RunProgress({
         {output.split("\n").slice(-200).join("\n") || "Waiting for output…"}
       </pre>
       {tone === "good" && (
-        <p className="muted">
+        <p className="muted help-text">
           Check the application, such as its health check or a query, before
           relying on it.
         </p>

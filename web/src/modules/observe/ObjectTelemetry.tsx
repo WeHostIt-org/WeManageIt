@@ -143,7 +143,7 @@ export default function ObjectTelemetry({
           onChange={setRange}
           onRefresh={() => setTick((t) => t + 1)}
         />
-        <span className="muted ox-small">
+        <span className="muted ox-small help-text">
           Scoped to this {kind}; deploys and executions are marked on the
           charts.
         </span>
@@ -164,9 +164,11 @@ export default function ObjectTelemetry({
           (s) => s.loaded && !s.error && !s.frames.some((f) => rowsOf(f) > 0),
         ) ? (
           <p className="muted">
-            No {host ? "host" : "container"} metrics in this time range.
-            Agent-managed Servers send them while telemetry collection is on for
-            the Server.
+            No {host ? "host" : "container"} metrics in this time range.{" "}
+            <span className="help-text">
+              Agent-managed Servers send them while telemetry collection is on
+              for the Server.
+            </span>
           </p>
         ) : (
           <div className="ox-object-charts">
@@ -218,10 +220,7 @@ export default function ObjectTelemetry({
             />
           )}
         </Panel>
-        <Panel
-          title="Recent Deploys"
-          meta="Deploys and executions in this time range"
-        >
+        <Panel title="Recent Deploys">
           <DeployList
             items={deploys.annotations}
             error={deploys.error}
@@ -231,7 +230,6 @@ export default function ObjectTelemetry({
       </div>
       <Panel
         title="Traces"
-        meta="Recent traces from this object"
         action={
           <OpenInExplore
             ref_={object}
@@ -260,11 +258,13 @@ export default function ObjectTelemetry({
         ) : (
           <p className="muted">
             No traces in this time range.{" "}
-            {kind === "Server"
-              ? "Spans sent through this Server's agent are matched to it."
-              : kind === "Stack"
-                ? "Spans are matched to a Stack by the OpenTelemetry resource attribute service.namespace set to the Stack's name."
-                : "Spans are matched to a container by the OpenTelemetry resource attribute container.name."}
+            <span className="help-text">
+              {kind === "Server"
+                ? "Spans sent through this Server's agent are matched to it."
+                : kind === "Stack"
+                  ? "Spans are matched to a Stack by the OpenTelemetry resource attribute service.namespace set to the Stack's name."
+                  : "Spans are matched to a container by the OpenTelemetry resource attribute container.name."}
+            </span>
           </p>
         )}
       </Panel>

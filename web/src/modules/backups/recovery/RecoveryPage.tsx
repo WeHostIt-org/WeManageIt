@@ -130,15 +130,18 @@ export default function RecoveryPage({
         />
         <Panel
           title="Containers and Machines"
-          meta="Restore to the same or another Server, or to new hardware"
+          meta={
+            <span className="help-text">
+              Restore to the same or another Server, or to new hardware
+            </span>
+          }
           flush
         >
           {items && items.length === 0 ? (
             <div className="quiet-state">
               <Empty title="Nothing to Restore Whole Yet">
                 Add a <strong>container</strong> or{" "}
-                <strong>whole machine</strong> source to a backup policy under
-                Policies. Files and volumes restore from Snapshots.
+                <strong>whole machine</strong> source to a backup policy.
               </Empty>
             </div>
           ) : (
@@ -152,7 +155,9 @@ export default function RecoveryPage({
                   <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Newest point</th>
-                    <th scope="col">Points</th>
+                    <th scope="col" className="numeric">
+                      Points
+                    </th>
                     <th scope="col">Restore test</th>
                     <th scope="col">
                       <span className="sr-only">Actions</span>
@@ -236,14 +241,11 @@ export default function RecoveryPage({
         </Panel>
         <div className="rc-lower">
           <RecoveryMedia />
-          <Panel title="Virtual Machines">
+          <Panel title="Virtual Machines" className="help-text">
             <p className="rc-note">
               A Server that is a Proxmox VE guest can also be imaged by its
-              hypervisor: a vzdump snapshot backup, application-consistent with
-              the QEMU guest agent, restored as a new guest or over the stopped
-              original. Use <strong>Infrastructure → Proxmox → Backups</strong>;
-              Verify restores it into a temporary guest, which is a real boot
-              test.
+              hypervisor under{" "}
+              <strong>Infrastructure → Proxmox → Backups</strong>.
             </p>
           </Panel>
         </div>

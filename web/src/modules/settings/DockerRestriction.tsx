@@ -238,13 +238,14 @@ export function DockerRestriction() {
     >
       {heading}
       <p className="muted small">
-        An agent started with <code>-docker-restricted</code> refuses, whatever
-        Core sends, what would give Core the host through Docker: privileged
-        containers, host paths, host namespaces, devices, added capabilities,
-        Docker plugins and image builds. Git Stacks and repository projects
-        still run; their Compose files are checked on the server. New installs
-        turn it on unless the install command turns it off. Existing servers
-        keep their options until you change them.
+        An agent started with <code>-docker-restricted</code> refuses what would
+        give Core the host through Docker: privileged containers, host paths,
+        host namespaces, devices, added capabilities, Docker plugins and image
+        builds.
+      </p>
+      <p className="muted small help-text">
+        Git Stacks and repository projects still run. New installs turn it on
+        unless the install command turns it off.
       </p>
       {o.servers.length === 0 ? (
         <p className="muted">No approved Docker servers.</p>
@@ -307,7 +308,7 @@ export function DockerRestriction() {
               >
                 {all ? "Checking…" : "Check Connected Servers"}
               </button>
-              <span className="muted small">
+              <span className="muted small help-text">
                 Asks each connected, unrestricted server&rsquo;s Docker engine.
                 Servers that are offline or asleep are skipped and named.
               </span>
@@ -344,23 +345,20 @@ export function DockerRestriction() {
         </>
       )}
       <div className="note">
-        <p className="muted small">
-          To restrict a server, run the installer on it:{" "}
+        <p className="muted small help-text">
+          To restrict a server, run the installer on it with the server&rsquo;s
+          other options too, since <code>--update-options</code> sets exactly
+          the options given:{" "}
           <code>
             curl -fsSL {core}/agent/v1/install.sh | sudo sh -s --
             --update-options --docker-restricted
-          </code>{" "}
-          followed by the server&rsquo;s other options (such as{" "}
-          <code>--host-management</code> or <code>--backups</code>), since{" "}
-          <code>--update-options</code> sets exactly the options given. For an
-          agent in a container, add <code>-docker-restricted</code> to its
-          command in <code>/opt/wemanageit-agent/compose.yaml</code> and
-          recreate it. Turning it on does not stop running containers; Core can
-          no longer create the ones listed above, and image builds on that
-          server stop. See <code>docs/AGENT-SETUP.md</code>, What the
-          agent&rsquo;s options do and do not protect.
+          </code>
         </p>
         <p className="muted small">
+          Turning it on does not stop running containers, but Core can no longer
+          create the ones listed above, and image builds on that server stop.
+        </p>
+        <p className="muted small help-text">
           &ldquo;Not reported&rdquo; agents are older than this release; update
           them to see what they run with.
         </p>
@@ -508,11 +506,10 @@ function Row({
                 href={(x) => `#stack/${part(x.id)}`}
               />
               {t!.containers > 0 && (
-                <p className="muted small">
-                  The agent&rsquo;s own container is not listed: Core never
-                  creates it. Containers are checked as Docker inspects them;
-                  they keep running under the restriction, but Core could not
-                  create them again (for example on a redeploy or an update).
+                <p className="muted small help-text">
+                  The agent&rsquo;s own container is not listed. Listed
+                  containers keep running, but Core could not create them again,
+                  for example on a redeploy or an update.
                 </p>
               )}
             </div>

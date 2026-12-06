@@ -144,15 +144,13 @@ function SnapshotList({ admin }: { admin: boolean }) {
         </label>
         <button type="submit">Open</button>
       </form>
-      <p className="muted ox-small">
+      <p className="muted ox-small help-text">
         Snapshot keys are stored only as a digest, so a snapshot opens from the
-        link it was shared with. Share a dashboard's snapshot from its Share
-        menu.
+        link it was shared with.
       </p>
       {list.data && list.data.length === 0 && (
         <Empty title="No Snapshots">
-          A snapshot freezes a dashboard with its data for every signed-in
-          person with the link, for up to 30 days.
+          Share a dashboard's snapshot from its Share menu.
         </Empty>
       )}
       {list.data && list.data.length > 0 && (
@@ -291,8 +289,11 @@ function SnapshotView({
       )}
       {data && (
         <p className="ox-note" role="note">
-          This snapshot holds data as it was when taken. Everyone signed in with
-          the link sees the same data.
+          This snapshot holds data as it was when taken.
+          <span className="help-text">
+            {" "}
+            Everyone signed in with the link sees the same data.
+          </span>
         </p>
       )}
       <div className="ox-snapshot-grid">

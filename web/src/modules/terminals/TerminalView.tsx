@@ -59,8 +59,7 @@ export default function TerminalView({
     const updateReading = () => {
       term.options.fontSize = readingFontSize();
       term.options.cursorBlink =
-        document.documentElement.dataset.reduceMotion !== "true" &&
-        !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        document.documentElement.dataset.reduceMotion !== "true";
       const dark = resolved().theme === "dark";
       term.options.theme = {
         background: dark ? "#0f1215" : "#ffffff",

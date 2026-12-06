@@ -117,11 +117,10 @@ export function AgentCertificates() {
         <KeyRound size={20} />
         Agent Certificates
       </h3>
-      <p className="muted small">
-        Each Server&rsquo;s agent proves who it is with a certificate. Core
-        accepts certificates from the authorities below. With the step-ca
-        add-on, Servers move to it as they renew; retire the built-in authority
-        once no Server needs it.
+      <p className="muted small help-text">
+        Each Server&rsquo;s agent proves who it is with a certificate from the
+        authorities below. Retire the built-in authority once no Server needs
+        it.
       </p>
       <p>
         <Status tone={o.issuer === "step-ca-pending" ? "warn" : "good"}>
@@ -243,7 +242,7 @@ export function AgentCertificates() {
       >
         <Field
           label="Renewal Grace (Days)"
-          hint="A Server switched off past its certificate's expiry may still renew with it for this many days, if it is not revoked and the certificate is its newest. 0 turns it off."
+          hint="Days a switched-off Server may still renew with an expired certificate. 0 turns it off."
         >
           <input
             type="number"

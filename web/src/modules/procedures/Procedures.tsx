@@ -336,7 +336,7 @@ function Editor({
                     {step.tags.length ? (
                       <Field
                         label="Environment tags"
-                        hint="Comma-separated. Targets must match every tag; resolved when you submit the run."
+                        hint="Comma-separated. Targets must match every tag."
                       >
                         <input
                           required
@@ -487,7 +487,7 @@ function Editor({
           />
           Enable signed webhook runs
         </label>
-        <p className="muted small">
+        <p className="muted small help-text">
           Save first, then generate a webhook secret. Builds, backups, scripts
           and Schedules require their own modules.
         </p>
@@ -585,7 +585,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
         }
       />
       <ErrorBox error={confirmation ? "" : error} />
-      <div className="procedure-intro">
+      <div className="procedure-intro help-text">
         <Workflow size={28} />
         <div>
           <strong>A clear order of operations</strong>
@@ -606,8 +606,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
             </button>
           }
         >
-          Start with a Git sync, validate your Stacks, then deploy. Add stages
-          to define what happens next.
+          No Procedures yet.
         </Empty>
       ) : (
         <div className="procedure-list">
@@ -734,11 +733,12 @@ export default function Procedures({ workspace }: { workspace?: string }) {
           </Field>
           <Field
             label="Webhook secret"
+            keepHint
             hint="Copy now. This secret cannot be retrieved later."
           >
             <input readOnly value={secret.secret} />
           </Field>
-          <p>
+          <p className="help-text">
             Send a POST with X-WMI-Timestamp (Unix seconds), X-WMI-Delivery (a
             unique UUID), and X-WMI-Signature. Sign{" "}
             <code>timestamp.delivery.body</code> with HMAC-SHA256 and prefix the

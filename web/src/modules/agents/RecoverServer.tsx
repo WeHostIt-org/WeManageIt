@@ -336,7 +336,7 @@ export function RecoverServerView({
                 )
               }
             >
-              <p className="panel-text">
+              <p className="panel-text help-text">
                 What this Server&rsquo;s agent may do for backups. They are
                 switched on from the Server; Change Agent Options writes the
                 command.
@@ -351,7 +351,7 @@ export function RecoverServerView({
                         <input type="checkbox" checked={!!on} disabled />
                         <span className="agent-option-text">
                           <strong>{o.name}</strong>
-                          <small>{o.about}</small>
+                          <small className="help-text">{o.about}</small>
                         </span>
                         <span className="agent-option-tags">
                           <Badge tone={on ? "good" : "neutral"}>

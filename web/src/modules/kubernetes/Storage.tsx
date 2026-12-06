@@ -112,10 +112,16 @@ function ClassRules({
         <fieldset className="kube-fieldset">
           <legend>Access modes it supports</legend>
           <p className="muted">
-            Kubernetes does not say which modes a class supports.{" "}
-            {sc.modesKnown && !rule.accessModes.length
-              ? `WeManageIt knows ${sc.provisioner}: ${sc.accessModes.join(", ")}.`
-              : "Choose them so claims asking for others are refused."}{" "}
+            <span className="help-text">
+              Kubernetes does not say which modes a class supports.{" "}
+            </span>
+            {sc.modesKnown && !rule.accessModes.length ? (
+              `WeManageIt knows ${sc.provisioner}: ${sc.accessModes.join(", ")}.`
+            ) : (
+              <span className="help-text">
+                Choose them so claims asking for others are refused.
+              </span>
+            )}{" "}
             None chosen uses what WeManageIt knows.
           </p>
           {modes.map((m) => (
@@ -134,7 +140,7 @@ function ClassRules({
               />
               <span>
                 {m}
-                <small>{modeWords[m]}</small>
+                <small className="help-text">{modeWords[m]}</small>
               </span>
             </label>
           ))}
@@ -296,7 +302,7 @@ function ClaimDialog({
                 />
                 <span>
                   {m}
-                  <small>
+                  <small className={supported ? "help-text" : undefined}>
                     {modeWords[m]}
                     {supported ? "" : ` · ${sc?.name} does not support it`}
                   </small>
@@ -313,7 +319,9 @@ function ClaimDialog({
           />
           <span>
             Raw block device
-            <small>For software that manages its own disk format.</small>
+            <small className="help-text">
+              For software that manages its own disk format.
+            </small>
           </span>
         </label>
         <ErrorBox error={error} />

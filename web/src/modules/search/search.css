@@ -251,7 +251,7 @@
   text-decoration: underline dotted;
 }
 .q-error {
-  text-decoration: underline wavy var(--pink);
+  text-decoration: underline wavy var(--status-bad);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
@@ -609,7 +609,7 @@
 .text-level.level-error,
 .text-level.level-fatal,
 .text-level.level-critical {
-  color: var(--pink);
+  color: var(--status-bad);
   font-weight: 700;
 }
 .text-level.level-warn {

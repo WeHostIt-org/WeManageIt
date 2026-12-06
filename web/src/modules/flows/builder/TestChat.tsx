@@ -84,7 +84,7 @@ export function TestChatPanel({
                   : "Save the Flow to chat with it."}
               </p>
             ) : (
-              <p className="tc-note muted small">
+              <p className="tc-note muted small help-text">
                 Chat with the Flow to test its Chat trigger. Each message is a
                 run, shown in Executions.
               </p>

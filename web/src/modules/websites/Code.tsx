@@ -174,11 +174,11 @@ export default function Code({
         <div>
           <h1>Code</h1>
           <p>
-            The site's repository files, for administrators. Changes join the
-            same draft as content and images
+            <span className="help-text">
+              Changes join the same draft as content and images.{" "}
+            </span>
             {changed > 0 &&
-              ` · ${changed} file${changed === 1 ? "" : "s"} changed`}
-            .
+              `${changed} file${changed === 1 ? "" : "s"} changed.`}
           </p>
         </div>
         <button onClick={() => setCreating(true)}>
@@ -351,7 +351,8 @@ function NewFile({
       >
         <Field
           label="Path"
-          hint="Relative to the repository root, such as src/app/components/Banner.tsx. The file is created when you first type in it."
+          keepHint
+          hint="Relative to the repository root, such as src/app/Banner.tsx."
         >
           <input
             className="mono"

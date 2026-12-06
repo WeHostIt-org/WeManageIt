@@ -73,7 +73,11 @@ export function NetworksTab({
       <Panel
         title="Overlay Networks"
         flush
-        meta="Span every node; services reach each other by name"
+        meta={
+          <span className="help-text">
+            Span every node; services reach each other by name
+          </span>
+        }
       >
         {!list && !error && (
           <LoadingPlaceholder label="Reading networks…" inset />
@@ -411,15 +415,18 @@ export function VolumesTab({
       <Panel
         title="Cluster Volumes"
         flush
-        meta="CSI volumes the Swarm schedules with their tasks"
+        meta={
+          <span className="help-text">
+            CSI volumes the Swarm schedules with their tasks
+          </span>
+        }
       >
         {!data && !error && (
           <LoadingPlaceholder label="Reading volumes…" inset />
         )}
         {data?.cluster.length === 0 && (
           <p className="panel-note">
-            No cluster volumes. They need a CSI plugin installed on the nodes;
-            services then mount them as cluster volumes.
+            No cluster volumes. They need a CSI plugin on the nodes.
           </p>
         )}
         {data && data.cluster.length > 0 && (
@@ -517,7 +524,11 @@ export function VolumesTab({
       <Panel
         title="Local Volumes in Services"
         flush
-        meta="Each node running a task has its own copy"
+        meta={
+          <span className="help-text">
+            Each node running a task has its own copy
+          </span>
+        }
       >
         {data && data.local.length === 0 && (
           <p className="panel-note">No service mounts a local named volume.</p>

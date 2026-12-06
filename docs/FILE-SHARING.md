@@ -170,6 +170,9 @@ shared HTML file can't run in WeManageIt's address.
 People who sign in with a second factor finish signing in on WeManageIt's main sign-in page and then open the File
 Share page from the account menu.
 
+The header of the File Share page and of a public link's page has **Help** and **Accessibility**, as in the main app
+(see [Help and accessibility](ACCESSIBILITY.md)).
+
 ### Its own hostname
 
 The File Share page can have a hostname of its own, such as `files.example.com`, so that people outside never see

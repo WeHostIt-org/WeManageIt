@@ -70,22 +70,9 @@
   min-height: 0;
   display: grid;
 }
-.dg-grid.editing .dg-item {
-  transition:
-    grid-row 120ms ease,
-    grid-column 120ms ease;
-}
 .dg-item.active .dg-widget {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .dg-grid.editing .dg-item {
-    transition: none;
-  }
-}
-:root[data-reduce-motion="true"] .dg-grid.editing .dg-item {
-  transition: none;
 }
 
 .dg-widget {

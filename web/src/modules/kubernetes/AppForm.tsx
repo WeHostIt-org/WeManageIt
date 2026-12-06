@@ -94,16 +94,19 @@ const line = (l: string[]) =>
 function Group({
   title,
   hint,
+  keepHint,
   children,
 }: {
   title: string;
   hint?: string;
+  // keepHint keeps a warning visible with Help off.
+  keepHint?: boolean;
   children: ReactNode;
 }) {
   return (
     <fieldset className="kube-fieldset">
       <legend>{title}</legend>
-      {hint && <p className="muted">{hint}</p>}
+      {hint && <p className={keepHint ? "muted" : "muted help-text"}>{hint}</p>}
       {children}
     </fieldset>
   );
@@ -667,6 +670,7 @@ export function AppForm({
         </Group>
         <Group
           title="Folders Kept in Volumes"
+          keepHint
           hint="Data written elsewhere in a container is lost when it restarts."
         >
           {spec.volumes.map((v, i) => {

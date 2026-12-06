@@ -219,8 +219,11 @@ export function FindingFixes({
       )}
       {info.state === "unchecked" && info.candidates.length === 0 && (
         <p className="muted">
-          Nothing has been checked yet. A check pulls newer images (or asks the
-          Server's package manager) and scans them before anything is offered.
+          Nothing has been checked yet.{" "}
+          <span className="help-text">
+            A check finds newer images or packages and scans them before
+            anything is offered.
+          </span>
         </p>
       )}
       {info.candidates.length > 0 && (

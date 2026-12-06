@@ -459,7 +459,8 @@ function CapacityPanel({
         <form className="kube-inline-form" onSubmit={save}>
           <Field
             label="Overcommit limit (%)"
-            hint="How much CPU and memory all namespace quotas together may promise, as a share of what the nodes offer. 100 means no overcommit; empty means no limit."
+            keepHint
+            hint="What all quotas may promise, as a share of node capacity. 100 means no overcommit; empty means no limit."
           >
             <input
               type="number"
@@ -529,7 +530,10 @@ function QuotaFields({
       <fieldset className="kube-fieldset">
         <legend>Quota</legend>
         <p className="muted">
-          The most the namespace may use in total. Empty is unlimited.
+          <span className="help-text">
+            The most the namespace may use in total.{" "}
+          </span>
+          Empty is unlimited.
         </p>
         <div className="form-grid">
           {text("cpu", "CPU requested", "4", "Cores, or millicores like 500m")}
@@ -544,7 +548,7 @@ function QuotaFields({
       </fieldset>
       <fieldset className="kube-fieldset">
         <legend>Container defaults</legend>
-        <p className="muted">
+        <p className="muted help-text">
           What a container gets when its manifest names no requests or limits,
           and the most one container may ask for.
         </p>
@@ -574,7 +578,7 @@ function AccessRows({
   return (
     <fieldset className="kube-fieldset">
       <legend>Who may use it</legend>
-      <p className="muted">
+      <p className="muted help-text">
         People and groups with a role in this namespace only. Cluster
         administrators and cluster-wide roles reach it anyway.
       </p>

@@ -80,11 +80,13 @@ export function SecurityRestrictions({
     >
       <form onSubmit={save}>
         <p className="muted">
-          Refused on this environment for everyone, administrators included:
-          container edits, Compose Stacks, Git deployments, resource syncs,
-          Procedures and moves. Existing containers keep running; replacing one
-          that breaks a restriction is refused. Changes are recorded in
-          Activity.
+          Refused on this environment for everyone, administrators included.
+          Existing containers keep running; replacing one that breaks a
+          restriction is refused.
+        </p>
+        <p className="muted help-text">
+          This covers container edits, Compose Stacks, Git deployments, resource
+          syncs, Procedures and moves. Changes are recorded in Activity.
         </p>
         <fieldset className="restriction-list">
           <legend>Refuse</legend>
@@ -97,7 +99,7 @@ export function SecurityRestrictions({
               />
               <span>
                 {label}
-                <small>{hint}</small>
+                <small className="help-text">{hint}</small>
               </span>
             </label>
           ))}

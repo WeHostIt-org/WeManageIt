@@ -226,16 +226,13 @@ function DeployedConfig({ info }: { info: StackGitInfo }) {
         }
       >
         {!last ? (
-          <p className="panel-text">
-            No deploy has been recorded yet. The next deploy keeps its files,
-            its env keys and the configuration Compose rendered for it.
-          </p>
+          <p className="panel-text">No deploy has been recorded yet.</p>
         ) : (
           <>
-            <p className="panel-text">
+            <p className="panel-text help-text">
               {last.rendered
-                ? "As recorded at the deploy: the configuration docker compose config rendered on the Server just before up, with every environment value masked."
-                : "As recorded at the deploy. The Server did not render a configuration for it (its agent predates this), so the files are shown as deployed."}
+                ? "The configuration Compose rendered on the Server before up, with environment values masked."
+                : "The Server did not render a configuration (its agent predates this), so the files are shown as deployed."}
             </p>
             {info.deployed && last.commit !== info.deployed.sha && (
               <p className="notice">
@@ -540,9 +537,8 @@ export default function GitInfo({ stack }: { stack: Stack }) {
             </button>
           }
         >
-          <p className="panel-text">
+          <p className="panel-text help-text">
             Env files from the repository, passed to Compose with --env-file.
-            The Stack's own environment is under Configuration.
           </p>
           {env.map((f) => (
             <FileView key={f.path + String(info?.revealed)} file={f} />

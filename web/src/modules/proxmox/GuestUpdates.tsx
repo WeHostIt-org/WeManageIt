@@ -166,7 +166,7 @@ export function GuestUpdates({
           </Field>
           <Field
             label="Update through"
-            hint="Proxmox runs commands only in virtual machines, through the QEMU guest agent. LXC containers update through a WeManageIt agent inside them."
+            hint="Virtual machines need the QEMU guest agent; LXC containers need a WeManageIt agent."
           >
             <select
               value={form.method}

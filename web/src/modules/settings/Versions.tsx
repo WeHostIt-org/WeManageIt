@@ -318,7 +318,7 @@ export function Versions() {
               still names <code>{o.database.notice.fileImage}</code>. Change the{" "}
               <code>db</code> service&apos;s <code>image:</code> line, or the
               next <code>docker compose pull</code> brings the old image back
-              and the database is updated again (see docs/UPGRADES.md).
+              and the database is updated again.
             </p>
             <button
               type="button"
@@ -348,13 +348,9 @@ export function Versions() {
           </span>
         </p>
       )}
-      <p className="muted small">
-        Upgrade Core first, then agents. Core and agents that run the :latest
-        image upgrade from here, and so do agents that run as the system
-        service, which check the signed release themselves. Pinned images, older
-        system services, other binary installs and Kubernetes agents are
-        upgraded where they're deployed (see “Upgrading agents by hand” in
-        docs/UPGRADES.md).
+      <p className="muted small help-text">
+        Upgrade Core first, then agents. Pinned images, other binary installs
+        and Kubernetes agents are upgraded where they&apos;re deployed.
       </p>
       {behind.length > 0 && (
         <div className="notice versions-agents" aria-label="Agent upgrades">
@@ -384,7 +380,7 @@ export function Versions() {
           hint={
             o.tokenSet
               ? "Stored. Enter a new one to replace it."
-              : "Only for a private project: a GitLab access token with read_api scope (or a GitHub token). It's sealed and never shown again."
+              : "Only for a private project: a GitLab token with read_api scope, or a GitHub token."
           }
         >
           <input

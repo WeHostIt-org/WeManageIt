@@ -13,6 +13,7 @@ import {
   resolveAppearance,
   setAppearance,
   setThemeColor,
+  withHost,
 } from "../lib/appearance";
 
 try {
@@ -22,15 +23,17 @@ try {
   } catch {
     // Storage refused: the default applies.
   }
-  const a = parseAppearance(stored);
-  // WeManageIt Desktop sets its theme before the page loads (lib/embed.ts).
+  // WeManageIt Desktop sets its appearance before the page loads
+  // (lib/embed.ts).
   const host = (window as unknown as { __WMI_EMBED__?: EmbedHost })
     .__WMI_EMBED__;
+  const a = withHost(parseAppearance(stored), host);
   const r = resolveAppearance(
     a,
     {
       dark: matchMedia("(prefers-color-scheme: dark)").matches,
       more: matchMedia("(prefers-contrast: more)").matches,
+      reduce: matchMedia("(prefers-reduced-motion: reduce)").matches,
     },
     host,
   );

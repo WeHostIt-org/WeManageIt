@@ -66,10 +66,9 @@ export default function WorkspaceKey({ workspace }: { workspace: Workspace }) {
   return (
     <section className="panel" aria-label="Encryption key">
       <h3>Encryption Key</h3>
-      <p className="muted small">
-        The secrets of this workspace's connection resources are sealed with a
-        key of its own, which Core keeps encrypted. Rotating it re-encrypts
-        every sealed value, in the trash too, and discards the old key.
+      <p className="muted small help-text">
+        This workspace's resource secrets are sealed with a key of its own,
+        which Core keeps encrypted.
       </p>
       <ErrorBox error={error} />
       {notice && (
@@ -126,6 +125,7 @@ export default function WorkspaceKey({ workspace }: { workspace: Workspace }) {
           {status.canImport && (
             <Field
               label="Import a key instead (optional)"
+              keepHint
               hint="64 hexadecimal characters, to match another installation. Leave empty to generate one."
             >
               <input

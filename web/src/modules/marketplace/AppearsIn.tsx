@@ -61,7 +61,7 @@ export default function AppearsIn({
   return (
     <Panel title="Appears In" className="plugin-setup">
       <form onSubmit={save}>
-        <p className="plugin-setup-intro">
+        <p className="plugin-setup-intro help-text">
           Integrations lists every plugin. Choose another workspace area whose
           sidebar also lists{" "}
           {plugin.manifest.page?.title ?? plugin.manifest.name} under Plugins.

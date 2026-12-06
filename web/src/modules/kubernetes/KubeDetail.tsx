@@ -243,9 +243,8 @@ export function WorkloadWorkspace({
           )}
           {w.manager && (
             <p className="notice" role="note">
-              Managed by {w.manager}. Change its manifest there; edits made
-              directly in the cluster are reverted by the controller or drift
-              from its source.
+              Managed by {w.manager}. Change its manifest there; edits made here
+              are reverted or drift from its source.
             </p>
           )}
           {w.problems.map((p) => (

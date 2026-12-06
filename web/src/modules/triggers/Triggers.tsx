@@ -403,7 +403,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
       <SectionTitle
         eyebrow="TRIGGERS"
         title="Triggers"
-        description="Start Actions and Flows from email, message queues, database changes, WebSockets and cloud events."
+        description="Start Actions and Flows from email, queues, database changes and other events."
         action={
           <div className="button-row">
             <button onClick={load}>
@@ -483,8 +483,9 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
               </button>
             }
           >
-            A trigger listens to a source and starts its Action or Flow with
-            each event.
+            <span className="help-text">
+              A trigger starts its Action or Flow with each event from a source.
+            </span>
           </Empty>
         )}
       </TableWrap>

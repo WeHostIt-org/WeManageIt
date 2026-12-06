@@ -418,7 +418,7 @@ function AdmissionRules({
   return (
     <Panel
       title="Admission Rules"
-      meta="Checked before WeManageIt applies anything: forms, manifests, Helm, GitOps and kubectl"
+      meta="Checked before WeManageIt applies anything"
     >
       <form onSubmit={save}>
         <Field
@@ -463,7 +463,7 @@ function AdmissionRules({
             />
             <span>
               Images are pinned
-              <small>
+              <small className="help-text">
                 Images need a version tag other than latest, or a digest.
               </small>
             </span>
@@ -471,7 +471,8 @@ function AdmissionRules({
         </fieldset>
         <Field
           label="Allowed registries"
-          hint="One per line, such as registry.example.com or ghcr.io/team. Empty allows any; Docker Hub is docker.io."
+          keepHint
+          hint="One per line, such as ghcr.io/team. Empty allows any; Docker Hub is docker.io."
         >
           <textarea
             rows={3}
@@ -480,7 +481,7 @@ function AdmissionRules({
             onChange={(e) => setForm({ ...form, registries: e.target.value })}
           />
         </Field>
-        <p className="muted">
+        <p className="muted help-text">
           These rules cover what goes through WeManageIt. To enforce them for
           every client of the cluster, add a policy below.
         </p>
@@ -569,11 +570,7 @@ function Policies({
         </p>
       )}
       {data && data.policies.length === 0 && (
-        <p className="panel-note">
-          No policies yet. Policies are enforced by the cluster itself, for
-          every client, as Kubernetes admission policies or with Gatekeeper.
-          WeManageIt applies them again when they are changed in the cluster.
-        </p>
+        <p className="panel-note">No policies yet.</p>
       )}
       {data && data.policies.length > 0 && (
         <div className="table-scroll" tabIndex={0} aria-label="Policies">
@@ -830,7 +827,9 @@ function PolicyDialog({
               />
               <span>
                 {engineWords[id]}
-                <small>
+                <small
+                  className={engines[id]?.available ? "help-text" : undefined}
+                >
                   {engines[id]?.available
                     ? id === "vap"
                       ? "ValidatingAdmissionPolicy, built into Kubernetes 1.30 and later."
@@ -989,9 +988,12 @@ function GatekeeperPanel({
       <ErrorBox error={view.error || error} />
       {g && !g.installed && (
         <p className="muted">
-          Not installed. Gatekeeper enforces policies written in Rego and counts
-          the running objects that break them. Installing applies its release
-          manifest, checked against its published checksum.
+          Not installed.
+          <span className="help-text">
+            {" "}
+            Gatekeeper enforces policies written in Rego and counts the running
+            objects that break them.
+          </span>
         </p>
       )}
       {g?.installed && (

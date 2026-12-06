@@ -173,7 +173,6 @@ export default function Explore({ user }: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Explore" }]}
         title="Explore"
-        meta="Query metrics, logs, traces and profiles. Shift+Enter runs the queries."
         actions={
           <>
             <TimePicker
@@ -1256,7 +1255,7 @@ export function AddToDashboard({
               <option value="obs.traces">Traces</option>
             </select>
           </Field>
-          <p className="muted">
+          <p className="muted help-text">
             The panel is added at the bottom of the dashboard's wide-screen
             layout with {queries.length}{" "}
             {queries.length === 1 ? "query" : "queries"} on {ds.name}.
@@ -1341,7 +1340,7 @@ function HistoryDrawer({
       {h.loading && !h.data && <LoadingPlaceholder label="Loading history…" />}
       {h.data && list.length === 0 && (
         <p className="muted">
-          No queries yet. Queries you run are kept here, visible only to you.
+          No queries yet. Your history is visible only to you.
         </p>
       )}
       <ul className="ox-history">

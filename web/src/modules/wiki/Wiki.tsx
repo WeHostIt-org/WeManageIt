@@ -386,9 +386,8 @@ function Home({
           Wiki
         </h1>
         <p>
-          The documentation for this release of WeManageIt, read from the
-          repository it was built from: {docs.length} pages in {sections.length}{" "}
-          sections, searchable from the box beside.
+          Documentation for this release: {docs.length} pages in{" "}
+          {sections.length} sections.
         </p>
       </header>
       {missing && (
@@ -544,9 +543,9 @@ function Article({
               </a>
             )}
           </nav>
-          <p>
+          <p className="help-text">
             This page is <code>{doc.path}</code> as it was when this release was
-            built. Change it there and it changes here.
+            built.
           </p>
         </footer>
       </article>

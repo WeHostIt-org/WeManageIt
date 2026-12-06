@@ -263,9 +263,7 @@ export default function Proxmox({
             </button>
           }
         >
-          Add a cluster with an API token. The PVEAuditor role reads everything;
-          the operator privileges in the documentation let WeManageIt start,
-          stop, migrate and snapshot Guests.
+          Add a cluster with an API token.
         </Empty>
       )}
       {current?.error && (
@@ -741,8 +739,7 @@ function Editor({
         <ErrorBox error={error} />
         <p className="muted">
           Create an API token for a user with the PVEAuditor role on /, with
-          privilege separation off or the same role on the token. It can read
-          the cluster's inventory and change nothing.
+          privilege separation off or the same role on the token.
         </p>
         <Field label="Name">
           <input

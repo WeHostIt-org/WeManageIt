@@ -104,9 +104,8 @@ export default function WebApps({
           </button>
         }
       />
-      <p className="wv-lede">
-        Found from published ports, Traefik, Caddy and Homepage labels, a{" "}
-        <code>wemanageit.web.url</code> label and Pangolin routes. Add a{" "}
+      <p className="wv-lede help-text">
+        Found from published ports, proxy labels and Pangolin routes. Add a{" "}
         <code>wemanageit.web.url</code> label to a container to name its address
         yourself.
       </p>

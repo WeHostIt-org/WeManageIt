@@ -107,9 +107,10 @@ try {
     "placeholder",
     "python:3.13-slim",
   );
+  // The runtime hint is help text, hidden while Help is off.
   await expect(
     create.getByText("WMI_API_URL, WMI_TOKEN and WMI_ARGS"),
-  ).toBeVisible();
+  ).toBeAttached();
   await create.getByLabel("Name", { exact: true }).fill("py-report");
   await create.getByRole("button", { name: "Create script" }).click();
   await page.getByTestId("action-editor").locator(".view-lines").waitFor();

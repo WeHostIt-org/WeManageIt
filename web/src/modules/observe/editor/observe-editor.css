@@ -313,6 +313,7 @@
   justify-self: start;
 }
 .dg-view-body {
+  height: calc(100vh - 16rem);
   height: calc(100dvh - 16rem);
   min-height: 20rem;
   display: grid;
@@ -334,6 +335,7 @@
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
   gap: var(--space-8);
+  min-height: calc(100vh - 8rem);
   min-height: calc(100dvh - 8rem);
 }
 .oe-head {

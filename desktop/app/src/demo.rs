@@ -962,7 +962,7 @@ fn show_page(ui: &AppWindow, which: &str) {
             if which == "appearance" {
                 s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());
                 s.set_theme_choice(1);
-                s.set_compact_choice(true);
+                s.set_density_choice(0);
                 s.set_section(Section::Appearance);
                 s.set_account_open(true);
             }

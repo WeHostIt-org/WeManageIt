@@ -156,8 +156,7 @@ export function Starter({ onCreated }: { onCreated: (d: Board) => void }) {
   return (
     <div className="dg-starter">
       <Empty title="Build Your First Dashboard">
-        Start from a template and change anything: what each box shows, its size
-        and where it sits. Or{" "}
+        Start from a template below, or{" "}
         <a href="#dashboard/import">import a Grafana dashboard</a>.
       </Empty>
       {error && <p className="inline-error">{error}</p>}
@@ -1487,7 +1486,7 @@ function DashboardView({
         <p className="dg-note" role="note">
           Editing the layout for {bpLabel.toLowerCase()} ({cols}{" "}
           {cols === 1 ? "column" : "columns"}). Drag a widget by its grip, or
-          focus the grip and press Space, then use the arrow keys.
+          focus the grip, press Space and use the arrow keys.
         </p>
       )}
       {error && (
@@ -1540,9 +1539,7 @@ function DashboardView({
               )
             }
           >
-            Add widgets for the servers, alerts, monitors, notes and links you
-            want to see together, or observability panels that chart metrics,
-            logs and traces.
+            No widgets or panels yet.
           </Empty>
         ) : (
           shown && (
@@ -1793,6 +1790,7 @@ function RowSettings({
         <Field
           label="Repeat for each value of"
           hint="The row and its panels are copied for each value, up to 48"
+          keepHint
         >
           <select value={repeat} onChange={(e) => setRepeat(e.target.value)}>
             <option value="">Do not repeat</option>
@@ -1811,7 +1809,7 @@ function RowSettings({
           />{" "}
           Collapsed when the dashboard opens
         </label>
-        <p className="dg-note">
+        <p className="dg-note help-text">
           Put panels in this row from each panel's menu while editing.
         </p>
         <div className="form-actions">

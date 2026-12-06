@@ -358,9 +358,11 @@ function Sharing({
   return (
     <Modal title={`Share ${folder.name}`} onClose={onClose} wide>
       <ErrorBox error={error} />
-      <p className="muted">
+      <p className="muted help-text">
         Permissions raise what people may do with this folder's items: read,
-        run, or write (edit).{" "}
+        run, or write (edit).
+      </p>
+      <p className={folder.restricted ? "muted" : "muted help-text"}>
         {folder.restricted
           ? "The folder is restricted: other members who are not workspace admins or owners do not see its items."
           : "Every member also keeps what their workspace role allows."}

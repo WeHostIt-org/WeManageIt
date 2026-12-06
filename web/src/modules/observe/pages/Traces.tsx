@@ -154,7 +154,6 @@ export default function Traces(_props: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Traces" }]}
         title="Traces"
-        meta="Services by rate, errors and duration, how they call each other, and trace search"
         actions={<TimePicker value={range} onChange={setRange} />}
       />
       <ErrorBox error={error} />
@@ -164,8 +163,10 @@ export default function Traces(_props: { user: User }) {
         )}
         {graph && rows.length === 0 && (
           <p className="muted ox-pad">
-            No spans in this time range. Send OpenTelemetry traces to
-            /otlp/v1/traces (see Ingestion).
+            No spans in this time range.{" "}
+            <span className="help-text">
+              Send OpenTelemetry traces to /otlp/v1/traces (see Ingestion).
+            </span>
           </p>
         )}
         {rows.length > 0 && (
@@ -239,7 +240,11 @@ export default function Traces(_props: { user: User }) {
       </Panel>
       <Panel
         title="Service Graph"
-        meta="Calls between services; the data table lists every edge"
+        meta={
+          <span className="help-text">
+            Calls between services; the data table lists every edge
+          </span>
+        }
       >
         <Viz
           type="nodeGraph"

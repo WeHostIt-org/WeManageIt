@@ -323,20 +323,13 @@ export function SavedKeyHelp({
     return (
       <>
         <p>
-          Install the Linux agent using <code>docs/AGENT-SETUP.md</code> in the
-          repository, then start it with your Core HTTPS address. The host needs
-          Docker Engine and the Compose plugin.
+          Install the Linux agent, then start it with your Core HTTPS address.
+          The host needs Docker Engine and the Compose plugin.
         </p>
-        <p>
-          After enrolment, the agent uses its own certificate. Keep its identity
-          file across restarts.
-        </p>
-        <p>
-          For intermittent or outbound-only links, add{" "}
-          <code>-async -checkin 5m</code>: the Server checks in with a snapshot
-          and connects live only when there is work. To manage a Kubernetes
-          cluster through an agent, apply{" "}
-          <code>deploy/kubernetes-agent.yaml</code> with this key instead.
+        <p className="help-text">
+          Keep the agent's identity file across restarts. For outbound-only
+          links, add <code>-async -checkin 5m</code>. For a Kubernetes cluster,
+          apply <code>deploy/kubernetes-agent.yaml</code> with this key instead.
         </p>
       </>
     );
@@ -355,18 +348,12 @@ export function SavedKeyHelp({
         />
       </Field>
       <p className="muted">
-        <code>-backups</code> lets the agent run backups and restores. Add{" "}
-        <code>-machine-backups</code> as well if you want machine images.
-        Without these flags the Server enrols but cannot be backed up.
+        Without <code>-backups</code> the Server enrols but cannot be backed up.
+        Add <code>-machine-backups</code> for machine images.
       </p>
-      <p>
-        After enrolment, the agent uses its own certificate. Keep its identity
-        file across restarts.
-      </p>
-      <p className="muted">
-        For intermittent or outbound-only links, add{" "}
-        <code>-async -checkin 5m</code>: the Server checks in on a timer and
-        connects live only when there is work, such as a scheduled backup.
+      <p className="muted help-text">
+        Keep the agent's identity file across restarts. For outbound-only links,
+        add <code>-async -checkin 5m</code>.
       </p>
     </>
   );

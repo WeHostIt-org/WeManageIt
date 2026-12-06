@@ -122,7 +122,6 @@ export default function TelemetryStorage(_props: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Telemetry Storage" }]}
         title="Telemetry Storage"
-        meta="Where metrics, logs and traces are kept, for how long, and when to move them"
       />
       <ErrorBox error={storage.error || settings.error} />
       {storage.loading && !s && <p role="status">Measuring the store…</p>}
@@ -162,7 +161,11 @@ export default function TelemetryStorage(_props: { user: User }) {
           />
           <Panel
             title="Thresholds"
-            meta="Past these, an engine serves better than Postgres"
+            meta={
+              <span className="help-text">
+                Past these, an engine serves better than Postgres
+              </span>
+            }
             flush
           >
             <div
@@ -289,9 +292,11 @@ export default function TelemetryStorage(_props: { user: User }) {
             <Panel title="Installed Add-Ons" flush>
               {(s.addons ?? []).length === 0 ? (
                 <p className="muted ox-pad">
-                  No storage add-ons are installed. Install VictoriaMetrics,
-                  VictoriaLogs or Jaeger as Core add-ons, or use an external
-                  address.
+                  No storage add-ons are installed.{" "}
+                  <span className="help-text">
+                    Install VictoriaMetrics, VictoriaLogs or Jaeger as Core
+                    add-ons, or use an external address.
+                  </span>
                 </p>
               ) : (
                 <div
@@ -455,7 +460,7 @@ function RetentionForm({
             </select>
           </Field>
         </div>
-        <p className="muted ox-small">
+        <p className="muted ox-small help-text">
           Retention applies to the Postgres store; engines keep their own
           retention.
         </p>
@@ -551,7 +556,7 @@ function BackendForm({
           save();
         }}
       >
-        <Note>
+        <Note help>
           Changing a store asks you to confirm your sign-in. Queries keep
           working while data is copied.
         </Note>

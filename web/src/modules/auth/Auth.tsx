@@ -528,8 +528,7 @@ export default function Auth({
             <h3>Reset Your Password</h3>
             <p className="muted">
               Enter your username or email address. If your account has a local
-              password and an email address, a link to choose a new one is sent
-              there; it works once, for 30 minutes.
+              password and an email address, a reset link is sent there.
             </p>
             <ErrorBox error={error} />
             <Field label="Username or email">
@@ -587,6 +586,7 @@ export default function Auth({
               {setup && (
                 <Field
                   label="Setup token"
+                  keepHint
                   hint={`Find the one-time token in the ${product} server startup log.`}
                 >
                   <input

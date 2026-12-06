@@ -60,12 +60,11 @@ export function SSHLogins({ onClose }: { onClose: () => void }) {
   }
   return (
     <Modal title="SSH Logins" onClose={onClose} wide>
-      <p className="muted">
-        SSH Login terminals log in to a Server&rsquo;s sshd as a Unix user with
-        a certificate that lasts 5 minutes (step-ca add-on). These rules say who
-        may log in as whom; Servers follow changes within a minute. root is
-        allowed only where a rule names it.
+      <p className="muted help-text">
+        These rules say who may log in to a Server&rsquo;s sshd as which Unix
+        user, with a certificate that lasts 5 minutes.
       </p>
+      <p className="muted">root is allowed only where a rule names it.</p>
       <ErrorBox error={error} />
       {rules === null ? (
         <LoadingPlaceholder label="Loading…" />
@@ -249,7 +248,7 @@ function RuleDialog({
         </Field>
         <Field
           label="Logins"
-          hint="Unix user names, separated by commas, such as deploy, www-data."
+          hint="Comma-separated Unix users, such as deploy, www-data."
         >
           <input
             value={logins}

@@ -139,7 +139,7 @@ export default function KumaImport() {
       )}
       <ResourceHeader
         title="Import From Uptime Kuma"
-        meta="Monitors, notifications, tags, proxies, maintenance and status pages. Nothing changes until you apply the plan."
+
         actions={
           <button type="button" onClick={() => setExporting(true)}>
             <Download size={16} aria-hidden="true" /> Export for Kuma
@@ -335,7 +335,7 @@ function ReadForm({
                 />
                 <span>
                   <strong>{sourceNames[s]}</strong>
-                  <small>{sourceHints[s]}</small>
+                  <small className="help-text">{sourceHints[s]}</small>
                 </span>
               </label>
             ))}
@@ -454,7 +454,7 @@ function ReadForm({
                 />
                 <span>
                   Require TLS
-                  <small>
+                  <small className="help-text">
                     Otherwise TLS is used when the server offers it.
                   </small>
                 </span>
@@ -486,11 +486,9 @@ function ReadForm({
             </div>
           )}
           <p className="st-quiet">
-            The user name, password and 2FA code are used for this read only and
-            are not saved. What Kuma returns, including its secrets, is stored
-            encrypted with the import until you delete it. Kuma 2.x on its
-            default SQLite database is read through the live connection;
-            {currentEdition().product} does not open the database file.
+            The user name, password and 2FA code are not saved. What Kuma
+            returns, including its secrets, is stored encrypted with the import
+            until you delete it.
           </p>
           <div className="form-actions">
             <button type="submit" className="primary" disabled={!!busy}>
@@ -625,7 +623,7 @@ function Plan({
           <div className="st-fieldset">
             {plan.dockerHosts.length > 0 && (
               <>
-                <p className="st-quiet">
+                <p className="st-quiet help-text">
                   Kuma's Docker hosts: their container monitors check the
                   {currentEdition().product} environment you choose. Names that
                   match are chosen for you.
@@ -836,8 +834,8 @@ function Plan({
               Import history
               <small>
                 {plan.historyBeats > 0
-                  ? `${plan.historyBeats.toLocaleString()} beats go into the checks and statistics of monitors this import creates. Checks older than the retention period count in the statistics only.`
-                  : "No history was read. Read Kuma again over a live or MariaDB connection with history to import it."}
+                  ? `${plan.historyBeats.toLocaleString()} beats go into the monitors this import creates.`
+                  : "No history was read."}
               </small>
             </span>
           </label>
@@ -849,7 +847,7 @@ function Plan({
             />
             <span>
               Create monitors paused
-              <small>
+              <small className="help-text">
                 While Kuma still runs, this avoids two sets of notifications.
                 Resume them from Monitors.
               </small>
@@ -869,7 +867,7 @@ function Plan({
                   : `Apply ${counts.changes} Change${counts.changes === 1 ? "" : "s"}`}
             </button>
           </div>
-          <p className="st-quiet">
+          <p className="st-quiet help-text">
             Applying runs as an execution with a line per item. It can be run
             again: what now exists is skipped.
           </p>
@@ -912,10 +910,9 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     <Modal title="Export for Uptime Kuma" onClose={onClose}>
       <form onSubmit={download}>
         <ErrorBox error={error} />
-        <p>
-          A Kuma 1.x backup file of your monitors, Alerters (as notifications),
-          tags and proxies. Kuma imports it under Settings → Backup, and this
-          page reads it back.
+        <p className="help-text">
+          A Kuma 1.x backup file of your monitors, Alerters, tags and proxies,
+          for Kuma&apos;s Settings → Backup.
         </p>
         <label className="check st-switch">
           <input
@@ -927,8 +924,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
             Include secrets
             <small>
               Passwords, headers, request bodies, tokens and webhook addresses.
-              Without them Kuma needs them entered again. Push tokens are never
-              included: {currentEdition().product} keeps only their fingerprint.
+              Push tokens are never included.
             </small>
           </span>
         </label>

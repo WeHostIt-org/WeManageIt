@@ -497,7 +497,7 @@ export default function Executions({
                 ) : (
                   <Status tone="unknown">Queue state unknown</Status>
                 )}
-                <span>
+                <span className="help-text">
                   Background work keeps running when you leave. Nothing is
                   retried automatically.
                 </span>
@@ -684,8 +684,8 @@ export default function Executions({
                 }
               >
                 {filtered
-                  ? "Nothing in the history matches these filters. Change them, or clear them to see every run."
-                  : "Deployments, image pulls, Actions, backups and other background work appear here the moment they are queued, and keep running if you close the page."}
+                  ? "Nothing in the history matches these filters."
+                  : "Nothing has run yet."}
               </Empty>
             )
           ) : (
@@ -1172,7 +1172,7 @@ function FilterBar({
           <div className="ex-views">
             {views.length === 0 ? (
               <p className="ex-quiet">
-                Save the filters you use often. Views are kept in this browser.
+                No saved views. Views are kept in this browser.
               </p>
             ) : (
               <ul aria-label="Saved views">

@@ -73,7 +73,9 @@ export function OperationPicker({
             </option>
           ))}
         </select>
-        {current?.description && <small>{current.description}</small>}
+        {current?.description && (
+          <small className="help-text">{current.description}</small>
+        )}
         {current?.action === "infra" && (
           <small className="status-text warn">
             Changes infrastructure: every run waits for an approval.
@@ -266,8 +268,7 @@ export function ConnectionPicker({
       )}
       {list?.length === 0 && !error && (
         <small className="muted">
-          No connection of this plugin is set up for this workspace; an
-          administrator adds one under Integrations.
+          No connection of this plugin is set up for this workspace.
         </small>
       )}
       {error && <small className="status-text bad">{error}</small>}

@@ -150,7 +150,7 @@ export default function WorkspaceSwitcher({
                 <AreaIcon size={21} />
                 <span>
                   <strong>{areaTitle(name)}</strong>
-                  <small>
+                  <small className={allowed ? "help-text" : undefined}>
                     {allowed
                       ? descriptions[name]
                       : name === "Websites"

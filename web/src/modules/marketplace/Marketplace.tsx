@@ -442,10 +442,6 @@ function MarketHead({
     <header className="market-head">
       <div>
         <h1>Marketplace</h1>
-        <p>
-          Plugins that add integrations to WeManageIt, and Core add-ons that
-          extend it.
-        </p>
       </div>
       <label className="market-search">
         <Search size={18} aria-hidden="true" />
@@ -619,15 +615,12 @@ function Listing({
           </button>
         }
       >
-        Plugins you install appear here and as their own pages in Integrations.
+        Install a plugin from Discover.
       </Empty>
     );
   if (view.kind === "updates" && !query && !scoped.length)
     return (
-      <Empty title="Everything Is Up to Date">
-        Newer versions of installed plugins appear here. Each update is reviewed
-        again before it installs.
-      </Empty>
+      <Empty title="Everything Is Up to Date">No updates are waiting.</Empty>
     );
 
   if (view.kind === "discover" && !query) {
@@ -645,9 +638,7 @@ function Listing({
             </button>
           }
         >
-          Official plugins appear once the WeManageIt catalog has been read.
-          Open catalogs to refresh it or see why it failed, add other catalogs,
-          or upload a plugin bundle.
+          The WeManageIt catalog has not been read yet.
         </Empty>
       );
     return (
@@ -777,8 +768,7 @@ function Listing({
             </button>
           }
         >
-          Try a product name, a category such as “DNS”, or something a plugin
-          does, such as “mailbox”.
+          Try a product name or a category such as “DNS”.
         </Empty>
       )}
     </section>
@@ -1837,7 +1827,7 @@ function TokenFields({
     <>
       <Field
         label="Access token"
-        hint="For catalogs behind authentication. A GitLab deploy token needs read_package_registry. It is encrypted and only sent to the catalog's own host."
+        hint="For catalogs behind authentication. It is only sent to the catalog's own host."
       >
         <input
           type="password"
@@ -1894,7 +1884,7 @@ function TokenDialog({
     <Modal title={`Access Token for ${catalog.name}`} onClose={onClose}>
       <form className="catalog-form" onSubmit={save}>
         {catalog.official && (
-          <p className="muted">
+          <p className="muted help-text">
             The official catalog is public and needs no token. Set one only when
             this installation reads the catalog from a private mirror.
           </p>
@@ -2013,7 +2003,7 @@ function Catalogs({
       <header>
         <div>
           <h2 id="catalogs-title">Catalogs</h2>
-          <p>
+          <p className="help-text">
             Each catalog's index is checked against its publisher's key, and
             each bundle against the index. The WeManageIt catalog is the
             official one, published by WeHostIt.
