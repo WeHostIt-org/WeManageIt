@@ -64,7 +64,18 @@
   --duration-140: 140ms;
   --duration-150: 150ms;
   --duration-160: 160ms;
+  /* Popovers 180ms, panels and sheets 200-260ms, movement 300ms; exits a
+     little faster than entrances. */
+  --duration-180: 180ms;
+  --duration-200: 200ms;
+  --duration-220: 220ms;
+  --duration-260: 260ms;
+  --duration-300: 300ms;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* The everyday ease-out: quick start, gentle settle. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  /* Exits speed up as they leave. */
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 input,
 select,
@@ -2295,8 +2306,13 @@ td > input[type="checkbox"] {
   color: var(--secondary);
   font-size: var(--text-detail);
 }
-td.numeric {
+/* Numbers in tables: right-aligned with tabular figures. One shared rule;
+   the modules' own .num and .fs-numeric classes use it too. */
+:is(td, th):is(.numeric, .num, .fs-numeric) {
+  text-align: end;
   font-variant-numeric: tabular-nums;
+}
+td.numeric {
   white-space: nowrap;
 }
 .aci-toolbar .button-row {
@@ -2844,9 +2860,6 @@ input[type="file"]::file-selector-button {
   font-size: var(--text-detail);
   font-weight: 400;
 }
-.queue-panel td.num {
-  font-variant-numeric: tabular-nums;
-}
 .queue-charts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
@@ -2954,9 +2967,6 @@ input[type="file"]::file-selector-button {
   color: var(--secondary);
   font-size: var(--text-detail);
   font-weight: 400;
-}
-.instance-workspaces td.num {
-  font-variant-numeric: tabular-nums;
 }
 .instance-bulk {
   display: flex;

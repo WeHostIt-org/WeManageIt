@@ -184,10 +184,8 @@
     background: var(--selected);
   }
 }
-.fs-numeric {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 
 /* The File Share page. */
 .fs-portal {

@@ -159,9 +159,9 @@
 .st-table th[scope="row"] {
   min-width: 11rem;
 }
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 .st-table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .st-pick {

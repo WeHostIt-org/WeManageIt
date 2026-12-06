@@ -171,7 +171,7 @@ export function ListenCard({
         aria-valuemax={100}
         aria-valuenow={Math.round(share * 100)}
       >
-        <i style={{ width: `${share * 100}%` }} />
+        <i style={{ transform: `scaleX(${share})` }} />
       </div>
       <label className="field">
         <span>{form ? "Test form" : "Test URL"}</span>

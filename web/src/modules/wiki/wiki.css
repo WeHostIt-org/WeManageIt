@@ -196,7 +196,7 @@
     clamp(var(--space-20), 2.75vw, 2.75rem);
 }
 .wiki-article {
-  animation: wiki-arrive 260ms var(--ease-out-expo);
+  animation: wiki-arrive var(--duration-260) var(--ease-out-expo);
 }
 @keyframes wiki-arrive {
   from {

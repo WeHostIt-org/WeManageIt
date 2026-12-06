@@ -365,9 +365,9 @@
   font-size: var(--text-detail);
   white-space: nowrap;
 }
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 .ex-table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ex-table th.ex-pick,
@@ -620,7 +620,7 @@
   max-height: calc(100dvh - 6rem);
   overflow: auto;
   overscroll-behavior: contain;
-  animation: ex-enter 0.22s var(--ease-out-expo);
+  animation: ex-enter var(--duration-220) var(--ease-out-expo);
 }
 @keyframes ex-enter {
   from {
@@ -1045,7 +1045,7 @@
   border-radius: 0;
   background: var(--panel);
   color: var(--foreground);
-  animation: ex-enter 0.22s var(--ease-out-expo);
+  animation: ex-enter var(--duration-220) var(--ease-out-expo);
 }
 .ex-sheet.ex-run-sheet {
   width: min(48rem, 100vw);

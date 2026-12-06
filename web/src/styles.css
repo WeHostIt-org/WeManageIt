@@ -258,8 +258,8 @@ button {
   color: var(--ink);
   font-weight: 600;
   transition:
-    background var(--duration-150),
-    transform var(--duration-150);
+    background var(--duration-150) var(--ease-standard),
+    transform var(--duration-150) var(--ease-standard);
 }
 @media (hover: hover) {
   button:hover:not(:disabled) {
@@ -1826,10 +1826,13 @@ td.mono {
     transform: translateX(-100%);
     z-index: 10;
     width: 242px;
-    transition: transform 0.2s;
+    /* Closing is a little faster than opening. */
+    transition: transform var(--duration-200) var(--ease-exit);
   }
   .sidebar.open {
     transform: translateX(0);
+    transition-duration: var(--duration-260);
+    transition-timing-function: var(--ease-standard);
   }
   .main-shell {
     margin-left: 0;

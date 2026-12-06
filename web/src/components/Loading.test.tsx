@@ -126,6 +126,9 @@ test("a list placeholder has rows of a mark and two lines", () => {
 });
 
 test("the top bar waits before showing and stays a moment once shown", () => {
+  // No indicator for loads under about 300ms; once shown, about 500ms.
+  assert.equal(SHOW_DELAY, 300);
+  assert.equal(MIN_VISIBLE, 500);
   assert.deepEqual(nextVisibility(true, false, 0, 0), {
     show: false,
     recheck: SHOW_DELAY,

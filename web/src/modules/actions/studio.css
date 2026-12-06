@@ -826,10 +826,8 @@ button.inspector-test kbd:first-of-type {
   padding: calc(var(--st-row) * 0.6) var(--space-8);
   border-bottom: 1px solid var(--st-divider);
 }
-.drawer-table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 .drawer-table tr.selected td {
   background: var(--selected);
 }
