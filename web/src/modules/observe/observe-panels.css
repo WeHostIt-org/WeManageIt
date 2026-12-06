@@ -641,7 +641,7 @@ button.obs-legend-key {
 }
 .obs-gauge-label {
   fill: var(--secondary);
-  font-size: 10px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 .obs-gauge-name {
@@ -905,7 +905,7 @@ button.obs-legend-key {
 }
 .obs-pie-label text {
   fill: var(--foreground);
-  font-size: 11px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1150,18 +1150,18 @@ button.obs-legend-key {
 }
 .obs-node-stat {
   fill: var(--foreground);
-  font-size: 11px;
+  font-size: 0.75rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .obs-node-stat2,
 .obs-node-sub {
   fill: var(--secondary);
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 .obs-node-title {
   fill: var(--foreground);
-  font-size: 11px;
+  font-size: 0.75rem;
 }
 .obs-edge line {
   stroke: var(--control-edge);
@@ -1171,7 +1171,7 @@ button.obs-legend-key {
 }
 .obs-edge-label {
   fill: var(--secondary);
-  font-size: 10px;
+  font-size: 0.75rem;
   paint-order: stroke;
   stroke: var(--panel);
   stroke-width: 3px;

@@ -32,7 +32,11 @@
   color: var(--foreground);
   accent-color: var(--cyan);
   caret-color: var(--cyan);
-  scrollbar-color: var(--secondary) var(--canvas);
+  /* Scrollbars: a thumb at 3:1 or more against the canvas and the panels,
+     on a clear track. */
+  --scroll-thumb: #77838e;
+  --scroll-track: transparent;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 :root[data-theme="dark"] {
   --canvas: #0f1215;
@@ -45,8 +49,11 @@
   --cyan: #00cbea;
   --pink: #f331c5;
   --selected: #12303a;
+  --scroll-thumb: #6b7682;
 }
+/* High contrast: the strongest secondary ink. */
 :root[data-contrast="more"] {
+  --scroll-thumb: var(--secondary);
   --edge: #687783;
   --secondary: #34414d;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2334414d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -188,7 +195,9 @@ button:disabled {
   background: #15191d;
   border-right: 1px solid #30373f;
   overflow-y: auto;
-  scrollbar-width: thin;
+  /* The sidebar is dark in every theme: its own thumb (4.3:1) and track. */
+  --scroll-thumb: #727e89;
+  scrollbar-color: var(--scroll-thumb) #15191d;
 }
 .sidebar .brand {
   flex-shrink: 0;
@@ -826,7 +835,7 @@ td {
   background: #c27c00;
 }
 .inbox-level.bad {
-  background: var(--pink);
+  background: var(--status-bad);
 }
 .inbox-level.good {
   background: #2f9e5b;
@@ -881,4 +890,33 @@ td {
   margin: 8px auto 12px;
   background: #fff;
   border-radius: var(--radius-inset);
+}
+/* Thin, themed scrollbars everywhere (the colours are on :root and the
+   sidebar). Browsers without scrollbar-color get the same look through
+   ::-webkit-scrollbar. In forced-colours mode the system scrollbar stays. */
+* {
+  scrollbar-width: thin;
+}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--scroll-thumb) padding-box;
+  }
+  .sidebar::-webkit-scrollbar-track {
+    background: #15191d;
+  }
+}
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto !important;
+    scrollbar-width: auto !important;
+  }
 }

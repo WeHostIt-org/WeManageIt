@@ -196,13 +196,12 @@
   gap: var(--space-8);
   min-width: 0;
   overflow-x: auto;
-  scrollbar-width: none;
+  /* The row scrolls sideways when the chips overflow; its thin scrollbar
+     stays visible so people can see there is more. */
+  scrollbar-width: thin;
   /* Room for focus rings inside the scrolling row. */
   padding: var(--space-4);
   margin: -0.25rem;
-}
-.ex-chips::-webkit-scrollbar {
-  display: none;
 }
 .ex-chip {
   flex: none;

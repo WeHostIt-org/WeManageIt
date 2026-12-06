@@ -305,7 +305,7 @@
   border: 1px dashed var(--control-edge);
   border-radius: var(--radius-pill);
   color: var(--secondary);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -427,7 +427,7 @@
 }
 .lands-note code,
 .lands-drawn code {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 .lands-filters {
   display: flex;

@@ -362,7 +362,7 @@
 .bn-handle-label {
   position: absolute;
   transform: translateY(-50%);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--secondary);
   white-space: nowrap;
   pointer-events: none;
@@ -403,7 +403,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 1px 7px;
   border-radius: var(--radius-pill);
@@ -435,7 +435,7 @@
   align-items: center;
   gap: 4px;
   pointer-events: all;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--secondary);
 }
 .bn-edge-label span {
@@ -951,7 +951,7 @@ input.bn-group-name {
   white-space: nowrap;
 }
 .nd-tree .ty {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   color: var(--secondary);
   border: 1px solid var(--edge);
   border-radius: 4px;
@@ -1079,7 +1079,7 @@ input.bn-group-name {
 }
 .nd-fx {
   font-family: ui-monospace, Consolas, monospace;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   min-height: 0;
   padding: 0 6px;
@@ -1743,7 +1743,7 @@ fieldset.nd-readonly {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   color: #0f1215;
   border: 2px solid var(--panel);
@@ -1764,7 +1764,7 @@ fieldset.nd-readonly {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   line-height: 1.5;
   padding: 0 6px;
   border-radius: 4px;
@@ -1793,7 +1793,7 @@ fieldset.nd-readonly {
   position: absolute;
   top: 16px;
   left: 12px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   padding: 0 6px;
   border-radius: 4px;
   white-space: nowrap;
@@ -2009,7 +2009,7 @@ fieldset.nd-readonly {
   position: absolute;
   top: -10px;
   right: 10px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.5;
   padding: 0 6px;
@@ -2588,7 +2588,7 @@ input.nd-schedule-num {
   position: absolute;
   top: -10px;
   left: 10px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.5;
   padding: 0 6px;
@@ -2655,7 +2655,7 @@ input.nd-schedule-num {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.5;
   padding: 0 7px;

@@ -88,18 +88,27 @@
   gap: 4px;
   flex-wrap: wrap;
 }
+/* Steps reached carry a check; the current one sits on the selected tint,
+   as a selected row does. */
 .inc-stepper li {
   flex: 1 1 100px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
   padding: 6px 8px;
-  border-top: 3px solid var(--divider);
+  border-radius: var(--radius-tag);
   color: var(--secondary);
   font-size: 0.875rem;
 }
 .inc-stepper li.done {
-  border-top-color: var(--cyan);
   color: inherit;
 }
+.inc-stepper li.done svg {
+  flex: none;
+  color: var(--cyan);
+}
 .inc-stepper li[aria-current="step"] {
+  background: var(--selected);
   font-weight: 600;
 }
 .inc-timeline {

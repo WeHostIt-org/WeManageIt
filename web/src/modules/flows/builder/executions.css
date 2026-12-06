@@ -256,7 +256,6 @@ a.fx-btn {
 }
 .fx-run.on {
   background: var(--selected);
-  box-shadow: inset 3px 0 0 var(--cyan);
 }
 .fx-run.nested .fx-run-name {
   padding-left: 12px;
@@ -445,7 +444,7 @@ a.fx-btn {
   padding: 2px !important;
 }
 .fx-chip {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 0 5px;
   border-radius: 5px;

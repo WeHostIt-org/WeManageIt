@@ -68,7 +68,7 @@
 .api-endpoints {
   max-height: 720px;
   overflow: auto;
-  scrollbar-color: var(--border-a0b3a6) var(--border-f4f6f1);
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 .api-endpoints button {
   width: 100%;
@@ -368,6 +368,11 @@ h1 {
 }
 h1 > span {
   color: var(--secondary);
+}
+/* Headlines sit tighter than body text. */
+h2,
+h3 {
+  line-height: 1.2;
 }
 h2 {
   font-size: 1.25rem;

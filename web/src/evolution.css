@@ -1025,7 +1025,7 @@ td {
 }
 .chart-axis {
   fill: var(--secondary);
-  font-size: 11px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 .chart-line {
@@ -3277,4 +3277,48 @@ input[type="file"]::file-selector-button {
 .state-surface .state-icon {
   flex: none;
   color: var(--state);
+}
+
+/* Message boxes (.error, .success and .notice, styles.css) lead with the
+   same kind of state icon as a state surface, drawn here so every box has
+   it without changing its markup: a blocked circle, a check or an info
+   circle. Errors and successes also take the state surface's border and
+   tint, so neither is told by colour alone and success no longer looks like
+   a neutral notice. */
+:root :is(div, p):is(.error, .success, .notice) {
+  position: relative;
+  padding-left: calc(15px + 1rem + var(--space-8));
+}
+:root :is(div, p):is(.error, .success, .notice)::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: calc(13px + 0.22rem);
+  width: 1rem;
+  height: 1rem;
+  background: var(--state, var(--secondary));
+  -webkit-mask: var(--state-mark) center / contain no-repeat;
+  mask: var(--state-mark) center / contain no-repeat;
+}
+:root :is(div, p).error {
+  --state: var(--status-bad);
+  --state-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m4.9 4.9 14.2 14.2'/%3E%3C/svg%3E");
+}
+:root :is(div, p).success {
+  --state: var(--status-good);
+  --state-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
+}
+:root :is(div, p).notice {
+  --state-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
+}
+:root :is(div, p):is(.error, .success) {
+  border: 1px solid color-mix(in srgb, var(--state) 55%, var(--edge));
+  background: color-mix(in srgb, var(--state) 9%, var(--panel));
+  color: var(--foreground);
+}
+@media (forced-colors: active) {
+  :root :is(div, p):is(.error, .success, .notice)::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
