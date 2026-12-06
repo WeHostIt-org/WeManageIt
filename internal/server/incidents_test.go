@@ -32,7 +32,11 @@ type incidentFixture struct {
 	env                     string
 }
 
-func newIncidentFixture(t *testing.T) *incidentFixture {
+func newIncidentFixture(t *testing.T) *incidentFixture { return newIncidentFixtureWith(t, nil) }
+
+// newIncidentFixtureWith runs before on the App before its background
+// work starts: the place to set module hooks that work reads.
+func newIncidentFixtureWith(t *testing.T, before func(*App)) *incidentFixture {
 	raw := os.Getenv("TEST_DATABASE_URL")
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
@@ -59,8 +63,18 @@ func newIncidentFixture(t *testing.T) *incidentFixture {
 	}
 	t.Cleanup(db.Close)
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{4}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	// The background work starts after before has set any module hooks,
+	// so it never reads a hook while the test writes it.
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{HighAvailability: true})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if before != nil {
+		before(app)
+	}
+	leaderCtx, stopLeader := context.WithCancel(context.Background())
+	t.Cleanup(stopLeader)
+	if err := app.StartLeader(leaderCtx); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(app.Close)
