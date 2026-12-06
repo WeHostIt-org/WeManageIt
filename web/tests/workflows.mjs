@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Durable workflows against the real server with Deno (set DENO_BIN for the
 // server): the editor type-checks the ./workflow.ts import, a workflow
@@ -110,9 +111,9 @@ const script = [
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("workflow-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("workflow-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-workflows-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

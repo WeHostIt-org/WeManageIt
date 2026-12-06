@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Pipelines against the real server and a real PostgreSQL database
 // (TEST_DATABASE_URL): creating a pipeline for a folder of SQL models,
@@ -67,9 +68,9 @@ const post = async (url, data, method = "post") => {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("pl-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("pl-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-pl-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -222,7 +223,7 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
 
   // Measures by dimension.
   await page.getByLabel(/^revenue/).check();
-  await page.getByLabel("region", { exact: true }).check();
+  await page.getByLabel(fieldLabel("region")).check();
   await page.getByRole("button", { name: "Show measures" }).click();
   const measures = page.getByRole("table", { name: "Measures" });
   await expect(measures).toContainText("20");

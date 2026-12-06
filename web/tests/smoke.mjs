@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { generateKeyPairSync, sign, createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Run only against a fresh, dedicated test workspace. This creates test accounts.
 const base = process.env.WMI_BASE_URL;
@@ -63,8 +64,8 @@ async function go(p, name) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("browser-admin");
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel(fieldLabel("Username")).fill("browser-admin");
+  await page.getByLabel(fieldLabel("Password")).fill(password);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   assert.equal(await page.getByText("Every Fleet Starts with One").count(), 1);
@@ -81,7 +82,7 @@ try {
     await page.getByRole("tab", { name: "Providers" }).click();
   };
   await providersTab();
-  await page.getByLabel("Public workspace URL", { exact: true }).fill(base);
+  await page.getByLabel(fieldLabel("Public workspace URL")).fill(base);
   // "Both": the direct sign-up form and providers that allow self-signup.
   await page.getByRole("radio", { name: /^Both\b/ }).check();
   await page
@@ -93,7 +94,7 @@ try {
     .getByRole("button", { name: "Set Up Authenticator", exact: true })
     .click();
   const totpSecret = await page
-    .getByLabel("Authenticator setup key", { exact: true })
+    .getByLabel(fieldLabel("Authenticator setup key"))
     .inputValue();
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   let bits = "";
@@ -109,11 +110,11 @@ try {
   const code = String(
     (digest.readUInt32BE(offset) & 0x7fffffff) % 1000000,
   ).padStart(6, "0");
-  await page.getByLabel("Authenticator code", { exact: true }).fill(code);
+  await page.getByLabel(fieldLabel("Authenticator code")).fill(code);
   await page
     .getByRole("button", { name: "Enable Authenticator", exact: true })
     .click();
-  await page.getByLabel("Recovery codes", { exact: true }).waitFor();
+  await page.getByLabel(fieldLabel("Recovery codes")).waitFor();
   await page
     .getByRole("button", { name: "I Saved My Recovery Codes", exact: true })
     .click();
@@ -130,26 +131,24 @@ try {
     },
   });
   await page
-    .getByLabel("Passkey name", { exact: true })
+    .getByLabel(fieldLabel("Passkey name"))
     .fill("Browser authenticator");
   await page.getByRole("button", { name: "Add Passkey", exact: true }).click();
-  await page.getByLabel("Recovery codes", { exact: true }).waitFor();
+  await page.getByLabel(fieldLabel("Recovery codes")).waitFor();
   const recovery = (
-    await page.getByLabel("Recovery codes", { exact: true }).inputValue()
+    await page.getByLabel(fieldLabel("Recovery codes")).inputValue()
   ).split("\n");
   assert.equal(recovery.length, 8);
   await page
     .getByRole("button", { name: "I Saved My Recovery Codes", exact: true })
     .click();
   await page
-    .getByLabel("API key name", { exact: true })
+    .getByLabel(fieldLabel("API key name"))
     .fill("Read-only browser key");
   await page
     .getByRole("button", { name: "Create API Key", exact: true })
     .click();
-  const apiKey = await page
-    .getByLabel("New API key", { exact: true })
-    .inputValue();
+  const apiKey = await page.getByLabel(fieldLabel("New API key")).inputValue();
   assert.equal(
     (
       await context.request.get(base + "/api/environments", {
@@ -190,11 +189,9 @@ try {
     .getByRole("radiogroup", { name: "Provider template" })
     .getByText("Google", { exact: true })
     .click();
+  await page.getByLabel(fieldLabel("OAuth client ID")).fill("browser-client");
   await page
-    .getByLabel("OAuth client ID", { exact: true })
-    .fill("browser-client");
-  await page
-    .getByLabel("OAuth client secret", { exact: true })
+    .getByLabel(fieldLabel("OAuth client secret"))
     .fill("browser-client-secret");
   await page
     .getByRole("button", { name: "Save Identity Provider", exact: true })
@@ -211,8 +208,8 @@ try {
   await signup
     .getByRole("button", { name: "Create an Account", exact: true })
     .click();
-  await signup.getByLabel("Username", { exact: true }).fill("pending-member");
-  await signup.getByLabel("Password", { exact: true }).fill(password);
+  await signup.getByLabel(fieldLabel("Username")).fill("pending-member");
+  await signup.getByLabel(fieldLabel("Password")).fill(password);
   await signup
     .getByRole("button", { name: "Create Account", exact: true })
     .click();
@@ -237,8 +234,8 @@ try {
     .getByRole("region", { name: "Waiting for approval" })
     .waitFor({ state: "detached" });
   await security();
-  await signup.getByLabel("Username", { exact: true }).fill("pending-member");
-  await signup.getByLabel("Password", { exact: true }).fill(password);
+  await signup.getByLabel(fieldLabel("Username")).fill("pending-member");
+  await signup.getByLabel(fieldLabel("Password")).fill(password);
   await signup.getByRole("button", { name: "Sign In", exact: true }).click();
   await signup.getByRole("heading", { name: "Operations overview" }).waitFor();
 
@@ -260,7 +257,7 @@ try {
     page.getByText("default for new accounts").first(),
   ).toBeVisible();
   await expect(page.getByText("1 signed in")).toBeVisible();
-  await page.getByLabel("Role", { exact: true }).selectOption("operator");
+  await page.getByLabel(fieldLabel("Role")).selectOption("operator");
   await page.getByRole("button", { name: "Change role" }).click();
   await page
     .getByRole("dialog")
@@ -326,8 +323,8 @@ try {
     });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await signOut(page);
-  await page.getByLabel("Username", { exact: true }).fill("browser-admin");
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel(fieldLabel("Username")).fill("browser-admin");
+  await page.getByLabel(fieldLabel("Password")).fill(password);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page
     .getByRole("heading", { name: "Verify Your Sign-In", exact: true })
@@ -335,11 +332,11 @@ try {
   await page.getByRole("button", { name: "Use Passkey", exact: true }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await signOut(page);
-  await page.getByLabel("Username", { exact: true }).fill("browser-admin");
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel(fieldLabel("Username")).fill("browser-admin");
+  await page.getByLabel(fieldLabel("Password")).fill(password);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page
-    .getByLabel("Authenticator or recovery code", { exact: true })
+    .getByLabel(fieldLabel("Authenticator or recovery code"))
     .fill(recovery[0]);
   await page.getByRole("button", { name: "Verify Code", exact: true }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -382,12 +379,12 @@ try {
   await page
     .getByRole("button", { name: "Create Onboarding Key", exact: true })
     .click();
-  await page.getByLabel("Key name", { exact: true }).fill("Fleet onboarding");
+  await page.getByLabel(fieldLabel("Key name")).fill("Fleet onboarding");
   await page.getByLabel("Default tags").fill("production, toronto");
   await page.getByLabel("Maximum enrolments").fill("2");
   await page.getByRole("button", { name: "Create Key", exact: true }).click();
   const enrollmentKey = await page
-    .getByLabel("Onboarding key", { exact: true })
+    .getByLabel(fieldLabel("Onboarding key"))
     .inputValue();
   assert.equal(enrollmentKey.length, 43);
   await page.getByRole("button", { name: "I saved the key" }).click();
@@ -429,10 +426,8 @@ try {
     .getByRole("heading", { name: "Toronto host", exact: true })
     .waitFor();
   await page.getByRole("button", { name: "Edit server Toronto host" }).click();
-  await page
-    .getByLabel("Server name", { exact: true })
-    .fill("Toronto production");
-  await page.getByLabel("Tags", { exact: true }).fill("production, canada");
+  await page.getByLabel(fieldLabel("Server name")).fill("Toronto production");
+  await page.getByLabel(fieldLabel("Tags")).fill("production, canada");
   await page.getByRole("button", { name: "Save Server", exact: true }).click();
   await page
     .getByRole("heading", { name: "Toronto production", exact: true })
@@ -513,11 +508,11 @@ try {
     await page
       .getByRole("button", { name: "Add Account", exact: true })
       .click();
-    await page.getByLabel("Account name", { exact: true }).fill(name);
-    await page.getByLabel("Account address", { exact: true }).fill(address);
-    await page.getByLabel("Git username", { exact: true }).fill("reader");
+    await page.getByLabel(fieldLabel("Account name")).fill(name);
+    await page.getByLabel(fieldLabel("Account address")).fill(address);
+    await page.getByLabel(fieldLabel("Git username")).fill("reader");
     await page
-      .getByLabel("Access token", { exact: true })
+      .getByLabel(fieldLabel("Access token"))
       .fill("browser-test-token");
     await page
       .getByRole("button", { name: "Save Account", exact: true })
@@ -536,20 +531,16 @@ try {
     await page
       .getByRole("button", { name: "Add Repository", exact: true })
       .click();
-    await page.getByLabel("Repository name", { exact: true }).fill(name);
-    await page.getByLabel("Repository URL", { exact: true }).fill(address);
+    await page.getByLabel(fieldLabel("Repository name")).fill(name);
+    await page.getByLabel(fieldLabel("Repository URL")).fill(address);
     await page
-      .getByLabel("Git account", { exact: true })
+      .getByLabel(fieldLabel("Git account"))
       .selectOption({ label: account + " \u00b7 " + new URL(address).origin });
-    await page
-      .getByLabel("Compose file path", { exact: true })
-      .fill("compose.yaml");
+    await page.getByLabel(fieldLabel("Compose file path")).fill("compose.yaml");
     if (name === "Work repository")
-      await page.getByLabel("Enable push webhooks", { exact: true }).check();
+      await page.getByLabel(fieldLabel("Enable push webhooks")).check();
     else
-      await page
-        .getByLabel("Pinned commit", { exact: true })
-        .fill("a".repeat(40));
+      await page.getByLabel(fieldLabel("Pinned commit")).fill("a".repeat(40));
     await page
       .getByRole("button", { name: "Save Repository", exact: true })
       .click();
@@ -575,7 +566,7 @@ try {
     .waitFor();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await workRepo.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("Branch", { exact: true }).fill("release/stable");
+  await page.getByLabel(fieldLabel("Branch")).fill("release/stable");
   await page
     .getByRole("button", { name: "Save Repository", exact: true })
     .click();
@@ -637,7 +628,7 @@ try {
     .getByRole("button", { name: "Edit Account", exact: true })
     .click();
   assert.equal(
-    await page.getByLabel("Access token", { exact: true }).inputValue(),
+    await page.getByLabel(fieldLabel("Access token")).inputValue(),
     "",
   );
   await page.getByRole("button", { name: "Save Account", exact: true }).click();
@@ -658,21 +649,21 @@ try {
   await page
     .getByRole("button", { name: "Create Container", exact: true })
     .click();
-  await page.getByLabel("Name", { exact: true }).fill("browser-container");
-  await page.getByLabel("Image", { exact: true }).fill("nginx:alpine");
-  await page.getByLabel("Network", { exact: true }).fill("bridge");
+  await page.getByLabel(fieldLabel("Name")).fill("browser-container");
+  await page.getByLabel(fieldLabel("Image")).fill("nginx:alpine");
+  await page.getByLabel(fieldLabel("Network")).fill("bridge");
   await page.getByRole("button", { name: "Add Port", exact: true }).click();
-  await page.getByLabel("Protocol 1", { exact: true }).selectOption("udp");
+  await page.getByLabel(fieldLabel("Protocol 1")).selectOption("udp");
   await page.getByRole("button", { name: "Add Mount", exact: true }).click();
-  await page.getByLabel("Mount type 1", { exact: true }).selectOption("bind");
-  await page.getByLabel("Source 1", { exact: true }).fill("/srv/data");
-  await page.getByLabel("Container path 1", { exact: true }).fill("/data");
-  await page.getByLabel("Read only", { exact: true }).check();
+  await page.getByLabel(fieldLabel("Mount type 1")).selectOption("bind");
+  await page.getByLabel(fieldLabel("Source 1")).fill("/srv/data");
+  await page.getByLabel(fieldLabel("Container path 1")).fill("/data");
+  await page.getByLabel(fieldLabel("Read only")).check();
   await page
-    .getByLabel("Environment variables", { exact: true })
+    .getByLabel(fieldLabel("Environment variables"))
     .fill("TEST=browser");
-  await page.getByLabel("Command arguments", { exact: true }).fill("sleep\n60");
-  await page.getByLabel("Labels", { exact: true }).fill("team=test");
+  await page.getByLabel(fieldLabel("Command arguments")).fill("sleep\n60");
+  await page.getByLabel(fieldLabel("Labels")).fill("team=test");
   await page.getByRole("dialog").evaluate((el) => (el.scrollTop = 0));
   if (process.env.WMI_SCREENSHOT_DIR)
     await page.screenshot({
@@ -762,16 +753,14 @@ try {
     .getByRole("button", { name: "Edit / redeploy", exact: true })
     .click();
   assert.equal(
-    await page
-      .getByLabel("Environment variables", { exact: true })
-      .inputValue(),
+    await page.getByLabel(fieldLabel("Environment variables")).inputValue(),
     "EXISTING=kept",
   );
   assert.equal(
-    await page.getByLabel("Name", { exact: true }).getAttribute("readonly"),
+    await page.getByLabel(fieldLabel("Name")).getAttribute("readonly"),
     "",
   );
-  await page.getByLabel("Image", { exact: true }).fill("nginx:new");
+  await page.getByLabel(fieldLabel("Image")).fill("nginx:new");
   await page.getByLabel("I understand this replaces", { exact: false }).check();
   await page
     .getByRole("button", { name: "Queue Replacement", exact: true })
@@ -901,8 +890,8 @@ try {
       fullPage: true,
     });
   await signOut(page);
-  await page.getByLabel("Username", { exact: true }).fill("browser-viewer");
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel(fieldLabel("Username")).fill("browser-viewer");
+  await page.getByLabel(fieldLabel("Password")).fill(password);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });

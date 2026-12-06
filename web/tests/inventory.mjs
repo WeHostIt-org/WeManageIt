@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // The inventory against the real server: Resources opens Inventory, manual
 // assets and a CSV import, the asset page and its attributes, a manual
@@ -70,9 +71,9 @@ async function call(method, path, data) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("inventory-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("inventory-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-inventory-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.waitForURL(/#Overview|\/$/);

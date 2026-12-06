@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import http from "node:http";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Workspace storage against the real server and a stand-in S3 bucket:
 // choosing the storage, uploading into a folder, browsing folders,
@@ -113,9 +114,9 @@ const shot = (p, name) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("st-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("st-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-st-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

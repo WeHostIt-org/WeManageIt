@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Plugin API 4 against the real server with Deno (set DENO_BIN for the
 // server), using the example plugin in tests/fixtures/plugin-api4, which
@@ -123,8 +124,8 @@ const tab = (name) => page.getByRole("tab", { name, exact: true }).click();
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("desk-admin");
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel(fieldLabel("Username")).fill("desk-admin");
+  await page.getByLabel(fieldLabel("Password")).fill(password);
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })

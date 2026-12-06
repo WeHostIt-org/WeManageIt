@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Triggers, workers, service logs, run history, versions, delivery
 // settings and promotion against the real server with Deno (set DENO_BIN
@@ -81,9 +82,9 @@ async function area(name) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("delivery-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("delivery-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-delivery-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -146,10 +147,10 @@ try {
   await row.getByRole("button", { name: "Action: greet", exact: true }).click();
   const job = page.locator('[aria-label="Run"]');
   await job.getByRole("tab", { name: "Inputs & result" }).click();
-  await expect(job.getByLabel("Inputs", { exact: true })).toContainText(
+  await expect(job.getByLabel(fieldLabel("Inputs"))).toContainText(
     '"name": "Grid"',
   );
-  await expect(job.getByLabel("Result", { exact: true })).toContainText(
+  await expect(job.getByLabel(fieldLabel("Result"))).toContainText(
     "Hello Grid",
   );
   await job.getByRole("tab", { name: "Details" }).click();

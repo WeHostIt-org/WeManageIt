@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // HTTP routes against the real server with Deno (set DENO_BIN for the
 // server): a route with a path parameter behind a webhook token, a token
@@ -73,9 +74,9 @@ const card = (name) => page.locator(".route-card", { hasText: name });
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("route-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("route-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-routes-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -147,7 +148,7 @@ try {
   await editor().getByLabel("Method").selectOption("GET");
   await editor().getByLabel("Path").fill("/talk");
   await editor().getByLabel("Runs").selectOption({ label: "talk" });
-  await editor().getByLabel("Response", { exact: true }).selectOption("stream");
+  await editor().getByLabel(fieldLabel("Response")).selectOption("stream");
   await editor().getByLabel("Authentication").selectOption("none");
   await editor().getByRole("button", { name: "Save route" }).click();
   await expect(card("talk")).toContainText("curl -N -X GET");
@@ -195,7 +196,7 @@ try {
   await editor().getByLabel("Route name").fill("signed hook");
   await editor().getByLabel("Path").fill("/signed");
   await editor().getByLabel("Runs").selectOption({ label: "greet" });
-  await editor().getByLabel("Response", { exact: true }).selectOption("async");
+  await editor().getByLabel(fieldLabel("Response")).selectOption("async");
   await editor().getByLabel("Authentication").selectOption("signature");
   await editor().getByRole("button", { name: "Save route" }).click();
   await expect(card("signed hook")).toContainText("no secret yet");

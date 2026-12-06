@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http2 from "node:http2";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fieldLabel } from "./support.mjs";
 
 // Observe › Ingestion › Collectors: the Alloy Gateway Core add-on (its
 // settings, the configuration and token WeManageIt provides, the
@@ -103,9 +104,9 @@ const call = (method, url, body) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("collector-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("collector-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-collector-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

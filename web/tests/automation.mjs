@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. The repository points at an
 // unreachable host: this checks the UI, locks and manual runs; Go tests cover
@@ -65,9 +66,9 @@ const navigation = (p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("automation-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("automation-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-automation-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -207,11 +208,9 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
+  await viewer.getByLabel(fieldLabel("Username")).fill("automation-viewer");
   await viewer
-    .getByLabel("Username", { exact: true })
-    .fill("automation-viewer");
-  await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-automation-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();

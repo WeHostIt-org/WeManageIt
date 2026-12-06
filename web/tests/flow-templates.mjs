@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Flow templates and imports against the real server: the built-in
 // gallery and its preview, copying a built-in to the workspace library,
@@ -91,9 +92,9 @@ async function newMenu(item) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("template-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("template-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-templates-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -139,7 +140,7 @@ try {
   await card("Approve, Then Run an Action").click();
   await gallery().getByRole("button", { name: "Use Template" }).click();
   await expect(gallery()).toBeHidden();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(fieldLabel("Name"))).toHaveValue(
     "Approve, Then Run an Action",
   );
   await expect(
@@ -216,7 +217,7 @@ try {
   await shot("import-report");
   await imp.getByRole("button", { name: "Open in Builder" }).click();
   await expect(imp).toBeHidden();
-  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(fieldLabel("Name"))).toHaveValue(
     "Ticket triage",
   );
   await expect(

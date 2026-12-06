@@ -6,6 +6,7 @@ import http from "node:http";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Needs git and sh on PATH,
 // WMI_AGENT_EXECUTABLE (cmd/agent) and WMI_FIXTURE_CERT/KEY (127.0.0.1).
@@ -174,9 +175,9 @@ let agent;
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("checkout-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("checkout-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-checkouts-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -246,7 +247,7 @@ try {
   await expect(page.getByText("Nothing checked out yet")).toBeVisible();
   await page.getByRole("button", { name: "New checkout" }).click();
   const form = page.locator("dialog", { hasText: "New checkout" });
-  await form.getByLabel("Name", { exact: true }).fill("tools");
+  await form.getByLabel(fieldLabel("Name")).fill("tools");
   await expect(form.getByLabel("Git repository")).toContainText("ops-tools");
   await expect(form.getByLabel("Server")).toContainText("builder-01");
   await form
@@ -311,7 +312,7 @@ try {
   await page.getByRole("button", { name: "Create Procedure" }).click();
   const procedure = page.locator("dialog", { hasText: "Create Procedure" });
   await procedure
-    .getByLabel("Action 1.1", { exact: true })
+    .getByLabel(fieldLabel("Action 1.1"))
     .selectOption("checkout.pull");
   await expect(procedure).toContainText("tools · builder-01");
   await procedure.getByRole("button", { name: "Close dialog" }).click();

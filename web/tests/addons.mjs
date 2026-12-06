@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fieldLabel } from "./support.mjs";
 
 // Core add-ons in the Marketplace: their own section apart from plugins,
 // a detail page that says they are not plugins, install on a server and
@@ -65,9 +66,9 @@ const addonsSection = () => page.getByRole("region", { name: "Core add-ons" });
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("addon-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("addon-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-addon-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

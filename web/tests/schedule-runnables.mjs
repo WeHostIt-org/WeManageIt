@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Schedules of Actions against the real server: the frequency builder
 // writing cron, an Action target with arguments from its inputs, the
@@ -73,9 +74,9 @@ const editor = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("schedule-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("schedule-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-schedules-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -99,9 +100,7 @@ try {
 
   // The builder writes cron; an Action's inputs become the arguments.
   await page.getByRole("button", { name: "New Schedule", exact: true }).click();
-  await editor()
-    .getByLabel("Schedule name", { exact: true })
-    .fill("weekly report");
+  await editor().getByLabel(fieldLabel("Schedule name")).fill("weekly report");
   await editor().getByLabel("Runs").selectOption({ label: "report" });
   await editor().getByLabel("Frequency").selectOption("weekly");
   await editor().getByLabel("At time").fill("06:30");
@@ -109,9 +108,9 @@ try {
     .getByRole("group", { name: "Days" })
     .getByRole("button", { name: "Fri" })
     .click();
-  await expect(
-    editor().getByLabel("Cron expression", { exact: true }),
-  ).toHaveValue("30 6 * * 1,5");
+  await expect(editor().getByLabel(fieldLabel("Cron expression"))).toHaveValue(
+    "30 6 * * 1,5",
+  );
   await expect(editor().locator(".schedule-preview li")).toHaveCount(5);
   const args = editor().getByRole("region", { name: "Arguments" });
   await args.getByLabel(/region/).fill("eu-west");
@@ -132,12 +131,12 @@ try {
 
   // A one-time run.
   await page.getByRole("button", { name: "New Schedule", exact: true }).click();
-  await editor().getByLabel("Schedule name", { exact: true }).fill("one-off");
+  await editor().getByLabel(fieldLabel("Schedule name")).fill("one-off");
   await editor().getByLabel("Runs").selectOption({ label: "report" });
   await editor().getByRole("button", { name: "Once", exact: true }).click();
-  await expect(
-    editor().getByLabel("Cron expression", { exact: true }),
-  ).toHaveCount(0);
+  await expect(editor().getByLabel(fieldLabel("Cron expression"))).toHaveCount(
+    0,
+  );
   await editor()
     .getByRole("region", { name: "Arguments" })
     .getByLabel(/region/)

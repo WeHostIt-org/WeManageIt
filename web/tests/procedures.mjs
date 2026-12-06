@@ -3,6 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -80,11 +81,9 @@ async function openAutomation(name) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("procedure-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("procedure-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-procedure-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -106,31 +105,23 @@ try {
     .getByRole("button", { name: "Create Procedure", exact: true })
     .click();
   await page
-    .getByLabel("Procedure name", { exact: true })
+    .getByLabel(fieldLabel("Procedure name"))
     .fill("Production rollout");
   await page
-    .getByLabel("Description", { exact: true })
+    .getByLabel(fieldLabel("Description"))
     .fill("Warm images, then deploy across the production fleet.");
-  await page
-    .getByLabel("Stage 1 name", { exact: true })
-    .fill("Warm image cache");
-  await page
-    .getByLabel("Action 1.1", { exact: true })
-    .selectOption("image.pull");
+  await page.getByLabel(fieldLabel("Stage 1 name")).fill("Warm image cache");
+  await page.getByLabel(fieldLabel("Action 1.1")).selectOption("image.pull");
   await page.getByRole("checkbox", { name: /Production north/ }).check();
   await page.getByLabel("Public image reference").fill("alpine:latest");
   await page.getByRole("button", { name: "Add next stage" }).click();
   await page
-    .getByLabel("Stage 2 name", { exact: true })
+    .getByLabel(fieldLabel("Stage 2 name"))
     .fill("Refresh application image");
-  await page
-    .getByLabel("Action 2.1", { exact: true })
-    .selectOption("image.pull");
+  await page.getByLabel(fieldLabel("Action 2.1")).selectOption("image.pull");
   const second = page.getByRole("region", { name: "Stage 2", exact: true });
   await second.getByLabel("Target selection").selectOption("tags");
-  await second
-    .getByLabel("Environment tags", { exact: true })
-    .fill("production");
+  await second.getByLabel(fieldLabel("Environment tags")).fill("production");
   await second.getByLabel("Public image reference").fill("nginx:stable");
   await page
     .getByRole("checkbox", { name: "Enable signed webhook runs" })
@@ -154,7 +145,7 @@ try {
   await page
     .getByRole("button", { name: "Move stage 2 up", exact: true })
     .click();
-  await expect(page.getByLabel("Stage 1 name", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(fieldLabel("Stage 1 name"))).toHaveValue(
     "Refresh application image",
   );
   await page
@@ -186,11 +177,9 @@ try {
     .click();
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   const secret = await page
-    .getByLabel("Webhook secret", { exact: true })
+    .getByLabel(fieldLabel("Webhook secret"))
     .inputValue();
-  const webhook = await page
-    .getByLabel("Webhook URL", { exact: true })
-    .inputValue();
+  const webhook = await page.getByLabel(fieldLabel("Webhook URL")).inputValue();
   await page
     .getByRole("button", { name: "I Saved the Secret", exact: true })
     .click();

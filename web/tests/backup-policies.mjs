@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Backup policies and repositories on the Backups page. Repositories use the
 // real server; the agent-managed server and the policy answers are fixtures,
@@ -71,9 +72,9 @@ const json = (route, body, status = 200) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("backup-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("backup-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-backup-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -247,10 +248,8 @@ try {
   await dialog
     .getByLabel("Kind")
     .selectOption({ label: "Other restic repository" });
-  await dialog.getByLabel("Repository", { exact: true }).fill("/srv/backups");
-  await dialog
-    .getByLabel("Password", { exact: true })
-    .fill("repository-password");
+  await dialog.getByLabel(fieldLabel("Repository")).fill("/srv/backups");
+  await dialog.getByLabel(fieldLabel("Password")).fill("repository-password");
   await dialog.getByRole("button", { name: "Add variable" }).click();
   await dialog.getByLabel("Variable 1 name").fill("AWS_ACCESS_KEY_ID");
   await dialog.getByLabel("Variable AWS_ACCESS_KEY_ID value").fill("key-id");
@@ -261,7 +260,7 @@ try {
   // Editing keeps the write-only password and variable.
   await page.getByRole("button", { name: "Edit primary" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Password", { exact: true })).toHaveAttribute(
+  await expect(dialog.getByLabel(fieldLabel("Password"))).toHaveAttribute(
     "placeholder",
     "Saved · leave empty to keep",
   );
@@ -286,11 +285,9 @@ try {
     .fill("https://acct.r2.cloudflarestorage.com");
   await dialog.getByLabel("Bucket").fill("company-backups");
   await dialog.getByLabel("Prefix").fill("storage-01");
-  await dialog.getByLabel("Access key ID", { exact: true }).fill("r2-key-id");
-  await dialog
-    .getByLabel("Secret access key", { exact: true })
-    .fill("r2-secret");
-  await dialog.getByLabel("Password", { exact: true }).fill("archive-password");
+  await dialog.getByLabel(fieldLabel("Access key ID")).fill("r2-key-id");
+  await dialog.getByLabel(fieldLabel("Secret access key")).fill("r2-secret");
+  await dialog.getByLabel(fieldLabel("Password")).fill("archive-password");
   await dialog.getByLabel("Deletions").selectOption("object-lock");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
@@ -313,7 +310,7 @@ try {
   dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Bucket")).toHaveValue("company-backups");
   await expect(
-    dialog.getByLabel("Secret access key", { exact: true }),
+    dialog.getByLabel(fieldLabel("Secret access key")),
   ).toHaveAttribute("placeholder", "Saved · leave empty to keep");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
@@ -322,10 +319,10 @@ try {
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("sftp-nas");
   await dialog.getByLabel("Kind").selectOption({ label: "SFTP server" });
-  await dialog.getByLabel("Host", { exact: true }).fill("nas.example.org");
+  await dialog.getByLabel(fieldLabel("Host")).fill("nas.example.org");
   await dialog.getByLabel("User").fill("backup");
   await dialog.getByLabel("Directory").fill("/backups/storage-01");
-  await expect(dialog.getByLabel("Private key", { exact: true })).toBeVisible();
+  await expect(dialog.getByLabel(fieldLabel("Private key"))).toBeVisible();
   await dialog.getByLabel("Sign in with").selectOption({ label: "A password" });
   await dialog
     .getByLabel("Host key")
@@ -333,9 +330,9 @@ try {
       "nas.example.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
     );
   await dialog
-    .getByLabel("Password for the server", { exact: true })
+    .getByLabel(fieldLabel("Password for the server"))
     .fill("nas-login");
-  await dialog.getByLabel("Password", { exact: true }).fill("nas-repository");
+  await dialog.getByLabel(fieldLabel("Password")).fill("nas-repository");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
     "rclone:wmisftp:/backups/storage-01",
@@ -356,11 +353,11 @@ try {
   await dialog.getByLabel("Append-only server").check();
   await expect(dialog.getByLabel("Deletions")).toBeDisabled();
   await expect(dialog.getByLabel("Deletions")).toHaveValue("append-only");
-  await dialog.getByLabel("User", { exact: true }).fill("restic");
+  await dialog.getByLabel(fieldLabel("User")).fill("restic");
   await dialog
-    .getByLabel("Password for the server", { exact: true })
+    .getByLabel(fieldLabel("Password for the server"))
     .fill("vault-login");
-  await dialog.getByLabel("Password", { exact: true }).fill("vault-repository");
+  await dialog.getByLabel(fieldLabel("Password")).fill("vault-repository");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
     "rest:https://vault.example.org:8000/storage-01/",
@@ -389,7 +386,7 @@ try {
   await dialog.getByRole("button", { name: "Add variable" }).click();
   await dialog.getByLabel("Variable 1 name").fill("token");
   await dialog.getByLabel("Variable token value").fill('{"access_token":"x"}');
-  await dialog.getByLabel("Password", { exact: true }).fill("drive-repository");
+  await dialog.getByLabel(fieldLabel("Password")).fill("drive-repository");
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText(
     "rclone:wmiremote:backups/storage-01",
@@ -422,7 +419,7 @@ try {
   await dialog
     .getByLabel("Password from")
     .selectOption({ label: "Shared value VAULT_PASSWORD" });
-  await expect(dialog.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel(fieldLabel("Password"))).toHaveCount(0);
   await dialog.getByRole("button", { name: "Save repository" }).click();
   await expect(repositories).toContainText("company-b2");
   const b2 = (await request("/backup-repositories")).body.find(
@@ -541,7 +538,7 @@ try {
     .getByRole("button", { name: "Check integrity of rest-vault" })
     .click();
   dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Check", { exact: true }).selectOption("sampled");
+  await dialog.getByLabel(fieldLabel("Check")).selectOption("sampled");
   await dialog.getByLabel("Sample (%)").fill("25");
   await dialog.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByLabel("Execution output")).toBeVisible();
@@ -568,7 +565,7 @@ try {
   await expect(dialog).toContainText("Repository check: rest-vault");
   await dialog.getByLabel("Cron schedule").fill("30 3 * * 6");
   await dialog.getByLabel("Timezone").fill("UTC");
-  await dialog.getByLabel("Check", { exact: true }).selectOption("full");
+  await dialog.getByLabel(fieldLabel("Check")).selectOption("full");
   await dialog.getByRole("button", { name: "Save schedule" }).click();
   await expect(dialog).toHaveCount(0);
   assert.deepEqual(scheduled, {
@@ -752,9 +749,7 @@ try {
   await expect(
     bandwidth.getByRole("table", { name: "Limits set" }),
   ).toContainText("2048 KiB/s");
-  await bandwidth
-    .getByLabel("Server", { exact: true })
-    .selectOption(storage.id);
+  await bandwidth.getByLabel(fieldLabel("Server")).selectOption(storage.id);
   await expect(
     bandwidth.getByRole("list", { name: "Effective limits" }),
   ).toContainText(
@@ -762,9 +757,7 @@ try {
   );
   await page.getByRole("button", { name: "Restore from rest-vault" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Snapshot", { exact: true })).toHaveValue(
-    "latest",
-  );
+  await expect(dialog.getByLabel(fieldLabel("Snapshot"))).toHaveValue("latest");
   await dialog.getByLabel("Directory in the snapshot").fill("/srv/app");
   await dialog.getByLabel("Restore into").fill("/srv/restore");
   await dialog.getByRole("button", { name: "Restore", exact: true }).click();
@@ -829,10 +822,8 @@ try {
   await page.getByRole("tab", { name: "Policies" }).click();
   await page.getByRole("button", { name: "New policy" }).click();
   dialog = page.getByRole("form", { name: "Backup policy" });
-  await dialog.getByLabel("Name", { exact: true }).fill("nightly");
-  await expect(dialog.getByLabel("Server", { exact: true })).toHaveValue(
-    storage.id,
-  );
+  await dialog.getByLabel(fieldLabel("Name")).fill("nightly");
+  await expect(dialog.getByLabel(fieldLabel("Server"))).toHaveValue(storage.id);
   await dialog.getByLabel("Paths").fill("/srv/app\n/missing");
   await dialog.getByRole("button", { name: "Add source" }).click();
   await dialog.getByLabel("Source name").nth(1).fill("volumes");
@@ -841,9 +832,9 @@ try {
   await dialog.getByRole("button", { name: "Add source" }).click();
   await dialog.getByLabel("Source name").nth(2).fill("database");
   await dialog.getByLabel("Kind").nth(2).selectOption("command");
-  await dialog.getByLabel("Command", { exact: true }).fill("docker");
+  await dialog.getByLabel(fieldLabel("Command")).fill("docker");
   await dialog
-    .getByLabel("Arguments", { exact: true })
+    .getByLabel(fieldLabel("Arguments"))
     .fill("exec\npostgres\npg_dumpall");
   await dialog.getByLabel("Saved as").fill("db.sql");
   await dialog.getByLabel("Exclude").fill("*.tmp");
@@ -1827,9 +1818,7 @@ try {
   });
   await expect(plansGroup).toContainText("All 2 pending packages.");
   await plansGroup.getByRole("checkbox", { name: "libssl3" }).check();
-  await plansGroup
-    .getByLabel("Restart", { exact: true })
-    .selectOption("always");
+  await plansGroup.getByLabel(fieldLabel("Restart")).selectOption("always");
   await plansGroup.getByLabel("Verify with a Procedure").selectOption("proc-1");
   await plansGroup.getByRole("button", { name: "Review plan" }).click();
   await expect(plansGroup.getByLabel("Plan commands")).toContainText(
@@ -2892,7 +2881,7 @@ try {
   await anon.goto(base + "/?reset=not-a-real-token");
   const resetForm = anon.getByRole("form", { name: "Choose a new password" });
   await resetForm
-    .getByLabel("New password", { exact: true })
+    .getByLabel(fieldLabel("New password"))
     .fill("brand-new-password-1");
   await resetForm.getByLabel("New password again").fill("brand-new-password-1");
   await resetForm.getByRole("button", { name: "Set password" }).click();

@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // The Websites workspace in a browser, against the real server: connecting
 // a site through its form (with the server's own validation), preview and
@@ -250,9 +251,9 @@ async function fixtures(page, siteId, who) {
 try {
   await admin.goto(base);
   await admin.getByLabel("Setup token").fill(token);
-  await admin.getByLabel("Username", { exact: true }).fill("site-admin");
+  await admin.getByLabel(fieldLabel("Username")).fill("site-admin");
   await admin
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-sites-password-2026");
   await Promise.all([
     admin.waitForResponse((r) => r.url().endsWith("/api/auth/setup") && r.ok()),
@@ -289,9 +290,7 @@ try {
   const form = admin.getByRole("dialog");
   await form.getByLabel("Name").fill("Example Shop");
   await form.getByLabel("Domains").fill("example.com\nwww.example.com");
-  await form
-    .getByLabel("Server", { exact: true })
-    .selectOption({ label: "web-01" });
+  await form.getByLabel(fieldLabel("Server")).selectOption({ label: "web-01" });
   await form.getByLabel("Container or Compose service").fill("public_website");
   await form
     .getByLabel("Image repository")
@@ -355,9 +354,9 @@ try {
   editor.on("pageerror", (e) => errors.push(e.message));
   await fixtures(editor, site.id, "site-editor");
   await editor.goto(base);
-  await editor.getByLabel("Username", { exact: true }).fill("site-editor");
+  await editor.getByLabel(fieldLabel("Username")).fill("site-editor");
   await editor
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-editor-password-2026");
   await editor.getByRole("button", { name: "Sign In", exact: true }).click();
   await editor.waitForResponse(

@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn, spawnSync } from "node:child_process";
+import { fieldLabel } from "./support.mjs";
 
 // Live updates (docs/LIVE-UPDATES.md): an open remediation plan follows a
 // dry run, a review made elsewhere and an edit made elsewhere without being
@@ -83,9 +84,9 @@ const elsewhere = (method, path, data) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("live-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("live-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-live-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

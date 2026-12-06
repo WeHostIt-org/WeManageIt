@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Full-code apps against the real server with Deno (set DENO_BIN for the
 // server): a React app created from its template and edited in the
@@ -64,9 +65,9 @@ async function call(p, path, data, method = "POST") {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("apps-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("apps-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-apps-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -156,9 +157,9 @@ try {
   });
   member.on("pageerror", (e) => errors.push(e.message));
   await member.goto(base);
-  await member.getByLabel("Username", { exact: true }).fill("app-member");
+  await member.getByLabel(fieldLabel("Username")).fill("app-member");
   await member
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("app-member-password-2026");
   await member.getByRole("button", { name: "Sign In", exact: true }).click();
   await member
@@ -191,10 +192,10 @@ try {
   });
   visitor.on("pageerror", (e) => errors.push(e.message));
   await visitor.goto(base + "/apps/orders-board");
-  await expect(visitor.getByLabel("Username", { exact: true })).toBeVisible();
-  await visitor.getByLabel("Username", { exact: true }).fill("app-member");
+  await expect(visitor.getByLabel(fieldLabel("Username"))).toBeVisible();
+  await visitor.getByLabel(fieldLabel("Username")).fill("app-member");
   await visitor
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("app-member-password-2026");
   await visitor.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(

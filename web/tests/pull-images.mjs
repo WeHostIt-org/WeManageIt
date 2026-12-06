@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import https from "node:https";
+import { fieldLabel } from "./support.mjs";
 
 const base = process.env.WMI_BASE_URL;
 if (!base) throw new Error("Set WMI_BASE_URL for a disposable test workspace");
@@ -108,9 +109,9 @@ await new Promise((resolve) => engine.listen(0, "127.0.0.1", resolve));
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("pull-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("pull-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-pull-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -216,9 +217,9 @@ try {
   // Pull Images for one service, from its card.
   await page.getByRole("button", { name: "Pull web", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Pull Images for shop" });
-  await expect(dialog.getByLabel("web", { exact: true })).toBeChecked();
-  await expect(dialog.getByLabel("db", { exact: true })).not.toBeChecked();
-  await dialog.getByLabel("db", { exact: true }).check();
+  await expect(dialog.getByLabel(fieldLabel("web"))).toBeChecked();
+  await expect(dialog.getByLabel(fieldLabel("db"))).not.toBeChecked();
+  await dialog.getByLabel(fieldLabel("db")).check();
   if (shots)
     await page.screenshot({ path: path.join(shots, "pull-choose.png") });
   const queued = page.waitForResponse(

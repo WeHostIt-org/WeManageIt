@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Database Studio against the real server and a real PostgreSQL database
 // (TEST_DATABASE_URL): choosing the database, creating a table from the
@@ -62,9 +63,9 @@ const workspace = "00000000-0000-4000-8000-000000000001";
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("dt-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("dt-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-dt-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

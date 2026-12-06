@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Node details against the real server: Settings first, Run to Here,
 // the Input and Output items in Schema, Table and JSON views, the
@@ -127,9 +128,9 @@ const graph = {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("details-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("details-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-details-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

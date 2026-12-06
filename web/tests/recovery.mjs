@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Recovery in Backups: protected containers and machines, the restore
 // wizard for a container (alongside and in place) and a bare-metal restore,
@@ -263,9 +264,9 @@ let installed = null;
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("recovery-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("recovery-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-recovery-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -593,7 +594,7 @@ try {
   await list.getByRole("button", { name: "storage-01", exact: true }).click();
   await expect(page.getByText("Debian GNU/Linux 12 (bookworm)")).toBeVisible();
   await page.getByRole("button", { name: "Choose where" }).click();
-  await expect(page.getByLabel("Recovery Server", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(fieldLabel("Recovery Server"))).toHaveValue(
     rescue.id,
   );
   const mapping = page.getByLabel("Restore /dev/vda onto");
@@ -668,9 +669,9 @@ try {
   });
   await page.getByRole("tab", { name: "Policies" }).click();
   await page.getByRole("button", { name: "New policy" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("shop");
+  await page.getByLabel(fieldLabel("Name")).fill("shop");
   await page.getByLabel("Kind").first().selectOption("container");
-  await page.getByLabel("Container", { exact: true }).fill("shop-db");
+  await page.getByLabel(fieldLabel("Container")).fill("shop-db");
   await page.getByRole("radio", { name: /Run commands inside it/ }).check();
   await page
     .getByLabel("Before the copy, inside the container")

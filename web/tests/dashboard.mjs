@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Dashboards against the real server: the first-run templates, widgets
 // reading real data, edit mode with the widget picker, settings, keyboard
@@ -44,9 +45,9 @@ const widget = (name) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("dash-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("dash-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-dashboard-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.waitForURL(/#Overview|\/$/);
@@ -174,7 +175,7 @@ try {
   ).toBeVisible();
   await page.getByRole("button", { name: "New dashboard" }).click();
   const create = page.getByRole("dialog", { name: "New dashboard" });
-  await create.getByLabel("Name", { exact: true }).fill("Night shift");
+  await create.getByLabel(fieldLabel("Name")).fill("Night shift");
   await create.getByRole("button", { name: "Create dashboard" }).click();
   await page.waitForURL(/#dashboard\/night-shift/);
   await expect(

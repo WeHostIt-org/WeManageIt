@@ -5,6 +5,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine and registry over TLS. Optional executable mode starts the server.
@@ -185,9 +186,9 @@ const navigation = (p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("updates-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("updates-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-updates-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -311,7 +312,7 @@ try {
   await page.getByRole("button", { name: "Create Procedure" }).click();
   await page
     .locator("dialog")
-    .getByLabel("Action 1.1", { exact: true })
+    .getByLabel(fieldLabel("Action 1.1"))
     .selectOption("image.updates");
   await expect(page.locator("dialog")).toContainText("production");
   await page
@@ -326,9 +327,9 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
-  await viewer.getByLabel("Username", { exact: true }).fill("updates-viewer");
+  await viewer.getByLabel(fieldLabel("Username")).fill("updates-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-updates-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();

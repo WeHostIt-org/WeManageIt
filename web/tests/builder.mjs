@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // The Flow Builder against the real server: adding nodes from the node
 // panel (click, Enter in search and drag and drop), connecting handles,
@@ -96,9 +97,9 @@ const mod = process.platform === "darwin" ? "Meta" : "Control";
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("canvas-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("canvas-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-builder-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -114,7 +115,7 @@ try {
 
   // New Flow makes a Builder Flow that starts with a Start node.
   await page.getByRole("button", { name: "New Flow", exact: true }).click();
-  await page.getByLabel("Name", { exact: true }).fill("canvas");
+  await page.getByLabel(fieldLabel("Name")).fill("canvas");
   await expect(page.getByLabel("Flow status")).toContainText("Builder Flow");
   await expect(node("start")).toBeVisible();
 
@@ -234,7 +235,7 @@ try {
     .getByRole("combobox", { name: /^Test with/ })
     .selectOption("expression");
   await panel
-    .getByLabel("Condition", { exact: true })
+    .getByLabel(fieldLabel("Condition"))
     .fill("{{ $json.health == 'bad' }}");
   await expect(node("if")).toContainText("Is Unhealthy?");
   await shot("panel");

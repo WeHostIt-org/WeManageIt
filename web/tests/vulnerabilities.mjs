@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // The Vulnerabilities page. The real server shows a missing scanner; the
 // findings, SBOMs and advisory data after that are fixtures, since scans are
@@ -79,9 +80,9 @@ const openVulnerabilities = async () => {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("vuln-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("vuln-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-vuln-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -745,8 +746,8 @@ try {
   await page.getByLabel("Severity").selectOption("HIGH");
   await page.getByLabel("Search findings").fill("openssl");
   await page.getByLabel("Fix available").check();
-  await page.getByLabel("Priority", { exact: true }).selectOption("P1");
-  await page.getByLabel("Owner", { exact: true }).selectOption("u2");
+  await page.getByLabel(fieldLabel("Priority")).selectOption("P1");
+  await page.getByLabel(fieldLabel("Owner")).selectOption("u2");
   await page.getByLabel("Fix state").selectOption("no-fix");
   await expect
     .poll(() => queries.at(-1))
@@ -759,8 +760,8 @@ try {
       priority: "P1",
       owner: "u2",
     });
-  await page.getByLabel("Priority", { exact: true }).selectOption("");
-  await page.getByLabel("Owner", { exact: true }).selectOption("");
+  await page.getByLabel(fieldLabel("Priority")).selectOption("");
+  await page.getByLabel(fieldLabel("Owner")).selectOption("");
   await page.getByLabel("Fix state").selectOption("");
   await expect(table.getByRole("row")).toHaveCount(2);
   await page.getByLabel("Severity").selectOption("");
@@ -799,7 +800,7 @@ try {
   await dialog.getByLabel("State").selectOption("investigating");
   await dialog.getByLabel("Owner").selectOption("u2");
   await dialog
-    .getByLabel("Note", { exact: true })
+    .getByLabel(fieldLabel("Note"))
     .fill("checking whether bash is reachable");
   await dialog.getByRole("button", { name: "Save workflow" }).click();
   await expect
@@ -941,7 +942,7 @@ try {
   await expect(page.getByLabel("Window name")).toHaveValue("Nightly");
   await page.getByLabel("Batch size").fill("2");
   await page.getByLabel(/Check for fixes after each scan/).check();
-  await page.getByLabel("Tags", { exact: true }).selectOption("patch");
+  await page.getByLabel(fieldLabel("Tags")).selectOption("patch");
   await page.getByRole("button", { name: "Add a rule" }).click();
   await page.getByLabel("Rule name").fill("Rebuilt tags at night");
   await shot("policy");
@@ -995,7 +996,7 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: "Close dialog" })
     .click();
-  await page.getByLabel("Scan", { exact: true }).selectOption("images");
+  await page.getByLabel(fieldLabel("Scan")).selectOption("images");
   await page.getByLabel(/Download the advisory database/).uncheck();
   await page
     .getByLabel("Database mirror")
@@ -1014,9 +1015,7 @@ try {
   // Scanning a server.
   await page.getByRole("button", { name: "Scan a Server" }).click();
   dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("Server", { exact: true })).toHaveValue(
-    shop.id,
-  );
+  await expect(dialog.getByLabel(fieldLabel("Server"))).toHaveValue(shop.id);
   await dialog.getByRole("button", { name: "Scan" }).click();
   await expect
     .poll(() => scanned)

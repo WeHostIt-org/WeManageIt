@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Action runtimes in the editor against the real server: choosing a
 // runtime swaps the template and fields, a Python Action keeps its server,
@@ -62,9 +63,9 @@ const editorText = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("rt-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("rt-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-runtimes-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -111,7 +112,7 @@ try {
   await expect(
     create.getByText("WMI_API_URL, WMI_TOKEN and WMI_ARGS"),
   ).toBeAttached();
-  await create.getByLabel("Name", { exact: true }).fill("py-report");
+  await create.getByLabel(fieldLabel("Name")).fill("py-report");
   await create.getByRole("button", { name: "Create script" }).click();
   await page.getByTestId("action-editor").locator(".view-lines").waitFor();
   await expect.poll(editorText).toContain("urllib.request");
@@ -176,7 +177,7 @@ try {
   await expect(create.getByLabel("Inventory")).toBeVisible();
   await create.getByLabel("Runtime").selectOption("container");
   await expect(create.getByLabel("Command")).toBeVisible();
-  await expect(create.getByLabel("Image", { exact: true })).toBeVisible();
+  await expect(create.getByLabel(fieldLabel("Image"))).toBeVisible();
   // POSIX Shell, Perl and Lua run in their own pinned images.
   for (const [id, image] of [
     ["sh", "alpine:3.24@sha256:"],
@@ -198,7 +199,7 @@ try {
     create.getByText("A connection URL, such as postgres://"),
   ).toBeVisible();
   await create.getByLabel("Connection secret").selectOption("APP_DB");
-  await create.getByLabel("Name", { exact: true }).fill("db-check");
+  await create.getByLabel(fieldLabel("Name")).fill("db-check");
   await create.getByRole("button", { name: "Create script" }).click();
   await expect.poll(editorText).toContain("SELECT 1 AS answer");
   // Testing a new script saves it first, then shows its output.

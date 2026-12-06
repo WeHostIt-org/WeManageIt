@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import http from "node:http";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Credentials v2 against the real server and a fake OAuth2 provider:
 // creating an OAuth2 Credential whose client secret never comes back, the
@@ -127,9 +128,9 @@ page.on("pageerror", (e) => errors.push(e.message));
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("cr-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("cr-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-cr-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -150,10 +151,10 @@ try {
   await expect(page.getByText("No credentials yet")).toBeVisible();
   await page.getByRole("button", { name: "New credential" }).click();
   const create = page.getByRole("region", { name: "New credential" });
-  await create.getByLabel("Name", { exact: true }).fill("acme-oauth");
+  await create.getByLabel(fieldLabel("Name")).fill("acme-oauth");
   await create.getByLabel("Type").selectOption({ label: "OAuth2" });
   await create
-    .getByLabel("Authorization URL", { exact: true })
+    .getByLabel(fieldLabel("Authorization URL"))
     .fill(providerURL + "/authorize");
   await create.getByLabel("Token URL *").fill(providerURL + "/token");
   await create.getByLabel("Client ID *").fill("browser-client");

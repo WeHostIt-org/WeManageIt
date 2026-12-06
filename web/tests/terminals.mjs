@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. The Docker fixture runs a local
 // sh for exec sessions, so sh must be on PATH. Optional executable mode starts
@@ -165,11 +166,9 @@ async function type(p, text) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("terminals-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("terminals-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-terminals-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -237,10 +236,10 @@ try {
   other.on("pageerror", (e) => errors.push(e.message));
   await other.goto(base);
   await other
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("terminals-browser-admin");
   await other
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-terminals-password-2026");
   await other.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(other)
@@ -284,7 +283,7 @@ try {
   const dialog = page.locator("dialog", { hasText: "New terminal" });
   await expect(dialog.getByLabel("On the Server")).toBeDisabled();
   await expect(dialog).toContainText("Server shells need an agent-managed");
-  await dialog.getByLabel("Container", { exact: true }).selectOption("web-1");
+  await dialog.getByLabel(fieldLabel("Container")).selectOption("web-1");
   await dialog.getByLabel("Name").fill("maintenance");
   await dialog.getByLabel("Shell").fill("/bin/sh");
   await dialog.getByRole("button", { name: "Open terminal" }).click();
@@ -332,10 +331,10 @@ try {
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
   await viewer
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("terminals-browser-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-terminals-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();

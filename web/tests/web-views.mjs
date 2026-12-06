@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Web views against the real server: the first-run board, the quick-add
 // picker with a container's web interface and a pasted address, framing
@@ -176,9 +177,9 @@ try {
 
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("views-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("views-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-views-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.waitForURL(/#Overview|\/$/);

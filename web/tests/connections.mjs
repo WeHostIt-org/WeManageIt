@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import http from "node:http";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Connection resources against the real server: creating a resource from a
 // built-in type with a secret that never comes back, editing it while the
@@ -69,9 +70,9 @@ const { context, page } = await open();
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("cn-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("cn-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-cn-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -194,7 +195,7 @@ try {
   await expect(backends.getByText("No secret backends")).toBeVisible();
   await backends.getByRole("button", { name: "Add backend" }).click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Name", { exact: true }).fill("vault");
+  await form.getByLabel(fieldLabel("Name")).fill("vault");
   await form
     .getByLabel("Address")
     .fill(`http://127.0.0.1:${fakeVault.address().port}`);

@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Executions against the real server with Deno (set DENO_BIN for the
 // server): the queue summary and its pause, why waiting work waits, the
@@ -79,9 +80,9 @@ const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("exec-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("exec-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-executions-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -156,10 +157,10 @@ try {
   await wrap.click();
   await expect(wrap).toHaveAttribute("aria-pressed", "false");
   await inspector.getByRole("tab", { name: "Inputs & result" }).click();
-  await expect(inspector.getByLabel("Inputs", { exact: true })).toContainText(
+  await expect(inspector.getByLabel(fieldLabel("Inputs"))).toContainText(
     '"name": "Grid"',
   );
-  await expect(inspector.getByLabel("Result", { exact: true })).toContainText(
+  await expect(inspector.getByLabel(fieldLabel("Result"))).toContainText(
     "Hello Grid",
   );
   await inspector.getByRole("tab", { name: "Details" }).click();

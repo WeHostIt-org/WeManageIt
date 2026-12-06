@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Files in Flow items against the real server: the Files view in node
 // details with an image, CSV and JSON preview and downloads, file chips in
@@ -141,9 +142,9 @@ const formGraph = {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("files-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("files-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-files-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -311,8 +312,8 @@ try {
     .getByRole("heading", { name: "Upload a Report", exact: true })
     .waitFor();
   const submit = visitor.getByRole("button", { name: "Submit" });
-  await visitor.getByLabel("Team *", { exact: true }).fill("Platform");
-  await visitor.getByLabel("Pages", { exact: true }).fill("3");
+  await visitor.getByLabel(fieldLabel("Team *")).fill("Platform");
+  await visitor.getByLabel(fieldLabel("Pages")).fill("3");
   await expect(submit).toBeDisabled();
   await visitor.getByLabel("Report (required)").setInputFiles({
     name: "weekly.csv",

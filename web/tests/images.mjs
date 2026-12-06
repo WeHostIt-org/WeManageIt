@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts
 // the server itself. WMI_FIXTURE_CERT/KEY serve both fixtures over HTTPS.
@@ -210,8 +211,8 @@ async function signIn(username, password) {
   const page = await context.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base);
-  await page.getByLabel("Username", { exact: true }).fill(username);
-  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel(fieldLabel("Username")).fill(username);
+  await page.getByLabel(fieldLabel("Password")).fill(password);
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(page).waitFor();
   return { context, page };
@@ -234,9 +235,9 @@ const navigation = (p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("images-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("images-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-images-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -341,7 +342,7 @@ try {
   await removeDialog.getByRole("button", { name: "Remove image" }).click();
   await expect(removeDialog.getByRole("alert")).toContainText("being used");
   await removeDialog
-    .getByLabel("Remove", { exact: true })
+    .getByLabel(fieldLabel("Remove"))
     .selectOption(`${host}/team/app:2.0`);
   await removeDialog.getByLabel("Force removal").check();
   await removeDialog.getByRole("button", { name: "Remove image" }).click();

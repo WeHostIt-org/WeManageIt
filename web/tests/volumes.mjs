@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine over TLS that keeps volumes in memory. Host management needs
@@ -234,9 +235,9 @@ const navigation = (p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("volumes-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("volumes-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-volumes-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -324,9 +325,7 @@ try {
   // Attach to web: a replacement is queued with the new mount.
   await media.getByRole("button", { name: "Attach" }).click();
   const attach = page.locator("dialog", { hasText: "Attach media" });
-  await expect(attach.getByLabel("Container", { exact: true })).toHaveValue(
-    "web",
-  );
+  await expect(attach.getByLabel(fieldLabel("Container"))).toHaveValue("web");
   await attach.getByLabel("Path in the container").fill("/var/lib/data");
   await attach.getByLabel("Read-only").check();
   await attach.getByRole("button", { name: "Attach and replace" }).click();
@@ -397,9 +396,9 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
-  await viewer.getByLabel("Username", { exact: true }).fill("volumes-viewer");
+  await viewer.getByLabel(fieldLabel("Username")).fill("volumes-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-volumes-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();

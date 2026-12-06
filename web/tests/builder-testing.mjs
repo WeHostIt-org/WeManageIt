@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Testing in the Builder against the real server: changed-node markers
 // after a test run and Run Changed; P to pin and F2 to rename (a rename
@@ -122,9 +123,9 @@ const graph = {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("testing-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("testing-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-testing-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page

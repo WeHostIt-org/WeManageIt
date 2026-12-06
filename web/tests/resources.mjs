@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine over TLS. Optional executable mode starts the server.
@@ -126,9 +127,9 @@ const shot = (name, p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("org-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("org-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-organization-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -206,12 +207,12 @@ try {
     page.getByRole("heading", { name: "Compose stacks" }),
   ).toBeVisible();
   await expect(
-    page.getByLabel("Search Stacks and services", { exact: true }),
+    page.getByLabel(fieldLabel("Search Stacks and services")),
   ).toHaveValue("cache");
   await expect(page.locator(".stack-list")).toContainText("cache · redis:7");
   await expect(page.locator(".stack-list")).not.toContainText("blog");
   await page
-    .getByLabel("Search Stacks and services", { exact: true })
+    .getByLabel(fieldLabel("Search Stacks and services"))
     .fill("wordpress");
   await expect(page.locator(".stack-list")).toContainText("blog");
   await expect(page.locator(".stack-list")).not.toContainText("shop");
@@ -222,9 +223,9 @@ try {
     results.getByRole("option", { name: /redis-cache/ }),
   ).toBeVisible();
   await results.getByRole("option", { name: /redis-cache/ }).click();
-  await expect(
-    page.getByLabel("Search containers", { exact: true }),
-  ).toHaveValue("redis-cache");
+  await expect(page.getByLabel(fieldLabel("Search containers"))).toHaveValue(
+    "redis-cache",
+  );
   await expect(page.locator("tbody tr")).toHaveCount(1);
 
   // Pages match too.
@@ -233,7 +234,7 @@ try {
   await searchBox().press("Escape");
 
   // Containers are filtered, sorted and paged by the server.
-  await page.getByLabel("Search containers", { exact: true }).fill("");
+  await page.getByLabel(fieldLabel("Search containers")).fill("");
   const pager = page.getByRole("navigation", { name: "Containers pages" });
   await expect(pager).toContainText("1–50 of 60");
   await expect(page.locator("tbody tr")).toHaveCount(50);
@@ -246,12 +247,10 @@ try {
   await expect(
     page.getByRole("columnheader", { name: "CONTAINER", exact: true }),
   ).toHaveAttribute("aria-sort", "descending");
-  await page
-    .getByLabel("Container state", { exact: true })
-    .selectOption("exited");
-  await expect(
-    page.getByLabel("Container state", { exact: true }),
-  ).toContainText("Exited (21)");
+  await page.getByLabel(fieldLabel("Container state")).selectOption("exited");
+  await expect(page.getByLabel(fieldLabel("Container state"))).toContainText(
+    "Exited (21)",
+  );
   await expect(page.locator(".table-footer")).toContainText("21 of 60");
 
   // Resource details: description, tags and quick links on a stack.
@@ -265,9 +264,9 @@ try {
     .click();
   const editor = page.locator("dialog", { hasText: "Details · shop" });
   await editor
-    .getByLabel("Description", { exact: true })
+    .getByLabel(fieldLabel("Description"))
     .fill("Customer storefront");
-  await editor.getByLabel("Tags", { exact: true }).fill("team-a, customer");
+  await editor.getByLabel(fieldLabel("Tags")).fill("team-a, customer");
   await editor.getByLabel("Link 1 title").fill("Runbook");
   await editor
     .getByLabel("Link 1 address")
@@ -283,16 +282,16 @@ try {
     "https://wiki.example.com/shop",
   );
   await expect(runbook).toHaveAttribute("rel", "noopener noreferrer");
-  await page.getByLabel("Tag", { exact: true }).selectOption("customer");
+  await page.getByLabel(fieldLabel("Tag")).selectOption("customer");
   await expect(table.locator("tbody tr")).toHaveCount(1);
-  await page.getByLabel("Tag", { exact: true }).selectOption("");
+  await page.getByLabel(fieldLabel("Tag")).selectOption("");
   await page.getByRole("button", { name: "NAME", exact: true }).click();
   await expect(table.locator("tbody tr").first()).toContainText("shop");
   await page
-    .getByLabel("Resource kind", { exact: true })
+    .getByLabel(fieldLabel("Resource kind"))
     .selectOption("environment");
   await expect(table.locator("tbody tr")).toHaveCount(1);
-  await page.getByLabel("Resource kind", { exact: true }).selectOption("");
+  await page.getByLabel(fieldLabel("Resource kind")).selectOption("");
   await shot("resources.png");
 
   // Details appear on the stack, and searching a tag finds it.
@@ -381,9 +380,9 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
-  await viewer.getByLabel("Username", { exact: true }).fill("org-viewer");
+  await viewer.getByLabel(fieldLabel("Username")).fill("org-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-organization-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   // The system dark scheme applies without a saved choice.

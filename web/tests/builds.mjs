@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts
 // the server. No Docker is needed: runs are checked until the docker CLI
@@ -65,9 +66,9 @@ const navigation = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("builds-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("builds-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-builds-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -90,9 +91,9 @@ try {
   const form = page.locator("dialog", { hasText: "New image build" });
   await form.getByLabel("Name").fill("tools");
   await form.getByLabel("Dockerfile written here").check();
-  await form.getByLabel("Dockerfile", { exact: true }).fill("FROM busybox\n");
+  await form.getByLabel(fieldLabel("Dockerfile")).fill("FROM busybox\n");
   await form
-    .getByLabel("Image", { exact: true })
+    .getByLabel(fieldLabel("Image"))
     .fill("registry.example.org/ops/tools");
   await form.getByLabel("Tags").fill("latest, bad tag!");
   await form.getByLabel("Build secrets").fill("npm=s3cret");
@@ -140,7 +141,7 @@ try {
   await page.getByRole("button", { name: "Create Procedure" }).click();
   const procedure = page.locator("dialog", { hasText: "Create Procedure" });
   await procedure
-    .getByLabel("Action 1.1", { exact: true })
+    .getByLabel(fieldLabel("Action 1.1"))
     .selectOption("build.run");
   await expect(procedure).toContainText("tools · local");
   await procedure.getByRole("button", { name: "Close dialog" }).click();

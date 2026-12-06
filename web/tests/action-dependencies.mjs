@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Dependencies against the real server with Deno (set DENO_BIN for the
 // server): a workspace default set, a private registry setting, the lock
@@ -99,9 +100,9 @@ const script =
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("dep-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("dep-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-dependencies-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -133,7 +134,7 @@ try {
   );
   await sets.getByLabel("Set name").fill("base");
   await sets
-    .getByLabel("Ecosystem", { exact: true })
+    .getByLabel(fieldLabel("Ecosystem"))
     .selectOption({ label: "JavaScript and TypeScript (npm)" });
   await sets.getByLabel("Packages").fill("# pinned for everyone\nms@2.1.3");
   await sets.getByLabel("Default for this ecosystem in the workspace").check();

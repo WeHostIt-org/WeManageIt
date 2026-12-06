@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Backups, alerting, log access settings and the container log viewer,
 // inspection and command dialogs. Backups and Alerters run against the real
@@ -90,9 +91,9 @@ const area = async (name) => {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("ops-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("ops-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-operations-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -416,10 +417,8 @@ try {
     .click();
   await page.getByRole("button", { name: "Run a command" }).click();
   const runDialog = page.getByRole("dialog");
-  await runDialog
-    .getByLabel("Command", { exact: true })
-    .fill("df -h | tail -1");
-  await runDialog.getByLabel("User", { exact: true }).fill("root");
+  await runDialog.getByLabel(fieldLabel("Command")).fill("df -h | tail -1");
+  await runDialog.getByLabel(fieldLabel("User")).fill("root");
   await runDialog.getByRole("button", { name: "Run command" }).click();
   await expect
     .poll(() => exec)
@@ -435,8 +434,8 @@ try {
     .click();
   await page.getByRole("button", { name: "Create container" }).click();
   const create = page.getByRole("dialog");
-  await create.getByLabel("Name", { exact: true }).fill("limited");
-  await create.getByLabel("Image", { exact: true }).fill("nginx:1");
+  await create.getByLabel(fieldLabel("Name")).fill("limited");
+  await create.getByLabel(fieldLabel("Image")).fill("nginx:1");
   await create
     .getByLabel("Additional docker run options")
     .fill(

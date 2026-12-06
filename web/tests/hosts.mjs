@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import https from "node:https";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -276,11 +277,9 @@ async function mockAgentHost(target) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("hosts-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("hosts-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-hosts-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -435,11 +434,9 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
+  await viewer.getByLabel(fieldLabel("Username")).fill("hosts-browser-viewer");
   await viewer
-    .getByLabel("Username", { exact: true })
-    .fill("hosts-browser-viewer");
-  await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-hosts-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer)

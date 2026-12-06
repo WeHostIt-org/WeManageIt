@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Build With AI and Evaluations against the real server and a mock
 // Anthropic endpoint: a described Flow proposed on the canvas, accepted
@@ -211,9 +212,9 @@ const tab = (name) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("ai-builder");
+  await page.getByLabel(fieldLabel("Username")).fill("ai-builder");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-ai-builder-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -319,7 +320,7 @@ try {
   await tab("Evaluations");
   await page.getByRole("button", { name: "New Evaluation" }).click();
   const editor = page.getByRole("dialog", { name: "New Evaluation" });
-  await editor.getByLabel("Name", { exact: true }).fill("Greetings");
+  await editor.getByLabel(fieldLabel("Name")).fill("Greetings");
   await editor.getByLabel("Field").fill("reply");
   await editor.getByRole("button", { name: "Add Check" }).click();
   await editor.getByLabel("Check").nth(1).selectOption("judge");
@@ -329,7 +330,7 @@ try {
   await expect(page.locator(".ev-head h3")).toHaveText("Greetings");
   await page.getByRole("button", { name: "Import" }).click();
   const importer = page.getByRole("dialog", { name: "Import Cases" });
-  await importer.getByLabel("Cases", { exact: true }).fill(
+  await importer.getByLabel(fieldLabel("Cases")).fill(
     JSON.stringify([
       {
         name: "Ada",

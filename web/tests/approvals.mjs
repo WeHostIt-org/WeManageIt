@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Approvals against the real server with Deno (set DENO_BIN for the
 // server): a workspace group, a durable workflow that waits for the group's
@@ -80,9 +81,9 @@ const runView = () => page.locator("dialog", { hasText: "Workflow run:" });
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("approval-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("approval-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-approvals-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page
@@ -105,9 +106,9 @@ try {
   });
   lead.on("pageerror", (e) => errors.push(e.message));
   await lead.goto(base);
-  await lead.getByLabel("Username", { exact: true }).fill("release-lead");
+  await lead.getByLabel(fieldLabel("Username")).fill("release-lead");
   await lead
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("release-lead-password-2026");
   await lead.getByRole("button", { name: "Sign In", exact: true }).click();
   await lead
@@ -214,7 +215,7 @@ try {
   // New Flow makes a Builder Flow; this step is built in an Outline Flow.
   await page.getByRole("button", { name: "New Flow options" }).click();
   await page.getByRole("menuitem", { name: /Outline Flow/ }).click();
-  await page.getByLabel("Name", { exact: true }).fill("gated");
+  await page.getByLabel(fieldLabel("Name")).fill("gated");
   const graph = () => page.getByRole("region", { name: "Flow graph" });
   await graph().getByRole("button", { name: "Add the first step" }).click();
   await page

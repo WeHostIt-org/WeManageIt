@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Removing standalone containers: the disabled Remove that points to
 // Settings, the confirmation (Server, volumes, Stop and Remove with the name
@@ -165,9 +166,9 @@ const shot = (name) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("removal-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("removal-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-removal-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -330,11 +331,9 @@ try {
   const operator = await operatorContext.newPage();
   operator.on("pageerror", (e) => errors.push(e.message));
   await operator.goto(base);
+  await operator.getByLabel(fieldLabel("Username")).fill("removal-operator");
   await operator
-    .getByLabel("Username", { exact: true })
-    .fill("removal-operator");
-  await operator
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-removal-operator-2026");
   await operator.getByRole("button", { name: "Sign in" }).click();
   await go(operator, "Containers");

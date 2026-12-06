@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -67,11 +68,9 @@ const navigation = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("webhook-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("webhook-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-webhook-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
@@ -94,7 +93,7 @@ try {
   ).toBeVisible();
   await page.getByRole("button", { name: "New Webhook", exact: true }).click();
   await page
-    .getByLabel("Name", { exact: true })
+    .getByLabel(fieldLabel("Name"))
     .fill("Production repository refresh");
   await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Needs secret", { exact: true })).toBeVisible();
@@ -102,10 +101,8 @@ try {
   await page
     .getByRole("button", { name: "Generate Secret", exact: true })
     .click();
-  const secret = await page.getByLabel("Secret", { exact: true }).inputValue();
-  const url = await page
-    .getByLabel("Webhook URL", { exact: true })
-    .inputValue();
+  const secret = await page.getByLabel(fieldLabel("Secret")).inputValue();
+  const url = await page.getByLabel(fieldLabel("Webhook URL")).inputValue();
   assert.equal(secret.length, 64);
   assert.ok(url.startsWith(base + "/hooks/automation/"));
   await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -169,12 +166,12 @@ try {
     202,
   );
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("Enabled", { exact: true }).uncheck();
+  await page.getByLabel(fieldLabel("Enabled")).uncheck();
   await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
   assert.equal((await push("d".repeat(40), "main", "disabled")).status(), 404);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("Enabled", { exact: true }).check();
+  await page.getByLabel(fieldLabel("Enabled")).check();
   await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
   if (process.env.WMI_SCREENSHOT_DIR)

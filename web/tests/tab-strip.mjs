@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Tab rows that do not fit: Identity & access and Backups at a laptop and
 // a phone width. The row has no scrollbar of its own, a chevron appears
@@ -58,9 +59,9 @@ const noSideways = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("tabs-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("tabs-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-tabs-password-2026");
   await page.getByRole("button", { name: "Create workspace" }).click();
   // Setup signs in; wait for the app before moving on.
