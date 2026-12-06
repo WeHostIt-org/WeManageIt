@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Pipelines against the real server and a real PostgreSQL database
 // (TEST_DATABASE_URL): creating a pipeline for a folder of SQL models,
@@ -67,11 +68,11 @@ const post = async (url, data, method = "post") => {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("pl-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("pl-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-pl-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -147,7 +148,7 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   // Creating the pipeline from the page, with a measure.
   await page.goto(base + "/#Pipelines");
   await expect(page.getByText("No pipelines yet")).toBeVisible();
-  await page.getByRole("button", { name: "New pipeline" }).click();
+  await page.getByRole("button", { name: "New pipeline" }).first().click();
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Sales");
   await dialog.getByLabel("Models folder").selectOption({ label: "models" });
@@ -165,7 +166,7 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
       ],
     }),
   );
-  await dialog.getByRole("button", { name: "Create pipeline" }).click();
+  await dialog.getByRole("button", { name: "Create pipeline" }).first().click();
   const graph = page.getByRole("group", { name: "Pipeline graph" });
   await expect(
     graph.getByRole("button", { name: /region_totals/ }),
@@ -174,7 +175,7 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
   await expect(graph).toContainText("Not built yet");
 
   // Running it builds both models in order.
-  await page.getByRole("button", { name: "Run pipeline" }).click();
+  await page.getByRole("button", { name: "Run pipeline" }).first().click();
   await expect(page.getByRole("status")).toContainText("The run succeeded", {
     timeout: 60000,
   });
@@ -222,7 +223,7 @@ SELECT region, sum(total) AS total FROM customer_totals GROUP BY region`,
 
   // Measures by dimension.
   await page.getByLabel(/^revenue/).check();
-  await page.getByLabel("region", { exact: true }).check();
+  await page.getByLabel(fieldLabel("region")).check();
   await page.getByRole("button", { name: "Show measures" }).click();
   const measures = page.getByRole("table", { name: "Measures" });
   await expect(measures).toContainText("20");

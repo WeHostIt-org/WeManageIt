@@ -1,9 +1,14 @@
 ﻿import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import path from "node:path";
+import { fieldLabel, openPage, startGitServer } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
+// Core checks each pushed commit against the repository, so the test serves
+// one over HTTPS: set WMI_FIXTURE_CERT and WMI_FIXTURE_KEY (127.0.0.1), and
+// have git on PATH.
 const base = process.env.WMI_BASE_URL;
 if (!base) throw new Error("Set WMI_BASE_URL for a disposable test workspace");
 let server;
@@ -41,6 +46,15 @@ if (process.env.WMI_SERVER_EXECUTABLE) {
   });
 }
 if (!token) throw new Error("Set WMI_SETUP_TOKEN or WMI_SERVER_EXECUTABLE");
+if (!process.env.WMI_FIXTURE_CERT || !process.env.WMI_FIXTURE_KEY)
+  throw new Error("Set WMI_FIXTURE_CERT and WMI_FIXTURE_KEY");
+const certificate = fs.readFileSync(process.env.WMI_FIXTURE_CERT, "utf8");
+const repository = await startGitServer({
+  certificate,
+  key: fs.readFileSync(process.env.WMI_FIXTURE_KEY, "utf8"),
+  commits: 2,
+});
+const [firstCommit, nextCommit] = repository.commits;
 const browser = await chromium.launch({
   headless: true,
   ...(process.env.WMI_BROWSER_EXECUTABLE
@@ -67,34 +81,41 @@ const navigation = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("webhook-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("webhook-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-webhook-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
     timeoutMinutes: 5,
     paused: true,
   });
+  const account = await api("/git/accounts", "POST", {
+    name: "fixture",
+    address: repository.address,
+    username: "reader",
+    token: "private-token",
+    ca: certificate,
+  });
   await api("/git/repositories", "POST", {
     name: "Production services",
-    url: "https://github.com/example/services.git",
+    url: repository.url,
     provider: "github",
+    accountId: account.id,
     branch: "main",
   });
-  await navigation()
-    .getByRole("button", { name: "Git Webhooks", exact: true })
-    .click();
+  await openPage(page, "Git Webhooks");
   await expect(
     page.getByText("Connect a Push to an Action", { exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "New Webhook", exact: true }).click();
   await page
-    .getByLabel("Name", { exact: true })
+    .getByRole("button", { name: "New Webhook", exact: true })
+    .first()
+    .click();
+  await page
+    .getByLabel(fieldLabel("Name"))
     .fill("Production repository refresh");
   await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Needs secret", { exact: true })).toBeVisible();
@@ -102,10 +123,8 @@ try {
   await page
     .getByRole("button", { name: "Generate Secret", exact: true })
     .click();
-  const secret = await page.getByLabel("Secret", { exact: true }).inputValue();
-  const url = await page
-    .getByLabel("Webhook URL", { exact: true })
-    .inputValue();
+  const secret = await page.getByLabel(fieldLabel("Secret")).inputValue();
+  const url = await page.getByLabel(fieldLabel("Webhook URL")).inputValue();
   assert.equal(secret.length, 64);
   assert.ok(url.startsWith(base + "/hooks/automation/"));
   await page.getByRole("button", { name: "Done", exact: true }).click();
@@ -118,7 +137,7 @@ try {
     const body = JSON.stringify({
       ref: "refs/heads/" + branch,
       after: commit,
-      repository: { clone_url: "https://github.com/example/services.git" },
+      repository: { clone_url: repository.url },
     });
     return context.request.post(url, {
       data: body,
@@ -132,21 +151,17 @@ try {
       },
     });
   }
-  const accepted = await push("a".repeat(40), "main", "browser-first");
+  const accepted = await push(firstCommit, "main", "browser-first");
   assert.equal(accepted.status(), 202, await accepted.text());
   const job = await accepted.json();
-  assert.equal(
-    (await push("a".repeat(40), "main", "browser-duplicate")).status(),
-    200,
-  );
+  assert.ok(job.id, JSON.stringify(job));
+  const duplicate = await push(firstCommit, "main", "browser-duplicate");
+  assert.equal(duplicate.status(), 200, await duplicate.text());
   assert.equal(
     (await push("b".repeat(40), "other", "browser-other")).status(),
     202,
   );
-  assert.equal(
-    (await push("c".repeat(40), "main", "browser-busy")).status(),
-    409,
-  );
+  assert.equal((await push(nextCommit, "main", "browser-busy")).status(), 409);
   await page.getByRole("button", { name: "Deliveries", exact: true }).click();
   await expect(
     page.getByText("accepted · pending", { exact: true }),
@@ -164,17 +179,14 @@ try {
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
   await api("/jobs/" + job.id + "/cancel", "POST");
-  assert.equal(
-    (await push("c".repeat(40), "main", "browser-busy")).status(),
-    202,
-  );
+  assert.equal((await push(nextCommit, "main", "browser-busy")).status(), 202);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("Enabled", { exact: true }).uncheck();
+  await page.getByLabel(fieldLabel("Enabled")).uncheck();
   await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Disabled", { exact: true })).toBeVisible();
   assert.equal((await push("d".repeat(40), "main", "disabled")).status(), 404);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByLabel("Enabled", { exact: true }).check();
+  await page.getByLabel(fieldLabel("Enabled")).check();
   await page.getByRole("button", { name: "Save Webhook", exact: true }).click();
   await expect(page.getByText("Enabled", { exact: true })).toBeVisible();
   if (process.env.WMI_SCREENSHOT_DIR)
@@ -271,7 +283,7 @@ try {
     });
     const body = JSON.stringify({
       ref: "refs/heads/main",
-      after: "f".repeat(40),
+      after: nextCommit,
       repository: { clone_url: repo.url },
     });
     const r = await context.request.post(base + s.path, {
@@ -296,5 +308,6 @@ try {
   );
 } finally {
   await browser.close();
+  repository.close();
   server?.kill();
 }

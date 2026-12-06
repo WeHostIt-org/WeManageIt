@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Automation workspaces against the real server: creating a workspace,
 // Actions scoped to it, folders, content search, an invitation accepted by
@@ -77,11 +78,11 @@ const { context: adminContext, page } = await open();
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("ws-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("ws-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-ws-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -106,12 +107,12 @@ try {
   );
   await nav(page, "Workspace Settings").click();
   await page.getByLabel("New workspace name").fill("Platform Operations");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await expect(page.getByLabel("Automation workspace")).toHaveValue(/.+/);
   await expect(
     page.getByRole("heading", { name: "Workspace settings" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Workspace name", { exact: true })).toHaveValue(
+  await expect(page.getByLabel(fieldLabel("Workspace name"))).toHaveValue(
     "Platform Operations",
   );
 
@@ -119,9 +120,9 @@ try {
   await nav(page, "Scripts").click();
   await page.getByRole("button", { name: "New script" }).first().click();
   const create = page.locator("dialog", { hasText: "New script" });
-  await create.getByLabel("Name", { exact: true }).fill("rotate-logs");
+  await create.getByLabel(fieldLabel("Name")).fill("rotate-logs");
   await create.getByLabel("Description").fill("Rotates old logs");
-  await create.getByRole("button", { name: "Create script" }).click();
+  await create.getByRole("button", { name: "Create script" }).first().click();
   await page.getByTestId("action-editor").locator(".view-lines").waitFor();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Script saved as version 1.")).toBeVisible();
@@ -140,7 +141,7 @@ try {
 
   // A folder, then filing the Action in it from its details.
   await nav(page, "Folders").click();
-  await page.getByRole("button", { name: "New folder" }).click();
+  await page.getByRole("button", { name: "New folder" }).first().click();
   await page.getByLabel("Folder name").fill("Maintenance");
   await page.getByRole("button", { name: "Save folder" }).click();
   await expect(page.getByRole("table", { name: "Folders" })).toContainText(
@@ -155,15 +156,15 @@ try {
   await dialog.getByLabel("Folder").selectOption({ label: "Maintenance" });
   await expect(items).toContainText("Maintenance");
   await dialog.getByRole("button", { name: "Close dialog" }).click();
-  await page.getByLabel("Folder", { exact: true }).selectOption("none");
+  await page.getByLabel(fieldLabel("Folder")).selectOption("none");
   await expect(page.getByText("No items match these filters.")).toBeVisible();
-  await page.getByLabel("Folder", { exact: true }).selectOption("");
+  await page.getByLabel(fieldLabel("Folder")).selectOption("");
 
   // Content search finds the line in the script.
   await page.getByLabel("Search content").fill("listenvironments");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const results = page.getByRole("region", { name: "Search results" });
-  await expect(results).toContainText("1 item match");
+  await expect(results).toContainText(/1 item match/i);
   await expect(results).toContainText("script line 2");
   await expect(results).toContainText("await wmi.listEnvironments()");
 
@@ -205,7 +206,7 @@ try {
   await expect(nav(viewer.page, "Scripts")).toHaveCount(0);
   await nav(viewer.page, "Workspace Settings").click();
   await expect(
-    viewer.page.getByLabel("Workspace name", { exact: true }),
+    viewer.page.getByLabel(fieldLabel("Workspace name")),
   ).toBeDisabled();
   await expect(
     viewer.page.getByRole("table", { name: "Workspace members" }),

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import https from "node:https";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -157,13 +158,11 @@ await new Promise((resolve) => engine.listen(0, "127.0.0.1", resolve));
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("compose-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("compose-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-compose-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
@@ -179,10 +178,10 @@ try {
   await page.reload();
   await go("Shared Configuration");
   await page
-    .getByLabel("Shared value name", { exact: true })
+    .getByLabel(fieldLabel("Shared value name"))
     .fill("PRODUCTION_DB_PASSWORD");
   await page
-    .getByLabel("Shared value", { exact: true })
+    .getByLabel(fieldLabel("Shared value"))
     .fill("browser-shared-secret");
   await page
     .getByRole("button", { name: "Save Shared Value", exact: true })
@@ -190,20 +189,19 @@ try {
   await page
     .getByRole("button", { name: "Edit PRODUCTION_DB_PASSWORD", exact: true })
     .click();
-  await expect(page.getByLabel("Shared value", { exact: true })).toHaveValue(
-    "",
-  );
+  await expect(page.getByLabel(fieldLabel("Shared value"))).toHaveValue("");
   assert.ok(
     !JSON.stringify(await api("/stack-values")).includes(
       "browser-shared-secret",
     ),
   );
-  await page.getByRole("button", { name: "New Value", exact: true }).click();
   await page
-    .getByLabel("Shared value name", { exact: true })
-    .fill("APP_REGION");
-  await page.getByLabel("Value type", { exact: true }).selectOption("variable");
-  await page.getByLabel("Shared value", { exact: true }).fill("ca-central");
+    .getByRole("button", { name: "New Value", exact: true })
+    .first()
+    .click();
+  await page.getByLabel(fieldLabel("Shared value name")).fill("APP_REGION");
+  await page.getByLabel(fieldLabel("Value type")).selectOption("variable");
+  await page.getByLabel(fieldLabel("Shared value")).fill("ca-central");
   await page
     .getByRole("button", { name: "Save Shared Value", exact: true })
     .click();
@@ -216,8 +214,8 @@ try {
     page.getByRole("button", { name: "Edit APP_REGION", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close dialog", exact: true }).click();
-  await page.getByLabel("Project name", { exact: true }).fill("app");
-  await page.getByLabel("Upload Compose files", { exact: true }).setInputFiles([
+  await page.getByLabel(fieldLabel("Project name")).fill("app");
+  await page.getByLabel(fieldLabel("Upload Compose files")).setInputFiles([
     {
       name: "compose.yaml",
       mimeType: "application/yaml",
@@ -231,20 +229,18 @@ try {
       buffer: Buffer.from("services:\n  web:\n    restart: unless-stopped\n"),
     },
   ]);
-  await expect(
-    page.getByLabel("Override 1 filename", { exact: true }),
-  ).toHaveValue("production.yaml");
+  await expect(page.getByLabel(fieldLabel("Override 1 filename"))).toHaveValue(
+    "production.yaml",
+  );
   await page
-    .getByLabel("Stack .env contents", { exact: true })
+    .getByLabel(fieldLabel("Stack .env contents"))
     .fill("APP_TAG=alpine\nLOCAL=production");
   await page
-    .getByLabel("Shared value bindings", { exact: true })
+    .getByLabel(fieldLabel("Shared value bindings"))
     .fill("PASSWORD=PRODUCTION_DB_PASSWORD");
+  await page.getByLabel(fieldLabel("Deploy arguments")).fill("--pull=always");
   await page
-    .getByLabel("Deploy arguments", { exact: true })
-    .fill("--pull=always");
-  await page
-    .getByLabel("Ignore services in health", { exact: true })
+    .getByLabel(fieldLabel("Ignore services in health"))
     .fill("migration");
   await page
     .getByRole("button", { name: "Save Definition", exact: true })
@@ -275,21 +271,27 @@ try {
   await api(`/jobs/${job.id}/cancel`, "POST");
   await page
     .getByRole("button", { name: "Import Project", exact: true })
+    .first()
     .click();
   await page
     .getByRole("button", { name: "Select imported-app", exact: true })
     .click();
   await page
-    .getByLabel("Compose YAML", { exact: true })
+    .getByLabel(fieldLabel("Compose YAML"))
     .fill("services:\n  worker:\n    image: alpine:latest\n");
-  await page.getByRole("button", { name: "Import Stack", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Import Stack", exact: true })
+    .first()
+    .click();
   await expect(
     page.getByRole("button", { name: "Deploy worker", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^app Production fixture$/ }).click();
-  await page.getByLabel("Compose source", { exact: true }).selectOption("host");
   await page
-    .getByLabel("Host Compose files", { exact: true })
+    .getByRole("button", { name: /^app Production fixture( |$)/ })
+    .click();
+  await page.getByLabel(fieldLabel("Compose source")).selectOption("host");
+  await page
+    .getByLabel(fieldLabel("Host Compose files"))
     .fill("/srv/app/compose.yaml");
   await page
     .getByRole("button", { name: "Save Definition", exact: true })
@@ -308,7 +310,10 @@ try {
   });
   await page.reload();
   await go("Compose Stacks");
-  await page.getByRole("button", { name: "New Stack", exact: true }).click();
+  await page
+    .getByRole("button", { name: "New Stack", exact: true })
+    .first()
+    .click();
   const index = page.getByRole("navigation", { name: "Stack settings" });
   for (const section of [
     "Source",
@@ -323,20 +328,23 @@ try {
       await expect(
         index.getByRole("button", { name: section, exact: true }),
       ).toBeVisible();
-  await page.getByLabel("Project name", { exact: true }).fill("blog");
-  await page.getByLabel("Compose source", { exact: true }).selectOption("git");
+  await page.getByLabel(fieldLabel("Project name")).fill("blog");
+  await page.getByLabel(fieldLabel("Compose source")).selectOption("git");
   await expect(
     index.getByRole("button", { name: "Webhooks", exact: true }),
   ).toBeVisible();
   await page
-    .getByLabel("Repository", { exact: true })
+    .getByLabel(fieldLabel("Repository"))
     .selectOption({ label: "blog" });
-  await page.getByLabel("Run directory", { exact: true }).fill("deploy");
+  await page.getByLabel(fieldLabel("Run directory")).fill("deploy");
   await page
-    .getByLabel("File paths", { exact: true })
+    .getByLabel(fieldLabel("File paths"))
     .fill("compose.yaml\ncompose.prod.yaml");
-  await page.getByRole("button", { name: "Add Env File", exact: true }).click();
-  await page.getByLabel("Env file 1", { exact: true }).fill("common.env");
+  await page
+    .getByRole("button", { name: "Add Env File", exact: true })
+    .first()
+    .click();
+  await page.getByLabel(fieldLabel("Env file 1")).fill("common.env");
   await page.getByText("Webhook enabled", { exact: true }).click();
   await page
     .getByRole("button", { name: "Save Definition", exact: true })
@@ -399,10 +407,12 @@ try {
   // Reload abandons the deliberately rejected host edit; the saved editor bundle persists.
   await page.reload();
   await go("Compose Stacks");
-  await page.getByRole("button", { name: /^app Production fixture$/ }).click();
-  await expect(
-    page.getByLabel("Override 1 filename", { exact: true }),
-  ).toHaveValue("production.yaml");
+  await page
+    .getByRole("button", { name: /^app Production fixture( |$)/ })
+    .click();
+  await expect(page.getByLabel(fieldLabel("Override 1 filename"))).toHaveValue(
+    "production.yaml",
+  );
   await expect(
     page.getByRole("button", { name: "Deploy web", exact: true }),
   ).toBeVisible();
@@ -419,12 +429,13 @@ try {
   await go("Containers");
   await page
     .getByRole("button", { name: "Create Container", exact: true })
+    .first()
     .click();
   const editor = page.getByRole("dialog");
-  await editor.getByLabel("Name", { exact: true }).fill("shared-app");
-  await editor.getByLabel("Image", { exact: true }).fill("nginx:alpine");
+  await editor.getByLabel(fieldLabel("Name")).fill("shared-app");
+  await editor.getByLabel(fieldLabel("Image")).fill("nginx:alpine");
   await editor
-    .getByLabel("Shared value bindings", { exact: true })
+    .getByLabel(fieldLabel("Shared value bindings"))
     .fill("PASSWORD=PRODUCTION_DB_PASSWORD\nREGION=APP_REGION");
   const created = page.waitForResponse(
     (r) =>
@@ -433,6 +444,7 @@ try {
   );
   await editor
     .getByRole("button", { name: "Create Container", exact: true })
+    .first()
     .click();
   const response = await created;
   assert.equal(response.status(), 202);

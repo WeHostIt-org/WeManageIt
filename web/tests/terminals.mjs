@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. The Docker fixture runs a local
 // sh for exec sessions, so sh must be on PATH. Optional executable mode starts
@@ -132,6 +133,13 @@ engine.on("upgrade", (req, socket, head) => {
     socket.end();
   });
 });
+// Core keeps its terminal sessions attached, so closing the fixture
+// engine ends its open connections too, or the test never exits.
+const sockets = new Set();
+engine.on("secureConnection", (socket) => {
+  sockets.add(socket);
+  socket.on("close", () => sockets.delete(socket));
+});
 await new Promise((resolve) => engine.listen(0, "127.0.0.1", resolve));
 
 const browser = await chromium.launch({
@@ -165,13 +173,11 @@ async function type(p, text) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("terminals-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("terminals-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-terminals-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = await request("/environments", "POST", {
     name: "Terminal fixture",
@@ -195,9 +201,7 @@ try {
   await page.getByRole("button", { name: /Workspace area:/ }).click();
   await page.getByRole("button", { name: /^Infrastructure/ }).click();
   // Open a container terminal from the Containers page.
-  await navigation()
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
+  await openPage(page, "Containers");
   await page
     .getByRole("button", { name: /^More actions for / })
     .first()
@@ -221,9 +225,7 @@ try {
 
   // Sessions survive reloads; the scrollback is replayed.
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Terminals", exact: true })
-    .click();
+  await openPage(page, "Terminals");
   await expect(page.getByRole("status")).toHaveText("Connected", {
     timeout: 20000,
   });
@@ -237,15 +239,13 @@ try {
   other.on("pageerror", (e) => errors.push(e.message));
   await other.goto(base);
   await other
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("terminals-browser-admin");
   await other
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-terminals-password-2026");
   await other.getByRole("button", { name: "Sign In", exact: true }).click();
-  await navigation(other)
-    .getByRole("button", { name: "Terminals", exact: true })
-    .click();
+  await openPage(other, "Terminals");
   await expect(other.getByRole("status")).toHaveText("Connected", {
     timeout: 20000,
   });
@@ -282,9 +282,11 @@ try {
   // New terminal dialog: server shells need an agent.
   await page.getByRole("button", { name: "New terminal" }).first().click();
   const dialog = page.locator("dialog", { hasText: "New terminal" });
-  await expect(dialog.getByLabel("On the Server")).toBeDisabled();
+  await expect(
+    dialog.getByRole("radio", { name: "On the Server", exact: true }),
+  ).toBeDisabled();
   await expect(dialog).toContainText("Server shells need an agent-managed");
-  await dialog.getByLabel("Container", { exact: true }).selectOption("web-1");
+  await dialog.getByLabel(fieldLabel("Container")).selectOption("web-1");
   await dialog.getByLabel("Name").fill("maintenance");
   await dialog.getByLabel("Shell").fill("/bin/sh");
   await dialog.getByRole("button", { name: "Open terminal" }).click();
@@ -301,9 +303,7 @@ try {
   await settings.getByLabel("Idle timeout (minutes)").fill("120");
   await settings.getByRole("button", { name: "Save settings" }).click();
   await expect(sessions).toContainText("No open terminals.");
-  await navigation()
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
+  await openPage(page, "Containers");
   await page
     .getByRole("button", { name: /^More actions for / })
     .first()
@@ -332,19 +332,17 @@ try {
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
   await viewer
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("terminals-browser-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-terminals-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();
   await expect(
     navigation(viewer).getByRole("button", { name: "Terminals", exact: true }),
   ).toHaveCount(0);
-  await navigation(viewer)
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
+  await openPage(viewer, "Containers");
   await expect(viewer.getByText("web-1")).toBeVisible();
   await expect(
     viewer.getByRole("button", { name: "Open terminal" }),
@@ -356,8 +354,10 @@ try {
   await viewerContext.close();
 
   // Mobile layout.
-  await navigation()
-    .getByRole("button", { name: "Containers", exact: true })
+  await openPage(page, "Containers");
+  await page
+    .getByRole("button", { name: /^More actions for / })
+    .first()
     .click();
   await page.getByRole("button", { name: "Open terminal" }).click();
   await expect(page.getByRole("status")).toHaveText("Connected", {
@@ -386,5 +386,6 @@ try {
 } finally {
   await browser.close();
   engine.close();
+  for (const socket of sockets) socket.destroy();
   server?.kill();
 }

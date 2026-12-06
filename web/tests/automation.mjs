@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. The repository points at an
 // unreachable host: this checks the UI, locks and manual runs; Go tests cover
@@ -65,11 +66,11 @@ const navigation = (p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("automation-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("automation-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-automation-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const env = await request("/environments", "POST", {
     name: "local",
@@ -107,15 +108,13 @@ try {
     201,
   );
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "GitOps Automation", exact: true })
-    .click();
+  await openPage(page, "GitOps Automation");
   const table = page.getByRole("table", { name: "GitOps automation" });
   const repoRow = table.locator("tbody tr", { hasText: "web-config" });
   const syncRow = table.locator("tbody tr", { hasText: "platform" });
   await expect(repoRow).toContainText("main · deploys");
   await expect(repoRow).toContainText("Manual and webhooks only");
-  await expect(syncRow).toContainText("Resource Sync · resources");
+  await expect(syncRow).toContainText("Resource sync · resources");
 
   // Automate the repository: polling, Git-only and a change window.
   await repoRow.getByRole("button", { name: "Automate" }).click();
@@ -124,7 +123,10 @@ try {
   await editor.getByLabel("Poll for new commits (minutes)").fill("10");
   await editor.getByLabel(/Git-only/).check();
   await editor.getByLabel("Time zone").fill("Europe/London");
-  await editor.getByRole("button", { name: "Add change window" }).click();
+  await editor
+    .getByRole("button", { name: "Add change window" })
+    .first()
+    .click();
   await editor
     .getByRole("group", { name: "Window 1 days" })
     .getByLabel("Sat")
@@ -207,11 +209,9 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
+  await viewer.getByLabel(fieldLabel("Username")).fill("automation-viewer");
   await viewer
-    .getByLabel("Username", { exact: true })
-    .fill("automation-viewer");
-  await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-automation-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();

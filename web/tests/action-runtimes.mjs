@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Action runtimes in the editor against the real server: choosing a
 // runtime swaps the template and fields, a Python Action keeps its server,
@@ -62,11 +63,11 @@ const editorText = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("rt-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("rt-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-runtimes-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -111,26 +112,27 @@ try {
   await expect(
     create.getByText("WMI_API_URL, WMI_TOKEN and WMI_ARGS"),
   ).toBeAttached();
-  await create.getByLabel("Name", { exact: true }).fill("py-report");
-  await create.getByRole("button", { name: "Create script" }).click();
+  await create.getByLabel(fieldLabel("Name")).fill("py-report");
+  await create.getByRole("button", { name: "Create script" }).first().click();
   await page.getByTestId("action-editor").locator(".view-lines").waitFor();
   await expect.poll(editorText).toContain("urllib.request");
   // Python is not checked as TypeScript.
   await page.waitForTimeout(1500);
   await expect(page.locator(".squiggly-error")).toHaveCount(0);
+  // The first save makes version 1; a Python script needs no server for it.
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(
-    page.getByRole("alert").filter({ hasText: "Choose the Docker server" }),
-  ).toBeVisible();
+  await expect(page.getByText("Script saved as version 1.")).toBeVisible();
   await page.getByRole("tab", { name: "Settings" }).click();
+  // Scripts run on WeManageIt unless told to use a container on a Server.
+  await page.getByRole("radio", { name: /^Container on a Server/ }).check();
   await page.getByLabel("Server").selectOption({ label: "Local socket" });
-  await page.getByRole("button", { name: "Add variable" }).click();
+  await page.getByRole("button", { name: "Add variable" }).first().click();
   await page.getByLabel("Variable name").fill("DEPLOY_KEY");
   await page
     .getByLabel("Shared value for DEPLOY_KEY")
     .selectOption("DEPLOY_KEY");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Script saved as version 1.")).toBeVisible();
+  await page.getByRole("button", { name: "Save Draft", exact: true }).click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
   await page.reload();
   await list.getByRole("button", { name: /py-report/ }).click();
   await page.getByRole("tab", { name: "Settings" }).click();
@@ -141,7 +143,7 @@ try {
   const copy = page.locator("dialog", { hasText: "Copy py-report" });
   await copy.getByLabel("Language for the copy").selectOption("ruby");
   await expect(copy).toContainText("Can run now");
-  await copy.getByRole("button", { name: "Create the copy" }).click();
+  await copy.getByRole("button", { name: "Create the copy" }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "py-report (Ruby)",
   );
@@ -176,7 +178,7 @@ try {
   await expect(create.getByLabel("Inventory")).toBeVisible();
   await create.getByLabel("Runtime").selectOption("container");
   await expect(create.getByLabel("Command")).toBeVisible();
-  await expect(create.getByLabel("Image", { exact: true })).toBeVisible();
+  await expect(create.getByLabel(fieldLabel("Image"))).toBeVisible();
   // POSIX Shell, Perl and Lua run in their own pinned images.
   for (const [id, image] of [
     ["sh", "alpine:3.24@sha256:"],
@@ -198,8 +200,8 @@ try {
     create.getByText("A connection URL, such as postgres://"),
   ).toBeVisible();
   await create.getByLabel("Connection secret").selectOption("APP_DB");
-  await create.getByLabel("Name", { exact: true }).fill("db-check");
-  await create.getByRole("button", { name: "Create script" }).click();
+  await create.getByLabel(fieldLabel("Name")).fill("db-check");
+  await create.getByRole("button", { name: "Create script" }).first().click();
   await expect.poll(editorText).toContain("SELECT 1 AS answer");
   // Testing a new script saves it first, then shows its output.
   await page

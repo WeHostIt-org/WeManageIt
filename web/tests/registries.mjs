@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts
 // the server itself. WMI_FIXTURE_CERT/KEY serve both fixtures over HTTPS.
@@ -141,12 +142,12 @@ try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
   await page
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("registries-browser-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-registries-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   assert.equal(
     (
@@ -170,28 +171,26 @@ try {
     201,
   );
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Registries", exact: true })
-    .click();
+  await openPage(page, "Registries");
   await expect(
     page.getByRole("heading", { name: "Add a registry" }),
   ).toBeVisible();
 
   // Provider presets fix well-known addresses.
-  await page.getByRole("button", { name: "Add registry" }).click();
+  await page.getByRole("button", { name: "Add registry" }).first().click();
   const form = page.getByRole("form", { name: "Registry settings" });
   await expect(form.getByLabel("Registry address")).toHaveValue("docker.io");
   await expect(form.getByLabel("Registry address")).toBeDisabled();
   await form.getByLabel("Provider").selectOption("google");
-  await expect(form.getByLabel("User name", { exact: true })).toHaveValue(
+  await expect(form.getByLabel(fieldLabel("User name"))).toHaveValue(
     "_json_key",
   );
 
   // A self-hosted registry with a private certificate authority.
   await form.getByLabel("Provider").selectOption("custom");
-  await form.getByLabel("Name", { exact: true }).fill("Private");
+  await form.getByLabel(fieldLabel("Name")).fill("Private");
   await form.getByLabel("Registry address").fill(registryAddress);
-  await form.getByLabel("User name", { exact: true }).fill("robot");
+  await form.getByLabel(fieldLabel("User name")).fill("robot");
   await form.getByLabel("Password or token").fill("s3cret");
   await form.getByLabel("CA certificate (optional)").fill(certificate);
   await form.getByRole("button", { name: "Save" }).click();
@@ -258,9 +257,7 @@ try {
   await expect(list).toContainText("1 environment");
 
   // The Containers pull dialog explains private pulls.
-  await navigation()
-    .getByRole("button", { name: "Containers", exact: true })
-    .click();
+  await openPage(page, "Containers");
   await page.getByRole("button", { name: "Pull image" }).click();
   await expect(
     page.locator("dialog", { hasText: "Pull an image" }),
@@ -275,10 +272,10 @@ try {
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
   await viewer
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("registries-browser-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-registries-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();
@@ -292,9 +289,7 @@ try {
   await viewerContext.close();
 
   // Mobile layout, then delete.
-  await navigation()
-    .getByRole("button", { name: "Registries", exact: true })
-    .click();
+  await openPage(page, "Registries");
   await list.getByRole("button", { name: /Private/ }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(
