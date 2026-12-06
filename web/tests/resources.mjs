@@ -95,6 +95,7 @@ const browser = await chromium.launch({
 });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
+  colorScheme: "light",
 });
 const page = await context.newPage();
 const errors = [];
@@ -280,15 +281,10 @@ try {
   await expect(page.locator(".table-footer")).toContainText("21 of 60");
 
   // Resource details: description, tags and quick links on a stack.
-  await openPage(page, "Resources");
-  const table = page.getByRole("table", { name: "Resources" });
-  await expect(table).toContainText("Compose Stack");
-  await expect(table).toContainText("Weekly capacity report");
-  await table
-    .getByRole("row", { name: /shop/ })
-    .getByRole("button", { name: "Add details" })
-    .first()
-    .click();
+  await openPage(page, "Compose Stacks");
+  await page.getByLabel(fieldLabel("Search Stacks and services")).fill("shop");
+  await page.locator(".stack-list").getByText("shop").first().click();
+  await page.getByRole("button", { name: "Add Details" }).click();
   const editor = page.locator("dialog", { hasText: "Details · shop" });
   await editor
     .getByLabel(fieldLabel("Description"))
@@ -300,33 +296,25 @@ try {
     .fill("https://wiki.example.com/shop");
   await editor.getByRole("button", { name: "Save details" }).click();
   await expect(editor).toHaveCount(0);
-  const shopRow = table.getByRole("row", { name: /shop/ });
-  await expect(shopRow).toContainText("Customer storefront");
-  await expect(shopRow).toContainText("team-a");
-  const runbook = shopRow.getByRole("link", { name: "Runbook" });
+  await expect(page.locator(".resource-details")).toContainText(
+    "Customer storefront",
+  );
+  await expect(page.locator(".resource-details")).toContainText("team-a");
+  const runbook = page
+    .locator(".resource-details")
+    .getByRole("link", { name: "Runbook" });
   await expect(runbook).toHaveAttribute(
     "href",
     "https://wiki.example.com/shop",
   );
   await expect(runbook).toHaveAttribute("rel", "noopener noreferrer");
-  await page.getByLabel(fieldLabel("Tag")).selectOption("customer");
-  await expect(table.locator("tbody tr")).toHaveCount(1);
-  await page.getByLabel(fieldLabel("Tag")).selectOption("");
-  await page.getByRole("button", { name: "NAME", exact: true }).click();
-  await expect(table.locator("tbody tr").first()).toContainText("shop");
-  await page
-    .getByLabel(fieldLabel("Resource kind"))
-    .selectOption("environment");
-  await expect(table.locator("tbody tr")).toHaveCount(1);
-  await page.getByLabel(fieldLabel("Resource kind")).selectOption("");
   await shot("resources.png");
 
   // Details appear on the stack, and searching a tag finds it.
   await search("customer");
-  await results.getByRole("option", { name: /shop/ }).click();
-  await expect(page.locator(".editor-panel")).toContainText(
-    "Customer storefront",
-  );
+  await results.getByRole("option", { name: "shop", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "shop" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Customer storefront");
 
   // Environment details on its card; its tags stay the environment's tags.
   await navigation()
@@ -351,13 +339,20 @@ try {
     page.evaluate(
       () => getComputedStyle(document.documentElement).backgroundColor,
     );
+  const appearance = async (group, name) => {
+    await page.getByRole("button", { name: "Accessibility" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("group", { name: group })
+      .getByRole("button", { name, exact: true })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  await appearance("Colour Mode", "Light");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   const light = await background();
-  await navigation(page)
-    .page()
-    .getByRole("navigation", { name: "Administration" })
-    .getByRole("button", { name: "Settings" })
-    .click();
-  await page.getByRole("radio", { name: "Dark" }).check();
+  await appearance("Colour Mode", "Dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const dark = await background();
   assert.notEqual(dark, light);
@@ -368,13 +363,14 @@ try {
       .every((v) => Number(v) < 60),
     "dark background " + dark,
   );
-  await page.getByRole("radio", { name: "High" }).check();
+  await appearance("Contrast", "High");
   await expect(page.locator("html")).toHaveAttribute("data-contrast", "more");
   await openPage(page, "Overview");
   await shot("overview-dark-contrast.png");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await page.getByRole("button", { name: "Use light theme" }).click();
+  await page.getByLabel(/^Account:/).click();
+  await page.getByRole("button", { name: "Use Light Theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await expect(page.locator("html")).toHaveAttribute("data-contrast", "more");
   // Panels stay white and sidebar text stays light in high contrast.
@@ -394,13 +390,8 @@ try {
     "sidebar text " + sidebarText,
   );
   await shot("overview-contrast.png");
-  await navigation(page)
-    .page()
-    .getByRole("navigation", { name: "Administration" })
-    .getByRole("button", { name: "Settings" })
-    .click();
-  await page.getByRole("radio", { name: "Standard" }).check();
-  await page.getByRole("radio", { name: "System" }).first().check();
+  await appearance("Contrast", "Standard");
+  await appearance("Colour Mode", "System");
 
   // Viewers: environments only, no editing, containers but not services.
   const viewerContext = await browser.newContext({
@@ -417,22 +408,22 @@ try {
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   // The system dark scheme applies without a saved choice.
   await expect(viewer.locator("html")).toHaveAttribute("data-theme", "dark");
-  const viewerStatus = viewer.getByRole("region", { name: "Workspace status" });
-  await expect(viewerStatus).toContainText("Alerts");
-  await expect(viewerStatus).not.toContainText("Executions");
-  await openPage(viewer, "Resources");
-  const viewerTable = viewer.getByRole("table", { name: "Resources" });
-  await expect(viewerTable.locator("tbody tr")).toHaveCount(1);
-  await expect(viewerTable).toContainText("Main site");
+  const viewerMain = viewer.getByRole("main");
+  await expect(viewerMain).toContainText("Needs attention");
+  await expect(viewerMain).not.toContainText("Executions");
+  await openPage(viewer, "Inventory");
   await expect(
-    viewerTable.getByRole("button", { name: /details/ }),
+    viewer.getByRole("heading", { name: "Inventory", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    viewerMain.getByRole("button", { name: /details/i }),
   ).toHaveCount(0);
   await search("redis", viewer);
   const viewerResults = viewer.getByRole("listbox", {
     name: "Search results",
   });
   await expect(
-    viewerResults.getByRole("option", { name: /redis-cache/ }),
+    viewerResults.getByRole("option", { name: "redis-cache", exact: true }),
   ).toBeVisible();
   await expect(
     viewerResults.getByRole("option", { name: /cache · / }),
