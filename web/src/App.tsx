@@ -1789,7 +1789,6 @@ export default function App() {
     ["Software", PackageSearch],
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
-    ["Change calendar", CalendarRange],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -1927,6 +1926,8 @@ export default function App() {
           ["HTTP routes", Globe],
         ] as [Page, typeof Server][])
       : []),
+    // After the workspace pages, so Automation still opens on Workspace home.
+    ["Change calendar", CalendarRange],
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
