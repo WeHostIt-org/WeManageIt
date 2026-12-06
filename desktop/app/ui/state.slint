@@ -1005,6 +1005,8 @@ export struct StkRow {
     lines: [string],
     state: int,
     selected: bool,
+    // Ticked for an action on several Stacks.
+    picked: bool,
     count: int,
 }
 
@@ -1404,6 +1406,18 @@ export global AppState {
     callback stk-chip(int);
     callback stk-svc(string, int);
     callback stk-terminal(int, int);
+    // Ticking Stacks for one action on several (bulk.rs): how many are
+    // shown, whether all of them are ticked, how many shown have image
+    // updates or drift, how many are ticked, the action the bar leads with
+    // and whether a ticked one deploys from Git (Change Repository).
+    in property <int> stk-shown-count;
+    in property <bool> stk-all-shown;
+    in property <int> stk-updates-shown;
+    in property <int> stk-drift-shown;
+    in property <int> stk-picked-count;
+    in property <string> stk-lead;
+    in property <bool> stk-rehome;
+    callback stk-tick(int, bool);
     // The Kubernetes cluster page (kube.slint).
     in property <bool> kube-on;
     // The page that owns the panels ("" the Kubernetes page; panels.rs).

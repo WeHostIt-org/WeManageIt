@@ -773,6 +773,8 @@ pub fn button(app: &App, id: &str) -> bool {
     match id {
         "stk-pull-redeploy" => app.stk_pull(true),
         "stk-pull-again" => app.stk_pull_again(),
+        "stk-bulk-stop" => app.stk_bulk_stop(),
+        "rm-check" => app.repo_move_send(false),
         "stk-shared-new" => {
             let values = app.form.borrow().as_ref().and_then(|f| f.data["values"].as_array().cloned()).unwrap_or_default();
             app.close_form();

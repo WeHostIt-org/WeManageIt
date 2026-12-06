@@ -100,6 +100,119 @@ component Chip inherits Rectangle {
     }
 }
 
+// A text button, as the web's text-button.
+component LinkText inherits Text {
+    in property <string> label: root.text;
+    callback clicked;
+    color: Tokens.link;
+    font-size: 13px;
+    Press {
+        label: root.label;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The ticked Stacks: how many, and what can be done to them (the web's
+// stack-bulk-bar). The bar leads with Update when a ticked Stack has image
+// updates, otherwise Deploy.
+component BulkBar inherits Rectangle {
+    background: Graphite.panel-raised;
+    border-width: 1px;
+    border-color: Graphite.edge;
+    border-radius: 6px;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: "Selected Stacks";
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: AppState.stk-picked-count + " selected";
+                color: Graphite.foreground;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            LinkText {
+                text: "Clear Selection";
+                vertical-alignment: center;
+                clicked => {
+                    AppState.stk-act("pick-clear");
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Button {
+                text: "Update";
+                primary: AppState.stk-lead == "update";
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.stk-act("bulk:update");
+                }
+            }
+            Button {
+                text: "Deploy";
+                primary: AppState.stk-lead == "deploy";
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.stk-act("bulk:deploy");
+                }
+            }
+            Button {
+                text: "Pull Images";
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.stk-act("bulk:pull");
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Button {
+                text: "Start";
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.stk-act("bulk:start");
+                }
+            }
+            Button {
+                text: "Stop";
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.stk-act("bulk:stop");
+                }
+            }
+            Button {
+                text: "Restart";
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.stk-act("bulk:restart");
+                }
+            }
+        }
+        if AppState.stk-rehome: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: "Change Repository";
+                enabled: !AppState.form-busy;
+                clicked => {
+                    AppState.stk-act("rehome");
+                }
+            }
+        }
+    }
+}
+
 // The left column: SAVED STACKS.
 component SavedStacks inherits Rectangle {
     width: 332px;
@@ -277,7 +390,49 @@ component SavedStacks inherits Rectangle {
             font-size: 13px;
             wrap: word-wrap;
         }
-        for r[i] in AppState.stk-rows: Rectangle {
+        // Ticking several Stacks for one action, as the web's stack-select.
+        if AppState.stk-shown-count > 0: VerticalLayout {
+            padding-left: 4px;
+            spacing: 4px;
+            CheckBox {
+                text: "Select All Shown (" + AppState.stk-shown-count + ")";
+                checked: AppState.stk-all-shown;
+                font-size: 13px;
+                toggled => {
+                    AppState.stk-act("pick-all");
+                }
+            }
+            if AppState.stk-updates-shown > 0: LinkText {
+                text: "Select Stacks With Updates (" + AppState.stk-updates-shown + ")";
+                clicked => {
+                    AppState.stk-act("pick-updates");
+                }
+            }
+            if AppState.stk-drift-shown > 0: LinkText {
+                text: "Select Drifted Stacks (" + AppState.stk-drift-shown + ")";
+                clicked => {
+                    AppState.stk-act("pick-drifted");
+                }
+            }
+        }
+        if AppState.stk-picked-count > 0: BulkBar { }
+        for r[i] in AppState.stk-rows: VerticalLayout {
+          spacing: 0px;
+          HorizontalLayout {
+            spacing: 2px;
+            if !r.header: VerticalLayout {
+                alignment: start;
+                padding-top: 8px;
+                CheckBox {
+                    checked: r.picked;
+                    accessible-label: "Select " + r.name;
+                    toggled => {
+                        AppState.stk-tick(i, self.checked);
+                    }
+                }
+            }
+          Rectangle {
+            horizontal-stretch: 1;
             border-radius: 6px;
             background: r.selected ? Tokens.neutral-tint : rt.has-hover && !AppState.stk-dirty && !r.header ? Tokens.neutral-tint.with-alpha(0.5) : transparent;
             HorizontalLayout {
@@ -324,7 +479,7 @@ component SavedStacks inherits Rectangle {
                         font-size: 13px;
                     }
                     if r.drift: Text {
-                        text: "Running config differs from Git";
+                        text: "Drifted from Git";
                         color: Tokens.warn;
                         font-size: 12px;
                     }
@@ -356,6 +511,20 @@ component SavedStacks inherits Rectangle {
                     AppState.stk-pick(i);
                 }
             }
+          }
+          }
+          // The web's stack-drift-fix: the drift review opens in the web view.
+          if r.drift && !r.header: HorizontalLayout {
+              padding-left: 58px;
+              padding-bottom: 4px;
+              LinkText {
+                  text: "Review Git Differences";
+                  label: "Review " + r.name + "'s differences from Git";
+                  clicked => {
+                      AppState.stk-act("review:" + r.id);
+                  }
+              }
+          }
         }
         if AppState.stk-empty != "": Text {
             text: AppState.stk-empty;

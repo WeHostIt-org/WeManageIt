@@ -39,6 +39,7 @@ mod password;
 mod platforms;
 mod record;
 mod recover;
+mod repomove;
 mod reports;
 mod rows;
 mod search;

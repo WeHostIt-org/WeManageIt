@@ -25,7 +25,7 @@ Three Stacks run at a time; each is an execution of its own through the single S
 
 **Change Repository** points the ticked Git Stacks at another saved repository, after a preview that checks each Stack's files there. Nothing is redeployed; see [One repository per remote](GIT.md#one-repository-per-remote).
 
-The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser. Ticking several Stacks for one action, and **Change Repository**, are in the browser only for now.
+The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser. Ticking several Stacks for one action and **Change Repository** work there too. **Review Git Differences** opens the Stack's page from the web app inside the desktop app's window, where the differences, **Deploy From Git** and **Keep Server Changes** are.
 
 ## A Stack's page
 
