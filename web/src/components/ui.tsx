@@ -245,6 +245,15 @@ export function Field({
     };
     const onLeave = (e: Event) => {
       if (!isControl(e.target) || !edited.has(e.target)) return;
+      // Going to the form's submit button: the submit checks it, and an
+      // error shown now would move the button out from under the click.
+      const next = (e as FocusEvent).relatedTarget;
+      if (
+        next instanceof HTMLButtonElement &&
+        next.type === "submit" &&
+        next.form === e.target.form
+      )
+        return;
       setChecked(e.target.validity.valid ? "" : e.target.validationMessage);
     };
     el.addEventListener(fieldErrorEvent, onRelay);
