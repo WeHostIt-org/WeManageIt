@@ -12,6 +12,7 @@ import {
   type HTMLAttributes,
   type KeyboardEvent,
   type RefObject,
+  type SyntheticEvent,
 } from "react";
 import {
   X,
@@ -195,6 +196,9 @@ export function Field({
   const [checked, setChecked] = useState(""),
     // relayed is an error a form's ErrorBox moved here (relayTarget).
     [relayed, setRelayed] = useState("");
+  // edited are the controls the person has changed, so leaving one that was
+  // never touched shows no error.
+  const edited = useRef(new WeakSet<EventTarget>());
   const shown = error || relayed || checked;
   const errorId = id + "-error";
   const child = isValidElement(children)
@@ -215,7 +219,6 @@ export function Field({
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
-    const edited = new WeakSet<EventTarget>();
     // invalid does not bubble, so it is caught on the way down.
     const onInvalid = (e: Event) => {
       if (!isControl(e.target)) return;
@@ -237,14 +240,8 @@ export function Field({
           "input:not([type=hidden]), select, textarea, [role=combobox]",
         )?.focus();
     };
-    const onInput = (e: Event) => {
-      setRelayed("");
-      if (!isControl(e.target)) return;
-      edited.add(e.target);
-      if (e.target.validity.valid) setChecked("");
-    };
     const onLeave = (e: Event) => {
-      if (!isControl(e.target) || !edited.has(e.target)) return;
+      if (!isControl(e.target) || !edited.current.has(e.target)) return;
       // Going to the form's submit button: the submit checks it, and an
       // error shown now would move the button out from under the click.
       const next = (e as FocusEvent).relatedTarget;
@@ -258,17 +255,25 @@ export function Field({
     };
     el.addEventListener(fieldErrorEvent, onRelay);
     el.addEventListener("invalid", onInvalid, true);
-    el.addEventListener("input", onInput);
-    el.addEventListener("change", onInput);
     el.addEventListener("focusout", onLeave);
     return () => {
       el.removeEventListener(fieldErrorEvent, onRelay);
       el.removeEventListener("invalid", onInvalid, true);
-      el.removeEventListener("input", onInput);
-      el.removeEventListener("change", onInput);
       el.removeEventListener("focusout", onLeave);
     };
   }, []);
+  // Editing takes the error away. This runs as a React handler, in the same
+  // batch as the control's own onChange: a native listener would re-render
+  // the field before React saw the edit, and the controlled value would
+  // overwrite the first keystroke after an error.
+  const edit = (e: SyntheticEvent) => {
+    setRelayed("");
+    if (isControl(e.target)) {
+      edited.current.add(e.target);
+      if (e.target.validity.valid) setChecked("");
+    }
+    onEdit?.();
+  };
   useEffect(() => {
     if (direct || !shown) return;
     const control = wrap.current?.querySelector<HTMLElement>(
@@ -288,8 +293,8 @@ export function Field({
     <div
       className={shown ? "field field-invalid" : "field"}
       ref={wrap}
-      onInput={onEdit}
-      onChange={onEdit}
+      onInput={edit}
+      onChange={edit}
     >
       <label htmlFor={id}>
         {label}
