@@ -1511,7 +1511,9 @@
   height: 100dvh;
   max-height: 100vh;
   max-height: 100dvh;
-  padding: 0;
+  /* Clear of a phone's notch and home indicator (viewport-fit=cover). */
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) 0;
   border: 0;
   border-left: 1px solid var(--edge);
   border-radius: 0;
