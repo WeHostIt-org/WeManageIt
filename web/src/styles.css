@@ -3727,6 +3727,19 @@ td .resource-details {
   max-height: 20rem;
   overflow-y: auto;
 }
+/* Review Git Differences under a drifted Stack, in line with its name. */
+.stack-drift-fix {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: calc(-1 * var(--space-4)) 0 var(--space-8) 56px;
+  font-size: var(--text-detail);
+}
+.drift-notice .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
 .drift-headlines {
   display: flex;
   flex-direction: column;

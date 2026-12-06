@@ -42,7 +42,7 @@ export type AddonList = { addons: ({ category: string; connect: string[] | null;
 export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
-export type AdoptDirectoriesInput = { apply?: boolean; };
+export type AdoptDirectoriesInput = { apply?: boolean; ids?: string[]; };
 export type AdoptedDirectory = { id: string; message: string; name: string; outcome: string; workingDirectory: string; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; dockerRestricted: boolean; id: string; install: string; kind: string; lastSeen: string; method: string; mode: "standard" | "async"; name: string; online: boolean; options: string[]; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
 export type AgentApprove = { fingerprint?: string; };
@@ -482,6 +482,7 @@ export type FreezeInput = { appliesTo?: string; approval?: { allowSelf?: boolean
 export type GateDecision = { at: string; environment: string; exceptions: string[] | null; id: string; jobId: string; kind: string; outcome: string; reasons: string[] | null; subject: string; };
 export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; kind: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
+export type GitChange = { branch: string; commit: string; note: string; request: boolean; url: string; };
 export type GitConvert = { adopted: boolean; stackId: string; };
 export type GitConvertInput = { version?: number; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
@@ -1112,6 +1113,7 @@ export type SoftwareInventory = { artifacts: ({ components: number; error: strin
 export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
 export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; };
 export type StackDriftFile = { commit: string; env: boolean; git: string | null; gitError: string; gitLabel: string; path: string; server: string | null; serverError: string; };
+export type StackDriftPropose = { paths: string[] | null; };
 export type StackDriftSummary = { behind: number; behindUnknown: boolean; checkedAt: string | null; compared: string; counts: Record<string, number> | null; deployed: string; directory: string; diskCommit: string; diskSource: string; error: string; filesChecked: number; head: string; items: ({ actual: string; asset: string; assetName: string; category: string; desired: string; detector: string; diff: string; environmentId: string; firstSeen: string; fixes: string[] | null; id: string; key: string; kind: string; lastSeen: string; pending: boolean; resolvedAt: string | null; })[] | null; note: string; pinned: string; };
 export type StackGitInfo = { behind: number; branch: string; deployed: { author: string; message: string; sha: string; time: string; url: string; } | null; deployedAt: string | null; deployedBy: string; deployments: ({ actor: string; branch: string; commit: string; config: string; deployedAt: string; env: ({ content: string; path: string; })[] | null; files: ({ content: string; path: string; })[] | null; id: number; rendered: boolean; })[] | null; fetchedAt: string; files: ({ deployed: string | null; deployedError: string; kind: string; latest: string | null; latestError: string; missingAtLatest: boolean; path: string; })[] | null; latest: { author: string; message: string; sha: string; time: string; url: string; } | null; pinned: string; repository: string; repositoryId: string; revealed: boolean; runDirectory: string; unknown: boolean; url: string; };
 export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
@@ -4210,7 +4212,7 @@ export interface Operations {
   readEveryStackSState(query?: Query): Promise<StackStatus[]>;
   /**
    * Adopt Git Stacks' running directories.
-   * For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+   * For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. ids limits it to those Stacks. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
    * `POST /api/stacks/working-directories` · requires administrator.
    */
   adoptGitStacksRunningDirectories(body: AdoptDirectoriesInput): Promise<AdoptedDirectory[]>;
@@ -4238,6 +4240,12 @@ export interface Operations {
    * `GET /api/stacks/{id}/drift/file` · requires administrator.
    */
   diffDriftedFile(id: string, query?: Query): Promise<StackDriftFile>;
+  /**
+   * Keep files changed on the Server.
+   * Reads the Server's versions of paths (files the deployed commit tracks; at most 50; never the Stack's env files) through the agent, commits them on a new branch and opens a merge or pull request into the Stack's branch with the repository's account, which needs a token. Nothing is committed to the Stack's branch itself. request is false when no request could be opened; url then links to where one can be opened by hand. Audited as stack.drift.propose.
+   * `POST /api/stacks/{id}/drift/propose` · requires administrator.
+   */
+  keepFilesChangedOnServer(id: string, body: StackDriftPropose): Promise<GitChange>;
   /**
    * Read stack services and health.
    * Observed containers only; ignored services do not affect aggregate health. digests=true adds each container's image registry digests.
@@ -11958,6 +11966,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueScrapeToken: ["POST","/api/metrics/token",[],false],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
+  keepFilesChangedOnServer: ["POST","/api/stacks/{id}/drift/propose",["id"],true],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],

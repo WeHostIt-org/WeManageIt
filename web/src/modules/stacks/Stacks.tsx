@@ -8,6 +8,7 @@ import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
 import PullImages from "./PullImages";
 import { BulkBar, BulkDialog } from "./BulkStacks";
+import { DriftDialog, DriftNotice } from "./GitDrift";
 import { drifted, withUpdates, type BulkAction } from "./bulk";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
@@ -23,6 +24,7 @@ import {
   ArrowRightLeft,
   Download,
   ArrowUpRight,
+  GitCompareArrows,
 } from "lucide-react";
 import FilterBar, {
   CheckGroup,
@@ -172,6 +174,8 @@ export default function Stacks({
     [projectError, setProjectError] = useState(""),
     [projectFilter, setProjectFilter] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
+  // reviewing is the Stack whose differences from Git are open.
+  const [reviewing, setReviewing] = useState<Stack | null>(null);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   useEffect(() => {
     // Git Stacks choose a saved repository; without access the list is empty.
@@ -794,58 +798,76 @@ export default function Stacks({
                     const s = r.stack;
                     const state = r.status?.state ?? "unknown";
                     return (
-                      <div className="stack-row" key={s.id}>
-                        <input
-                          type="checkbox"
-                          className="stack-pick"
-                          aria-label={`Select ${s.name}`}
-                          checked={picked.includes(s.id)}
-                          onChange={(e) => toggle(s.id, e.target.checked)}
-                        />
-                        <button
-                          disabled={dirty || busy}
-                          className={
-                            selected === s.id
-                              ? "stack-item active"
-                              : "stack-item"
-                          }
-                          title={r.server ? `${s.name} on ${r.server}` : s.name}
-                          onClick={() => choose(s)}
-                        >
-                          <Layers3 size={19} aria-hidden="true" />
-                          <span className="stack-item-text">
-                            <strong>
-                              <Name>{s.name}</Name>
-                            </strong>
-                            {!filters.group && (
-                              <small>
-                                <Name>{r.server || "Unknown environment"}</Name>
-                              </small>
-                            )}
-                            {!!r.drift && (
-                              <small className="stack-drift">
-                                Running config differs from Git
-                              </small>
-                            )}
-                            {serviceMatches(r, filters.text).map((v) => (
-                              <small className="service-match" key={v.name}>
-                                <Name>{v.name}</Name> ·{" "}
-                                <Name>
-                                  {v.image || (v.build ? "built" : "no image")}
-                                </Name>
-                              </small>
-                            ))}
-                          </span>
-                          {r.status && (
-                            <span className={"stack-state " + state}>
-                              <i aria-hidden="true" />
-                              <span className="sr-only">
-                                {STATE_LABELS[state]}
-                              </span>
+                      <Fragment key={s.id}>
+                        <div className="stack-row">
+                          <input
+                            type="checkbox"
+                            className="stack-pick"
+                            aria-label={`Select ${s.name}`}
+                            checked={picked.includes(s.id)}
+                            onChange={(e) => toggle(s.id, e.target.checked)}
+                          />
+                          <button
+                            disabled={dirty || busy}
+                            className={
+                              selected === s.id
+                                ? "stack-item active"
+                                : "stack-item"
+                            }
+                            title={
+                              r.server ? `${s.name} on ${r.server}` : s.name
+                            }
+                            onClick={() => choose(s)}
+                          >
+                            <Layers3 size={19} aria-hidden="true" />
+                            <span className="stack-item-text">
+                              <strong>
+                                <Name>{s.name}</Name>
+                              </strong>
+                              {!filters.group && (
+                                <small>
+                                  <Name>
+                                    {r.server || "Unknown environment"}
+                                  </Name>
+                                </small>
+                              )}
+                              {!!r.drift && (
+                                <small className="stack-drift">
+                                  Drifted from Git
+                                </small>
+                              )}
+                              {serviceMatches(r, filters.text).map((v) => (
+                                <small className="service-match" key={v.name}>
+                                  <Name>{v.name}</Name> ·{" "}
+                                  <Name>
+                                    {v.image ||
+                                      (v.build ? "built" : "no image")}
+                                  </Name>
+                                </small>
+                              ))}
                             </span>
-                          )}
-                        </button>
-                      </div>
+                            {r.status && (
+                              <span className={"stack-state " + state}>
+                                <i aria-hidden="true" />
+                                <span className="sr-only">
+                                  {STATE_LABELS[state]}
+                                </span>
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                        {!!r.drift && (
+                          <button
+                            type="button"
+                            className="text-button stack-drift-fix"
+                            aria-label={`Review ${s.name}'s differences from Git`}
+                            onClick={() => setReviewing(s)}
+                          >
+                            <GitCompareArrows size={14} aria-hidden="true" />
+                            Review Git Differences
+                          </button>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </Fragment>
@@ -872,6 +894,9 @@ export default function Stacks({
           )}
           <section className="editor-panel">
             <ErrorBox error={error} />
+            {current?.configuration.source === "git" && !dirty && (
+              <DriftNotice key={current.id} stack={current} />
+            )}
             {selected && (
               <Details
                 actions={
@@ -1291,6 +1316,9 @@ export default function Stacks({
             void load();
           }}
         />
+      )}
+      {reviewing && (
+        <DriftDialog stack={reviewing} onClose={() => setReviewing(null)} />
       )}
       {shared && <SharedValues close={() => setShared(false)} />}
       {adopting && (

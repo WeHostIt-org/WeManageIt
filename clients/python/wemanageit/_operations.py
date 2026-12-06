@@ -4483,7 +4483,7 @@ class Operations:
     def adopt_git_stacks_running_directories(self, body: Any) -> Any:
         """Adopt Git Stacks' running directories.
 
-        For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+        For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. ids limits it to those Stacks. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
 
         ``POST /api/stacks/working-directories`` · requires administrator.
         Body schema: ``AdoptDirectoriesInput`` in the OpenAPI contract.
@@ -4526,6 +4526,16 @@ class Operations:
         ``GET /api/stacks/{id}/drift/file`` · requires administrator.
         """
         return self.call("GET", self._path("/api/stacks/{id}/drift/file", {"id": id}), query, None)
+
+    def keep_files_changed_on_server(self, id: str, body: Any) -> Any:
+        """Keep files changed on the Server.
+
+        Reads the Server's versions of paths (files the deployed commit tracks; at most 50; never the Stack's env files) through the agent, commits them on a new branch and opens a merge or pull request into the Stack's branch with the repository's account, which needs a token. Nothing is committed to the Stack's branch itself. request is false when no request could be opened; url then links to where one can be opened by hand. Audited as stack.drift.propose.
+
+        ``POST /api/stacks/{id}/drift/propose`` · requires administrator.
+        Body schema: ``StackDriftPropose`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/stacks/{id}/drift/propose", {"id": id}), None, body)
 
     def read_stack_services_and_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read stack services and health.

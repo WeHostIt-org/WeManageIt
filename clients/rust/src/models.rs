@@ -2001,6 +2001,8 @@ pub struct AdminSession {
 pub struct AdoptDirectoriesInput {
     #[serde(rename = "apply", skip_serializing_if = "::std::option::Option::is_none")]
     pub apply: ::std::option::Option<bool>,
+    #[serde(rename = "ids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `AdoptedDirectory` in the OpenAPI contract.
@@ -22353,6 +22355,22 @@ pub struct GitAccountInput {
     pub token: ::std::option::Option<::std::string::String>,
     #[serde(rename = "username", skip_serializing_if = "::std::option::Option::is_none")]
     pub username: ::std::option::Option<::std::string::String>,
+}
+
+/// `GitChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitChange {
+    #[serde(rename = "branch")]
+    pub branch: ::std::string::String,
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "request")]
+    pub request: bool,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
 }
 
 /// `GitConvert` in the OpenAPI contract.
@@ -53642,6 +53660,14 @@ pub struct StackDriftFile {
     pub server: ::std::option::Option<::std::string::String>,
     #[serde(rename = "serverError")]
     pub server_error: ::std::string::String,
+}
+
+/// `StackDriftPropose` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackDriftPropose {
+    #[serde(rename = "paths", skip_serializing_if = "::std::option::Option::is_none")]
+    pub paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `StackDriftSummary` in the OpenAPI contract.

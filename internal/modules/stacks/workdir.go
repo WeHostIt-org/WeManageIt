@@ -243,11 +243,17 @@ func (m *Module) adoptDirectories(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Apply bool `json:"apply"`
+		// IDs limits it to these Stacks (Deploy From Git asks for one).
+		IDs []string `json:"ids"`
 	}
 	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id::text FROM stacks WHERE repository_id IS NOT NULL ORDER BY name`)
+	if len(in.IDs) > 500 {
+		platform.Error(w, 400, "Name at most 500 Stacks")
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text FROM stacks WHERE repository_id IS NOT NULL AND (cardinality($1::text[])=0 OR id::text=ANY($1)) ORDER BY name`, append([]string{}, in.IDs...))
 	if err != nil {
 		platform.Error(w, 500, "Could not load stacks")
 		return

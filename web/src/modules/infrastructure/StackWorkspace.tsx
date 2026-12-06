@@ -23,6 +23,7 @@ import {
 } from "../../components/workspace";
 import Stacks from "../stacks/Stacks";
 import GitInfo from "../stacks/GitInfo";
+import { DriftNotice } from "../stacks/GitDrift";
 import { RunbooksPanel } from "../runbooks/Panels";
 import { FrozenChip } from "../changes/Gate";
 import LogViewer from "../containers/LogViewer";
@@ -256,6 +257,7 @@ export default function StackWorkspace({
           },
         ]}
       />
+      {git && tab !== "info" && <DriftNotice stack={stack} />}
       <Tabs
         label={`${stack.name} sections`}
         tabs={tabs}

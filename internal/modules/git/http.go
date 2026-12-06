@@ -31,6 +31,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/stacks/{id}/webhook/secret", m.stackSecret)
 	private.HandleFunc("GET /api/stacks/{id}/git", m.stackInfo)
 	private.HandleFunc("GET /api/stacks/{id}/drift/file", m.stackDriftFile)
+	private.HandleFunc("POST /api/stacks/{id}/drift/propose", m.stackDriftPropose)
 	public.HandleFunc("POST /hooks/git/{id}", m.webhook)
 	public.HandleFunc("POST /hooks/stack/{id}/{action}", m.stackHook)
 	m.Jobs.Handle("git.stack-refresh", m.refreshStack)

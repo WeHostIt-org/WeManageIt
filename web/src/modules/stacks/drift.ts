@@ -77,3 +77,97 @@ export function diffPath(item: Pick<DriftItem, "key" | "detector">) {
     return item.key.slice(5);
   return "";
 }
+
+/** What Deploy From Git does about a Stack's drift: what it overwrites on
+ * the Server, what it cannot fix (with the reason), and the tracked files
+ * changed on the Server that could be kept instead. */
+export type FixPlan = {
+  /** One line: what is overwritten and what is kept. */
+  line: string;
+  /** What the deploy overwrites or restores, one line each. */
+  overwritten: string[];
+  /** Items a deploy does not resolve, and why. */
+  attention: { key: string; reason: string }[];
+  /** Tracked files (not env files) changed on the Server. */
+  keepable: string[];
+};
+
+const count = (n: number, one: string, many = one + "s") =>
+  `${n} ${n === 1 ? one : many}`;
+
+/** fixPlan reads a drift summary for Deploy From Git. inPlace is set for a
+ * Stack with a working directory, whose deploy will not replace a
+ * directory standing where Git has a file. */
+export function fixPlan(
+  s: Pick<StackDriftSummary, "items" | "head"> & { pinned?: string },
+  inPlace: boolean,
+): FixPlan {
+  let changed = 0,
+    missing = 0,
+    env = 0,
+    containers = 0,
+    commit = false;
+  const attention: FixPlan["attention"] = [];
+  const keepable: string[] = [];
+  for (const i of s.items) {
+    switch (i.category) {
+      case "files":
+        if (i.actual.startsWith("a directory")) {
+          if (inPlace)
+            attention.push({
+              key: i.key,
+              reason:
+                "A directory stands where Git has a file; move it away on the Server first",
+            });
+          else changed++;
+        } else if (i.kind === "unknown")
+          attention.push({ key: i.key, reason: i.actual });
+        else if (i.kind === "missing") missing++;
+        else {
+          changed++;
+          const path = diffPath(i);
+          if (path) keepable.push(path);
+        }
+        break;
+      case "env":
+        env++;
+        break;
+      case "images":
+      case "services":
+        containers++;
+        break;
+      case "behind":
+      case "commit":
+        commit = true;
+        break;
+      case "unchecked":
+        attention.push({ key: "Files not checked", reason: i.actual });
+        break;
+    }
+  }
+  const at = s.pinned || s.head;
+  const overwritten = [
+    ...(changed
+      ? [`${count(changed, "file")} changed on the Server, rewritten from Git`]
+      : []),
+    ...(missing ? [`${count(missing, "missing file")} written back`] : []),
+    ...(env ? [`${count(env, "env key")} set as Git and the Stack say`] : []),
+    ...(containers
+      ? [`${count(containers, "service difference")} recreated to match`]
+      : []),
+    ...(commit && at ? [`The directory moved to ${at.slice(0, 12)}`] : []),
+  ];
+  const parts = [
+    ...(changed ? [`overwrites ${count(changed, "changed file")}`] : []),
+    ...(missing ? [`restores ${count(missing, "missing file")}`] : []),
+    ...(env ? [`resets ${count(env, "env key")}`] : []),
+    ...(containers ? [`recreates services that differ`] : []),
+  ];
+  const line =
+    "Deploy From Git " +
+    (parts.length
+      ? parts.join(", ").replace(/, ([^,]*)$/, " and $1")
+      : "writes the commit's files again") +
+    ". Files Git does not track, such as data and uploads, are kept.";
+  return { line, overwritten, attention, keepable };
+}

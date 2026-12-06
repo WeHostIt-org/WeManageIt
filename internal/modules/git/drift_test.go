@@ -3,6 +3,7 @@ package git
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/stacks"
 )
@@ -44,5 +45,34 @@ func TestCompareEnv(t *testing.T) {
 	items = compareEnv(cfg, nil, map[string]treeBlob{}, files, nonce, map[string]map[string]string{})
 	if len(items) != 1 || items[0].Key != "env deploy/.env" || items[0].Kind != "missing" {
 		t.Fatalf("missing file: %+v", items)
+	}
+}
+
+// TestProposePaths: keeping Server changes proposes tracked files only,
+// never the Stack's env files, and on a branch of its own.
+func TestProposePaths(t *testing.T) {
+	tracked := map[string]treeBlob{"deploy/compose.yaml": {sha: "a"}, "deploy/nginx.conf": {sha: "b"}, "deploy/.env": {sha: "c"}}
+	env := []string{"deploy/.env"}
+	if err := checkProposePaths([]string{"deploy/compose.yaml", "deploy/nginx.conf"}, env, tracked); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{nil, {"deploy/.env"}, {"deploy/data.db"}, {"../etc/passwd"}, {"deploy/nginx.conf", "deploy/nginx.conf"}} {
+		if err := checkProposePaths(bad, env, tracked); err == nil {
+			t.Fatalf("%v accepted", bad)
+		}
+	}
+	many := make([]string, maxProposeFiles+1)
+	for i := range many {
+		many[i] = "deploy/compose.yaml"
+	}
+	if err := checkProposePaths(many, env, tracked); err == nil {
+		t.Fatal("too many files accepted")
+	}
+	at := time.Unix(1700000000, 0)
+	if b := proposeBranch("My_Blog.v2", at); b != "wemanageit/my-blog-v2-server-changes-1700000000" || !ValidBranch(b) {
+		t.Fatalf("branch %q", b)
+	}
+	if b := proposeBranch("___", at); b != "wemanageit/stack-server-changes-1700000000" {
+		t.Fatalf("branch %q", b)
 	}
 }
