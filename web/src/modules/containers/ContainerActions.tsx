@@ -619,7 +619,8 @@ export default function ContainerActions({
           <form onSubmit={kill}>
             <Field
               label="Signal"
-              hint="SIGKILL stops the container at once, without a clean shutdown. Other signals are sent to its main process, which decides what to do, such as reloading its configuration on SIGHUP."
+              keepHint
+              hint="SIGKILL stops the container at once, without a clean shutdown. Other signals go to its main process."
             >
               <select
                 value={signal}
@@ -668,11 +669,13 @@ export default function ContainerActions({
           }}
         >
           <form onSubmit={duplicate}>
-            <p className="muted">
+            <p className="muted help-text">
               Creates a new container with the same image and full
-              configuration, including settings the editor does not show. Named
-              volumes and bind mounts are shared with {target.name}; anonymous
-              volumes start empty.
+              configuration.
+            </p>
+            <p className="muted">
+              Named volumes and bind mounts are shared with {target.name};
+              anonymous volumes start empty.
               {target.project &&
                 " The copy is not part of the " +
                   target.project +

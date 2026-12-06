@@ -125,10 +125,10 @@ export default function Policies({
         {policies.length === 0 ? (
           <div className="quiet-state">
             <strong>No policies</strong>
-            <p>
-              Set registry, Docker and Kubernetes rules and self-service
-              guardrails for groups. Report on them first, then enforce them to
-              block deployments that break them.
+            <p className="help-text">
+              Set registry, Docker and Kubernetes rules for groups. Report on
+              them first, then enforce them to block deployments that break
+              them.
             </p>
           </div>
         ) : (
@@ -639,7 +639,7 @@ function PolicyEditor({
         </fieldset>
         <fieldset className="fleet-rules">
           <legend>Self-service guardrails</legend>
-          <p className="muted">
+          <p className="muted help-text">
             Apply to people who are not administrators deploying from the
             application catalog, whether or not the policy is enforced.
           </p>

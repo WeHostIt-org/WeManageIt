@@ -95,8 +95,11 @@ export function LinksTab({
           !error && <LoadingPlaceholder label="Loading links…" inset />
         ) : links.length === 0 ? (
           <p className="panel-note">
-            No links yet. A link lets anyone who has it download files, or
-            upload them to a drop box, without an account.
+            No links yet.{" "}
+            <span className="help-text">
+              A link lets anyone who has it download files, or upload them to a
+              drop box, without an account.
+            </span>
           </p>
         ) : (
           <TableWrap>
@@ -196,8 +199,8 @@ export function LinksTab({
         <Modal title="Link Created" onClose={() => setCreated(null)}>
           <div className="fs-form">
             <p className="muted">
-              Shown once. Copy it now and pass it on: WeManageIt keeps only a
-              hash, so this address will not be shown again.
+              Shown once. Copy it now: WeManageIt keeps only a hash, so this
+              address will not be shown again.
             </p>
             <code className="fs-secret">{created.url}</code>
             <div className="form-actions">
@@ -420,7 +423,7 @@ function NewLinkDialog({
             />
             <span>
               Allow Upload
-              <small>
+              <small className="help-text">
                 Visitors may add files to this folder. Existing files are never
                 replaced.
               </small>
@@ -435,7 +438,7 @@ function NewLinkDialog({
           />
           <span>
             Notify Me
-            <small>
+            <small className="help-text">
               {kind === "dropbox"
                 ? "When someone uploads"
                 : "When someone uploads or the download limit is reached"}
@@ -641,17 +644,16 @@ export function ProtocolsTab({
               );
             })}
           </fieldset>
-          <p className="muted">
-            Username <code>anonymous</code> with any password, over the
-            protocols chosen. Anonymous access only lists and downloads; uploads
-            from people without an account go through a drop-box link.
+          <p className="muted help-text">
+            Username <code>anonymous</code> with any password. Anonymous access
+            only lists and downloads.
           </p>
           {!admin && (
             <p className="fs-callout">
               Only an instance administrator can change anonymous access.
             </p>
           )}
-          <p className="fs-callout info">
+          <p className="fs-callout info help-text">
             Grants can narrow protocols further. A grant that lists none uses
             the protocols allowed here.
           </p>

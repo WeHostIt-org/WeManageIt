@@ -447,17 +447,22 @@ export function SectionTitle({
   title,
   description,
   action,
+  keepDescription,
 }: {
   eyebrow: string;
   title: string;
   description: string;
   action?: ReactNode;
+  // keepDescription shows a description that is data (counts), not help.
+  keepDescription?: boolean;
 }) {
   return (
     <div className="section-title">
       <div>
         <h1>{title}</h1>
-        <p className="help-text">{description}</p>
+        <p className={keepDescription ? undefined : "help-text"}>
+          {description}
+        </p>
       </div>
       {action}
     </div>

@@ -457,6 +457,7 @@ function NewPromotion({
           {!remote && (
             <Field
               label="Run as"
+              keepHint
               hint="Promoted routes, Schedules and triggers run as this administrator in the target."
             >
               <select value={runAs} onChange={(e) => setRunAs(e.target.value)}>
@@ -485,7 +486,7 @@ function NewPromotion({
         {preview && preview.items.length > 0 && (
           <>
             <h3>Items That Differ</h3>
-            <p className="muted small">
+            <p className="muted small help-text">
               What they need (the Actions a Flow runs, what a route starts)
               comes with them.
             </p>
@@ -614,6 +615,7 @@ function RemoteInstances() {
         </Field>
         <Field
           label="API key there"
+          keepHint
           hint="An administrator's key; it must bypass the target's protection."
         >
           <input
@@ -753,8 +755,10 @@ export default function Promotions({
               </button>
             }
           >
-            Promote changes to send this workspace's items to another workspace
-            or instance.
+            <span className="help-text">
+              Promote changes to send this workspace's items to another
+              workspace or instance.
+            </span>
           </Empty>
         )}
       </TableWrap>

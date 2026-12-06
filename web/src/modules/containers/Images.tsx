@@ -219,7 +219,7 @@ export default function Images({
           title="Connect an Environment First"
           action={onConnect && <AddEnvironment onClick={onConnect} primary />}
         >
-          Images appear here once an engine is connected.
+          No engine is connected yet.
         </Empty>
       ) : (
         <>
@@ -490,6 +490,7 @@ function RemoveDialog({
         {image.tags.length > 1 && (
           <Field
             label="Remove"
+            keepHint
             hint="Removing one tag keeps the image while other tags point to it."
           >
             <select value={tag} onChange={(e) => setTag(e.target.value)}>

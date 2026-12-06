@@ -247,10 +247,9 @@ function BuilderForm({
           <>
             <fieldset className="registry-scope">
               <legend>Servers</legend>
-              <p>
-                Each build or checkout takes the least busy online Server with a
-                free slot, and waits while all are busy. Checkouts need Servers
-                that run the agent.
+              <p className="help-text">
+                Each run takes the least busy online Server with a free slot.
+                Checkouts need Servers that run the agent.
               </p>
               {docker.map((e) => (
                 <label className="check" key={e.id}>
@@ -273,10 +272,7 @@ function BuilderForm({
                 </label>
               ))}
             </fieldset>
-            <Field
-              label="Runs per Server at once"
-              hint="1–16. Builds are CPU and disk heavy; start with 1."
-            >
+            <Field label="Runs per Server at once" hint="1–16. Start with 1.">
               <input
                 type="number"
                 min={1}
@@ -290,12 +286,9 @@ function BuilderForm({
           </>
         ) : (
           <>
-            <p className="muted">
-              Each run launches one instance with a one-time onboarding key. It
-              installs Docker if the image lacks it, starts the agent with
-              builds and checkouts, does the work, and is terminated and removed
-              from Servers afterwards. Instances also shut themselves down after
-              the time limit, in case Core cannot reach AWS.
+            <p className="muted help-text">
+              Each run launches one instance, does the work and is then
+              terminated. Instances also shut down after the time limit.
             </p>
             <div className="form-grid">
               <Field label="Region">
@@ -358,6 +351,7 @@ function BuilderForm({
               </Field>
               <Field
                 label="Security groups"
+                keepHint
                 hint="Comma separated. Instances only need outbound HTTPS to Core and registries."
               >
                 <input
@@ -394,6 +388,7 @@ function BuilderForm({
               <div className="form-grid">
                 <Field
                   label="Spot maximum price"
+                  keepHint
                   hint="USD per hour; empty pays up to the on-demand price."
                 >
                   <input
@@ -415,10 +410,7 @@ function BuilderForm({
               </div>
             )}
             <div className="form-grid">
-              <Field
-                label="Instances at once"
-                hint="1–50. Later runs wait for one to finish."
-              >
+              <Field label="Instances at once" hint="1–50. Later runs wait.">
                 <input
                   type="number"
                   min={1}
@@ -442,7 +434,7 @@ function BuilderForm({
               </Field>
               <Field
                 label="Time limit (minutes)"
-                hint="10–1440; the instance shuts itself down after this."
+                hint="10–1440; the instance then shuts down."
               >
                 <input
                   type="number"
@@ -454,6 +446,7 @@ function BuilderForm({
               </Field>
               <Field
                 label="Core address for instances"
+                keepHint
                 hint="An https origin. Empty uses the public URL in Settings."
               >
                 <input
@@ -615,9 +608,10 @@ export default function Builders({
             </button>
           }
         >
-          A Build Runner spreads builds and checkouts across several Servers, or
-          launches a temporary AWS instance for each run. Choose it as the place
-          to run in Image builds and Checkouts.
+          <span className="help-text">
+            A Build Runner spreads builds and checkouts across several Servers,
+            or launches a temporary AWS instance for each run.
+          </span>
         </Empty>
       ) : (
         <div className="git-grid">

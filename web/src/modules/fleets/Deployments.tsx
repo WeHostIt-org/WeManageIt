@@ -126,10 +126,9 @@ export default function Deployments({
         {deployments.length === 0 ? (
           <div className="quiet-state">
             <strong>No fleet deployments</strong>
-            <p>
+            <p className="help-text">
               Put one Compose definition on every environment of a group, with
-              per-group and per-device variables, from an inline definition or a
-              Git repository.
+              per-group and per-device variables.
             </p>
           </div>
         ) : (
@@ -233,9 +232,11 @@ export default function Deployments({
                     ([k, n]) => `${n} ${actionLabels[k]?.toLowerCase() ?? k}`,
                   )
                   .join(" · ")}
-                {plan.commit && ` · commit ${plan.commit.slice(0, 10)}`}. Review
-                each environment, then deploy. Unchanged environments are
-                skipped; blocked ones never run.
+                {plan.commit && ` · commit ${plan.commit.slice(0, 10)}`}.{" "}
+                <span className="help-text">
+                  Review each environment, then deploy. Unchanged environments
+                  are skipped; blocked ones never run.
+                </span>
               </p>
               <div className="table-scroll" tabIndex={0} aria-label="Plan">
                 <table>
@@ -563,7 +564,7 @@ function DeploymentEditor({
           label="Deployment variables"
           value={draft.variables ?? {}}
           onChange={(variables) => setDraft({ ...draft, variables })}
-          hint="Defaults for every environment. Group and device variables override them; WMI_ENVIRONMENT, WMI_GROUPS and WMI_DEPLOYMENT are built in."
+          hint="Defaults for every environment. Group and device variables override them."
         />
         <div className="form-actions">
           {draft.id &&

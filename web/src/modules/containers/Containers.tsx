@@ -4,7 +4,6 @@ import ContainerActions from "./ContainerActions";
 import { RemoveContainers } from "./RemoveContainer";
 import { removalOff, settingsLink } from "./removal";
 import { useLive } from "../../lib/live";
-import { currentEdition, serves } from "../../lib/edition";
 import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
@@ -193,7 +192,7 @@ export default function Containers({
           title="Connect an Environment First"
           action={onConnect && <AddEnvironment onClick={onConnect} primary />}
         >
-          Your container inventory will appear here once an engine is connected.
+          No engine is connected yet.
         </Empty>
       ) : (
         <>
@@ -449,9 +448,7 @@ export default function Containers({
                   ? "Check the environment connection and try again."
                   : search || filter !== "all"
                     ? "Try another search or state filter."
-                    : serves(currentEdition(), "stacks")
-                      ? "Create a container or deploy a Compose Stack to get started."
-                      : "Create a container to get started."}
+                    : "No containers on this engine yet."}
               </Empty>
             )}
           </TableWrap>
@@ -494,7 +491,7 @@ export default function Containers({
           <form onSubmit={pullImage}>
             <Field
               label="Image reference"
-              hint="Private images use the credentials of a matching registry under Registries. The pull runs in the background; progress is saved in Executions."
+              hint="Private images use the credentials of a matching registry under Registries."
             >
               <input
                 value={image}

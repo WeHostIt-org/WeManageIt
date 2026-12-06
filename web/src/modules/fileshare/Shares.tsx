@@ -215,6 +215,7 @@ function ShareList({ user }: { user: User }) {
       <SectionTitle
         eyebrow="FILE SHARING"
         title="Shares"
+        keepDescription
         description={
           summary
             ? `${summary.shares} active · ${summary.archived} archived`
@@ -312,9 +313,19 @@ function ShareList({ user }: { user: User }) {
               ) : undefined
             }
           >
-            {manager
-              ? "A share is a folder, disk or Docker volume on a server, with the people who may use it."
-              : "You manage no shares. People with File sharing management, or a Manage grant on a share, see them here."}
+            {manager ? (
+              <span className="help-text">
+                A share is a folder, disk or Docker volume on a server, with the
+                people who may use it.
+              </span>
+            ) : (
+              <>
+                You manage no shares.{" "}
+                <span className="help-text">
+                  You need File sharing management or a Manage grant on a share.
+                </span>
+              </>
+            )}
           </Empty>
         ) : (
           <TableWrap>
@@ -605,7 +616,7 @@ function ShareDialog({
                   onClick={() => setSource(id)}
                 >
                   <strong>{label}</strong>
-                  <small>{detail}</small>
+                  <small className="help-text">{detail}</small>
                 </button>
               ))}
             </div>
@@ -614,6 +625,7 @@ function ShareDialog({
                 <div className="form-grid">
                   <Field
                     label="File Connection"
+                    keepHint
                     hint={
                       connections && connections.length === 0
                         ? "No File Connections yet. Add one under File Sharing → File Connections."
@@ -651,11 +663,9 @@ function ShareDialog({
                     />
                   </Field>
                 </div>
-                <p className="fs-callout info">
-                  People sign in to WeManageIt, and WeManageIt signs in to the
-                  remote server with the connection’s Credential. The remote
-                  server sees WeManageIt, not the person: Activity here is the
-                  record of who did what.
+                <p className="fs-callout info help-text">
+                  The remote server sees WeManageIt, not the person: Activity
+                  here is the record of who did what.
                 </p>
               </>
             )}
@@ -680,7 +690,7 @@ function ShareDialog({
                 {source === "folder" && (
                   <Field
                     label="Folder"
-                    hint="An absolute path on the server, such as /srv/exchange."
+                    hint="An absolute path, such as /srv/exchange."
                   >
                     <input
                       className="mono"
@@ -791,10 +801,7 @@ function ShareDialog({
         <fieldset>
           <legend>Limits</legend>
           <div className="form-grid">
-            <Field
-              label="Quota"
-              hint="Counted by WeManageIt; scanned hourly. Empty for none."
-            >
+            <Field label="Quota" hint="Scanned hourly. Empty for none.">
               <input
                 value={quota}
                 placeholder="500 GB"
@@ -816,7 +823,8 @@ function ShareDialog({
               onChange={(e) => setReadOnly(e.target.checked)}
             />
             <span>
-              Read Only<small>Every grant is capped at Read</small>
+              Read Only
+              <small className="help-text">Every grant is capped at Read</small>
             </span>
           </label>
           <label className="fs-check">
@@ -827,7 +835,9 @@ function ShareDialog({
             />
             <span>
               Show Hidden Files
-              <small>Dot files; upload part files are always hidden</small>
+              <small className="help-text">
+                Dot files; upload part files are always hidden
+              </small>
             </span>
           </label>
           {user.role === "admin" && (
@@ -840,8 +850,8 @@ function ShareDialog({
               <span>
                 Allow System Folder
                 <small>
-                  Share a folder such as /etc or /var/lib. Administrators only;
-                  you are asked to confirm it’s you.
+                  Share a folder such as /etc or /var/lib. You are asked to
+                  confirm it’s you.
                 </small>
               </span>
             </label>
@@ -867,14 +877,14 @@ function ShareDialog({
               </label>
             ))}
           </div>
-          <small className="muted">
+          <small className="muted help-text">
             The web File Share page works now; SFTP, SCP, WebDAV and FTPS answer
             once an administrator turns them on.
           </small>
         </fieldset>
         <div className="form-actions">
           {!share && (
-            <span className="muted">
+            <span className="muted help-text">
               Next: grant access on the share’s Access tab
             </span>
           )}
@@ -1107,8 +1117,10 @@ function ShareDetail({
                 <LoadingPlaceholder label="Loading grants…" inset />
               ) : grants.length === 0 ? (
                 <p className="panel-note">
-                  Nobody has access yet. Grant Access gives people or groups a
-                  level on this share.
+                  Nobody has access yet.{" "}
+                  <span className="help-text">
+                    Grant Access gives people or groups a level on this share.
+                  </span>
                 </p>
               ) : (
                 <TableWrap>

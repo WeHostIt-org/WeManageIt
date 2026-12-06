@@ -88,10 +88,6 @@ export default function Fleets({
           <div className="resource-title">
             <h1 id="fleets-title">Fleets</h1>
           </div>
-          <p className="resource-meta">
-            Group environments by stage, customer, site or business unit, then
-            deploy, run jobs and govern them as one.
-          </p>
         </div>
       </div>
       <ErrorBox error={error} />

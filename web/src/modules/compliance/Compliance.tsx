@@ -700,6 +700,7 @@ function WaiverForm({
         </Field>
         <Field
           label="Expires"
+          keepHint
           hint="Required: at most 365 days, 90 for critical findings. High and critical waivers need an approval."
         >
           <input
@@ -1181,7 +1182,9 @@ function Admissions() {
   };
   return list.length === 0 ? (
     <Empty title="No Admission Decisions">
-      Changes that break admission policies are listed here.
+      <span className="help-text">
+        Changes that break admission policies are listed here.
+      </span>
     </Empty>
   ) : (
     <Table
@@ -1316,7 +1319,9 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
       <ErrorBox error={error} />
       {list.length === 0 ? (
         <Empty title="No Waivers">
-          Accepted risk, with owners and expiry dates, is listed here.
+          <span className="help-text">
+            Accepted risk, with owners and expiry dates, is listed here.
+          </span>
         </Empty>
       ) : (
         <Table
@@ -1433,7 +1438,9 @@ function Remediation({
       <ErrorBox error={error} />
       {list.length === 0 ? (
         <Empty title="No Plans">
-          Select findings and choose Fix Selected to build a plan.
+          <span className="help-text">
+            Select findings and choose Fix Selected to build a plan.
+          </span>
         </Empty>
       ) : (
         list.map((p) => (

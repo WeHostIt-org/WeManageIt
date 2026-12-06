@@ -80,10 +80,9 @@ export default function SSHServers({
           Add SSH Server
         </button>
       </div>
-      <p className="muted">
+      <p className="muted help-text">
         Servers reached over SFTP with an SSH Credential, without an agent. Each
-        opens a Files page; linked to an agent-managed Server, it is also
-        offered on that Server&rsquo;s Files tab.
+        opens a Files page.
       </p>
       <ErrorBox error={error} />
       {list === null ? (
@@ -307,6 +306,7 @@ export function SSHServerDialog({
         </Field>
         <Field
           label="SSH Credential"
+          keepHint={credentials?.length === 0}
           hint={
             credentials && credentials.length === 0
               ? "No SSH Credentials in this workspace yet. Add one under Connections → Credentials."
