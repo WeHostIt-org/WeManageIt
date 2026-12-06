@@ -621,6 +621,37 @@ pub struct StackConfiguration {
     pub bindings: Option<std::collections::BTreeMap<String, String>>,
     pub ignored_services: Option<Vec<String>>,
     pub git: Option<StackGit>,
+    /// A Stack of host files: the directory Compose and its commands run in.
+    pub working_directory: String,
+    /// Per action (deploy, update, pull, stop, down): Compose, or the
+    /// Stack's own script (docs/STACKS.md#commands). Saves send them back.
+    pub commands: Option<std::collections::BTreeMap<String, StackCommand>>,
+}
+
+impl StackConfiguration {
+    /// The script an action runs instead of Compose, as Core picks it: a
+    /// Script with a command line.
+    pub fn script(&self, action: &str) -> Option<&StackCommand> {
+        self.commands.as_ref()?.get(action).filter(|c| c.mode == "script" && !c.command.trim().is_empty())
+    }
+}
+
+/// How one action of a Stack of host files runs: `compose` (or empty) or
+/// `script`, a command run in the working directory without a shell.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, serde::Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct StackCommand {
+    pub mode: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub command: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub env: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub timeout_seconds: i64,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -872,6 +903,23 @@ mod stack_tests {
         let g: StackGitInfo =
             serde_json::from_str(r#"{"deployments":[{"id":2,"commit":"4c1e9a2","branch":"main","actor":"kim","deployedAt":"t","rendered":true}]}"#).unwrap();
         assert_eq!(g.deployments[0].actor, "kim");
+    }
+
+    #[test]
+    fn reads_a_stack_s_commands() {
+        let s: Stack = serde_json::from_str(
+            r#"{"id":"s2","configuration":{"source":"host","workingDirectory":"/opt/mailcow","commands":{
+            "update":{"mode":"script","command":"./update.sh --force","env":{"A":"b"},"timeoutSeconds":900},
+            "deploy":{"mode":"compose","command":"./deploy.sh"},"pull":{"mode":"script","command":"  "}}}}"#,
+        )
+        .unwrap();
+        let c = &s.configuration;
+        assert_eq!(c.working_directory, "/opt/mailcow");
+        assert_eq!(c.script("update").map(|x| (x.command.as_str(), x.timeout_seconds)), Some(("./update.sh --force", 900)));
+        assert!(c.script("deploy").is_none(), "Compose keeps its command for later but runs Compose");
+        assert!(c.script("pull").is_none(), "a Script without a command is not run");
+        let back = serde_json::to_value(&c.commands.as_ref().unwrap()["deploy"]).unwrap();
+        assert_eq!(back, serde_json::json!({"mode": "compose", "command": "./deploy.sh"}));
     }
 }
 

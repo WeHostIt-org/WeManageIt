@@ -12,7 +12,7 @@ The list shows every saved Stack with its Server, state (**Running**, **Partly R
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
 - A Git Stack whose running configuration differs from its repository says **Running config differs from Git**; see [Git Stacks](COMPLIANCE.md#git-stacks) in Compliance.
 
-The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Not Managed Yet with Take Over, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser.
+The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Not Managed Yet with Take Over, Adopt Running Directories, Move, Edit Details, and Commands with Find Scripts). Deleting a shared value and Forget open the browser.
 
 ## A Stack's page
 

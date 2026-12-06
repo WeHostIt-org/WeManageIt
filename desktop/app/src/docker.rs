@@ -284,6 +284,8 @@ pub fn take_over_form(e: &Environment, c: &ContainerItem) -> Form {
     f.submit = "Take Over".into();
     f.base = json!({});
     f.done = format!("{project} is now a Stack. Find it under Compose Stacks.");
+    f.answer = Some(|v| crate::stacks::dialogs::taken_over(v).map(|m| format!("{m} Find it under Compose Stacks.")));
+    f.saved = Some(|app| app.stk_scripts_after_take_over());
     f
 }
 

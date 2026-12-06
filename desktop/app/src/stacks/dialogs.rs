@@ -119,6 +119,20 @@ impl Form {
     }
 }
 
+/// The script a Stack runs for an action instead of Compose (deploy,
+/// update, pull, stop, down), as Core picks it.
+pub fn script_of(x: &Value, action: &str) -> Option<String> {
+    let c: wmi_desktop_core::models::StackConfiguration = serde_json::from_value(x["configuration"].clone()).ok()?;
+    c.script(action).map(|sc| sc.command.clone())
+}
+
+/// The notice that names the script an action runs.
+fn script_notice(before: &str, command: &str) -> Field {
+    let mut n = note("_script", "", &format!("{before} the Stack's script instead of Compose: {command}"));
+    n.item = 15;
+    n
+}
+
 /// Run Compose {action}? as the web asks it.
 pub fn confirm_form(x: &Value, action: &str, service: Option<&str>) -> Form {
     let title = match service {
@@ -139,6 +153,12 @@ pub fn confirm_form(x: &Value, action: &str, service: Option<&str>) -> Form {
         text.push_str(
             "Core first asks each image's registry for its latest version and pulls the images that have a newer one. Images that are already the latest, pinned by digest or whose registry cannot be reached are used as they are on the Server.",
         );
+    }
+    // A whole-Stack Deploy, Stop or Down that runs a script names it.
+    if service.is_none() && matches!(action, "deploy" | "stop" | "down") {
+        if let Some(cmd) = script_of(x, action) {
+            fields.push(script_notice("Runs", &cmd));
+        }
     }
     // The web asks what else is affected, except to start or for one service.
     if action != "start" && service.is_none() {
@@ -187,6 +207,20 @@ pub fn pull_form(x: &Value, v: &View, service: Option<&str>) -> Form {
     if service.is_none() && names.len() <= 1 {
         f.intro = f.intro.replace("the chosen services", "every service");
     }
+    // With every service chosen, a Stack whose Update or Pull is a script
+    // names it (the web's PullImages).
+    if let Some(cmd) = script_of(x, "update") {
+        f.fields.push(script_notice("Pull and Redeploy runs", &cmd));
+    }
+    if let Some(cmd) = script_of(x, "pull") {
+        f.fields.push(script_notice("Pull Images runs", &cmd));
+    }
+    f.adjust = |f| {
+        let all = f.get("Services").is_none_or(|x| !x.picked.contains(&false));
+        for x in f.fields.iter_mut().filter(|x| x.key == "_script") {
+            x.hidden = !all;
+        }
+    };
     // The web asks what a redeploy of every service affects.
     if service.is_none() {
         fields_after(&mut f, crate::impact::fields());
@@ -206,6 +240,7 @@ pub fn pull_form(x: &Value, v: &View, service: Option<&str>) -> Form {
             app.stk_pull(false);
         }
     });
+    (f.adjust)(&mut f);
     f
 }
 
@@ -589,7 +624,46 @@ pub fn take_over_form(env: &str, project: &str) -> Form {
     f.submit = "Take Over".into();
     f.base = json!({});
     f.done = format!("{project} is now a Stack.");
+    f.answer = Some(taken_over);
+    f.saved = Some(|app| app.stk_scripts_after_take_over());
     f
+}
+
+/// The Stack the last Take Over saved, for the scripts it may find.
+static TAKEN: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// Core's answer to Take Over: the new Stack's id is kept for the scripts
+/// found in its directory.
+pub fn taken_over(v: &Value) -> Result<String, String> {
+    if let Ok(mut t) = TAKEN.lock() {
+        *t = s(v, "id");
+    }
+    Ok(format!("{} is now a Stack.", v["plan"]["project"].as_str().filter(|p| !p.is_empty()).unwrap_or("The project")))
+}
+
+/// After Take Over: the scripts found in the project's directory, as the
+/// web's dialog lists them. None is turned on; None when none was found.
+pub fn scripts_found_form(v: &Value) -> Option<Form> {
+    let list: Vec<&Value> = v["suggestions"].as_array().into_iter().flatten().collect();
+    if list.is_empty() {
+        return None;
+    }
+    let mut fields = vec![];
+    for x in list {
+        let action = s(x, "action");
+        let label = super::settings::COMMAND_ACTIONS.iter().find(|(k, _)| *k == action).map_or(action.as_str(), |(_, l)| l);
+        let mut n = note("", label, "");
+        n.item = 1;
+        n.tag = s(x, "command");
+        fields.push(n);
+    }
+    fields.push(note("", "", "To use one, open the Stack's Settings and choose Script under Commands. Until then every action uses Compose."));
+    let project = s(v, "project");
+    let mut f = Form::new("stk-scripts", "Scripts Found", "GET", "", fields);
+    f.intro = if project.is_empty() { "Found scripts:".into() } else { format!("Found {project}'s scripts:") };
+    f.submit = String::new();
+    f.cancel = "Close".into();
+    Some(f)
 }
 
 /// Choose an OpenBao Secret: browse the default backend's folders and
@@ -825,6 +899,26 @@ pub fn button(app: &App, id: &str) -> bool {
 }
 
 impl App {
+    /// After Take Over: asks the new Stack's directory for scripts and
+    /// lists any found. Nothing is said when they cannot be read (an older
+    /// agent, no permission).
+    pub(crate) fn stk_scripts_after_take_over(&self) {
+        let id = TAKEN.lock().map(|mut t| std::mem::take(&mut *t)).unwrap_or_default();
+        let Some(client) = self.client().filter(|_| !id.is_empty()) else { return };
+        self.rt.spawn(async move {
+            let r = client.call("GET", &format!("/api/stacks/{}/commands", crate::search::encode(&id)), &[], None).await;
+            crate::on_ui(move |app, _| {
+                // Not over a dialog the person has opened since.
+                if app.form.borrow().as_ref().is_some_and(|f| !f.inline) {
+                    return;
+                }
+                if let Some(f) = r.ok().as_ref().and_then(scripts_found_form) {
+                    app.open_form(f);
+                }
+            });
+        });
+    }
+
     fn stk_pull(&self, redeploy: bool) {
         let (id, services, ready) = {
             let slot = self.form.borrow();
@@ -1256,5 +1350,25 @@ mod tests {
         assert!(f.intro.contains("Named volumes are preserved"));
         let f = confirm_form(&x, "stop", Some("redis"));
         assert_eq!(f.title, "Run Compose stop for redis?");
+    }
+
+    #[test]
+    fn a_confirmation_names_the_script_an_action_runs() {
+        let x = json!({"id": "s9", "name": "mailcow", "services": [{"name": "a"}, {"name": "b"}], "configuration": {"source": "host", "commands": {
+            "down": {"mode": "script", "command": "./down.sh"}, "update": {"mode": "script", "command": "./update.sh --force"}, "deploy": {"mode": "compose", "command": "./deploy.sh"}}}});
+        let said = |f: &Form| f.fields.iter().filter(|x| x.key == "_script" && !x.hidden).map(|x| x.hint.clone()).collect::<Vec<_>>();
+        assert_eq!(said(&confirm_form(&x, "down", None)), vec!["Runs the Stack's script instead of Compose: ./down.sh"]);
+        assert!(said(&confirm_form(&x, "down", Some("a"))).is_empty(), "chosen services use Compose");
+        assert!(said(&confirm_form(&x, "deploy", None)).is_empty(), "Compose keeps a command without running it");
+        let v = View::default();
+        let mut f = pull_form(&x, &v, None);
+        assert_eq!(said(&f), vec!["Pull and Redeploy runs the Stack's script instead of Compose: ./update.sh --force"]);
+        f.field("Services").unwrap().picked[1] = false;
+        (f.adjust)(&mut f);
+        assert!(said(&f).is_empty(), "not every service chosen");
+        let found = json!({"project": "mailcow", "suggestions": [{"action": "update", "command": "./update.sh --force"}]});
+        let d = scripts_found_form(&found).unwrap();
+        assert_eq!((d.intro.as_str(), d.fields[0].label.as_str(), d.fields[0].tag.as_str()), ("Found mailcow's scripts:", "Update", "./update.sh --force"));
+        assert!(scripts_found_form(&json!({"suggestions": []})).is_none());
     }
 }

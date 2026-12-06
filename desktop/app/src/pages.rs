@@ -290,6 +290,20 @@ pub fn explain(e: &Error) -> String {
     }
 }
 
+/// [`explain`], except that a 403 with Core's own reason shows that reason
+/// (such as who may change a Stack's commands), not the role sentence.
+pub fn explain_refusal(e: &Error) -> String {
+    if let Error::Api { status: 403, body, request_id, .. } = e {
+        if let Some(why) = body.get("error").and_then(|m| m.as_str()).filter(|m| !m.trim().is_empty() && !e.needs_step_up()) {
+            return match request_id {
+                Some(id) => format!("{why}\n{REQUEST_ID}{id}"),
+                None => why.to_string(),
+            };
+        }
+    }
+    explain(e)
+}
+
 /// Splits [`explain`]'s text into the sentence and the request's ID
 /// (empty when there is none).
 pub fn split_request_id(text: &str) -> (&str, &str) {
@@ -4427,6 +4441,17 @@ mod tests {
         assert_eq!(split_request_id(&text), ("Not possible right now: WeManageIt returned 409: busy", "req-7"));
         let none = Error::Api { status: 403, message: "no".into(), body: serde_json::Value::Null, request_id: None };
         assert_eq!(split_request_id(&explain(&none)), ("Your role cannot do this on this server.", ""));
+    }
+
+    #[test]
+    fn a_refusal_with_core_s_reason_shows_the_reason() {
+        let why = "Stack commands run programs on the Server, so only instance administrators may change them";
+        let e = Error::Api { status: 403, message: why.into(), body: serde_json::json!({"error": why}), request_id: Some("r9".into()) };
+        assert_eq!(split_request_id(&explain_refusal(&e)), (why, "r9"));
+        let bare = Error::Api { status: 403, message: "Forbidden".into(), body: serde_json::Value::Null, request_id: None };
+        assert_eq!(explain_refusal(&bare), "Your role cannot do this on this server.");
+        let step = Error::Api { status: 403, message: "x".into(), body: serde_json::json!({"error": "x", "stepUp": true}), request_id: None };
+        assert_eq!(explain_refusal(&step), explain(&step));
     }
 
     #[test]
