@@ -91,6 +91,15 @@
 :root[data-help="off"] .help-text {
   display: none;
 }
+/* A radio or check box beside words that wrap keeps its size. */
+label > input:is([type="radio"], [type="checkbox"]) {
+  flex-shrink: 0;
+}
+/* A confirmation shows everything it says, whatever Help is set to
+   (docs/ACCESSIBILITY.md), including a field's longer hint. */
+:root[data-help="off"] [role="alertdialog"] .help-text {
+  display: revert;
+}
 
 /* Roomy spacing, beside Compact in evolution.css. */
 :root[data-density="roomy"] {

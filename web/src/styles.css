@@ -1118,6 +1118,8 @@ td.mono {
 .form-actions {
   display: flex;
   justify-content: flex-end;
+  /* Buttons wrap rather than run off the left edge on a narrow screen. */
+  flex-wrap: wrap;
   gap: 10px;
   padding-top: 17px;
   margin-top: 16px;
