@@ -28,7 +28,9 @@ Fixes from the November 2026 security review for stored secrets, requests Core m
 
 Raised to fixed versions: `golang.org/x/net` 0.62.0, `klauspost/compress` 1.20.2, `pgx` 5.9.2, `grpc` 1.83.1, OpenTelemetry 1.45.0, and others (`go mod tidy`).
 
-**Still open:** `crewjam/saml` has no upstream fix. The Go builder images are now 1.26.11, pinned by digest (see L-19 below).
+Later raised for the `govulncheck` CI job: `emersion/go-smtp` 0.25.1 (GO-2026-7029), OpenTelemetry `otel/sdk` and `otel/trace` 1.47.0 (GO-2026-6974), `gobwas/ws` 1.5.0 (GO-2026-6940), `crewjam/saml` 0.5.2 (GO-2026-6909), `go-git/go-billy` 5.9.0 (GO-2026-5597, GO-2026-5490), and `gorilla/websocket` pinned to commit `d67f41855da4` (GO-2026-6278), because no tagged release has that fix yet. Move it to a tag once one ships.
+
+**Still open:** nothing that our code calls. The Go builder images are now 1.26.11, pinned by digest (see L-19 below).
 
 ## Paging hosts checked only when saved (L-12)
 
