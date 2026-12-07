@@ -48,8 +48,10 @@ const browser = await chromium.launch({
     ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
     : {}),
 });
+// The app follows the system colour scheme; the chart checks use the dark one.
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1100 },
+  colorScheme: "dark",
 });
 const page = await context.newPage();
 const errors = [];
@@ -279,7 +281,7 @@ try {
   );
   assert.equal(
     await cpu.locator("path.series").nth(0).getAttribute("stroke"),
-    // The first slot of the dark palette: the app opens in the dark theme.
+    // The first slot of the dark palette: the context asks for dark.
     "#3987e5",
   );
   const box = await cpu.locator("svg[role=img]").boundingBox();

@@ -274,7 +274,8 @@ try {
 
   // --- Promotion ---
   await nav("Changes & Promotion");
-  await page.getByRole("button", { name: "Promote changes" }).click();
+  // The header button; an empty list offers a second one.
+  await page.getByRole("button", { name: "Promote changes" }).first().click();
   const promote = page.locator("dialog", { hasText: "Promote changes" });
   await expect(promote.getByLabel("To")).toHaveValue(prod.id);
   await expect(promote).toContainText("Items That Differ");
