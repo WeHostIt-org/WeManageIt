@@ -24,6 +24,9 @@ export component LineEdit inherits Rectangle {
     // The stock box has no font family, so a text input of its own shows
     // and takes the words; the stock one stays under it for the keyboard.
     in property <bool> mono;
+    // An error under the field (the web's aria-invalid): the border in the
+    // error colour; accessible-description carries the error's words.
+    in property <bool> invalid;
     callback edited(string);
     callback accepted(string);
     forward-focus: edit;
@@ -46,6 +49,7 @@ export component LineEdit inherits Rectangle {
         height: parent.height;
         opacity: root.mono ? 0 : 1;
         accessible-label: root.accessible-label;
+        accessible-description: root.accessible-description;
         edited(t) => {
             root.edited(t);
         }
@@ -115,7 +119,7 @@ export component LineEdit inherits Rectangle {
     // The web's border; teal while it has the keyboard, as the web's focus.
     Rectangle {
         border-width: 1px;
-        border-color: edit.has-focus || root.mono-focus ? Graphite.cyan : Tokens.control-edge;
+        border-color: edit.has-focus || root.mono-focus ? Graphite.cyan : root.invalid ? Tokens.bad : Tokens.control-edge;
         border-radius: 6px;
         opacity: root.enabled ? 1 : 0.6;
     }

@@ -1643,6 +1643,14 @@ export global AppState {
     in property <[ActionItem]> form-buttons-mid;
     in property <[string]> form-button-mid-leads;
     callback form-edited(int, string);
+    // The person left a field (its place among the shown fields): one they
+    // changed is checked, as the web's.
+    callback form-field-left(int);
+    // The keyboard goes to the field at form-focus-step each time
+    // form-focus-tick changes: the first field with an error after a
+    // failed save, as the web's focusFirstInvalid.
+    in-out property <int> form-focus-step: -1;
+    in-out property <int> form-focus-tick;
     // Change Agent Options from a refusal (a key from agentopts::block_key).
     callback agent-block(string);
     callback form-chosen(int, int);

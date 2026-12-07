@@ -767,6 +767,21 @@ component FieldRow inherits VerticalLayout {
         mono: f.mono && f.kind == 0;
         input-type: f.kind == 6 ? InputType.decimal : InputType.text;
         accessible-label: f.label;
+        invalid: f.error != "";
+        accessible-description: f.error;
+        // The first field with an error takes the keyboard after a failed
+        // save; leaving a changed field checks it (the web's Field).
+        property <int> focus-tick: AppState.form-focus-tick;
+        changed focus-tick => {
+            if AppState.form-focus-step == step {
+                self.focus();
+            }
+        }
+        changed has-focus => {
+            if !self.has-focus {
+                AppState.form-field-left(step);
+            }
+        }
         edited(text) => {
             AppState.form-edited(step, text);
         }
@@ -794,6 +809,21 @@ component FieldRow inherits VerticalLayout {
         placeholder-text: f.placeholder;
         enabled: !f.disabled;
         accessible-label: f.label;
+        invalid: f.error != "";
+        accessible-description: f.error;
+        // The first field with an error takes the keyboard after a failed
+        // save; leaving a changed field checks it (the web's Field).
+        property <int> focus-tick: AppState.form-focus-tick;
+        changed focus-tick => {
+            if AppState.form-focus-step == step {
+                self.focus();
+            }
+        }
+        changed has-focus => {
+            if !self.has-focus {
+                AppState.form-field-left(step);
+            }
+        }
         edited(text) => {
             AppState.form-edited(step, text);
         }
@@ -873,13 +903,27 @@ component FieldRow inherits VerticalLayout {
             read-only: f.disabled && f.mono;
             wrap: word-wrap;
             accessible-label: f.label;
+            accessible-description: f.error;
+            // The first field with an error takes the keyboard after a failed
+            // save; leaving a changed field checks it (the web's Field).
+            property <int> focus-tick: AppState.form-focus-tick;
+            changed focus-tick => {
+                if AppState.form-focus-step == step {
+                    self.focus();
+                }
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    AppState.form-field-left(step);
+                }
+            }
             edited(text) => {
                 AppState.form-edited(step, text);
             }
         }
         Rectangle {
             border-width: 1px;
-            border-color: Tokens.control-edge;
+            border-color: f.error != "" ? Tokens.bad : Tokens.control-edge;
             border-radius: 6px;
         }
     }
@@ -968,6 +1012,14 @@ component FieldRow inherits VerticalLayout {
     }
     if f.kind == 3: ComboBox {
         height: Tokens.control-height;
+        accessible-label: f.label;
+        accessible-description: f.error;
+        property <int> focus-tick: AppState.form-focus-tick;
+        changed focus-tick => {
+            if AppState.form-focus-step == step {
+                self.focus();
+            }
+        }
         model: f.options;
         current-index: f.chosen;
         enabled: !f.disabled;
@@ -1832,11 +1884,30 @@ component FieldRow inherits VerticalLayout {
             }
         }
     }
-    if f.error != "": Text {
-        text: f.error;
-        color: Tokens.bad;
-        font-size: Tokens.scaled(13px);
-        wrap: word-wrap;
+    // The error under its control, as the web's .field-error: an icon and
+    // the words in the error colour.
+    if f.error != "": HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
+        accessible-role: AccessibleRole.text;
+        accessible-label: f.error;
+        VerticalLayout {
+            alignment: start;
+            padding-top: Tokens.scaled(1px);
+            Icon {
+                size: Tokens.scaled(16px);
+                d: "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20z M12 8v4 M12 16h.01";
+                ink: Tokens.bad;
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: f.error;
+            color: Tokens.bad;
+            font-size: Tokens.scaled(14px);
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.none;
+        }
     }
     // A check box's hint sits under its words, as the web's.
     if f.kind == 4 && f.item != 12 && f.error == "" && f.hint != "": HorizontalLayout {

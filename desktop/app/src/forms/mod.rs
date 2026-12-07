@@ -12,6 +12,7 @@
 //!
 //! The forms themselves are in the area modules (integrations.rs, …).
 
+mod errors;
 pub mod fleets;
 pub mod infra;
 pub mod integrations;
@@ -222,6 +223,8 @@ pub struct Field {
     pub on: bool,
     pub picked: Vec<bool>,
     pub error: String,
+    /// The person changed it, so leaving it checks it (the web's blur check).
+    pub edited: bool,
     /// A rule the text must follow, and what to say when it does not.
     pub valid: Option<Rule>,
     /// Half the width: two half fields in a row sit side by side, as the
@@ -345,6 +348,7 @@ impl Field {
             on: false,
             picked,
             error: String::new(),
+            edited: false,
             valid: None,
             half: false,
             rows: 0,
@@ -502,6 +506,12 @@ impl Field {
             Kind::Check => Some(json!(self.on)),
             Kind::Checks(o) => Some(Value::Array(o.iter().zip(&self.picked).filter(|(_, p)| **p).map(|(x, _)| json!(x.0)).collect())),
         }
+    }
+
+    /// Whether an error from Core can be shown under it: a control with a
+    /// label, not words.
+    fn takes_errors(&self) -> bool {
+        !matches!(self.kind, Kind::Note) && !self.disabled && !self.label.trim().is_empty()
     }
 
     /// Why the value cannot be sent, if it cannot.
@@ -855,6 +865,29 @@ impl Form {
     fn shown(&self) -> Vec<usize> {
         self.fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect()
     }
+
+    /// Places Core's error as the web's splitError does: under the one
+    /// field its sentence names (by the field's label), or on the form. A
+    /// refusal because an agent option is off stays on the form, with its
+    /// Change Agent Options.
+    pub fn place_error(&mut self, text: String) {
+        let (said, _) = crate::pages::split_request_id(&text);
+        if !self.refusal && crate::agentopts::parse_block(said).is_none() {
+            let shown: Vec<usize> = self.shown().into_iter().filter(|&i| self.fields[i].takes_errors()).collect();
+            let terms: Vec<String> = shown.iter().map(|&i| errors::label_term(&self.fields[i].label)).collect();
+            if let Some(k) = errors::field_for(said, &terms) {
+                self.fields[shown[k]].error = said.trim().to_string();
+                self.error.clear();
+                return;
+            }
+        }
+        self.error = text;
+    }
+
+    /// The first field with an error, as its place among the shown fields.
+    pub fn first_invalid(&self) -> Option<usize> {
+        self.shown().iter().position(|&i| !self.fields[i].error.is_empty())
+    }
 }
 
 /// A value at a dotted key.
@@ -887,6 +920,8 @@ pub fn wire(app: &Rc<App>, ui: &crate::AppWindow) {
     });
     let a = app.clone();
     s.on_form_edited(move |row, text| a.form_change(row, |f| f.value = text.to_string(), false));
+    let a = app.clone();
+    s.on_form_field_left(move |row| a.form_left(row));
     let a = app.clone();
     s.on_form_chosen(move |row, i| a.form_change(row, |f| f.chosen = i.max(0) as usize, true));
     let a = app.clone();
@@ -1031,6 +1066,35 @@ impl App {
             paint(&ui.global::<AppState>(), f, all);
         }
     }
+    /// Puts the keyboard on the first field with an error, as the web's
+    /// focusFirstInvalid, once the redrawn fields are in the window.
+    pub(crate) fn form_focus_first(&self) {
+        let Some(step) = self.form.borrow().as_ref().and_then(Form::first_invalid) else { return };
+        let ui = self.ui.clone();
+        slint::Timer::single_shot(std::time::Duration::from_millis(60), move || {
+            if let Some(ui) = ui.upgrade() {
+                let s = ui.global::<AppState>();
+                s.set_form_focus_step(step as i32);
+                s.set_form_focus_tick(s.get_form_focus_tick() + 1);
+            }
+        });
+    }
+
+    /// Leaving a field the person changed checks it, as the web's.
+    fn form_left(&self, row: i32) {
+        {
+            let mut slot = self.form.borrow_mut();
+            let Some(f) = slot.as_mut() else { return };
+            let Some(i) = f.shown().get(row.max(0) as usize).copied() else { return };
+            let x = &mut f.fields[i];
+            if !x.edited {
+                return;
+            }
+            x.error = x.problem().unwrap_or_default();
+        }
+        self.form_paint(false);
+    }
+
     /// A field changed: keep it, let the form adjust, and redraw what moved.
     fn form_change(&self, row: i32, change: impl FnOnce(&mut Field), redraw: bool) {
         let (all, watch) = {
@@ -1048,6 +1112,7 @@ impl App {
             let values: Vec<String> = f.fields.iter().map(|x| x.value.clone()).collect();
             change(&mut f.fields[i]);
             f.fields[i].error.clear();
+            f.fields[i].edited = true;
             f.notice.clear();
             (f.adjust)(f);
             let after: Vec<(bool, bool, String, String)> = f.fields.iter().map(|x| (x.hidden, x.disabled, x.label.clone(), x.hint.clone())).collect();
@@ -1074,6 +1139,7 @@ impl App {
                 f.error = "Check the fields marked above.".into();
                 drop(slot);
                 self.form_paint(true);
+                self.form_focus_first();
                 return;
             }
             f.error.clear();
@@ -1147,7 +1213,8 @@ impl App {
                     return;
                 }
                 Err(e) => {
-                    f.error = if f.refusal { crate::pages::explain_refusal(&e) } else { crate::pages::explain(&e) };
+                    let said = if f.refusal { crate::pages::explain_refusal(&e) } else { crate::pages::explain(&e) };
+                    f.place_error(said);
                     false
                 }
             }
@@ -1163,6 +1230,7 @@ impl App {
             }
         } else {
             self.form_paint(true);
+            self.form_focus_first();
         }
         if let Some((r, secret)) = reveal {
             self.reveal_secret(r.title, r.note, secret);
@@ -1606,6 +1674,27 @@ mod tests {
                 Field::new("on", "On", Kind::Check),
             ],
         )
+    }
+
+    #[test]
+    fn core_errors_go_under_the_field_they_name() {
+        let mut f = sample();
+        f.place_error(
+            "Name is already in use.
+Request ID: r-1"
+                .into(),
+        );
+        assert_eq!(f.get("name").unwrap().error, "Name is already in use.");
+        assert!(f.error.is_empty());
+        assert_eq!(f.first_invalid(), Some(0));
+        // Naming no field, or two, keeps it on the form.
+        let mut f = sample();
+        f.place_error("Could not reach the server.".into());
+        assert_eq!(f.error, "Could not reach the server.");
+        assert_eq!(f.first_invalid(), None);
+        let mut f = sample();
+        f.place_error("Name and tags clash.".into());
+        assert!(f.get("name").unwrap().error.is_empty() && !f.error.is_empty());
     }
 
     #[test]
