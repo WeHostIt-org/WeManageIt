@@ -176,11 +176,9 @@ export default function WindmillImport({
     <Modal title="Import Scripts From Windmill" onClose={onClose} wide>
       {!preview ? (
         <div className="import-start">
-          <p>
+          <p className="help-text">
             Run <code>wmill sync pull</code> in your Windmill workspace, then
-            choose that folder. Each script is read with its{" "}
-            <code>.script.yaml</code>: summary, description, language and
-            inputs. You can also choose single script files.
+            choose that folder, or choose single script files.
           </p>
           <div
             className={"import-drop" + (dragging ? " dragging" : "")}
@@ -226,10 +224,9 @@ export default function WindmillImport({
               {error}
             </p>
           )}
-          <p className="muted small">
+          <p className="muted small help-text">
             Scripts are created as version 1 and run nowhere until you test or
-            run them. Flows import under Flows as OpenFlow; resources and
-            variables become Shared configuration.
+            run them.
           </p>
         </div>
       ) : outcomes && !busy ? (

@@ -110,10 +110,9 @@ function RecoveryKit({
         </p>
       )}
       <p>
-        Core keeps these keys sealed and unseals OpenBao itself after a restart.
-        This kit is for when Core cannot: any {kit.threshold} of the{" "}
-        {kit.recoveryKit.length} keys unseal it. It is shown this once; store it
-        offline, apart from WeManageIt's backups.
+        Any {kit.threshold} of the {kit.recoveryKit.length} keys unseal OpenBao
+        when Core cannot. It is shown this once; store it offline, apart from
+        WeManageIt's backups.
       </p>
       <ol className="bao-kit" aria-label="Unseal keys">
         {kit.recoveryKit.map((k, i) => (
@@ -196,6 +195,7 @@ function ManualShare({
       <ErrorBox error={error} />
       <Field
         label="Unseal key from the recovery kit"
+        keepHint
         hint={
           status.threshold
             ? `${status.progress} of ${status.threshold} given. Keys are sent to OpenBao and never stored.`
@@ -292,11 +292,13 @@ function ProtectWithBackups({
       ) : (
         <form onSubmit={submit} className="fleet-form">
           <ErrorBox error={error} />
-          <p className="muted">
+          <p className="muted help-text">
             Takes a raft snapshot in the {status.snapshot.container} container (
-            <code>{status.snapshot.path}</code>) and backs up its data. The
-            snapshot is encrypted by OpenBao; restoring it also needs the unseal
-            keys, which Core and your recovery kit hold.
+            <code>{status.snapshot.path}</code>) and backs up its data.
+          </p>
+          <p className="muted">
+            Restoring the snapshot also needs the unseal keys, which Core and
+            your recovery kit hold.
           </p>
           {repos && repos.length === 0 ? (
             <p className="muted">
@@ -423,11 +425,10 @@ export function OpenBaoPanel({
           )}
           {status.state === "uninitialized" && (
             <>
-              <p>
-                OpenBao is running but empty. Initialise creates its keys (Core
-                keeps them sealed and unseals OpenBao after restarts), enables a
-                KV store at secret/, and registers it as a Secret Backend for
-                bao:// references. You get a recovery kit once.
+              <p>OpenBao is running but empty. You get a recovery kit once.</p>
+              <p className="help-text">
+                Initialise creates its keys, enables a KV store at secret/ and
+                registers it as a Secret Backend for bao:// references.
               </p>
               <button
                 type="button"
@@ -504,7 +505,7 @@ export function OpenBaoPanel({
             ]}
           />
           {status.backend && (
-            <p className="muted small">
+            <p className="muted small help-text">
               Choose which workspaces may use it, and their path prefixes, in
               Integrations › Shared configuration › Secret Backends.
             </p>

@@ -139,7 +139,7 @@ function RepoDialog({
         </Field>
         <Field
           label="Address"
-          hint="https://charts.example.com for a repository with an index.yaml, or oci://registry.example.com/charts for an OCI registry."
+          hint="Such as https://charts.example.com or oci://registry.example.com/charts."
         >
           <input
             required
@@ -402,6 +402,7 @@ function ReleaseForm({
                 </Field>
                 <Field
                   label={repo?.oci ? "Chart name" : "Find a chart"}
+                  keepHint
                   hint={
                     repo?.oci
                       ? "OCI registries cannot be searched; type the chart's name."
@@ -556,11 +557,10 @@ function ReleaseForm({
             />
             <span>
               Follow new {from === "git" ? "commits" : "chart versions"}
-              <small>
+              <small className="help-text">
                 {from === "git"
                   ? "Without a pinned commit, the release upgrades when the branch moves."
-                  : "Without a pinned version, the release upgrades to new stable versions."}{" "}
-                Checked every 5 minutes and when its webhook is called.
+                  : "Without a pinned version, the release upgrades to new stable versions."}
               </small>
             </span>
           </label>
@@ -610,7 +610,9 @@ function ReleaseForm({
           {!reuse && (
             <>
               <p className="muted">
-                Only what differs from the chart's defaults.{" "}
+                <span className="help-text">
+                  Only what differs from the chart's defaults.{" "}
+                </span>
                 {defaults && (
                   <button
                     type="button"
@@ -767,10 +769,9 @@ function HookDialog({
   return (
     <Modal title={`Webhook for ${release.name}`} onClose={onClose}>
       <Loading error={h.error} ready={!!h.data} what="the webhook">
-        <p className="muted">
-          Calling it checks the release against its source at once, upgrading or
-          re-applying it as its follow and keep settings say. Add it to your Git
-          repository's push webhooks or your CI.
+        <p className="muted help-text">
+          Calling it checks the release against its source at once. Add it to
+          your Git repository's push webhooks or your CI.
         </p>
         <div className="notice kube-token">
           <code>{url}</code>
@@ -845,7 +846,7 @@ function SourceDialog({
         />
         <span>
           Keep it in step with its source
-          <small>
+          <small className="help-text">
             Re-applies the deployed version when objects change in the cluster
             or the source renders differently.
           </small>

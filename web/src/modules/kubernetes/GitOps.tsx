@@ -138,9 +138,11 @@ function SyncDialog({
         }}
       >
         <p className="muted">
-          Every .yaml, .yml and .json manifest in the folder is applied with
-          server-side apply and labelled with this deployment, checked like any
-          manifest. Syncs act with your role from now on.
+          <span className="help-text">
+            Every .yaml, .yml and .json manifest in the folder is applied with
+            server-side apply.{" "}
+          </span>
+          Syncs act with your role from now on.
         </p>
         <div className="form-grid">
           <Field label="Name">
@@ -241,7 +243,9 @@ function SyncDialog({
               />
               <span>
                 {l}
-                <small>{h}</small>
+                <small className={k === "heal" ? undefined : "help-text"}>
+                  {h}
+                </small>
               </span>
             </label>
           ))}
@@ -302,7 +306,7 @@ function Hook({
   return (
     <Modal title={`Webhook for ${sync.name}`} onClose={onClose}>
       <Loading error={h.error} ready={!!h.data} what="the webhook">
-        <p className="muted">
+        <p className="muted help-text">
           Calling it syncs the deployment at once. Add it to the repository's
           push webhooks.
         </p>
@@ -503,10 +507,7 @@ export function GitOpsTab({
         meta={data.data ? `${releases.length}` : undefined}
       >
         {releases.length === 0 ? (
-          <p className="panel-note">
-            Releases installed from the Helm tab appear here with their
-            repository or Git source.
-          </p>
+          <p className="panel-note">No Helm releases with a source.</p>
         ) : (
           <div
             className="table-scroll"

@@ -155,7 +155,7 @@ export function ReportsTab({
                 <tr key={kind}>
                   <td>
                     <strong>{label}</strong>
-                    <small className="muted">
+                    <small className="muted help-text">
                       {kind === "summary" && !withBackups
                         ? "Evidence freshness, unresolved risk and the most urgent findings."
                         : hint}
@@ -203,7 +203,7 @@ export function ReportsTab({
           </tbody>
         </table>
       </TableWrap>
-      <p className="muted">
+      <p className="muted help-text">
         Also with the CLI: <code>wmi report summary --format md</code>. Weekly
         delivery is set under Policy
         {data.policy.reports.weekly && " and is on"}.

@@ -28,7 +28,7 @@ export default function Variables({
   return (
     <fieldset className="variables">
       <legend>{label}</legend>
-      <small className="muted">{hint}</small>
+      <small className="muted help-text">{hint}</small>
       {rows.map((r, i) => (
         <div className="variable-row" key={i}>
           <input

@@ -19,12 +19,16 @@ export global Tokens {
     out property <color> action-hover: #52def2;
     out property <color> action-ink: #07181d;
     out property <color> link: Graphite.cyan;
-    // Badges (web .badge.good / .warn / .bad).
-    out property <color> good: Graphite.dark-mode ? #79dfa0 : #196534;
+    // Badges (web .badge.good / .warn / .bad). Colour Vision (the
+    // Appearance page) moves them to the web's pairs for each type
+    // (accessibility.css, --status-*): 1 Protan and 2 Deutan, 3 Tritan,
+    // 4 Monochrome.
+    in-out property <int> colour-vision: 0;
+    out property <color> good: colour-vision == 1 || colour-vision == 2 ? (Graphite.dark-mode ? #7cc4ff : #005a9c) : colour-vision == 3 ? (Graphite.dark-mode ? #6fe0d0 : #00695c) : colour-vision == 4 ? (Graphite.dark-mode ? #c9d2da : #2f3b45) : (Graphite.dark-mode ? #79dfa0 : #196534);
     out property <color> good-tint: Graphite.dark-mode ? #193326 : #e2f5e9;
-    out property <color> warn: Graphite.dark-mode ? #ffd17d : #8a5a00;
+    out property <color> warn: colour-vision == 1 || colour-vision == 2 ? (Graphite.dark-mode ? #ffd17d : #7a4a00) : colour-vision == 3 ? (Graphite.dark-mode ? #ffb38a : #8a3a00) : colour-vision == 4 ? (Graphite.dark-mode ? #9aa6b2 : #55616c) : (Graphite.dark-mode ? #ffd17d : #8a5a00);
     out property <color> warn-tint: Graphite.dark-mode ? #33290f : #fbf0d9;
-    out property <color> bad: Graphite.dark-mode ? #ff9b98 : #b3261e;
+    out property <color> bad: colour-vision == 1 || colour-vision == 2 ? (Graphite.dark-mode ? #ff9bd0 : #8f1d5c) : colour-vision == 3 ? (Graphite.dark-mode ? #ff8fa8 : #a3123a) : colour-vision == 4 ? (Graphite.dark-mode ? #ffffff : #101820) : (Graphite.dark-mode ? #ff9b98 : #b3261e);
     out property <color> bad-tint: Graphite.dark-mode ? #3a1c1c : #fbe4e2;
     // The web's danger button (button.danger).
     out property <color> danger-fill: #a63935;
@@ -101,7 +105,7 @@ export global Tokens {
 
     // ---- Panels, tables and dialogs -----------------------------------------------------
     out property <length> panel-radius: 12px;
-    out property <length> panel-padding: 20px;
+    out property <length> panel-padding: roomy ? 24px : 20px;
     out property <length> table-radius: 8px;
     out property <color> table-bg: Graphite.dark-mode ? #202223 : #ffffff;
     out property <color> table-head-bg: Graphite.dark-mode ? #1a1c1d : #f7f9fc;
@@ -141,12 +145,15 @@ export global Tokens {
     out property <color> chart-teal: Graphite.dark-mode ? #21a0a0 : #1e9e9e;
     out property <color> chart-gray: #8a9099;
 
-    // ---- Density (the Appearance page): tighter rows and padding, same text --------
+    // ---- Spacing (the Appearance page): rows and padding change, text keeps its size --
+    // Compact is tighter; Roomy adds space, as the web's (accessibility.css:
+    // --row-pad 18px, --panel-pad 24px).
     in-out property <bool> compact: false;
-    // The computer asks for less motion (main.rs reads it at start): the
-    // loading bar, spinner and skeletons hold still, as the web's.
+    in-out property <bool> roomy: false;
+    // Motion is Minimal (chosen, or Auto when the computer asks for less):
+    // the loading bar, spinner and skeletons hold still, as the web's.
     in-out property <bool> reduce-motion: false;
-    out property <length> row-height: compact ? 40px : 56px;
-    out property <length> page-padding: compact ? 18px : 28px;
-    out property <length> page-padding-top: compact ? 20px : 30px;
+    out property <length> row-height: compact ? 40px : roomy ? 64px : 56px;
+    out property <length> page-padding: compact ? 18px : roomy ? 36px : 28px;
+    out property <length> page-padding-top: compact ? 20px : roomy ? 38px : 30px;
 }

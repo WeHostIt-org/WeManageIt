@@ -67,6 +67,32 @@ func (m *Module) JobFinished(kind, resource, state string) {
 	}
 }
 
+// StackJobEnded follows a Stack's Compose execution (the jobs queue names
+// it by its compose: resource, which the caller resolves to the Stack). A
+// successful deploy checks the Stack for drift at once, so Deploy From Git
+// clears what it fixed without waiting for the drift interval; start, stop
+// and down mark it due as other changes do.
+func (m *Module) StackJobEnded(ctx context.Context, stackID, kind, state string) {
+	if state != "succeeded" || stackID == "" {
+		return
+	}
+	asset := StackKey(stackID)
+	switch kind {
+	case "compose.deploy":
+		u, err := m.actor(ctx)
+		if err != nil {
+			return
+		}
+		if _, err := m.Jobs.Enqueue(ctx, u, "compliance.drift", "compliance-drift:"+asset+":", "Check the Stack for configuration drift after a deploy", DriftRequest{Asset: asset}); err != nil {
+			// A check of this Stack already queued or running: check it
+			// again soon, after that one.
+			m.MarkDue(asset)
+		}
+	case "compose.start", "compose.stop", "compose.down":
+		m.MarkDue(asset)
+	}
+}
+
 // Start runs the background work on the leader replica until ctx ends;
 // it returns at once, as the other leader loops do.
 func (m *Module) Start(ctx context.Context) {

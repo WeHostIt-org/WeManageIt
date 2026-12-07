@@ -161,6 +161,12 @@ pub fn settings_form(v: &View, stack: Option<&Value>, import: &str, origin: &str
         "host",
     ));
     fields.push(group(
+        rows(Field::new("configuration.hostEnvFiles", "Host env files", Kind::Lines), 2).placeholder("/opt/my-app/.env").hint(
+            "Optional. One absolute path per line, such as the project's .env, passed with --env-file before the environment. A missing file is skipped.",
+        ),
+        "host",
+    ));
+    fields.push(group(
         button(
             note(
                 "_upload",
@@ -335,6 +341,13 @@ pub fn settings_form(v: &View, stack: Option<&Value>, import: &str, origin: &str
         ),
         "git",
     ));
+    fields.push(group(
+        Field::text("configuration.workingDirectory", "Working directory").placeholder("/opt/my-app").hint("An absolute path on the Server. The agent must allow it with WMI_STACK_DIRS.").setting(
+            "Working Directory",
+            "For a project taken over in place, the directory its containers already run from. Compose runs there, so relative paths keep working. Empty uses the first file's directory.",
+        ),
+        "host",
+    ));
     let running_from = choice().services["services"]
         .as_array()
         .into_iter()
@@ -347,6 +360,7 @@ pub fn settings_form(v: &View, stack: Option<&Value>, import: &str, origin: &str
         n.placeholder = dir;
         fields.push(n);
     }
+    fields.extend(command_fields(c, saved));
     fields.push(
         mono(rows(Field::new("configuration.arguments.global", "Global arguments", Kind::Lines), 2)).setting(
             "Extra Args",
@@ -391,11 +405,101 @@ pub fn settings_form(v: &View, stack: Option<&Value>, import: &str, origin: &str
     f.shape = shape;
     f.ready = |f| f.get("name").is_some_and(|x| !x.value.trim().is_empty()) && f.get("environmentId").is_some_and(|x| !x.choice().is_empty());
     f.answer = Some(saved_answer);
+    // Core says why it refused a change to commands, or to where they run.
+    f.refusal = true;
     f.watch = Some(|app| app.stk_watch());
     f.act = Some(act);
     f.data = json!({"saved": saved, "id": id, "git": git_src});
     adjust(&mut f);
     f
+}
+
+/// The actions a Stack command can replace, in the order the page lists
+/// them (the web's commandActions).
+pub const COMMAND_ACTIONS: [(&str, &str); 5] = [("deploy", "Deploy"), ("update", "Update"), ("pull", "Pull"), ("stop", "Stop"), ("down", "Down")];
+
+/// The web's StackCommands: per action Compose (Default) or a Script with
+/// its command, timeout and environment, for a Stack of host files.
+fn command_fields(c: &Value, saved: bool) -> Vec<Field> {
+    let mut out = vec![];
+    let mut warn = note("_cmdwarn", "", "A script runs any program on the Server, as the agent's user, with no input.")
+        .setting("Commands", "Each action uses Compose, or the project's own script in the working directory. Only instance administrators may change them.");
+    warn.item = 15;
+    out.push(group(warn, "host"));
+    out.push(group(note("_cmdwd", "", "Set the working directory first. Until then every action uses Compose."), "host"));
+    for (key, label) in COMMAND_ACTIONS {
+        let sc = &c["commands"][key];
+        let mut runs =
+            Field::new("", &format!("{label} Runs"), Kind::Select(vec![("compose".into(), "Compose (Default)".into()), ("script".into(), "Script".into())]))
+                .half();
+        runs.choose(sc["mode"].as_str().unwrap_or_default());
+        out.push(group(runs, "host"));
+        let secs = sc["timeoutSeconds"].as_i64().unwrap_or(0);
+        let mins = match secs {
+            0 => String::new(),
+            n if n % 60 == 0 => (n / 60).to_string(),
+            n => format!("{}", n as f64 / 60.0),
+        };
+        out.push(group(Field::new("", &format!("{label} Timeout (Minutes)"), Kind::Number).value(&mins).placeholder("30").half(), "host"));
+        out.push(group(Field::text("", &format!("{label} Command")).value(&s(sc, "command")).placeholder("./update.sh --force"), "host"));
+        out.push(group(mono(rows(Field::new("", &format!("{label} Environment (Optional)"), Kind::Multi), 2)).value(&env_to_text(&sc["env"])), "host"));
+    }
+    if saved {
+        out.push(group(button(note("_cmdfind", "", ""), "Find Scripts"), "host"));
+    }
+    out
+}
+
+/// A command's variables as KEY=value lines.
+fn env_to_text(env: &Value) -> String {
+    env.as_object().map(|m| m.iter().map(|(k, v)| format!("{k}={}", v.as_str().unwrap_or_default())).collect::<Vec<_>>().join("\n")).unwrap_or_default()
+}
+
+/// KEY=value lines as variables; blank lines and # comments are skipped
+/// (the web's textToEnv).
+fn text_to_env(text: &str) -> Map<String, Value> {
+    let mut out = Map::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        match line.split_once('=') {
+            Some((k, v)) if !k.trim().is_empty() => out.insert(k.trim().into(), json!(v)),
+            _ => out.insert(line.into(), json!("")),
+        };
+    }
+    out
+}
+
+/// What Find Scripts found in the working directory: each suggestion with
+/// Use, or why there is none.
+pub fn found_fields(v: &Value) -> Vec<Field> {
+    let mut out = vec![];
+    let error = s(v, "error");
+    let list: Vec<&Value> = v["suggestions"].as_array().into_iter().flatten().collect();
+    if !error.is_empty() {
+        let mut n = note("_cmdfound", "", &error);
+        n.item = 15;
+        out.push(n);
+    } else if list.is_empty() {
+        out.push(note("_cmdfound", "", &format!("No scripts found in {}.", s(v, "directory"))));
+    } else {
+        let project = s(v, "project");
+        if !project.is_empty() {
+            out.push(note("_cmdfound", "", &format!("Recognised: {project}")));
+        }
+        for x in list {
+            let action = s(x, "action");
+            let Some((_, label)) = COMMAND_ACTIONS.iter().find(|(k, _)| *k == action) else { continue };
+            let mut n = note("_cmdsug", label, &s(x, "note"));
+            n.item = 1;
+            n.tag = s(x, "command");
+            n.button = "Use".into();
+            out.push(n);
+        }
+    }
+    out.into_iter().map(|x| group(x, "host")).collect()
 }
 
 /// Shows the rows the source uses, and the index of what shows.
@@ -416,6 +520,31 @@ fn adjust(f: &mut Form) {
             _ => false,
         };
     }
+    // Commands: a Script's rows show under its choice; nothing but Compose
+    // until the working directory is set.
+    let host = src == "host";
+    let ready = f.fields.iter().find(|x| x.key == "configuration.workingDirectory" && x.group == "host").is_some_and(|x| !x.value.trim().is_empty());
+    for (_, label) in COMMAND_ACTIONS {
+        let runs = format!("{label} Runs");
+        let script = f.get(&runs).is_some_and(|x| x.choice() == "script");
+        let rows = [format!("{label} Timeout (Minutes)"), format!("{label} Command"), format!("{label} Environment (Optional)")];
+        for x in &mut f.fields {
+            if x.label == runs {
+                x.disabled = !ready && !script;
+                x.ends_row = !script;
+            } else if rows.contains(&x.label) {
+                x.hidden = !host || !script;
+                x.required = script && x.label == rows[1];
+            }
+        }
+    }
+    for x in &mut f.fields {
+        match x.key {
+            "_cmdwd" => x.hidden = !host || ready,
+            "_cmdfind" => x.hidden = !host || !ready,
+            _ => {}
+        }
+    }
     // The Compose Files row for the chosen source carries the title.
     let mut general = vec!["Server", "Source", "Compose Files", "Environment"];
     if saved {
@@ -429,8 +558,11 @@ fn adjust(f: &mut Form) {
         general.push("Webhooks");
     }
     let mut advanced = vec!["Project Name"];
-    if src == "git" {
+    if src == "git" || src == "host" {
         advanced.push("Working Directory");
+    }
+    if src == "host" {
+        advanced.push("Commands");
     }
     advanced.extend(["Extra Args", "Ignore Services", "Image Registry", "Deploy Steps"]);
     f.index = vec![("General".into(), general.into_iter().map(String::from).collect()), ("Advanced".into(), advanced.into_iter().map(String::from).collect())];
@@ -467,6 +599,37 @@ fn renumber(f: &mut Form) {
 
 fn lines_of(f: &Form, label: &str) -> String {
     f.get(label).map(|x| x.value.clone()).unwrap_or_default()
+}
+
+/// The Commands rows as Core stores them (the web's cleanCommands), or None
+/// when every action is plain Compose. A Compose action keeps a command,
+/// environment or timeout it has, so a save that does not touch commands
+/// sends them back unchanged.
+fn commands_of(f: &Form) -> Option<Value> {
+    let mut out = Map::new();
+    for (key, label) in COMMAND_ACTIONS {
+        let mode = f.get(&format!("{label} Runs")).map(|x| x.choice().to_string()).unwrap_or_default();
+        let command = lines_of(f, &format!("{label} Command")).trim().to_string();
+        let env = text_to_env(&lines_of(f, &format!("{label} Environment (Optional)")));
+        let timeout =
+            f.get(&format!("{label} Timeout (Minutes)")).and_then(|x| x.value.trim().parse::<f64>().ok()).map(|m| (m * 60.0).round() as i64).unwrap_or(0);
+        let script = mode == "script";
+        if !script && command.is_empty() && env.is_empty() && timeout == 0 {
+            continue;
+        }
+        let mut sc = json!({"mode": if script { "script" } else { "compose" }});
+        if !command.is_empty() {
+            sc["command"] = json!(command);
+        }
+        if !env.is_empty() {
+            sc["env"] = Value::Object(env);
+        }
+        if timeout != 0 {
+            sc["timeoutSeconds"] = json!(timeout);
+        }
+        out.insert(key.into(), sc);
+    }
+    (!out.is_empty()).then_some(Value::Object(out))
 }
 
 /// The web's cleanConfiguration, and the rows the form keeps itself.
@@ -535,12 +698,25 @@ fn shape(f: &Form, b: &mut Value) {
         o.insert("envFilePath".into(), json!(ep));
         o.insert("additionalEnvFiles".into(), json!(envs));
     } else {
-        for k in ["git", "envFilePath", "workingDirectory", "additionalEnvFiles", "webhook"] {
+        for k in ["git", "envFilePath", "additionalEnvFiles", "webhook"] {
             o.remove(k);
         }
-        if src != "host" {
+        if src == "host" {
+            // A project taken over in place keeps its directory.
+            let wd = o.get("workingDirectory").and_then(Value::as_str).unwrap_or_default().trim().trim_end_matches('/').to_string();
+            o.insert("workingDirectory".into(), json!(wd));
+            match commands_of(f) {
+                Some(cmds) => o.insert("commands".into(), cmds),
+                None => o.remove("commands"),
+            };
+        } else {
+            o.remove("workingDirectory");
             o.insert("preBuild".into(), json!(false));
         }
+    }
+    if src != "host" {
+        o.remove("hostEnvFiles");
+        o.remove("commands");
     }
     if src != "editor" {
         b["definition"] = json!("");
@@ -612,11 +788,11 @@ fn count(f: &Form, starts: &str, ends: &str) -> usize {
 
 /// A row's own buttons.
 fn act(app: &App, i: usize, which: usize) {
-    let (key, label, value, extra) = {
+    let (key, label, value, extra, tag) = {
         let slot = app.form.borrow();
         let Some(f) = slot.as_ref() else { return };
         let x = &f.fields[i];
-        (x.key, x.label.clone(), x.value.clone(), x.placeholder.clone())
+        (x.key, x.label.clone(), x.value.clone(), x.placeholder.clone(), x.tag.clone())
     };
     let id = choice().selected;
     let enc = crate::search::encode(&id);
@@ -666,6 +842,17 @@ fn act(app: &App, i: usize, which: usize) {
             app.summary(if ok { "Address copied." } else { "Not copied." });
         }
         "_hookgen" => app.stk_secret(None),
+        "_cmdfind" => app.stk_find_scripts(),
+        // Use: fills the action in; nothing is saved until Save.
+        "_cmdsug" => edit(app, |f| {
+            if let Some(r) = f.field(&format!("{label} Runs")) {
+                r.choose("script");
+            }
+            if let Some(c) = f.field(&format!("{label} Command")) {
+                c.value = tag;
+                c.error.clear();
+            }
+        }),
         "_wd" => edit(app, |f| {
             if let Some(w) = f.field("configuration.workingDirectory") {
                 w.value = extra;
@@ -797,6 +984,42 @@ impl App {
         }
     }
 
+    /// Find Scripts: what the working directory suggests (nothing is run),
+    /// listed under the button with Use beside each.
+    fn stk_find_scripts(&self) {
+        let Some(client) = self.client() else { return };
+        let id = choice().selected;
+        let busy = |f: &mut Form, on: bool| {
+            if let Some(b) = f.field("_cmdfind") {
+                b.button = if on { "Finding Scripts…" } else { "Find Scripts" }.into();
+                b.button_off = on as u8;
+            }
+        };
+        if let Some(f) = self.form.borrow_mut().as_mut() {
+            f.fields.retain(|x| !matches!(x.key, "_cmdsug" | "_cmdfound"));
+            f.error.clear();
+            busy(f, true);
+        }
+        self.form_paint(true);
+        self.rt.spawn(async move {
+            let r = client.call("GET", &format!("/api/stacks/{}/commands", crate::search::encode(&id)), &[], None).await;
+            crate::on_ui(move |app, _| {
+                if let Some(f) = app.form.borrow_mut().as_mut().filter(|f| f.data["id"] == id.as_str()) {
+                    busy(f, false);
+                    match r {
+                        Ok(v) => {
+                            let at = f.fields.iter().position(|x| x.key == "_cmdfind").map_or(f.fields.len(), |p| p + 1);
+                            f.fields.splice(at..at, found_fields(&v));
+                        }
+                        Err(e) => f.error = crate::pages::explain_refusal(&e),
+                    }
+                    (f.adjust)(f);
+                }
+                app.form_paint(true);
+            });
+        });
+    }
+
     /// Generate Secret, or Use Custom Secret: shown once (the one-time
     /// dialog) when Core makes it.
     fn stk_secret(&self, custom: Option<String>) {
@@ -863,6 +1086,70 @@ mod tests {
         let b = f.body();
         assert!(b["configuration"].get("git").is_none());
         assert_eq!(b["configuration"]["preBuild"], json!(false));
+    }
+
+    fn host_stack(dir: &str) -> Value {
+        json!({"id": "s9", "environmentId": "e1", "name": "mailcowdockerized", "definition": "", "version": 4, "configuration": {
+        "source": "host", "hostFiles": ["/opt/mailcow/docker-compose.yml"], "hostEnvFiles": ["/opt/mailcow/mailcow.conf"], "workingDirectory": dir,
+        "commands": {
+            "update": {"mode": "script", "command": "./update.sh --force", "env": {"TOKEN": "bao://kv/mail#token", "B": "x=y"}, "timeoutSeconds": 90},
+            "deploy": {"mode": "compose", "command": "./deploy.sh"},
+            "stop": {"mode": "", "timeoutSeconds": 600}
+        }}})
+    }
+
+    #[test]
+    fn a_save_keeps_a_stack_s_commands() {
+        let v = super::super::demo(crate::operations::now());
+        let rec = host_stack("/opt/mailcow");
+        let mut f = settings_form(&v, Some(&rec), "", "");
+        // Changing something else sends the commands back as they were.
+        f.field("Ignore services in health").unwrap().value = "watchdog".into();
+        let b = f.body();
+        assert_eq!(
+            b["configuration"]["commands"],
+            json!({
+                "update": {"mode": "script", "command": "./update.sh --force", "env": {"TOKEN": "bao://kv/mail#token", "B": "x=y"}, "timeoutSeconds": 90},
+                "deploy": {"mode": "compose", "command": "./deploy.sh"},
+                "stop": {"mode": "compose", "timeoutSeconds": 600}
+            })
+        );
+        assert_eq!(b["configuration"]["workingDirectory"], json!("/opt/mailcow"));
+        assert!(f.index[1].1.contains(&"Commands".to_string()));
+        // A Script shows its rows; Compose hides them.
+        assert!(f.get("Update Command").is_some_and(|x| !x.hidden && x.required));
+        assert!(f.get("Deploy Command").is_some_and(|x| x.hidden));
+        assert!(f.get("_cmdfind").is_some_and(|x| !x.hidden));
+        // Another source drops them, as the web's cleanConfiguration.
+        f.field("configuration.source").unwrap().choose("editor");
+        (f.adjust)(&mut f);
+        assert!(f.body()["configuration"].get("commands").is_none());
+    }
+
+    #[test]
+    fn commands_wait_for_a_working_directory_and_use_fills_one_in() {
+        let v = super::super::demo(crate::operations::now());
+        let mut rec = host_stack("");
+        rec["configuration"]["commands"] = Value::Null;
+        let mut f = settings_form(&v, Some(&rec), "", "");
+        assert!(f.get("Update Runs").is_some_and(|x| x.disabled));
+        assert!(f.get("_cmdwd").is_some_and(|x| !x.hidden));
+        assert!(f.get("_cmdfind").is_some_and(|x| x.hidden));
+        assert!(f.body()["configuration"].get("commands").is_none(), "plain Compose sends no commands");
+        f.fields.iter_mut().find(|x| x.key == "configuration.workingDirectory" && x.group == "host").unwrap().value = "/opt/mailcow".into();
+        (f.adjust)(&mut f);
+        assert!(f.get("Update Runs").is_some_and(|x| !x.disabled));
+        // Find Scripts' answer, and Use.
+        let found = found_fields(&json!({"directory": "/opt/mailcow", "project": "mailcow", "suggestions": [
+            {"action": "update", "command": "./update.sh --force", "file": "update.sh", "note": ""}]}));
+        assert_eq!(found.len(), 2);
+        assert_eq!((found[1].label.as_str(), found[1].tag.as_str(), found[1].button.as_str()), ("Update", "./update.sh --force", "Use"));
+        f.field("Update Runs").unwrap().choose("script");
+        f.field("Update Command").unwrap().value = found[1].tag.clone();
+        (f.adjust)(&mut f);
+        assert_eq!(f.body()["configuration"]["commands"], json!({"update": {"mode": "script", "command": "./update.sh --force"}}));
+        let none = found_fields(&json!({"directory": "/opt/x", "suggestions": []}));
+        assert_eq!(none[0].hint, "No scripts found in /opt/x.");
     }
 
     #[test]

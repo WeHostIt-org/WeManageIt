@@ -153,9 +153,11 @@ export default function AgentOptionsDialog({
     <Modal title={`Change Agent Options · ${name}`} onClose={onClose} medium>
       <div className="agent-options-dialog">
         <p>
-          Tick what this Server should allow, then run the command on it.
-          {currentEdition().product} cannot switch these on itself, so a
-          compromised account cannot give itself more access.
+          Tick what this Server should allow, then run the command on it.{" "}
+          <span className="help-text">
+            {currentEdition().product} cannot switch these on itself, so a
+            compromised account cannot give itself more access.
+          </span>
         </p>
         <ErrorBox error={error} />
         {servers && !host && (
@@ -185,7 +187,7 @@ export default function AgentOptionsDialog({
               current={current}
               method={method}
             />
-            <p className="muted small">
+            <p className="muted small help-text">
               Other settings, such as stack directories, checkouts and
               Core&rsquo;s certificate authority, are kept as they are.
             </p>

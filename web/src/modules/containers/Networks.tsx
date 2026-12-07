@@ -302,7 +302,7 @@ export default function Networks({
           title="Connect an Environment First"
           action={onConnect && <AddEnvironment onClick={onConnect} primary />}
         >
-          Networks appear here once a Docker engine is connected.
+          No Docker engine is connected yet.
         </Empty>
       </>
     );

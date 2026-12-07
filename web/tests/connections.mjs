@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import http from "node:http";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Connection resources against the real server: creating a resource from a
 // built-in type with a secret that never comes back, editing it while the
@@ -69,11 +70,11 @@ const { context, page } = await open();
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("cn-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("cn-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-cn-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -106,13 +107,16 @@ try {
     page.getByRole("heading", { name: "Connections" }),
   ).toBeVisible();
   await expect(page.getByText("No resources yet")).toBeVisible();
-  await page.getByRole("button", { name: "New resource" }).click();
+  await page.getByRole("button", { name: "New resource" }).first().click();
   const inspector = page.getByRole("region", { name: "New resource" });
   await inspector.getByLabel("Name").fill("acme-api");
   await inspector.getByLabel("Type").selectOption({ label: "HTTP API" });
   await inspector.getByLabel("Base address *").fill("https://acme.example");
   await inspector.getByLabel("Authorization header").fill(secret);
-  await inspector.getByRole("button", { name: "Create resource" }).click();
+  await inspector
+    .getByRole("button", { name: "Create resource" })
+    .first()
+    .click();
   const table = page.getByRole("table", { name: "Resources" });
   await expect(table).toContainText("acme-api");
   await expect(table).toContainText("1 stored");
@@ -192,15 +196,15 @@ try {
   await page.goto(base + "/#Shared%20configuration");
   const backends = page.getByRole("region", { name: "Secret backends" });
   await expect(backends.getByText("No secret backends")).toBeVisible();
-  await backends.getByRole("button", { name: "Add backend" }).click();
+  await backends.getByRole("button", { name: "Add backend" }).first().click();
   const form = page.getByRole("dialog");
-  await form.getByLabel("Name", { exact: true }).fill("vault");
+  await form.getByLabel(fieldLabel("Name")).fill("vault");
   await form
     .getByLabel("Address")
     .fill(`http://127.0.0.1:${fakeVault.address().port}`);
   await form.getByLabel("Vault token").fill("vault-browser-token");
-  await form.getByLabel("Default").check();
-  await form.getByRole("button", { name: "Add backend" }).click();
+  await form.getByLabel("Default backend for bao:// references").check();
+  await form.getByRole("button", { name: "Add backend" }).first().click();
   const backendTable = page.getByRole("table", { name: "Secret backends" });
   await expect(backendTable).toContainText("HashiCorp Vault");
   await expect(backendTable).toContainText("Default");

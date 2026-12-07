@@ -28,6 +28,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/platform"
 )
 
@@ -267,6 +268,9 @@ func pathStat(ctx context.Context, e *containers.Engine, id, p string) (dir bool
 type source struct {
 	kind, id, name, project, env string
 	hostFiles                    []string
+	// scripted is a Stack with Stack commands (stacks.StackCommand), which
+	// run programs on the Server they are on.
+	scripted bool
 }
 
 func (m *Module) source(ctx context.Context, in Request) (source, error) {
@@ -280,12 +284,10 @@ func (m *Module) source(ctx context.Context, in Request) (source, error) {
 		s.project = s.name
 		if sealed != "" {
 			if raw, err := m.Vault.Open(sealed); err == nil {
-				var c struct {
-					Source    string   `json:"source"`
-					HostFiles []string `json:"hostFiles"`
-				}
+				var c stacks.Configuration
 				if json.Unmarshal([]byte(raw), &c) == nil && c.Source == "host" {
 					s.hostFiles = c.HostFiles
+					s.scripted = c.HasScripts()
 				}
 			}
 		}
@@ -581,6 +583,18 @@ func (m *Module) planHandler(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, p)
 }
 
+// mayMoveCommands: a Stack's commands run programs on its Server, so moving
+// a Stack with commands takes what setting them on the destination takes.
+func mayMoveCommands(r *http.Request, s source, destination string) error {
+	if s.kind != "stack" || !s.scripted {
+		return nil
+	}
+	if err := stacks.MayChangeCommands(r, destination, s.id); err != nil {
+		return errors.New("This Stack runs commands on its Server. " + err.Error())
+	}
+	return nil
+}
+
 func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -599,6 +613,10 @@ func (m *Module) start(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if err := mayMoveCommands(r, s, in.Destination); err != nil {
+		platform.Error(w, 403, err.Error())
 		return
 	}
 	if len(p.Blockers) > 0 {

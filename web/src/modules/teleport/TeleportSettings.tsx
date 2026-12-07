@@ -95,10 +95,8 @@ export function TeleportSettings() {
           Connect Cluster
         </button>
       </div>
-      <p className="muted">
-        Optional. Open Server terminals through Teleport, answer Teleport access
-        requests in Approvals and read Teleport&apos;s audit log into Audit and
-        Observe. Everything else works without it.
+      <p className="muted help-text">
+        Optional. Use Teleport for terminals, access requests and its audit log.
       </p>
       <ErrorBox error={error} />
       {list === null ? (
@@ -399,7 +397,9 @@ function ConnectionDialog({
                 />
                 <span>
                   {label}
-                  <small>{why ? why : hint}</small>
+                  <small className={why ? undefined : "help-text"}>
+                    {why ? why : hint}
+                  </small>
                 </span>
               </label>
             );
@@ -445,7 +445,7 @@ function ConnectionDialog({
             {form.connectAs !== "user" && (
               <Field
                 label="Service logins"
-                hint="Comma-separated logins WeManageIt's own identity may use, such as deploy."
+                hint="Comma-separated logins, such as deploy."
               >
                 <input
                   value={form.serviceLogins.join(", ")}
@@ -465,7 +465,7 @@ function ConnectionDialog({
         {form.useRequests && (
           <Field
             label="Default approvers"
-            hint="Comma-separated group names that answer requests no Approval Rule fits. Empty: administrators."
+            hint="Comma-separated group names. Empty: administrators."
           >
             <input
               value={form.defaultApprovers.join(", ")}
@@ -606,10 +606,9 @@ function NodesDialog({
   }
   return (
     <Modal title={"Nodes · " + connection.name} onClose={onClose} wide>
-      <p className="muted">
-        Nodes match a Server by the <code>wemanageit/server</code> label (the
-        Server&apos;s ID or name), then by host name, then by address. Map one
-        by hand to override that.
+      <p className="muted help-text">
+        Nodes match a Server by the <code>wemanageit/server</code> label, then
+        by host name, then by address. Map one by hand to override that.
       </p>
       <ErrorBox error={error} />
       {nodes === null ? (
@@ -736,10 +735,9 @@ function RulesDialog({
   return (
     <Modal title={"Approval Rules · " + connection.name} onClose={onClose} wide>
       <form onSubmit={save}>
-        <p className="muted">
-          The first rule whose match fits a requested role or resource (such as{" "}
-          <code>prod-*</code> or <code>node/db-*</code>) names the groups that
-          approve it. Requests no rule fits go to the default approvers.
+        <p className="muted help-text">
+          The first rule that fits a requested role or resource (such as{" "}
+          <code>prod-*</code>) names the groups that approve it.
         </p>
         {stale && (
           <p className="muted" role="status">

@@ -196,7 +196,6 @@ export default function Kubernetes({
         <ResourceHeader
           crumbs={[{ label: "Infrastructure" }, { label: "Kubernetes" }]}
           title="Kubernetes"
-          meta="Clusters reached through their API or the WeManageIt agent"
         />
         <Empty
           title="No Clusters Connected"
@@ -210,9 +209,7 @@ export default function Kubernetes({
             )
           }
         >
-          Connect a cluster from Environments with its API address and a token,
-          by importing a kubeconfig, or by running the WeManageIt agent inside
-          the cluster.
+          Connect a cluster with an API token, a kubeconfig or the agent.
         </Empty>
       </div>
     );
@@ -731,7 +728,7 @@ function ClusterTab({
             </ul>
           )}
         </Panel>
-        <Panel title="Namespaces" meta="Open one to see its workloads">
+        <Panel title="Namespaces">
           <ul className="chip-list">
             {overview.namespaces.map((n) => (
               <li key={n}>

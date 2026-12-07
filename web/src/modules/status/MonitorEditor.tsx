@@ -308,29 +308,27 @@ export default function MonitorEditor({
               />
             )}
             {type === "push" && (
-              <p className="st-quiet">
+              <p className="st-quiet help-text">
                 The service reports in by requesting a push URL, which appears
                 once you save. Without a push within the interval, the monitor
                 is down.
               </p>
             )}
             {type === "group" && (
-              <p className="st-quiet">
+              <p className="st-quiet help-text">
                 A group is down when any monitor in it is down. Put monitors in
                 it from their own Organize section.
               </p>
             )}
             {type === "manual" && (
-              <p className="st-quiet">
+              <p className="st-quiet help-text">
                 Nothing is checked: operators set the state by hand, with a
                 note.
               </p>
             )}
             {["system-service", "pm2", "tailscale-ping"].includes(type) && (
               <p className="st-quiet">
-                This check runs on an agent started with <code>-uptime</code>.
-                Until agent checks arrive, it reports that no agent is
-                available.
+                This check needs an agent started with <code>-uptime</code>.
               </p>
             )}
           </Section>
@@ -359,6 +357,7 @@ export default function MonitorEditor({
             <div className="form-grid">
               <Field
                 label="Check every (seconds)"
+                keepHint
                 hint={
                   type === "push"
                     ? "How often the service must report in; up to 30 days."
@@ -396,6 +395,7 @@ export default function MonitorEditor({
               </Field>
               <Field
                 label="Timeout (seconds)"
+                keepHint
                 hint="At most 80% of the interval. Empty uses 80%, capped at 48 seconds."
               >
                 <input
@@ -585,17 +585,16 @@ export default function MonitorEditor({
             </Section>
           )}
           <Section id="mon-notify" title="Notifications">
-            <p className="st-quiet">
-              Tick the Alerters this monitor tells when it goes down, comes back
-              up and, if set under Timing, while it stays down; and when its
-              certificate or domain is about to expire. With none ticked,
-              Alerters whose rules select uptime alerts still receive them.
+            <p className="st-quiet help-text">
+              Tick the Alerters this monitor tells when it goes down or comes
+              back up. With none ticked, Alerters whose rules select uptime
+              alerts still receive them.
             </p>
             {alerterList === null ? (
               <LoadingPlaceholder label="Loading Alerters…" />
             ) : alerterList.length === 0 ? (
               <p className="st-quiet">
-                No Alerters yet. Add them under Overview → Alerts → Add Alerter.
+                No Alerters yet. Add them under Overview → Alerts.
               </p>
             ) : (
               <fieldset className="st-tag-pick">
@@ -1237,6 +1236,7 @@ function ResourcePicker({
       )}
       <Field
         label={thing}
+        keepHint
         hint={
           error ||
           (options && options.length === 0 && (!scoped || scope)

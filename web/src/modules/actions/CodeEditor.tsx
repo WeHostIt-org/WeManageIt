@@ -293,8 +293,7 @@ export default function CodeEditor({
       editor.current?.updateOptions({
         fontSize: readingFontSize(),
         cursorBlinking:
-          document.documentElement.dataset.reduceMotion === "true" ||
-          matchMedia("(prefers-reduced-motion: reduce)").matches
+          document.documentElement.dataset.reduceMotion === "true"
             ? "solid"
             : "blink",
       });

@@ -704,7 +704,7 @@ function Findings({
           }
         >
           {state === "open"
-            ? "Nothing open matches. A finding shows here once a scan matches an advisory."
+            ? "Nothing open matches."
             : "Nothing matches these filters."}
         </Empty>
       )}
@@ -927,7 +927,7 @@ export default function Vulnerabilities({
       <SectionTitle
         eyebrow="KNOW YOUR EXPOSURE"
         title="Vulnerabilities"
-        description="Known vulnerabilities in the images your Servers run and in their packages, prioritized by exploitation, exposure and criticality."
+        description="Known vulnerabilities in your Servers' images and packages, prioritized by exploitation, exposure and criticality."
         action={
           admin && (
             <button

@@ -43,7 +43,7 @@ export function collaborate(
       rules.push(
         `.yRemoteSelection-${client}{background:${color}33}`,
         `.yRemoteSelectionHead-${client}{position:absolute;border-left:2px solid ${color};height:100%}`,
-        `.yRemoteSelectionHead-${client}::after{position:absolute;top:-1.3em;left:-2px;padding:0 4px;border-radius:3px;font-size:11px;white-space:nowrap;color:#0f1215;background:${color};content:"${peerLabel(user.name ?? "")}"}`,
+        `.yRemoteSelectionHead-${client}::after{position:absolute;top:-1.3em;left:-2px;padding:0 4px;border-radius:3px;font-size:0.75rem;white-space:nowrap;color:#0f1215;background:${color};content:"${peerLabel(user.name ?? "")}"}`,
       );
     });
     style.textContent = rules.join("\n");

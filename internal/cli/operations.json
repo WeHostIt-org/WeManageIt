@@ -6524,7 +6524,7 @@
     "Method": "PUT",
     "Path": "/api/stacks/{id}",
     "Title": "Update a Compose stack",
-    "Note": "Include current version when supplying configuration. Name/environment are immutable.",
+    "Note": "Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands and where they run. When the old or new configuration has a script action, changing workingDirectory, source, hostFiles or hostEnvFiles counts as changing the commands (403 otherwise).",
     "Access": "admin",
     "Input": "StackInput",
     "Output": "IDVersion",
@@ -6607,7 +6607,7 @@
     "Method": "POST",
     "Path": "/api/stacks/working-directories",
     "Title": "Adopt Git Stacks' running directories",
-    "Note": "For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.",
+    "Note": "For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. ids limits it to those Stacks. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.",
     "Access": "admin",
     "Input": "AdoptDirectoriesInput",
     "Output": "AdoptedDirectory[]",
@@ -6671,6 +6671,20 @@
     "Status": 200
   },
   {
+    "Name": "keepFilesChangedOnServer",
+    "Method": "POST",
+    "Path": "/api/stacks/{id}/drift/propose",
+    "Title": "Keep files changed on the Server",
+    "Note": "Reads the Server's versions of paths (files the deployed commit tracks; at most 50; never the Stack's env files) through the agent, commits them on a new branch and opens a merge or pull request into the Stack's branch with the repository's account, which needs a token. Nothing is committed to the Stack's branch itself. request is false when no request could be opened; url then links to where one can be opened by hand. Audited as stack.drift.propose.",
+    "Access": "admin",
+    "Input": "StackDriftPropose",
+    "Output": "GitChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readStackServicesAndHealth",
     "Method": "GET",
     "Path": "/api/stacks/{id}/services",
@@ -6699,6 +6713,20 @@
     "Status": 200
   },
   {
+    "Name": "suggestStackCommands",
+    "Method": "GET",
+    "Path": "/api/stacks/{id}/commands",
+    "Title": "Suggest Stack commands",
+    "Note": "Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "StackCommandDetection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readComposeServiceLogs",
     "Method": "GET",
     "Path": "/api/stacks/{id}/logs",
@@ -6717,12 +6745,42 @@
     "Method": "GET",
     "Path": "/api/environments/{id}/compose-projects",
     "Title": "Discover Compose projects",
-    "Note": "Uses engine Compose labels; excludes one-off containers.",
+    "Note": "Uses engine Compose labels; excludes one-off containers. tool names Komodo, Portainer or Coolify when their labels show the project came from one.",
     "Access": "admin",
     "Input": "",
     "Output": "ComposeProject[]",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewTakingOverComposeProject",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/compose-projects/{project}/take-over",
+    "Title": "Preview taking over a Compose project",
+    "Note": "What Take Over would save for a Compose project running on the Server: its Compose files, env files and working directory read from its containers' labels (Portainer's paths mapped to its data on the host), the other tool it came from with a warning, or why it cannot be taken over (ready=false, reason).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TakeOverPlan",
+    "Params": [
+      "id",
+      "project"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "takeOverComposeProject",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/compose-projects/{project}/take-over",
+    "Title": "Take over a Compose project",
+    "Note": "Saves a running Compose project as a Stack of its host files in place (same name, files, env files and working directory), without moving files or recreating containers. 409 when it is already a Stack or cannot be taken over. The Server must allow the working directory with WMI_STACK_DIRS before the Stack runs Compose.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TakeOverResult",
+    "Params": [
+      "id",
+      "project"
     ],
     "Status": 200
   },
@@ -7096,6 +7154,18 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "moveWhatUsesRepositoryToAnother",
+    "Method": "POST",
+    "Path": "/api/git/repository-moves",
+    "Title": "Move what uses a repository to another",
+    "Note": "Points Git Stacks (stacks) or everything that uses a repository (from) at the saved repository target. Without apply it is a preview: each Git Stack is ready, adjust (its Compose or env files are missing at its run directory on the branch it would follow; overrides set the branch and run directory per Stack) or blocked. With apply only ready items move, each audited as git.repository.move. Nothing is redeployed and no credential is copied. The deployed commit is kept when the target has it; otherwise needsDeploy. A target with the same remote (sameRemote) is a straight swap. unused lists source repositories nothing uses afterwards; they are never removed automatically. Needs write access to each item and read access to the target.",
+    "Access": "admin",
+    "Input": "GitRepositoryMove",
+    "Output": "GitRepositoryMovePlan",
+    "Params": [],
     "Status": 200
   },
   {
@@ -18201,7 +18271,7 @@
     "Method": "POST",
     "Path": "/api/moves",
     "Title": "Move a workload",
-    "Note": "Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.",
+    "Note": "Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers. 403 for a Stack with Stack commands unless the caller may set commands on the destination Server (an instance administrator acting as themselves who may write to it and deploy the Stack).",
     "Access": "admin",
     "Input": "MoveRequest",
     "Output": "Job",

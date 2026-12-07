@@ -85,6 +85,8 @@ p {
   letter-spacing: normal;
   word-spacing: normal;
 }
+/* data-reduce-motion is set for Minimal motion: chosen in the accessibility
+   panel, or asked for by the operating system when no choice was made. */
 :root[data-reduce-motion="true"] *,
 :root[data-reduce-motion="true"] *::before,
 :root[data-reduce-motion="true"] *::after {
@@ -92,16 +94,6 @@ p {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
 }
 .reading-preferences {
   margin-bottom: var(--space-24);

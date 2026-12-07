@@ -285,11 +285,10 @@ export default function APIExplorer() {
         }
       />
       <ErrorBox error={error} />
-      <div className="api-guide">
+      <div className="api-guide help-text">
         <strong>Use the same permissions everywhere.</strong>
         <p>
-          Requests use your browser session by default. Create role-limited API
-          keys in Security for external integrations. A <code>202</code>{" "}
+          Requests use your browser session by default. A <code>202</code>{" "}
           response means work was queued; follow its execution before retrying.
         </p>
       </div>
@@ -350,7 +349,7 @@ export default function APIExplorer() {
           </div>
           <h2>{endpoint.summary}</h2>
           <Badge>{endpoint["x-access"]}</Badge>
-          <p>
+          <p className={endpoint.description ? undefined : "help-text"}>
             {endpoint.description ||
               "Uses the workspace's standard authentication, validation and error responses."}
           </p>
@@ -485,10 +484,9 @@ export default function APIExplorer() {
           {isSocket && (
             <div className="api-stream">
               <h3>Watch an Execution</h3>
-              <p>
-                Uses your browser session. Shows the current job, then changed
-                snapshots every two seconds. Reconnect manually to read the
-                latest state after a disconnect.
+              <p className="help-text">
+                Shows the current job, then changed snapshots every two seconds.
+                Reconnect to read the latest state after a disconnect.
               </p>
               <Field label="Execution ID">
                 <input
@@ -533,7 +531,6 @@ export default function APIExplorer() {
           )}
           <details className="api-models">
             <summary>Data Models</summary>
-            <p>JSON Schema definitions used by this endpoint contract.</p>
             <pre>{JSON.stringify(spec.components.schemas, null, 2)}</pre>
           </details>
         </section>

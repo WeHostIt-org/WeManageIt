@@ -107,7 +107,6 @@ function SubscriberList({ user, tab }: { user: User; tab: string }) {
     <div className="workspace-page notify-page">
       <ResourceHeader
         title="Subscribers"
-        meta="People and outside contacts who receive notifications, with their audiences."
         actions={
           admin && (
             <button className="primary" onClick={() => setAdding(true)}>
@@ -588,7 +587,7 @@ function AudiencesTab({
             {trash
               ? "Trash is empty."
               : list.length === 0
-                ? "No audiences yet. An audience names a set of people for Send steps."
+                ? "No audiences yet."
                 : "No audiences match the filters."}
           </p>
         ) : (
@@ -910,7 +909,8 @@ function AudienceDialog({
             </Field>
             <Field
               label="Resource"
-              hint="The resource's ID, as on the Access page. Reaches everyone granted on it, directly or through a group."
+              keepHint
+              hint="The resource's ID, as on the Access page."
             >
               <input
                 className="notify-mono"
@@ -1257,10 +1257,7 @@ function ExternalMethods({
       {!methods ? (
         <LoadingPlaceholder label="Loading…" inset />
       ) : methods.length === 0 ? (
-        <p className="notify-pad">
-          No contact methods yet. Add an email address, a phone number for SMS,
-          or a chat or push destination to reach {sub.name}.
-        </p>
+        <p className="notify-pad">No contact methods yet.</p>
       ) : (
         <TableWrap>
           <table className="notify-table" aria-label="Contact methods">
@@ -1351,7 +1348,7 @@ function ExternalMethods({
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad">
+      <p className="muted notify-small notify-pad help-text">
         Only a masked hint of each address is shown. Messages to {sub.name} end
         with an Unsubscribe link for the method they went to.
       </p>
@@ -1472,7 +1469,7 @@ function PersonMethods({ sub, admin }: { sub: Subscriber; admin: boolean }) {
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad">
+      <p className="muted notify-small notify-pad help-text">
         {sub.name} sets these on My Notifications and My On-Call.
       </p>
     </Panel>
@@ -1540,9 +1537,11 @@ function SubscriberPreferences({
       <Panel title="Preferences" flush>
         <ReadOnlyPreferences prefs={saved} />
         <p className="muted notify-small notify-pad">
-          {sub.kind === "user"
-            ? `${sub.name} sets these on My Notifications.`
-            : "Only administrators change an external subscriber's preferences."}{" "}
+          <span className="help-text">
+            {sub.kind === "user"
+              ? `${sub.name} sets these on My Notifications.`
+              : "Only administrators change an external subscriber's preferences."}{" "}
+          </span>
           Quiet Hours:{" "}
           {saved.quietHours
             ? `${saved.quietHours.start}–${saved.quietHours.end}`
@@ -1585,7 +1584,7 @@ function SubscriberPreferences({
         </p>
       )}
       <TableWrap>
-        <table className="notify-matrix">
+        <table className="notify-matrix" data-grid>
           <caption className="sr-only">
             Which formats and levels reach {sub.name}, by event type
           </caption>
@@ -1720,7 +1719,7 @@ function ReadOnlyPreferences({ prefs }: { prefs: Preferences }) {
   };
   return (
     <TableWrap>
-      <table className="notify-matrix">
+      <table className="notify-matrix" data-grid>
         <thead>
           <tr>
             <th scope="col">Event Types</th>
@@ -1806,7 +1805,7 @@ function Deliveries({ sub }: { sub: Subscriber }) {
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad">
+      <p className="muted notify-small notify-pad help-text">
         The last 200 messages to {sub.name}'s contact methods. Inbox messages
         are on their bell.
       </p>

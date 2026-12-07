@@ -201,8 +201,7 @@ export default function WorkspaceHome({
         />
         <Invitations invitations={invitations} onAnswered={onAnswered} />
         <Empty title="You Are Not a Member of a Workspace">
-          An administrator or workspace admin can invite you. Invitations appear
-          here.
+          An administrator or workspace admin can invite you.
         </Empty>
       </>
     );
@@ -337,9 +336,11 @@ export default function WorkspaceHome({
         !error && <LoadingPlaceholder label="Loading…" />
       ) : items.length === 0 ? (
         <Empty title="This Workspace Is Empty">
-          {workspace.role === "owner"
-            ? "Create Actions, Procedures and Schedules while this workspace is selected, or move items here."
-            : "Administrators add Actions, Procedures and Schedules to it."}
+          <span className="help-text">
+            {workspace.role === "owner"
+              ? "Create items while this workspace is selected, or move items here."
+              : "Administrators add Actions, Procedures and Schedules to it."}
+          </span>
         </Empty>
       ) : shown.length === 0 ? (
         <p className="muted">No items match these filters.</p>

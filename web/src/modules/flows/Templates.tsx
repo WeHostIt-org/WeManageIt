@@ -277,7 +277,7 @@ export function TemplateGallery({
           ) : shown.length === 0 ? (
             <p className="muted">
               {tab === "library" && !inTab.length
-                ? "No templates in this workspace yet. Save a Builder Flow as a template, or copy a built-in one."
+                ? "No templates in this workspace yet."
                 : "No templates match."}
             </p>
           ) : (
@@ -519,7 +519,6 @@ export function SaveTemplateDialog({
         <ErrorBox error={error} />
         {!existing && (
           <p className="muted small">
-            Saves this Flow's nodes to the workspace's template library.
             Credentials, pinned test data and the Error Flow are left out.
           </p>
         )}
@@ -664,8 +663,8 @@ export function ImportDialog({
               {counts.unconverted === 1
                 ? "1 node has"
                 : `${counts.unconverted} nodes have`}{" "}
-              no WeManageIt equivalent. They are kept on the canvas as disabled
-              placeholders, with their connections, so you can replace them.
+              no WeManageIt equivalent. They are kept as disabled placeholders
+              so you can replace them.
             </p>
           )}
           <TableWrap>
@@ -728,7 +727,7 @@ export function ImportDialog({
         <div className="tpl-stack">
           <p className="muted small">
             {tab === "n8n"
-              ? "Import workflows exported from n8n. Paste the exported JSON or choose the file. Credentials are never imported; nothing runs."
+              ? "Credentials are never imported; nothing runs."
               : "Opens an OpenFlow document as a new Outline Flow; save to keep it."}
           </p>
           <Field

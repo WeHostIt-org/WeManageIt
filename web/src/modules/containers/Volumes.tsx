@@ -114,7 +114,7 @@ function CreateVolume({
         <div className="form-grid">
           <Field
             label="Driver options"
-            hint="key=value, one per line. For NFS with the local driver: type=nfs, o=addr=10.0.0.5,rw and device=:/exports/data."
+            hint="key=value, one per line, such as type=nfs."
           >
             <textarea
               className="mono"
@@ -342,7 +342,7 @@ export default function Volumes({
           title="Connect an Environment First"
           action={onConnect && <AddEnvironment onClick={onConnect} primary />}
         >
-          Volumes appear here once a Docker engine is connected.
+          No Docker engine is connected yet.
         </Empty>
       </>
     );
@@ -473,7 +473,9 @@ export default function Volumes({
                 ) : undefined
               }
             >
-              Create a volume, or deploy a container with a named volume.
+              <span className="help-text">
+                Create a volume, or deploy a container with a named volume.
+              </span>
             </Empty>
           ))}
       </TableWrap>
@@ -572,9 +574,8 @@ export default function Volumes({
             }}
           >
             <p className="muted">
-              Docker cannot add a mount to an existing container, so it is
-              replaced with the same settings plus this mount. It restarts if it
-              was running.
+              The container is replaced with the same settings plus this mount,
+              and restarts if it was running.
             </p>
             <Field label="Container">
               <select

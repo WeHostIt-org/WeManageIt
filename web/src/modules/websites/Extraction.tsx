@@ -101,11 +101,10 @@ export function ExtractionPanel({
       <div className="panel-heading">
         <div>
           <h2 id="extraction-title">Content Extraction</h2>
-          <p className="muted small">
-            Claude reads the site's pages and components and proposes content
-            files in <span className="mono-inline">{site.contentDir}</span>,
-            changing the components to read them so the site looks the same.
-            Nothing changes until you add the proposal to the draft.
+          <p className="muted small help-text">
+            Claude proposes content files in{" "}
+            <span className="mono-inline">{site.contentDir}</span>. Nothing
+            changes until you add the proposal to the draft.
           </p>
         </div>
         <button
@@ -297,10 +296,12 @@ export function AISettingsPanel() {
           <h2 id="ai-settings">Content Extraction</h2>
           {saved && <span className="muted small">Saved</span>}
         </div>
+        <p className="muted small help-text">
+          Administrators can ask Claude to propose content files for a site.
+        </p>
         <p className="muted small">
-          Administrators can ask Claude to propose content files for a site from
-          its Onboarding report. The site's source is sent to the Claude API;
-          images, dependencies and build output are not.
+          The site's source is sent to the Claude API; images, dependencies and
+          build output are not.
         </p>
         <ErrorBox error={error} />
         <label className="check">

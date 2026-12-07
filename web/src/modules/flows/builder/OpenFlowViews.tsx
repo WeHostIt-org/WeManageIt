@@ -75,9 +75,11 @@ export function ConvertPreview({
     <section className="bn-convert" aria-label="Builder preview">
       <div className="bn-convert-head">
         <p>
-          This is an Outline Flow. Here is how it looks in the Builder.
-          Converting makes it a Builder Flow and keeps the current version, so
-          Versions → Restore undoes it.
+          This is an Outline Flow. Here is how it looks in the Builder.{" "}
+          <span className="help-text">
+            Converting keeps the current version, so Versions → Restore undoes
+            it.
+          </span>
         </p>
         <button
           type="button"
@@ -184,7 +186,7 @@ export function OpenFlowJson({ definition }: { definition: OpenFlow }) {
         >
           <Copy size={15} /> Copy
         </button>
-        <span className="muted small">
+        <span className={"muted small" + (copied ? "" : " help-text")}>
           {copied ||
             "Edit an Outline Flow in the Outline view, or import a document with Import."}
         </span>

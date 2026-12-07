@@ -299,8 +299,9 @@ export default function Approvals({ workspace }: { workspace?: string }) {
       </div>
       {!loading && list.length === 0 ? (
         <Empty title={all ? "No Approvals Yet" : "Nothing Waits for You"}>
-          Workflows wait with approval() and Flows with approval steps; what
-          they wait for appears here.
+          <span className="help-text">
+            Workflows wait with approval() and Flows with approval steps.
+          </span>
         </Empty>
       ) : (
         <div className="approval-list">

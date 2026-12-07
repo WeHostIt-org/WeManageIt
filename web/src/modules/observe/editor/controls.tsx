@@ -72,6 +72,10 @@ export function Section({
   );
 }
 
+// hintClass hides a long hint (8 or more words) with Help off, as Field does.
+const hintClass = (hint: string) =>
+  hint.trim().split(/\s+/).length >= 8 ? "help-text" : undefined;
+
 // Opt is one labelled option; it hides when the search does not match.
 export function Opt({
   label,
@@ -91,7 +95,7 @@ export function Opt({
     <div className={"oe-opt" + (wide ? " wide" : "")}>
       <label htmlFor={id}>{label}</label>
       <SearchContext.Provider value="">{children(id)}</SearchContext.Provider>
-      {hint && <small>{hint}</small>}
+      {hint && <small className={hintClass(hint)}>{hint}</small>}
     </div>
   );
 }
@@ -240,7 +244,7 @@ export function CheckOpt({
         />
         {label}
       </label>
-      {hint && <small>{hint}</small>}
+      {hint && <small className={hintClass(hint)}>{hint}</small>}
     </div>
   );
 }

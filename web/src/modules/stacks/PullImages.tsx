@@ -31,6 +31,7 @@ export default function PullImages({
   version,
   services,
   initial,
+  scripts,
   onClose,
   onQueued,
 }: {
@@ -42,6 +43,8 @@ export default function PullImages({
   services: string[];
   /** The services chosen when the dialog opens; all when empty. */
   initial: string[];
+  /** The Stack's own Update and Pull commands, when they are scripts. */
+  scripts?: { update?: string; pull?: string };
   onClose: () => void;
   /** onQueued follows a deploy this dialog queued (Recreate, Pull and
    * Redeploy) in the execution dialog. */
@@ -160,6 +163,18 @@ export default function PullImages({
                 </label>
               ))}
             </fieldset>
+          )}
+          {all && scripts?.update && (
+            <p className="notice" role="note">
+              Pull and Redeploy runs the Stack&apos;s script instead of Compose:{" "}
+              <code>{scripts.update}</code>
+            </p>
+          )}
+          {all && scripts?.pull && (
+            <p className="notice" role="note">
+              Pull Images runs the Stack&apos;s script instead of Compose:{" "}
+              <code>{scripts.pull}</code>
+            </p>
           )}
           {all && (
             <ImpactGate

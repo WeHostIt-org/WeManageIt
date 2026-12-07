@@ -14,6 +14,8 @@ import {
 import { useLive } from "../../lib/live";
 import { ReferenceButton, TestReference } from "../connections/SecretReference";
 import { appendReference } from "../connections/references";
+import { cleanCommands } from "./commands";
+import { StackCommands } from "./StackCommands";
 export const emptyConfiguration = (): StackConfiguration => ({
   source: "editor",
   files: [],
@@ -80,10 +82,24 @@ export function cleanConfiguration(c: StackConfiguration): StackConfiguration {
   } else {
     delete out.git;
     delete out.envFilePath;
-    delete out.workingDirectory;
     delete out.additionalEnvFiles;
     delete out.webhook;
-    if (c.source !== "host") out.preBuild = false;
+    if (c.source === "host") {
+      out.workingDirectory = (c.workingDirectory || "")
+        .trim()
+        .replace(/\/+$/, "");
+      out.hostEnvFiles = trimmed(c.hostEnvFiles || []);
+      const commands = cleanCommands(c.commands);
+      if (commands) out.commands = commands;
+      else delete out.commands;
+    } else {
+      delete out.workingDirectory;
+      out.preBuild = false;
+    }
+  }
+  if (c.source !== "host") {
+    delete out.hostEnvFiles;
+    delete out.commands;
   }
   return out;
 }
@@ -95,18 +111,20 @@ function SettingRow({
   id,
   title,
   description,
+  keep,
   children,
 }: {
   id: string;
   title: string;
   description: ReactNode;
+  keep?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="stack-setting" id={id}>
       <div className="stack-setting-text">
         <h4>{title}</h4>
-        <p>{description}</p>
+        <p className={keep ? undefined : "help-text"}>{description}</p>
       </div>
       <div className="stack-setting-control">{children}</div>
     </div>
@@ -170,9 +188,8 @@ function OverrideFiles({
           Add File
         </button>
       </div>
-      <p className="muted small">
-        Files merge after compose.yaml in the order below. Uploads copy YAML
-        into the editor.
+      <p className="muted small help-text">
+        Files merge after compose.yaml in the order below.
       </p>
       {value.files.map((file, i) => (
         <div className="stack-override" key={i}>
@@ -310,8 +327,8 @@ function ImageUpdates({ stack }: { stack: Stack }) {
       <p className="muted small">
         {checks
           ? checks.enabled
-            ? `Image update checks run every ${checks.intervalMinutes} minutes for every Server, so new images for this Stack are found and notified.`
-            : "Image update checks are off. Turn them on under Image Updates to find new images."
+            ? `Image update checks run every ${checks.intervalMinutes} minutes.`
+            : "Image update checks are off. Turn them on under Image Updates."
           : "Loading image update checks…"}
       </p>
       <Check
@@ -541,7 +558,8 @@ function WebhookSecret({
       </div>
       <Field
         label="Custom secret"
-        hint="24–256 characters, such as the secret a migrated webhook already sends. It is not shown again."
+        keepHint
+        hint="24 to 256 characters. It is not shown again."
       >
         <input
           type="password"
@@ -613,7 +631,8 @@ function WorkingDirectory({
     <>
       <Field
         label="Working directory"
-        hint="An absolute path on the Server ending with the run directory, such as /etc/komodo/stacks/blog/deploy. The agent must allow it with WMI_STACK_DIRS."
+        keepHint
+        hint="An absolute path on the Server. The agent must allow it with WMI_STACK_DIRS."
       >
         <input
           value={value}
@@ -709,7 +728,8 @@ export function StackSettings({
             <SettingRow
               id="stack-server"
               title="Server"
-              description="The Server this Stack runs on. It cannot change once saved; Move takes a Stack to another Server with its data."
+              keep
+              description="It cannot change once saved; Move takes a Stack to another Server."
             >
               {server}
             </SettingRow>
@@ -771,6 +791,7 @@ export function StackSettings({
                     </Field>
                     <Field
                       label="Commit"
+                      keepHint
                       hint="A full 40-character SHA pins the Stack to it."
                     >
                       <input
@@ -807,7 +828,7 @@ export function StackSettings({
               title="Compose Files"
               description={
                 git
-                  ? "Compose runs in the run directory with each file, in merge order, so relative paths, env_file, configs, includes and build contexts resolve. Files stay in a project directory on the Server between deploys."
+                  ? "Compose runs in the run directory, so relative paths resolve. Files stay on the Server between deploys."
                   : value.source === "host"
                     ? "Files on the Server, merged in order. The first file's directory is the project directory."
                     : "compose.yaml and its override files, merged in order."
@@ -828,7 +849,8 @@ export function StackSettings({
                   </Field>
                   <Field
                     label="File paths"
-                    hint="One Compose file per line, relative to the run directory, passed with -f in order (up to 8)."
+                    keepHint
+                    hint="One Compose file per line, relative to the run directory (up to 8)."
                   >
                     <textarea
                       rows={3}
@@ -842,24 +864,43 @@ export function StackSettings({
                   </Field>
                 </>
               ) : value.source === "host" ? (
-                <Field
-                  label="Host Compose files"
-                  hint="One absolute Linux path per line, in merge order. Files are read on the agent host, or inside Core for its local socket. Relative paths use the first file’s directory."
-                >
-                  <textarea
-                    rows={3}
-                    value={value.hostFiles.join("\n")}
-                    onChange={(e) =>
-                      onChange({
-                        ...value,
-                        hostFiles: e.target.value.split("\n"),
-                      })
-                    }
-                    placeholder={
-                      "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
-                    }
-                  />
-                </Field>
+                <>
+                  <Field
+                    label="Host Compose files"
+                    keepHint
+                    hint="One absolute Linux path per line, in merge order."
+                  >
+                    <textarea
+                      rows={3}
+                      value={value.hostFiles.join("\n")}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          hostFiles: e.target.value.split("\n"),
+                        })
+                      }
+                      placeholder={
+                        "/opt/my-app/compose.yaml\n/opt/my-app/compose.production.yaml"
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label="Host env files"
+                    hint="Optional. One absolute path per line, such as the project's .env, passed with --env-file before the environment below. A missing file is skipped."
+                  >
+                    <textarea
+                      rows={2}
+                      value={(value.hostEnvFiles ?? []).join("\n")}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          hostEnvFiles: e.target.value.split("\n"),
+                        })
+                      }
+                      placeholder="/opt/my-app/.env"
+                    />
+                  </Field>
+                </>
               ) : (
                 <>
                   {editor}
@@ -878,7 +919,8 @@ export function StackSettings({
             >
               <Field
                 label="Stack .env contents"
-                hint="One KEY=value per line; quotes and comments are supported on a single line. These values are encrypted in storage. Compose/Docker control variables are reserved."
+                keepHint
+                hint="One KEY=value per line. Compose and Docker control variables are reserved."
               >
                 <textarea
                   rows={5}
@@ -900,7 +942,7 @@ export function StackSettings({
                     })
                   }
                 />
-                <small className="muted">
+                <small className="muted help-text">
                   A KEY=bao://… line is read from OpenBao at each deploy and
                   never stored with the Stack.
                 </small>
@@ -909,7 +951,8 @@ export function StackSettings({
                 <>
                   <Field
                     label="Env file path"
-                    hint="Relative to the run directory; .env when empty. A file there in the repository is replaced when the environment is set."
+                    keepHint
+                    hint="Relative to the run directory; .env when empty. A repository file at this path is replaced."
                   >
                     <input
                       value={value.envFilePath || ""}
@@ -939,7 +982,7 @@ export function StackSettings({
                       Add Env File
                     </button>
                   </div>
-                  <p className="muted small">
+                  <p className="muted small help-text">
                     Repository files passed with --env-file, in order, before
                     the environment above.
                   </p>
@@ -993,7 +1036,8 @@ export function StackSettings({
               )}
               <Field
                 label="Shared value bindings"
-                hint="One ENV_NAME=SHARED_NAME per line. Use ${ENV_NAME} in Compose YAML. Bound values override .env values and are resolved when a run is queued."
+                keepHint
+                hint="One ENV_NAME=SHARED_NAME per line. Use ${ENV_NAME} in Compose YAML."
               >
                 <textarea
                   rows={3}
@@ -1106,7 +1150,7 @@ export function StackSettings({
               <SettingRow
                 id="stack-webhooks"
                 title="Webhooks"
-                description="Let the Git provider deploy this Stack on a push to its branch. Pushes to the repository's own webhook also deploy it."
+                description="Let the Git provider deploy this Stack on a push to its branch."
               >
                 <Check
                   label="Webhook enabled"
@@ -1177,15 +1221,20 @@ export function StackSettings({
             <SettingRow
               id="stack-project"
               title="Project Name"
-              description="The Compose project name. It is the Stack's name and cannot change once saved."
+              keep
+              description="The Stack's name. It cannot change once saved."
             >
               {project}
             </SettingRow>
-            {git && (
+            {(git || value.source === "host") && (
               <SettingRow
                 id="stack-workdir"
                 title="Working Directory"
-                description="For a Stack adopted from another tool, the directory on the Server its containers already run from, so relative bind mounts such as ./data keep their data. Deploys write the repository's files there and keep every file it does not track. Empty uses the projects directory."
+                description={
+                  git
+                    ? "For a Stack adopted from another tool: the directory its containers already run from. Deploys write the repository's files there and keep files it does not track. Empty uses the projects directory."
+                    : "For a project taken over in place, the directory its containers already run from. Compose runs there, so relative paths keep working. Empty uses the first file's directory."
+                }
               >
                 <WorkingDirectory
                   value={value.workingDirectory || ""}
@@ -1196,10 +1245,35 @@ export function StackSettings({
                 />
               </SettingRow>
             )}
+            {value.source === "host" && (
+              <SettingRow
+                id="stack-commands"
+                title="Commands"
+                description={
+                  <span className="help-text">
+                    Each action uses Compose, or the project&apos;s own script
+                    in the working directory, such as mailcow&apos;s update.sh.
+                    Only instance administrators may change them.
+                  </span>
+                }
+              >
+                <StackCommands
+                  value={value}
+                  onChange={onChange}
+                  stack={stack}
+                />
+              </SettingRow>
+            )}
             <SettingRow
               id="stack-arguments"
               title="Extra Args"
-              description={`One option per line. Global: --profile=name, --parallel=4, --compatibility. Deploy: --pull=always, --force-recreate, --no-recreate, --no-deps, --wait, --wait-timeout=120, --no-build, --quiet-pull, --always-recreate-deps, --renew-anon-volumes${value.source === "editor" ? "" : ", --build"}. Deploy, stop and down accept --timeout=30; down accepts --remove-orphans.`}
+              keep
+              description={
+                <>
+                  One option per line.
+                  <span className="help-text">{` Global: --profile=name, --parallel=4, --compatibility. Deploy: --pull=always, --force-recreate, --no-recreate, --no-deps, --wait, --wait-timeout=120, --no-build, --quiet-pull, --always-recreate-deps, --renew-anon-volumes${value.source === "editor" ? "" : ", --build"}. Deploy, stop and down accept --timeout=30; down accepts --remove-orphans.`}</span>
+                </>
+              }
             >
               {["global", "deploy", "stop", "down"].map((action) => (
                 <Field
@@ -1367,10 +1441,9 @@ export function SharedValues({ close }: { close?: () => void }) {
   const content = (
     <>
       <ErrorBox error={error} />
-      <p>
-        Workspace values for container environments, Compose interpolation, and
-        build configuration. Changes affect future submissions; accepted jobs
-        keep their snapshots. Stored secret values are never returned here.
+      <p className="help-text">
+        Values for container environments, Compose interpolation and builds.
+        Changes affect future submissions only.
       </p>
       {!loaded ? (
         <LoadingPlaceholder label="Loading values…" />
@@ -1463,7 +1536,7 @@ export function SharedValues({ close }: { close?: () => void }) {
         {type === "reference" ? (
           <Field
             label="Reference"
-            hint="bao://<mount>/<path>#<key>, read from the default OpenBao or Vault backend each time the value is used."
+            hint="bao://<mount>/<path>#<key>, read from the default backend."
           >
             <div className="sr-field">
               <input

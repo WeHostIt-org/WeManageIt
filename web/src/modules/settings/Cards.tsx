@@ -19,6 +19,7 @@ import {
 } from "../../lib/api";
 import { Badge, ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { pageHash } from "../../lib/workspaces";
+import { useFormErrors } from "../../lib/formErrors";
 import { ResetMFA } from "./ResetMFA";
 import { useSettingsCard } from "./shell";
 
@@ -169,13 +170,13 @@ export function ContainerAccess(props: GeneralProps) {
           />
           Allow administrators to remove containers
         </label>
-        <p className="muted small">
+        <p className="muted small help-text">
           Only standalone containers can be removed; Stack, Compose, Swarm and
-          Kubernetes containers are removed where they are managed. Removal asks
-          for confirmation, and running containers are stopped first.
+          Kubernetes containers are removed where they are managed.
         </p>
         <Field
           label="Who can read logs"
+          keepHint
           hint="Container and Compose service logs can contain sensitive output."
         >
           <select
@@ -230,7 +231,7 @@ export function AccessBoundaries({ admin }: { admin: boolean }) {
         <ShieldCheck size={20} />
         Access Boundaries
       </h3>
-      <div className="role-info">
+      <div className="role-info help-text">
         <strong>Administrator</strong>
         <p>
           Manage every Server, Stack, build, Procedure, user and setting, and
@@ -248,9 +249,8 @@ export function AccessBoundaries({ admin }: { admin: boolean }) {
         </p>
       </div>
       <div className="notice">
-        These are baseline roles. Groups, resource permissions (Read, Execute or
-        Write on Servers, Stacks and other resources, plus Logs, Inspect and
-        Terminal) and role templates refine them per resource.
+        Groups, resource permissions and role templates refine these baseline
+        roles per resource.
         {admin && (
           <>
             {" "}
@@ -275,6 +275,12 @@ export function People({ user }: { user: User }) {
     [busy, setBusy] = useState(false),
     [username, setUsername] = useState(""),
     [resetting, setResetting] = useState<User | null>(null);
+  // Add User's errors show under the field they name.
+  const add = useFormErrors({
+    username: "username",
+    password: "password",
+    role: "role",
+  });
   async function load() {
     try {
       setUsers(await api<User[]>("/users"));
@@ -293,7 +299,7 @@ export function People({ user }: { user: User }) {
     const target = e.currentTarget,
       f = new FormData(target);
     setBusy(true);
-    setError("");
+    add.clear();
     try {
       await api("/users", "POST", {
         username,
@@ -305,7 +311,7 @@ export function People({ user }: { user: User }) {
       await load();
       setNotice("User created.");
     } catch (err) {
-      setError(message(err));
+      add.fail(err);
     } finally {
       setBusy(false);
     }
@@ -356,8 +362,9 @@ export function People({ user }: { user: User }) {
           </div>
         ))}
       </div>
-      <form onSubmit={create}>
-        <Field label="New username">
+      <form ref={add.formRef} onSubmit={create}>
+        <ErrorBox error={add.error} stay />
+        <Field label="New username" {...add.field("username")}>
           <input
             name="username"
             value={username}
@@ -368,7 +375,7 @@ export function People({ user }: { user: User }) {
             autoComplete="off"
           />
         </Field>
-        <Field label="Initial password">
+        <Field label="Initial password" {...add.field("password")}>
           <input
             name="password"
             type="password"
@@ -378,7 +385,7 @@ export function People({ user }: { user: User }) {
             autoComplete="new-password"
           />
         </Field>
-        <Field label="Role">
+        <Field label="Role" {...add.field("role")}>
           <select name="role" defaultValue="viewer">
             <option value="viewer">Viewer</option>
             <option value="operator">Operator</option>
@@ -406,15 +413,19 @@ export function People({ user }: { user: User }) {
 
 /** YourPassword changes your own password, which signs you out. */
 export function YourPassword() {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false),
+  const errs = useFormErrors({
+      current: ["current password", "current"],
+      new: ["new password", "password"],
+    }),
+    error = errs.error;
+  const [busy, setBusy] = useState(false),
     [typed, setTyped] = useState(false);
   useSettingsCard("password", [], () => {}, typed);
   async function change(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setBusy(true);
-    setError("");
+    errs.clear();
     try {
       await api("/me/password", "POST", {
         current: f.get("current"),
@@ -423,7 +434,7 @@ export function YourPassword() {
       setTyped(false);
       window.dispatchEvent(new Event("session-expired"));
     } catch (err) {
-      setError(message(err));
+      errs.fail(err);
     } finally {
       setBusy(false);
     }
@@ -437,9 +448,9 @@ export function YourPassword() {
       <p className="muted">
         Changing your password signs you out on all devices.
       </p>
-      <ErrorBox error={error} />
-      <form onSubmit={change} onInput={() => setTyped(true)}>
-        <Field label="Current password">
+      <ErrorBox error={error} stay />
+      <form ref={errs.formRef} onSubmit={change} onInput={() => setTyped(true)}>
+        <Field label="Current password" {...errs.field("current")}>
           <input
             type="password"
             name="current"
@@ -447,7 +458,7 @@ export function YourPassword() {
             required
           />
         </Field>
-        <Field label="New password">
+        <Field label="New password" {...errs.field("new")}>
           <input
             type="password"
             name="new"
@@ -472,7 +483,7 @@ export function SignIn({ onOpen }: { onOpen: (hash: string) => void }) {
         <UserCog size={20} />
         Sign-In and Security
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         Your authenticator app, passkeys, recovery codes, linked sign-in
         methods, API keys and signed-in sessions.
       </p>

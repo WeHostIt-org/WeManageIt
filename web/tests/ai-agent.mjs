@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // AI in Flows against the real server and a mock Anthropic endpoint: an
 // agent's Tools handle with a node as its tool, the Agent's and the Chat
@@ -126,11 +127,11 @@ async function pick(id) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("ai-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("ai-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-ai-agent-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();

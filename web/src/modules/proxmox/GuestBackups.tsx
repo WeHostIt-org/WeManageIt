@@ -105,10 +105,9 @@ export function GuestBackups({
   return (
     <section aria-label="Guest backups">
       <h3>Backups</h3>
-      <p className="muted">
-        Backups use Proxmox's own vzdump. Snapshot mode keeps the guest running
-        and is application-consistent when the QEMU guest agent freezes its file
-        systems; stop mode shuts it down for a fully consistent copy.
+      <p className="muted help-text">
+        Backups use Proxmox's vzdump. Snapshot mode keeps the guest running;
+        stop mode shuts it down for a fully consistent copy.
       </p>
       <ErrorBox error={error} />
       <div className="form-grid">

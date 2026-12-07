@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -70,11 +71,11 @@ const { default: addFormats } = await import("ajv-formats");
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("api-browser-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("api-browser-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-api-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,
@@ -141,9 +142,9 @@ try {
     role: "viewer",
     days: 1,
   });
-  await navigation().getByRole("button", { name: "API", exact: true }).click();
+  await openPage(page, "API");
   await page
-    .getByRole("heading", { name: "API explorer.", exact: true })
+    .getByRole("heading", { name: "API Explorer", exact: true })
     .waitFor();
   const detail = page.getByRole("region", { name: "Endpoint detail" });
   const endpoints = page.getByRole("complementary", { name: "API endpoints" });
@@ -156,7 +157,7 @@ try {
     page.getByText("No matching endpoints. Try another search or module."),
   ).toBeVisible();
   await page.getByLabel("Search endpoints").fill("");
-  await page.getByLabel("Module", { exact: true }).selectOption("settings");
+  await page.getByLabel(fieldLabel("Module")).selectOption("settings");
   await endpoints.getByRole("button", { name: /PUT/ }).click();
   await expect(
     page.getByRole("button", { name: "Send Request", exact: true }),
@@ -175,12 +176,12 @@ try {
   );
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await page.getByLabel("Authenticate with").selectOption("key");
-  await page.getByLabel("API key", { exact: true }).fill(key.key);
+  await page.getByLabel(fieldLabel("API key")).fill(key.key);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Send Request", exact: true }).click();
   await expect(detail.locator(".api-result")).toContainText("403");
   await page.getByLabel("Authenticate with").selectOption("session");
-  await page.getByLabel("Module", { exact: true }).selectOption("");
+  await page.getByLabel(fieldLabel("Module")).selectOption("");
   await page.getByLabel("Search endpoints").fill("websocket");
   await endpoints
     .getByRole("button", { name: /Open the WebSocket API/ })

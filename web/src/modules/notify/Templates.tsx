@@ -213,7 +213,6 @@ export function Templates({ user }: { user: User }) {
   const header = (
     <ResourceHeader
       title="Templates"
-      meta={`Formats without a template use ${currentEdition().product}'s standard text, as Channels receive today.`}
       actions={
         admin && (
           <>
@@ -253,9 +252,7 @@ export function Templates({ user }: { user: User }) {
           {!list ? (
             <LoadingPlaceholder label="Loading…" inset />
           ) : rows.length === 0 ? (
-            <p className="notify-pad muted">
-              No templates yet. {admin ? "Add Template writes the first." : ""}
-            </p>
+            <p className="notify-pad muted">No templates yet.</p>
           ) : (
             rows.map((r) => (
               <button
@@ -314,8 +311,8 @@ export function Templates({ user }: { user: User }) {
           </Tabs>
         ) : (
           <p className="notify-pad muted">
-            Templates change what Channels receive for an event type. Until
-            there are any, every Channel gets the standard text.
+            No event type chosen. Without a template, every Channel gets the
+            standard text.
           </p>
         )}
       </section>
@@ -586,7 +583,7 @@ function Editor({
                     </button>
                   ))}
                 </span>
-                <small className="muted">
+                <small className="muted help-text">
                   From the preview event, inserted where the cursor is.
                 </small>
               </div>
@@ -694,7 +691,7 @@ function Rendered({ format, p }: { format: Format; p: Preview }) {
               ",\n  …\n}",
             )}
           </pre>
-          <p className="muted notify-small">
+          <p className="muted notify-small help-text">
             The title and body fields of the JSON the webhook receives.
           </p>
         </>
@@ -744,7 +741,8 @@ function AddTemplate({
       >
         <Field
           label="Event Type"
-          hint="An event type or a glob such as alert.* or *. Suggestions come from Event Types."
+          keepHint
+          hint="An event type or a glob such as alert.* or *."
         >
           <input
             className="notify-mono"
@@ -818,7 +816,7 @@ function TrashView({ admin, onBack }: { admin: boolean; onBack: () => void }) {
       <ResourceHeader
         crumbs={[{ label: "Templates", onClick: onBack }, { label: "Trash" }]}
         title="Trash"
-        meta="Templates moved to Trash. Restore brings one back while no other template has its event type and format."
+        meta="Restore works while no other template has its event type and format."
       />
       <ErrorBox error={error} />
       {notice && (

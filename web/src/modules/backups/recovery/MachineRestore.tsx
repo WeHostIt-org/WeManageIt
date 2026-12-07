@@ -111,8 +111,11 @@ export function MachineTargetFields({
       </div>
       {candidates.length === 0 && (
         <p className="muted">
-          No other Server is connected. Create a recovery command under Recovery
-          media, run it in a live system on the machine, and it appears here.
+          No other Server is connected.{" "}
+          <span className="help-text">
+            Create a recovery command under Recovery media and run it in a live
+            system on the machine.
+          </span>
         </p>
       )}
       <ErrorBox error={error} />

@@ -66,10 +66,12 @@ export function EventsPanel({
       >
         <p className="plugin-events-intro">
           {plugin.manifest.name} reports {declared.length} kinds of event.
-          {declared.some((e) => e.alert) &&
-            " Some raise alerts, which reach your Alerters."}{" "}
-          To start a Flow or an Action from an event, add a trigger of kind
-          Plugin event under <a href="#Triggers">Automation › Triggers</a>.
+          <span className="help-text">
+            {declared.some((e) => e.alert) &&
+              " Some raise alerts, which reach your Alerters."}{" "}
+            To start a Flow or an Action from an event, add a trigger of kind
+            Plugin event under <a href="#Triggers">Automation › Triggers</a>.
+          </span>
         </p>
         {error !== null ? (
           <div className="plugin-empty">

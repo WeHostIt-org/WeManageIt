@@ -749,7 +749,8 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
         <>
           <Field
             label="Never ban"
-            hint="Addresses and ranges, one per line: your servers and admin networks. WeManageIt's own address and yours are always protected."
+            keepHint
+            hint="Addresses and ranges, one per line. WeManageIt's own address and yours are always protected."
           >
             <textarea
               rows={5}
@@ -967,8 +968,10 @@ export default function Fail2banPage({
       {fleet && fleet.servers.length === 0 ? (
         <Empty title="No Fail2ban Yet">
           WeManageIt reads Fail2ban on agent-managed Servers with host
-          management turned on (Server → Host). The agent needs -host-root, or
-          Fail2ban running in a container.
+          management turned on.{" "}
+          <span className="help-text">
+            The agent needs -host-root, or Fail2ban running in a container.
+          </span>
         </Empty>
       ) : (
         fleet && (
@@ -1126,7 +1129,7 @@ export default function Fail2banPage({
       <Panel title="Ban and Unban Requests" flush>
         <Requests list={requests} />
       </Panel>
-      <p className="muted">
+      <p className="muted help-text">
         <ShieldCheck size={14} aria-hidden="true" /> Ban spikes, protected
         addresses banned and Fail2ban stopping raise Fail2ban alerts, delivered
         by your Alerters' rules.

@@ -190,9 +190,7 @@ export function NotificationsOverview({ user }: { user: User }) {
           {!overview ? (
             <LoadingPlaceholder label="Loading…" inset />
           ) : overview.recent.length === 0 ? (
-            <p className="notify-pad">
-              No events yet. Alerts appear here as they open and resolve.
-            </p>
+            <p className="notify-pad">No events yet.</p>
           ) : (
             <TableWrap>
               <table className="notify-table" aria-label="Recent events">
@@ -245,8 +243,7 @@ export function Upcoming({
     <div className="workspace-page notify-page">
       <ResourceHeader title={title} meta={upcoming[page]} />
       <Empty title="Coming Soon">
-        This part of Notifications is still being built. Alerts keep being
-        delivered through Channels and their direct rules as before.
+        This part of Notifications is still being built.
       </Empty>
     </div>
   );

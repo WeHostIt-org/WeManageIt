@@ -433,7 +433,7 @@ function FieldInput({
       {f.type === "secret" && (
         <div className="sr-field">
           <ReferenceButton value={value} onPick={onChange} />
-          <small className="muted">
+          <small className="muted help-text">
             Or keep it in OpenBao: a bao:// reference is read each time it is
             used.
           </small>
@@ -867,8 +867,11 @@ function SharedValueInput({
       <small id={hint}>
         {error
           ? `Shared values could not be listed: ${error}`
-          : (f.hint ??
-            "Read from Settings › Shared values each time it is used, so it rotates with your other secrets.")}
+          : (f.hint ?? (
+              <span className="help-text">
+                Read from Settings › Shared values each time it is used.
+              </span>
+            ))}
       </small>
     </div>
   );

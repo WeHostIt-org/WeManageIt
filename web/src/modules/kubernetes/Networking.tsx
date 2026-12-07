@@ -175,6 +175,7 @@ function ServiceDialog({
         </div>
         <Field
           label="Type"
+          keepHint
           hint={
             {
               ClusterIP: "Reachable inside the cluster only.",
@@ -211,6 +212,7 @@ function ServiceDialog({
           <>
             <Field
               label="Send traffic to"
+              keepHint
               hint="The pods whose labels match. Pick a workload or write key=value lines."
             >
               <select
@@ -758,7 +760,7 @@ function RulesPanel({
               />
               <span>
                 {l}
-                <small>{h}</small>
+                <small className="help-text">{h}</small>
               </span>
             </label>
           ))}

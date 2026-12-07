@@ -64,7 +64,18 @@
   --duration-140: 140ms;
   --duration-150: 150ms;
   --duration-160: 160ms;
+  /* Popovers 180ms, panels and sheets 200-260ms, movement 300ms; exits a
+     little faster than entrances. */
+  --duration-180: 180ms;
+  --duration-200: 200ms;
+  --duration-220: 220ms;
+  --duration-260: 260ms;
+  --duration-300: 300ms;
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  /* The everyday ease-out: quick start, gentle settle. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  /* Exits speed up as they leave. */
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 input,
 select,
@@ -668,6 +679,28 @@ td {
   font-size: var(--text-detail);
   font-weight: 400;
 }
+/* Field's error: under the control, an icon and words in the error colour,
+   so it is never told by colour alone; the control takes the same edge. */
+.field .field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  color: var(--status-bad);
+  font-weight: 600;
+}
+.field .field-error svg {
+  flex: none;
+  margin-top: 0.15em;
+}
+.field-invalid > :is(input, select, textarea),
+.field-invalid [aria-invalid="true"] {
+  border-color: var(--status-bad);
+}
+@media (forced-colors: active) {
+  .field .field-error {
+    color: CanvasText;
+  }
+}
 /* The skip link's target: focus lands on the page, not a control. */
 #main-content:focus {
   outline: none;
@@ -931,13 +964,22 @@ td {
   .action-menu-list button:hover:not(:disabled) {
     background: var(--panel);
   }
+  .action-menu-list button[aria-disabled="true"]:hover {
+    background: none;
+  }
 }
 .action-menu-list button.destructive {
   color: var(--status-bad);
 }
-.action-menu-list button:disabled {
+/* An unavailable action stays focusable (aria-disabled) so its reason is
+   read out; it looks and behaves disabled. */
+.action-menu-list button:disabled,
+.action-menu-list button[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
+}
+.action-menu-list button[aria-disabled="true"]:active {
+  transform: none;
 }
 /* Why a menu action is unavailable, under it. */
 .action-menu-list .menu-hint {
@@ -1005,7 +1047,7 @@ td {
 }
 .chart-axis {
   fill: var(--secondary);
-  font-size: 11px;
+  font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
 }
 .chart-line {
@@ -2286,8 +2328,13 @@ td > input[type="checkbox"] {
   color: var(--secondary);
   font-size: var(--text-detail);
 }
-td.numeric {
+/* Numbers in tables: right-aligned with tabular figures. One shared rule;
+   the modules' own .num and .fs-numeric classes use it too. */
+:is(td, th):is(.numeric, .num, .fs-numeric) {
+  text-align: end;
   font-variant-numeric: tabular-nums;
+}
+td.numeric {
   white-space: nowrap;
 }
 .aci-toolbar .button-row {
@@ -2835,9 +2882,6 @@ input[type="file"]::file-selector-button {
   font-size: var(--text-detail);
   font-weight: 400;
 }
-.queue-panel td.num {
-  font-variant-numeric: tabular-nums;
-}
 .queue-charts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
@@ -2945,9 +2989,6 @@ input[type="file"]::file-selector-button {
   color: var(--secondary);
   font-size: var(--text-detail);
   font-weight: 400;
-}
-.instance-workspaces td.num {
-  font-variant-numeric: tabular-nums;
 }
 .instance-bulk {
   display: flex;
@@ -3258,4 +3299,219 @@ input[type="file"]::file-selector-button {
 .state-surface .state-icon {
   flex: none;
   color: var(--state);
+}
+
+/* Message boxes (.error, .success and .notice, styles.css) lead with the
+   same kind of state icon as a state surface, drawn here so every box has
+   it without changing its markup: a blocked circle, a check or an info
+   circle. Errors and successes also take the state surface's border and
+   tint, so neither is told by colour alone and success no longer looks like
+   a neutral notice. */
+:root :is(div, p):is(.error, .success, .notice) {
+  position: relative;
+  padding-left: calc(15px + 1rem + var(--space-8));
+}
+:root :is(div, p):is(.error, .success, .notice)::before {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: calc(13px + 0.22rem);
+  width: 1rem;
+  height: 1rem;
+  background: var(--state, var(--secondary));
+  -webkit-mask: var(--state-mark) center / contain no-repeat;
+  mask: var(--state-mark) center / contain no-repeat;
+}
+:root :is(div, p).error {
+  --state: var(--status-bad);
+  --state-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m4.9 4.9 14.2 14.2'/%3E%3C/svg%3E");
+}
+:root :is(div, p).success {
+  --state: var(--status-good);
+  --state-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E");
+}
+:root :is(div, p).notice {
+  --state-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E");
+}
+:root :is(div, p):is(.error, .success) {
+  border: 1px solid color-mix(in srgb, var(--state) 55%, var(--edge));
+  background: color-mix(in srgb, var(--state) 9%, var(--panel));
+  color: var(--foreground);
+}
+@media (forced-colors: active) {
+  :root :is(div, p):is(.error, .success, .notice)::before {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
+/* Tables on phones. Under 600px wide a list table (lib/tableCards.ts marks
+   it data-cards) restacks as one card per row instead of scrolling
+   sideways: the row's select box and title lead, each other cell follows
+   on its own line with its column's label, and the row's actions close
+   the card (a single menu button sits top right). Header cells with a
+   sort button or select-all box stay above the cards as controls; the
+   rest of the header is kept for screen readers only. Data grids
+   (data-grid) keep scrolling in their own box. */
+@media (max-width: 600px) {
+  :is(.table-wrap, .table-scroll):has(> table[data-cards]) {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  table[data-cards] {
+    display: block;
+    white-space: normal;
+  }
+  table[data-cards] > thead {
+    display: block;
+  }
+  table[data-cards] > thead > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-8);
+    padding-bottom: var(--space-12);
+  }
+  table[data-cards] > thead > tr:has(> [data-control])::before {
+    content: "Sort By" / "";
+    color: var(--muted);
+    font-size: var(--text-detail);
+    font-weight: 600;
+  }
+  table[data-cards]
+    > thead
+    > tr:not(:has(> [data-control] .sort-header))::before {
+    content: none;
+  }
+  table[data-cards] > thead > tr > th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    letter-spacing: 0;
+  }
+  table[data-cards] > thead > tr > th:not([data-control]) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  table[data-cards] > thead .sort-header {
+    min-height: 2.75rem;
+    padding: 0 var(--space-12);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--panel);
+    color: var(--foreground);
+  }
+  table[data-cards]
+    > thead
+    > tr
+    > th:is([aria-sort="ascending"], [aria-sort="descending"])
+    .sort-header {
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  table[data-cards] > thead > tr > th:has(> input[type="checkbox"]) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    flex-basis: 100%;
+    min-height: 2.75rem;
+    order: -1;
+  }
+  table[data-cards] > thead > tr > th:has(> input[type="checkbox"])::after {
+    content: "Select All" / "";
+    font-size: var(--text-detail);
+    color: var(--secondary);
+  }
+  table[data-cards] > tbody {
+    display: grid;
+    gap: var(--space-12);
+  }
+  table[data-cards] > tbody > tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--space-12);
+    row-gap: var(--space-8);
+    padding: var(--space-12) var(--space-16);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-inset);
+    background: var(--panel);
+  }
+  table[data-cards] > tbody > tr > :is(td, th) {
+    grid-column: 1 / -1;
+    position: relative;
+    min-width: 0;
+    padding: 0 0 0 calc(35% + var(--space-12));
+    border: 0;
+    background: none;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] > tbody > tr > :is(td, th)::before {
+    content: attr(data-label) / "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 35%;
+    color: var(--muted);
+    font-size: var(--text-detail);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] > tbody > tr > :is(td, th):empty {
+    display: none;
+  }
+  table[data-cards]
+    > tbody
+    > tr
+    > :is([data-label=""], [data-select], [data-primary], [data-actions]) {
+    padding-left: 0;
+  }
+  table[data-cards]
+    > tbody
+    > tr
+    > :is(
+      [data-label=""],
+      [data-select],
+      [data-primary],
+      [data-actions]
+    )::before {
+    content: none;
+  }
+  table[data-cards] > tbody > tr > [data-select] {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+  }
+  table[data-cards] > tbody > tr > [data-primary] {
+    grid-column: 2 / -1;
+    grid-row: 1;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  table[data-cards] > tbody > tr:not(:has(> [data-select])) > [data-primary] {
+    grid-column-start: 1;
+  }
+  table[data-cards] > tbody > tr:has(> [data-actions="menu"]) > [data-primary] {
+    grid-column-end: 3;
+  }
+  table[data-cards] > tbody > tr > [data-actions="menu"] {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+  }
+  table[data-cards] > tbody > tr > [data-actions="row"] {
+    order: 1;
+    padding-top: var(--space-4);
+  }
+  table[data-cards] > tbody > tr > [data-actions="row"] > * {
+    flex-wrap: wrap;
+  }
 }

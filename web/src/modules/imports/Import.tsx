@@ -227,7 +227,7 @@ export default function Import({
       )}
       {!plan ? (
         <>
-          <p className="muted small">
+          <p className="muted small help-text">
             Moving from Uptime Kuma? Its monitors, notifications, maintenance
             and status pages are imported under{" "}
             <a href={"#" + encodeURIComponent("Uptime import")}>
@@ -448,10 +448,10 @@ export default function Import({
             </details>
           )}
           <h3>Servers</h3>
-          <p className="muted">
+          <p className="muted help-text">
             Map each {sourceNames[plan.source]} server to a WeManageIt
-            environment. Containers, networks and volumes already on that
-            environment are skipped; missing ones are created there.
+            environment. Resources already there are skipped; missing ones are
+            created.
           </p>
           <TableWrap>
             <table aria-label="Servers">

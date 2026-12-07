@@ -129,7 +129,8 @@ func (m *Module) freshen(ctx context.Context, raw json.RawMessage, out io.Writer
 	if json.Unmarshal(raw, &in) != nil || in.Action != "deploy" || in.Environment.ID == "" || !projectName.MatchString(in.Name) {
 		return
 	}
-	if in.Options != nil && (in.Options.Pull || in.Options.Local) {
+	// A Stack command (its own deploy script) pulls what it needs itself.
+	if in.Options != nil && (in.Options.Pull || in.Options.Local || in.Options.Run != "") {
 		return
 	}
 	var only []string

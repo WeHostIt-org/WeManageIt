@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Inventory ↔ Observe against the real server: the Observe tab of a
 // Server, a Stack and a container opens Explore with that object's scoped
@@ -91,11 +92,11 @@ async function entryPoints(hash, name, want) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("observe-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("observe-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-observe-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   await api("/jobs/settings", "PUT", {
     concurrency: 2,

@@ -7,32 +7,35 @@ import {
   resolveAppearance,
   setAppearance,
   setThemeColor,
+  withHost,
 } from "./appearance";
 
 // The preference itself (its type, defaults, parsing and the attributes it
 // sets) lives in ./appearance, shared with the pre-paint script.
 export type { Appearance } from "./appearance";
-export { defaultAppearance, textSizes } from "./appearance";
+export { colourVisions, defaultAppearance, textSizes } from "./appearance";
 
 let sessionAppearance: Appearance | undefined;
 const dark = window.matchMedia("(prefers-color-scheme: dark)"),
-  more = window.matchMedia("(prefers-contrast: more)");
+  more = window.matchMedia("(prefers-contrast: more)"),
+  reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 export function appearance(): Appearance {
-  if (sessionAppearance) return sessionAppearance;
+  // Inside WeManageIt Desktop, the desktop's settings win (lib/embed.ts).
+  if (sessionAppearance) return withHost(sessionAppearance, embedHost());
   let stored: string | null = null;
   try {
     stored = localStorage.getItem(key);
   } catch {
     // Storage refused: the default applies.
   }
-  return parseAppearance(stored);
+  return withHost(parseAppearance(stored), embedHost());
 }
 
 export function resolved(a = appearance()) {
   return resolveAppearance(
     a,
-    { dark: dark.matches, more: more.matches },
+    { dark: dark.matches, more: more.matches, reduce: reduce.matches },
     embedHost(),
   );
 }
@@ -68,9 +71,7 @@ export function saveAppearance(a: Appearance) {
 dark.addEventListener("change", applyAppearance);
 window.addEventListener("wmi-embed-theme", applyAppearance);
 more.addEventListener("change", applyAppearance);
-window
-  .matchMedia("(prefers-reduced-motion: reduce)")
-  .addEventListener("change", applyAppearance);
+reduce.addEventListener("change", applyAppearance);
 
 // useTheme returns the theme in effect, for canvases and editors that cannot
 // read CSS variables.

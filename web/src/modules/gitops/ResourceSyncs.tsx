@@ -147,7 +147,8 @@ function SyncForm({
         </Field>
         <Field
           label="Resource path"
-          hint="A .toml file, or a directory whose .toml files (including subdirectories) are merged in path order. Use . for the repository root."
+          keepHint
+          hint="A .toml file, or a directory whose .toml files are merged in path order. Use . for the repository root."
         >
           <input
             name="path"
@@ -489,10 +490,11 @@ export default function ResourceSyncs() {
               </button>
             }
           >
-            Declare repositories, Compose Stacks and container deployments in
-            TOML files, commit them, then add a resource sync. Every change is
-            planned and reviewed before it is applied. Export TOML to start from
-            your current configuration.
+            No resource syncs yet.{" "}
+            <span className="help-text">
+              Declare resources in TOML files, commit them, then add a resource
+              sync. Export TOML to start from your current configuration.
+            </span>
           </Empty>
         )}
       </div>
@@ -533,9 +535,10 @@ export default function ResourceSyncs() {
           wide
         >
           <p className="editor-hint">
-            Repositories, saved Compose Stacks and sync-managed deployments.
-            Credentials and webhook secrets are never included; Compose files
-            may contain secrets, so review before committing. Add{" "}
+            Compose files may contain secrets, so review before committing.
+          </p>
+          <p className="editor-hint help-text">
+            Credentials and webhook secrets are never included. Add{" "}
             <span className="mono">#:schema {schema}</span> as the first line
             for editor autocomplete.
           </p>

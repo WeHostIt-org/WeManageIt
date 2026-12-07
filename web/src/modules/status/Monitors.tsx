@@ -216,9 +216,7 @@ export default function Monitors({
             }
           >
             Watch a website, an API, a port, a database or anything{" "}
-            {currentEdition().product}
-            already runs. Monitors check on a schedule, record every result and
-            say when something stops answering.
+            {currentEdition().product} already runs.
           </Empty>
         ) : (
           <Panel

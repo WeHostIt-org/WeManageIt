@@ -343,7 +343,7 @@ function Editor({
         <div className="form-grid">
           <Field
             label="Poll for new commits (minutes)"
-            hint="0 turns polling off. Webhooks still work alongside polling."
+            hint="0 turns polling off; webhooks still work."
           >
             <input
               type="number"
@@ -357,10 +357,11 @@ function Editor({
           </Field>
           <Field
             label="Reconcile (minutes)"
+            keepHint
             hint={
               draft.targetKind === "sync"
-                ? "Re-plans on a schedule even without new commits, correcting configuration drift. 0 turns it off."
-                : "Redeploys on a schedule even without new commits, restoring stopped or changed services. 0 turns it off."
+                ? "Re-plans on a schedule to correct drift. 0 turns it off."
+                : "Redeploys on a schedule to restore services. 0 turns it off."
             }
           >
             <input
@@ -398,7 +399,7 @@ function Editor({
         </label>
         <fieldset className="registry-scope">
           <legend>Change windows</legend>
-          <p className="muted">
+          <p className="muted help-text">
             Automatic runs and webhook deployments wait for a window. Leave
             empty to allow changes at any time. Manual runs are not limited.
           </p>

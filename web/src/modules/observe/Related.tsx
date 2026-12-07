@@ -327,10 +327,9 @@ export function RelatedDialog({
         </p>
       ) : (
         <>
-          <p className="muted">
+          <p className="muted help-text">
             {currentEdition().product} labels this data with the object it came
-            from. Open the object, or its signals in Explore over the same time
-            range.
+            from.
           </p>
           <RelatedLinks ref_={ref_} range={range} onFollow={onClose} />
           <h3>Recent Deploys</h3>

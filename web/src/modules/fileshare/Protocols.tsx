@@ -372,7 +372,7 @@ function SFTPPanel({
             />
             <span>
               Allow SCP
-              <small>
+              <small className="help-text">
                 The legacy protocol for <code>scp -O</code>. OpenSSH 9 and later
                 use SFTP for scp anyway.
               </small>
@@ -386,7 +386,9 @@ function SFTPPanel({
             />
             <span>
               Offer An RSA Host Key
-              <small>For clients too old for Ed25519</small>
+              <small className="help-text">
+                For clients too old for Ed25519
+              </small>
             </span>
           </label>
           {problem && changed && <p className="fs-callout">{problem}</p>}
@@ -408,7 +410,6 @@ function SFTPPanel({
           {!p.hostKey ? (
             <p className="muted">
               WeManageIt makes an Ed25519 host key when SFTP is first turned on.
-              It is the same on every Core.
             </p>
           ) : p.oldHostKey ? (
             <>
@@ -500,10 +501,9 @@ function WebDAVPanel({
     >
       <div className="fs-form">
         <CopyRow text={`${location.origin}/dav/`} />
-        <p className="muted detail">
-          Served at /dav/ on Core’s own HTTPS address, with Core’s HTTPS
-          certificate. Basic authentication over TLS with file access passwords;
-          no cookies.
+        <p className="muted detail help-text">
+          Uses Core’s HTTPS certificate and basic authentication with file
+          access passwords.
         </p>
       </div>
     </Panel>
@@ -655,7 +655,6 @@ function FTPSPanel({
               <small>
                 Usernames, passwords and files cross the network unencrypted.
                 Never for administrators, two-factor or SSO accounts.
-                Recommended only for anonymous read-only shares.
               </small>
             </span>
           </label>
@@ -732,6 +731,7 @@ function AnonymousPanel({
           </Field>
           <Field
             label="Per Share (Mbit/s)"
+            keepHint
             hint="All anonymous connections to one share together · 0 for no limit"
           >
             <input
@@ -744,6 +744,7 @@ function AnonymousPanel({
           </Field>
           <Field
             label="Anonymous Connections"
+            keepHint
             hint="At most at once on this Core · 0 for no limit"
           >
             <input
@@ -755,7 +756,7 @@ function AnonymousPanel({
             />
           </Field>
         </div>
-        <p className="muted detail">
+        <p className="muted detail help-text">
           Shares open to the username <code>anonymous</code> on their Protocols
           tab. Anonymous access only lists and downloads.
         </p>
@@ -948,11 +949,14 @@ function ConnectorsPanel({
         </button>
       }
     >
-      <p className="panel-note">
+      <p className="panel-note help-text">
         SMB and NFS never listen on Core. A server on the customer’s network
-        presents chosen shares to that network only, and carries the traffic to
-        Core over its own encrypted connection. The server’s agent must be
-        installed with <code>--file-connector</code>; Core cannot turn that on.
+        presents chosen shares to that network and carries the traffic to Core
+        over its own encrypted connection.
+      </p>
+      <p className="panel-note">
+        The server’s agent must be installed with <code>--file-connector</code>;
+        Core cannot turn that on.
       </p>
       <TableWrap>
         <table aria-label="LAN Connectors">
@@ -1277,6 +1281,7 @@ function ConnectorModal({
         </fieldset>
         <Field
           label="Clients Allowed"
+          keepHint
           hint="Required. Checked by the agent before any NFS traffic is read."
         >
           <input
@@ -1330,7 +1335,7 @@ function ConnectorModal({
               </option>
             ))}
           </select>
-          <small id={identityId + "-hint"}>
+          <small id={identityId + "-hint"} className="help-text">
             Whose grants the connector uses. NFS has no per-person sign-in;
             access is always read only.
           </small>

@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -79,13 +80,11 @@ async function openAutomation(name) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("schedule-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("schedule-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-schedule-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -118,19 +117,22 @@ try {
   });
   await page.reload();
   await openAutomation("Schedules");
-  await page.getByRole("button", { name: "New Schedule", exact: true }).click();
   await page
-    .getByLabel("Schedule name", { exact: true })
+    .getByRole("button", { name: "New Schedule", exact: true })
+    .first()
+    .click();
+  await page
+    .getByLabel(fieldLabel("Schedule name"))
     .fill("Nightly production refresh");
-  await page.getByLabel("Timezone", { exact: true }).fill("America/Toronto");
-  await page.getByLabel("Cron expression", { exact: true }).fill("not a cron");
+  await page.getByLabel(fieldLabel("Timezone")).fill("America/Toronto");
+  await page.getByLabel(fieldLabel("Cron expression")).fill("not a cron");
   await expect(
     page.getByRole("button", { name: "Save Schedule", exact: true }),
   ).toBeDisabled();
   await expect(page.getByRole("alert")).toContainText("five cron fields");
-  await page.getByLabel("Cron expression", { exact: true }).fill("0 2 * * *");
+  await page.getByLabel(fieldLabel("Cron expression")).fill("0 2 * * *");
   await page
-    .getByLabel("After downtime or queue pause", { exact: true })
+    .getByLabel(fieldLabel("After downtime or queue pause"))
     .selectOption("once");
   await expect(page.locator(".schedule-preview li")).toHaveCount(5);
   if (process.env.WMI_SCREENSHOT_DIR)
@@ -156,7 +158,7 @@ try {
   ).toBeVisible();
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page
-    .getByLabel("Schedule name", { exact: true })
+    .getByLabel(fieldLabel("Schedule name"))
     .fill("Daily production refresh");
   await page
     .getByRole("button", { name: "Save Schedule", exact: true })

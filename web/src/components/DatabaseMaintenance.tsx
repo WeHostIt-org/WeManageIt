@@ -131,10 +131,7 @@ export function MaintenanceSteps({ steps }: { steps: MaintenanceStep[] }) {
                   >
                     <span
                       style={{
-                        width:
-                          fraction === null
-                            ? "100%"
-                            : `${Math.round(fraction * 100)}%`,
+                        transform: `scaleX(${fraction === null ? 1 : Math.round(fraction * 100) / 100})`,
                       }}
                       data-indeterminate={fraction === null || undefined}
                     />

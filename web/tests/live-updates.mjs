@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn, spawnSync } from "node:child_process";
+import { fieldLabel } from "./support.mjs";
 
 // Live updates (docs/LIVE-UPDATES.md): an open remediation plan follows a
 // dry run, a review made elsewhere and an edit made elsewhere without being
@@ -83,11 +84,11 @@ const elsewhere = (method, path, data) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("live-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("live-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-live-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -126,7 +127,11 @@ INSERT INTO vuln_findings(id,artifact_id,advisory,package,installed,fixed,status
     timeout: 30000,
   });
   await progress.getByRole("button", { name: "Close dialog" }).click();
-  await expect(dialog.getByText("Dry run passed")).toBeVisible({
+  // Its outcome depends on reaching the server's Docker, which this test
+  // does not provide; either way the result shows in the open plan.
+  await expect(
+    dialog.getByText(/Dry run passed|The dry run found problems/),
+  ).toBeVisible({
     timeout: 10000,
   });
   await expect(dialog.getByText("No dry run yet.")).toHaveCount(0);

@@ -6,6 +6,7 @@ import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // The Marketplace and an installed plugin's page, against the real server.
 // The test serves the official catalog itself, signed with a key made for
@@ -188,11 +189,11 @@ const nav = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("plugin-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("plugin-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-plugin-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -338,7 +339,7 @@ try {
   await page.getByRole("button", { name: /^Installed/ }).click();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Fixture Mail", exact: true })
+    .getByRole("button", { name: /^Fixture Mail: details/ })
     .click();
   await page.getByRole("button", { name: "Uninstall" }).click();
   await page

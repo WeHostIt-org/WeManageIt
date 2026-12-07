@@ -152,9 +152,9 @@ function Connection({
         <p className="muted small">{credential.error}</p>
       )}
       {!code && (
-        <p className="muted small">
+        <p className="muted small help-text">
           Client Credentials needs no sign-in: Core gets a token when the
-          credential is used, and a new one before it expires.
+          credential is used.
         </p>
       )}
       {code && credential.status !== "not_connected" && (
@@ -347,9 +347,14 @@ export function CredentialsTab({
               ) : undefined
             }
           >
-            {develop
-              ? "Add an API key, token or OAuth2 sign-in once; Flow nodes pick it, and Core adds it to their requests without showing it to them."
-              : "Developers and workspace admins add credentials here."}
+            {develop ? (
+              <span className="help-text">
+                Add an API key, token or OAuth2 sign-in once; Flow nodes use it
+                without seeing it.
+              </span>
+            ) : (
+              "Developers and workspace admins add credentials here."
+            )}
           </Empty>
         ) : list && shown.length === 0 ? (
           <p className="muted cn-none">No credentials match.</p>
@@ -509,7 +514,7 @@ export function CredentialPicker({
         </small>
       )}
       {error && <small className="status-text bad">{error}</small>}
-      <small className="muted">
+      <small className="muted help-text">
         Core adds it to this node's requests; the node never sees its secrets.
       </small>
     </div>

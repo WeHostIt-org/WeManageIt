@@ -4609,7 +4609,7 @@ impl Client {
 
     /// Update a Compose stack.
     ///
-    /// Include current version when supplying configuration. Name/environment are immutable.
+    /// Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands and where they run. When the old or new configuration has a script action, changing workingDirectory, source, hostFiles or hostEnvFiles counts as changing the commands (403 otherwise).
     ///
     /// `PUT /api/stacks/{id}` · requires administrator.
     ///
@@ -4670,7 +4670,7 @@ impl Client {
 
     /// Adopt Git Stacks' running directories.
     ///
-    /// For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+    /// For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. ids limits it to those Stacks. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
     ///
     /// `POST /api/stacks/working-directories` · requires administrator.
     ///
@@ -4716,6 +4716,17 @@ impl Client {
         self.call("GET", &crate::path("/api/stacks/{id}/drift/file", &[("id", id)]), query, None).await
     }
 
+    /// Keep files changed on the Server.
+    ///
+    /// Reads the Server's versions of paths (files the deployed commit tracks; at most 50; never the Stack's env files) through the agent, commits them on a new branch and opens a merge or pull request into the Stack's branch with the repository's account, which needs a token. Nothing is committed to the Stack's branch itself. request is false when no request could be opened; url then links to where one can be opened by hand. Audited as stack.drift.propose.
+    ///
+    /// `POST /api/stacks/{id}/drift/propose` · requires administrator.
+    ///
+    /// Body schema: `StackDriftPropose` in the OpenAPI contract.
+    pub async fn keep_files_changed_on_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/stacks/{id}/drift/propose", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read stack services and health.
     ///
     /// Observed containers only; ignored services do not affect aggregate health. digests=true adds each container's image registry digests.
@@ -4734,6 +4745,15 @@ impl Client {
         self.call("GET", &crate::path("/api/stacks/{id}/source", &[("id", id)]), query, None).await
     }
 
+    /// Suggest Stack commands.
+    ///
+    /// Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.
+    ///
+    /// `GET /api/stacks/{id}/commands` · requires administrator.
+    pub async fn suggest_stack_commands(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/stacks/{id}/commands", &[("id", id)]), query, None).await
+    }
+
     /// Read Compose service logs.
     ///
     /// Merges the logs of the stack's containers, or of one service, in time order like docker compose logs; each line starts with the container name and the newest tail lines are kept. Takes the container log query parameters; readable by the role chosen in Settings.
@@ -4745,11 +4765,29 @@ impl Client {
 
     /// Discover Compose projects.
     ///
-    /// Uses engine Compose labels; excludes one-off containers.
+    /// Uses engine Compose labels; excludes one-off containers. tool names Komodo, Portainer or Coolify when their labels show the project came from one.
     ///
     /// `GET /api/environments/{id}/compose-projects` · requires administrator.
     pub async fn discover_compose_projects(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/compose-projects", &[("id", id)]), query, None).await
+    }
+
+    /// Preview taking over a Compose project.
+    ///
+    /// What Take Over would save for a Compose project running on the Server: its Compose files, env files and working directory read from its containers' labels (Portainer's paths mapped to its data on the host), the other tool it came from with a warning, or why it cannot be taken over (ready=false, reason).
+    ///
+    /// `GET /api/environments/{id}/compose-projects/{project}/take-over` · requires administrator.
+    pub async fn preview_taking_over_compose_project(&self, id: &str, project: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/compose-projects/{project}/take-over", &[("id", id), ("project", project)]), query, None).await
+    }
+
+    /// Take over a Compose project.
+    ///
+    /// Saves a running Compose project as a Stack of its host files in place (same name, files, env files and working directory), without moving files or recreating containers. 409 when it is already a Stack or cannot be taken over. The Server must allow the working directory with WMI_STACK_DIRS before the Stack runs Compose.
+    ///
+    /// `POST /api/environments/{id}/compose-projects/{project}/take-over` · requires administrator.
+    pub async fn take_over_compose_project(&self, id: &str, project: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/compose-projects/{project}/take-over", &[("id", id), ("project", project)]), &[], None).await
     }
 
     /// List shared configuration values.
@@ -5014,6 +5052,17 @@ impl Client {
     /// `GET /api/git/repositories/{id}/usages` · requires administrator.
     pub async fn list_what_uses_git_repository(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/git/repositories/{id}/usages", &[("id", id)]), query, None).await
+    }
+
+    /// Move what uses a repository to another.
+    ///
+    /// Points Git Stacks (stacks) or everything that uses a repository (from) at the saved repository target. Without apply it is a preview: each Git Stack is ready, adjust (its Compose or env files are missing at its run directory on the branch it would follow; overrides set the branch and run directory per Stack) or blocked. With apply only ready items move, each audited as git.repository.move. Nothing is redeployed and no credential is copied. The deployed commit is kept when the target has it; otherwise needsDeploy. A target with the same remote (sameRemote) is a straight swap. unused lists source repositories nothing uses afterwards; they are never removed automatically. Needs write access to each item and read access to the target.
+    ///
+    /// `POST /api/git/repository-moves` · requires administrator.
+    ///
+    /// Body schema: `GitRepositoryMove` in the OpenAPI contract.
+    pub async fn move_what_uses_repository_to_another<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/git/repository-moves", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read a fetched Compose snapshot.
@@ -13234,7 +13283,7 @@ impl Client {
 
     /// Move a workload.
     ///
-    /// Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+    /// Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers. 403 for a Stack with Stack commands unless the caller may set commands on the destination Server (an instance administrator acting as themselves who may write to it and deploy the Stack).
     ///
     /// `POST /api/moves` · requires administrator.
     ///

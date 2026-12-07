@@ -242,10 +242,9 @@ export default function PageDomains({
   if (!domains) return <LoadingPlaceholder label="Loading domains…" />;
   return (
     <div className="st-domains">
-      <p className="st-quiet">
-        Visitors can also reach the page at names of your own, such as{" "}
-        <code>status.example.org</code>. A name is verified once requests for it
-        reach this {currentEdition().product}; then it gets its certificate.
+      <p className="st-quiet help-text">
+        A name is verified once requests for it reach this{" "}
+        {currentEdition().product}; then it gets its certificate.
       </p>
       <p className="sr-only" aria-live="polite">
         {announce}
@@ -456,8 +455,11 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
         Point the Name at {currentEdition().product}
       </h3>
       <p className="st-quiet">
-        Create this record at your DNS provider. Changes can take a few minutes
-        to show; Check DNS also runs every 10 minutes while the name is pending.
+        Create this record at your DNS provider.{" "}
+        <span className="help-text">
+          Changes can take a few minutes to show; Check DNS also runs every 10
+          minutes while the name is pending.
+        </span>
       </p>
       <div className="table-scroll">
         <table className="st-table st-records">
@@ -490,7 +492,7 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
           your provider's CNAME flattening.
         </p>
       )}
-      <details className="st-details st-proxy-help">
+      <details className="st-details st-proxy-help help-text">
         <summary>Behind Traefik or Cloudflare?</summary>
         <div className="st-help-columns">
           <div>

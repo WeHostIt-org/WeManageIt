@@ -137,7 +137,7 @@ function LinkTab({ link, panelId }: { link: string; panelId?: string }) {
         label={panelId ? "Link to this panel" : "Link to this dashboard"}
         value={u.toString()}
       />
-      <p className="dg-note">
+      <p className="dg-note help-text">
         The link opens only for signed-in people who may see the dashboard.
         {currentEdition().product} has no public dashboards.
       </p>
@@ -185,9 +185,10 @@ function SnapshotTab({
   return (
     <div className="dg-share">
       <p>
-        A snapshot keeps the data the panels show now ({withData.length} of{" "}
-        {panels.length} panels have data), not the queries. Anyone signed in who
-        has the link can open it until it expires.
+        {withData.length} of {panels.length} panels have data.{" "}
+        <span className="help-text">
+          A snapshot keeps the data the panels show now, not the queries.
+        </span>
       </p>
       <form
         onSubmit={(e) => {
@@ -373,10 +374,6 @@ function ExportTab({ board }: { board: Dashboard }) {
   };
   return (
     <div className="dg-share">
-      <p>
-        Export the dashboard to keep a copy, put it in Git, or move it to
-        another {currentEdition().product} or Grafana.
-      </p>
       <div className="form-actions">
         <button type="button" onClick={own}>
           <Download size={15} aria-hidden="true" /> {currentEdition().product}{" "}
@@ -386,10 +383,9 @@ function ExportTab({ board }: { board: Dashboard }) {
           <Download size={15} aria-hidden="true" /> Grafana JSON
         </button>
       </div>
-      <p className="dg-note">
-        Grafana JSON keeps the panels, queries, variables and layout. Widgets
-        that are not panels (notes, bookmarks and the like) export as text
-        panels.
+      <p className="dg-note help-text">
+        In Grafana JSON, widgets that are not panels (notes, bookmarks and the
+        like) export as text panels.
       </p>
       {error && <p className="inline-error">{error}</p>}
     </div>
@@ -439,9 +435,9 @@ function ReportsTab({
   };
   return (
     <div className="dg-share">
-      <p>
+      <p className="help-text">
         A scheduled report sends a snapshot link and CSV files of the panels you
-        choose through Alerters. Times are UTC.
+        choose through Alerters.
       </p>
       {error && <p className="inline-error">{error}</p>}
       {list && list.length > 0 && (

@@ -100,7 +100,7 @@ function ToolSection({
   return (
     <section className="nd-ai" aria-label="Tool">
       <h4>Tool of {agent}</h4>
-      <p className="muted small">
+      <p className="muted small help-text">
         {mcp
           ? `${agent} may call this server's tools; this node runs once for each call.`
           : `${agent} calls this node when it decides to, with one item; it does not run in the Flow's order.`}
@@ -136,7 +136,9 @@ function ToolSection({
                 set({ ...tool, description: e.target.value }, "description")
               }
             />
-            <small>What the tool does and when to use it, for the model.</small>
+            <small className="help-text">
+              What the tool does and when to use it, for the model.
+            </small>
           </div>
           <div className="field">
             <span className="nd-label-text">Tool inputs</span>
@@ -217,7 +219,7 @@ function ToolSection({
                 <Plus size={15} /> Add Input
               </button>
             </div>
-            <small>
+            <small className="help-text">
               What the model gives the tool; read each as{" "}
               <code>{"{{ $tool.input.name }}"}</code> in this node's parameters.
             </small>
@@ -234,7 +236,7 @@ function ToolSection({
         />
         Require approval: ask a person before each call
       </label>
-      <p className="muted small">
+      <p className="muted small help-text">
         {mcp
           ? "This WeManageIt's tools that make changes always ask for an approval."
           : "WeManageIt nodes that make changes always ask for an approval, as they do in any Flow."}
@@ -263,8 +265,8 @@ function AgentTools({
       <h4>Tools · {tools.length}</h4>
       {tools.length === 0 ? (
         <p className="muted small">
-          Connect nodes to this agent's Tools handle, at its bottom edge, to let
-          it call them.
+          No tools connected. Connect nodes to this agent's Tools handle, at its
+          bottom edge.
         </p>
       ) : (
         <ul className="nd-tool-list">
@@ -340,10 +342,7 @@ function Conversations({
       {sessions === null ? (
         <p className="muted small">Loading…</p>
       ) : sessions.length === 0 ? (
-        <p className="muted small">
-          No conversations yet. Each session's turns are kept here once it has
-          run.
-        </p>
+        <p className="muted small">No conversations yet.</p>
       ) : (
         <ul className="nd-tool-list">
           {sessions.slice(0, 20).map((s) => (
@@ -471,7 +470,7 @@ function ChatSection({ flowId, node }: { flowId?: string; node: GraphNode }) {
             ) : (
               <small>
                 {info.hasToken
-                  ? "The chat has a token, kept as a digest. Rotate it to see a new one; the old one stops working."
+                  ? "The chat has a token. Rotate it to see a new one; the old one stops working."
                   : "A public chat needs a token before anyone can use it."}
               </small>
             )}

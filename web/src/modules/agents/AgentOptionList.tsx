@@ -56,7 +56,7 @@ export function AgentOptionList({
               <span className="agent-option-text">
                 <strong>{o.name}</strong>
                 <small>
-                  {o.about}
+                  <span className="help-text">{o.about}</span>
                   {needed.length > 0 &&
                     ` Needed by ${needed.map((n) => n.name).join(" and ")}.`}
                 </small>

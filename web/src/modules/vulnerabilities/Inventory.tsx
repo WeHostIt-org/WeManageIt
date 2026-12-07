@@ -57,9 +57,9 @@ export function Artifacts({
   return (
     <>
       <div className="toolbar">
-        <span className="muted">
-          SBOMs are kept once per image ID and platform, and per Server, so new
-          advisories are matched without exporting images again.
+        <span className="muted help-text">
+          SBOMs are kept, so new advisories are matched without exporting images
+          again.
         </span>
         {admin && (
           <button onClick={() => setImporting(true)}>
@@ -372,7 +372,7 @@ export function AdvisoryData({
             />
           </div>
         )}
-        <p className="muted">
+        <p className="muted help-text">
           Offline: download <code>db.tar.gz</code> of{" "}
           <code>ghcr.io/aquasecurity/trivy-db:2</code> elsewhere (with{" "}
           <code>oras pull</code>) and upload it here.

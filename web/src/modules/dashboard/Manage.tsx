@@ -799,7 +799,7 @@ function FolderPermissionsDialog({
   }, [folder.id]);
   return (
     <Modal title={`Who May Use ${folder.title}`} onClose={onClose} wide>
-      <p className="dg-note">
+      <p className="dg-note help-text">
         Permissions apply to the dashboards and library panels in this folder
         and in the folders inside it. Sharing is for signed-in people only.
       </p>
@@ -863,7 +863,7 @@ function Library({ folders }: { folders: Folder[] }) {
   );
   return (
     <div>
-      <p className="dg-note">
+      <p className="dg-note help-text">
         A library panel is kept once and shown on many dashboards; editing it
         changes it everywhere. Save a panel as a library panel from the panel
         editor.

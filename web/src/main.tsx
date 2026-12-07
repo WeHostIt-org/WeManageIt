@@ -6,6 +6,7 @@ import "./styles.css";
 import "./graphite.css";
 import "./embed.css";
 import "./reading.css";
+import "./accessibility.css";
 import "./workspaces.css";
 import "./automation-workspaces.css";
 import "./websites.css";
@@ -29,6 +30,7 @@ import { RouteLoading } from "./components/TopProgress";
 import { ConfirmHost } from "./components/ConfirmDialog";
 import { rememberDesktopRequest } from "./modules/desktop/handoff";
 import { embedded } from "./lib/embed";
+import { startTableCards } from "./lib/tableCards";
 // Pages opened by their own link load on first use, so they stay out of the
 // workspace's first load.
 const ApprovalPage = lazy(() =>
@@ -48,6 +50,8 @@ applyAppearance();
 installErrorReporting();
 // The top bar and busy buttons follow clicks, submits and navigation.
 installLoadingSignals();
+// List tables restack as cards on a phone.
+startTableCards();
 // WeManageIt Desktop's sign-in request survives the sign-in page.
 rememberDesktopRequest();
 // The service worker makes the app installable; it never caches API data.

@@ -87,12 +87,9 @@ export function CollectorsTab() {
   return (
     <>
       <ErrorBox error={list.error} />
-      <p className="muted">
+      <p className="muted help-text">
         The Alloy Gateway is a Core add-on that receives OpenTelemetry over gRPC
-        and HTTP, and syslog, and forwards it to Core. WeManageIt writes its
-        configuration and issues its token. Each application's data keeps its
-        own ingest token, so it stays scoped to that token's Server and
-        workspace.
+        and HTTP, and syslog, and forwards it to Core.
       </p>
       {data && (
         <Note>
@@ -104,7 +101,7 @@ export function CollectorsTab() {
       {data && data.collectors.length === 0 && (
         <Empty title="No Collectors">
           Install the Alloy Gateway from Integrations › Marketplace › Core
-          Add-Ons. It then appears here with its state and throughput.
+          Add-Ons.
         </Empty>
       )}
       {data?.collectors.map((c) => (
@@ -268,10 +265,9 @@ function ConfigDialog({
   return (
     <Modal title={`${collector.name} Configuration`} onClose={onClose} wide>
       <ErrorBox error={cfg.error} />
-      <p className="muted">
-        WeManageIt wrote this Alloy configuration when the gateway was
-        installed. It holds no secrets: the token and Core's certificate
-        authority come from the container's environment.
+      <p className="muted help-text">
+        It holds no secrets: the token and Core's certificate authority come
+        from the container's environment.
       </p>
       {cfg.data && (
         <>
@@ -329,11 +325,15 @@ export function OwnCollector() {
       }
     >
       <p className="muted">
-        Configuration for a collector you run yourself. Create an ingest token
-        on the Tokens tab and set it as WMI_INGEST_TOKEN in the collector's
-        environment.
-        {out?.ca &&
-          " Core's certificate is not publicly trusted, so the configuration also trusts Core's own authority."}
+        Create an ingest token on the Tokens tab and set it as WMI_INGEST_TOKEN
+        in the collector's environment.
+        {out?.ca && (
+          <span className="help-text">
+            {" "}
+            Core's certificate is not publicly trusted, so the configuration
+            also trusts Core's own authority.
+          </span>
+        )}
       </p>
       <div className="ox-grid ox-collector-options">
         <fieldset className="ox-checks">

@@ -257,7 +257,6 @@ export default function Profiles(_props: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Profiles" }]}
         title="Profiles"
-        meta="Where CPU time and memory go, by function, from continuous profiling"
         actions={
           <>
             <div
@@ -307,10 +306,8 @@ export default function Profiles(_props: { user: User }) {
             ) : undefined
           }
         >
-          Install the Pyroscope add-on to keep profiles.{" "}
-          {status.admin
-            ? "It is one of the Core add-ons in the Marketplace."
-            : "Ask an administrator to install it."}
+          Install the Pyroscope add-on to keep profiles.
+          {status.admin ? "" : " Ask an administrator to install it."}
         </Empty>
       )}
       {!status && !statusError && (
@@ -331,8 +328,12 @@ export default function Profiles(_props: { user: User }) {
             {s.spans.length > 0 && (
               <p className="ox-note">
                 Narrowed to {s.spans.length === 1 ? "span" : "spans"}{" "}
-                <code>{s.spans.join(", ")}</code>. Spans are matched only when
-                the application's SDK labels its profiles with span IDs.
+                <code>{s.spans.join(", ")}</code>.
+                <span className="help-text">
+                  {" "}
+                  Spans are matched only when the application's SDK labels its
+                  profiles with span IDs.
+                </span>
                 <button type="button" onClick={() => set({ spans: [] })}>
                   Show the Whole Range
                 </button>
@@ -365,17 +366,26 @@ export default function Profiles(_props: { user: User }) {
           )}
           {types.data && !typeList.length && (
             <Empty title="No Profiles Yet">
-              Nothing has sent profiles in this time range. Profiles come from
-              Profile Targets the Alloy Gateway scrapes (Ingestion › Profiles),
-              a Profiler on a Server (Profile This Server on its Observe tab),
-              or an application's Pyroscope SDK.
+              Nothing has sent profiles in this time range.{" "}
+              <span className="help-text">
+                Profiles come from Profile Targets (Ingestion › Profiles), a
+                Profiler on a Server, or an application's Pyroscope SDK.
+              </span>
             </Empty>
           )}
           {type && s.mode === "single" && (
             <>
               <Panel
                 title="Timeline"
-                meta={`${type.label} over ${describeRange(s.range).toLowerCase()}. Drag across it to narrow the range.`}
+                meta={
+                  <>
+                    {type.label} over {describeRange(s.range).toLowerCase()}.
+                    <span className="help-text">
+                      {" "}
+                      Drag across it to narrow the range.
+                    </span>
+                  </>
+                }
               >
                 {timeline(`${type.label} Timeline`, deployMarks, (r) =>
                   set({ range: r }),
@@ -406,7 +416,15 @@ export default function Profiles(_props: { user: User }) {
               <div className="ox-two">
                 <Panel
                   title="Baseline"
-                  meta={`${describeRange(sides.baseline)}. Drag on the timeline to choose it.`}
+                  meta={
+                    <>
+                      {describeRange(sides.baseline)}.
+                      <span className="help-text">
+                        {" "}
+                        Drag on the timeline to choose it.
+                      </span>
+                    </>
+                  }
                 >
                   {timeline(
                     "Baseline Timeline",
@@ -419,7 +437,15 @@ export default function Profiles(_props: { user: User }) {
                 </Panel>
                 <Panel
                   title="Comparison"
-                  meta={`${describeRange(sides.comparison)}. Drag on the timeline to choose it.`}
+                  meta={
+                    <>
+                      {describeRange(sides.comparison)}.
+                      <span className="help-text">
+                        {" "}
+                        Drag on the timeline to choose it.
+                      </span>
+                    </>
+                  }
                 >
                   {timeline(
                     "Comparison Timeline",

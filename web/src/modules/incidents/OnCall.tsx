@@ -98,9 +98,7 @@ export function OnCall({ role }: { role: Role }) {
             </button>
           }
         >
-          A schedule says who is on call when: one or more rotations, with
-          overrides for swaps and holidays. Escalation policies page whoever it
-          puts on call.
+          Add a schedule to say who is on call when.
         </Empty>
       ) : (
         <div className="inc-split">

@@ -55,14 +55,14 @@ export default function AdoptDirectories({
   const found = rows?.filter((r) => r.outcome === "found").length ?? 0;
   return (
     <Modal wide title="Adopt Running Directories" onClose={onClose}>
+      <p className="help-text">
+        Adopted Git Stacks keep running Compose in the directory their
+        containers already run from, so relative bind mounts keep their data.
+      </p>
       <p>
-        Git Stacks adopted from another tool keep running Compose in the
-        directory their containers already run from, so relative bind mounts
-        such as ./data keep their data. Each Server's agent must allow those
-        directories with WMI_STACK_DIRS before they deploy: Komodo runs Stacks
-        in /etc/komodo/stacks, and Stacks from linked repositories in
-        /etc/komodo/repos. Allow the directories listed below, with install.sh
-        --update-options --stack-dirs.
+        Each Server's agent must allow the directories listed below with
+        WMI_STACK_DIRS before they deploy: install.sh --update-options
+        --stack-dirs.
       </p>
       <ErrorBox error={error} />
       {!rows ? (

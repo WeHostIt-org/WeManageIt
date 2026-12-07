@@ -496,7 +496,9 @@ export component ListPage inherits VerticalLayout {
                     }
                 }
             }
-            if AppState.list-meta.length == 0: Body {
+            // The page's description is help (shown when Help is on) unless it is
+            // data, such as a live time (list-description-keep).
+            if AppState.list-meta.length == 0 && (AppState.help-choice || AppState.list-description-keep): Body {
                 text: AppState.list-description;
             }
             // A line with Status parts, as the web's resource headers.
@@ -741,7 +743,7 @@ export component ListPage inherits VerticalLayout {
             Rectangle {
                 horizontal-stretch: 1;
             }
-            if AppState.stats-note != "": Text {
+            if AppState.stats-note != "" && AppState.help-choice: Text {
                 width: min(400px, self.preferred-width);
                 text: AppState.stats-note;
                 color: Tokens.description;

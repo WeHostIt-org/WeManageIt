@@ -285,10 +285,10 @@ function Webhooks({
   const url = (path: string) => `${location.origin}${path}`;
   return (
     <Panel title="Webhooks" meta="For CI and registries">
-      <p className="panel-text">
+      <p className="panel-text help-text">
         A webhook restarts {app.name}, or rolls it to the image its request
         names, when called with its token. It acts with the role of the person
-        who made it, checked on every call.
+        who made it.
       </p>
       {hooks.length > 0 && (
         <ul className="kube-hooks">

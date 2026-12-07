@@ -190,11 +190,10 @@ export default function DependencySettings({
       <div className="dependency-settings">
         <section className="panel" aria-label="Dependency sets">
           <h3>Dependency Sets</h3>
-          <p className="muted small">
-            A default set applies to every Action of its language in this
-            workspace without a requirements block: its packages are installed
-            and its versions pin the packages scripts import. Other sets are
-            named from a requirements block with <code>@name</code>.
+          <p className="muted small help-text">
+            A default set applies to every Action of its language without a
+            requirements block. Other sets are named from a requirements block
+            with <code>@name</code>.
           </p>
           {sets.length === 0 ? (
             <p className="muted">No dependency sets in this workspace.</p>
@@ -253,6 +252,7 @@ export default function DependencySettings({
               <Field
                 label="Packages"
                 hint={`One per line, such as ${ecosystems.find((e) => e.id === editing.ecosystem)?.syntax ?? "name@version"}; # starts a comment.`}
+                keepHint
               >
                 <textarea
                   className="actions-arguments"
@@ -327,10 +327,9 @@ export default function DependencySettings({
             aria-label="Registries and cache"
           >
             <h3>Private Registries</h3>
-            <p className="muted small">
+            <p className="muted small help-text">
               For every workspace. Credentials come from a shared secret holding{" "}
-              <code>user:password</code> or a token; they reach only the
-              containers that resolve and install packages, never the Action.
+              <code>user:password</code> or a token, and never reach the Action.
             </p>
             <TableWrap>
               <table aria-label="Private registries">
@@ -396,7 +395,7 @@ export default function DependencySettings({
               </table>
             </TableWrap>
             <h3>Dependency Cache</h3>
-            <p className="muted small">
+            <p className="muted small help-text">
               Each Server keeps installed packages in a cache volume per lock.
               With an S3 bucket, a Server copies a cache there after installing,
               and other Servers start from that copy.

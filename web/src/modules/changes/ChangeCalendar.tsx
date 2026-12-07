@@ -524,9 +524,11 @@ function Freezes({
             ) : undefined
           }
         >
-          {archived
-            ? "Archived freezes are kept so the ledger keeps naming them."
-            : "A freeze window blocks changes, holds them for an approval or warns, for Servers, Stacks, tags or environments."}
+          <span className="help-text">
+            {archived
+              ? "Archived freezes are kept so the ledger keeps naming them."
+              : "A freeze window blocks changes, holds them for an approval or warns."}
+          </span>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1002,8 +1004,10 @@ function Requests() {
       <ErrorBox error={error} />
       {list && !list.length && (
         <Empty title="No Change Requests">
-          When a freeze needs an approval, a refused change can ask for one;
-          once approved it is let through once.
+          <span className="help-text">
+            When a freeze needs an approval, a refused change can ask for one;
+            once approved it is let through once.
+          </span>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1118,8 +1122,10 @@ function Overrides({
       <ErrorBox error={error} />
       {list && !list.length && (
         <Empty title="No Overrides">
-          An emergency override lifts freezes for a while, with a reason; each
-          one is audited and sent to Alerters.
+          <span className="help-text">
+            An emergency override lifts freezes for a while, with a reason; each
+            one is audited and sent to Alerters.
+          </span>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1219,8 +1225,11 @@ function OverrideDialog({
         <p>
           This lifts every blocking freeze on now that allows overrides, for
           every change, until it ends or is revoked. It is audited and sent to
-          Alerters. To lift a freeze for one change, start the change and
-          override it from the refusal.
+          Alerters.
+        </p>
+        <p className="help-text">
+          To lift a freeze for one change, start the change and override it from
+          the refusal.
         </p>
         <ErrorBox error={error} />
         <Field
@@ -1248,7 +1257,7 @@ function OverrideDialog({
           </Field>
           <Field
             label="Incident"
-            hint="Its number or ID; some freezes require one."
+            hint="Number or ID; some freezes require one."
           >
             <input
               value={incident}

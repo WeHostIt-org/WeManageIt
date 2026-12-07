@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Settings' category bar: each category's link and the Back button, the
 // filter, the prompt before unsaved changes are dropped (from a tab, Back
@@ -80,11 +81,11 @@ const prompt = (p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("settings-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("settings-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-settings-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await expect(page.getByText("Workspace area")).toBeVisible({
     timeout: 30000,
   });
@@ -100,6 +101,7 @@ try {
     "People & Access",
     "Security",
     "Notifications",
+    "Flows",
     "Observability",
     "Search",
     "Updates & Platform",
@@ -156,7 +158,7 @@ try {
   // Unsaved changes: a tab, Back and the palette ask; Stay keeps them and
   // the address, Discard goes.
   await page.goto(base + "/#settings/notifications");
-  const host = page.getByLabel("SMTP host", { exact: true });
+  const host = page.getByLabel(fieldLabel("SMTP host"));
   await host.fill("smtp.example.org");
   await expect(tab("Notifications")).toContainText("unsaved changes");
   await tab("Security").click();
@@ -186,7 +188,7 @@ try {
   await expect.poll(() => hash()).toBe("#settings/security");
   await tab("Notifications").click();
   await expect(prompt()).toBeHidden();
-  await expect(page.getByLabel("SMTP host", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel(fieldLabel("SMTP host"))).toHaveValue("");
 
   // The palette opens a category's card.
   await page.keyboard.press("Control+k");
@@ -199,7 +201,7 @@ try {
   // Live: a clean card takes another administrator's change; a card being
   // edited keeps the input and offers Reload.
   await page.goto(base + "/#settings/general");
-  const name = page.getByLabel("Workspace name", { exact: true });
+  const name = page.getByLabel(fieldLabel("Workspace name"));
   await expect(name).toHaveValue(/.+/);
   const current = await request("/settings");
   await request("/settings", "PUT", { ...current, instanceName: "Live One" });
@@ -229,7 +231,7 @@ try {
   // Phone: the bar is a select.
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(tabs().first()).toBeHidden();
-  const select = page.getByLabel("Category", { exact: true });
+  const select = page.getByLabel(fieldLabel("Category"));
   await expect(select).toBeVisible();
   await select.selectOption("security");
   await expect.poll(() => hash()).toBe("#settings/security");
@@ -255,9 +257,9 @@ try {
   const viewer = await other.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
-  await viewer.getByLabel("Username", { exact: true }).fill("settings-viewer");
+  await viewer.getByLabel(fieldLabel("Username")).fill("settings-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-viewer-password-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await expect(viewer.getByText("Workspace area")).toBeVisible({

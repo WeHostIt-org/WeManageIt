@@ -82,23 +82,21 @@ function ClaimSetupHint({ p, claim }: { p: IdentityProvider; claim: string }) {
   const v = vendor(p);
   if (v === "authentik")
     return claim === "groups" ? (
-      <p className="muted identity-note">
+      <p className="muted identity-note help-text">
         Authentik sends <code>groups</code> with its default{" "}
         <strong>profile</strong> scope. If it is missing, check that the
         provider in Authentik includes that scope mapping.
       </p>
     ) : (
-      <p className="muted identity-note">
-        Authentik does not send <code>{claim}</code> by default. In Authentik,
-        add a scope mapping under Customization → Property Mappings that returns
-        it (for example <code>{`return {"${claim}": [...]}`}</code>), add the
-        mapping to this provider&apos;s scopes, and request that scope under
-        Connection.
+      <p className="muted identity-note help-text">
+        Authentik does not send <code>{claim}</code> by default. Add a scope
+        mapping that returns it under Customization → Property Mappings, and
+        request that scope under Connection.
       </p>
     );
   if (v === "keycloak")
     return (
-      <p className="muted identity-note">
+      <p className="muted identity-note help-text">
         In Keycloak, add a mapper to the client&apos;s dedicated scope: Group
         Membership for groups (turn off Full group path for plain names), or
         User Realm Role for roles, with the token claim name{" "}
@@ -107,14 +105,14 @@ function ClaimSetupHint({ p, claim }: { p: IdentityProvider; claim: string }) {
     );
   if (v === "entra")
     return (
-      <p className="muted identity-note">
+      <p className="muted identity-note help-text">
         Entra ID sends group object IDs, not names, in <code>groups</code>, and
         app roles in <code>roles</code>. Emit only the groups assigned to the
         application to stay under the 200-group limit.
       </p>
     );
   return (
-    <p className="muted identity-note">
+    <p className="muted identity-note help-text">
       Ask the provider to include <code>{claim}</code> in the ID token, as a
       list of values.
     </p>
@@ -189,8 +187,8 @@ export function AccessGuide({
     return (
       <Panel title={`Who Can Use ${currentEdition().product}`}>
         <p className="muted">
-          {p.name} does not report groups or roles, so access cannot follow
-          them. Invite people, or set their role under Users.
+          {p.name} does not report groups or roles. Invite people, or set their
+          role under Users.
         </p>
       </Panel>
     );
@@ -225,10 +223,9 @@ export function AccessGuide({
         title={`Who Can Use ${currentEdition().product}`}
         meta={simple.length === 1 ? "1 rule" : `${simple.length} rules`}
       >
-        <p className="muted identity-note">
-          Each rule gives people {p.name} reports in a group or role access in
-          {currentEdition().product}. Matching is exact and case-sensitive. When
-          several rules match, the highest access wins.
+        <p className="muted identity-note help-text">
+          Matching is exact and case-sensitive. When several rules match, the
+          highest access wins.
         </p>
         <label className="check identity-require">
           <input
@@ -841,7 +838,7 @@ function TryIt({
             </p>
           ))}
           {ev.role && ev.role !== "admin" && (
-            <p className="muted">
+            <p className="muted help-text">
               A higher role set by hand stays: rules raise roles, never lower
               one set by hand.
             </p>

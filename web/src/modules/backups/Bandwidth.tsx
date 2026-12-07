@@ -112,10 +112,11 @@ export function Bandwidth() {
     <section className="panel" aria-label="Bandwidth limits">
       <h3>Bandwidth</h3>
       <p className="muted">
-        Limits bound backups, restores, checks and other repository work, in
-        KiB/s. A Server's limit applies to everything its agent does; a policy's
-        to its backups; a repository's to all work with it. The lowest limit set
-        applies. Agents apply them with restic's own limits.
+        Limits are in KiB/s; the lowest limit set applies.{" "}
+        <span className="help-text">
+          A Server&apos;s limit applies to everything its agent does; a
+          policy&apos;s to its backups; a repository&apos;s to all work with it.
+        </span>
       </p>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}

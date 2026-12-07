@@ -657,10 +657,14 @@ export default function TransferJobPage({
               )}
             </div>
           </Panel>
-          <p className="fs-callout info">
+          <p
+            className={
+              readOnly ? "fs-callout info" : "fs-callout info help-text"
+            }
+          >
             {readOnly
               ? "This job’s Flow was changed in the Flow Builder, so this form is read-only. Change it in the Flow Builder."
-              : "Saved as a Flow with one File Transfer node and this schedule. Edit it in the Flow Builder to add steps; this form then becomes read-only."}
+              : "Saved as a Flow. Add steps in the Flow Builder; this form then becomes read-only."}
           </p>
         </aside>
       </div>
@@ -780,8 +784,10 @@ function AlerterPicker({
   if (!list.length && !unknown.length)
     return (
       <p className="panel-note">
-        No Alerters to choose. An administrator adds them under Notifications →
-        Channels.
+        No Alerters to choose.{" "}
+        <span className="help-text">
+          An administrator adds them under Notifications → Channels.
+        </span>
       </p>
     );
   const toggle = (id: string, on: boolean) =>

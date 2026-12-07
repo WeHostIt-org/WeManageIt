@@ -94,7 +94,11 @@ export default function Swarm({
         <ResourceHeader
           crumbs={[{ label: "Infrastructure" }, { label: "Docker Swarm" }]}
           title="Docker Swarm"
-          meta="Swarms reached through their manager Servers"
+          meta={
+            <span className="help-text">
+              Swarms reached through their manager Servers
+            </span>
+          }
           actions={
             <>
               <button type="button" onClick={() => void load()}>
@@ -135,9 +139,9 @@ export default function Swarm({
             }
           >
             {docker.length === 0
-              ? "Add the Swarm's manager nodes as Docker Servers first, under Environments. A Swarm is then connected through them."
+              ? "Add the Swarm's manager nodes as Docker Servers first, under Environments."
               : admin
-                ? "Choose one or more Docker Servers that are managers of the Swarm. WeManageIt uses the first one that answers, so the Swarm stays manageable while a manager is down."
+                ? "Connect a Swarm through its manager Docker Servers."
                 : "An administrator connects Swarms through their manager Servers."}
           </Empty>
         )}
@@ -767,9 +771,7 @@ function ConnectSwarm({
         <fieldset className="swarm-managers">
           <legend>Manager Servers</legend>
           <p className="field-hint">
-            Docker Servers on the Swarm's manager nodes. WeManageIt tries them
-            in this order and uses the first that answers. Each must be a
-            manager of the same Swarm.
+            Tried in this order. Each must be a manager of the same Swarm.
           </p>
           {servers.length === 0 ? (
             <p className="panel-note">

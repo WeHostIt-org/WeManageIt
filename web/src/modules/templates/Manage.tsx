@@ -117,7 +117,7 @@ export function TemplateAdmin({
             </tbody>
           </table>
         </div>
-        <p className="panel-note">
+        <p className="panel-note help-text">
           Built-in templates are read-only: opening one starts a custom copy.
         </p>
       </section>
@@ -279,7 +279,7 @@ function TemplateEditor({
         </Field>
         <Field
           label="Definition"
-          hint="Reference parameters as ${NAME}. Values are filled in inside YAML values, so they never change the file's structure; quote references inside { } and [ ]. Other ${NAMES} are left for Compose."
+          hint="Reference parameters as ${NAME}; quote references inside { } and [ ]."
         >
           <textarea
             rows={12}
@@ -496,11 +496,9 @@ function ImportDialog({
     <Modal title="Import Community Templates" onClose={onClose}>
       <form onSubmit={submit} className="fleet-form">
         <ErrorBox error={error} />
-        <p className="muted">
-          Reads a template list in the Portainer App Templates format (versions
-          2 and 3). Container templates become Compose templates; importing
-          again updates them. Stack templates that keep their Compose file in
-          Git are skipped: add the repository and create a custom template.
+        <p className="muted help-text">
+          Reads a Portainer App Templates list (versions 2 and 3). Importing
+          again updates the templates. Stack templates kept in Git are skipped.
         </p>
         <fieldset className="terminal-choice">
           <legend>Source</legend>
@@ -615,10 +613,9 @@ export function CatalogAdmin({
         {catalogs.length === 0 ? (
           <div className="quiet-state">
             <strong>No catalogs</strong>
-            <p>
-              Publish a catalog of templates, with predefined values, so
-              operators can deploy them to the environments of their groups
-              themselves, within the groups' guardrails.
+            <p className="help-text">
+              Operators deploy a catalog's templates to their groups'
+              environments.
             </p>
           </div>
         ) : (

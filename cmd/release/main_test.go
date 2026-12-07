@@ -18,6 +18,11 @@ func TestPlanAndPublish(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git required")
 	}
+	// GitLab CI sets these for every job; the test sets them itself where it
+	// needs them, so start from none.
+	for _, k := range []string{"CI_DEFAULT_BRANCH", "RELEASE_TOKEN", "RELEASE_BUMP"} {
+		t.Setenv(k, "")
+	}
 	repo := t.TempDir()
 	run := func(args ...string) {
 		t.Helper()

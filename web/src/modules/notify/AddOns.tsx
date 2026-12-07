@@ -88,7 +88,6 @@ export function AddOns({ admin }: { admin: boolean }) {
     <div className="workspace-page notify-page">
       <ResourceHeader
         title="Add-Ons"
-        meta="Plugins and Core add-ons that bring more sources and providers."
         actions={
           admin && (
             <a className="button primary" href="#Marketplace">
@@ -251,9 +250,8 @@ export function AddOns({ admin }: { admin: boolean }) {
           </TableWrap>
         )}
       </Panel>
-      <p className="muted notify-small">
-        Find more under Marketplace › Notifications. Plugins written for plugin
-        API 8 appear here once installed.
+      <p className="muted notify-small help-text">
+        Find more under Marketplace › Notifications.
       </p>
     </div>
   );

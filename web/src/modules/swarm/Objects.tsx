@@ -132,9 +132,7 @@ export function ObjectsTab({
         {!items && !error && <p className="panel-note">Reading {kind}…</p>}
         {items?.length === 0 && (
           <p className="panel-note">
-            {kind === "configs"
-              ? "No configs. Configs hold files services read, such as an application's settings."
-              : "No secrets. Secrets hold passwords, keys and certificates; services read them from /run/secrets."}
+            {kind === "configs" ? "No configs." : "No secrets."}
           </p>
         )}
         {items && items.length > 0 && (
@@ -342,10 +340,7 @@ function CreateObject({
     <Modal title={`Create ${word(kind)}`} onClose={onClose} wide>
       <form onSubmit={save}>
         <ErrorBox error={error} />
-        <Field
-          label="Name"
-          hint="Letters, digits, ., _ and -. Rotating it later creates name.v2, name.v3…"
-        >
+        <Field label="Name" hint="Letters, digits, ., _ and -.">
           <input
             required
             maxLength={64}
@@ -384,6 +379,7 @@ function CreateObject({
         ) : (
           <Field
             label="Content"
+            keepHint
             hint={
               kind === "secrets"
                 ? "Stored encrypted in the Swarm's Raft log and never shown again, here or by Docker."
@@ -514,18 +510,14 @@ function ObjectDetail({
           </Field>
         )}
         {kind === "secrets" && (
-          <p className="panel-text">
+          <p className="panel-text help-text">
             Secret content is never shown. Services read it from{" "}
             <code>/run/secrets</code>; rotate it to replace it.
           </p>
         )}
         <Field
           label="Labels"
-          hint={
-            admin
-              ? "key=value, one per line. Labels are the only thing a Swarm lets change."
-              : undefined
-          }
+          hint={admin ? "key=value, one per line." : undefined}
         >
           <textarea
             className="mono"

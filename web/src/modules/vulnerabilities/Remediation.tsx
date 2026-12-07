@@ -150,8 +150,7 @@ export function PlanAmendment({
         {substitutions ? "Override and Procedure Substitutions" : "Override"}
       </summary>
       <p className="muted">
-        Part of what is approved: saving returns the plan to draft, to be
-        reviewed or approved again
+        Saving returns the plan to draft, to be reviewed or approved again
         {plan.amendedBy ? ` (last set by ${plan.amendedBy})` : ""}.
       </p>
       <ErrorBox error={error} />
@@ -257,7 +256,7 @@ export function RunsPanel({
           <small className="muted">
             {plan.override
               ? "May run outside the maintenance windows: " + plan.override
-              : "Runs only in the maintenance windows when they are required; set a reason on the plan to run outside them."}
+              : "Runs only in the maintenance windows when they are required."}
           </small>
           <Button busyLabel="Running…" onClick={() => start("window")}>
             <CalendarClock size={16} />
@@ -589,9 +588,10 @@ export function PolicyMore({
       </div>
       <h4>AI Drafts</h4>
       <p className="muted">
-        Optional drafts written by Claude from the evidence here (never
-        secrets): weekly reports, triage, update risks and runbooks. People
-        review them; nothing runs from them.
+        Claude writes drafts from the evidence here, never from secrets.
+      </p>
+      <p className="muted help-text">
+        People review them; nothing runs from them.
       </p>
       <label className="check">
         <input
@@ -663,10 +663,10 @@ export function PolicyMore({
         Draft a weekly report too
       </label>
       <h4>Access</h4>
-      <p className="muted">
-        Limit people who are not administrators to some Servers. People not
-        limited see every Server.
+      <p className="muted help-text">
+        Limit people who are not administrators to some Servers.
       </p>
+      <p className="muted">People not limited see every Server.</p>
       {people.map((p) => {
         const limited = p.id in policy.access;
         const envs = policy.access[p.id] ?? [];

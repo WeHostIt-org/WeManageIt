@@ -768,10 +768,10 @@ function SaveLibrary({
             .finally(() => setBusy(false));
         }}
       >
-        <p>
+        <p className="help-text">
           A library panel is kept once and can be added to many dashboards.
-          Editing it changes it everywhere.
         </p>
+        <p>Editing it changes it everywhere.</p>
         <Field label="Name">
           <input
             value={value}

@@ -459,11 +459,13 @@ export default function MonitorPage({
                     <>
                       <p className="st-quiet">
                         Have the service request this address at least every{" "}
-                        {every(m.intervalSeconds)}. Add
-                        <code>?status=down&amp;msg=…</code> to report a failure,
-                        and <code>&amp;ping=</code> with milliseconds to record
-                        a response time. Copy it now: the token is shown only
-                        once.
+                        {every(m.intervalSeconds)}. Copy it now: the token is
+                        shown only once.{" "}
+                        <span className="help-text">
+                          Add <code>?status=down&amp;msg=…</code> to report a
+                          failure, and <code>&amp;ping=</code> with milliseconds
+                          to record a response time.
+                        </span>
                       </p>
                       <pre className="st-code">
                         {location.origin}/api/push/{pushToken}
@@ -483,6 +485,8 @@ export default function MonitorPage({
                 <Panel title="Last Screenshot">
                   <img
                     className="st-shot"
+                    loading="lazy"
+                    decoding="async"
                     src={`/api/uptime/monitors/${m.id}/screenshot?v=${m.state.lastCheck ?? ""}`}
                     alt={`The page ${target(m)} as the last check saw it`}
                   />
@@ -554,7 +558,13 @@ export default function MonitorPage({
           <MonitorChecks id={m.id} lastCheck={m.state.lastCheck} />
         )}
         {tab === "events" && (
-          <Panel title="Events" meta="Changes of state, newest first" flush>
+          <Panel
+            title="Events"
+            meta={
+              <span className="help-text">Changes of state, newest first</span>
+            }
+            flush
+          >
             <div className="table-scroll">
               <table className="st-table">
                 <thead>

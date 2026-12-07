@@ -389,8 +389,7 @@ export default function InfrastructureOverview({ admin }: { admin: boolean }) {
           title="No Servers Yet"
           action={<a href={pageHash("Servers")}>Add a Server</a>}
         >
-          Enroll a Server with the WeManageIt agent to see its CPU, memory and
-          disk here.
+          No Server is enrolled with the WeManageIt agent.
         </Empty>
       ) : servers.length === 0 ? (
         <p className="panel-note">

@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fieldLabel } from "./support.mjs";
 
 // The Notifications workspace's Subscribers and Settings pages
 // (docs/NOTIFICATIONS.md#the-subscribers-page): adding an external
@@ -79,11 +80,11 @@ const shot = async (name) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("notify-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("notify-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-notify-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -109,13 +110,16 @@ try {
   const people = page.getByRole("table", { name: "People" });
   await expect(people).toContainText("notify-admin");
   await expect(people).toContainText("Person");
-  await page.getByRole("button", { name: "Add External Subscriber" }).click();
+  await page
+    .getByRole("button", { name: "Add External Subscriber" })
+    .first()
+    .click();
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Acme Ltd");
   await dialog.getByLabel("Reference").fill("CUST-0042");
   await dialog.getByLabel("Add to list").selectOption({ label: "Customers" });
   await expect(dialog.getByText("List · Customers")).toBeVisible();
-  await dialog.getByRole("button", { name: "Add Subscriber" }).click();
+  await dialog.getByRole("button", { name: "Add Subscriber" }).first().click();
   await expect(
     page.getByRole("heading", { name: "Acme Ltd", level: 1 }),
   ).toBeVisible();
@@ -170,13 +174,13 @@ try {
   await expect(audiences).toContainText("Customers");
   await expect(audiences).toContainText("Hand-made");
   await expect(audiences).toContainText("Not used");
-  await page.getByRole("button", { name: "Add Audience" }).click();
+  await page.getByRole("button", { name: "Add Audience" }).first().click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Admins");
   await dialog
     .getByLabel("Add members")
     .selectOption({ label: "notify-admin" });
-  await dialog.getByRole("button", { name: "Add Audience" }).click();
+  await dialog.getByRole("button", { name: "Add Audience" }).first().click();
   await expect(page.getByRole("status")).toContainText("Admins is added");
   await expect(audiences).toContainText("Admins");
   checks.push("audiences");

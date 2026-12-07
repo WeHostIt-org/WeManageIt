@@ -14,7 +14,6 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Breadcrumbs, Panel, Status } from "../../components/workspace";
 import { isDirectory, kindNames, type IdentityProvider } from "./identityTypes";
-import { currentEdition } from "../../lib/edition";
 
 export type SignupMode = "none" | "direct" | "sso" | "both";
 export type SignInSettings = {
@@ -261,7 +260,7 @@ export function SignInSettingsPanel({
               />
               <span>
                 {label}
-                <small className="muted">{hint}</small>
+                <small className="muted help-text">{hint}</small>
               </span>
             </label>
           ))}
@@ -273,8 +272,9 @@ export function SignInSettingsPanel({
         )}
         <Field
           label="Trusted proxies"
+          keepHint
           hint={
-            `Reverse proxies in front of ${currentEdition().product} (Traefik, nginx), one per line: addresses or CIDRs, private for local and Docker networks, cloudflare for Cloudflare's edge. Sign-in limits and the audit log then see each client.` +
+            "One per line: addresses or CIDRs, private, or cloudflare." +
             (form.environmentProxies?.length
               ? " TRUSTED_PROXIES also trusts: " +
                 form.environmentProxies.join(", ") +
@@ -325,9 +325,8 @@ export function SignInSettingsPanel({
             </ul>
           </div>
         )}
-        <p className="muted identity-wide">
+        <p className="muted identity-wide help-text">
           New accounts start as viewers. Invitations work in every mode.
-          Directories provision through their own setting.
         </p>
         <div className="form-actions identity-wide">
           <button disabled={busy}>Save Sign-In Settings</button>
@@ -605,7 +604,8 @@ export function ConnectionForm({
           </Field>
           <Field
             label="Directory user filter"
-            hint="Only the people allowed here. Directory-managed accounts outside it are disabled at the next full sync."
+            keepHint
+            hint="Accounts outside it are disabled at the next full sync."
           >
             <input
               value={draft.directory.filter}
@@ -781,7 +781,7 @@ export function ConnectionForm({
         </div>
       </div>
       {!draft.id && (
-        <p className="muted">
+        <p className="muted help-text">
           Tip: leave it disabled, save, then use Test sign-in on the
           provider&apos;s page before enabling it.
         </p>
@@ -815,10 +815,6 @@ export function NewProvider({
             <div className="resource-title">
               <h1>Add an Identity Provider</h1>
             </div>
-            <p className="resource-meta">
-              Choose the type, then connect it. Sign-in policy, tests and
-              mappings follow on its page.
-            </p>
           </div>
         </div>
       </header>

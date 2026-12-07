@@ -44,7 +44,6 @@ export default function Correlations(_props: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Correlations" }]}
         title="Correlations"
-        meta="Links from a field in results to a query on another data source"
         actions={
           <button
             type="button"
@@ -65,8 +64,8 @@ export default function Correlations(_props: { user: User }) {
             </button>
           }
         >
-          For example: from the traceId field of {currentEdition().product} logs
-          to the trace in {currentEdition().product} traces.
+          A correlation links a field in results to a query on another data
+          source.
         </Empty>
       )}
       {list.data && list.data.length > 0 && (

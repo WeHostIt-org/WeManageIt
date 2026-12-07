@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. WMI_FIXTURE_CERT/KEY serve a fake
 // Docker engine over TLS that keeps volumes in memory. Host management needs
@@ -234,11 +235,11 @@ const navigation = (p = page) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("volumes-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("volumes-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-volumes-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   for (const [route, body] of [
     [
@@ -262,7 +263,7 @@ try {
     assert.ok([200, 201].includes((await request(route, "POST", body)).status));
   await page.reload();
 
-  await navigation().getByRole("button", { name: "Volumes" }).click();
+  await openPage(page, "Volumes");
   const table = page.getByRole("table", { name: "Volumes" });
   const data = table.getByRole("row", { name: /^data/ });
   await expect(data).toContainText("web");
@@ -273,17 +274,17 @@ try {
   await expect(data).toContainText("3.0 MiB");
 
   // Create, with a refused option line first.
-  await page.getByRole("button", { name: "Create volume" }).click();
+  await page.getByRole("button", { name: "Create volume" }).first().click();
   const form = page.locator("dialog", { hasText: "Create volume" });
   await form.getByLabel("Volume name").fill("media");
   await form.getByLabel("Driver options").fill("type=nfs\nbroken");
-  await form.getByRole("button", { name: "Create volume" }).click();
+  await form.getByRole("button", { name: "Create volume" }).first().click();
   await expect(form).toContainText("Write driver options as key=value");
   await form
     .getByLabel("Driver options")
     .fill("type=nfs\no=addr=10.0.0.5,rw\ndevice=:/exports/media");
   await form.getByLabel("Labels").fill("team=web");
-  await form.getByRole("button", { name: "Create volume" }).click();
+  await form.getByRole("button", { name: "Create volume" }).first().click();
   await expect(form).toHaveCount(0);
   await expect(page.getByRole("status")).toContainText("Volume media created.");
   const media = table.getByRole("row", { name: /^media/ });
@@ -324,9 +325,7 @@ try {
   // Attach to web: a replacement is queued with the new mount.
   await media.getByRole("button", { name: "Attach" }).click();
   const attach = page.locator("dialog", { hasText: "Attach media" });
-  await expect(attach.getByLabel("Container", { exact: true })).toHaveValue(
-    "web",
-  );
+  await expect(attach.getByLabel(fieldLabel("Container"))).toHaveValue("web");
   await attach.getByLabel("Path in the container").fill("/var/lib/data");
   await attach.getByLabel("Read-only").check();
   await attach.getByRole("button", { name: "Attach and replace" }).click();
@@ -397,19 +396,19 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
-  await viewer.getByLabel("Username", { exact: true }).fill("volumes-viewer");
+  await viewer.getByLabel(fieldLabel("Username")).fill("volumes-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-volumes-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await viewer.getByRole("button", { name: "Open navigation" }).click();
-  await navigation(viewer).getByRole("button", { name: "Volumes" }).click();
+  await openPage(viewer, "Volumes");
   const viewerTable = viewer.getByRole("table", { name: "Volumes" });
   await expect(viewerTable).toContainText("data");
   for (const name of ["Create volume", "Attach", "Remove", "Remove unused"])
     await expect(viewer.getByRole("button", { name })).toHaveCount(0);
   await viewerTable.getByRole("button", { name: "Details" }).first().click();
-  await expect(viewer.locator("dialog")).toContainText("/var/lib/data");
+  await expect(viewer.locator("dialog[open]")).toContainText("/var/lib/data");
   await expect(
     viewer.getByRole("button", { name: "Browse files on the host" }),
   ).toHaveCount(0);

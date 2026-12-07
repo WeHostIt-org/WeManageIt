@@ -562,10 +562,16 @@ export function FrameTable({
   );
 }
 
-// Note is a quiet inset line.
-export function Note({ children }: { children: ReactNode }) {
+// Note is a quiet inset line. A help note shows only with Help on.
+export function Note({
+  children,
+  help = false,
+}: {
+  children: ReactNode;
+  help?: boolean;
+}) {
   return (
-    <p className="ox-note" role="note">
+    <p className={help ? "ox-note help-text" : "ox-note"} role="note">
       {children}
     </p>
   );

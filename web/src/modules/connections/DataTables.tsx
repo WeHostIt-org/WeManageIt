@@ -124,7 +124,7 @@ export function ResultTable({
     );
   return (
     <>
-      <TableWrap className="flush cn-grid">
+      <TableWrap className="flush cn-grid" grid>
         <table aria-label={label}>
           <thead>
             <tr>
@@ -198,7 +198,7 @@ function Configure({
         }}
       >
         <ErrorBox error={error} />
-        <p className="muted small">
+        <p className="muted small help-text">
           The workspace's tables live in one of its PostgreSQL resources.
           Queries use it as you, checked each time.
         </p>
@@ -444,7 +444,7 @@ function RowEditor({
             )}
           </div>
         ))}
-        <p className="muted small">
+        <p className="muted small help-text">
           Values are sent as text; PostgreSQL converts them to each column's
           type. Empty fields use the column's default.
         </p>
@@ -647,9 +647,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
       {config?.configured && !config.error && !develop && (
         <Panel title="Tables" flush className="cn-storage-files">
           {assets.length === 0 ? (
-            <Empty title="No Table History Yet">
-              Developers browse the tables; runs' reads and writes appear here.
-            </Empty>
+            <Empty title="No Table History Yet">No reads or writes yet.</Empty>
           ) : (
             <AssetTable assets={assets} />
           )}
@@ -742,7 +740,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                     </Empty>
                   ) : data && table ? (
                     <>
-                      <TableWrap className="flush cn-grid">
+                      <TableWrap className="flush cn-grid" grid>
                         <table aria-label="Rows">
                           <thead>
                             <tr>
@@ -959,7 +957,7 @@ export default function DataTables({ workspace }: { workspace: Workspace }) {
                 <Panel title="Table History" flush>
                   {assets.length === 0 ? (
                     <Empty title="No Reads or Writes Yet">
-                      Tables read and written through WeManageIt appear here.
+                      No table has been read or written yet.
                     </Empty>
                   ) : (
                     <AssetTable assets={assets} />
@@ -1168,9 +1166,9 @@ function AssetTable({ assets }: { assets: Asset[] }) {
         <thead>
           <tr>
             <th>Table</th>
-            <th>Reads</th>
+            <th className="numeric">Reads</th>
             <th>Last read</th>
-            <th>Writes</th>
+            <th className="numeric">Writes</th>
             <th>Last written</th>
           </tr>
         </thead>

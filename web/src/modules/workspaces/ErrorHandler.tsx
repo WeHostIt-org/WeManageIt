@@ -115,15 +115,11 @@ export function ErrorHandler({
         <Siren size={18} />
         Error Handler
       </h3>
-      <p className="muted small">
-        An Action of this workspace that runs whenever one of its Actions or
-        Flows fails, with the item, the run, who started it and the end of its
-        output (<code>workspace</code>, <code>kind</code>, <code>item</code>,{" "}
-        <code>itemId</code>, <code>job</code>, <code>startedBy</code>,{" "}
-        <code>startedAt</code>, <code>finishedAt</code>, <code>error</code>).
-        Flow steps are handled through their Flow; the handler&apos;s own
-        failures never start it again. It runs as the administrator who set it.
+      <p className="muted small help-text">
+        An Action that runs whenever one of this workspace&apos;s Actions or
+        Flows fails, with the failed run&apos;s details.
       </p>
+      <p className="muted small">It runs as the administrator who set it.</p>
       <p>
         {h.actionId ? (
           <Status tone="good">
@@ -171,7 +167,7 @@ export function ErrorHandler({
           {candidates.length > 0 && (
             <fieldset className="error-handler-skip">
               <legend>Leave out</legend>
-              <p className="muted small">
+              <p className="muted small help-text">
                 Failures of these items do not start the handler.
               </p>
               <ul>

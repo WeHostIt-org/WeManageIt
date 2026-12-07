@@ -46,7 +46,7 @@ typography:
     fontSize: "1.0625rem"
     fontWeight: 650
   body:
-    fontFamily: "Segoe UI, sans-serif"
+    fontFamily: "Lexend, Segoe UI, system-ui, sans-serif"
     fontSize: "1rem"
   data:
     fontSize: "0.9375rem"
@@ -117,7 +117,7 @@ The approved Graphite direction uses neutral charcoal surfaces, cyan primary act
 
 The Graphite evolution (October 2026) refined this world rather than replacing it. Every server, stack and container has one linkable page that says what it is, how fresh that knowledge is, and what you may do to it; lists lead into those pages and Back returns you where you were. Measurements sit in a strip divided by rules, not in a wall of cards, and state is always written in words beside an icon. Quiet dividers that separate content are distinct from the stronger control boundaries that mark what you can operate.
 
-Graphite is the default theme; explicit light, system and high-contrast preferences remain supported, and every token below has a light and a high-contrast value. Concept-image data is illustrative and must never ship as live data.
+Graphite is the dark theme. With no stored choice the page follows the operating system (light or dark, live); explicit light, dark and high-contrast preferences remain supported, and every token below has a light and a high-contrast value. Concept-image data is illustrative and must never ship as live data.
 
 **Key Characteristics:**
 - Charcoal canvas, panels and raised surfaces; depth comes from tone and thin borders, not shadow.
@@ -166,7 +166,7 @@ A neutral charcoal ramp with one cyan accent, a restrained magenta, and three se
 
 ## Typography
 
-**Interface Font:** the shared sans stack set in styles.css (Segoe UI, sans-serif)
+**Interface Font:** the shared sans stack set in styles.css (Lexend, served by the app, then Segoe UI and the system sans; accessibility.css)
 **Mono Font:** Cascadia Code (with Consolas, monospace) for code, logs, digests and identifiers
 **Wordmark Font:** Press Start 2P (self-hosted, SIL Open Font License). It loads with `font-display: swap`, and the pre-paint script (src/boot/appearance.ts) preloads it only on pages that draw the wordmark (not /apps/, /approve/, /form/, /chat/, /files/ or /s/). The full font file ships as is: a subset would need a renamed font under the licence's Reserved Font Name rule, and a subsetting tool.
 
@@ -250,7 +250,7 @@ One system, three pieces, in `web/src/components` and `web/src/lib/loading.ts`:
 - **Top bar** (`TopProgress`): a 3px indeterminate cyan bar directly under the app header, over the top of the page. It shows while a page's code loads (`RouteLoading` as the `Suspense` fallback) or while a request someone started is in flight, after 150 ms (fast loads never flash it) and for at least 300 ms once shown. It is driven by one counter: `api()` counts a request as foreground when it starts within a second of a click, key press or navigation, or while other foreground work is pending. Live-update refreshes (`useLive`, run through `inBackground`) and timer polls away from any action never show it. `role="progressbar"`, named "Loading".
 - **Busy button** (`Button` in `components/Button.tsx`): an `onClick` that returns a promise shows the busy state until it settles; `busy` and `busyLabel` cover work the caller tracks. Use `Button` for the in-progress wording. Plain `<button>`s get the spinner automatically, by this rule:
   - A request started while a button's click or a form's submit (Enter included) is handled belongs to that button, and so does every request its handler makes in a row (one starting while the button still has one in flight, or within 100 ms of the last answering).
-  - A new click hands ownership to the new button, so a second button never marks the first. A busy button ignores further clicks.
+  - A new click hands ownership to the new button, so a second button never marks the first. A busy button ignores further clicks while its request is in flight; once the request has answered (an error, say) it takes a retry at once, even while its spinner lingers for the handler's next step.
   - Buttons that switch or open things are never marked: tabs, toggles (`aria-pressed`, `aria-checked`, `role="switch"`), menu and disclosure buttons (`aria-haspopup`, `aria-expanded`), menu items and row-menu items, anything in a tab list, menu or `nav`, icon-only buttons, `.icon-button`, `.text-button`, `.link-button` and anything inside `[data-no-busy]`.
   - A button that opens a dialog is not marked when the dialog then loads; the dialog shows its own skeleton, and buttons inside it are marked as usual.
   - The busy state ends when the request answers or fails, or after 30 seconds at most (the top bar too), so a request that never settles cannot leave either stuck.

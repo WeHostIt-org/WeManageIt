@@ -171,7 +171,7 @@ export function ListenCard({
         aria-valuemax={100}
         aria-valuenow={Math.round(share * 100)}
       >
-        <i style={{ width: `${share * 100}%` }} />
+        <i style={{ transform: `scaleX(${share})` }} />
       </div>
       <label className="field">
         <span>{form ? "Test form" : "Test URL"}</span>
@@ -193,7 +193,7 @@ export function ListenCard({
         </span>
       </label>
       {form ? (
-        <p className="small muted">
+        <p className="small muted help-text">
           The first submission of the test form is kept as this node's item; it
           starts no run.
         </p>
@@ -201,8 +201,10 @@ export function ListenCard({
         <>
           <p className="small muted">
             Send <strong>{method.toUpperCase()}</strong>
-            {authHint(auth)}. The first request is kept as this node's item; it
-            starts no run.
+            {authHint(auth)}.{" "}
+            <span className="help-text">
+              The first request is kept as this node's item; it starts no run.
+            </span>
           </p>
           <pre className="nd-listen-curl mono">{curl}</pre>
           <span className="nd-listen-actions">

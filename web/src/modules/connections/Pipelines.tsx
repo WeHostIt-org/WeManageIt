@@ -270,8 +270,11 @@ function Versions({
     <Modal title={`Versions of ${short(model)}`} onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted small">
-        Each publication keeps a copy of the table. The last five are kept;
-        rolling back publishes an old version's rows as a new version.
+        The last five versions are kept.
+        <span className="help-text">
+          {" "}
+          Rolling back publishes an old version's rows as a new version.
+        </span>
       </p>
       {list.length === 0 ? (
         <p className="muted">No versions yet.</p>
@@ -281,7 +284,7 @@ function Versions({
             <thead>
               <tr>
                 <th>Version</th>
-                <th>Rows</th>
+                <th className="numeric">Rows</th>
                 <th>Columns</th>
                 <th>From</th>
                 <th>When</th>
@@ -577,9 +580,14 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
             ) : undefined
           }
         >
-          {develop
-            ? "Put SQL Actions with an @model header in a folder, then create a pipeline for that folder."
-            : "Developers create pipelines from folders of SQL models."}
+          {develop ? (
+            <span className="help-text">
+              Put SQL Actions with an @model header in a folder, then create a
+              pipeline for that folder.
+            </span>
+          ) : (
+            "Developers create pipelines from folders of SQL models."
+          )}
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1020,7 +1028,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
               void start({ model: selected.name, ...backfill }, "backfill");
             }}
           >
-            <p className="muted small">
+            <p className="muted small help-text">
               Rebuilds each {selected.partition.grain} from the first to the
               last, then the models downstream.
             </p>
@@ -1067,7 +1075,7 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
                 <tr>
                   <th>Model</th>
                   <th>State</th>
-                  <th>Rows</th>
+                  <th className="numeric">Rows</th>
                   <th>Tests</th>
                 </tr>
               </thead>

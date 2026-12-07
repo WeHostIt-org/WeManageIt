@@ -10,16 +10,29 @@ The list shows every saved Stack with its Server, state (**Running**, **Partly R
 - **Filters**: **Server**, **Status**, **Source** (Editor, Host Files or Git), **Git Repository** and **Git Branch**, **Auto Update** (on or off), **Show Only** (**Git Behind**, **Drifted from Git**, **Image Updates Available**, **Webhook On**), **Tag** (Stacks with every tag chosen), **Last Deploy** (Succeeded, Failed or Never) and **Deployed Within** (1, 7 or 30 days). Clearing the filters keeps the sort and grouping.
 - **Sort** by **Name**, **Server**, **Status** (what needs attention first: partly running, stopped, unknown, then running), **Last Deployed** (newest first) or **Services** (most first); ties fall back to the name. **Group by Server** groups the list by Server.
 - The search, filters and sort are kept in the page's address (for example `#Compose%20stacks?server=web-1&status=stopped`), so a filtered list survives a reload and can be linked.
-- A Git Stack whose running configuration differs from its repository says **Running config differs from Git**; see [Git Stacks](COMPLIANCE.md#git-stacks) in Compliance.
+- A Git Stack whose running configuration differs from its repository says **Drifted from Git**, with **Review Git Differences** under its name: the differences and how to resolve them, with **Deploy From Git** and **Keep Server Changes** ([Bringing a Stack back in line with Git](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). **Select Drifted Stacks** ticks every drifted Stack shown, to deploy them together.
 
-The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Import Project, Adopt Running Directories, Move and Edit Details). Deleting a shared value and Forget open the browser.
+### Acting on several Stacks at once
+
+Tick the box beside each Stack, or use **Select All Shown** (every Stack the search and filters show), **Select Stacks With Updates** (Stacks with image updates available) or **Select Drifted Stacks** (Git Stacks that differ from their repository; **Deploy** then brings them all back in line with Git). A bar then shows how many are selected and the actions; **Clear Selection** unticks them all. The selection keeps Stacks a filter later hides, and the bar counts them.
+
+- **Update** pulls every image again, then deploys (as **Pull and Redeploy** does). It leads the bar when a selected Stack has image updates.
+- **Deploy**, **Pull Images**, **Start** and **Stop** run the same action as on one Stack. **Restart** stops each Stack, then starts it once the stop has finished.
+
+One confirmation names the action and lists the Stacks. Stop and Restart say that services go down. Stacks the action does not apply to are listed as skipped with the reason (Start skips a running Stack or one with no containers yet; Stop skips one that is not running). The impact check and change windows apply to the whole batch, as for one Stack.
+
+Three Stacks run at a time; each is an execution of its own through the single Stack's endpoint (`POST /api/stacks/{id}/{action}`), so it shows in Executions and the audit trail as it would alone. The dialog shows each Stack's outcome: **Done**, **Failed** with the error the execution ended with, or **Skipped** with the reason (including a Stack you may not act on, or one a Git-only lock or freeze window holds), with a link to its execution. **Stop Queueing** lets running executions finish and starts no more. When the batch ends, the Stacks that failed or never started stay selected, so the same action can be tried again.
+
+**Change Repository** points the ticked Git Stacks at another saved repository, after a preview that checks each Stack's files there. Nothing is redeployed; see [One repository per remote](GIT.md#one-repository-per-remote).
+
+The desktop app has the same page, filters, settings and dialogs (Pull Images with its results, Shared Values, Choose OpenBao Secret, Not Managed Yet with Take Over, Adopt Running Directories, Move, Edit Details, and Commands with Find Scripts). Deleting a shared value and Forget open the browser. Ticking several Stacks for one action and **Change Repository** work there too. **Review Git Differences** opens the Stack's page from the web app inside the desktop app's window, where the differences, **Deploy From Git** and **Keep Server Changes** are.
 
 ## A Stack's page
 
 Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the services, the Server, health, the saved version and the Stack's **Links**; **Review and Deploy** opens its configuration. A summary strip shows services (and how many are ignored for health), instances running, the source (WeManageIt, host files, the Git repository with the commit deployed or available, or the Resource Sync that owns it, with whether it drifted) and the version. Its tabs:
 
 - **Overview**: **Services** with their containers, **Deployment Source** and **Operational Context**.
-- **Info** (Git Stacks): the repository, branch, run directory, files, the commit deployed and the latest one fetched, and the **Drift** panel with **Check Now**, **View Diff** and **Redeploy from Git** ([Git Stack drift](COMPLIANCE.md#git-stacks)).
+- **Info** (Git Stacks): the repository, branch, run directory, files, the commit deployed and the latest one fetched, and the **Drift** panel with **Check Now**, **View Diff**, **Deploy From Git** and **Keep Server Changes** ([Git Stack drift](COMPLIANCE.md#bringing-a-stack-back-in-line-with-git)). On the other tabs, a drifted Stack shows a notice with **Review Git Differences**.
 - **Configuration**: the Stack's settings, in **General** (Server, Source, Compose Files, Environment, Image Updates, Git Polling, Links, Webhooks) and **Advanced** (Project Name, Extra Args, Ignore Services, Image Registry, Deploy Steps) sections, and its deploy and lifecycle actions.
 - **Software**: the packages in the images the Stack runs, from their SBOMs, with CycloneDX and SPDX exports ([Software inventory](VULNERABILITIES.md#software-inventory)).
 - **Logs**: all services' logs together, read live from the engine; **Open in Explore** opens the Stack's stored logs.
@@ -32,7 +45,7 @@ Opening a Stack opens its page (`#stack/<stack>/<tab>`). The header shows the se
 
 **Files on the host** accepts 1–8 absolute Linux paths. It runs on the selected agent host, or inside Core when using Core's local Docker socket. For a containerized Core, explicitly mount the required host directory into Core and enter the path visible inside that container. A remote HTTPS Docker endpoint cannot provide access to that host's filesystem; use an agent for host-file stacks. Upgrade agents alongside Core before using advanced stack settings: they use the new `compose-v2` operation. Old agents reject that operation rather than silently discarding options.
 
-Host paths are captured in a job, but their contents are read by Compose at execution time. They are not immutable content snapshots. The first file's directory is the project working directory, so companion files, relative mounts and build contexts must exist there. Host files are never rewritten or removed. The application checks that the selected files are regular files no larger than 256 KiB each, but host administrators can still change them between checks and execution. Editor/uploaded bundles contain only the supplied YAML files and `.env` contents; arbitrary companion files and build contexts are not uploaded. For companion files and build contexts kept in Git, use a Git Stack (below).
+Host paths are captured in a job, but their contents are read by Compose at execution time. They are not immutable content snapshots. The first file's directory is the project working directory, so companion files, relative mounts and build contexts must exist there, unless the Stack has its own **working directory** and **host env files**, as a project taken over in place has (see [Taking over a running project](#taking-over-a-running-project)). Host files are never rewritten or removed. The application checks that the selected files are regular files no larger than 256 KiB each, but host administrators can still change them between checks and execution. Editor/uploaded bundles contain only the supplied YAML files and `.env` contents; arbitrary companion files and build contexts are not uploaded. For companion files and build contexts kept in Git, use a Git Stack (below).
 
 ## Git Stacks
 
@@ -130,7 +143,70 @@ Compose's `up` pulls only images that are missing on the Server. A Stack that fo
 
 **Services** groups engine containers using exact `com.docker.compose.project` and `com.docker.compose.service` labels. One-off containers are excluded. It shows container names, images and states. A service is unhealthy if any discovered container is stopped or unhealthy; health checks still starting produce a starting state. Running containers without a health check count as healthy in this operational summary. Ignored services remain visible and manageable but do not affect the aggregate. With no included containers, health is unknown. This is a discovered-container view: missing or never-created services and desired replica counts are not evaluated. Use **Refresh Services** to update the view.
 
-**Import Project** discovers existing projects on the chosen environment. Select the exact project name, supply its Compose definition or host paths, then save. The server rechecks the project exists. Importing does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics. Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
+**Not Managed Yet** lists the Compose projects running on the chosen Server, whoever started them: by hand with `docker compose`, by Komodo, by Portainer or by another tool (the list says which tool, when its labels show one). Projects that already are Stacks say so. Each other project has two ways in:
+
+- **Take Over** adopts it as a Stack where it runs; see [Taking over a running project](#taking-over-a-running-project).
+- **Supply Definition** imports it by exact project name with a Compose definition or host paths you give, then save. The server rechecks the project exists. This does not reconstruct YAML from containers and does not immediately change workloads. A later deployment can recreate services and adopt existing containers/networks according to Compose semantics.
+
+Project name and environment remain fixed after saving; saved definitions remain unique per environment/project. Forgetting a stack leaves its containers and volumes in place.
+
+### Taking over a running project
+
+**Take Over** (on Not Managed Yet, or **Take Over Project** under **More** on any of the project's containers) saves a running Compose project as a Stack in place, so WeManageIt manages it fully from then on. It works for any project its containers describe, such as mailcow started by hand in `/opt/mailcow-dockerized`, a Komodo Stack in `/etc/komodo/stacks/<stack>` or a Portainer stack.
+
+- **What it reads:** the containers' Compose labels: the project name, its Compose files in order (`com.docker.compose.project.config_files`, so several `-f` files are kept), the directory it runs from (`com.docker.compose.project.working_dir`) and its env files (`com.docker.compose.project.environment_file`, or that directory's `.env` when none is recorded). The dialog shows them before anything is saved.
+- **What it saves:** a Stack of host files with the same project name, those files, a **working directory** and **host env files** (Configuration). Nothing is moved, rewritten or recreated by taking over, and no execution runs.
+- **How it runs afterwards:** every deploy, pull, start, stop, service action, logs view, Tear Down and Forget works as for any Stack. Compose runs from the working directory (`--project-directory`) with the same files and env files, so relative paths, `COMPOSE_FILE` style multi-file setups and the project's `.env` keep working. A missing env file is skipped with a note.
+- **Allow the directory:** the Server runs a Stack in its working directory only when it allows that directory with `WMI_STACK_DIRS` (for an agent, `install.sh --update-options --stack-dirs /opt/mailcow-dockerized`, or `ReadWritePaths=` in a drop-in such as `deploy/wemanageit-agent-stack-dirs.conf`; for Core's own engine, Core's `WMI_STACK_DIRS`). Until then, actions stop with a message naming the directory to allow. Taking over itself does not need it.
+- **Portainer:** Portainer keeps its stacks' files in its own data (`/data/compose/<id>`). When Portainer runs on the same Server, Take Over maps those paths to where its data volume is on the host. When it does not, use [Import](IMPORT.md) from Portainer, or Supply Definition.
+- **When it cannot:** a project whose containers do not record their Compose files, one on a Server reached over a plain Docker connection (taking over needs the agent or Core's local engine), or one with more than eight files gives the reason and points to Supply Definition.
+- **Another tool still running:** when the project came from Komodo, Portainer or Coolify, the dialog warns that the tool may still manage it. Stop managing it there after taking over, or it can recreate the containers.
+- **Activity:** each take over is recorded as `stack.take-over` with the project, the tool and the files.
+
+The API is `GET /api/environments/{id}/compose-projects/{project}/take-over` (what it would save, or why it cannot: `ready` and `reason`) and `POST` to the same path (saves the Stack; 409 when it already is one or cannot be taken over). After taking over, the dialog lists the scripts it found in the project's directory (see [Commands](#commands)); none is turned on.
+
+## Commands
+
+Some projects deploy and update themselves with their own scripts rather than plain Compose. mailcow is the best known: it is installed with `generate_config.sh` and updated with `update.sh`, which pulls its Git repository, migrates its configuration, pulls images and recreates containers. `docker compose pull && docker compose up -d` is not the supported way to update it.
+
+A Stack of host files with a working directory (any project you took over in place) has a **Commands** card under **Advanced** in its settings. For each of **Deploy**, **Update**, **Pull**, **Stop** and **Down** choose:
+
+- **Compose (Default):** what WeManageIt does for any Stack.
+- **Script:** a command run in the Stack's working directory, such as `./update.sh --force`, with optional environment and a timeout (30 minutes unless you set one, at most 4 hours; the execution timeout in Settings also applies).
+
+Which action is which: **Deploy** is Deploy; **Update** is Pull and Redeploy, an automatic image update and a scheduled or Flow update that pulls first; **Pull** is Pull Images; **Stop** and **Down** are Stop and Tear Down. Start, Recreate (deploying from the images on the Server), rollbacks and any action on chosen services always use Compose, since a script runs for the whole Stack. Bulk actions, schedules, Flows, GitOps and automatic updates queue the same executions, so they run the script too, and the confirmation of a Stack whose action is a script names the command.
+
+**Find Scripts** reads the working directory (only reads: nothing is run) and suggests what it finds: `update.sh`, `upgrade.sh`, `deploy.sh`, `install.sh`, and `Makefile` targets `update`, `upgrade` and `deploy`. A non-interactive flag (`--force`, `--yes`, `--non-interactive` and the like) is added only when the script's own text parses it; otherwise the suggestion says the script may ask questions. **Use** fills the action in; nothing is saved until you save the settings.
+
+### How a command runs
+
+- It runs without a shell. The first word is the program: a path inside the working directory such as `./update.sh`, an absolute path, or a program on the agent's `PATH` such as `make`. The rest are its arguments. Quotes group words and a backslash escapes a character, but variables, globs, pipes, redirects and `&&` mean nothing; put several steps in a script and run that. No other Stack field is ever put into the command.
+- It runs as the agent's user in the working directory, which the Server must allow with `WMI_STACK_DIRS` as for Compose; otherwise it stops with a message naming the directory to allow. Its environment is the agent's `PATH` and `HOME`, `DOCKER_HOST` for the Server's engine, `WMI_STACK_ACTION` (deploy, update, pull, stop or down), registry credentials as Compose gets them, and the variables you set. A variable may be a `bao://` reference: it is read from OpenBao when the run is queued and shown as `[REDACTED]` in the output.
+- Input is closed. A script that asks a question gets no answer, so it usually stops; when its last output looks like a question, the execution says to add its non-interactive flag.
+- It is an execution like any deploy: live output, exit code, duration and who ran it, in Executions and the activity log. **Cancel** stops it with everything it started; so does its timeout. A second run for the same Stack while one runs is refused.
+- Afterwards the Stack's page reads its services again, and after an Update the image update check asks the registries again, so updates the script made show at once.
+- A Server with restrictions (an agent started with `-docker-restricted`, or Stack restrictions on the Server) refuses commands, since a script could do anything.
+- Variables that make an interpreter or a password helper run code first are refused, such as `LD_PRELOAD`, `BASH_ENV`, `ENV`, `NODE_OPTIONS`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, `PERL5OPT`, `PYTHONSTARTUP` and any name ending in `_ASKPASS`.
+- Like every execution, its saved output keeps the latest 64 KiB; earlier output is replaced by a line saying it was cut.
+- A Git repository deployment of the same project cannot be converted into a Git Stack while any action is a Script: set the actions back to Compose (Default) first.
+
+### Worked example: mailcow
+
+1. On the agent's Server, allow mailcow's directory: `install.sh --update-options --stack-dirs /opt/mailcow-dockerized`. mailcow's `update.sh` must run as root, so the agent must run as root (the systemd service does).
+2. In Compose Stacks, open **Not Managed Yet**, choose **Take Over** on `mailcowdockerized` and confirm. The dialog lists `update.sh --force` for Update.
+3. Open the new Stack's settings. Under **Commands**, press **Find Scripts**, then **Use** beside Update (or set Update to **Script** and enter `./update.sh --force`). Leave Deploy, Pull, Stop and Down on Compose. Save.
+4. Press **Pull Images**, then **Pull and Redeploy**: the confirmation names `./update.sh --force`, and the execution shows the script's output as it runs.
+
+`--force` is the flag mailcow's `update.sh` documents as "Force update, do not ask questions"; WeManageIt suggests it only when the script in the directory parses it. Some of its prompts have no flag (a hostname without a subdomain, `SYSCTL_IPV6_DISABLED=1` in `mailcow.conf`): with input closed they end the run, so fix the cause and run it again. `update.sh` can also change files outside its directory; under the agent's systemd sandbox only allowed directories are writable.
+
+### Who may set commands
+
+A command runs any program on the Server, so changing a Stack's commands takes more than editing the Stack. Only an instance administrator acting as themselves (not raised by a workspace role, a right or a delegation) who may manage the Server and deploy the Stack may set or change them, as for Scripts that run on Server hosts. A command such as `./update.sh` is found in the working directory, so on a Stack with any Script action the same goes for changing its working directory, its source, its Compose files on the Server or its env files on the Server; on a Stack without scripts those stay ordinary settings. Moving a Stack with scripts to another Server (Move) needs the same on the Server it moves to. Each change is recorded as `stack.commands` with the old and new commands and where they run (source, working directory and files on the Server; variable names, never their values). Running a Stack whose action is a script needs only the Stack's deploy permission: the command is the one saved with the Stack when the run was queued, never one from the request. **Find Scripts** needs what changing commands needs.
+
+### Older agents
+
+Core sends a run with a Stack command only as a task older agents do not know, so an agent from before Stack commands refuses it with a message to upgrade it (or set the action back to Compose) and never runs Compose in its place. Runs that use Compose reach older agents as before. Find Scripts on an older agent says it predates Stack commands.
+
 
 ## API additions
 
@@ -140,6 +216,8 @@ All routes require administrator access; mutations require the normal `X-WMI-Req
 - Git Stacks use `source: "git"` with `git` (`repositoryId`, `branch`, `commit`, `runDirectory`, `filePaths`, `reclone`), `envFilePath` and `additionalEnvFiles` (`path`, `track`). Every source takes `links` (`label`, `url`), `prePull`, `destroyBeforeDeploy` and, for host and Git Stacks, `preBuild`; Git Stacks take `webhook` (`enabled`, `auth`: empty, `github` or `gitlab`, `forceDeploy`). Lists also return `gitCommit`, `gitLatest` and whether a webhook secret is set.
 - `POST /api/stacks/{id}/webhook/secret` generates a Git Stack's webhook secret (returned once), or sets `{"secret":"…"}` (never returned).
 - `POST /api/stacks` optionally accepts `import: true` to require an existing engine project.
+- Host Stacks take `hostEnvFiles` (absolute paths, up to 8) and `workingDirectory` (the directory Compose runs in, allowed with `WMI_STACK_DIRS`), as Take Over saves them. `GET /api/environments/{id}/compose-projects` returns each project's `tool` when another tool's labels show one.
+- Host Stacks with a working directory take `commands`: for `deploy`, `update`, `pull`, `stop` and `down`, `mode` (`compose` or `script`), `command`, `env` and `timeoutSeconds` (10 to 14400). Changing them needs an instance administrator (see [Who may set commands](#who-may-set-commands)); others get 403. `GET /api/stacks/{id}/commands` suggests commands from the working directory (`project`, `suggestions` with `action`, `command`, `file` and `note`).
 - `POST /api/stacks/{id}/{action}` optionally accepts `{"version":1,"services":["web"]}`. Service selection supports deploy/start/stop, up to 64 unique names. An empty service list targets the whole stack. Existing empty-body clients remain supported.
 - `GET /api/stacks/{id}/services` returns services and aggregate health.
 - `GET /api/stacks/status` returns every saved stack's state (running, partial, stopped or unknown) and latest finished deploy, listing each server's containers once; the Compose Stacks list filters and sorts on it.

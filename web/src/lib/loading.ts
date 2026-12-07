@@ -241,6 +241,16 @@ function buttonOf(target: EventTarget | null) {
   return b instanceof HTMLButtonElement ? b : null;
 }
 
+/** ignoresClick says whether a click on button is ignored because it is
+ * busy: a request it started is still in flight, or something else marked
+ * it busy. Once its requests have answered it takes clicks again at once,
+ * also while its spinner stays for HANDOFF (a retry after an error). */
+export function ignoresClick(button: HTMLButtonElement | null) {
+  if (button?.getAttribute("aria-busy") !== "true") return false;
+  const o = owners.get(button);
+  return !o || o.holds > 0;
+}
+
 let installed = false;
 
 /** installLoadingSignals watches clicks, keys, submits and navigation on
@@ -254,7 +264,7 @@ export function installLoadingSignals(doc: Document = document) {
   const begin = (button: HTMLButtonElement | null, e: Event) => {
     markUserAction();
     // A busy button ignores further clicks until its work settles.
-    if (button?.getAttribute("aria-busy") === "true") {
+    if (ignoresClick(button)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       return;

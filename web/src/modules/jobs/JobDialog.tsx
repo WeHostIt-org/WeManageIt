@@ -307,7 +307,7 @@ export function JobDialog({
                     </button>
                   </div>
                 )}
-                <small className="muted">
+                <small className="muted help-text">
                   Resolving keeps the run's outcome; it marks the failure as
                   handled.
                 </small>

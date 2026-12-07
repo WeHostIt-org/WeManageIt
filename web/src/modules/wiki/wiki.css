@@ -196,7 +196,7 @@
     clamp(var(--space-20), 2.75vw, 2.75rem);
 }
 .wiki-article {
-  animation: wiki-arrive 260ms var(--ease-out-expo);
+  animation: wiki-arrive var(--duration-260) var(--ease-out-expo);
 }
 @keyframes wiki-arrive {
   from {
@@ -395,9 +395,11 @@
     background: var(--panel-raised);
   }
 }
+/* Touch screens have no hover, so the anchor shows in full (a faded icon
+   would fall below 3:1). */
 @media (hover: none) {
   .wiki-anchor {
-    opacity: 0.6;
+    opacity: 1;
   }
 }
 .wiki-prose a {

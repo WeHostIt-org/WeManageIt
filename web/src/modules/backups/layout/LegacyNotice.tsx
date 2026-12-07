@@ -47,11 +47,10 @@ export function LegacyNotice() {
           {n} Proxmox Backup Server{n === 1 ? " waits" : "s wait"} for the
           plugin.
         </strong>{" "}
-        Proxmox Backup Server moved out of WeManageIt into the official Proxmox
-        Backup Server plugin. Nothing was deleted:{" "}
+        Nothing was deleted:{" "}
         {n === 1
-          ? "the server's address, token and pinned fingerprint are kept, and installing the plugin carries it over as a read-only connection."
-          : "each server's address, token and pinned fingerprint are kept, and installing the plugin carries them over as read-only connections."}
+          ? "installing the plugin carries it over as a read-only connection."
+          : "installing the plugin carries them over as read-only connections."}
       </p>
       <a className="button" href="#Marketplace">
         Install from Marketplace

@@ -45,7 +45,11 @@ function ProfilesStatusBlock() {
   return (
     <Panel
       title="Status"
-      meta="The store, the collectors that send profiles, and the Profilers"
+      meta={
+        <span className="help-text">
+          The store, the collectors that send profiles, and the Profilers
+        </span>
+      }
     >
       <ErrorBox error={s.error} />
       {!st && !s.error && (
@@ -99,8 +103,11 @@ function ProfilesStatusBlock() {
           <h3>Profilers</h3>
           {(st.profilers ?? []).length === 0 ? (
             <p className="muted">
-              No Server has a Profiler. Profile This Server on a Server's
-              Observe tab installs one, for whole-host CPU profiles.
+              No Server has a Profiler.{" "}
+              <span className="help-text">
+                Profile This Server on a Server's Observe tab installs one, for
+                whole-host CPU profiles.
+              </span>
             </p>
           ) : (
             <div
@@ -159,7 +166,12 @@ function ProfileTargets({ environments }: { environments: Environment[] }) {
   return (
     <Panel
       title="Profile Targets"
-      meta="Go applications serving /debug/pprof that the Alloy Gateway scrapes every 15 s"
+      meta={
+        <span className="help-text">
+          Go applications serving /debug/pprof that the Alloy Gateway scrapes
+          every 15 s
+        </span>
+      }
       action={
         <button
           type="button"
@@ -182,8 +194,8 @@ function ProfileTargets({ environments }: { environments: Environment[] }) {
               </button>
             }
           >
-            Add a Go application's address (http://host:port) to have the Alloy
-            Gateway scrape its CPU, memory, goroutine, mutex and block profiles.
+            Add a Go application's address (http://host:port) to scrape its
+            profiles.
           </Empty>
         </div>
       )}
@@ -367,7 +379,8 @@ function TargetForm({
         </Field>
         <Field
           label="URL"
-          hint="http(s)://host:port, with a path prefix if /debug/pprof is not at the root. The Alloy Gateway must reach it."
+          hint="http(s)://host:port the Alloy Gateway can reach; add a path prefix if /debug/pprof is not at the root"
+          keepHint
         >
           <input
             type="url"

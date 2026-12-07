@@ -200,7 +200,7 @@ pub(crate) fn fleet_heading(s: &AppState, section: Section) {
             vec![
                 action("stk-shared", "Shared Values", false, false),
                 action("stk-adopt", "Adopt Running Directories", false, false),
-                action("stk-import", "Import Project", false, false),
+                action("stk-import", "Not Managed Yet", false, false),
                 action("stk-new", "+  New Stack", true, false),
             ],
             "Find a Stack…",
@@ -288,6 +288,20 @@ pub fn explain(e: &Error) -> String {
         Some(id) => format!("{text}\n{REQUEST_ID}{id}"),
         None => text,
     }
+}
+
+/// [`explain`], except that a 403 with Core's own reason shows that reason
+/// (such as who may change a Stack's commands), not the role sentence.
+pub fn explain_refusal(e: &Error) -> String {
+    if let Error::Api { status: 403, body, request_id, .. } = e {
+        if let Some(why) = body.get("error").and_then(|m| m.as_str()).filter(|m| !m.trim().is_empty() && !e.needs_step_up()) {
+            return match request_id {
+                Some(id) => format!("{why}\n{REQUEST_ID}{id}"),
+                None => why.to_string(),
+            };
+        }
+    }
+    explain(e)
 }
 
 /// Splits [`explain`]'s text into the sentence and the request's ID
@@ -665,6 +679,9 @@ impl App {
         self.close_pane();
         let s = ui.global::<AppState>();
         s.set_section(section);
+        // A description is help (hidden with Help off) unless the page says
+        // it is data.
+        s.set_list_description_keep(false);
         // An error report names the area, never a record.
         crate::reports::set_area(&format!("{section:?}"));
         s.set_list_text_only(false);
@@ -703,7 +720,7 @@ impl App {
             Section::Stacks => vec![
                 action("stk-shared", "Shared Values", false, false),
                 action("stk-adopt", "Adopt Running Directories", false, false),
-                action("stk-import", "Import Project", false, false),
+                action("stk-import", "Not Managed Yet", false, false),
                 action("stk-new", "+  New Stack", true, false),
             ],
             Section::Azure => vec![action("aci-connect", "+  Connect Azure", true, false)],
@@ -1087,6 +1104,8 @@ impl App {
         s.set_list_area(format!("Infrastructure › {}", platforms::title(page.kind)).into());
         s.set_list_title(page.name.as_str().into());
         s.set_list_description(page.about.as_str().into());
+        // Its facts (kind, version, counts) are data, not help.
+        s.set_list_description_keep(true);
         let tone = platforms::state_tone(&page.state);
         s.set_list_tag(rows::title_case(&page.state).into());
         s.set_list_tag_tone(if tone == 0 { 4 } else { tone });
@@ -3079,6 +3098,7 @@ impl App {
         match id {
             "ctr-kill" => self.open_form(crate::docker::kill_form(&e, &c)),
             "ctr-duplicate" => self.open_form(crate::docker::duplicate_form(&e, &c)),
+            "ctr-takeover" => self.open_form(crate::docker::take_over_form(&e, &c)),
             "ctr-exec" => self.open_form(crate::docker::exec_form(&e, &c)),
             // The web's editor (ports, mounts, build sources) and its move
             // plan with a data copy: the web view's.
@@ -4426,6 +4446,17 @@ mod tests {
         assert_eq!(split_request_id(&text), ("Not possible right now: WeManageIt returned 409: busy", "req-7"));
         let none = Error::Api { status: 403, message: "no".into(), body: serde_json::Value::Null, request_id: None };
         assert_eq!(split_request_id(&explain(&none)), ("Your role cannot do this on this server.", ""));
+    }
+
+    #[test]
+    fn a_refusal_with_core_s_reason_shows_the_reason() {
+        let why = "Stack commands run programs on the Server, so only instance administrators may change them";
+        let e = Error::Api { status: 403, message: why.into(), body: serde_json::json!({"error": why}), request_id: Some("r9".into()) };
+        assert_eq!(split_request_id(&explain_refusal(&e)), (why, "r9"));
+        let bare = Error::Api { status: 403, message: "Forbidden".into(), body: serde_json::Value::Null, request_id: None };
+        assert_eq!(explain_refusal(&bare), "Your role cannot do this on this server.");
+        let step = Error::Api { status: 403, message: "x".into(), body: serde_json::json!({"error": "x", "stepUp": true}), request_id: None };
+        assert_eq!(explain_refusal(&step), explain(&step));
     }
 
     #[test]

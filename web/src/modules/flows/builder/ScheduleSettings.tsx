@@ -439,7 +439,9 @@ export function ScheduleSettings({
             </button>
           ))}
         </div>
-        <small>When Core was down or jobs were paused at the time.</small>
+        <small className="help-text">
+          When Core was down or jobs were paused at the time.
+        </small>
       </div>
       <section className="nd-schedule-preview" aria-live="polite">
         <h4>Next Five Runs</h4>

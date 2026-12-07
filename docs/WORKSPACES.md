@@ -43,7 +43,7 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 
 ## Workspace home
 
-**Workspace Home** is the workspace's catalog:
+**Workspace Home** is the workspace's catalog, and the page the Automation area opens on (it lists first in the sidebar, before the Change Calendar):
 
 - **Recent Failures**: items whose last run failed.
 - **Search content** (see below).

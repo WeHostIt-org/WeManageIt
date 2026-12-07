@@ -157,13 +157,10 @@ export default function DependenciesTab({
       ) : !view ? (
         <LoadingPlaceholder label="Reading the script…" kind="detail" />
       ) : !view.ecosystem ? (
-        <p className="muted">
-          This runtime has no package manager. Use an image with what the script
-          needs, or a codebase.
-        </p>
+        <p className="muted">This runtime has no package manager.</p>
       ) : (
         <>
-          <p className="muted small">
+          <p className="muted small help-text">
             {ecosystem?.label}.{" "}
             {ecosystem?.infers
               ? "Packages are read from the script's imports; the workspace's default set adds and pins packages. "
@@ -280,7 +277,7 @@ export default function DependenciesTab({
       {runtime !== "sql" && (
         <div className="codebase" aria-label="Codebase">
           <h4>Codebase</h4>
-          <p className="muted small">
+          <p className="muted small help-text">
             A .tar.gz of files unpacked next to the script, for code it imports
             or data it reads. <code>wmi actions push --codebase DIR</code>{" "}
             uploads a directory.

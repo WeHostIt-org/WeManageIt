@@ -116,7 +116,6 @@ export default function Silences({ user }: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Silences" }]}
         title="Silences"
-        meta="Alerts whose labels match a silence keep their state but do not notify"
         actions={
           canWrite && (
             <button
@@ -149,8 +148,7 @@ export default function Silences({ user }: { user: User }) {
             ) : undefined
           }
         >
-          Create one to quiet alerts during planned work. Maintenance windows on
-          rules do this on a schedule.
+          Create one to quiet alerts during planned work.
         </Empty>
       )}
       {list.length > 0 && (
