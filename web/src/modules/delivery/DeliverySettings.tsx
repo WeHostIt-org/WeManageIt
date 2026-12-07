@@ -241,7 +241,8 @@ export default function DeliverySettings({
             </Field>
             <Field
               label="Bypass users"
-              hint="Usernames, comma-separated: they may change it directly (audited) and skip approvals and tests."
+              keepHint
+              hint="Usernames, comma-separated. They may change it directly and skip approvals and tests."
             >
               <input
                 value={rules.bypassUsers.join(", ")}
@@ -566,7 +567,7 @@ export default function DeliverySettings({
         <h2>
           <FlaskConical size={18} /> Tests
         </h2>
-        <p className="muted">
+        <p className="muted help-text">
           A test Action runs after each deployment of what it tests. Name items
           in it with a comment such as <code>// wmi:test flow/nightly</code>, or
           here.

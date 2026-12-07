@@ -75,12 +75,12 @@ export function LanguageMatrix({
 }) {
   return (
     <Modal title="Language Support" onClose={onClose} wide>
-      <p className="muted">
+      <p className="muted help-text">
         Read from the runtimes WeManageIt ships and the workers connected now.
         Conditional checks run only where the test suite has that interpreter.
       </p>
       <TableWrap>
-        <table className="language-matrix">
+        <table className="language-matrix" data-grid>
           <caption className="sr-only">
             What each Action language supports
           </caption>
@@ -172,10 +172,9 @@ export function CopyLanguage({
     <Modal title={`Copy ${name} in Another Language`} onClose={onClose}>
       <form onSubmit={submit}>
         <p>
-          {name} keeps its language and keeps running. The copy is a new,
-          unsaved Action with the same inputs and default arguments. It starts
-          from the new language&apos;s template: port the script, resolve its
-          dependencies and test it before deploying.
+          {name} keeps its language and keeps running. The copy starts from the
+          new language&apos;s template, with the same inputs: port the script
+          and test it before deploying.
         </p>
         <Field label="Language for the copy">
           <select value={runtime} onChange={(e) => setRuntime(e.target.value)}>

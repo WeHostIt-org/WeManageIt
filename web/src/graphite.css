@@ -32,7 +32,11 @@
   color: var(--foreground);
   accent-color: var(--cyan);
   caret-color: var(--cyan);
-  scrollbar-color: var(--secondary) var(--canvas);
+  /* Scrollbars: a thumb at 3:1 or more against the canvas and the panels,
+     on a clear track. */
+  --scroll-thumb: #77838e;
+  --scroll-track: transparent;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 :root[data-theme="dark"] {
   --canvas: #0f1215;
@@ -45,8 +49,11 @@
   --cyan: #00cbea;
   --pink: #f331c5;
   --selected: #12303a;
+  --scroll-thumb: #6b7682;
 }
+/* High contrast: the strongest secondary ink. */
 :root[data-contrast="more"] {
+  --scroll-thumb: var(--secondary);
   --edge: #687783;
   --secondary: #34414d;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2334414d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -176,13 +183,21 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* The sidebar and the sign-in story panel are dark in every theme, so
+   focus rings and accents on them use the bright cyan. */
+.sidebar,
+.auth-story {
+  --cyan: #00cbea;
+}
 .sidebar {
   width: 258px;
   padding: 27px 16px 24px;
   background: #15191d;
   border-right: 1px solid #30373f;
   overflow-y: auto;
-  scrollbar-width: thin;
+  /* The sidebar is dark in every theme: its own thumb (4.3:1) and track. */
+  --scroll-thumb: #727e89;
+  scrollbar-color: var(--scroll-thumb) #15191d;
 }
 .sidebar .brand {
   flex-shrink: 0;
@@ -231,7 +246,7 @@ button:disabled {
 .brand .brand-family {
   display: block;
   margin-top: var(--space-6);
-  font-family: "Segoe UI", sans-serif;
+  font-family: var(--font-body);
   font-size: 0.75rem;
   font-weight: 500;
   letter-spacing: 0;
@@ -439,7 +454,18 @@ button:disabled {
 }
 main {
   max-width: 1800px;
-  padding: 30px 28px;
+  padding: var(--main-pad-y) var(--main-pad-x);
+}
+:root {
+  --main-pad-y: 30px;
+  --main-pad-x: 28px;
+}
+/* The footer is its own landmark after <main>, lined up with main's content
+   and spaced as it was inside it (45px below the content). */
+.main-shell > .main-footer {
+  margin: calc(45px - var(--main-pad-y))
+    max(var(--main-pad-x), calc((100% - 1800px) / 2 + var(--main-pad-x)))
+    var(--main-pad-y);
 }
 h1 {
   font-size: 2.125rem;
@@ -659,8 +685,9 @@ td {
   .topbar .header-actions {
     gap: 8px;
   }
-  main {
-    padding: 24px 20px;
+  :root {
+    --main-pad-y: 24px;
+    --main-pad-x: 20px;
   }
 }
 @media (max-width: 800px) {
@@ -701,8 +728,9 @@ td {
   .global-search input {
     width: 100%;
   }
-  main {
-    padding: 24px 16px;
+  :root {
+    --main-pad-y: 24px;
+    --main-pad-x: 16px;
   }
   h1 {
     font-size: 1.8125rem;
@@ -761,6 +789,21 @@ td {
   max-height: 70vh;
   overflow: auto;
 }
+/* On a phone the bell is not at the right edge, so the inbox opens below
+   the row of header buttons, aligned to its right edge, and stays on
+   screen. */
+@media (max-width: 800px) {
+  .topbar .header-actions {
+    position: relative;
+  }
+  .header-actions > .notification-inbox {
+    position: static;
+  }
+  .header-actions > .notification-inbox .inbox-popover {
+    top: calc(100% + 8px);
+    right: 0;
+  }
+}
 .inbox-popover ul {
   list-style: none;
   margin: 0;
@@ -807,7 +850,7 @@ td {
   background: #c27c00;
 }
 .inbox-level.bad {
-  background: var(--pink);
+  background: var(--status-bad);
 }
 .inbox-level.good {
   background: #2f9e5b;
@@ -862,4 +905,33 @@ td {
   margin: 8px auto 12px;
   background: #fff;
   border-radius: var(--radius-inset);
+}
+/* Thin, themed scrollbars everywhere (the colours are on :root and the
+   sidebar). Browsers without scrollbar-color get the same look through
+   ::-webkit-scrollbar. In forced-colours mode the system scrollbar stays. */
+* {
+  scrollbar-width: thin;
+}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--scroll-thumb) padding-box;
+  }
+  .sidebar::-webkit-scrollbar-track {
+    background: #15191d;
+  }
+}
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto !important;
+    scrollbar-width: auto !important;
+  }
 }

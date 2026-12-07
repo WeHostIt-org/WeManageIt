@@ -74,7 +74,7 @@ const connectionHints: Record<string, string> = {
   bigquery:
     'A service account key (JSON) with project_id; add "location" if needed.',
   snowflake:
-    "JSON with account, user and privateKey (unencrypted PKCS#8 PEM), and optionally warehouse, database, schema and role. One statement per run.",
+    "JSON with account, user and privateKey (unencrypted PKCS#8 PEM). One statement per run.",
 };
 
 // RuntimeFields edits where and how an Action's script runs.
@@ -136,7 +136,7 @@ export function RuntimeFields({
       : fallbackName
         ? `No runner offers this language${needsContainer(runtime) ? " (it needs a real container)" : ""}; it runs on the Default Docker Server, ${fallbackName}.`
         : placementInfo
-          ? "No runner offers this language and no Default Docker Server for Container Runtimes is set, so runs fail until one is. Set it under Instance Defaults and Requirement…, start the wmi-runner service, or choose Container on a Server."
+          ? "No runner offers this language and no Default Docker Server for Container Runtimes is set, so runs fail. Set one under Instance Defaults and Requirement…, start the wmi-runner service, or choose Container on a Server."
           : "Runs on the bundled runner, or on the Default Docker Server for Container Runtimes.";
   return (
     <div className="runtime-fields">
@@ -160,7 +160,7 @@ export function RuntimeFields({
             >
               <Icon size={18} aria-hidden />
               <strong>{card.name}</strong>
-              <small>{card.description}</small>
+              <small className="help-text">{card.description}</small>
             </button>
           );
         })}
@@ -242,7 +242,8 @@ export function RuntimeFields({
         {rt?.kind === "ssh" && (
           <Field
             label="SSH host"
-            hint="A shared secret with host: host:port, user: name, and password: or a PEM private key, and fingerprint: SHA256:…, the host key it must present."
+            hint="A shared secret with host: host:port, user: name, password: or a PEM private key, and fingerprint: SHA256:…."
+            keepHint
           >
             <select
               value={settings.ssh ?? ""}
@@ -273,10 +274,10 @@ export function RuntimeFields({
             <Field
               label="Connection secret"
               hint={
-                (connectionHints[settings.dialect ?? ""] ??
-                  "The shared secret holding the connection.") +
-                " Kept in Shared configuration."
+                connectionHints[settings.dialect ?? ""] ??
+                "The shared secret holding the connection."
               }
+              keepHint
             >
               <select
                 value={settings.connection ?? ""}
@@ -359,7 +360,8 @@ export function RuntimeFields({
             {rt?.kind === "deno" && !settings.tag && (
               <Field
                 label="Volumes"
-                hint="Folders kept between runs in the workspace's storage, as name:folder separated by commas (cache:cache). Restored before each run, saved after a successful one."
+                hint="name:folder pairs separated by commas, such as cache:cache."
+                keepHint
               >
                 <input
                   value={(settings.volumes ?? [])

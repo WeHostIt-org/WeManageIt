@@ -83,7 +83,9 @@
   flex-wrap: wrap;
 }
 .topbar .global-search {
-  flex: 1 1 180px;
+  /* Grows into the room left; a small basis keeps the header on one row
+     at laptop widths. */
+  flex: 1 1 140px;
   min-width: 140px;
 }
 @media (max-width: 800px) {

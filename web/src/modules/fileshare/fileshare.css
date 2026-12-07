@@ -184,13 +184,12 @@
     background: var(--selected);
   }
 }
-.fs-numeric {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 
 /* The File Share page. */
 .fs-portal {
+  min-height: 100vh;
   min-height: 100dvh;
   background: var(--canvas);
   color: var(--foreground);
@@ -235,9 +234,21 @@
 .fs-portal-top .fs-right {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
   align-items: center;
   gap: 0.6rem;
   font-size: 0.9375rem;
+}
+/* The Help switch and the Accessibility panel (components/AccessibilityPanel). */
+.fs-portal-top .fs-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.fs-portal-top .fs-logo + .fs-tools {
+  margin-left: auto;
 }
 .fs-portal-main {
   max-width: 72rem;

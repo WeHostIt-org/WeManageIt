@@ -614,8 +614,10 @@ export default function Compare({
               </>
             ) : (
               <span className="muted">
-                That part of the page is not marked with a content field. Sites
-                mark editable regions with data-wmi-field.
+                That part of the page is not marked with a content field.{" "}
+                <span className="help-text">
+                  Sites mark editable regions with data-wmi-field.
+                </span>
               </span>
             )}
           </div>
@@ -644,16 +646,17 @@ export default function Compare({
           {bridgeMissing ? (
             <p className="muted small">
               Waiting for the pages. If they load but never connect, the site's
-              own Content-Security-Policy blocks WeManageIt's preview script, so
-              scrolling together, outlines and page comparison are off.
+              Content-Security-Policy blocks WeManageIt's preview script.
             </p>
           ) : outlineItems.length === 0 ? (
             <p className="muted small">The draft changes no content fields.</p>
           ) : regions === 0 ? (
             <p className="muted small">
               This page marks no regions with data-wmi-field, so changes cannot
-              be outlined on it. Add the attribute to elements that show content
-              fields, such as data-wmi-field="games.json#/games/0/name".
+              be outlined on it.{" "}
+              <span className="help-text">
+                Add the attribute to elements that show content fields.
+              </span>
             </p>
           ) : (
             found && (
@@ -680,11 +683,9 @@ export default function Compare({
         </div>
         <section className="cmp-routes" aria-labelledby="cmp-routes">
           <h3 id="cmp-routes">Compare Pages</h3>
-          <p className="muted small">
-            Opens each page in both builds and compares the text, images and
-            links they show, after the page renders. Use it to check that a
-            refactor, such as moving content into files, changes nothing a
-            visitor sees.
+          <p className="muted small help-text">
+            Compares the text, images and links each page shows in both builds,
+            to check that a refactor changes nothing a visitor sees.
           </p>
           <div className="cmp-routes-form">
             <label htmlFor="cmp-route-list" className="sr-only">

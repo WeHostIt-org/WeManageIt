@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // HTTP routes against the real server with Deno (set DENO_BIN for the
 // server): a route with a path parameter behind a webhook token, a token
@@ -68,16 +69,16 @@ async function post(path, data) {
   return res.json();
 }
 const editor = () =>
-  page.locator("dialog", { hasText: /New route|Edit route/ });
+  page.locator("dialog", { hasText: /New route|Edit route/i });
 const card = (name) => page.locator(".route-card", { hasText: name });
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("route-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("route-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-routes-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -104,7 +105,7 @@ try {
   await expect(page.getByText("No routes yet")).toBeVisible();
 
   // A route with a path parameter, behind a webhook token.
-  await page.getByRole("button", { name: "New route" }).click();
+  await page.getByRole("button", { name: "New route" }).first().click();
   await editor().getByLabel("Route name").fill("greeting");
   await editor().getByLabel("Path").fill("/greet/:id");
   await editor().getByLabel("Runs").selectOption({ label: "greet" });
@@ -121,11 +122,14 @@ try {
 
   // A token scoped to the route, shown once.
   const tokens = page.getByRole("region", { name: "Webhook tokens" });
-  await tokens.getByRole("button", { name: "New token" }).click();
+  await tokens.getByRole("button", { name: "New token" }).first().click();
   const tokenDialog = page.locator("dialog", { hasText: "New webhook token" });
   await tokenDialog.getByLabel("Token name").fill("partner");
   await tokenDialog.getByLabel("Route POST /greet/:id").check();
-  await tokenDialog.getByRole("button", { name: "Create token" }).click();
+  await tokenDialog
+    .getByRole("button", { name: "Create token" })
+    .first()
+    .click();
   const shown = tokens.getByRole("status");
   await expect(shown).toContainText("shown once");
   const value = (await shown.locator("code").textContent()).trim();
@@ -142,12 +146,12 @@ try {
   ).toContainText(/last used/);
 
   // A streaming route answers with server-sent events.
-  await page.getByRole("button", { name: "New route" }).click();
+  await page.getByRole("button", { name: "New route" }).first().click();
   await editor().getByLabel("Route name").fill("talk");
   await editor().getByLabel("Method").selectOption("GET");
   await editor().getByLabel("Path").fill("/talk");
   await editor().getByLabel("Runs").selectOption({ label: "talk" });
-  await editor().getByLabel("Response", { exact: true }).selectOption("stream");
+  await editor().getByLabel(fieldLabel("Response")).selectOption("stream");
   await editor().getByLabel("Authentication").selectOption("none");
   await editor().getByRole("button", { name: "Save route" }).click();
   await expect(card("talk")).toContainText("curl -N -X GET");
@@ -160,7 +164,7 @@ try {
   );
 
   // Static files, sandboxed.
-  await page.getByRole("button", { name: "New route" }).click();
+  await page.getByRole("button", { name: "New route" }).first().click();
   await editor().getByLabel("Route name").fill("docs site");
   await editor().getByRole("button", { name: "Serves static files" }).click();
   await editor().getByLabel("Path").fill("/docs");
@@ -191,16 +195,17 @@ try {
   assert.ok(res.headers()["content-security-policy"].startsWith("sandbox"));
 
   // A signed route's secret is shown once.
-  await page.getByRole("button", { name: "New route" }).click();
+  await page.getByRole("button", { name: "New route" }).first().click();
   await editor().getByLabel("Route name").fill("signed hook");
   await editor().getByLabel("Path").fill("/signed");
   await editor().getByLabel("Runs").selectOption({ label: "greet" });
-  await editor().getByLabel("Response", { exact: true }).selectOption("async");
+  await editor().getByLabel(fieldLabel("Response")).selectOption("async");
   await editor().getByLabel("Authentication").selectOption("signature");
   await editor().getByRole("button", { name: "Save route" }).click();
   await expect(card("signed hook")).toContainText("no secret yet");
   await card("signed hook")
     .getByRole("button", { name: "Create secret" })
+    .first()
     .click();
   const secret = page.locator("dialog", { hasText: "Signing secret" });
   await expect(secret.locator("code")).toContainText("whsec_");

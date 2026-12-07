@@ -406,8 +406,12 @@ function EditValues({
         {detail.usedBy.length > 0 && (
           <p className="muted">
             Used by {detail.usedBy.map((u) => `${u.kind} ${u.name}`).join(", ")}
-            . Variables change when their pods restart; mounted files update on
-            their own after a short delay.
+            .
+            <span className="help-text">
+              {" "}
+              Variables change when their pods restart; mounted files update on
+              their own after a short delay.
+            </span>
           </p>
         )}
         <KeyValues
@@ -522,10 +526,7 @@ export function UseInWorkload({
           ready={!!workloads.data}
           what="workloads"
         >
-          <Field
-            label="Workload"
-            hint="The workload rolls out new pods with the change."
-          >
+          <Field label="Workload" hint="New pods roll out with the change.">
             <select
               required
               value={target}
@@ -569,6 +570,7 @@ export function UseInWorkload({
         {as === "files" && (
           <Field
             label="Folder"
+            keepHint
             hint="An absolute path; each key becomes a file there."
           >
             <input
@@ -907,7 +909,7 @@ export function ConfigSection({
           what={secret ? "Secrets" : "ConfigMaps"}
         >
           {secret && (
-            <p className="panel-note">
+            <p className="panel-note help-text">
               Lists show key names and sizes only, never values.
             </p>
           )}

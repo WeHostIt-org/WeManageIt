@@ -99,12 +99,12 @@ export function AgentTrust() {
         Agent Trust
       </h3>
       <p className="muted small">
-        Agents that enrolled with Core&rsquo;s own authority trust only it for
-        Core&rsquo;s certificate, so another certificate for Core&rsquo;s name
-        cannot impersonate Core. Before moving Core to a publicly trusted
-        certificate (Let&rsquo;s Encrypt, or a proxy in front of Core), tell
-        them here. Agents ask at start and every hour, and take a choice only
-        when Core&rsquo;s current certificate verifies under it.
+        Before moving Core to a publicly trusted certificate (Let&rsquo;s
+        Encrypt, or a proxy in front of Core), tell agents here.{" "}
+        <span className="help-text">
+          Agents that enrolled with Core&rsquo;s own authority trust only it.
+          They ask at start and every hour.
+        </span>
       </p>
       <p>
         <Status tone={o.mode === "" ? "neutral" : "good"}>

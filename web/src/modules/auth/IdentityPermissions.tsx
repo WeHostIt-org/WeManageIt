@@ -156,7 +156,12 @@ function Groups({ people }: { people: Person[] }) {
   return (
     <Panel
       title="Groups"
-      meta="Teams of people. A group's role raises its members; its permissions and role templates apply to them."
+      meta={
+        <span className="help-text">
+          Teams of people. A group&apos;s role raises its members; its
+          permissions and role templates apply to them.
+        </span>
+      }
       action={
         <button
           onClick={() =>
@@ -532,6 +537,7 @@ function GrantFields({
       </Field>
       <Field
         label="Which"
+        keepHint
         hint="* for all, a resource ID, or re:<regular expression> on names"
       >
         <input
@@ -639,7 +645,12 @@ function Permissions({
   return (
     <Panel
       title="Resource Permissions"
-      meta="Read, execute or write on Servers, Stacks, builds and more, for people and groups."
+      meta={
+        <span className="help-text">
+          Read, execute or write on Servers, Stacks, builds and more, for people
+          and groups.
+        </span>
+      }
     >
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
@@ -770,7 +781,12 @@ function Templates({
   return (
     <Panel
       title="Role Templates"
-      meta="Reusable bundles of rights and permissions, assigned to people and groups."
+      meta={
+        <span className="help-text">
+          Reusable bundles of rights and permissions, assigned to people and
+          groups.
+        </span>
+      }
       action={
         <button
           onClick={() =>

@@ -6,7 +6,12 @@ import { ChangeGateNotice } from "../changes/Gate";
 import { ImpactGate } from "../../components/ImpactSummary";
 import MoveDialog from "../moves/MoveDialog";
 import AdoptDirectories from "./AdoptDirectories";
+import TakeOver from "./TakeOver";
 import PullImages from "./PullImages";
+import { BulkBar, BulkDialog } from "./BulkStacks";
+import RepositoryMove from "../git/RepositoryMove";
+import { DriftDialog, DriftNotice } from "./GitDrift";
+import { drifted, withUpdates, type BulkAction } from "./bulk";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   Plus,
@@ -21,6 +26,7 @@ import {
   ArrowRightLeft,
   Download,
   ArrowUpRight,
+  GitCompareArrows,
 } from "lucide-react";
 import FilterBar, {
   CheckGroup,
@@ -59,7 +65,9 @@ import {
   type TerminalRequest,
   type Resource,
 } from "../../lib/api";
+import { useFormErrors } from "../../lib/formErrors";
 import { useLive } from "../../lib/live";
+import { commandFor } from "./commands";
 import {
   Details,
   DetailsEditor,
@@ -91,7 +99,12 @@ type Service = {
   ignored: boolean;
   containers: Container[];
 };
-type Project = { name: string; services: number; containers: number };
+type Project = {
+  name: string;
+  services: number;
+  containers: number;
+  tool?: string;
+};
 type ImageUpdates = {
   images: { state: string; targets?: { kind: string; id: string }[] }[];
   policies: { kind: string; target: string }[];
@@ -103,6 +116,8 @@ function filtersFromLocation() {
   return parse(page === PAGE_HASH ? query : "");
 }
 // Name shows a long name breaking only after "-", "_" and ".".
+// projectName is Compose's rule for a project name, as Core checks it.
+const projectName = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 function Name({ children }: { children: string }) {
   return (
     <>
@@ -151,18 +166,26 @@ export default function Stacks({
     [name, setName] = useState(""),
     [env, setEnv] = useState(environments[0]?.id || ""),
     [definition, setDefinition] = useState(example),
-    [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [jobId, setJobId] = useState(""),
     [output, setOutput] = useState(""),
     [confirm, setConfirm] = useState(""),
     [impactReady, setImpactReady] = useState(true),
     [dirty, setDirty] = useState(false);
+  // Errors from Core and the project name check show under their field.
+  const errs = useFormErrors({
+      name: ["project name", "name"],
+      // Named only so an error about both stays above the form.
+      definition: ["definition", "compose file"],
+    }),
+    error = errs.error,
+    setError = errs.setForm;
   const [configuration, setConfiguration] =
       useState<StackConfiguration>(emptyConfiguration),
     [version, setVersion] = useState(0),
     [editorKey, setEditorKey] = useState(0);
-  const [adopting, setAdopting] = useState(false);
+  const [adopting, setAdopting] = useState(false),
+    [takingOver, setTakingOver] = useState("");
   const [shared, setShared] = useState(false),
     [importing, setImporting] = useState(false),
     [importCandidate, setImportCandidate] = useState(false),
@@ -170,6 +193,8 @@ export default function Stacks({
     [projectError, setProjectError] = useState(""),
     [projectFilter, setProjectFilter] = useState("");
   const [logService, setLogService] = useState<string | null>(null);
+  // reviewing is the Stack whose differences from Git are open.
+  const [reviewing, setReviewing] = useState<Stack | null>(null);
   const [repositories, setRepositories] = useState<Repository[]>([]);
   useEffect(() => {
     // Git Stacks choose a saved repository; without access the list is empty.
@@ -178,6 +203,11 @@ export default function Stacks({
       .catch(() => setRepositories([]));
   }, []);
   const [moving, setMoving] = useState(false);
+  // picked are the Stacks ticked for a bulk action; bulk the action open.
+  const [picked, setPicked] = useState<string[]>([]),
+    [bulk, setBulk] = useState<BulkAction | null>(null),
+    // rehoming opens Change Repository for the ticked Git Stacks.
+    [rehoming, setRehoming] = useState(false);
   // pulling holds the services Pull Images opens with (all when empty).
   const [pulling, setPulling] = useState<string[] | null>(null);
   const [services, setServices] = useState<Service[]>([]),
@@ -357,6 +387,14 @@ export default function Stacks({
   const groups = filters.group
     ? grouped(listed)
     : [{ server: "", rows: listed }];
+  // The selection keeps Stacks a filter hides; acting asks about all of them.
+  const pickedRows = rows.filter((r) => picked.includes(r.stack.id));
+  const allShown =
+    listed.length > 0 && listed.every((r) => picked.includes(r.stack.id));
+  const toggle = (id: string, on: boolean) =>
+    setPicked((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
+  const select = (ids: string[]) =>
+    setPicked((p) => [...new Set([...p, ...ids])]);
   const set = (over: Partial<Filters>) =>
     setFilters((f) => ({ ...f, ...over }));
   const gitRows = rows.filter((r) => source(r.stack) === "git");
@@ -390,6 +428,15 @@ export default function Stacks({
     setServiceTarget("");
   }
   async function save() {
+    if (!selected && !projectName.test(name)) {
+      errs.setField(
+        "name",
+        name.trim()
+          ? "Use lowercase letters, digits, dashes and underscores, starting with a letter or digit"
+          : "Enter a project name",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -419,7 +466,7 @@ export default function Stacks({
           : "Definition saved. Validate it before deploying.",
       );
     } catch (e) {
-      setError(message(e));
+      errs.fail(e);
     } finally {
       setBusy(false);
     }
@@ -475,6 +522,10 @@ export default function Stacks({
           version={version}
           services={serviceNames}
           initial={pulling}
+          scripts={{
+            update: commandFor(current.configuration, "update")?.command,
+            pull: commandFor(current.configuration, "pull")?.command,
+          }}
           onClose={() => setPulling(null)}
           onQueued={(id) => {
             setPulling(null);
@@ -538,7 +589,7 @@ export default function Stacks({
                 disabled={dirty || busy || !env}
                 onClick={() => discover()}
               >
-                Import Project
+                Not Managed Yet
               </Button>
               <button
                 className="primary"
@@ -727,6 +778,53 @@ export default function Stacks({
                   </label>
                 </FilterBar>
               )}
+              {listed.length > 0 && (
+                <div className="stack-select">
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={allShown}
+                      onChange={(e) => {
+                        const ids = listed.map((r) => r.stack.id);
+                        if (e.target.checked) select(ids);
+                        else
+                          setPicked((p) => p.filter((x) => !ids.includes(x)));
+                      }}
+                    />
+                    Select All Shown ({listed.length})
+                  </label>
+                  {withUpdates(listed).length > 0 && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => select(withUpdates(listed))}
+                    >
+                      Select Stacks With Updates ({withUpdates(listed).length})
+                    </button>
+                  )}
+                  {drifted(listed).length > 0 && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => select(drifted(listed))}
+                    >
+                      Select Drifted Stacks ({drifted(listed).length})
+                    </button>
+                  )}
+                </div>
+              )}
+              {pickedRows.length > 0 && (
+                <BulkBar
+                  rows={pickedRows}
+                  onAction={setBulk}
+                  onChangeRepository={
+                    pickedRows.some((r) => source(r.stack) === "git")
+                      ? () => setRehoming(true)
+                      : undefined
+                  }
+                  onClear={() => setPicked([])}
+                />
+              )}
               {groups.map((g) => (
                 <Fragment key={g.server}>
                   {filters.group && (
@@ -739,48 +837,76 @@ export default function Stacks({
                     const s = r.stack;
                     const state = r.status?.state ?? "unknown";
                     return (
-                      <button
-                        disabled={dirty || busy}
-                        className={
-                          selected === s.id ? "stack-item active" : "stack-item"
-                        }
-                        key={s.id}
-                        title={r.server ? `${s.name} on ${r.server}` : s.name}
-                        onClick={() => choose(s)}
-                      >
-                        <Layers3 size={19} aria-hidden="true" />
-                        <span className="stack-item-text">
-                          <strong>
-                            <Name>{s.name}</Name>
-                          </strong>
-                          {!filters.group && (
-                            <small>
-                              <Name>{r.server || "Unknown environment"}</Name>
-                            </small>
-                          )}
-                          {!!r.drift && (
-                            <small className="stack-drift">
-                              Running config differs from Git
-                            </small>
-                          )}
-                          {serviceMatches(r, filters.text).map((v) => (
-                            <small className="service-match" key={v.name}>
-                              <Name>{v.name}</Name> ·{" "}
-                              <Name>
-                                {v.image || (v.build ? "built" : "no image")}
-                              </Name>
-                            </small>
-                          ))}
-                        </span>
-                        {r.status && (
-                          <span className={"stack-state " + state}>
-                            <i aria-hidden="true" />
-                            <span className="sr-only">
-                              {STATE_LABELS[state]}
+                      <Fragment key={s.id}>
+                        <div className="stack-row">
+                          <input
+                            type="checkbox"
+                            className="stack-pick"
+                            aria-label={`Select ${s.name}`}
+                            checked={picked.includes(s.id)}
+                            onChange={(e) => toggle(s.id, e.target.checked)}
+                          />
+                          <button
+                            disabled={dirty || busy}
+                            className={
+                              selected === s.id
+                                ? "stack-item active"
+                                : "stack-item"
+                            }
+                            title={
+                              r.server ? `${s.name} on ${r.server}` : s.name
+                            }
+                            onClick={() => choose(s)}
+                          >
+                            <Layers3 size={19} aria-hidden="true" />
+                            <span className="stack-item-text">
+                              <strong>
+                                <Name>{s.name}</Name>
+                              </strong>
+                              {!filters.group && (
+                                <small>
+                                  <Name>
+                                    {r.server || "Unknown environment"}
+                                  </Name>
+                                </small>
+                              )}
+                              {!!r.drift && (
+                                <small className="stack-drift">
+                                  Drifted from Git
+                                </small>
+                              )}
+                              {serviceMatches(r, filters.text).map((v) => (
+                                <small className="service-match" key={v.name}>
+                                  <Name>{v.name}</Name> ·{" "}
+                                  <Name>
+                                    {v.image ||
+                                      (v.build ? "built" : "no image")}
+                                  </Name>
+                                </small>
+                              ))}
                             </span>
-                          </span>
+                            {r.status && (
+                              <span className={"stack-state " + state}>
+                                <i aria-hidden="true" />
+                                <span className="sr-only">
+                                  {STATE_LABELS[state]}
+                                </span>
+                              </span>
+                            )}
+                          </button>
+                        </div>
+                        {!!r.drift && (
+                          <button
+                            type="button"
+                            className="text-button stack-drift-fix"
+                            aria-label={`Review ${s.name}'s differences from Git`}
+                            onClick={() => setReviewing(s)}
+                          >
+                            <GitCompareArrows size={14} aria-hidden="true" />
+                            Review Git Differences
+                          </button>
                         )}
-                      </button>
+                      </Fragment>
                     );
                   })}
                 </Fragment>
@@ -793,7 +919,7 @@ export default function Stacks({
                 />
               )}
               {stacks.length === 0 && stacksRead && (
-                <p className="muted">Saved definitions will appear here.</p>
+                <p className="muted">No Stacks yet.</p>
               )}
               {stacks.length > 0 && listed.length === 0 && (
                 <p className="muted">No Stack matches these filters.</p>
@@ -805,8 +931,11 @@ export default function Stacks({
               )}
             </aside>
           )}
-          <section className="editor-panel">
-            <ErrorBox error={error} />
+          <section className="editor-panel" ref={errs.formRef}>
+            <ErrorBox error={error} stay />
+            {current?.configuration.source === "git" && !dirty && (
+              <DriftNotice key={current.id} stack={current} />
+            )}
             {selected && (
               <Details
                 actions={
@@ -832,9 +961,8 @@ export default function Stacks({
                 <strong>
                   <BreakableName name={name} />
                 </strong>
-                . Supply its Compose definition, host file paths or Git
-                repository. Saving does not change running containers; a later
-                deploy may recreate them.
+                . Saving does not change running containers; a later deploy may
+                recreate them.
               </p>
             )}
             <StackSettings
@@ -864,9 +992,10 @@ export default function Stacks({
                 </Field>
               }
               project={
-                <Field label="Project name">
+                <Field label="Project name" {...errs.field("name")}>
                   <input
                     required
+                    maxLength={63}
                     value={name}
                     disabled={!!selected || busy || importCandidate}
                     placeholder="my-application"
@@ -881,7 +1010,8 @@ export default function Stacks({
                 <>
                   <Field
                     label="Upload Compose files"
-                    hint="The first selected file becomes compose.yaml; remaining files are applied in order. This replaces the current editor files."
+                    keepHint
+                    hint="The first file becomes compose.yaml. This replaces the current editor files."
                   >
                     <input
                       type="file"
@@ -918,12 +1048,9 @@ export default function Stacks({
                 </>
               }
             />
-            <p className="muted small">
-              Editor files use an isolated temporary directory. Host files use
-              the first file’s directory for relative paths. Git Stacks keep the
-              commit's files in a project directory on the Server. Deploying
-              manages the exact project name on the selected engine. Upgrade
-              agents before using advanced Stack settings.
+            <p className="muted small help-text">
+              Editor files use a temporary directory; host files use the first
+              file’s directory for relative paths.
             </p>
             {selected && updatesAvailable && !dirty && (
               <p className="notice pull-notice">
@@ -1048,10 +1175,9 @@ export default function Stacks({
                   </button>
                 </div>
                 <ErrorBox error={serviceError} />
-                <p className="muted small">
-                  Health reflects discovered containers, excluding one-off
-                  containers and ignored services. Services without containers
-                  are not represented.
+                <p className="muted small help-text">
+                  Health counts discovered containers, except one-off containers
+                  and ignored services.
                 </p>
                 {services.length === 0 ? (
                   <p>No service containers discovered.</p>
@@ -1179,6 +1305,24 @@ export default function Stacks({
                     ? "This applies the saved definition and may recreate services or remove orphan containers in this project."
                     : "This changes the state of the existing services in this project."}
           </p>
+          {(() => {
+            const sc =
+              !serviceTarget &&
+              (confirm === "deploy" || confirm === "stop" || confirm === "down")
+                ? commandFor(
+                    stacks.find((s) => s.id === selected)?.configuration,
+                    confirm,
+                  )
+                : undefined;
+            return (
+              sc && (
+                <p className="notice" role="note">
+                  Runs the Stack&apos;s script instead of Compose:{" "}
+                  <code>{sc.command}</code>
+                </p>
+              )
+            );
+          })()}
           {confirm === "deploy" && (
             <p className="muted">
               Core first asks each image's registry for its latest version and
@@ -1216,6 +1360,29 @@ export default function Stacks({
           </div>
         </Modal>
       )}
+      {bulk && (
+        <BulkDialog
+          action={bulk}
+          rows={pickedRows}
+          onClose={() => setBulk(null)}
+          onDone={(failed) => {
+            setPicked(failed);
+            void load();
+          }}
+        />
+      )}
+      {rehoming && (
+        <RepositoryMove
+          stacks={pickedRows
+            .filter((r) => source(r.stack) === "git")
+            .map((r) => ({ id: r.stack.id, name: r.stack.name }))}
+          onClose={() => setRehoming(false)}
+          onMoved={() => void load()}
+        />
+      )}
+      {reviewing && (
+        <DriftDialog stack={reviewing} onClose={() => setReviewing(null)} />
+      )}
       {shared && <SharedValues close={() => setShared(false)} />}
       {adopting && (
         <AdoptDirectories
@@ -1225,14 +1392,18 @@ export default function Stacks({
       )}
       {importing && (
         <Modal
-          title="Import Existing Compose Project"
+          title="Compose Projects Not Managed Yet"
           onClose={() => setImporting(false)}
           medium
         >
           <p>
-            Projects discovered on{" "}
-            {environments.find((e) => e.id === env)?.name}. Import by exact
-            project name, then supply its configuration.
+            Compose projects running on{" "}
+            {environments.find((e) => e.id === env)?.name}.
+          </p>
+          <p className="help-text">
+            Take Over adopts a project where it runs, with its files and
+            directory. Supply Definition imports it with a Compose definition
+            you give.
           </p>
           <ErrorBox error={projectError} />
           {projects.length > 8 && (
@@ -1265,26 +1436,36 @@ export default function Stacks({
                         {p.services} {p.services === 1 ? "service" : "services"}{" "}
                         · {p.containers}{" "}
                         {p.containers === 1 ? "container" : "containers"}
+                        {p.tool && " · from " + p.tool}
                       </p>
                     </div>
                     {managed ? (
                       <Badge>Already a Stack</Badge>
                     ) : (
-                      <button
-                        aria-label={"Select " + p.name}
-                        onClick={() => {
-                          const environment = env;
-                          choose();
-                          setEnv(environment);
-                          setName(p.name);
-                          setDefinition("");
-                          setImportCandidate(true);
-                          setDirty(true);
-                          setImporting(false);
-                        }}
-                      >
-                        Select
-                      </button>
+                      <div className="form-actions">
+                        <button
+                          className="primary"
+                          aria-label={"Take Over " + p.name}
+                          onClick={() => setTakingOver(p.name)}
+                        >
+                          Take Over
+                        </button>
+                        <button
+                          aria-label={"Supply a definition for " + p.name}
+                          onClick={() => {
+                            const environment = env;
+                            choose();
+                            setEnv(environment);
+                            setName(p.name);
+                            setDefinition("");
+                            setImportCandidate(true);
+                            setDirty(true);
+                            setImporting(false);
+                          }}
+                        >
+                          Supply Definition
+                        </button>
+                      </div>
                     )}
                   </li>
                 );
@@ -1292,6 +1473,14 @@ export default function Stacks({
             </ul>
           )}
         </Modal>
+      )}
+      {takingOver && (
+        <TakeOver
+          environment={env}
+          project={takingOver}
+          onClose={() => setTakingOver("")}
+          onDone={() => void load()}
+        />
       )}
     </>
   );

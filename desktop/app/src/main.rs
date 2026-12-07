@@ -39,6 +39,7 @@ mod password;
 mod platforms;
 mod record;
 mod recover;
+mod repomove;
 mod reports;
 mod rows;
 mod search;
@@ -65,7 +66,7 @@ use tokio::sync::watch;
 use wemanageit::{Auth, Client};
 use wmi_desktop_core::live::{LiveState, Router};
 use wmi_desktop_core::server::{self, Compatibility};
-use wmi_desktop_core::settings::{settings_path, SavedServer, Settings, Theme};
+use wmi_desktop_core::settings::{settings_path, Density, Motion, SavedServer, Settings, Theme};
 use wmi_desktop_core::signin::{self, BrowserSignIn, Callback};
 use wmi_desktop_platform::keychain::{Keychain, Secret};
 use wmi_desktop_platform::loopback::Loopback;
@@ -454,8 +455,20 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             Theme::Dark => 2,
         });
         state.set_more_contrast_choice(settings.more_contrast);
-        state.set_compact_choice(settings.compact);
-        state.set_reduce_motion_choice(settings.reduce_motion);
+        state.set_density_choice(match settings.density() {
+            Density::Compact => 0,
+            Density::Comfortable => 1,
+            Density::Roomy => 2,
+        });
+        state.set_motion_choice(match settings.motion() {
+            None => 0,
+            Some(Motion::Minimal) => 1,
+            Some(Motion::Balanced) => 2,
+            Some(Motion::Full) => 3,
+        });
+        state.set_colour_vision_choice(settings.colour_vision() as i32);
+        state.set_bolder_text_choice(settings.bolder_text);
+        state.set_help_choice(settings.help);
     }
     state.set_reduce_motion(wmi_desktop_platform::reduce_motion());
     let a = app.clone();
@@ -470,8 +483,20 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
                 _ => Theme::Dark,
             };
             settings.more_contrast = s.get_more_contrast_choice();
-            settings.compact = s.get_compact_choice();
-            settings.reduce_motion = s.get_reduce_motion_choice();
+            settings.set_density(match s.get_density_choice() {
+                0 => Density::Compact,
+                2 => Density::Roomy,
+                _ => Density::Comfortable,
+            });
+            settings.set_motion(match s.get_motion_choice() {
+                1 => Some(Motion::Minimal),
+                2 => Some(Motion::Balanced),
+                3 => Some(Motion::Full),
+                _ => None,
+            });
+            settings.set_colour_vision(s.get_colour_vision_choice().max(0) as usize);
+            settings.bolder_text = s.get_bolder_text_choice();
+            settings.help = s.get_help_choice();
         }
         a.save_settings();
         a.web_theme();

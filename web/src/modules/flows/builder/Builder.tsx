@@ -1851,7 +1851,7 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
           ))}
         </tbody>
       </table>
-      <p className="muted small">
+      <p className="muted small help-text">
         Shortcuts work while the canvas has focus, never while you type in a
         field.
       </p>

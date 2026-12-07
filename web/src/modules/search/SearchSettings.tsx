@@ -227,7 +227,7 @@ export function SearchSettings() {
         />
         Record search text in the audit trail
       </label>
-      <p className="muted small">
+      <p className="muted small help-text">
         When off, searches are audited without their text, as queries can name
         people or contain pasted secrets.
       </p>

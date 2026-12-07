@@ -911,11 +911,11 @@ export function LinksEditor({
       >
         <Plus size={15} aria-hidden="true" /> Add {what}
       </button>
-      <small>
+      <small className="help-text">
         Links may use {"${__value.raw}"}, {"${__field.labels.name}"},{" "}
-        {"${__url_time_range}"} and the dashboard's variables. Only http, https
-        and relative addresses are allowed.
-      </small>
+        {"${__url_time_range}"} and the dashboard's variables.
+      </small>{" "}
+      <small>Only http, https and relative addresses are allowed.</small>
     </div>
   );
 }

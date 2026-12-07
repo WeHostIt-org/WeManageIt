@@ -8,9 +8,9 @@ import {
 import { LoadingPlaceholder, type SkeletonKind } from "./Skeleton";
 
 /** The bar waits this long before showing, so fast loads do not flash it… */
-export const SHOW_DELAY = 150;
+export const SHOW_DELAY = 300;
 /** …and once shown stays at least this long, so it does not flicker. */
-export const MIN_VISIBLE = 300;
+export const MIN_VISIBLE = 500;
 
 /** nextVisibility decides the bar's state: given whether work is pending,
  * whether the bar shows, and for how long either has been so, it returns

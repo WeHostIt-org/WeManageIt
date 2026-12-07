@@ -194,9 +194,11 @@ export default function ServiceEditor({
         title={editing ? `Edit ${initial!.name}` : "New Service"}
         kind="Swarm service"
         meta={
-          editing
-            ? "Docker rolls the change out with the update policy"
-            : "Docker schedules the tasks as soon as you create it"
+          <span className="help-text">
+            {editing
+              ? "Docker rolls the change out with the update policy"
+              : "Docker schedules the tasks as soon as you create it"}
+          </span>
         }
       />
       <div className="sectioned">
@@ -321,6 +323,7 @@ export default function ServiceEditor({
             </div>
             <Field
               label="Environment"
+              keepHint
               hint={
                 editing
                   ? "NAME=value, one per line. Masked values (••••••) keep what the service has."
@@ -337,7 +340,7 @@ export default function ServiceEditor({
           </Section>
           <Section id="svc-network" title="Ports and Networks">
             <h3>Published Ports</h3>
-            <p className="field-hint">
+            <p className="field-hint help-text">
               Leave the published port empty to let Docker pick one. The routing
               mesh answers on every node; host mode only on nodes running a
               task.
@@ -438,7 +441,7 @@ export default function ServiceEditor({
               <Plus size={16} aria-hidden="true" /> Add Port
             </button>
             <h3>Networks</h3>
-            <p className="field-hint">
+            <p className="field-hint help-text">
               Overlay networks by name, with comma-separated aliases the service
               also answers to.
             </p>
@@ -501,7 +504,7 @@ export default function ServiceEditor({
             </button>
           </Section>
           <Section id="svc-storage" title="Storage">
-            <p className="field-hint">
+            <p className="field-hint help-text">
               Volumes are created on each node when missing; host paths must
               exist on every node that runs a task.
             </p>
@@ -602,10 +605,9 @@ export default function ServiceEditor({
             </button>
           </Section>
           <Section id="svc-files" title="Configs and Secrets">
-            <p className="field-hint">
-              Each task gets them as files. Configs default to /name and secrets
-              to /run/secrets/name, readable by everyone in the container (0444)
-              unless you set a mode and owner.
+            <p className="field-hint help-text">
+              Each task gets them as files, readable by everyone in the
+              container (0444) unless you set a mode and owner.
             </p>
             <h3>Configs</h3>
             <FileReferences
@@ -626,7 +628,7 @@ export default function ServiceEditor({
             <div className="form-grid">
               <Field
                 label="Constraints"
-                hint="One per line, such as node.role==worker or node.labels.zone!=b. Tasks run only on nodes matching all of them."
+                hint="One per line, such as node.role==worker."
               >
                 <textarea
                   className="mono"
@@ -665,7 +667,7 @@ export default function ServiceEditor({
             </Field>
           </Section>
           <Section id="svc-resources" title="Resources">
-            <p className="field-hint">
+            <p className="field-hint help-text">
               Limits cap each task; reservations make the scheduler place a task
               only where that much is free. 0 means none.
             </p>

@@ -132,7 +132,7 @@ export default function RecoveryMedia({
             />
             <details className="rc-details">
               <summary>Netboot with iPXE</summary>
-              <p className="muted">
+              <p className="muted help-text">
                 Serve a Debian live system's kernel, initrd and squashfs from
                 your boot server and chain this script. live-config runs Core's
                 recovery hook, which reads the key from the kernel command line.

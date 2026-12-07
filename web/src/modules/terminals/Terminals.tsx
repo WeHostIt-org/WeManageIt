@@ -146,7 +146,7 @@ export default function Terminals({
       <SectionTitle
         eyebrow="HANDS ON"
         title="Terminals"
-        description="Shells on your Servers and inside containers. Sessions keep running when you close the tab, and other administrators can join them."
+        description="Shells on your Servers and in containers. Sessions keep running when you close the tab."
         action={
           <div className="toolbar">
             <button onClick={() => setRules(true)}>
@@ -207,9 +207,7 @@ export default function Terminals({
               </button>
             }
           >
-            Start a host shell on an agent-managed Server, or a shell inside any
-            running container. You can also open one from Containers or a
-            Stack's services.
+            No terminal is selected.
           </Empty>
         ) : (
           <div className="panel terminal-panel">
@@ -270,10 +268,9 @@ export default function Terminals({
               />
             </Suspense>
             <p className="muted terminal-hint">
-              Closing this page detaches; the session keeps running until it is
-              closed, exits or stays idle for{" "}
-              {settings ? settings.idleMinutes : "the configured"} minutes with
-              nobody attached. Core restarts end all sessions.
+              Closing this page detaches. The session ends after{" "}
+              {settings ? settings.idleMinutes : "the configured"} idle minutes
+              with nobody attached, or when Core restarts.
             </p>
           </div>
         )}
@@ -509,7 +506,7 @@ function NewTerminal({
             label="Log In As"
             hint={
               sshOnly
-                ? "This Server allows only SSH Logins: Core logs in to its sshd with a certificate that lasts 5 minutes."
+                ? "This Server allows only SSH Logins."
                 : "An SSH Login logs in to the Server's sshd as this user with a certificate that lasts 5 minutes. A host shell runs as the agent's user."
             }
           >
@@ -570,6 +567,7 @@ function NewTerminal({
             )}
             <Field
               label="Login"
+              keepHint
               hint={
                 logins
                   ? `Logins Teleport ${option.name} allows ${logins.user} on ${logins.node}.`
@@ -683,8 +681,10 @@ function SettingsDialog({
           Allow container terminals
         </label>
         <p className="muted">
-          Turning a kind of terminal off closes the open ones. Server shells
-          also need the agent's <code>-terminal</code> switch.
+          Turning a kind of terminal off closes the open ones.
+        </p>
+        <p className="muted help-text">
+          Server shells also need the agent's <code>-terminal</code> switch.
         </p>
         <Field
           label="Default shell"

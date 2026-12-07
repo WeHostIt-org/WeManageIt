@@ -188,6 +188,7 @@ var moduleRules = map[string]string{
 	"/api/stacks":                                 "stacks",
 	"/api/stacks/{}/drift":                        "compliance",
 	"/api/stacks/{}/drift/file":                   "git",
+	"/api/stacks/{}/drift/propose":                "git",
 	"/api/stacks/{}/git":                          "git",
 	"/api/stacks/{}/webhook":                      "git",
 	"/api/stack-values":                           "stacks",

@@ -58,19 +58,22 @@ export function Replicas() {
       </h3>
       {list.highAvailability ? (
         <p className="muted">
-          One Core is active: it runs executions, schedules and the agents'
-          connections. Standbys forward every request to it and take over within
-          seconds when it stops.{" "}
+          <span className="help-text">
+            One Core is active. Standbys forward every request to it and take
+            over within seconds when it stops.
+          </span>{" "}
           {standbys === 0
             ? `No standby is running, so a failure stops ${currentEdition().product} until the active Core restarts.`
             : `${standbys} ${standbys === 1 ? "standby is" : "standbys are"} ready to take over.`}
         </p>
       ) : (
         <p className="muted">
-          One Core serves this installation. To keep {currentEdition().product}{" "}
-          running when it stops, run more Cores on the same database with{" "}
-          <code>WMI_HA=on</code> and the same master key; see High availability
-          in the Wiki.
+          One Core serves this installation.{" "}
+          <span className="help-text">
+            To keep {currentEdition().product} running when it stops, run more
+            Cores on the same database with <code>WMI_HA=on</code> and the same
+            master key.
+          </span>
         </p>
       )}
       <ErrorBox error={error} />

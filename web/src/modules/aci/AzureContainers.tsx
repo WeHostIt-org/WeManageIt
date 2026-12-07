@@ -123,7 +123,7 @@ function ConnectionForm({
       wide
     >
       <form onSubmit={save}>
-        <p className="muted">
+        <p className="muted help-text">
           Use a service principal (app registration) with the Contributor role,
           or a custom role allowing Microsoft.ContainerInstance, on the resource
           groups you deploy to.
@@ -346,6 +346,7 @@ function GroupForm({
         {group.public && (
           <Field
             label="DNS name label"
+            keepHint
             hint="Optional; the group is then reachable at <label>.<region>.azurecontainer.io."
           >
             <input
@@ -616,8 +617,10 @@ export default function AzureContainers({ user }: { user: User }) {
             ) : undefined
           }
         >
-          Connect a subscription with a service principal to list, create,
-          start, stop and delete container groups and read their logs.
+          <span className="help-text">
+            Connect a subscription with a service principal to manage container
+            groups and read their logs.
+          </span>
         </Empty>
       ) : (
         <>

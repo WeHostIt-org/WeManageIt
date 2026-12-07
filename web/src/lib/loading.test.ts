@@ -4,6 +4,7 @@ import {
   HANDOFF,
   beginForeground,
   holdButton,
+  ignoresClick,
   inBackground,
   isForeground,
   markUserAction,
@@ -109,6 +110,23 @@ test("a click's requests hold its button busy, through the handler's next step",
   await tick(HANDOFF + 20);
   assert.equal(button.getAttribute("aria-busy"), null);
   assert.equal(button.style.minWidth, "");
+});
+
+test("a busy button takes a click again as soon as its request answers", async () => {
+  t = 0;
+  resetLoadingForTests(clock);
+  const button = fakeButton();
+  setClickedForTests(button);
+  const end = trackRequest();
+  setClickedForTests(null);
+  await tick();
+  assert.equal(ignoresClick(button), true, "in flight");
+  end();
+  // The spinner stays for HANDOFF, but a retry is not swallowed.
+  assert.equal(button.getAttribute("aria-busy"), "true");
+  assert.equal(ignoresClick(button), false);
+  await tick(HANDOFF + 20);
+  assert.equal(ignoresClick(button), false);
 });
 
 test("a second button's click never marks the first", async () => {

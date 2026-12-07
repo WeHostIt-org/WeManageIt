@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
 )
 
@@ -217,17 +219,67 @@ func captureBody(r *http.Request) (any, bool) {
 	return v, true
 }
 
+// startBudget is how long a request waits for its started entry. It used
+// to be 5 seconds for one attempt, which a busy database (every pooled
+// connection in use, a server slow to open a connection or to commit)
+// overran, so operations were refused although the trail worked. The
+// operation is still refused when the entry is not written in time or the
+// database refuses it.
+var startBudget = 30 * time.Second
+
 func (m *Module) start(r *http.Request, e platform.AuditEntry) (int64, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), startBudget)
 	defer cancel()
 	b, err := json.Marshal(platform.Redact(e.Details))
 	if err != nil {
 		return 0, err
 	}
-	var id int64
-	err = m.DB.QueryRow(ctx, `INSERT INTO audit(actor,actor_id,action,resource,outcome,category,address,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id`,
-		e.Actor, e.ActorID, e.Action, keepShort(e.Resource, 500), e.Outcome, e.Category, e.Address, string(b)).Scan(&id)
+	began := time.Now()
+	id, err := retryTransient(ctx, func(ctx context.Context) (int64, error) {
+		var id int64
+		err := m.DB.QueryRow(ctx, `INSERT INTO audit(actor,actor_id,action,resource,outcome,category,address,details) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id`,
+			e.Actor, e.ActorID, e.Action, keepShort(e.Resource, 500), e.Outcome, e.Category, e.Address, string(b)).Scan(&id)
+		return id, err
+	})
+	if err != nil {
+		s := m.DB.Stat()
+		slog.ErrorContext(r.Context(), "Audit: the started entry could not be written, so the operation was refused",
+			"error", err, "waited", time.Since(began).Round(time.Millisecond), "pool_in_use", s.AcquiredConns(), "pool_max", s.MaxConns())
+	}
 	return id, err
+}
+
+// retryTransient runs write until it succeeds, fails for good or ctx ends.
+// It tries again only after errors that leave nothing written: a
+// connection that could not be opened or failed before the statement was
+// sent, a server out of connection slots or starting up, and a statement
+// rolled back by a serialization failure or deadlock.
+func retryTransient(ctx context.Context, write func(context.Context) (int64, error)) (int64, error) {
+	wait := 100 * time.Millisecond
+	for {
+		id, err := write(ctx)
+		if err == nil || !transient(err) || ctx.Err() != nil {
+			return id, err
+		}
+		select {
+		case <-ctx.Done():
+			return 0, err
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, 2*time.Second)
+	}
+}
+
+func transient(err error) bool {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		switch pe.Code {
+		case "53300", "57P03", "40001", "40P01":
+			return true
+		}
+		return false
+	}
+	return pgconn.SafeToRetry(err)
 }
 
 // outcomeOf names a response status.

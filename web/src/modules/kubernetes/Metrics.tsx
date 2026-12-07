@@ -187,11 +187,9 @@ function PrometheusPanel({
   }
   return (
     <Panel title="Prometheus" meta={current ? "Connected" : "Not connected"}>
-      <p className="panel-text">
-        With Prometheus, charts come from its cAdvisor metrics
-        (container_cpu_usage_seconds_total, container_memory_working_set_bytes),
-        including pods and longer history. Without it, WeManageIt samples the
-        Kubernetes Metrics API every minute.
+      <p className="panel-text help-text">
+        With Prometheus, charts include pods and longer history. Without it,
+        WeManageIt samples the Kubernetes Metrics API every minute.
       </p>
       <form onSubmit={save}>
         <div className="form-grid">
@@ -370,6 +368,7 @@ export function MetricsTab({
           >
             <div
               className="table-scroll"
+              data-grid
               tabIndex={0}
               aria-label="Node resources"
             >
@@ -458,6 +457,7 @@ export function MetricsTab({
           <Panel title="Namespaces" flush>
             <div
               className="table-scroll"
+              data-grid
               tabIndex={0}
               aria-label="Namespace usage"
             >

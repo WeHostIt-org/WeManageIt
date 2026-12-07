@@ -45,7 +45,7 @@ function fieldInfo(kind: string, key: string): FieldInfo {
       {
         url: {
           label: "Apprise API address",
-          hint: "The Apprise Core add-on or your own Apprise API: /notify/<key> for a saved configuration, or /notify with your Apprise URLs below. Put credentials in the address.",
+          hint: "The Apprise Core add-on or your own Apprise API, /notify/<key> or /notify. Put credentials in the address.",
           placeholder: "http://wmi:password@apprise:8000/notify/oncall",
         },
         targets: {
@@ -215,9 +215,7 @@ export function MyOnCall() {
               </button>
             }
           >
-            Add how incident pages reach you: email, SMS, a push app, chat,
-            Apprise or a webhook. Send a test to verify each one, then choose
-            when it pages you for each urgency.
+            Add how incident pages reach you.
           </Empty>
         ) : (
           <TableWrap>
@@ -517,7 +515,11 @@ export function IncidentRules() {
     <div className="workspace-page inc-page">
       <ResourceHeader
         title="Incident Rules"
-        meta="Evaluated in order; the first that matches decides"
+        meta={
+          <span className="help-text">
+            Evaluated in order; the first that matches decides
+          </span>
+        }
       />
       <ErrorBox error={error} />
       <Panel title="Rules" flush>
@@ -635,7 +637,11 @@ export function IncidentIntegrations() {
     <div className="workspace-page inc-page">
       <ResourceHeader
         title="Inbound Integrations"
-        meta="Events from Alertmanager, Grafana and other systems"
+        meta={
+          <span className="help-text">
+            Events from Alertmanager, Grafana and other systems
+          </span>
+        }
       />
       <ErrorBox error={error} />
       {created && (
@@ -841,6 +847,7 @@ export function IncidentSettings() {
         )}
         <Field
           label="Private hosts people may page through"
+          keepHint
           hint="One per line, such as ntfy.internal; others on private addresses are refused"
         >
           <textarea

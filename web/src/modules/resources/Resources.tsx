@@ -245,9 +245,10 @@ export function DetailsEditor({
         )}
         <Field
           label="Tags"
+          keepHint
           hint={
             resource.kind === "environment"
-              ? "Comma separated, up to 20. These are the environment's tags, also used by Servers and Procedures."
+              ? "Comma separated, up to 20. Also used by Servers and Procedures."
               : "Comma separated, up to 20."
           }
         >
@@ -460,7 +461,7 @@ export default function Resources({
         >
           {query || kind || tag
             ? "Try another search, kind or tag."
-            : "Resources appear here as you connect environments and add Stacks, repositories, Procedures and more."}
+            : "No resources yet."}
         </Empty>
       ) : (
         <TableWrap>

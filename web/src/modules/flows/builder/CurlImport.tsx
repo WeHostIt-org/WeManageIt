@@ -66,8 +66,7 @@ export function ImportCurl({
               />
               <small>
                 Replaces this node's method, URL, query parameters, headers and
-                body. Secrets in the command are left out; use a Credential for
-                them.
+                body. Secrets in the command are left out.
               </small>
             </div>
             {result && !ok && (

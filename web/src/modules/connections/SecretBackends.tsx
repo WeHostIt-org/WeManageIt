@@ -175,9 +175,8 @@ function BackendForm({
         </div>
         {managed && (
           <p className="muted small">
-            Core created this backend for the OpenBao add-on and keeps its
-            address, certificate and AppRole up to date. Manage the add-on in
-            Integrations › Marketplace › Core Add-Ons › OpenBao.
+            Managed by the OpenBao add-on: change it in Integrations ›
+            Marketplace › Core Add-Ons › OpenBao.
           </p>
         )}
         {vaultLike(kind) && (
@@ -205,7 +204,7 @@ function BackendForm({
             </div>
             <Field
               label="CA certificate"
-              hint="PEM. Core trusts only this certificate for the server; leave empty to use the system's CAs."
+              hint="PEM. Empty uses the system's CAs."
             >
               <textarea
                 rows={managed ? 2 : 4}
@@ -284,7 +283,7 @@ function BackendForm({
         </div>
         <fieldset className="cn-typed">
           <legend>Workspaces that may use it</legend>
-          <p className="muted small">
+          <p className="muted small help-text">
             Members of these workspaces may refer to this backend in their
             resources. Administrators' resources may always.
             {vaultLike(kind) &&
@@ -400,7 +399,11 @@ export default function SecretBackends() {
     <Panel
       title="Secret Backends"
       className="cn-backends-panel"
-      meta="Resources read these with $secret:<backend>/<key>; the default backend serves bao:// references"
+      meta={
+        <span className="help-text">
+          Resources read these with $secret:&lt;backend&gt;/&lt;key&gt;
+        </span>
+      }
       action={
         <button onClick={() => setEditing(null)}>
           <Plus size={16} />
@@ -419,9 +422,10 @@ export default function SecretBackends() {
             </button>
           }
         >
-          Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager
-          to keep secrets where they already live; connection resources read
-          them for each run and never store them.
+          <span className="help-text">
+            Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager
+            to keep secrets where they already live.
+          </span>
         </Empty>
       )}
       {list && list.length > 0 && (

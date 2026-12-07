@@ -167,7 +167,8 @@ function NewApp({
         </Field>
         <Field
           label="Path"
-          hint="The app is served at /apps/<path>. Lowercase letters, digits and dashes."
+          keepHint
+          hint="Served at /apps/<path>. Lowercase letters, digits and dashes."
         >
           <input
             value={path}
@@ -186,7 +187,7 @@ function NewApp({
             <option value="vanilla">TypeScript, no framework</option>
           </select>
         </Field>
-        <p className="muted small">
+        <p className="muted small help-text">
           Starts from a template with a frontend, a stylesheet and a backend in
           backend/hello.ts.
         </p>
@@ -228,7 +229,7 @@ function GuestAccess({
     <>
       <Field
         label="Guest providers"
-        hint="Guests sign in on the app's page with these providers. Turn on Guests in a provider's sign-in policy to list it here."
+        hint="Turn on Guests in a provider's sign-in policy to list it here."
       >
         {loaded && providers.length === 0 ? (
           <p className="muted">No identity provider admits guests yet.</p>
@@ -253,7 +254,8 @@ function GuestAccess({
       </Field>
       <Field
         label="Only guests in these groups"
-        hint="One group per line, exactly as the provider reports it. Empty admits every guest of the chosen providers."
+        keepHint
+        hint="One group per line, as the provider reports it. Empty admits every guest."
       >
         <textarea
           rows={3}
@@ -578,6 +580,7 @@ function Editor({
           )}
           <Field
             label="Backends run as"
+            keepHint
             hint="The publisher is whoever deployed the app last; viewers must be administrators."
           >
             <select
@@ -630,10 +633,9 @@ function Editor({
           </Field>
           <section className="apps-tables" aria-label="Tables">
             <h3>Tables</h3>
-            <p className="muted small">
-              The app reads and writes these with table(name).select, insert,
-              update and delete, only as allowed here. Connections are shared
-              secrets.
+            <p className="muted small help-text">
+              The app reads and writes these with table(name), only as allowed
+              here.
             </p>
             {app.tables.map((t, i) => (
               <fieldset
@@ -756,7 +758,7 @@ function Editor({
       )}
       {tab === "backends" && (
         <section aria-label="Backends">
-          <p className="muted small">
+          <p className="muted small help-text">
             Files in backend/ are the app's backends: the frontend calls
             backend.&lt;name&gt;(args) from the wmi module, typed from each
             backend's main.
@@ -975,9 +977,9 @@ export default function Apps({
             </button>
           }
         >
-          Create one with New App from a React, Svelte or TypeScript template,
-          or push one with wmi apps push. Apps are served at /apps/&lt;path&gt;
-          in a sandbox.
+          <span className="help-text">
+            Create one with New App, or push one with wmi apps push.
+          </span>
         </Empty>
       ) : (
         <div className="flows-layout">
@@ -1022,8 +1024,9 @@ export default function Apps({
                 </button>
               }
             >
-              Apps are served at /apps/&lt;path&gt; in a sandbox; their
-              frontends call backends and tables through the wmi module.
+              <span className="help-text">
+                Apps are served at /apps/&lt;path&gt; in a sandbox.
+              </span>
             </Empty>
           )}
         </div>

@@ -68,7 +68,13 @@ function FilePreview({ file, at }: { file: ItemFile; at: At }) {
         </a>
       </header>
       {kind === "image" && (
-        <img className="nd-file-media" src={url} alt={ref.fileName} />
+        <img
+          className="nd-file-media"
+          src={url}
+          alt={ref.fileName}
+          loading="lazy"
+          decoding="async"
+        />
       )}
       {kind === "pdf" && (
         <iframe className="nd-file-frame" src={url} title={ref.fileName} />

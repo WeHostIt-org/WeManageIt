@@ -122,10 +122,7 @@ export function RecoverySourceFields({
   if (kind === "container")
     return (
       <div className="rc-source">
-        <Field
-          label="Container"
-          hint="Its name on the policy's Server. Its volumes, bind mounts, configuration and Compose files are captured together as one recovery point."
-        >
+        <Field label="Container" hint="Its name on the policy's Server.">
           <input
             className="mono"
             value={draft.container}
@@ -155,6 +152,7 @@ export function RecoverySourceFields({
           <div className="form-grid">
             <Field
               label="Before the copy, inside the container"
+              keepHint
               hint="Command and arguments, one per line, no shell. Write the dump onto one of its volumes."
             >
               <textarea
@@ -215,10 +213,9 @@ export function RecoverySourceFields({
           />
           <span>
             <strong>Every local file system</strong>
-            <small>
-              Deduplicated file-level image with the partition tables, LVM and
-              bootloader recorded, for bare-metal restores and single files
-              alike. Network and pseudo file systems are left out.
+            <small className="help-text">
+              A file-level image for bare-metal restores and single files alike.
+              Network and pseudo file systems are left out.
             </small>
           </span>
         </label>
@@ -231,7 +228,7 @@ export function RecoverySourceFields({
           />
           <span>
             <strong>Whole disks, block by block</strong>
-            <small>
+            <small className="help-text">
               Each device as a raw image. Exact, but files cannot be browsed;
               in-use disks are crash-consistent unless read through LVM
               snapshots.
@@ -268,8 +265,10 @@ export function RecoverySourceFields({
       )}
       <p className="muted">
         Needs the agent running as root on the host with{" "}
-        <code>-machine-backups</code>; it reads every file on the Server.
-        Restores boot the machine from recovery media (Backups → Recovery).
+        <code>-machine-backups</code>; it reads every file on the Server.{" "}
+        <span className="help-text">
+          Restores boot the machine from recovery media (Backups → Recovery).
+        </span>
       </p>
     </div>
   );

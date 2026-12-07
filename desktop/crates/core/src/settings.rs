@@ -59,13 +59,13 @@ impl SavedServer {
     }
 }
 
-/// Light, dark or the system's choice. Dark by default, as in the web app.
+/// Light, dark or the system's choice. The system's by default, as in the web app.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
+    #[default]
     System,
     Light,
-    #[default]
     Dark,
 }
 
@@ -79,7 +79,21 @@ pub struct Settings {
     pub more_contrast: bool,
     pub compact: bool,
     /// True is Motion: Reduced; false follows the computer's setting.
+    /// Kept for older versions: `motion` replaces it.
     pub reduce_motion: bool,
+    /// Spacing: "compact", "comfortable" or "roomy"; empty reads `compact`
+    /// (files from before Roomy). See [`Settings::density`].
+    pub density: String,
+    /// Motion: "minimal", "balanced" or "full"; empty is Auto (Balanced, or
+    /// Minimal when the computer asks for less motion). See
+    /// [`Settings::motion`].
+    pub motion: String,
+    /// Colour vision: one of [`COLOUR_VISIONS`].
+    pub colour_vision: String,
+    /// Bolder Text lifts the regular weight.
+    pub bolder_text: bool,
+    /// Help shows the explanations on each page; off hides them.
+    pub help: bool,
     /// A public latest-release API to read updates from; empty asks the
     /// signed-in server, which passes on its own release feed.
     pub update_feed: String,
@@ -87,7 +101,84 @@ pub struct Settings {
     pub no_update_check: bool,
 }
 
+/// Spacing, as the web's: Compact fits more on screen, Roomy adds space.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Density {
+    Compact,
+    #[default]
+    Comfortable,
+    Roomy,
+}
+
+/// A Motion choice made in the app; no choice is Auto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Motion {
+    Minimal,
+    Balanced,
+    Full,
+}
+
+/// The colour vision types the status colours can be set for, as the web's.
+pub const COLOUR_VISIONS: [&str; 5] = ["standard", "protan", "deutan", "tritan", "mono"];
+
 impl Settings {
+    /// The Spacing choice. A file from before Roomy has only `compact`.
+    pub fn density(&self) -> Density {
+        match self.density.as_str() {
+            "compact" => Density::Compact,
+            "comfortable" => Density::Comfortable,
+            "roomy" => Density::Roomy,
+            _ if self.compact => Density::Compact,
+            _ => Density::Comfortable,
+        }
+    }
+
+    /// Sets Spacing, keeping `compact` for older versions.
+    pub fn set_density(&mut self, d: Density) {
+        self.density = match d {
+            Density::Compact => "compact",
+            Density::Comfortable => "comfortable",
+            Density::Roomy => "roomy",
+        }
+        .into();
+        self.compact = d == Density::Compact;
+    }
+
+    /// The Motion choice; None is Auto. A file from before has only
+    /// `reduce_motion`, where true is Minimal.
+    pub fn motion(&self) -> Option<Motion> {
+        match self.motion.as_str() {
+            "minimal" => Some(Motion::Minimal),
+            "balanced" => Some(Motion::Balanced),
+            "full" => Some(Motion::Full),
+            _ if self.reduce_motion => Some(Motion::Minimal),
+            _ => None,
+        }
+    }
+
+    /// Sets Motion (None is Auto), keeping `reduce_motion` for older
+    /// versions.
+    pub fn set_motion(&mut self, m: Option<Motion>) {
+        self.motion = match m {
+            Some(Motion::Minimal) => "minimal",
+            Some(Motion::Balanced) => "balanced",
+            Some(Motion::Full) => "full",
+            None => "",
+        }
+        .into();
+        self.reduce_motion = m == Some(Motion::Minimal);
+    }
+
+    /// The colour vision type's place in [`COLOUR_VISIONS`]; anything
+    /// unknown is Standard.
+    pub fn colour_vision(&self) -> usize {
+        COLOUR_VISIONS.iter().position(|v| *v == self.colour_vision).unwrap_or(0)
+    }
+
+    pub fn set_colour_vision(&mut self, i: usize) {
+        self.colour_vision = COLOUR_VISIONS.get(i).copied().unwrap_or("standard").into();
+    }
+
     /// Reads settings from `path`. A missing file gives defaults; an
     /// unreadable one is renamed to `<name>.unreadable` (kept, not deleted)
     /// and gives defaults.
@@ -151,6 +242,15 @@ mod tests {
     }
 
     #[test]
+    fn a_new_settings_file_follows_the_system_and_a_saved_choice_stays() {
+        assert_eq!(Settings::default().theme, Theme::System);
+        let dark: Settings = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(dark.theme, Theme::Dark);
+        let light: Settings = serde_json::from_str(r#"{"theme":"light"}"#).unwrap();
+        assert_eq!(light.theme, Theme::Light);
+    }
+
+    #[test]
     fn saves_and_loads() {
         let path = settings_path(&temp_dir("roundtrip"));
         let mut s = Settings::default();
@@ -193,6 +293,39 @@ mod tests {
     fn ignores_unknown_fields() {
         let s: Settings = serde_json::from_str(r#"{"servers":[{"address":"https://x"}],"fromTheFuture":1}"#).unwrap();
         assert_eq!(s.servers[0].address, "https://x");
+    }
+
+    #[test]
+    fn older_files_keep_their_spacing_and_motion() {
+        let s: Settings = serde_json::from_str(r#"{"compact":true,"reduceMotion":true}"#).unwrap();
+        assert_eq!(s.density(), Density::Compact);
+        assert_eq!(s.motion(), Some(Motion::Minimal));
+        let s = Settings::default();
+        assert_eq!(s.density(), Density::Comfortable);
+        assert_eq!(s.motion(), None);
+        assert_eq!(s.colour_vision(), 0);
+        assert!(!s.help && !s.bolder_text);
+    }
+
+    #[test]
+    fn spacing_motion_and_colour_vision_round_trip() {
+        let mut s = Settings::default();
+        s.set_density(Density::Roomy);
+        s.set_motion(Some(Motion::Full));
+        s.set_colour_vision(3);
+        assert!(!s.compact && !s.reduce_motion);
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.density(), Density::Roomy);
+        assert_eq!(back.motion(), Some(Motion::Full));
+        assert_eq!(back.colour_vision, "tritan");
+        s.set_density(Density::Compact);
+        s.set_motion(Some(Motion::Minimal));
+        assert!(s.compact && s.reduce_motion);
+        s.set_motion(None);
+        assert_eq!(s.motion(), None);
+        // A value from a later version reads as the default, not an error.
+        let s: Settings = serde_json::from_str(r#"{"density":"huge","motion":"wild","colourVision":"x"}"#).unwrap();
+        assert_eq!((s.density(), s.motion(), s.colour_vision()), (Density::Comfortable, None, 0));
     }
 
     #[test]

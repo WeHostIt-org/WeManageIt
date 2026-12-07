@@ -78,10 +78,8 @@
   margin-left: auto;
   font-size: 0.875rem;
 }
-.notify-table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 .notify-name {
   font-weight: 600;
 }

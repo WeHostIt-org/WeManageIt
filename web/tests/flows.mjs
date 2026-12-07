@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Flows against the real server with Deno (set DENO_BIN for the server):
 // building a graph with the insert points, an inline script, an Action and
@@ -83,11 +84,11 @@ async function expression(step, input, expr) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("flow-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("flow-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-flows-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -117,9 +118,9 @@ try {
     .click();
   await nav("Flows");
   // New Flow makes a Builder Flow; this test builds an Outline Flow.
-  await page.getByRole("button", { name: "New Flow options" }).click();
+  await page.getByRole("button", { name: "New Flow options" }).first().click();
   await page.getByRole("menuitem", { name: /Outline Flow/ }).click();
-  await page.getByLabel("Name", { exact: true }).fill("pipeline");
+  await page.getByLabel(fieldLabel("Name")).fill("pipeline");
 
   // a: an inline script whose main takes x, from an expression.
   await addStep("Add the first step", "Script");
@@ -137,7 +138,7 @@ try {
   await expression("a", "x", "flow_input.count ?? 2");
   // b: the Action, reading a's result.
   await addStep("Add a step after a", "Action");
-  await panel("b").getByLabel("Action", { exact: true }).selectOption("double");
+  await panel("b").getByLabel(fieldLabel("Action")).selectOption("double");
   await expect(
     panel("b").getByRole("group", { name: "n", exact: true }),
   ).toBeVisible({ timeout: 15000 });
@@ -196,7 +197,7 @@ try {
   await page.getByRole("button", { name: "Move up" }).click();
   await page.getByRole("button", { name: "Move down" }).click();
   // A sticky note with Markdown.
-  await page.getByRole("button", { name: "Add note" }).click();
+  await page.getByRole("button", { name: "Add note" }).first().click();
   const note = graph().getByRole("note", { name: "Sticky note" });
   await note.getByRole("button", { name: "Edit" }).click();
   await note.getByLabel("Note text").fill("**Remember** to test");
@@ -336,7 +337,7 @@ try {
     .click();
   // Schedules can run a Flow.
   await nav("Schedules");
-  await page.getByRole("button", { name: "New Schedule" }).click();
+  await page.getByRole("button", { name: "New Schedule" }).first().click();
   const runs = page
     .locator("dialog", { hasText: "New Schedule" })
     .getByLabel("Runs");

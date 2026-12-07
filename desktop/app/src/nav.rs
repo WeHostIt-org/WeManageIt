@@ -477,6 +477,7 @@ icons!(
     "camera",
     "check",
     "circle-check",
+    "circle-help",
     "clipboard-list",
     "compass",
     "credit-card",
@@ -537,6 +538,7 @@ icons!(
     "package-open",
     "package-search",
     "panels-top-left",
+    "person-standing",
     "plug",
     "plus",
     "puzzle",
@@ -885,6 +887,8 @@ fn icons_in(s: &AppState) {
     s.set_search_icon(icon("search"));
     s.set_docs_icon(icon("book-open"));
     s.set_bell_icon(icon("bell"));
+    s.set_help_icon(icon("circle-help"));
+    s.set_accessibility_icon(icon("person-standing"));
 }
 
 pub fn wire(app: &Rc<App>, ui: &AppWindow) {

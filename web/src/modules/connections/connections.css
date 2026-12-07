@@ -489,11 +489,8 @@
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
-.cn-layout td.num,
-.cn-layout th.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 .cn-workspace-row {
   display: flex;
   flex-wrap: wrap;

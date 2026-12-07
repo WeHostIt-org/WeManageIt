@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -47,8 +48,10 @@ const browser = await chromium.launch({
     ? { executablePath: process.env.WMI_BROWSER_EXECUTABLE }
     : {}),
 });
+// The app follows the system colour scheme; the chart checks use the dark one.
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1100 },
+  colorScheme: "dark",
 });
 const page = await context.newPage();
 const errors = [];
@@ -232,12 +235,12 @@ try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
   await page
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("monitoring-browser-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-monitoring-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const viewerUser = await request("/users", "POST", {
     username: "monitoring-browser-viewer",
@@ -245,9 +248,7 @@ try {
     role: "viewer",
   });
   assert.equal(viewerUser.status, 201);
-  await navigation()
-    .getByRole("button", { name: "Monitoring", exact: true })
-    .click();
+  await openPage(page, "Monitoring");
 
   // Alerts, charts, legend and direct labels.
   const alerts = page.getByRole("region", { name: "Active alerts" });
@@ -280,7 +281,8 @@ try {
   );
   assert.equal(
     await cpu.locator("path.series").nth(0).getAttribute("stroke"),
-    "#2a78d6",
+    // The first slot of the dark palette: the context asks for dark.
+    "#3987e5",
   );
   const box = await cpu.locator("svg[role=img]").boundingBox();
   await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
@@ -433,15 +435,13 @@ try {
   });
   await viewer.goto(base);
   await viewer
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("monitoring-browser-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-monitoring-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
-  await navigation(viewer)
-    .getByRole("button", { name: "Monitoring", exact: true })
-    .click();
+  await openPage(viewer, "Monitoring");
   await expect(
     viewer.getByRole("heading", { name: "edge-toronto-01" }),
   ).toBeVisible();

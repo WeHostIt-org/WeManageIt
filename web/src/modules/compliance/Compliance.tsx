@@ -1,6 +1,6 @@
 import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { api, message } from "../../lib/api";
+import { api, message, type Stack } from "../../lib/api";
 import {
   Badge,
   Empty,
@@ -11,6 +11,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/JobDialog";
+import { DriftDialog } from "../stacks/GitDrift";
 import { useLive } from "../../lib/live";
 import { tabKeys } from "../../components/workspace";
 
@@ -700,6 +701,7 @@ function WaiverForm({
         </Field>
         <Field
           label="Expires"
+          keepHint
           hint="Required: at most 365 days, 90 for critical findings. High and critical waivers need an approval."
         >
           <input
@@ -1181,7 +1183,9 @@ function Admissions() {
   };
   return list.length === 0 ? (
     <Empty title="No Admission Decisions">
-      Changes that break admission policies are listed here.
+      <span className="help-text">
+        Changes that break admission policies are listed here.
+      </span>
     </Empty>
   ) : (
     <Table
@@ -1217,6 +1221,16 @@ function DriftTab({
 }) {
   const [list, setList] = useState<Drift[]>([]);
   const [diff, setDiff] = useState<Drift>();
+  // reviewing is the Git Stack whose differences from Git are open.
+  const [reviewing, setReviewing] = useState<Stack | null>(null);
+  const review = (asset: string) =>
+    void api<Stack[]>("/stacks")
+      .then((list) => {
+        const s = list.find((x) => "stack:" + x.id === asset);
+        if (s) setReviewing(s);
+        else setError("The Stack was not found");
+      })
+      .catch((e) => setError(message(e)));
   const [error, setError] = useState("");
   const load = () =>
     void api<Drift[]>("/compliance/drift")
@@ -1256,7 +1270,7 @@ function DriftTab({
           label="Drift"
           head={["Asset", "Item", "Kind", "Desired", "Actual", "Since"]}
         >
-          {list.map((d) => (
+          {list.map((d, i) => (
             <tr key={d.id}>
               <td>
                 {d.assetName ?? d.asset}
@@ -1264,6 +1278,21 @@ function DriftTab({
                 <small className="muted">
                   {detectorNames[d.detector] ?? d.detector}
                 </small>
+                {d.detector === "git-stack" &&
+                  list.findIndex(
+                    (x) => x.asset === d.asset && x.detector === "git-stack",
+                  ) === i && (
+                    <>
+                      <br />
+                      <button
+                        type="button"
+                        className="text-button"
+                        onClick={() => review(d.asset)}
+                      >
+                        Review Git Differences
+                      </button>
+                    </>
+                  )}
               </td>
               <td>
                 {d.diff ? (
@@ -1285,6 +1314,9 @@ function DriftTab({
             </tr>
           ))}
         </Table>
+      )}
+      {reviewing && (
+        <DriftDialog stack={reviewing} onClose={() => setReviewing(null)} />
       )}
       {diff && (
         <Modal title={diff.key} onClose={() => setDiff(undefined)} wide>
@@ -1316,7 +1348,9 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
       <ErrorBox error={error} />
       {list.length === 0 ? (
         <Empty title="No Waivers">
-          Accepted risk, with owners and expiry dates, is listed here.
+          <span className="help-text">
+            Accepted risk, with owners and expiry dates, is listed here.
+          </span>
         </Empty>
       ) : (
         <Table
@@ -1433,7 +1467,9 @@ function Remediation({
       <ErrorBox error={error} />
       {list.length === 0 ? (
         <Empty title="No Plans">
-          Select findings and choose Fix Selected to build a plan.
+          <span className="help-text">
+            Select findings and choose Fix Selected to build a plan.
+          </span>
         </Empty>
       ) : (
         list.map((p) => (

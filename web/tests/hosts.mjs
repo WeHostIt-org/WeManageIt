@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import fs from "node:fs";
 import https from "node:https";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts the server itself.
 const base = process.env.WMI_BASE_URL;
@@ -208,6 +209,16 @@ async function mockAgentHost(target) {
           })),
         });
       }
+      // Downloads stream from /files/download as a plain link.
+      if (suffix === "/files/download")
+        return route.fulfill({
+          status: 200,
+          contentType: "application/octet-stream",
+          headers: {
+            "Content-Disposition": `attachment; filename="${p.split("/").pop()}"`,
+          },
+          body: "Hello, host\n",
+        });
       if (suffix === "/files/content")
         return json({
           path: p,
@@ -276,13 +287,11 @@ async function mockAgentHost(target) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("hosts-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("hosts-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-hosts-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   const environment = await api("/environments", "POST", {
     name: "Direct fixture",
@@ -296,9 +305,7 @@ try {
     role: "viewer",
   });
   await page.reload();
-  await navigation()
-    .getByRole("button", { name: "Hosts", exact: true })
-    .click();
+  await openPage(page, "Hosts");
 
   // Real Core details from a Docker API fixture over mutual TLS.
   const facts = page.getByRole("region", { name: "Host details" });
@@ -416,10 +423,12 @@ try {
   await expect(page.getByRole("tab")).toHaveCount(0);
   assert.deepEqual(hostRequests, [
     "PUT /settings",
+    // The Server page reads its OS updates once host management is on.
+    "GET /updates",
     "GET /files?path=%2F",
     "GET /files?path=%2Fetc",
     "GET /files?path=%2F",
-    "GET /files/content?path=%2Fmotd",
+    "GET /files/download?path=%2Fmotd",
     "GET /files?path=%2Froot",
     "GET /files?path=%2F",
     "GET /devices",
@@ -435,16 +444,12 @@ try {
   const viewer = await viewerContext.newPage();
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
+  await viewer.getByLabel(fieldLabel("Username")).fill("hosts-browser-viewer");
   await viewer
-    .getByLabel("Username", { exact: true })
-    .fill("hosts-browser-viewer");
-  await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-hosts-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
-  await navigation(viewer)
-    .getByRole("button", { name: "Hosts", exact: true })
-    .click();
+  await openPage(viewer, "Hosts");
   await expect(
     viewer.getByText("fixture-node-01", { exact: true }),
   ).toBeVisible();

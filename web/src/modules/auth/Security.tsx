@@ -375,7 +375,7 @@ export default function Security({ user }: { user: User }) {
                   {info.totp ? "Enabled" : "Not enabled"}
                 </Badge>
               </div>
-              <p>
+              <p className="help-text">
                 Use a six-digit code from your authenticator after your primary
                 sign-in.
               </p>
@@ -407,7 +407,7 @@ export default function Security({ user }: { user: User }) {
             </section>
             <section className="panel">
               <h3>Passkeys as a Second Factor</h3>
-              <p>
+              <p className="help-text">
                 Verify sign-ins using a device PIN, biometric check, or security
                 key.
               </p>
@@ -447,9 +447,11 @@ export default function Security({ user }: { user: User }) {
             <section className="panel">
               <h3>Recovery Codes</h3>
               <p>
-                {info.recoveryRemaining} unused codes. Each code replaces your
-                second factor once. Keep them somewhere safe outside this
-                workspace.
+                {info.recoveryRemaining} unused codes.{" "}
+                <span className="help-text">
+                  Each code replaces your second factor once. Keep them
+                  somewhere safe outside this workspace.
+                </span>
               </p>
               <div className="button-row">
                 <button
@@ -578,7 +580,7 @@ export default function Security({ user }: { user: User }) {
             <AccountEmail />
             <section className="panel">
               <h3>API Keys</h3>
-              <p>
+              <p className="help-text">
                 Keys inherit your account restrictions and can be limited to a
                 lower role. They cannot change account-security settings.
               </p>
@@ -658,7 +660,7 @@ export default function Security({ user }: { user: User }) {
       {user.role === "admin" && (
         <section className="panel moved-note" aria-labelledby="sso-moved">
           <h3 id="sso-moved">Single Sign-On and Accounts</h3>
-          <p>
+          <p className="help-text">
             Identity providers, sign-in settings, approvals and everyone&apos;s
             access are managed in Identity &amp; access.
           </p>
@@ -727,8 +729,11 @@ export default function Security({ user }: { user: User }) {
       {token && (
         <Modal title="Save Your API Key" onClose={() => setToken("")}>
           <p>
-            This key is shown once. Store it securely. Send it as an
-            Authorization: Bearer header; mutations also need X-WMI-Request: 1.
+            This key is shown once. Store it securely.{" "}
+            <span className="help-text">
+              Send it as an Authorization: Bearer header; mutations also need
+              X-WMI-Request: 1.
+            </span>
           </p>
           <Field label="New API key">
             <textarea readOnly rows={2} value={token} spellCheck={false} />

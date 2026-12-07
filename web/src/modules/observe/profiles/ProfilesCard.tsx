@@ -161,12 +161,13 @@ export default function ProfilesCard({
       ) : types.data && (!cpu || flame.data) ? (
         <p className="muted">
           No CPU profiles for this {kind} in this time range.
-          {!profiler && kind === "Server"
-            ? " A Profiler on this Server records whole-host CPU profiles."
-            : ""}
-          {!profiler && kind !== "Server"
-            ? " Its Server has no Profiler; containers can still send profiles through Profile Targets or an SDK."
-            : ""}
+          {!profiler && (
+            <span className="help-text">
+              {kind === "Server"
+                ? " A Profiler on this Server records whole-host CPU profiles."
+                : " Its Server has no Profiler; containers can still send profiles through Profile Targets or an SDK."}
+            </span>
+          )}
         </p>
       ) : (
         <LoadingPlaceholder label="Reading profiles…" />
@@ -179,7 +180,11 @@ export default function ProfilesCard({
           </button>
           <span className="muted ox-small">
             Installs the Profiler add-on here: a privileged Alloy that records
-            CPU profiles of every process. You'll be asked to confirm it's you.
+            CPU profiles of every process.
+            <span className="help-text">
+              {" "}
+              You'll be asked to confirm it's you.
+            </span>
           </span>
         </div>
       )}

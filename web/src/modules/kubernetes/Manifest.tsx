@@ -85,8 +85,16 @@ export function ManifestDialog({
   return (
     <Modal title={title} onClose={onClose} wide>
       <p className="muted">
-        {hint ??
-          `Objects without a namespace go to ${namespace || "default"}. Preview runs a dry run in the cluster, so its admission checks and defaults apply.`}
+        {hint ?? (
+          <>
+            {`Objects without a namespace go to ${namespace || "default"}.`}
+            <span className="help-text">
+              {" "}
+              Preview runs a dry run in the cluster, so its admission checks and
+              defaults apply.
+            </span>
+          </>
+        )}
       </p>
       {allowUrl && allowEditor && (
         <div
@@ -113,7 +121,8 @@ export function ManifestDialog({
       {mode === "url" ? (
         <Field
           label="Manifest URL"
-          hint="An https address on the public internet, such as a release's install.yaml; up to 1 MiB. Pin a version in the URL so it does not change under you."
+          keepHint
+          hint="An https address on the public internet, up to 1 MiB. Pin a version in the URL."
         >
           <input
             type="url"

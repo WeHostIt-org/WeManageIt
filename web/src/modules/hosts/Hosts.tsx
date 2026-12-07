@@ -191,7 +191,7 @@ export default function Hosts({
           title="Connect an Environment First"
           action={onConnect && <AddEnvironment onClick={onConnect} primary />}
         >
-          Host details appear here once an engine is connected.
+          No engine is connected yet.
         </Empty>
       ) : (
         <>
@@ -350,7 +350,7 @@ export default function Hosts({
                     )}
                     <p>
                       {details.management.available
-                        ? "Browse and download this Server's files, and see its PCI devices and physical disks. Off by default; the agent must also run with -host-root. Changing files also needs Allow File Changes on the Files tab. Downloads and changes are recorded in Activity."
+                        ? "Browse and download this Server's files, and see its PCI devices and physical disks. The agent must also run with -host-root. Downloads and changes are recorded in Activity."
                         : details.management.reason + "."}
                     </p>
                     {details.management.available &&
@@ -636,8 +636,11 @@ function PackageUpdates({ environment }: { environment: string }) {
       <ErrorBox error={error} />
       {!check && (
         <p className="muted">
-          Not checked yet. Checking lists pending updates with the Server's
-          package manager, from its package lists, changing nothing.
+          Not checked yet.{" "}
+          <span className="help-text">
+            Checking lists pending updates with the Server&rsquo;s package
+            manager, changing nothing.
+          </span>
         </p>
       )}
       {check && (

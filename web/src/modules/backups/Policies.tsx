@@ -495,11 +495,9 @@ function Editor({
               <h2 id="policy-sources-title">Sources</h2>
             </header>
             <div className="rpanel-body">
-              <p className="muted">
-                Each source is its own snapshot in every repository. Paths are
-                read as the agent sees them: when it runs in a container, mount
-                them (and /var/lib/docker/volumes for volumes) at the same
-                paths.
+              <p className="muted help-text">
+                Paths are read as the agent sees them: in a container, mount
+                them (and /var/lib/docker/volumes) at the same paths.
               </p>
               {sources.map((s, i) => (
                 <fieldset className="backup-source" key={i}>
@@ -532,7 +530,7 @@ function Editor({
                   {s.kind === "path" && (
                     <Field
                       label="Paths"
-                      hint="Absolute paths on the Server, one per line. With backup mounts on the agent, host paths such as C:/Data too."
+                      hint="Absolute paths on the Server, one per line."
                     >
                       <textarea
                         className="mono"
@@ -732,10 +730,9 @@ function Editor({
               <h2 id="policy-destinations-title">Destinations</h2>
             </header>
             <div className="rpanel-body">
-              <p className="muted">
-                Saved to in this order. Each is a separate copy; one failing
-                does not stop the others, and the run then reports a partial
-                backup.
+              <p className="muted help-text">
+                Each repository is a separate copy; one failing does not stop
+                the others.
               </p>
               <ol className="plain-list destinations" aria-label="Repositories">
                 {destinations.map((id, i) => (
@@ -810,12 +807,10 @@ function Editor({
             </header>
             <div className="rpanel-body">
               <h3>Retention</h3>
-              <p className="muted">
-                After each run, keep this many of the policy's snapshots of each
-                source in each repository, and forget the rest. Nothing is
-                forgotten in a repository a source was not saved to, or in
-                append-only and object-locked storage. Leave every field empty
-                to keep everything.
+              <p className="muted help-text">
+                After each run, keep this many snapshots of each source in each
+                repository and forget the rest. Leave every field empty to keep
+                everything.
               </p>
               <div className="form-grid">
                 {keeps.map(([k, label]) => (
@@ -883,7 +878,7 @@ function Editor({
                   </Field>
                 </div>
               )}
-              <p className="muted">
+              <p className="muted help-text">
                 Without this, an interrupted backup fails. Restores are never
                 tried again, and neither is anything interrupted by restarting{" "}
                 {currentEdition().product}.
@@ -920,14 +915,11 @@ function Editor({
             </header>
             <div className="rpanel-body">
               <h3>Hooks</h3>
-              <p className="muted">
+              <p className="muted help-text">
                 Commands on the Server before and after the backups, such as
-                pausing an application. Post hooks always run, with
-                WMI_BACKUP_STATUS set to succeeded, partial or failed. Recovery
-                checks run only in restore tests, on the restored data at
-                WMI_RESTORE_DIR (a path such as /srv/app at
-                WMI_RESTORE_DIR/srv/app), such as importing a database dump into
-                a throwaway container; exiting 0 passes. Needs -backup-commands.
+                pausing an application. Post hooks always run. Recovery checks
+                run only in restore tests; exiting 0 passes. Needs
+                -backup-commands.
               </p>
               {hooks.map((h, i) => (
                 <fieldset className="backup-source" key={i}>
@@ -1106,9 +1098,9 @@ function Editor({
                   object-locked repositories; those keep every snapshot.
                 </p>
               )}
-              <p className="panel-text">
-                Saving changes the policy only. Its next run uses this
-                configuration; nothing is backed up or forgotten now.
+              <p className="panel-text help-text">
+                Saving changes the policy only; nothing is backed up or
+                forgotten now.
               </p>
               <div className="retention-preview">
                 {policy ? (
@@ -1362,9 +1354,9 @@ export default function Policies({
         />
       )}
       <div className="toolbar">
-        <span className="muted">
-          Files, Docker volumes and database dumps on your Servers, backed up
-          with restic: deduplicated, incremental and encrypted on the Server.
+        <span className="muted help-text">
+          Backed up with restic: deduplicated, incremental and encrypted on the
+          Server.
         </span>
         <button
           className="primary"
@@ -1397,10 +1389,10 @@ export default function Policies({
           }
         >
           {servers.length === 0
-            ? "Backup policies run on Servers with the WeManageIt agent. Connect one and start its agent with -backups."
+            ? "Connect a Server and start its agent with -backups."
             : repositories.length === 0
-              ? "Add a repository to save to, then create a policy for a Server."
-              : "Create a policy to back up a Server's files, volumes and databases."}
+              ? "Add a repository to save to first."
+              : "Back up a Server's files, volumes and databases."}
         </Empty>
       )}
       {policies && policies.length > 0 && (

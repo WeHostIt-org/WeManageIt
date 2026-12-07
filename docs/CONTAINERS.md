@@ -87,12 +87,25 @@ When saved [image builds](BUILDS.md) exist, the editor's **Image source** can be
 
 **Remove** (administrators, under **More**) deletes a standalone container. It is off until **Allow administrators to remove containers** is turned on in Settings → People & Access → Container Access; until then administrators see Remove disabled, with a link to the switch, and the API answers 403. Operators and viewers do not see it.
 
-- **Standalone only.** Containers of a Stack ("Managed by Stack blog; remove it from the Stack"), of another Compose project, Swarm tasks, Kubernetes pods and containers managed by Komodo or Coolify are refused, in the list and by the API (409 with the reason). Remove them where they are managed. Containers deployed only from Git keep the Git-only lock.
+- **Standalone only.** Containers of a Stack ("Managed by Stack blog; remove it from the Stack"), of a Compose project that is not a Stack yet, Swarm tasks and Kubernetes pods are refused, in the list and by the API (409 with the reason). Remove them where they are managed, or take the Compose project over as a Stack first (see [Containers from Komodo, Portainer or a hand-run Compose project](#containers-from-komodo-portainer-or-a-hand-run-compose-project)). Containers deployed only from Git keep the Git-only lock.
+- **From another tool.** A container still labelled by Komodo, Portainer or Coolify is managed here like any other: it can be removed, and its confirmation shows one warning line that the other tool may still manage it and, while it runs, recreate it or undo changes made here.
 - **The confirmation** shows the name, image, Server and state. A running container is removed with **Stop and Remove**, after its name is typed: it gets its stop signal, up to its stop timeout (at most 180 seconds) to exit, and is then stopped by force. **Also remove anonymous volumes** (off by default) removes the anonymous volumes with it; named volumes are always kept, and listed as kept. Bind-mounted data is never touched.
 - **Several at once:** select standalone containers in the Containers list and choose **Remove Selected**. Running ones are skipped unless **Stop the running containers first** is chosen, which asks for their count to be typed. Each container gets its own result.
 - Every removal and refusal is recorded in Activity as `container.remove`, with `force`, `volumes` and whether the container stopped by itself. The list and the container's page update when a container is removed; the page then shows **Removed** and a way back to the Server's containers.
 
-The API is `GET …/containers/{id}/removal` (what removal would do) and `POST …/containers/{id}/remove` with `?force=true` for a running container and `?volumes=true` for anonymous volumes. Container lists carry `ManagedBy` (kind, name and reason) for containers that are not standalone.
+The API is `GET …/containers/{id}/removal` (what removal would do) and `POST …/containers/{id}/remove` with `?force=true` for a running container and `?volumes=true` for anonymous volumes. Container lists carry `ManagedBy` (kind, name and reason) for containers that are not standalone, and `Origin` (tool, project and warning) for containers another tool's labels mark.
+
+## Containers from Komodo, Portainer or a hand-run Compose project
+
+The Containers list shows every container the Server's Docker engine reports, running or stopped, whatever started it: Stacks, Compose projects started by hand or by another tool, Swarm tasks, standalone containers and WeManageIt's own agent. Nothing is hidden.
+
+WeManageIt takes full control of what came from Komodo, Portainer or Coolify:
+
+- **A container whose Stack was imported** belongs to that Stack, whatever labels the other tool left on it. Every Stack and container action works as for a native one.
+- **A lone container** labelled by another tool is a standalone container here: start, stop, restart, edit and redeploy, duplicate, move and remove all work. Its removal confirmation warns that the other tool may still manage it.
+- **A container of a Compose project that is not a Stack yet**, whether the project came from another tool or was started by hand with `docker compose` (mailcow in `/opt/mailcow-dockerized`, for example), offers **Take Over Project** under **More**. It opens the same dialog as **Take Over** on Compose Stacks › **Not Managed Yet**, which adopts the project as a Stack in place; see [Taking over a running project](STACKS.md#taking-over-a-running-project). After that every Stack action works on it.
+
+Swarm tasks, Kubernetes pods and containers of a WeManageIt Stack stay managed through their owner.
 
 ## Duplicating a container
 

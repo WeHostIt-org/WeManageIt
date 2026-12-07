@@ -200,13 +200,11 @@ export function SecurityPolicyPanel() {
             title="Emergency Access"
             meta={`${summary.emergencyAccounts.length}`}
           >
-            <p className="muted">
+            <p className="muted help-text">
               Emergency accounts are administrators with a local password and a
-              second factor. Provider enforcement never blocks them, so they
-              work during a provider outage, and every sign-in alerts
-              administrators. Mark one on a person&apos;s page. Prove it still
-              works by confirming with its second factor under Account &amp;
-              security at least every 90 days.
+              second factor that work during a provider outage. Mark one on a
+              person&apos;s page, and confirm with its second factor at least
+              every 90 days.
             </p>
             {summary.emergencyAccounts.length === 0 ? (
               <Status tone="warn">No emergency account</Status>
@@ -310,7 +308,7 @@ export function SecurityPolicyPanel() {
                 </label>
               ))}
             </fieldset>
-            <p className="muted identity-note">
+            <p className="muted identity-note help-text">
               A session below its role&apos;s requirement can only manage its
               own security until the person confirms with the required factor. A
               provider&apos;s own MFA counts only when its sign-in policy trusts
@@ -340,7 +338,8 @@ export function SecurityPolicyPanel() {
           >
             <Field
               label="Operations that need a fresh confirmation"
-              hint="One per line, as METHOD and API path. Applies to browser sessions; a sign-in in the last five minutes also counts. Account-security changes always need one."
+              keepHint
+              hint="One per line, as METHOD and API path."
             >
               <textarea
                 rows={6}
@@ -675,11 +674,9 @@ export function Elevations({ me }: { me: string }) {
   return (
     <div className="identity-detail">
       <ErrorBox error={error} />
-      <p className="muted">
-        People request a higher role for a limited time with a reason. Someone
-        else approves it (two people for administrator when the policy says so);
-        the requester confirms it&apos;s them to start it, and it ends on its
-        own. Everything they do meanwhile is listed with the request.
+      <p className="muted help-text">
+        People request a higher role for a limited time. Someone else approves
+        it, and it ends on its own.
       </p>
       <Panel
         title="Requests"
@@ -847,7 +844,7 @@ export function MyElevation({
   return (
     <section className="panel" aria-labelledby="elevation-title">
       <h3 id="elevation-title">Temporary Access</h3>
-      <p>
+      <p className="help-text">
         Ask for a higher role for a limited time. Someone else approves it, and
         it ends on its own.
       </p>

@@ -151,8 +151,7 @@ export default function StatusPages({ role }: { role: Role }) {
         <ErrorBox error={error} />
         {pages && pages.length === 0 ? (
           <Empty title="No Status Pages Yet" action={newButton}>
-            Tell your users how your services are doing: a public page of
-            monitors in groups, with incidents, your logo and your own styles.
+            A public page of monitors in groups, with incidents.
           </Empty>
         ) : (
           <Panel title="All Status Pages" flush>

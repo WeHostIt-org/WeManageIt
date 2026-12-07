@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // The Flow Builder against the real server: adding nodes from the node
 // panel (click, Enter in search and drag and drop), connecting handles,
@@ -80,7 +81,7 @@ const palette = () => page.getByRole("complementary", { name: "Add a node" });
 // The node panel floats over a narrow canvas; Add Node opens it.
 async function openPalette() {
   if (!(await palette().isVisible()))
-    await page.getByRole("button", { name: "Add Node" }).click();
+    await page.getByRole("button", { name: "Add Node" }).first().click();
   await expect(palette()).toBeVisible();
 }
 async function wire(from, fh, to, th) {
@@ -96,11 +97,11 @@ const mod = process.platform === "darwin" ? "Meta" : "Control";
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("canvas-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("canvas-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-builder-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -113,17 +114,21 @@ try {
   await nav("Flows");
 
   // New Flow makes a Builder Flow that starts with a Start node.
-  await page.getByRole("button", { name: "New Flow", exact: true }).click();
-  await page.getByLabel("Name", { exact: true }).fill("canvas");
+  await page
+    .getByRole("button", { name: "New Flow", exact: true })
+    .first()
+    .click();
+  await page.getByLabel(fieldLabel("Name")).fill("canvas");
   await expect(page.getByLabel("Flow status")).toContainText("Builder Flow");
   await expect(node("start")).toBeVisible();
 
   // Enter in the search adds the first match after the selected node.
   await node("start").click();
   await openPalette();
-  await palette().getByLabel("Search nodes").fill("if");
-  // Descriptions match too (Date & Time works out 'differences'), so If
-  // leads and Enter adds it.
+  // Types match too: "core.if" finds only If, so it leads and Enter adds
+  // it. ("if" alone also finds triggers such as Notification Event, which
+  // list first.)
+  await palette().getByLabel("Search nodes").fill("core.if");
   await expect(palette().getByRole("listitem").first()).toContainText("If");
   await palette().getByLabel("Search nodes").press("Enter");
   await expect(node("if")).toBeVisible();
@@ -234,7 +239,7 @@ try {
     .getByRole("combobox", { name: /^Test with/ })
     .selectOption("expression");
   await panel
-    .getByLabel("Condition", { exact: true })
+    .getByLabel(fieldLabel("Condition"))
     .fill("{{ $json.health == 'bad' }}");
   await expect(node("if")).toContainText("Is Unhealthy?");
   await shot("panel");
@@ -271,7 +276,7 @@ try {
 
   // Outline lists run order with the branches indented.
   const views = page.getByRole("toolbar", { name: "Flow views" });
-  await views.getByRole("tab", { name: "Outline" }).click();
+  await views.getByRole("button", { name: "Outline", exact: true }).click();
   const outline = page.getByRole("region", { name: "Outline" });
   await expect(outline.locator(".bn-outline-row strong")).toHaveText([
     "Start",
@@ -282,7 +287,7 @@ try {
   await expect(outline.locator(".bn-branch")).toHaveText(["True"]);
 
   // JSON: a bad document is refused; a good one applies.
-  await views.getByRole("tab", { name: "JSON" }).click();
+  await views.getByRole("button", { name: "JSON", exact: true }).click();
   const doc = page.getByLabel("Graph document");
   const good = await doc.inputValue();
   await doc.fill("{ nodes: ");
@@ -290,7 +295,7 @@ try {
   await expect(page.getByRole("alert")).toContainText("not valid JSON");
   await doc.fill(good.replace('"Merge"', '"Join"'));
   await page.getByRole("button", { name: "Apply" }).click();
-  await views.getByRole("tab", { name: "Builder" }).click();
+  await views.getByRole("button", { name: "Builder", exact: true }).click();
   await expect(node("merge")).toContainText("Join");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Saved version 2.")).toBeVisible();
@@ -389,7 +394,7 @@ try {
   await expect(page.getByLabel("Flow status")).toContainText("Outline Flow");
   await page
     .getByRole("toolbar", { name: "Flow views" })
-    .getByRole("tab", { name: "Builder" })
+    .getByRole("button", { name: "Builder", exact: true })
     .click();
   await expect(
     page
@@ -444,10 +449,10 @@ try {
   await shot("phone-outline");
   await page
     .getByRole("toolbar", { name: "Flow views" })
-    .getByRole("tab", { name: "Builder" })
+    .getByRole("button", { name: "Builder", exact: true })
     .click();
   await expect(palette()).toBeHidden();
-  await page.getByRole("button", { name: "Add Node" }).click();
+  await page.getByRole("button", { name: "Add Node" }).first().click();
   await expect(palette()).toBeVisible();
   await shot("phone-builder");
   await palette().getByRole("button", { name: "Close" }).click();

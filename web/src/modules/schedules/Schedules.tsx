@@ -2,6 +2,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { CalendarClock, Plus, Star } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { fieldFor, useFormErrors } from "../../lib/formErrors";
 import { useLive } from "../../lib/live";
 import {
   Badge,
@@ -188,6 +189,15 @@ function localInput(value: Date) {
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
 }
 
+// The words that name each Schedule field in an error from Core.
+const scheduleTerms = {
+  name: "name",
+  target: ["procedure", "flow", "action"],
+  runAt: ["date and time", "run once"],
+  expression: ["cron", "expression", "cron fields"],
+  timezone: ["timezone", "time zone", "IANA"],
+  missedPolicy: ["missed-run policy", "missed run"],
+};
 export function Editor({
   schedule,
   targets,
@@ -241,8 +251,22 @@ export function Editor({
   const [onRecover, setOnRecover] = useState(schedule?.recoveryHandlerId ?? "");
   const [preview, setPreview] = useState<string[]>([]),
     [previewError, setPreviewError] = useState("");
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+  const errs = useFormErrors(scheduleTerms),
+    error = errs.error;
+  const [busy, setBusy] = useState(false);
+  // A preview error about the expression or timezone shows under it.
+  const previewField = previewError
+    ? fieldFor(previewError, {
+        expression: scheduleTerms.expression,
+        timezone: scheduleTerms.timezone,
+      })
+    : undefined;
+  const fieldError = (key: string) => {
+    const own = errs.field(key);
+    return previewField === key && !own.error
+      ? { ...own, error: previewError }
+      : own;
+  };
   const targetKind = target.split(":")[0] as Kind;
   const targetId = target.slice(target.indexOf(":") + 1);
   // A Flow's or Action's inputs, for this Schedule's arguments.
@@ -292,7 +316,7 @@ export function Editor({
   async function save(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError("");
+    errs.clear();
     try {
       await api(
         "/schedules" + (schedule ? "/" + schedule.id : ""),
@@ -319,7 +343,7 @@ export function Editor({
       await saved();
       close();
     } catch (e) {
-      setError(message(e));
+      errs.fail(e);
     } finally {
       setBusy(false);
     }
@@ -347,9 +371,9 @@ export function Editor({
       onClose={close}
       wide
     >
-      <form onSubmit={save} className="schedule-editor">
-        <ErrorBox error={error} />
-        <Field label="Schedule name">
+      <form ref={errs.formRef} onSubmit={save} className="schedule-editor">
+        <ErrorBox error={error} stay />
+        <Field label="Schedule name" {...errs.field("name")}>
           <input
             required
             maxLength={80}
@@ -360,6 +384,7 @@ export function Editor({
         </Field>
         <Field
           label="Runs"
+          {...errs.field("target")}
           hint="Each run uses the current saved Procedure or Flow, or the deployed Action, with this Schedule's arguments."
         >
           <select
@@ -408,7 +433,11 @@ export function Editor({
           </button>
         </div>
         {kind === "once" ? (
-          <Field label="Run at" hint="Your browser's local time.">
+          <Field
+            label="Run at"
+            hint="Your browser's local time."
+            {...errs.field("runAt")}
+          >
             <input
               type="datetime-local"
               required
@@ -511,6 +540,8 @@ export function Editor({
             </fieldset>
             <Field
               label="Cron expression"
+              keepHint
+              {...fieldError("expression")}
               hint="Minute · hour · day of month · month · day of week. Example: 0 2 * * * runs daily at 02:00."
             >
               <input
@@ -528,6 +559,7 @@ export function Editor({
         )}
         <Field
           label="Timezone"
+          {...fieldError("timezone")}
           hint="IANA name, such as America/Toronto, Europe/London or UTC."
         >
           <input
@@ -540,7 +572,7 @@ export function Editor({
         </Field>
         <section className="schedule-preview" aria-live="polite">
           <h3>{kind === "once" ? "Runs Once" : "Next Five Occurrences"}</h3>
-          <ErrorBox error={previewError} />
+          {!previewField && <ErrorBox error={previewError} />}
           {preview.length ? (
             <ol>
               {preview.map((value) => (
@@ -576,7 +608,10 @@ export function Editor({
             </label>
           </section>
         )}
-        <Field label="After downtime or queue pause">
+        <Field
+          label="After downtime or queue pause"
+          {...errs.field("missedPolicy")}
+        >
           <select
             value={missedPolicy}
             onChange={(e) => setMissedPolicy(e.target.value)}
@@ -585,7 +620,7 @@ export function Editor({
             <option value="once">Run once to catch up</option>
           </select>
         </Field>
-        <p className="muted">
+        <p className="muted help-text">
           Runs less than one minute late are accepted. Catch-up combines missed
           runs into one. An active run causes the overlapping run to be skipped.
         </p>
@@ -599,7 +634,7 @@ export function Editor({
               "Check before running",
               check,
               setCheck,
-              "An Action that receives state, scheduledFor and schedule. false skips the run; a list (or {items, state}) starts one run per new item with the item's fields as arguments, and its state comes back next time.",
+              "An Action that receives state, scheduledFor and schedule. false skips the run; a list starts one run per item.",
             )}
           {actionSelect(
             "On failure",
@@ -1257,8 +1292,8 @@ export default function Schedules({
           }
         >
           {s.targets.length
-            ? "Schedule a Procedure, Flow or Action, choose its timezone and preview when it will run."
-            : "Schedules run saved Procedures, Flows and Actions. Add one, then return here."}
+            ? "No Schedules yet."
+            : "There is nothing to schedule yet."}
         </Empty>
       ) : (
         <div className="procedure-list">

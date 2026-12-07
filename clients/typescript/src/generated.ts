@@ -42,7 +42,7 @@ export type AddonList = { addons: ({ category: string; connect: string[] | null;
 export type AddonUninstall = { id: string; jobId: string; state: string; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
-export type AdoptDirectoriesInput = { apply?: boolean; };
+export type AdoptDirectoriesInput = { apply?: boolean; ids?: string[]; };
 export type AdoptedDirectory = { id: string; message: string; name: string; outcome: string; workingDirectory: string; };
 export type Agent = { asleep: boolean; certificateExpires: string; checkinSeconds: number; dockerRestricted: boolean; id: string; install: string; kind: string; lastSeen: string; method: string; mode: "standard" | "async"; name: string; online: boolean; options: string[]; revoked: boolean; snapshotAt: string; tags: string[]; transport: string; trustMode: string; trustProblem: AgentTrustProblem; };
 export type AgentApprove = { fingerprint?: string; };
@@ -236,7 +236,7 @@ export type ComplianceSettings = { admission?: { approvalWorkspace?: string; log
 export type ComplianceWaiver = { admissionId: string; approvalId: string; covered: number; createdAt: string; createdBy: string; decidedAt: string | null; decidedBy: string; expiresAt: string; id: string; kind: string; ownerActive: boolean; ownerId: string; ownerName: string; reason: string; renews: string; scope: { admission: { digest: string; environments: string[] | null; policies: string[] | null; subjects: string[] | null; } | null; checks: string[] | null; items: ({ asset: string; checkId: string; key: string; })[] | null; keys: string[] | null; selector: { assets: string[] | null; environments: string[] | null; groups: string[] | null; kinds: string[] | null; namespaces: string[] | null; projects: string[] | null; tags: string[] | null; }; }; severity: string; source: string; status: string; workspaceId: string; };
 export type ComplianceWaiverDecision = { approve: boolean; note?: string; };
 export type ComplianceWaiverInput = { expiresAt: string; findings?: string[] | null; kind: string; ownerId?: string; reason: string; scope?: { admission?: { digest?: string; environments?: string[] | null; policies?: string[] | null; subjects?: string[] | null; } | null; checks?: string[] | null; items?: ({ asset?: string; checkId?: string; key?: string; })[] | null; keys?: string[] | null; selector?: { assets?: string[] | null; environments?: string[] | null; groups?: string[] | null; kinds?: string[] | null; namespaces?: string[] | null; projects?: string[] | null; tags?: string[] | null; }; }; workspaceId?: string; };
-export type ComposeProject = { containers: number; name: string; services: number; };
+export type ComposeProject = { containers: number; name: string; services: number; tool: string; };
 export type ComposeService = { containers: ({ Digests: string[] | null; Id: string; Image: string; ImageID: string; Labels: Record<string, string> | null; Names: string[] | null; State: string; Status: string; })[] | null; ignored: boolean; name: string; state: string; };
 export type ConnectionResource = { access: string; description: string; folder: string; folderId: string | null; id: string; name: string; secrets: string[] | null; type: string; updatedAt: string; updatedBy: string; value: Record<string, unknown> | null; version: number; workspaceId: string; };
 export type ConnectionResourceInput = { clear?: string[] | null; description?: string; folderId?: string | null; name: string; type: string; value?: Record<string, unknown> | null; version?: number; workspaceId?: string; };
@@ -251,7 +251,7 @@ export type ContainerInput = { args?: string[] | null; bindings?: Record<string,
 export type ContainerPage = { items: Record<string, unknown>; limit: number; offset: number; states: Record<string, unknown>; total: number; };
 export type ContainerRegistry = { address: string; environmentIds: string[] | null; groupIds: string[] | null; hasCA: boolean; hasSecret: boolean; id: string; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secretFile: string; updatedAt: string; updatedBy: string; username: string; version: number; };
 export type ContainerRegistryInput = { address: string; ca?: string; environmentIds?: string[] | null; groupIds?: string[] | null; name: string; provider: "dockerhub" | "ghcr" | "quay" | "gitlab" | "google" | "azure" | "ecr" | "custom"; secret?: string; secretFile?: string; username: string; version?: number; };
-export type ContainerRemoval = { allowed: boolean; id: string; image: string; managedBy: { kind: string; name: string; reason: string; } | null; name: string; running: boolean; server: string; state: string; stopTimeout: number; volumes: ({ anonymous: boolean; destination: string; name: string; })[] | null; };
+export type ContainerRemoval = { allowed: boolean; id: string; image: string; managedBy: { kind: string; name: string; reason: string; } | null; name: string; origin: { project: string; tool: string; warning: string; } | null; running: boolean; server: string; state: string; stopTimeout: number; volumes: ({ anonymous: boolean; destination: string; name: string; })[] | null; };
 export type ContainerReplacement = { args?: string[] | null; bindings?: Record<string, string> | null; build?: string; command?: string[] | null; confirm: true; env?: string[] | null; image: string; labels?: Record<string, string> | null; mounts?: ({ readOnly?: boolean; source?: string; target?: string; type?: string; })[] | null; name: string; network?: string; ports?: ({ bind?: string; container?: number; host?: number; protocol?: string; })[] | null; pull?: boolean; restart?: string; revision: string; start?: boolean; };
 export type ContainerStats = { error: string; id: string; image: string; name: string; stats: { at: string; blockRead: number; blockWrite: number; cpu: number; memoryLimit: number; memoryPercent: number; memoryUsed: number; networkRx: number; networkTx: number; networks: ({ name: string; rxBytes: number; rxDropped: number; rxErrors: number; rxPackets: number; txBytes: number; txDropped: number; txErrors: number; txPackets: number; })[] | null; pids: number; } | null; };
 export type ContainerSummary = { cpuLimit: number; created: string; error: string; exitCode: number; finishedAt: string | null; health: string; id: string; image: string; imageId: string; memoryLimit: number; mounts: ({ destination: string; name: string; readOnly: boolean; source: string; type: string; })[] | null; name: string; networks: ({ ip: string; name: string; })[] | null; ports: ({ hostIp: string; private: number; protocol: string; public: number; })[] | null; project: string; restartCount: number; restartPolicy: string; service: string; startedAt: string | null; state: string; status: string; usage: { at: string; cpu: number; memoryLimit: number; memoryUsed: number; } | null; };
@@ -482,10 +482,13 @@ export type FreezeInput = { appliesTo?: string; approval?: { allowSelf?: boolean
 export type GateDecision = { at: string; environment: string; exceptions: string[] | null; id: string; jobId: string; kind: string; outcome: string; reasons: string[] | null; subject: string; };
 export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; kind: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
+export type GitChange = { branch: string; commit: string; note: string; request: boolean; url: string; };
 export type GitConvert = { adopted: boolean; stackId: string; };
 export type GitConvertInput = { version?: number; };
 export type GitOpsAutomation = { autoApply: boolean; enabled: boolean; gitOnly: boolean; headCommit: string; id: string; inWindow: boolean; lastCheckedAt: string | null; lastJobId: string; lastJobState: string; lastRunAt: string | null; message: string; owner: string; pending: boolean; pollMinutes: number; reconcileMinutes: number; status: "idle" | "current" | "waiting" | "queued" | "error"; targetId: string; targetKind: "repository" | "sync"; targetName: string; timezone: string; version: number; windows: ({ days: string[] | null; end: string; start: string; })[] | null; };
 export type GitOpsAutomationInput = { autoApply?: boolean; enabled: boolean; gitOnly?: boolean; pollMinutes?: number; reconcileMinutes?: number; timezone?: string; version: number; windows?: ({ days?: string[] | null; end?: string; start?: string; })[] | null; };
+export type GitRepositoryMove = { apply?: boolean; from?: string; overrides?: ({ branch?: string; id?: string; runDirectory?: string; })[] | null; stacks?: string[] | null; target: string; };
+export type GitRepositoryMovePlan = { applied: boolean; hidden: number; items: ({ branch: string; detail: string; files: string[] | null; from: string; fromName: string; id: string; keepsCommit: boolean; kind: string; missing: string[] | null; name: string; needsDeploy: boolean; reason: string; runDirectory: string; sameRemote: boolean; state: string; })[] | null; target: string; targetName: string; unused: ({ detail: string; id: string; kind: string; name: string; route: string; })[] | null; };
 export type GitSnapshot = { commit: string; content: string; };
 export type GitUsages = { hidden: number; items: ({ detail: string; id: string; kind: string; name: string; route: string; })[] | null; };
 export type GrafanaImportInput = { constants?: Record<string, string> | null; dashboard?: unknown; dryRun?: boolean; folderId?: string; gnetId?: number; inputs?: Record<string, string> | null; keepColours?: boolean; revision?: number; };
@@ -998,7 +1001,7 @@ export type Removed = { removed: number; };
 export type ReplicaList = { current: string; highAvailability: boolean; replicas: ({ current: boolean; id: string; role: string; seenAt: string; stale: boolean; startedAt: string; url: string; version: string; })[] | null; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
 export type ReportSent = { sent: string; };
-export type Repository = { accountId?: string; autoDeploy?: boolean; branch?: string; commit?: string; composePath?: string; environmentId?: string; id?: string; lastCommit?: string; name?: string; project?: string; provider?: string; repositoryFiles?: boolean; syncedAt?: string; url?: string; version?: number; webhook?: boolean; };
+export type Repository = { accountId?: string; autoDeploy?: boolean; branch?: string; commit?: string; composePath?: string; environmentId?: string; id?: string; lastCommit?: string; name?: string; project?: string; provider?: string; remote?: string; repositoryFiles?: boolean; syncedAt?: string; url?: string; version?: number; webhook?: boolean; };
 export type ResourceAccess = { access: string; blocked: ({ expires: string | null; keys: number; role: string; source: string; status: string; userId: string; username: string; via: string; })[] | null; holders: ({ expires: string | null; keys: number; role: string; source: string; status: string; userId: string; username: string; via: string; })[] | null; notes: string[] | null; resource: string; };
 export type ResourceDetails = { description?: string; links?: ({ title?: string; url?: string; })[] | null; tags?: string[] | null; };
 export type ResourceExport = { toml: string; };
@@ -1109,9 +1112,11 @@ export type ShiftList = { final: ({ ends: string; layer: string; name: string; s
 export type SignalInput = { alertId: number; };
 export type SoftwareFleetPage = { indexed: string | null; items: ({ ecosystem: string; licenses: string[] | null; name: string; purl: string; servers: number; stacks: number; uses: ({ kind: string; resource: string; serverId: string; serverName: string; stack: string; stackId: string; })[] | null; version: string; })[] | null; servers: number; total: number; };
 export type SoftwareInventory = { artifacts: ({ components: number; error: string; id: string; indexed: string | null; kind: string; name: string; os: string; uses: ({ kind: string; resource: string; serverId: string; serverName: string; stack: string; stackId: string; })[] | null; })[] | null; ecosystems: string[] | null; host: string; hostError: string; id: string; kind: string; name: string; packages: ({ artifactId: string; ecosystem: string; layer: string; licenses: string[] | null; name: string; purl: string; ref: string; source: string; version: string; })[] | null; scanned: string | null; serverId: string; total: number; };
-export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
-export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; };
+export type Stack = { configuration: { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; commands: Record<string, { command: string; env: Record<string, string> | null; mode: string; timeoutSeconds: number; }> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostEnvFiles: string[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: string; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; }; definition: string; environmentId: string; gitCommit: string; gitLatest: string; id: string; name: string; services: ({ build: boolean; image: string; name: string; })[] | null; updated: string; version: number; webhookSecret: boolean; };
+export type StackCommandDetection = { directory: string; error: string; project: string; suggestions: ({ action: string; command: string; file: string; note: string; })[] | null; };
+export type StackConfiguration = { additionalEnvFiles: ({ path: string; track: boolean; })[] | null; arguments: Record<string, string[] | null> | null; bindings: Record<string, string> | null; commands: Record<string, { command: string; env: Record<string, string> | null; mode: string; timeoutSeconds: number; }> | null; destroyBeforeDeploy: boolean; envFile: string; envFilePath: string; files: ({ content: string; name: string; })[] | null; git: { branch: string; commit: string; filePaths: string[] | null; reclone: boolean; repositoryId: string; runDirectory: string; } | null; hostEnvFiles: string[] | null; hostFiles: string[] | null; ignoredServices: string[] | null; links: ({ label: string; url: string; })[] | null; preBuild: boolean; prePull: boolean; source: "" | "editor" | "host" | "git"; webhook: { auth: string; enabled: boolean; forceDeploy: boolean; } | null; workingDirectory: string; };
 export type StackDriftFile = { commit: string; env: boolean; git: string | null; gitError: string; gitLabel: string; path: string; server: string | null; serverError: string; };
+export type StackDriftPropose = { paths: string[] | null; };
 export type StackDriftSummary = { behind: number; behindUnknown: boolean; checkedAt: string | null; compared: string; counts: Record<string, number> | null; deployed: string; directory: string; diskCommit: string; diskSource: string; error: string; filesChecked: number; head: string; items: ({ actual: string; asset: string; assetName: string; category: string; desired: string; detector: string; diff: string; environmentId: string; firstSeen: string; fixes: string[] | null; id: string; key: string; kind: string; lastSeen: string; pending: boolean; resolvedAt: string | null; })[] | null; note: string; pinned: string; };
 export type StackGitInfo = { behind: number; branch: string; deployed: { author: string; message: string; sha: string; time: string; url: string; } | null; deployedAt: string | null; deployedBy: string; deployments: ({ actor: string; branch: string; commit: string; config: string; deployedAt: string; env: ({ content: string; path: string; })[] | null; files: ({ content: string; path: string; })[] | null; id: number; rendered: boolean; })[] | null; fetchedAt: string; files: ({ deployed: string | null; deployedError: string; kind: string; latest: string | null; latestError: string; missingAtLatest: boolean; path: string; })[] | null; latest: { author: string; message: string; sha: string; time: string; url: string; } | null; pinned: string; repository: string; repositoryId: string; revealed: boolean; runDirectory: string; unknown: boolean; url: string; };
 export type StackInput = { configuration?: StackConfiguration; definition?: string; environmentId: string; import?: boolean; name: string; version?: number; };
@@ -1193,6 +1198,8 @@ export type TLSStatus = { acme: { available: boolean; directory: string; domains
 export type TLSUpload = { certificate: string; key: string; version: number; };
 export type TOTPEnrollment = { challenge: string; secret: string; uri: string; };
 export type TOTPFinish = { challenge: string; code: string; };
+export type TakeOverPlan = { containers: number; hostEnvFiles: string[] | null; hostFiles: string[] | null; project: string; ready: boolean; reason: string; services: number; stackId: string; tool: string; warning: string; workingDirectory: string; };
+export type TakeOverResult = { id: string; plan: { containers: number; hostEnvFiles: string[] | null; hostFiles: string[] | null; project: string; ready: boolean; reason: string; services: number; stackId: string; tool: string; warning: string; workingDirectory: string; }; version: number; };
 export type Telemetry = { collector: string; enabled: boolean; error: string; lastReport: { agentPlatforms: Record<string, string> | null; arch: string; counts: Record<string, string> | null; database: string; features: Record<string, boolean> | null; installation: string; os: string; schema: number; version: string; } | null; sentAt: string | null; version: number; };
 export type TelemetryInput = { collector: string; enabled?: boolean; version: number; };
 export type TelemetryReport = { agentPlatforms: Record<string, string> | null; arch: string; counts: Record<string, string> | null; database: string; features: Record<string, boolean> | null; installation: string; os: string; schema: number; version: string; };
@@ -4174,7 +4181,7 @@ export interface Operations {
   createOrImportStack(body: StackInput): Promise<IDVersion>;
   /**
    * Update a Compose stack.
-   * Include current version when supplying configuration. Name/environment are immutable.
+   * Include current version when supplying configuration. Name/environment are immutable. Changing configuration.commands (Stack commands: per action deploy, update, pull, stop or down, mode compose or script with a command run in the working directory of a Stack of host files) needs an instance administrator acting as themselves who may write to the Server and deploy the Stack, and is audited (stack.commands) with the old and new commands and where they run. When the old or new configuration has a script action, changing workingDirectory, source, hostFiles or hostEnvFiles counts as changing the commands (403 otherwise).
    * `PUT /api/stacks/{id}` · requires administrator.
    */
   updateComposeStack(id: string, body: StackInput): Promise<IDVersion>;
@@ -4210,7 +4217,7 @@ export interface Operations {
   readEveryStackSState(query?: Query): Promise<StackStatus[]>;
   /**
    * Adopt Git Stacks' running directories.
-   * For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
+   * For each Git Stack without a working directory, reads the directory its containers run from (com.docker.compose.project.working_dir) and, with apply=true, records it as its working directory, so deploys keep relative bind mounts where they are. ids limits it to those Stacks. Outcomes: found (apply=false), set, unchanged, none (no containers) or failed.
    * `POST /api/stacks/working-directories` · requires administrator.
    */
   adoptGitStacksRunningDirectories(body: AdoptDirectoriesInput): Promise<AdoptedDirectory[]>;
@@ -4239,6 +4246,12 @@ export interface Operations {
    */
   diffDriftedFile(id: string, query?: Query): Promise<StackDriftFile>;
   /**
+   * Keep files changed on the Server.
+   * Reads the Server's versions of paths (files the deployed commit tracks; at most 50; never the Stack's env files) through the agent, commits them on a new branch and opens a merge or pull request into the Stack's branch with the repository's account, which needs a token. Nothing is committed to the Stack's branch itself. request is false when no request could be opened; url then links to where one can be opened by hand. Audited as stack.drift.propose.
+   * `POST /api/stacks/{id}/drift/propose` · requires administrator.
+   */
+  keepFilesChangedOnServer(id: string, body: StackDriftPropose): Promise<GitChange>;
+  /**
    * Read stack services and health.
    * Observed containers only; ignored services do not affect aggregate health. digests=true adds each container's image registry digests.
    * `GET /api/stacks/{id}/services` · requires administrator.
@@ -4251,6 +4264,12 @@ export interface Operations {
    */
   readWhereStackSDefinitionComesFrom(id: string, query?: Query): Promise<StackSource>;
   /**
+   * Suggest Stack commands.
+   * Reads the working directory of a Stack of host files on its Server (below WMI_STACK_DIRS, read-only, nothing is run) for scripts a project deploys and updates itself with: update.sh, upgrade.sh, deploy.sh, install.sh and Makefile targets update, upgrade and deploy, with a non-interactive flag only when the script parses it. project names a recognised project such as mailcow. Needs what changing Stack commands needs. 409 when the Stack has no working directory or its agent predates Stack commands.
+   * `GET /api/stacks/{id}/commands` · requires administrator.
+   */
+  suggestStackCommands(id: string, query?: Query): Promise<StackCommandDetection>;
+  /**
    * Read Compose service logs.
    * Merges the logs of the stack's containers, or of one service, in time order like docker compose logs; each line starts with the container name and the newest tail lines are kept. Takes the container log query parameters; readable by the role chosen in Settings.
    * `GET /api/stacks/{id}/logs` · requires any role.
@@ -4258,10 +4277,22 @@ export interface Operations {
   readComposeServiceLogs(id: string, query?: Query): Promise<Logs>;
   /**
    * Discover Compose projects.
-   * Uses engine Compose labels; excludes one-off containers.
+   * Uses engine Compose labels; excludes one-off containers. tool names Komodo, Portainer or Coolify when their labels show the project came from one.
    * `GET /api/environments/{id}/compose-projects` · requires administrator.
    */
   discoverComposeProjects(id: string, query?: Query): Promise<ComposeProject[]>;
+  /**
+   * Preview taking over a Compose project.
+   * What Take Over would save for a Compose project running on the Server: its Compose files, env files and working directory read from its containers' labels (Portainer's paths mapped to its data on the host), the other tool it came from with a warning, or why it cannot be taken over (ready=false, reason).
+   * `GET /api/environments/{id}/compose-projects/{project}/take-over` · requires administrator.
+   */
+  previewTakingOverComposeProject(id: string, project: string, query?: Query): Promise<TakeOverPlan>;
+  /**
+   * Take over a Compose project.
+   * Saves a running Compose project as a Stack of its host files in place (same name, files, env files and working directory), without moving files or recreating containers. 409 when it is already a Stack or cannot be taken over. The Server must allow the working directory with WMI_STACK_DIRS before the Stack runs Compose.
+   * `POST /api/environments/{id}/compose-projects/{project}/take-over` · requires administrator.
+   */
+  takeOverComposeProject(id: string, project: string): Promise<TakeOverResult>;
   /**
    * List shared configuration values.
    * Secret values are never returned.
@@ -4423,6 +4454,12 @@ export interface Operations {
    * `GET /api/git/repositories/{id}/usages` · requires administrator.
    */
   listWhatUsesGitRepository(id: string, query?: Query): Promise<GitUsages>;
+  /**
+   * Move what uses a repository to another.
+   * Points Git Stacks (stacks) or everything that uses a repository (from) at the saved repository target. Without apply it is a preview: each Git Stack is ready, adjust (its Compose or env files are missing at its run directory on the branch it would follow; overrides set the branch and run directory per Stack) or blocked. With apply only ready items move, each audited as git.repository.move. Nothing is redeployed and no credential is copied. The deployed commit is kept when the target has it; otherwise needsDeploy. A target with the same remote (sameRemote) is a straight swap. unused lists source repositories nothing uses afterwards; they are never removed automatically. Needs write access to each item and read access to the target.
+   * `POST /api/git/repository-moves` · requires administrator.
+   */
+  moveWhatUsesRepositoryToAnother(body: GitRepositoryMove): Promise<GitRepositoryMovePlan>;
   /**
    * Read a fetched Compose snapshot.
    * May contain secrets.
@@ -9420,7 +9457,7 @@ export interface Operations {
   planMovingWorkload(body: MoveRequest): Promise<MovePlan>;
   /**
    * Move a workload.
-   * Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers.
+   * Queues a workload.move execution: stop on the source, create on the destination without starting, copy volume and directory bind mount data with owners and permissions, start, and check it runs and is healthy, then remove the source's containers (removeSource) or keep them stopped without restarting. Source volumes are kept. Saved stacks and deployments keep their IDs. A failure rolls back. 409 when the plan has blockers. 403 for a Stack with Stack commands unless the caller may set commands on the destination Server (an instance administrator acting as themselves who may write to it and deploy the Stack).
    * `POST /api/moves` · requires administrator.
    */
   moveWorkload(body: MoveRequest): Promise<Job>;
@@ -11958,6 +11995,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueScrapeToken: ["POST","/api/metrics/token",[],false],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
+  keepFilesChangedOnServer: ["POST","/api/stacks/{id}/drift/propose",["id"],true],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
@@ -12305,6 +12343,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveNotificationRouteToTrash: ["DELETE","/api/notify/routes/{id}",["id"],false],
   moveNotificationTemplateToTrash: ["DELETE","/api/notify/templates/{id}",["id"],false],
   moveWebhookSourceToTrash: ["DELETE","/api/notify/sources/{id}",["id"],false],
+  moveWhatUsesRepositoryToAnother: ["POST","/api/git/repository-moves",[],true],
   moveWorkload: ["POST","/api/moves",[],true],
   muteYourNotifications: ["PUT","/api/me/notify/mute",[],true],
   openHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
@@ -12348,6 +12387,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewServerHostTargets: ["POST","/api/actions/host-targets",[],true],
   previewSourceSMapping: ["POST","/api/notify/sources/{id}/map-preview",["id"],true],
   previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
+  previewTakingOverComposeProject: ["GET","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
   previewWebsite: ["POST","/api/websites/sites/{id}/previews",["id"],true],
   priceAIModel: ["PUT","/api/flows/ai/prices",[],true],
@@ -12966,6 +13006,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
   suggestFieldValues: ["GET","/api/search/suggest",[],false],
   suggestRunbooks: ["GET","/api/runbooks/suggest",[],false],
+  suggestStackCommands: ["GET","/api/stacks/{id}/commands",["id"],false],
   suggestValuesForAccessRules: ["GET","/api/authentication/providers/{id}/access-hints",["id"],false],
   summarizeExecutionQueue: ["GET","/api/jobs/summary",[],false],
   summarizeFlowInsights: ["GET","/api/flows/insights",[],false],
@@ -12975,6 +13016,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
+  takeOverComposeProject: ["POST","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
   takeProxmoxSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots",["id","vmid"],true],
   testBackupRepository: ["POST","/api/backup-repositories/test",[],true],
   testBaoReference: ["POST","/api/secret-references/test",[],true],

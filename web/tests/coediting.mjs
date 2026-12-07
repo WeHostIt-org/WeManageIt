@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Two people co-editing one Builder Flow against the real server, each in
 // a browser of their own: presence, selections, pointers and the field
@@ -90,11 +91,11 @@ const position = (page, id) =>
 try {
   await kyle.goto(base);
   await kyle.getByLabel("Setup token").fill(token);
-  await kyle.getByLabel("Username", { exact: true }).fill("kyle");
+  await kyle.getByLabel(fieldLabel("Username")).fill("kyle");
   await kyle
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-coediting-password-2026");
-  await kyle.getByRole("button", { name: "Create workspace" }).click();
+  await kyle.getByRole("button", { name: "Create workspace" }).first().click();
   await kyle
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -203,11 +204,8 @@ try {
   await expect(node(kyle, "list")).toHaveCount(0);
 
   // Ava renames the Flow; the name field follows in Kyle's browser.
-  await ava
-    .getByLabel("Name", { exact: true })
-    .first()
-    .fill("patching nightly");
-  await expect(kyle.getByLabel("Name", { exact: true }).first()).toHaveValue(
+  await ava.getByLabel(fieldLabel("Name")).first().fill("patching nightly");
+  await expect(kyle.getByLabel(fieldLabel("Name")).first()).toHaveValue(
     "patching nightly",
   );
   await expect(status(kyle)).toContainText("unsaved changes");

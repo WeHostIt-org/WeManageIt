@@ -61,11 +61,10 @@ export default function Groups({
         {groups.length === 0 ? (
           <div className="quiet-state">
             <strong>No groups yet</strong>
-            <p>
-              Group environments by stage, customer, site or business unit, or
-              gather agent-managed Servers into an Edge group. Fleet
-              deployments, Edge jobs, policies and access then target the group
-              instead of each environment.
+            <p className="help-text">
+              Group environments, or gather agent-managed Servers into an Edge
+              group. Fleet deployments, Edge jobs, policies and access then
+              target the group instead of each environment.
             </p>
           </div>
         ) : (
@@ -242,8 +241,11 @@ function MemberTable({
   if (members.length === 0)
     return (
       <p className="panel-note">
-        No environments match yet. Choose environments or tags; Edge groups only
-        hold agent-managed Servers.
+        No environments match yet.{" "}
+        <span className="help-text">
+          Choose environments or tags; Edge groups only hold agent-managed
+          Servers.
+        </span>
       </p>
     );
   return (
@@ -467,7 +469,7 @@ function GroupEditor({
           label="Group variables"
           value={draft.variables}
           onChange={(variables) => setDraft({ ...draft, variables })}
-          hint="Substituted into fleet deployments for this group's environments, over the deployment's own values. Stored encrypted."
+          hint="Applied over the deployment's own values. Stored encrypted."
         />
         <p className="muted" aria-live="polite">
           {preview === null
@@ -539,11 +541,11 @@ function AccessEditor({
     <Modal title={"Access to " + group.name} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="muted">
-          Access covers every environment in the group. Operators deploy fleet
-          deployments, run Edge jobs and deploy catalog applications there;
-          viewers see them. Platform viewers never operate, whatever is chosen
-          here. Administrators always have full access.
+        <p className="muted">Access covers every environment in the group.</p>
+        <p className="muted help-text">
+          Operators deploy fleet deployments, run Edge jobs and deploy catalog
+          applications there; viewers see them. Platform viewers never operate,
+          whatever is chosen here. Administrators always have full access.
         </p>
         <div className="table-scroll">
           <table>
@@ -647,7 +649,7 @@ function DeviceVariables({
             label="Device variables"
             value={vars}
             onChange={setVars}
-            hint="This environment's own values, applied last: they win over the deployment's and its groups'. Git-sourced deployments can also read devices/<environment>.env."
+            hint="Applied last: they win over the deployment's and its groups'."
           />
         )}
         <div className="form-actions">

@@ -120,10 +120,8 @@ export default function EdgeJobs({
         {jobs.length === 0 ? (
           <div className="quiet-state">
             <strong>No Edge jobs</strong>
-            <p>
-              Run a script across selected servers, now or on a schedule. Each
-              server's run is an execution with its own output; asynchronous
-              agents run it at their next check-in.
+            <p className="help-text">
+              Run a script across selected servers, now or on a schedule.
             </p>
           </div>
         ) : (
@@ -429,6 +427,7 @@ function EdgeJobEditor({
         <div className="form-grid">
           <Field
             label="Schedule"
+            keepHint
             hint="Optional five-field cron expression, such as 0 3 * * *, or @daily."
           >
             <input

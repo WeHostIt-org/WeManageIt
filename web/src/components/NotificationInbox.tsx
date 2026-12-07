@@ -76,8 +76,19 @@ export default function NotificationInbox({
       if (panel.current && !panel.current.contains(e.target as Node))
         panel.current.open = false;
     };
+    // Escape closes the inbox and returns focus to its button.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && panel.current?.open) {
+        panel.current.open = false;
+        panel.current.querySelector("summary")?.focus();
+      }
+    };
     document.addEventListener("pointerdown", dismiss);
-    return () => document.removeEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
   }, []);
   const close = () => {
     if (panel.current) panel.current.open = false;

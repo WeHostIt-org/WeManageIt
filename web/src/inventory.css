@@ -219,10 +219,10 @@
 .gv-kind,
 .gv-badge {
   fill: var(--secondary);
-  font-size: 11px;
+  font-size: 0.75rem;
 }
 .gv-health {
-  font-size: 11px;
+  font-size: 0.75rem;
   fill: var(--secondary);
 }
 .gv-node.h-down .gv-health {
@@ -247,7 +247,7 @@
 }
 .gv-edge text {
   fill: var(--secondary);
-  font-size: 10px;
+  font-size: 0.75rem;
 }
 .gv-arrowhead {
   fill: var(--secondary);

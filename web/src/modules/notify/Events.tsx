@@ -168,10 +168,7 @@ function EventList({ digest }: { digest: string }) {
   }
   return (
     <div className="workspace-page notify-page">
-      <ResourceHeader
-        title="Events"
-        meta="Every event from every source, with what the routes did with it."
-      />
+      <ResourceHeader title="Events" />
       <ErrorBox error={error} />
       {digest && (
         <p className="muted" role="status">
@@ -217,7 +214,7 @@ function EventList({ digest }: { digest: string }) {
           <p className="notify-pad">
             {type || source || level
               ? "No events match the filters."
-              : "No events yet. Alerts and webhook sources record events here; they are kept 30 days."}
+              : "No events yet."}
           </p>
         ) : (
           <>

@@ -2001,6 +2001,8 @@ pub struct AdminSession {
 pub struct AdoptDirectoriesInput {
     #[serde(rename = "apply", skip_serializing_if = "::std::option::Option::is_none")]
     pub apply: ::std::option::Option<bool>,
+    #[serde(rename = "ids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `AdoptedDirectory` in the OpenAPI contract.
@@ -10643,6 +10645,8 @@ pub struct ComposeProject {
     pub name: ::std::string::String,
     #[serde(rename = "services")]
     pub services: i64,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
 }
 
 /// `ComposeService` in the OpenAPI contract.
@@ -11014,6 +11018,8 @@ pub struct ContainerRemoval {
     pub managed_by: ::std::option::Option<ContainerRemovalManagedBy>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "origin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub origin: ::std::option::Option<ContainerRemovalOrigin>,
     #[serde(rename = "running")]
     pub running: bool,
     #[serde(rename = "server")]
@@ -11035,6 +11041,17 @@ pub struct ContainerRemovalManagedBy {
     pub name: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ContainerRemovalOrigin {
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
+    #[serde(rename = "warning")]
+    pub warning: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -22355,6 +22372,22 @@ pub struct GitAccountInput {
     pub username: ::std::option::Option<::std::string::String>,
 }
 
+/// `GitChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitChange {
+    #[serde(rename = "branch")]
+    pub branch: ::std::string::String,
+    #[serde(rename = "commit")]
+    pub commit: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "request")]
+    pub request: bool,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
 /// `GitConvert` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -22465,6 +22498,101 @@ pub struct GitOpsAutomationWindowsItem {
     pub end: ::std::string::String,
     #[serde(rename = "start")]
     pub start: ::std::string::String,
+}
+
+/// `GitRepositoryMove` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMove {
+    #[serde(rename = "apply", skip_serializing_if = "::std::option::Option::is_none")]
+    pub apply: ::std::option::Option<bool>,
+    #[serde(rename = "from", skip_serializing_if = "::std::option::Option::is_none")]
+    pub from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::vec::Vec<GitRepositoryMoveOverridesItem>>,
+    #[serde(rename = "stacks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stacks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMoveOverridesItem {
+    #[serde(rename = "branch", skip_serializing_if = "::std::option::Option::is_none")]
+    pub branch: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "runDirectory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub run_directory: ::std::option::Option<::std::string::String>,
+}
+
+/// `GitRepositoryMovePlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMovePlan {
+    #[serde(rename = "applied")]
+    pub applied: bool,
+    #[serde(rename = "hidden")]
+    pub hidden: i64,
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<GitRepositoryMovePlanItemsItem>>,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "targetName")]
+    pub target_name: ::std::string::String,
+    #[serde(rename = "unused", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unused: ::std::option::Option<::std::vec::Vec<GitRepositoryMovePlanUnusedItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMovePlanItemsItem {
+    #[serde(rename = "branch")]
+    pub branch: ::std::string::String,
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "files", skip_serializing_if = "::std::option::Option::is_none")]
+    pub files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "fromName")]
+    pub from_name: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "keepsCommit")]
+    pub keeps_commit: bool,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "missing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub missing: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "needsDeploy")]
+    pub needs_deploy: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "runDirectory")]
+    pub run_directory: ::std::string::String,
+    #[serde(rename = "sameRemote")]
+    pub same_remote: bool,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct GitRepositoryMovePlanUnusedItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "route")]
+    pub route: ::std::string::String,
 }
 
 /// `GitSnapshot` in the OpenAPI contract.
@@ -49588,6 +49716,8 @@ pub struct Repository {
     pub project: ::std::option::Option<::std::string::String>,
     #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
     pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "remote", skip_serializing_if = "::std::option::Option::is_none")]
+    pub remote: ::std::option::Option<::std::string::String>,
     #[serde(rename = "repositoryFiles", skip_serializing_if = "::std::option::Option::is_none")]
     pub repository_files: ::std::option::Option<bool>,
     #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -53437,6 +53567,33 @@ pub struct Stack {
     pub webhook_secret: bool,
 }
 
+/// `StackCommandDetection` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackCommandDetection {
+    #[serde(rename = "directory")]
+    pub directory: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "suggestions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suggestions: ::std::option::Option<::std::vec::Vec<StackCommandDetectionSuggestionsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackCommandDetectionSuggestionsItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "file")]
+    pub file: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+}
+
 /// `StackConfiguration` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -53447,6 +53604,8 @@ pub struct StackConfiguration {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
     #[serde(rename = "bindings", skip_serializing_if = "::std::option::Option::is_none")]
     pub bindings: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, StackConfigurationCommandsValue>>,
     #[serde(rename = "destroyBeforeDeploy")]
     pub destroy_before_deploy: bool,
     #[serde(rename = "envFile")]
@@ -53457,6 +53616,8 @@ pub struct StackConfiguration {
     pub files: ::std::option::Option<::std::vec::Vec<StackConfigurationFilesItem>>,
     #[serde(rename = "git", skip_serializing_if = "::std::option::Option::is_none")]
     pub git: ::std::option::Option<StackConfigurationGit>,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
     pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "ignoredServices", skip_serializing_if = "::std::option::Option::is_none")]
@@ -53484,6 +53645,8 @@ pub struct StackConfiguration2 {
     pub arguments: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
     #[serde(rename = "bindings", skip_serializing_if = "::std::option::Option::is_none")]
     pub bindings: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, StackConfiguration2CommandsValue>>,
     #[serde(rename = "destroyBeforeDeploy")]
     pub destroy_before_deploy: bool,
     #[serde(rename = "envFile")]
@@ -53494,6 +53657,8 @@ pub struct StackConfiguration2 {
     pub files: ::std::option::Option<::std::vec::Vec<StackConfiguration2FilesItem>>,
     #[serde(rename = "git", skip_serializing_if = "::std::option::Option::is_none")]
     pub git: ::std::option::Option<StackConfiguration2Git>,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
     pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "ignoredServices", skip_serializing_if = "::std::option::Option::is_none")]
@@ -53519,6 +53684,19 @@ pub struct StackConfiguration2AdditionalEnvFilesItem {
     pub path: ::std::string::String,
     #[serde(rename = "track")]
     pub track: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackConfiguration2CommandsValue {
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "env", skip_serializing_if = "::std::option::Option::is_none")]
+    pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53574,6 +53752,19 @@ pub struct StackConfigurationAdditionalEnvFilesItem {
     pub path: ::std::string::String,
     #[serde(rename = "track")]
     pub track: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackConfigurationCommandsValue {
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "env", skip_serializing_if = "::std::option::Option::is_none")]
+    pub env: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53642,6 +53833,14 @@ pub struct StackDriftFile {
     pub server: ::std::option::Option<::std::string::String>,
     #[serde(rename = "serverError")]
     pub server_error: ::std::string::String,
+}
+
+/// `StackDriftPropose` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct StackDriftPropose {
+    #[serde(rename = "paths", skip_serializing_if = "::std::option::Option::is_none")]
+    pub paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `StackDriftSummary` in the OpenAPI contract.
@@ -57119,6 +57318,73 @@ pub struct TOTPFinish {
     pub challenge: ::std::string::String,
     #[serde(rename = "code")]
     pub code: ::std::string::String,
+}
+
+/// `TakeOverPlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TakeOverPlan {
+    #[serde(rename = "containers")]
+    pub containers: i64,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "services")]
+    pub services: i64,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
+    #[serde(rename = "warning")]
+    pub warning: ::std::string::String,
+    #[serde(rename = "workingDirectory")]
+    pub working_directory: ::std::string::String,
+}
+
+/// `TakeOverResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TakeOverResult {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "plan")]
+    pub plan: TakeOverResultPlan,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TakeOverResultPlan {
+    #[serde(rename = "containers")]
+    pub containers: i64,
+    #[serde(rename = "hostEnvFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_env_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hostFiles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host_files: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "services")]
+    pub services: i64,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "tool")]
+    pub tool: ::std::string::String,
+    #[serde(rename = "warning")]
+    pub warning: ::std::string::String,
+    #[serde(rename = "workingDirectory")]
+    pub working_directory: ::std::string::String,
 }
 
 /// `Telemetry` in the OpenAPI contract.

@@ -327,7 +327,7 @@ function AlertsView({
         <>
           {admin && <InstanceHealth />}
           {admin && (
-            <p className="muted small">
+            <p className="muted small help-text">
               Where alerts are sent is set up under Notifications:{" "}
               <a href="#Channels">Channels</a> and{" "}
               <a href="#Deliveries">Deliveries</a>.
@@ -352,9 +352,10 @@ function AlertsView({
             <LoadingPlaceholder label="Loading alerts…" />
           ) : alerts.length === 0 ? (
             <Empty title={state === "open" ? "All Clear" : "No Alerts Yet"}>
-              Alerts appear when a Server goes offline or crosses a usage
-              threshold, a container stops, a Stack becomes unhealthy, or an
-              image update is found.
+              <span className="help-text">
+                Alerts open when a Server goes offline, a container stops or a
+                Stack becomes unhealthy.
+              </span>
             </Empty>
           ) : (
             <TableWrap>
@@ -465,8 +466,9 @@ function AlertsView({
             </button>
           }
         >
-          Add a Channel to send alerts to Slack, Discord, Telegram, ntfy,
-          Gotify, Apprise, email, your own webhook and many more services.
+          <span className="help-text">
+            Add a Channel to send alerts to chat, email, webhooks and more.
+          </span>
         </Empty>
       ) : (
         <TableWrap>
@@ -958,9 +960,10 @@ function AlerterEditor({
           <div className="form-grid">
             <Field
               label="Apprise URLs"
+              keepHint
               hint={
                 kept("targets") ??
-                "For the stateless /notify endpoint: services such as matrix://… or signal://…, separated by spaces or commas."
+                "Services such as matrix://… or signal://…, separated by spaces or commas."
               }
             >
               <input
@@ -971,6 +974,7 @@ function AlerterEditor({
             </Field>
             <Field
               label="Tag"
+              keepHint
               hint="Optional, with /notify/<key>: send to the saved URLs with this tag. Commas mean any, spaces all."
             >
               <input

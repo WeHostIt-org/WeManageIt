@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // The Websites workspace in a browser, against the real server: connecting
 // a site through its form (with the server's own validation), preview and
@@ -250,13 +251,13 @@ async function fixtures(page, siteId, who) {
 try {
   await admin.goto(base);
   await admin.getByLabel("Setup token").fill(token);
-  await admin.getByLabel("Username", { exact: true }).fill("site-admin");
+  await admin.getByLabel(fieldLabel("Username")).fill("site-admin");
   await admin
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-sites-password-2026");
   await Promise.all([
     admin.waitForResponse((r) => r.url().endsWith("/api/auth/setup") && r.ok()),
-    admin.getByRole("button", { name: "Create workspace" }).click(),
+    admin.getByRole("button", { name: "Create workspace" }).first().click(),
   ]);
   const account = await call(admin, "POST", "/api/git/accounts", {
     name: "gitlab",
@@ -285,13 +286,14 @@ try {
   // Connecting a site: the server's validation shows in the form.
   await admin.goto(base + "/#Sites");
   await admin.reload();
-  await admin.getByRole("button", { name: "Connect a website" }).click();
+  await admin
+    .getByRole("button", { name: "Connect a website" })
+    .first()
+    .click();
   const form = admin.getByRole("dialog");
   await form.getByLabel("Name").fill("Example Shop");
   await form.getByLabel("Domains").fill("example.com\nwww.example.com");
-  await form
-    .getByLabel("Server", { exact: true })
-    .selectOption({ label: "web-01" });
+  await form.getByLabel(fieldLabel("Server")).selectOption({ label: "web-01" });
   await form.getByLabel("Container or Compose service").fill("public_website");
   await form
     .getByLabel("Image repository")
@@ -299,14 +301,14 @@ try {
   await form.getByLabel("Check address").fill("https://example.com/health");
   await form.getByLabel("Dockerfile").fill("docker/Dockerfile");
   await form.getByLabel("Port").fill("8080");
-  await form.getByRole("button", { name: "Connect website" }).click();
+  await form.getByRole("button", { name: "Connect website" }).first().click();
   await expect(
     form.getByText("Use the image repository without a tag"),
   ).toBeVisible();
   await form
     .getByLabel("Image repository")
     .fill("registry.example.com/acme/public_website");
-  await form.getByRole("button", { name: "Connect website" }).click();
+  await form.getByRole("button", { name: "Connect website" }).first().click();
   await expect(form).toBeHidden();
   const connection = admin.locator(".site-connection");
   await expect(
@@ -327,7 +329,10 @@ try {
   await previews.getByLabel("Preview domain").fill(new URL(base).hostname);
   await previews.getByRole("button", { name: "Save" }).click();
   await expect(
-    previews.getByText("Use a domain apart from WeManageIt's own address"),
+    // A test Core on "localhost" is refused earlier: not a domain name.
+    previews.getByText(
+      /Use a domain apart from WeManageIt's own address|is not a domain name/,
+    ),
   ).toBeVisible();
   await previews.getByLabel("Preview domain").fill("preview.example.test");
   await previews.getByRole("button", { name: "Save" }).click();
@@ -355,9 +360,9 @@ try {
   editor.on("pageerror", (e) => errors.push(e.message));
   await fixtures(editor, site.id, "site-editor");
   await editor.goto(base);
-  await editor.getByLabel("Username", { exact: true }).fill("site-editor");
+  await editor.getByLabel(fieldLabel("Username")).fill("site-editor");
   await editor
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-editor-password-2026");
   await editor.getByRole("button", { name: "Sign In", exact: true }).click();
   await editor.waitForResponse(

@@ -24,7 +24,32 @@ import (
 // timeline, and deleting and restoring. Run steps start through a fake
 // starter, so no runtime is needed; the run access check is the real one.
 func TestRunbooks(t *testing.T) {
-	f := newIncidentFixture(t)
+	// Run steps: record what would run, and say how it ended. The hooks are
+	// set before the background Reconcile loop starts, which reads them.
+	var mu sync.Mutex
+	started := []map[string]any{}
+	outcomes := map[string]string{}
+	f := newIncidentFixtureWith(t, func(app *App) {
+		app.Runbooks.Prepare = func(ctx context.Context, kind, id string, args map[string]any) (runbooks.Starter, error) {
+			return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, string, error) {
+				mu.Lock()
+				defer mu.Unlock()
+				job := platform.ID()
+				started = append(started, map[string]any{"kind": kind, "id": id, "args": args, "user": u.Username, "job": job})
+				return job, "job:" + job, nil
+			}, nil
+		}
+		app.Runbooks.Outcome = func(ctx context.Context, ref string) (string, string, json.RawMessage) {
+			mu.Lock()
+			defer mu.Unlock()
+			result, ok := outcomes[ref]
+			if !ok {
+				return "", "", nil
+			}
+			return "succeeded", "", json.RawMessage(result)
+		}
+		app.Runbooks.Output = func(ctx context.Context, job string) string { return "restarted [REDACTED]\n" }
+	})
 	db := f.app.Runbooks.DB
 	for name, role := range map[string]string{"inc-operator": "operator", "inc-viewer": "viewer"} {
 		if _, err := db.Exec(f.ctx, `INSERT INTO workspace_members(workspace_id,user_id,role,added_by) VALUES($1,$2,$3,'test')`, workspaces.DefaultID, f.ids[name], role); err != nil {
@@ -35,30 +60,6 @@ func TestRunbooks(t *testing.T) {
 		ID string `json:"id"`
 	}
 	f.decode(f.call(f.admin, "POST", "/api/actions", map[string]any{"name": "Restart service", "script": "export async function main() { return { ok: true } }"}, 200), &action)
-
-	// Run steps: record what would run, and say how it ended.
-	var mu sync.Mutex
-	started := []map[string]any{}
-	outcomes := map[string]string{}
-	f.app.Runbooks.Prepare = func(ctx context.Context, kind, id string, args map[string]any) (runbooks.Starter, error) {
-		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, string, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			job := platform.ID()
-			started = append(started, map[string]any{"kind": kind, "id": id, "args": args, "user": u.Username, "job": job})
-			return job, "job:" + job, nil
-		}, nil
-	}
-	f.app.Runbooks.Outcome = func(ctx context.Context, ref string) (string, string, json.RawMessage) {
-		mu.Lock()
-		defer mu.Unlock()
-		result, ok := outcomes[ref]
-		if !ok {
-			return "", "", nil
-		}
-		return "succeeded", "", json.RawMessage(result)
-	}
-	f.app.Runbooks.Output = func(ctx context.Context, job string) string { return "restarted [REDACTED]\n" }
 
 	steps := []map[string]any{
 		{"id": "look", "kind": "instruction", "title": "Open the dashboard", "body": "Check **latency**.", "section": "Diagnose"},

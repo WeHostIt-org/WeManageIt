@@ -164,7 +164,7 @@ export default function Workers() {
       <SectionTitle
         eyebrow="WORKERS"
         title="Workers"
-        description="Pools of workers, by tag, that run Actions and Flow steps on other machines: GPUs, Windows, private networks."
+        description="Pools of workers, by tag, that run Actions and Flow steps on other machines."
         action={
           <div className="button-row">
             <button onClick={load}>
@@ -189,9 +189,11 @@ export default function Workers() {
             </button>
           }
         >
-          Core runs untagged work itself. Create a group, give Actions or Flow
-          steps its tag, and start <code>wmi-worker</code> with the group's
-          token on the machines that should run them.
+          Core runs untagged work itself.{" "}
+          <span className="help-text">
+            Create a group, tag Actions or Flow steps with it, and start{" "}
+            <code>wmi-worker</code> with the group's token.
+          </span>
         </Empty>
       )}
       {groups.map((g) => (
@@ -337,10 +339,7 @@ export default function Workers() {
                   onChange={(e) => setEdit({ ...edit, name: e.target.value })}
                 />
               </Field>
-              <Field
-                label="Tags"
-                hint="Comma-separated, such as gpu, windows. Work with one of them goes to these workers."
-              >
+              <Field label="Tags" hint="Comma-separated, such as gpu, windows.">
                 <input
                   value={edit.tags.join(", ")}
                   onChange={(e) =>

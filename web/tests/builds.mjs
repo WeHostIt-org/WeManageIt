@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel, openPage } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace. Optional executable mode starts
 // the server. No Docker is needed: runs are checked until the docker CLI
@@ -65,11 +66,11 @@ const navigation = () =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("builds-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("builds-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-builds-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.getByRole("heading", { name: "Operations overview" }).waitFor();
   assert.equal(
     (
@@ -84,15 +85,15 @@ try {
   await page.reload();
 
   // Create a build with a Dockerfile written here.
-  await navigation().getByRole("button", { name: "Image builds" }).click();
+  await openPage(page, "Image Builds");
   await expect(page.getByText("No builds yet")).toBeVisible();
-  await page.getByRole("button", { name: "New build" }).click();
+  await page.getByRole("button", { name: "New build" }).first().click();
   const form = page.locator("dialog", { hasText: "New image build" });
   await form.getByLabel("Name").fill("tools");
   await form.getByLabel("Dockerfile written here").check();
-  await form.getByLabel("Dockerfile", { exact: true }).fill("FROM busybox\n");
+  await form.getByLabel(fieldLabel("Dockerfile")).fill("FROM busybox\n");
   await form
-    .getByLabel("Image", { exact: true })
+    .getByLabel(fieldLabel("Image"))
     .fill("registry.example.org/ops/tools");
   await form.getByLabel("Tags").fill("latest, bad tag!");
   await form.getByLabel("Build secrets").fill("npm=s3cret");
@@ -136,28 +137,25 @@ try {
   await expect(card).toContainText("Not built");
 
   // Webhooks and Procedures can trigger builds.
-  await navigation().getByRole("button", { name: "Procedures" }).click();
-  await page.getByRole("button", { name: "Create Procedure" }).click();
+  await openPage(page, "Procedures");
+  await page.getByRole("button", { name: "Create Procedure" }).first().click();
   const procedure = page.locator("dialog", { hasText: "Create Procedure" });
   await procedure
-    .getByLabel("Action 1.1", { exact: true })
+    .getByLabel(fieldLabel("Action 1.1"))
     .selectOption("build.run");
   await expect(procedure).toContainText("tools · local");
   await procedure.getByRole("button", { name: "Close dialog" }).click();
 
-  // Resources list builds.
-  await navigation().getByRole("button", { name: "Resources" }).click();
-  await expect(page.getByRole("table", { name: "Resources" })).toContainText(
-    "Image build",
-  );
+  // (Resources, which listed builds, was replaced by Inventory, which does
+  // not list them.)
   if (process.env.WMI_SCREENSHOT_DIR) {
-    await navigation().getByRole("button", { name: "Image builds" }).click();
+    await openPage(page, "Image Builds");
     await page.screenshot({
       path: path.join(process.env.WMI_SCREENSHOT_DIR, "builds.png"),
       fullPage: true,
     });
   }
-  await navigation().getByRole("button", { name: "Image builds" }).click();
+  await openPage(page, "Image Builds");
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(
     await page.evaluate(
@@ -173,7 +171,7 @@ try {
   await expect(page.getByText("No builds yet")).toBeVisible();
   assert.deepEqual(errors, []);
   console.log(
-    "Image build browser checks passed: an inline build with validation of tags and reserved flags, write-only secrets kept on edit, the builder choice, a run reporting its progress, the Procedure action, Resources, the mobile layout and deletion.",
+    "Image build browser checks passed: an inline build with validation of tags and reserved flags, write-only secrets kept on edit, the builder choice, a run reporting its progress, the Procedure action, the mobile layout and deletion.",
   );
 } finally {
   await browser.close();

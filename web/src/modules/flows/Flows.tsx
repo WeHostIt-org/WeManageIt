@@ -1364,11 +1364,15 @@ export default function Flows({
                 <div className="split-menu" role="menu">
                   <button role="menuitem" onClick={() => startNew("graph")}>
                     <strong>Builder Flow</strong>
-                    <small>Nodes on a canvas, connected in any shape.</small>
+                    <small className="help-text">
+                      Nodes on a canvas, connected in any shape.
+                    </small>
                   </button>
                   <button role="menuitem" onClick={() => startNew("openflow")}>
                     <strong>Outline Flow</strong>
-                    <small>Steps in a list, with branches and loops.</small>
+                    <small className="help-text">
+                      Steps in a list, with branches and loops.
+                    </small>
                   </button>
                   <button
                     role="menuitem"
@@ -1378,7 +1382,9 @@ export default function Flows({
                     }}
                   >
                     <strong>From a Template…</strong>
-                    <small>Start from a built-in or workspace template.</small>
+                    <small className="help-text">
+                      Start from a built-in or workspace template.
+                    </small>
                   </button>
                   <button
                     role="menuitem"
@@ -1389,7 +1395,7 @@ export default function Flows({
                     }}
                   >
                     <strong>Import…</strong>
-                    <small>
+                    <small className="help-text">
                       An OpenFlow document, or a workflow exported from n8n.
                     </small>
                   </button>
@@ -1463,8 +1469,7 @@ export default function Flows({
               ) : undefined
             }
           >
-            Flows run steps in order, in loops and branches, as one execution
-            you can watch step by step.
+            No Flow is open.
           </Empty>
         ) : (
           <form className="panel flows-editor" onSubmit={save}>
@@ -1724,7 +1729,11 @@ export default function Flows({
                     role="toolbar"
                     aria-label="Selected steps"
                   >
-                    <span className="muted small">
+                    <span
+                      className={
+                        "muted small" + (selected.length ? "" : " help-text")
+                      }
+                    >
                       {selected.length
                         ? `${selected.length} selected`
                         : "Select a step; Ctrl- or Shift-click selects several."}
@@ -1838,7 +1847,7 @@ export default function Flows({
             <fieldset className="nd-readonly" disabled={!canWrite}>
               {tab === "inputs" && (
                 <>
-                  <p className="muted small">
+                  <p className="muted small help-text">
                     {editing.kind === "graph" ? (
                       <>
                         The Flow's inputs: the Start node outputs them as one
@@ -1870,7 +1879,8 @@ export default function Flows({
                   {editing.id && editing.updatedBy && (
                     <Field
                       label="Automatic Runs"
-                      hint={`Webhook, Form and WeManageIt Event triggers run with ${editing.updatedBy}'s rights. Whoever saves the Flow next becomes the owner.`}
+                      hint={`Automatic runs use ${editing.updatedBy}'s rights. Whoever saves the Flow next becomes the owner.`}
+                      keepHint
                     >
                       <input
                         readOnly
@@ -1925,7 +1935,7 @@ export default function Flows({
                   <h3 className="flow-settings-heading">When a Run Fails</h3>
                   <Field
                     label="Retry failed runs"
-                    hint="Each retry starts again from the node that failed and keeps the earlier nodes' results. Tests, cancelled runs and rejected Approvals are not retried."
+                    hint="Each retry starts from the node that failed. Tests, cancelled runs and rejected Approvals are not retried."
                   >
                     <select
                       value={editing.graph.settings.retry?.attempts ?? 0}
@@ -2011,7 +2021,7 @@ export default function Flows({
                   </Field>
                   <Field
                     label="Error Flow"
-                    hint="Runs once a run has failed for good (after its retries), with one item describing the failure: execution (id, number, url, error, node, attempt) and flow (id, name, version). Leave empty for none."
+                    hint="Runs once a run has failed for good, with one item describing the failure. Leave empty for none."
                   >
                     <select
                       value={editing.graph.settings.errorFlow ?? ""}

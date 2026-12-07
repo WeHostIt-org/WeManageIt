@@ -196,13 +196,12 @@
   gap: var(--space-8);
   min-width: 0;
   overflow-x: auto;
-  scrollbar-width: none;
+  /* The row scrolls sideways when the chips overflow; its thin scrollbar
+     stays visible so people can see there is more. */
+  scrollbar-width: thin;
   /* Room for focus rings inside the scrolling row. */
   padding: var(--space-4);
   margin: -0.25rem;
-}
-.ex-chips::-webkit-scrollbar {
-  display: none;
 }
 .ex-chip {
   flex: none;
@@ -251,6 +250,7 @@
   right: 0;
   z-index: 20;
   width: min(26rem, calc(100vw - 2rem));
+  max-height: min(36rem, calc(100vh - 8rem));
   max-height: min(36rem, calc(100dvh - 8rem));
   overflow: auto;
   padding: var(--space-16);
@@ -364,9 +364,9 @@
   font-size: var(--text-detail);
   white-space: nowrap;
 }
+/* Right-aligned with tabular figures by the shared numeric rule
+   (evolution.css). */
 .ex-table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .ex-table th.ex-pick,
@@ -615,10 +615,11 @@
 .ex-inspector {
   position: sticky;
   top: 5rem;
+  max-height: calc(100vh - 6rem);
   max-height: calc(100dvh - 6rem);
   overflow: auto;
   overscroll-behavior: contain;
-  animation: ex-enter 0.22s var(--ease-out-expo);
+  animation: ex-enter var(--duration-220) var(--ease-out-expo);
 }
 @keyframes ex-enter {
   from {
@@ -957,6 +958,7 @@
 }
 .ex-inspector .ex-log-output,
 .ex-run-sheet .ex-log-output {
+  max-height: max(18rem, calc(100vh - 28rem));
   max-height: max(18rem, calc(100dvh - 28rem));
 }
 .ex-log-output.wrap {
@@ -1030,15 +1032,19 @@
   margin: 0 0 0 auto;
   width: min(32rem, 100vw);
   max-width: 100vw;
+  height: 100vh;
   height: 100dvh;
+  max-height: 100vh;
   max-height: 100dvh;
-  padding: 0;
+  /* Clear of a phone's notch and home indicator (viewport-fit=cover). */
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) 0;
   border: 0;
   border-left: 1px solid var(--edge);
   border-radius: 0;
   background: var(--panel);
   color: var(--foreground);
-  animation: ex-enter 0.22s var(--ease-out-expo);
+  animation: ex-enter var(--duration-220) var(--ease-out-expo);
 }
 .ex-sheet.ex-run-sheet {
   width: min(48rem, 100vw);

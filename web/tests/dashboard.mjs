@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Dashboards against the real server: the first-run templates, widgets
 // reading real data, edit mode with the widget picker, settings, keyboard
@@ -44,11 +45,11 @@ const widget = (name) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("dash-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("dash-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-dashboard-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page.waitForURL(/#Overview|\/$/);
 
   // The Dashboard area comes first in the switcher.
@@ -74,18 +75,18 @@ try {
   await expect(widget("Estate summary").locator(".metric-strip")).toBeVisible();
   await expect(widget("Needs attention")).toBeVisible();
   await expect(widget("Servers")).toContainText(/No servers to show|Server/);
-  await expect(widget("Open Alerts")).toContainText("No open alerts");
+  await expect(widget("Open alerts")).toContainText("No open alerts");
   await shot("operator-home");
 
   // Edit: add a clock from the picker and set it up.
   await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByRole("button", { name: "Add widget" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const picker = page.getByRole("dialog", { name: "Add a widget" });
   await picker.getByLabel("Search widgets").fill("time");
   await expect(picker.getByRole("button", { name: "Add Notes" })).toHaveCount(
     0,
   );
-  await picker.getByRole("button", { name: "Add Clock" }).click();
+  await picker.getByRole("button", { name: "Add Clock" }).first().click();
   const settings = page.getByRole("dialog", { name: "Clock settings" });
   await settings.getByLabel("Title").fill("Berlin time");
   await settings
@@ -97,10 +98,11 @@ try {
   );
 
   // Add notes too, then move and resize the clock with the keyboard.
-  await page.getByRole("button", { name: "Add widget" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Add a widget" })
     .getByRole("button", { name: "Add Notes" })
+    .first()
     .click();
   await page
     .getByRole("dialog", { name: "Notes settings" })
@@ -172,10 +174,13 @@ try {
   await expect(
     page.getByRole("heading", { name: "Manage dashboards" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "New dashboard" }).click();
+  await page.getByRole("button", { name: "New dashboard" }).first().click();
   const create = page.getByRole("dialog", { name: "New dashboard" });
-  await create.getByLabel("Name", { exact: true }).fill("Night shift");
-  await create.getByRole("button", { name: "Create dashboard" }).click();
+  await create.getByLabel(fieldLabel("Name")).fill("Night shift");
+  await create
+    .getByRole("button", { name: "Create dashboard" })
+    .first()
+    .click();
   await page.waitForURL(/#dashboard\/night-shift/);
   await expect(
     page.getByRole("heading", { name: "This dashboard is empty" }),

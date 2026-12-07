@@ -197,7 +197,7 @@ function RunbookList({
               >
                 {deleted
                   ? "Deleted Runbooks are kept here with their runs, ready to restore."
-                  : "Start with what your team does when a Server stops answering: what to look at, what to check, and which Action fixes it."}
+                  : "No Runbooks yet."}
               </Empty>
             ) : (
               <table className="rb-table">
@@ -726,7 +726,7 @@ function Editor({
         <div className="rb-step-editor">
           <div className="rb-step-tools">
             <span className="kind-tag">{kindLabels[s.kind]}</span>
-            <small>{kindHints[s.kind]}</small>
+            <small className="help-text">{kindHints[s.kind]}</small>
             <button
               type="button"
               aria-label="Move up"
@@ -1066,7 +1066,7 @@ function KindFields({
         >
           Add Field
         </button>
-        <p className="rb-muted">
+        <p className="rb-muted help-text">
           Later steps use a field as <code>{"{{inputs.name}}"}</code>. Secret
           fields take the name of a shared value, never the secret itself.
         </p>
@@ -1117,6 +1117,7 @@ function KindFields({
         {s.kind !== "procedure" && (
           <Field
             label="Arguments (JSON)"
+            keepHint
             hint={
               argsProblem ||
               `Placeholders: {{subject.id}}, {{subject.name}}, {{subject.serverId}}, {{incident.number}}, {{run.number}}${known.length ? ", " + known.map((n) => `{{inputs.${n}}}`).join(", ") : ""}.`
@@ -1199,7 +1200,7 @@ function KindFields({
             onChange={(e) => update({ hours: Number(e.target.value) || 24 })}
           />
         </Field>
-        <p className="rb-muted">
+        <p className="rb-muted help-text">
           Whoever asks for the approval never approves it.
         </p>
       </fieldset>
@@ -1252,7 +1253,7 @@ function AppliesTo({
   }
   return (
     <>
-      <p className="rb-muted">
+      <p className="rb-muted help-text">
         Where this Runbook is offered: on these Servers&rsquo; and Stacks&rsquo;
         pages, and on incidents that name them or come from these alert types.
         Notifications sent through linked Alerters link to it.
@@ -1450,9 +1451,7 @@ function RunbookRuns({ runbook: b }: { runbook: Runbook }) {
       {runs === null ? (
         <LoadingPlaceholder label="Loading runs…" />
       ) : runs.length === 0 ? (
-        <Empty title="Not Run Yet">
-          Runs of this Runbook appear here, with who did each step.
-        </Empty>
+        <Empty title="Not Run Yet">Nobody has run it yet.</Empty>
       ) : (
         <ul className="inc-list rb-runs">
           {runs.map((r) => (

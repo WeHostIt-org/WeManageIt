@@ -1789,7 +1789,6 @@ export default function App() {
     ["Software", PackageSearch],
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
-    ["Change calendar", CalendarRange],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -1927,6 +1926,8 @@ export default function App() {
           ["HTTP routes", Globe],
         ] as [Page, typeof Server][])
       : []),
+    // After the workspace pages, so Automation still opens on Workspace home.
+    ["Change calendar", CalendarRange],
     ...(admin || automation.length > 0
       ? ([
           ["Approvals", BadgeCheck],
@@ -2036,7 +2037,7 @@ export default function App() {
         className={"sidebar " + (mobile ? "open" : "")}
         inert={narrow && !mobile}
       >
-        <Brand />
+        <Brand home />
         <button
           className="mobile-close icon-button"
           aria-label="Close navigation"
@@ -2165,6 +2166,7 @@ export default function App() {
         </div>
         <nav aria-label="Administration">
           <button
+            aria-current={page === "Settings" ? "page" : undefined}
             className={page === "Settings" ? "active" : ""}
             onClick={() => go("Settings")}
           >
@@ -2871,7 +2873,7 @@ export default function App() {
                     <SectionTitle
                       eyebrow="Workspace"
                       title="Shared Configuration"
-                      description="Manage variables and secrets used by containers, Compose Stacks, and builds."
+                      description="Variables and secrets for containers, Compose Stacks and builds."
                     />
                     <SharedValues />
                     <SecretBackends />
@@ -2974,19 +2976,19 @@ export default function App() {
               </PageSuspense>
             </div>
           </ErrorBoundary>
-          <footer className="main-footer">
-            {standalone ? (
-              <span>
-                {edition.product} <b> / </b> Part of {edition.family}.
-              </span>
-            ) : (
-              <span>
-                WeManageIt <b> / </b> Infrastructure, together.
-              </span>
-            )}
-            <span>Self-hosted · AGPL-3.0 licensed</span>
-          </footer>
         </main>
+        <footer className="main-footer">
+          {standalone ? (
+            <span>
+              {edition.product} <b> / </b> Part of {edition.family}.
+            </span>
+          ) : (
+            <span>
+              WeManageIt <b> / </b> Infrastructure, together.
+            </span>
+          )}
+          <span>Self-hosted · AGPL-3.0 licensed</span>
+        </footer>
       </div>
       {connect && (
         <ErrorBoundary label="Dialog" compact>

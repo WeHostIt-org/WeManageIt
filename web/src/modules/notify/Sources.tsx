@@ -261,7 +261,6 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
     <div className="workspace-page notify-page">
       <ResourceHeader
         title="Sources"
-        meta={`Inbound webhooks, polled services and ${currentEdition().product}'s own events.`}
         actions={
           admin && (
             <button className="primary" onClick={() => setAdding(true)}>
@@ -604,7 +603,9 @@ function AddSource({
                   </>
                 )}
               </strong>
-              <span>{p.problem || p.description}</span>
+              <span className={p.problem ? undefined : "help-text"}>
+                {p.problem || p.description}
+              </span>
             </button>
           ))}
           {shown.length === 0 && (
@@ -648,6 +649,7 @@ function AddSource({
           {!poll && (
             <Field
               label="Address"
+              keepHint
               hint={
                 slugTaken
                   ? "Another source (perhaps in Trash) uses this address."
@@ -1310,6 +1312,7 @@ function SetupTab({
         <div className="notify-two">
           <Field
             label="Allowed Addresses"
+            keepHint
             hint="Addresses or CIDR ranges, one per line. Empty allows any."
           >
             <textarea
@@ -1331,7 +1334,8 @@ function SetupTab({
           </Field>
           <Field
             label="Rate Limit"
-            hint="Requests a minute. Requests over it are refused with 429 and listed on Rejected."
+            keepHint
+            hint="Requests a minute. More are refused with 429."
           >
             <input
               type="number"
@@ -1523,9 +1527,9 @@ function MappingTab({
               {editable ? ", or paste a sample payload" : ""}.
             </p>
           )}
-          <p className="muted small">
-            Samples are redacted before they are kept (values of secret-looking
-            keys are masked), and only the last 5 are kept.
+          <p className="muted small help-text">
+            Samples are redacted before they are kept, and only the last 5 are
+            kept.
           </p>
         </Panel>
         <Panel

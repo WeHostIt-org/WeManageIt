@@ -1,5 +1,6 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
+import { fieldLabel } from "./support.mjs";
 
 // Live Observe (docs/LIVE-UPDATES.md): two browser windows, each signed in
 // on its own, see each other's changes on Alert Rules, Silences and Data
@@ -89,17 +90,20 @@ try {
   const a = await window_("a");
   await a.page.goto(base);
   await a.page.getByLabel("Setup token").fill(token);
-  await a.page.getByLabel("Username", { exact: true }).fill(username);
-  await a.page.getByLabel("Password", { exact: true }).fill(password);
-  await a.page.getByRole("button", { name: "Create Workspace" }).click();
+  await a.page.getByLabel(fieldLabel("Username")).fill(username);
+  await a.page.getByLabel(fieldLabel("Password")).fill(password);
+  await a.page
+    .getByRole("button", { name: "Create Workspace" })
+    .first()
+    .click();
   await a.page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
 
   const b = await window_("b");
   await b.page.goto(base);
-  await b.page.getByLabel("Username", { exact: true }).fill(username);
-  await b.page.getByLabel("Password", { exact: true }).fill(password);
+  await b.page.getByLabel(fieldLabel("Username")).fill(username);
+  await b.page.getByLabel(fieldLabel("Password")).fill(password);
   await b.page.getByRole("button", { name: "Sign In" }).click();
   await b.page
     .getByRole("heading", { name: "Operations Overview", exact: true })
@@ -148,11 +152,14 @@ try {
   // other; an open edit dialog follows a change made elsewhere.
   await open(a, "silences", "Silences");
   await open(b, "silences", "Silences");
-  await a.page.getByRole("button", { name: "New Silence" }).click();
+  await a.page.getByRole("button", { name: "New Silence" }).first().click();
   let dialog = a.page.getByRole("dialog", { name: "New Silence" });
   await dialog.getByLabel("Value of matcher 1").fill("LiveCheck");
   await dialog.getByLabel("Comment").fill("Planned work from window A");
-  await dialog.getByRole("button", { name: "Create the Silence" }).click();
+  await dialog
+    .getByRole("button", { name: "Create the Silence" })
+    .first()
+    .click();
   await expect(dialog).toHaveCount(0);
   const row = b.page.getByRole("row", { name: /Planned work from window A/ });
   await expect(row).toBeVisible(soon);
@@ -215,7 +222,7 @@ try {
   await a.shot("source-created");
   await listed.getByRole("button", { name: "Edit" }).click();
   dialog = a.page.getByRole("dialog", { name: "Edit Live Prometheus" });
-  const name = dialog.getByLabel("Name", { exact: true });
+  const name = dialog.getByLabel(fieldLabel("Name"));
   await expect(name).toHaveValue("Live Prometheus");
   const current = await b.call("GET", `/observe/datasources/${ds.uid}`);
   // The body the edit dialog sends.

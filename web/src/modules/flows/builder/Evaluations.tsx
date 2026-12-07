@@ -160,10 +160,9 @@ export function Evaluations({
   if (!list) return <LoadingPlaceholder label="Loading evaluations…" />;
   return (
     <section className="ev-tab" aria-label="Evaluations">
-      <p className="muted small">
-        Test cases with expected outputs, run against this Flow or one of its AI
-        nodes as test runs. Nodes that change things are skipped unless an
-        evaluation allows them.
+      <p className="muted small help-text">
+        Test cases with expected outputs, run as test runs. Nodes that change
+        things are skipped unless an evaluation allows them.
       </p>
       {error && (
         <p className="error" role="alert">
@@ -975,7 +974,7 @@ function CaseFromRun({
   }, [flowId]);
   return (
     <Modal title="Add From An Execution" onClose={onClose}>
-      <p className="muted small">
+      <p className="muted small help-text">
         The execution's input becomes the case's input, and its output the
         expected output, to check later versions against.
       </p>
@@ -1142,7 +1141,7 @@ function EvaluationEditor({
               </option>
             ))}
           </select>
-          <small className="muted">
+          <small className="muted help-text">
             A node gets each case's input as its own and runs with its tools,
             without the rest of the Flow.
           </small>
@@ -1213,7 +1212,7 @@ function EvaluationEditor({
               >
                 Remove
               </button>
-              <small className="muted ev-hint">
+              <small className="muted ev-hint help-text">
                 {KINDS.find((k) => k[0] === c.kind)?.[2]}
               </small>
             </div>
@@ -1242,7 +1241,7 @@ function EvaluationEditor({
             value={passMark}
             onChange={(e) => setPassMark(Number(e.target.value))}
           />
-          <small className="muted">
+          <small className="muted help-text">
             A case passes when its weighted score reaches this.
           </small>
         </div>

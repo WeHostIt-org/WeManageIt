@@ -100,10 +100,10 @@ export default function AppTemplates({
           <div className="resource-title">
             <h1 id="app-templates-page">App Templates</h1>
           </div>
-          <p className="resource-meta">
+          <p className="resource-meta help-text">
             {admin
-              ? "Built-in, community and custom application templates for Compose and Kubernetes, and the catalogs that let operators deploy them themselves."
-              : "Deploy applications your administrators published to environments you operate."}
+              ? "Application templates for Compose and Kubernetes, and catalogs operators deploy from."
+              : "Deploy applications your administrators published."}
           </p>
         </div>
       </div>

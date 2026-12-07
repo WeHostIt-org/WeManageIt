@@ -164,8 +164,10 @@ function ConnectionList() {
               )
             }
           >
-            A File Connection signs in to an SFTP, FTPS or WebDAV server with a
-            Credential, so you can browse it or share a folder on it.
+            <span className="help-text">
+              A File Connection signs in to an SFTP, FTPS or WebDAV server, so
+              you can browse it or share a folder on it.
+            </span>
           </Empty>
         ) : (
           <TableWrap>
@@ -351,8 +353,10 @@ function TransferJobs() {
             </button>
           }
         >
-          A Transfer Job copies, moves or syncs files between shares and File
-          Connections, on a schedule or when run.
+          <span className="help-text">
+            A Transfer Job copies, moves or syncs files between shares and File
+            Connections, on a schedule or when run.
+          </span>
         </Empty>
       ) : (
         <TableWrap>
@@ -633,6 +637,7 @@ function ConnectionDialog({
           </Field>
           <Field
             label="Credential"
+            keepHint={credentials?.length === 0}
             hint={
               credentials && credentials.length === 0
                 ? `No ${type === "ssh" ? "SSH" : "user and password"} Credentials in this workspace yet. Add one under Connections → Credentials.`
@@ -677,7 +682,9 @@ function ConnectionDialog({
             />
             <span>
               Pin The Server Certificate
-              <small>Refuse the connection if the certificate changes</small>
+              <small className="help-text">
+                Refuse the connection if the certificate changes
+              </small>
             </span>
           </label>
         )}

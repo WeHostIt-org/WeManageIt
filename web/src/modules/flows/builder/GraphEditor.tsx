@@ -1051,7 +1051,7 @@ function JsonView({
         >
           <Copy size={15} /> {copied ? "Copied" : "Copy"}
         </button>
-        <span className="muted small">
+        <span className="muted small help-text">
           Apply checks the document; saving the Flow checks it fully.
         </span>
       </div>

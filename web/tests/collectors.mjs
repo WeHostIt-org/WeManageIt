@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http2 from "node:http2";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fieldLabel } from "./support.mjs";
 
 // Observe › Ingestion › Collectors: the Alloy Gateway Core add-on (its
 // settings, the configuration and token WeManageIt provides, the
@@ -103,11 +104,11 @@ const call = (method, url, body) =>
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("collector-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("collector-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-collector-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -144,7 +145,13 @@ try {
   ).toBeVisible();
   const own = page.getByRole("region", { name: "Your Own Collector" });
   await expect(own.locator("pre")).toContainText("otelcol.receiver.otlp");
-  await expect(own.locator("pre")).toContainText(base + "/otlp");
+  // Core's own address: its listen address when no public URL is set, so
+  // 127.0.0.1 where the browser uses localhost.
+  await expect(own.locator("pre")).toContainText(
+    new RegExp(
+      "http://(localhost|127\\.0\\.0\\.1):" + new URL(base).port + "/otlp",
+    ),
+  );
   await own.getByLabel("OpenTelemetry Collector").check();
   await expect(own.locator("pre")).toContainText("otlphttp/wemanageit");
   await own.getByLabel("Traces").uncheck();
@@ -228,11 +235,17 @@ try {
   assert.ok(overflow <= 1, `page scrolls sideways by ${overflow}px`);
   await page.setViewportSize({ width: 1440, height: 1000 });
 
-  // Uninstall revokes its token.
-  const removed = await call(
-    "DELETE",
-    `/api/addons/alloy-gateway/installations/${install.body.id}`,
-  );
+  // Uninstall revokes its token. It waits for the install's own run to
+  // finish first.
+  let removed;
+  for (let i = 0; i < 60; i++) {
+    removed = await call(
+      "DELETE",
+      `/api/addons/alloy-gateway/installations/${install.body.id}`,
+    );
+    if (removed.status !== 409) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
   assert.equal(removed.status, 200, JSON.stringify(removed.body));
   const after = await call("GET", "/api/observe/ingest-tokens");
   assert.ok(

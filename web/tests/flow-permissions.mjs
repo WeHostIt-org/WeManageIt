@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Flow permissions against the real server: a Viewer, an Operator and a
 // Developer of one workspace open Flows from the sidebar and see the
@@ -82,11 +83,11 @@ try {
   const { page } = admin;
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("perm-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("perm-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-perm-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -174,7 +175,7 @@ try {
       await expect(save).toHaveCount(0);
       await expect(test).toHaveCount(0);
       await expect(create).toHaveCount(0);
-      await expect(p.getByLabel("Name", { exact: true })).toHaveAttribute(
+      await expect(p.getByLabel(fieldLabel("Name"))).toHaveAttribute(
         "readonly",
         "",
       );
@@ -205,7 +206,7 @@ try {
     .click();
   await nav(page, "Flows").click();
   await expect(
-    page.getByRole("button", { name: "New Flow", exact: true }),
+    page.getByRole("button", { name: "New Flow", exact: true }).first(),
   ).toBeVisible();
   assert.deepEqual(errors, []);
   console.log(

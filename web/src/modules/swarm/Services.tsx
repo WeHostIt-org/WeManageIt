@@ -129,9 +129,7 @@ export function ServicesTab({
         )}
         {services && services.length === 0 && (
           <p className="panel-note">
-            {stack
-              ? "This stack has no services."
-              : "No services yet. Create one, deploy a stack, or deploy a container definition as a service."}
+            {stack ? "This stack has no services." : "No services yet."}
           </p>
         )}
         {services && services.length > 0 && (

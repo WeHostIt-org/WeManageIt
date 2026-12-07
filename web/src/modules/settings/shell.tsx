@@ -341,7 +341,7 @@ export function Elsewhere({
         <Link2 size={20} />
         Elsewhere
       </h3>
-      <p className="muted">Settings that live next to what they control.</p>
+
       <ul>
         {items.map((e) => (
           <li key={e.title}>

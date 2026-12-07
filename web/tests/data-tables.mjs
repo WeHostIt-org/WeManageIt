@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Database Studio against the real server and a real PostgreSQL database
 // (TEST_DATABASE_URL): choosing the database, creating a table from the
@@ -62,11 +63,11 @@ const workspace = "00000000-0000-4000-8000-000000000001";
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("dt-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("dt-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-dt-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -123,12 +124,12 @@ try {
   await page.reload();
 
   // A table from the form, with its SQL previewed before it runs.
-  await page.getByRole("button", { name: "New table" }).click();
+  await page.getByRole("button", { name: "New table" }).first().click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Table name").fill("orders");
-  await dialog.getByRole("button", { name: "Add a column" }).click();
+  await dialog.getByRole("button", { name: "Add a column" }).first().click();
   await dialog.getByLabel("Column name").nth(1).fill("item");
-  await dialog.getByRole("button", { name: "Add a column" }).click();
+  await dialog.getByRole("button", { name: "Add a column" }).first().click();
   await dialog.getByLabel("Column name").nth(2).fill("qty");
   await dialog.getByLabel("Column type").nth(2).selectOption("integer");
   await dialog.getByLabel("Column default").nth(2).selectOption("0");
@@ -145,11 +146,11 @@ try {
 
   // Rows: add, edit.
   await tree.getByRole("button", { name: "orders" }).click();
-  await page.getByRole("button", { name: "Add row" }).click();
+  await page.getByRole("button", { name: "Add row" }).first().click();
   dialog = page.getByRole("dialog");
   await dialog.getByLabel(/^item/).fill("lamp");
   await dialog.getByLabel(/^qty/).fill("2");
-  await dialog.getByRole("button", { name: "Add row" }).click();
+  await dialog.getByRole("button", { name: "Add row" }).first().click();
   const rows = page.getByRole("table", { name: "Rows" });
   await expect(rows).toContainText("lamp");
   await page.getByRole("button", { name: "Edit row 1" }).click();

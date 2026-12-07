@@ -49,7 +49,20 @@ type Configuration struct {
 	// com.docker.compose.project.working_dir), so relative bind mounts keep
 	// their data. It ends with the run directory; the commit's tracked
 	// files are written into the repository root above it.
+	//
+	// A Stack of host files adopted in place (Take Over) has one too: the
+	// directory its containers ran from, passed as Compose's project
+	// directory, which the Server allows with WMI_STACK_DIRS.
 	WorkingDirectory string `json:"workingDirectory,omitempty"`
+	// HostEnvFiles are env files on the Server a Stack of host files passes
+	// with --env-file before its own environment, such as the .env of a
+	// project taken over in place. A missing one is skipped.
+	HostEnvFiles []string `json:"hostEnvFiles,omitempty"`
+	// Commands choose, per action (deploy, update, pull, stop, down),
+	// between WeManageIt's Compose behaviour and a command run in
+	// WorkingDirectory, such as mailcow's ./update.sh --force
+	// (commands.go). Setting them needs more than editing the Stack.
+	Commands map[string]StackCommand `json:"commands,omitempty"`
 }
 
 var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
@@ -103,6 +116,17 @@ func validateConfiguration(c Configuration, definition string) error {
 				return errors.New("Host Compose files must use clean absolute Linux paths")
 			}
 		}
+		if len(c.HostEnvFiles) > 8 {
+			return errors.New("Use at most eight host env files")
+		}
+		for _, f := range c.HostEnvFiles {
+			if !strings.HasPrefix(f, "/") || path.Clean(f) != f || len(f) > 1024 || strings.ContainsAny(f, "\x00\r\n\\") {
+				return errors.New("Host env files must use clean absolute Linux paths")
+			}
+		}
+		if err := validateWorkingDirectory(c); err != nil {
+			return err
+		}
 	} else {
 		if definition == "" || len(definition) > 256*1024 || len(c.Files) > 7 || len(c.HostFiles) > 0 {
 			return errors.New("Use a Compose definition up to 256 KiB and at most seven override files")
@@ -155,7 +179,7 @@ func validateConfiguration(c Configuration, definition string) error {
 			return err
 		}
 	}
-	return nil
+	return validateCommands(c)
 }
 func validateArguments(action string, args []string, host bool) error {
 	if action != "global" && action != "deploy" && action != "start" && action != "stop" && action != "down" && action != "validate" {

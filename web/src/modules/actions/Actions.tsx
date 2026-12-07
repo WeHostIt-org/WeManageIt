@@ -962,8 +962,7 @@ export default function Actions({
       {runtime && !runtime.denoVersion && (
         <p className="notice" role="status">
           Deno is not available on Core, so TypeScript (Deno) scripts cannot
-          run. Install Deno 2 or set DENO_BIN; you can still write and save
-          scripts.
+          run. Install Deno 2 or set DENO_BIN.
         </p>
       )}
       <ErrorBox error={error} />
@@ -1033,10 +1032,9 @@ export default function Actions({
         {!draft ? (
           <section className="studio-welcome" aria-label="Get started">
             <h2>Write, Test and Deploy Scripts</h2>
-            <p>
-              Open a script from the list, start a new one, or bring your
-              Windmill scripts across. Scripts keep a shared draft: test it with
-              the inputs beside the editor, then deploy it as a new version.
+            <p className="help-text">
+              Scripts keep a shared draft: test it beside the editor, then
+              deploy it as a new version.
             </p>
             <div className="button-row">
               <button
@@ -1400,7 +1398,7 @@ export default function Actions({
                       />
                     </>
                   )}
-                  <p className="muted small">
+                  <p className="muted small help-text">
                     Settings are part of the draft: save it to keep them, and
                     deploy to use them in runs.
                   </p>
@@ -1510,8 +1508,8 @@ export default function Actions({
                 ) : (
                   <p className="muted">
                     {inferred.supported
-                      ? "This script takes no inputs. Declare parameters on main to get a form here."
-                      : "This runtime has no main to read: add inputs under Inputs, or read WMI_ARGS."}
+                      ? "This script takes no inputs."
+                      : "This runtime has no main to read: add inputs under Inputs."}
                   </p>
                 )}
                 {testError && (
@@ -1737,7 +1735,7 @@ export default function Actions({
 // RuntimeHint says how a script reaches the API and its inputs.
 function RuntimeHint({ runtime }: { runtime: string }) {
   return (
-    <p className="muted small runtime-hint">
+    <p className="muted small runtime-hint help-text">
       <TerminalSquare size={14} aria-hidden />
       {runtime === "deno" ? (
         <span>
@@ -1879,7 +1877,7 @@ function NewScript({
               : `The copy has the same code, inputs and settings. ${from.name} stays unchanged.`}
           </p>
         )}
-        <p className="muted small">
+        <p className="muted small help-text">
           Nothing is saved until you save or test the script; saving makes
           version 1.
         </p>

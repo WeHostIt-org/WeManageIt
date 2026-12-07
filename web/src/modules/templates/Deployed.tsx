@@ -92,10 +92,6 @@ export default function Deployed({
         {deployments.length === 0 ? (
           <div className="quiet-state">
             <strong>Nothing deployed yet</strong>
-            <p>
-              Applications you deploy from the catalog appear here, with their
-              state and removal.
-            </p>
           </div>
         ) : (
           <div

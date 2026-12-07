@@ -58,9 +58,9 @@ export function ContainerTargetFields({
           />
           <span>
             <strong>Alongside, as a copy</strong>
-            <small>
+            <small className="help-text">
               A new container with new volumes. The original keeps running
-              untouched. Use it to inspect, compare or move.
+              untouched.
             </small>
           </span>
         </label>
@@ -128,6 +128,7 @@ export function ContainerTargetFields({
         </Field>
         <Field
           label="Bind mounts' data into"
+          keepHint
           hint="Empty or new directory on the Server. Original bind paths are never overwritten."
         >
           <input

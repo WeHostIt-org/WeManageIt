@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   BookOpen,
+  Check,
   CheckCircle2,
   Eye,
   Pin,
@@ -189,6 +190,9 @@ export default function IncidentPage({
               states.indexOf(s) <= states.indexOf(i.state) ? "done" : ""
             }
           >
+            {states.indexOf(s) <= states.indexOf(i.state) && (
+              <Check size={14} aria-hidden="true" />
+            )}
             {stateWord[s]}
           </li>
         ))}

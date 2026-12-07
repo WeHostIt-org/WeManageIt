@@ -84,6 +84,12 @@ type Module struct {
 	AgentTransport http.RoundTripper
 	AgentCompose   func(context.Context, string, string, string, string, io.Writer) error
 	AgentComposeV2 func(context.Context, string, string, string, string, []byte, io.Writer) error
+	// AgentComposeV3 is AgentComposeV2 for a run with a Stack command
+	// (agentprotocol.ComposeV3Task), which older agents refuse.
+	AgentComposeV3 func(context.Context, string, string, string, string, []byte, io.Writer) error
+	// AgentStackCommands reads a Stack's working directory on an agent for
+	// scripts to suggest as Stack commands, decoding the answer into out.
+	AgentStackCommands func(ctx context.Context, id, directory string, out any) error
 	// AgentComposeTree runs Compose on an agent in a project directory
 	// holding a commit's files: id, action, project, Compose file, commit,
 	// local archive path, registry config and the environment's

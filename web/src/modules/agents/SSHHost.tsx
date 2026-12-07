@@ -69,10 +69,13 @@ export function SSHHostDialog({
   const [label, tone] = h ? states[h.state] : ["Loading…", "neutral" as const];
   return (
     <Modal title={"SSH Certificates · " + server.name} onClose={onClose}>
-      <p className="muted">
+      <p className="muted help-text">
         SSH Login terminals log in to this Server&rsquo;s sshd with certificates
-        from step-ca that last 5 minutes. First run the installer on the Server
-        with <code>--update-options --ssh-certificates</code> (and its other
+        from step-ca that last 5 minutes.
+      </p>
+      <p className="muted">
+        First run the installer on the Server with{" "}
+        <code>--update-options --ssh-certificates</code> (and its other
         options).
       </p>
       <ErrorBox error={error} />

@@ -120,7 +120,7 @@ const NodePalette = forwardRef<
                             ? `${s.title}: ${e.operation.title}`
                             : s.title}
                         </strong>
-                        <small>
+                        <small className="help-text">
                           {e.operation?.description || s.description}
                         </small>
                       </span>

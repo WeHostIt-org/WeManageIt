@@ -274,7 +274,7 @@ export default function Servers({
             <span>Backup Failing</span>
           </div>
         )}
-        <p>
+        <p className="help-text">
           Agents connect over HTTPS. No inbound port is needed on your Servers.
         </p>
       </div>
@@ -305,9 +305,11 @@ export default function Servers({
             ) : undefined
           }
         >
-          Use Add Environment to get a one-line install command for a Linux
-          Server, or create an onboarding key and install the agent yourself.
-          Enrolled Servers appear here automatically.
+          No Servers have enrolled yet.{" "}
+          <span className="help-text">
+            Use Add Environment to get a one-line install command, or create an
+            onboarding key and install the agent yourself.
+          </span>
         </Empty>
       ) : visible.length === 0 ? (
         <Empty
@@ -380,7 +382,7 @@ export default function Servers({
       {admin && (
         <section className="fleet-keys">
           <h2>Onboarding Keys</h2>
-          <p className="muted">
+          <p className="muted help-text">
             Reusable keys enrol new hosts with default tags. Revoking a key
             leaves existing Servers connected.
           </p>
@@ -454,7 +456,7 @@ export default function Servers({
             </Field>
             <Field
               label="Default tags"
-              hint="Separate tags with commas; copied to every new Server."
+              hint="Comma separated; copied to every new Server."
             >
               <input name="tags" placeholder="production, toronto" />
             </Field>
@@ -470,7 +472,7 @@ export default function Servers({
             </Field>
             <Field
               label="Maximum enrolments"
-              hint="Use 0 for unlimited enrolments until expiry or revocation."
+              hint="0 for unlimited, until expiry or revocation."
             >
               <input
                 name="maxUses"

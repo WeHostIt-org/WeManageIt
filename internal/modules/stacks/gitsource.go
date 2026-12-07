@@ -167,8 +167,14 @@ func validateCommon(c Configuration) error {
 			return errors.New("Authenticate webhooks as the repository's provider, GitHub or GitLab")
 		}
 	}
-	if c.Source != "git" && (c.Git != nil || c.EnvFilePath != "" || len(c.AdditionalEnvFiles) > 0 || c.WorkingDirectory != "") {
+	if c.Source != "git" && (c.Git != nil || c.EnvFilePath != "" || len(c.AdditionalEnvFiles) > 0) {
 		return errors.New("Repositories, env file paths and additional env files are for Git Stacks")
+	}
+	if c.Source != "git" && c.Source != "host" && c.WorkingDirectory != "" {
+		return errors.New("A working directory is for Git Stacks and Stacks of host files")
+	}
+	if c.Source != "host" && len(c.HostEnvFiles) > 0 {
+		return errors.New("Host env files are for Stacks of host files")
 	}
 	if c.PreBuild && c.Source != "git" && c.Source != "host" {
 		return errors.New("Building images needs build contexts: use Git or host files")

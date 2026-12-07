@@ -27,6 +27,8 @@ type Module struct {
 	fetch        func(context.Context, Repo, Credential) (string, string, error)
 	deploy       func(context.Context, string, string, environments.Environment, *environments.TLSCredentials, io.Writer) error
 	head         func(context.Context, Repo, Credential) (string, error)
+	// listHeads lists a repository's branches (tests replace it).
+	listHeads func(context.Context, Repo, Credential) (map[string]bool, error)
 	// Probe reads a Git Stack's directory on its Server, read-only, for
 	// config drift (the agent, or Core's own engine); set by Core.
 	Probe func(ctx context.Context, environmentID string, in agentprotocol.StackDriftRequest) (agentprotocol.StackDriftResult, error)
@@ -86,10 +88,13 @@ type Repo struct {
 	AutoDeploy    bool   `json:"autoDeploy"`
 	// RepositoryFiles deploys with the commit's files in a project
 	// directory on the server, so relative paths resolve.
-	RepositoryFiles bool   `json:"repositoryFiles"`
-	Version         int    `json:"version"`
-	LastCommit      string `json:"lastCommit"`
-	SyncedAt        string `json:"syncedAt"`
+	RepositoryFiles bool `json:"repositoryFiles"`
+	// Remote is the address reduced to host/path (NormalizeRemote), the
+	// same for records of the same remote; set on the list.
+	Remote     string `json:"remote,omitempty"`
+	Version    int    `json:"version"`
+	LastCommit string `json:"lastCommit"`
+	SyncedAt   string `json:"syncedAt"`
 }
 
 const repoColumns = `id,name,url,provider,COALESCE(account_id::text,''),branch,commit_pin,compose_path,COALESCE(environment_id::text,''),project,webhook,auto_deploy,version,last_commit,COALESCE(synced_at::text,''),repository_files`

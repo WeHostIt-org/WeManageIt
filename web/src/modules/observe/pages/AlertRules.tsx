@@ -233,7 +233,6 @@ export default function AlertRules({ user }: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Alert Rules" }]}
         title="Alert Rules"
-        meta="Alerting and recording rules, by folder and group"
         actions={
           canWrite && (
             <>
@@ -315,9 +314,7 @@ export default function AlertRules({ user }: { user: User }) {
             ) : undefined
           }
         >
-          Rules evaluate queries on a schedule and raise alerts in{" "}
-          {currentEdition().product} when a condition holds. You can also import
-          Prometheus or Grafana rule files.
+          Create a rule, or import Prometheus or Grafana rule files.
         </Empty>
       )}
       {[...grouped.entries()].map(([folder, groups]) => (
@@ -961,7 +958,11 @@ export function RuleEditor({
         </Panel>
         <Panel
           title="2. Queries and Expressions"
-          meta="The condition decides when the rule fires"
+          meta={
+            <span className="help-text">
+              The condition decides when the rule fires
+            </span>
+          }
         >
           {r.queries.map((q, i) =>
             q.datasource?.uid === EXPR ? (
@@ -1092,6 +1093,7 @@ export function RuleEditor({
               <Field
                 label="Pending period"
                 hint="How long the condition must hold before firing, such as 5m."
+                keepHint
               >
                 <input
                   value={r.for}

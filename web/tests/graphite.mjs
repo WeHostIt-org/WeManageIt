@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 const base = process.env.WMI_BASE_URL;
 const out = process.env.GRAPHITE_OUT;
@@ -662,11 +663,15 @@ async function api(route, method = "GET", data) {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("graphite-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("graphite-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("graphite-evidence-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
+  // Signed in once the overview shows; network idle can come before that.
+  await page
+    .getByRole("heading", { name: "Operations Overview", exact: true })
+    .waitFor();
   await page.waitForLoadState("networkidle");
   await api("/jobs/settings", "PUT", {
     concurrency: 2,

@@ -61,7 +61,6 @@ export default function MetricsBrowser({ user }: { user: User }) {
       <ResourceHeader
         crumbs={[{ label: "Observe" }, { label: "Metrics Browser" }]}
         title="Metrics Browser"
-        meta="Find a metric, see its labels and how it breaks down"
         actions={<TimePicker value={range} onChange={setRange} />}
       />
       <ErrorBox error={error || sources.error} />
@@ -127,9 +126,7 @@ export default function MetricsBrowser({ user }: { user: User }) {
             />
           ) : (
             <Panel title="Choose a Metric">
-              <p className="muted">
-                Pick a metric on the left to see its labels and breakdowns.
-              </p>
+              <p className="muted">Pick a metric on the left.</p>
             </Panel>
           )}
           {admin && <CardinalityPanel metric={metric} onPick={setMetric} />}

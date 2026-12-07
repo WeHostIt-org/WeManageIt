@@ -1,0 +1,501 @@
+/* Lexend is the app's typeface; Lexend Exa is the easier-to-read choice and
+   downloads only once something is set in it. */
+@font-face {
+  font-family: "Lexend";
+  src: url("/fonts/lexend/lexend-latin-wght-normal.woff2")
+    format("woff2-variations");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Lexend";
+  src: url("/fonts/lexend/lexend-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Lexend";
+  src: url("/fonts/lexend/lexend-vietnamese-wght-normal.woff2")
+    format("woff2-variations");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1,
+    U+01AF-01B0, U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF9, U+20AB;
+}
+@font-face {
+  font-family: "Lexend Exa";
+  src: url("/fonts/lexend-exa/lexend-exa-latin-wght-normal.woff2")
+    format("woff2-variations");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Lexend Exa";
+  src: url("/fonts/lexend-exa/lexend-exa-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Lexend Exa";
+  src: url("/fonts/lexend-exa/lexend-exa-vietnamese-wght-normal.woff2")
+    format("woff2-variations");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01A1,
+    U+01AF-01B0, U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF9, U+20AB;
+}
+:root {
+  --font-body: "Lexend", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-body);
+  font-synthesis-style: none;
+}
+:root[data-easy-font="true"] {
+  --font-body: "Lexend Exa", "Lexend", "Segoe UI", system-ui, sans-serif;
+}
+/* Bolder text lifts the regular weight; headings and labels keep theirs. */
+:root[data-bolder-text="true"] {
+  font-weight: 500;
+}
+:root[data-bolder-text="true"] :is(p, td, li, small, input, select, textarea) {
+  font-weight: 500;
+}
+
+/* Help text: explanations a page can do without. The Help button in the
+   header, or the accessibility panel, shows them. */
+:root[data-help="off"] .help-text {
+  display: none;
+}
+/* A radio or check box beside words that wrap keeps its size. */
+label > input:is([type="radio"], [type="checkbox"]) {
+  flex-shrink: 0;
+}
+/* A confirmation shows everything it says, whatever Help is set to
+   (docs/ACCESSIBILITY.md), including a field's longer hint. */
+:root[data-help="off"] [role="alertdialog"] .help-text {
+  display: revert;
+}
+
+/* Roomy spacing, beside Compact in evolution.css. */
+:root[data-density="roomy"] {
+  --row-pad: 1.125rem;
+  --panel-pad: 1.5rem;
+  --gap: 1.5rem;
+}
+
+/* Colour vision: the status colours move to pairs that stay apart for each
+   type. Shapes and words carry the state as well, as everywhere. */
+:root[data-colour-vision="protan"],
+:root[data-colour-vision="deutan"] {
+  --status-good: #005a9c;
+  --status-warn: #7a4a00;
+  --status-bad: #8f1d5c;
+}
+:root[data-theme="dark"][data-colour-vision="protan"],
+:root[data-theme="dark"][data-colour-vision="deutan"] {
+  --status-good: #7cc4ff;
+  --status-warn: #ffd17d;
+  --status-bad: #ff9bd0;
+}
+:root[data-colour-vision="tritan"] {
+  --status-good: #00695c;
+  --status-warn: #8a3a00;
+  --status-bad: #a3123a;
+}
+:root[data-theme="dark"][data-colour-vision="tritan"] {
+  --status-good: #6fe0d0;
+  --status-warn: #ffb38a;
+  --status-bad: #ff8fa8;
+}
+:root[data-colour-vision="mono"] {
+  --status-good: #2f3b45;
+  --status-warn: #55616c;
+  --status-bad: #101820;
+  --cyan: #2f3b45;
+  --pink: #2f3b45;
+}
+:root[data-theme="dark"][data-colour-vision="mono"] {
+  --status-good: #c9d2da;
+  --status-warn: #9aa6b2;
+  --status-bad: #ffffff;
+  --cyan: #dfe6ec;
+  --pink: #dfe6ec;
+}
+
+/* The header's Help and Accessibility buttons. */
+.header-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 40px;
+  height: 40px;
+  padding: 0 var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-menu);
+  background: var(--panel);
+  color: var(--foreground);
+  white-space: nowrap;
+  transition: background var(--duration-140) ease-out;
+}
+.header-toggle:active {
+  transform: scale(0.97);
+}
+.header-toggle:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--selected);
+  border-color: var(--cyan);
+}
+@media (hover: hover) {
+  .header-toggle:hover {
+    background: var(--panel-raised);
+  }
+}
+.a11y-anchor {
+  position: relative;
+}
+.a11y-panel {
+  position: absolute;
+  right: 0;
+  top: 51px;
+  z-index: 50;
+  width: min(25rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 6rem);
+  /* --a11y-room is the space below the button (AccessibilityPanel), so the
+     panel's foot stays on screen when the header wraps. */
+  max-height: min(calc(100dvh - 6rem), var(--a11y-room, 100dvh));
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 12px 32px rgb(0 0 0 / 0.24);
+  transform-origin: top right;
+  animation: a11y-open var(--duration-180) var(--ease-standard);
+}
+@keyframes a11y-open {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+.a11y-panel > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--edge);
+  background: var(--panel);
+}
+.a11y-panel h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.a11y-panel section {
+  display: grid;
+  gap: var(--space-14);
+  padding: var(--space-16);
+  border-bottom: 1px solid var(--edge);
+}
+.a11y-panel h3 {
+  margin: 0;
+  font-size: var(--text-detail);
+  font-weight: 500;
+  color: var(--secondary);
+}
+.a11y-setting {
+  display: grid;
+  gap: var(--space-6);
+}
+.a11y-setting > :is(span, label),
+.a11y-toggle > span:first-child {
+  font-weight: 500;
+}
+.a11y-setting p {
+  margin: 0;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.a11y-setting select {
+  width: 100%;
+}
+.a11y-segmented {
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+  background: var(--panel-raised);
+}
+.a11y-segmented button {
+  flex: 1;
+  min-height: 2.25rem;
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: transparent;
+  color: var(--foreground);
+  justify-content: center;
+}
+.a11y-segmented button[aria-pressed="true"] {
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--control-edge);
+  font-weight: 600;
+}
+.a11y-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.a11y-toggle > span:first-child {
+  margin-right: auto;
+}
+.a11y-state {
+  min-width: 2.2em;
+  text-align: right;
+  color: var(--secondary);
+}
+.a11y-toggle button {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-pill);
+  background: var(--panel-raised);
+}
+.a11y-toggle button::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--secondary);
+  transition: transform var(--duration-140) ease-out;
+}
+.a11y-toggle button[aria-checked="true"] {
+  background: var(--selected);
+  border-color: var(--cyan);
+}
+.a11y-toggle button[aria-checked="true"]::after {
+  transform: translateX(18px);
+  background: var(--cyan);
+}
+.a11y-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-detail);
+}
+.a11y-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.a11y-legend i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.shape-on {
+  border-radius: 50%;
+  background: var(--status-good);
+}
+.shape-caution {
+  transform: rotate(45deg) scale(0.9);
+  background: var(--status-warn);
+}
+.shape-off {
+  border-radius: 50%;
+  border: 2px solid var(--status-bad);
+}
+.a11y-panel footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10);
+  padding: var(--space-12) var(--space-16);
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.a11y-panel footer span {
+  margin-right: auto;
+}
+.a11y-panel footer button {
+  min-height: 2.25rem;
+}
+/* Icons only until the header has room for the words on one row beside
+   the workspace switcher and search. */
+@media (max-width: 1600px) {
+  .header-toggle {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .header-toggle span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* Tighter gaps between the header buttons keep them on the search's row
+   on a laptop screen (graphite.css sets 8px below 1100px). */
+@media (min-width: 1101px) and (max-width: 1600px) {
+  .topbar .header-actions {
+    gap: var(--space-10);
+  }
+}
+/* On a phone the header's buttons keep their size and wrap onto a second
+   row rather than squeezing each other. */
+@media (max-width: 800px) {
+  .topbar .header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .header-toggle,
+  .a11y-anchor,
+  .header-actions > .wiki-button,
+  .header-actions > .notification-inbox {
+    flex-shrink: 0;
+  }
+}
+/* The switcher's own words need the row; its label is for sighted people
+   only (the switcher is named for screen readers). */
+@media (max-width: 560px) {
+  .topbar .workspace-switcher .workspace-label {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .a11y-panel {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+@media (forced-colors: active) {
+  .a11y-segmented button[aria-pressed="true"],
+  .header-toggle:is([aria-pressed="true"], [aria-expanded="true"]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .a11y-toggle button[aria-checked="true"]::after {
+    background: Highlight;
+  }
+}
+.a11y-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+a.brand {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+:root[data-underline-links="true"] a.brand {
+  text-decoration: none;
+}
+/* An empty state whose whole body is help leaves no gap behind. */
+:root[data-help="off"] .empty p:has(> .help-text:only-child) {
+  display: none;
+}
+:root[data-help="off"] .resource-meta:has(> .help-text:only-child) {
+  display: none;
+}
+/* Target size (WCAG 2.5.8): these controls draw smaller than 24px. An
+   invisible layer grows the hit area to at least 24px without changing how
+   they look. */
+.chips .icon-button,
+.bn-note-tools .bn-swatch,
+.bn-edge-label button,
+.fx-twist,
+.inbox-actions .icon-button {
+  position: relative;
+}
+.chips .icon-button::after,
+.bn-note-tools .bn-swatch::after,
+.bn-edge-label button::after,
+.fx-twist::after,
+.inbox-actions .icon-button::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
+}
+/* Safe areas: index.html asks for the whole screen (viewport-fit=cover), so
+   the shell, the navigation drawer and the full-screen panels keep clear of
+   a phone's notch, rounded corners and home indicator. Every inset is 0 on
+   a screen without them. */
+.main-shell {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+@media (max-width: 800px) {
+  .main-shell {
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+}
+.main-shell > .main-footer {
+  margin-bottom: calc(var(--main-pad-y) + env(safe-area-inset-bottom, 0px));
+}
+.app-shell > .sidebar {
+  padding-top: calc(27px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(16px + env(safe-area-inset-left, 0px));
+}
+.app-shell > .sidebar .mobile-close {
+  top: calc(6px + env(safe-area-inset-top, 0px));
+}
+/* The side sheets (.ex-sheet, .st-drawer) set theirs in their own files. */
+.app-host {
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+@media (max-width: 800px) {
+  .a11y-panel {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}

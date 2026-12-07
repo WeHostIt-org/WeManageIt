@@ -70,6 +70,11 @@ export function RemoveContainer({
             <dt>State</dt>
             <dd>{about.state}</dd>
           </dl>
+          {about.origin && !about.managedBy && (
+            <p className="notice" role="note">
+              {about.origin.warning}
+            </p>
+          )}
           {about.managedBy ? (
             <p className="notice" role="note">
               {about.managedBy.reason}.
@@ -207,7 +212,11 @@ export function RemoveContainers({
     [busy, setBusy] = useState(false),
     [results, setResults] = useState<Outcome[] | null>(null);
   const count = String(containers.length),
-    confirmed = !stop || !running.length || typed === count;
+    confirmed = !stop || !running.length || typed === count,
+    // Tools that may still manage some of them, for one warning line.
+    tools = [
+      ...new Set(containers.flatMap((c) => (c.Origin ? [c.Origin.tool] : []))),
+    ];
   async function removeAll() {
     setBusy(true);
     const out: Outcome[] = [];
@@ -260,6 +269,12 @@ export function RemoveContainers({
             Deletes these standalone containers and their writable layers. Named
             volumes and bind-mounted data are kept. This cannot be undone.
           </p>
+          {tools.length > 0 && (
+            <p className="notice" role="note">
+              {tools.join(" and ")} may still manage some of these. While it
+              runs, it can recreate them.
+            </p>
+          )}
           <ul className="removal-list">
             {containers.map((c) => (
               <li key={c.Id}>

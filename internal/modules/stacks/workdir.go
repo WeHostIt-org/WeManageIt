@@ -78,6 +78,16 @@ func allowedDirectory(dir string, allowed []string) (string, error) {
 	return "", fmt.Errorf("The working directory %s is not below a directory this server allows with WMI_STACK_DIRS (%s)", dir, strings.Join(allowed, ", "))
 }
 
+// allowedHostDirectory checks the working directory of a Stack of host
+// files taken over in place, as allowedDirectory does for Git Stacks, and
+// says what to allow when the Server does not allow it.
+func allowedHostDirectory(dir string, allowed []string) (string, error) {
+	if len(allowed) == 0 {
+		return "", fmt.Errorf("This Server does not allow Stacks to run in %s. Allow it with WMI_STACK_DIRS=%s (install.sh --update-options --stack-dirs %s, or ReadWritePaths= in a systemd drop-in such as deploy/wemanageit-agent-stack-dirs.conf), then restart the agent", dir, dir, dir)
+	}
+	return allowedDirectory(dir, allowed)
+}
+
 // movedMount is a bind mount an existing container of the project has
 // inside the directory it ran from.
 type movedMount struct {
@@ -243,11 +253,17 @@ func (m *Module) adoptDirectories(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		Apply bool `json:"apply"`
+		// IDs limits it to these Stacks (Deploy From Git asks for one).
+		IDs []string `json:"ids"`
 	}
 	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT id::text FROM stacks WHERE repository_id IS NOT NULL ORDER BY name`)
+	if len(in.IDs) > 500 {
+		platform.Error(w, 400, "Name at most 500 Stacks")
+		return
+	}
+	rows, err := m.DB.Query(r.Context(), `SELECT id::text FROM stacks WHERE repository_id IS NOT NULL AND (cardinality($1::text[])=0 OR id::text=ANY($1)) ORDER BY name`, append([]string{}, in.IDs...))
 	if err != nil {
 		platform.Error(w, 500, "Could not load stacks")
 		return

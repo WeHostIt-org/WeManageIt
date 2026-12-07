@@ -340,7 +340,7 @@ export function Inspector({
             <fieldset className="cn-typed">
               <legend>{type.title} fields</legend>
               {type.description && (
-                <p className="muted small">{type.description}</p>
+                <p className="muted small help-text">{type.description}</p>
               )}
               <Fields
                 type={type}
@@ -353,8 +353,11 @@ export function Inspector({
             </fieldset>
           )}
           <p className="muted small">
-            A text field can hold <code>$res:name</code> (another resource) or,
-            for administrators, <code>$var:NAME</code> (Shared configuration).
+            <span className="help-text">
+              A text field can hold <code>$res:name</code> (another resource)
+              or, for administrators, <code>$var:NAME</code> (Shared
+              configuration).
+            </span>
             {references.length > 0 &&
               ` References: ${references.map(([k]) => k).join(", ")}.`}
           </p>
@@ -701,9 +704,14 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                     ) : undefined
                   }
                 >
-                  {develop
-                    ? "Add a database, bucket or API once, then name it in Actions, Flows and apps instead of copying its credentials."
-                    : "Developers and workspace admins add resources here."}
+                  {develop ? (
+                    <span className="help-text">
+                      Add a database, bucket or API once, then use it by name in
+                      Actions, Flows and apps.
+                    </span>
+                  ) : (
+                    "Developers and workspace admins add resources here."
+                  )}
                 </Empty>
               ) : resources && shown.length === 0 ? (
                 <p className="muted cn-none">No resources match.</p>

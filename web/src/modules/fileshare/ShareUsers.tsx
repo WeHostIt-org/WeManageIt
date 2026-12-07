@@ -166,9 +166,10 @@ export default function ShareUsers() {
               )
             }
           >
-            Share Users are people outside your organisation who reach only the
-            shares you grant them, on the File Share page and over file
-            programs.
+            <span className="help-text">
+              Share Users are people outside your organisation who reach only
+              the shares you grant them.
+            </span>
           </Empty>
         ) : (
           <TableWrap>
@@ -268,7 +269,7 @@ export default function ShareUsers() {
             </table>
           </TableWrap>
         )}
-        <div className="panel-note">
+        <div className="panel-note help-text">
           Expired Share Users are suspended, never removed. Membership of a
           directory group with access can create Share Users on first sign-in.
         </div>
@@ -584,6 +585,7 @@ function ShareUserDialog({
                     <div key={i} className="fs-form">
                       <Field
                         label="Public Key"
+                        keepHint
                         hint={
                           keyProblem(k.publicKey) ||
                           "ed25519, ECDSA, or RSA of 3072 bits or more"
@@ -661,7 +663,7 @@ function ShareUserDialog({
               />
               <span>
                 Self-Service
-                <small>
+                <small className="help-text">
                   They may change their password, add or revoke keys and set a
                   file access password on the File Share page
                 </small>
@@ -697,11 +699,9 @@ function ShareUserDialog({
               </Field>
               {expiresField}
             </div>
-            <p className="fs-callout info">
-              Protocols check the directory password live (a bind as the user).
-              A disabled directory account cannot sign in at its next attempt.
-              SMB cannot check directory passwords: SMB needs a file access
-              password.
+            <p className="fs-callout info help-text">
+              Protocols check the directory password live. SMB cannot, so it
+              needs a file access password.
             </p>
           </>
         )}
@@ -735,7 +735,7 @@ function ShareUserDialog({
               </Field>
               {expiresField}
             </div>
-            <p className="fs-callout info">
+            <p className="fs-callout info help-text">
               They sign in to the File Share page with SSO. For SFTP, WebDAV or
               FTPS they create a file access password or add an SSH key on{" "}
               <strong>My Access</strong>, after a fresh SSO sign-in.
@@ -782,7 +782,7 @@ function ShareUserDialog({
           </fieldset>
         )}
         <div className="form-actions">
-          <span className="muted">
+          <span className="muted help-text">
             They cannot open the main WeManageIt app and have no role in it.
           </span>
           <button type="button" onClick={onClose}>

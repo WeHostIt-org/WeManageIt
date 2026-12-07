@@ -324,9 +324,7 @@ export default function Registries({
               </button>
             }
           >
-            Store credentials for Docker Hub, GitHub, GitLab, Quay, Google,
-            Azure, Amazon ECR or your own registry. Pulls of matching images use
-            them automatically.
+            Pulls of matching images use stored credentials automatically.
           </Empty>
         ) : (
           <div className="registry-panel">
@@ -418,7 +416,7 @@ export default function Registries({
               {draft.useFile ? (
                 <Field
                   label="Secret file"
-                  hint="Absolute path on Core, such as a Docker secret. It is read each time the registry is used and never shown."
+                  hint="Absolute path on Core, such as a Docker secret."
                 >
                   <input
                     value={draft.secretFile}
@@ -464,17 +462,14 @@ export default function Registries({
               <fieldset className="registry-scope">
                 <legend>Use for</legend>
                 {withGroups ? (
-                  <p className="muted">
-                    Leave every environment and group unchecked to use these
-                    credentials everywhere. A registry limited to an environment
-                    takes priority there, then one limited to a group the
-                    environment belongs to.
+                  <p className="muted help-text">
+                    Leave all unchecked to use these credentials everywhere. An
+                    environment match takes priority, then a group match.
                   </p>
                 ) : (
-                  <p className="muted">
-                    Leave every environment unchecked to use these credentials
-                    everywhere. A registry limited to an environment takes
-                    priority there.
+                  <p className="muted help-text">
+                    Leave all unchecked to use these credentials everywhere. An
+                    environment match takes priority.
                   </p>
                 )}
                 {groups.map((g) => (

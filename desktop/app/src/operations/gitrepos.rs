@@ -45,15 +45,50 @@ pub fn card(v: &Value, now: i64) -> Vec<(&'static str, TableCell)> {
         (true, false) => "Sync",
         _ => "Disabled",
     };
-    vec![
-        ("", cell(s(v, "name").into_owned(), format!("{} · {access}", s(v, "provider")), 0)),
-        ("", cell(s(v, "url").into_owned(), "", 0)),
+    let mut out = vec![("", cell(s(v, "name").into_owned(), format!("{} · {access}", s(v, "provider")), 0)), ("", cell(s(v, "url").into_owned(), "", 0))];
+    let same = same_line(v);
+    if !same.is_empty() {
+        out.push(("", cell(same, "", 0)));
+    }
+    out.extend([
         ("Source", cell(s(v, "branch").into_owned(), "", 0)),
         ("Deployment", cell(or_dash(&s(v, "project")).to_string(), "", 0)),
         ("Last commit", cell(or_dash(&short(&s(v, "lastCommit"))).to_string(), "", 0)),
         ("Push events", cell(mode, "", 0)),
         ("", c[5].clone()),
-    ]
+    ]);
+    out
+}
+
+/// The list, each repository told the others with the same remote (Core's
+/// `remote`, the address reduced to host and path) as `sameRemote`, and
+/// how many repositories there are as `repositories`: for Same remote as,
+/// Merge Into and Move Everything To Another Repository.
+fn same_remote(v: Value) -> Vec<Value> {
+    let mut list = match v {
+        Value::Array(a) => a,
+        Value::Object(mut o) => o.remove("items").and_then(|x| x.as_array().cloned()).unwrap_or_default(),
+        _ => vec![],
+    };
+    let all: Vec<(String, String, String)> = list.iter().map(|r| (s(r, "id").into_owned(), s(r, "name").into_owned(), s(r, "remote").into_owned())).collect();
+    let n = list.len();
+    for r in list.iter_mut() {
+        let (id, remote) = (s(r, "id").into_owned(), s(r, "remote").into_owned());
+        let same: Vec<Value> = all.iter().filter(|o| o.0 != id && !remote.is_empty() && o.2 == remote).map(|o| json!({"id": o.0, "name": o.1})).collect();
+        r["sameRemote"] = json!(same);
+        r["repositories"] = json!(n);
+    }
+    list
+}
+
+/// "Same remote as …" for a repository that has a twin.
+fn same_line(v: &Value) -> String {
+    let names: Vec<&str> = v["sameRemote"].as_array().into_iter().flatten().filter_map(|o| o["name"].as_str()).collect();
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!("Same remote as {}", names.join(", "))
+    }
 }
 
 fn repo_side(v: &Value, now: i64) -> Side {
@@ -74,11 +109,18 @@ fn repo_side(v: &Value, now: i64) -> Side {
         if compose.is_empty() { "No Compose file saved yet. Sync fetches it.".into() } else { format!("Synced Compose file:\n\n{compose}") },
     );
     // In the web's order: Sync, Deploy, Convert, Edit, Webhook Secret.
-    side.buttons = if yes(v, "webhook") {
-        vec!["gr-sync", "gr-deploy", "gr-convert", "gr-edit", "gr-secret"]
-    } else {
-        vec!["gr-sync", "gr-deploy", "gr-convert", "gr-edit"]
-    };
+    // Then Move Everything To Another Repository, and Merge Into for a
+    // repository with the same remote as another.
+    side.buttons = vec!["gr-sync", "gr-deploy", "gr-convert", "gr-edit"];
+    if v["repositories"].as_u64().unwrap_or(0) > 1 {
+        side.buttons.push("gr-move");
+    }
+    if v["sameRemote"].as_array().is_some_and(|a| !a.is_empty()) {
+        side.buttons.push("gr-merge");
+    }
+    if yes(v, "webhook") {
+        side.buttons.push("gr-secret");
+    }
     side
 }
 
@@ -112,6 +154,8 @@ const ACCOUNT_ACTS: &[Act] = &[form("ga-edit", "Edit Account")];
 
 const ACTS: &[Act] = &[
     form("gr-edit", "Edit"),
+    form("gr-move", "Move Everything To Another Repository"),
+    form("gr-merge", "Merge Into Same Remote"),
     Act {
         id: "gr-secret",
         label: "Webhook Secret",
@@ -164,7 +208,7 @@ pub static GIT_REPOSITORIES: Spec = Spec {
         Tab {
             path: "/api/git/repositories",
             query: &[],
-            items: Items::Auto,
+            items: Items::With(same_remote),
             admin: true,
             columns: &[("Repository", 170.0), ("Address", 270.0), ("Project", 110.0), ("Commit", 90.0), ("On Push", 110.0), ("Sync", 120.0)],
             cells: repo_cells,

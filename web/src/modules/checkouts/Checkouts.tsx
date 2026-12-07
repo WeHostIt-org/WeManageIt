@@ -130,6 +130,7 @@ function CheckoutForm({
         <div className="form-grid">
           <Field
             label="Name"
+            keepHint
             hint="Lowercase letters, digits, - and _. Also the directory name on the Server."
           >
             <input
@@ -213,7 +214,7 @@ function CheckoutForm({
         </Field>
         <Field
           label="Variables"
-          hint="NAME=value, one per line. Stored encrypted; scripts also get WMI_CHECKOUT, WMI_COMMIT and WMI_REPOSITORY."
+          hint="NAME=value, one per line. Stored encrypted."
         >
           <textarea
             className="mono"
@@ -332,9 +333,14 @@ export default function Checkouts() {
             ) : undefined
           }
         >
-          {ready
-            ? "Choose a Git repository and a Server. Core fetches each commit with the repository's credentials and sends it to the Server, so the Server needs neither Git nor the credentials."
-            : "Add a Git repository and enroll a Server first. Start the Server's agent with -checkouts to let it hold checkouts and run their scripts."}
+          {ready ? (
+            <span className="help-text">
+              Core fetches each commit and sends it to the Server, so the Server
+              needs neither Git nor the credentials.
+            </span>
+          ) : (
+            "Add a Git repository and enroll a Server first. Start the Server's agent with -checkouts to let it hold checkouts and run their scripts."
+          )}
         </Empty>
       ) : (
         <div className="git-grid">

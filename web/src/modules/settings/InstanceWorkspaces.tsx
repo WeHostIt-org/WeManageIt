@@ -141,11 +141,9 @@ export function InstanceWorkspaces() {
         Workspaces Across the Instance
       </h3>
       <LiveNotice stale={live.stale} onReload={live.reload} />
-      <p className="muted">
-        Every automation workspace&apos;s settings in one place. Super
-        administrators change them for many workspaces at once and choose what
-        new workspaces start with; each workspace keeps its own Workspace
-        settings.
+      <p className="muted help-text">
+        Super administrators change settings for many workspaces at once and
+        choose what new workspaces start with.
       </p>
       {!sup && (
         <p>
@@ -178,9 +176,15 @@ export function InstanceWorkspaces() {
               )}
               <th scope="col">Workspace</th>
               <th scope="col">Colour</th>
-              <th scope="col">Trash kept</th>
-              <th scope="col">Items</th>
-              <th scope="col">Members</th>
+              <th scope="col" className="num">
+                Trash kept
+              </th>
+              <th scope="col" className="num">
+                Items
+              </th>
+              <th scope="col" className="num">
+                Members
+              </th>
             </tr>
           </thead>
           <tbody>

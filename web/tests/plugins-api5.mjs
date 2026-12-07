@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Plugin API 5 against the real server with Deno (set DENO_BIN for the
 // server), using the example plugin in tests/fixtures/plugin-api5, which
@@ -129,13 +130,14 @@ async function connect(edition) {
   await call(`/api/plugins/${plugin}/connection/test`);
 }
 const tab = (name) => page.getByRole("tab", { name, exact: true }).click();
-const dialog = (title) => page.locator("dialog", { hasText: title });
+const dialog = (title) =>
+  page.getByRole("dialog").filter({ hasText: title }).last();
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("mesh-admin");
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByLabel(fieldLabel("Username")).fill("mesh-admin");
+  await page.getByLabel(fieldLabel("Password")).fill(password);
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -197,7 +199,10 @@ try {
   // A row action starts at the row's values: groups as a multi-select
   // searched by its handler, and SSH users only while SSH is on.
   await page.getByRole("button", { name: "Actions for p2" }).click();
-  await page.getByRole("menuitem", { name: "Change" }).click();
+  await page
+    .getByRole("listitem")
+    .getByRole("button", { name: "Change", exact: true })
+    .click();
   const change = dialog("Change: p2");
   await expect(change.getByLabel("Name")).toHaveValue("web-02");
   const groups = change.getByRole("group", { name: /^Groups/ });
@@ -235,14 +240,16 @@ try {
   // A deep link opens a row's detail, here one on the last page.
   await page.goto(`${base}/#plugin/${plugin}/peers?detail=p25`);
   const linked = dialog("Peer: p25");
-  await expect(linked.getByText("web-25").first()).toBeVisible();
+  await expect(linked.getByText("web-25").first()).toBeVisible({
+    timeout: 20000,
+  });
   assert.equal(new URL(page.url()).hash, `#plugin/${plugin}/peers`);
   await linked.getByRole("button", { name: "Close dialog" }).click();
 
   // A list of rules, each with multi-selects and a field for TCP and
   // UDP only.
   await tab("Policies");
-  await page.getByRole("button", { name: "New policy" }).click();
+  await page.getByRole("button", { name: "New policy" }).first().click();
   const policy = dialog("New policy");
   await policy.getByLabel("Name").fill("Web");
   const rule = (n) => policy.locator(".plugin-list-items > li").nth(n);
@@ -261,7 +268,7 @@ try {
   await expect(rule(0).getByLabel("Ports")).toHaveCount(0);
   await rule(0).getByLabel("Protocol").selectOption("tcp");
   await rule(0).getByLabel("Ports").fill("443");
-  await policy.getByRole("button", { name: "Add to Rules" }).click();
+  await policy.getByRole("button", { name: "Add to Rules" }).first().click();
   await rule(1)
     .getByRole("group", { name: /^Sources/ })
     .getByRole("checkbox", { name: "ops" })
@@ -272,14 +279,18 @@ try {
     .check();
   await rule(1).getByLabel("Protocol").selectOption("icmp");
   await shot("policy");
-  await policy.getByRole("button", { name: "New policy" }).click();
+  await policy.getByRole("button", { name: "New policy" }).first().click();
   await expect(page.getByText("Created Web with 2 rules")).toBeVisible();
   await expect(page.getByText("staff → servers tcp 443")).toBeVisible();
 
   // A code field; importing refreshes the tab's table.
   const code = page.getByLabel(/^Policy/);
   await code.fill("name: Ops\nrules:\n  - ops all icmp");
-  await page.getByRole("button", { name: "Import", exact: true }).click();
+  // The sidebar has an Import page too.
+  await page
+    .getByRole("region", { name: "Import a policy" })
+    .getByRole("button", { name: "Import", exact: true })
+    .click();
   await expect(page.getByText("Imported Ops")).toBeVisible();
   await expect(
     page.getByRole("cell", { name: "ops → all icmp" }),
@@ -287,20 +298,20 @@ try {
 
   // A typed New flow: pick the kind, then fill in that kind's form.
   await tab("Resources");
-  await page.getByRole("button", { name: "New resource" }).click();
+  await page.getByRole("button", { name: "New resource" }).first().click();
   const kind = dialog("New resource");
   await kind.getByLabel("Kind").selectOption("subnet");
-  await kind.getByRole("button", { name: "New resource" }).click();
+  await kind.getByRole("button", { name: "New resource" }).first().click();
   const subnet = dialog("New subnet resource");
   await subnet.getByLabel("Name").fill("LAN");
   await subnet.getByLabel("Subnet").fill("10.0.0.0/24");
-  await subnet.getByRole("button", { name: "Create resource" }).click();
+  await subnet.getByRole("button", { name: "Create resource" }).first().click();
   await expect(subnet).toHaveCount(0);
   await expect(page.getByRole("cell", { name: "10.0.0.0/24" })).toBeVisible();
 
   // A secret shown once, then blocks and text from actions.
   await tab("Setup keys");
-  await page.getByRole("button", { name: "Create key" }).click();
+  await page.getByRole("button", { name: "Create key" }).first().click();
   const create = dialog("Create key");
   await create.getByLabel("Name").fill("Servers");
   await expect(
@@ -308,7 +319,7 @@ try {
       .getByRole("group", { name: /^Auto groups/ })
       .getByRole("checkbox", { name: "servers" }),
   ).toBeChecked();
-  await create.getByRole("button", { name: "Create key" }).click();
+  await create.getByRole("button", { name: "Create key" }).first().click();
   const secret = dialog("Setup key for Servers");
   await expect(secret.getByText("it is shown only once")).toBeVisible();
   assert.match(await secret.locator("code").textContent(), /^[0-9A-F]{32}$/);
@@ -316,7 +327,10 @@ try {
   await secret.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("cell", { name: "servers" })).toBeVisible();
   await page.getByRole("button", { name: /^Actions for/ }).click();
-  await page.getByRole("menuitem", { name: "Usage" }).click();
+  await page
+    .getByRole("listitem")
+    .getByRole("button", { name: "Usage", exact: true })
+    .click();
   const usage = dialog("Usage: Servers");
   await expect(
     usage.getByText("Peers that join with Servers are added to servers."),
@@ -340,7 +354,7 @@ try {
     buffer: Buffer.from(metadata),
   });
   await expect(page.getByText("idp.xml")).toBeVisible();
-  await page.getByRole("button", { name: "Import metadata" }).click();
+  await page.getByRole("button", { name: "Import metadata" }).first().click();
   await expect(
     page.getByText(`Imported Corp from idp.xml (${metadata.length} bytes)`),
   ).toBeVisible();
@@ -356,6 +370,8 @@ try {
   // On Cloud, the Traffic tab shows and identity providers do not.
   await connect("cloud");
   await page.goto(`${base}/#plugin/${plugin}/settings`);
+  // The connection changed behind the page's back: read it again.
+  await page.reload();
   await expect(page.getByRole("tab", { name: "Traffic" })).toBeVisible();
   await expect(page.getByText("SAML metadata")).toHaveCount(0);
   await tab("Traffic");
@@ -369,6 +385,10 @@ try {
 
   // The review names where alert levels come from.
   await page.goto(`${base}/#Marketplace`);
+  await page
+    .getByRole("navigation", { name: "Marketplace sections" })
+    .getByRole("button", { name: /^Installed/ })
+    .click();
   await page
     .locator("main article", { hasText: "Fixture Mesh" })
     .getByRole("button")

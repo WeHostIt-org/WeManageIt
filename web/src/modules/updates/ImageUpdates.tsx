@@ -239,7 +239,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
       <SectionTitle
         eyebrow="KEEP CURRENT"
         title="Image Updates"
-        description="Know when the images you run change in their registries, and update containers and Stacks automatically where you choose."
+        description="Know when your images change in their registries, and update them automatically where you choose."
         action={
           admin && (
             <button
@@ -320,8 +320,10 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                 ) : undefined
               }
             >
-              The scheduled check compares the images your containers run with
-              their registries. Run a check now to see the result.
+              <span className="help-text">
+                The scheduled check compares your containers' images with their
+                registries.
+              </span>
             </Empty>
           ) : (
             <TableWrap>
@@ -473,8 +475,8 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                   label="Notification webhook"
                   hint={
                     data.settings.notify
-                      ? "A webhook is configured. Enter a new address to replace it."
-                      : "Optional. New updates are posted as JSON with a text summary, which Slack, Mattermost and Discord webhooks accept."
+                      ? "A webhook is configured."
+                      : "Optional. Posts new updates as JSON that Slack, Mattermost and Discord accept."
                   }
                 >
                   <input
@@ -502,7 +504,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                 )}
                 <Field
                   label="Health window (seconds)"
-                  hint="Updated containers must keep running and stay healthy this long, or the update is rolled back to the previous images. 0 checks once."
+                  hint="Updated containers must stay healthy this long, or the update is rolled back. 0 checks once."
                 >
                   <input
                     type="number"

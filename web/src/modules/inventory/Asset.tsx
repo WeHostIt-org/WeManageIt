@@ -767,10 +767,7 @@ function AttributesTab({
       </fieldset>
       <fieldset>
         <legend>Organization</legend>
-        <Field
-          label="Tags"
-          hint="Comma separated, up to 20. key:value tags (stage:prod, site:ams1) group and filter."
-        >
+        <Field label="Tags" hint="Comma separated, up to 20.">
           <input
             disabled={!asset.canEdit}
             value={tags}
@@ -864,7 +861,7 @@ function Timeline({ asset }: { asset: AssetDetail }) {
       )}
       {entries && entries.length === 0 && (
         <Empty title="Nothing Yet">
-          Changes, alerts and notes of the last 30 days appear here.
+          No changes, alerts or notes in the last 30 days.
         </Empty>
       )}
       <ol className="inv-timeline">
@@ -897,11 +894,7 @@ function Timeline({ asset }: { asset: AssetDetail }) {
 
 function Identifiers({ asset }: { asset: AssetDetail }) {
   if (!asset.identifiers.length)
-    return (
-      <Empty title="No Identifiers">
-        Identifiers let the inventory recognize the same machine across sources.
-      </Empty>
-    );
+    return <Empty title="No Identifiers">No identifiers recorded yet.</Empty>;
   return (
     <TableWrap>
       <table aria-label="Identifiers">

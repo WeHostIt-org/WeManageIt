@@ -159,10 +159,7 @@ export function StepCAPanel() {
         </p>
       )}
       {s.state === "not-installed" && (
-        <p className="muted">
-          Install step-ca on a Server first. Core then initialises it with its
-          own provisioners.
-        </p>
+        <p className="muted">Install step-ca on a Server first.</p>
       )}
       {s.state === "not-initialised" && (
         <form
@@ -181,9 +178,8 @@ export function StepCAPanel() {
           }}
         >
           <p className="muted">
-            Initialising reads step-ca&rsquo;s authorities from its container,
-            gives it Core&rsquo;s own provisioners and restarts it. Core then
-            shows the recovery kit once.
+            Initialising gives step-ca Core&rsquo;s own provisioners and
+            restarts it. Core then shows the recovery kit once.
           </p>
           {s.installations.length > 1 && (
             <Field label="Installation">
@@ -332,7 +328,7 @@ export function StepCAPanel() {
                   </Status>
                 </p>
               )}
-              <p className="muted small">
+              <p className="muted small help-text">
                 Servers move as they renew. To move them sooner, ask them to
                 renew at their next hourly check.
               </p>

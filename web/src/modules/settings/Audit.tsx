@@ -324,7 +324,9 @@ export default function Audit() {
               ) : undefined
             }
           >
-            Recorded changes and operations will appear here.
+            {query(applied).toString()
+              ? "No entries match these filters."
+              : "Nothing has been recorded yet."}
           </Empty>
         )}
       </TableWrap>
@@ -424,9 +426,11 @@ function ChainStatus({ check }: { check: Verification }) {
         {check.verified} sealed entries verified
         {check.anchor > 0 && ` after entry ${check.anchor} (retention)`};{" "}
         {check.unsealed} waiting to be sealed. Head {check.headSeq}:{" "}
-        <span className="mono">{check.head.slice(0, 16)}</span>. Compare the
-        head with an exported copy or your SIEM to detect removed recent
-        entries.
+        <span className="mono">{check.head.slice(0, 16)}</span>.{" "}
+        <span className="help-text">
+          Compare the head with an exported copy or your SIEM to detect removed
+          recent entries.
+        </span>
       </p>
       {check.problems.length > 0 && (
         <ul>
@@ -584,7 +588,7 @@ export function AuditForwarding() {
         <Send size={20} />
         Forwarding to Syslog and SIEM
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         New entries go to each destination within seconds, in order, at least
         once: a destination that is down catches up when it returns.
       </p>

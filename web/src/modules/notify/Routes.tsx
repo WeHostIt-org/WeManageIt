@@ -199,7 +199,6 @@ function RouteList({
     <div className="workspace-page notify-page">
       <ResourceHeader
         title="Routes"
-        meta="Which events reach whom, and how."
         actions={
           admin &&
           !order && (
@@ -1031,7 +1030,9 @@ function AddStep({
                 onClick={() => onAdd(k.kind)}
               >
                 <strong>{k.label}</strong>
-                <span>{why || k.about}</span>
+                <span className={why ? undefined : "help-text"}>
+                  {why || k.about}
+                </span>
               </button>
             );
           })}
@@ -1370,6 +1371,7 @@ function MatchForm({
       </fieldset>
       <Field
         label="Filter"
+        keepHint
         hint={
           'Optional. A template that must render true, such as {{eq .fields.ref "main"}}.'
         }
@@ -1385,7 +1387,7 @@ function MatchForm({
         open={m.allow.length + m.block.length > 0}
       >
         <summary>Allow and Block</summary>
-        <p className="muted notify-small">
+        <p className="muted notify-small help-text">
           Servers, Stacks and other subjects to take or leave out.
         </p>
         <RefList
@@ -1632,6 +1634,7 @@ function StepForm({
       fields = (
         <Field
           label="Expression"
+          keepHint
           hint={
             'Go on only when it renders true, such as {{eq .fields.ref "main"}}.'
           }
@@ -1766,7 +1769,7 @@ function StepForm({
         <>
           <Field
             label="Window"
-            hint="The window opens with the first event and closes on time, however many arrive. The steps after this one then run once, with one event listing them."
+            hint="Opens with the first event and closes on time. The steps after this one then run once, listing every event."
           >
             <select
               value={step.windowSeconds ?? 3600}
@@ -1781,7 +1784,7 @@ function StepForm({
           </Field>
           <Field
             label="Group By"
-            hint="Events with the same group share a digest. Leave empty for the event type and subject, or write a template such as {{.fields.project}}."
+            hint="Empty: the event type and subject. Or a template such as {{.fields.project}}."
           >
             <input
               className="notify-mono"
@@ -1805,7 +1808,7 @@ function StepForm({
             checked={!!step.perSubscriber}
             onChange={(v) => set({ perSubscriber: v })}
             label="Per Subscriber"
-            hint="Keep one digest for each person the following Send step reaches, so each person's own Digest preference can lengthen or shorten the window. Channels still get the route's window."
+            hint="One digest for each person the next Send step reaches, using their own Digest preference. Channels keep the route's window."
           />
         </>
       );
@@ -1864,7 +1867,7 @@ function StepForm({
           </Field>
           <Field
             label="Audiences"
-            hint="People reached through their own contact methods, as their preferences say. Each person gets one message, however many audiences name them. Up to 20."
+            hint="People reached through their own contact methods. Each person gets one message. Up to 20."
           >
             <div className="notify-chipline">
               <span className="chips">
@@ -1904,17 +1907,15 @@ function StepForm({
               />{" "}
               Required
             </label>
-            <p className="muted notify-small">
+            <p className="muted notify-small help-text">
               Sends past subscribers' minimum level and mute, for notices such
-              as security warnings. Their choice of contact methods and any
-              unsubscribe still apply.
+              as security warnings.
             </p>
           </div>
           <details className="notify-fold" open={!!(step.subject || step.body)}>
             <summary>Message</summary>
-            <p className="muted notify-small">
-              Uses each format's template, or the standard text. Write this
-              step's own subject and body to use them instead.
+            <p className="muted notify-small help-text">
+              Left empty, each format's template or the standard text is used.
             </p>
             <Field label="Subject">
               <input
@@ -1974,7 +1975,7 @@ function Check({
         />{" "}
         {label}
       </label>
-      <p className="muted notify-small">{hint}</p>
+      <p className="muted notify-small help-text">{hint}</p>
     </div>
   );
 }
@@ -2008,12 +2009,13 @@ function EscalateFields({
     <>
       <Field
         label="Escalation Policy"
+        keepHint={missing || (!!id && !!onCallText(detail))}
         hint={
           missing
             ? "This policy no longer exists: incidents open with none, and nobody is paged."
             : id
               ? onCallText(detail) || "Who it pages is set on the policy."
-              : "Incidents pages on-call by the policy until someone acknowledges. Without one, nobody is paged."
+              : "Without a policy, nobody is paged."
         }
       >
         <div className="notify-copy">
@@ -2097,7 +2099,7 @@ function EscalateFields({
         checked={!!step.waitForAck}
         onChange={(v) => set({ waitForAck: v })}
         label="Wait For Acknowledgement"
-        hint="Hold the steps after this one until the incident is acknowledged, then run them (for example, a Send telling the team who has it). Off, they run at once."
+        hint="Holds the steps after this one until the incident is acknowledged. Off, they run at once."
       />
     </>
   );
@@ -2154,7 +2156,7 @@ function RunFlowFields({
       : "Graph Flows with a Notification Event trigger. It runs as whoever last saved the Flow.";
   return (
     <>
-      <Field label="Flow" hint={hint}>
+      <Field label="Flow" keepHint hint={hint}>
         <div className="notify-copy">
           <select
             value={id}
@@ -2297,7 +2299,9 @@ function Simulate({ draft }: { draft: RouteDraft }) {
             )}
           </ul>
         )}
-        <p className="muted notify-small">Nothing is sent while simulating.</p>
+        <p className="muted notify-small help-text">
+          Nothing is sent while simulating.
+        </p>
       </div>
     </Panel>
   );

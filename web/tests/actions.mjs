@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { fieldLabel } from "./support.mjs";
 
 // Use a fresh dedicated database/workspace with Deno installed for the server
 // (DENO_BIN). Optional executable mode starts the server itself.
@@ -105,13 +106,11 @@ async function hoverListEnvironments() {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Username")).fill("actions-browser-admin");
   await page
-    .getByLabel("Username", { exact: true })
-    .fill("actions-browser-admin");
-  await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-actions-password-2026");
-  await page.getByRole("button", { name: "Create workspace" }).click();
+  await page.getByRole("button", { name: "Create workspace" }).first().click();
   await page
     .getByRole("heading", { name: "Operations Overview", exact: true })
     .waitFor();
@@ -140,11 +139,11 @@ try {
   await expect(page.getByText("Deno is not available on Core")).toHaveCount(0);
   await page.getByRole("button", { name: "New script" }).first().click();
   const create = page.locator("dialog", { hasText: "New script" });
-  await create.getByLabel("Name", { exact: true }).fill("Inventory report");
+  await create.getByLabel(fieldLabel("Name")).fill("Inventory report");
   await create
-    .getByLabel("Description", { exact: true })
+    .getByLabel(fieldLabel("Description"))
     .fill("Counts environments and checks git");
-  await create.getByRole("button", { name: "Create script" }).click();
+  await create.getByRole("button", { name: "Create script" }).first().click();
   await expect(editor().locator(".view-lines")).toContainText(
     "wmi.listEnvironments()",
   );
@@ -262,10 +261,10 @@ try {
   viewer.on("pageerror", (e) => errors.push(e.message));
   await viewer.goto(base);
   await viewer
-    .getByLabel("Username", { exact: true })
+    .getByLabel(fieldLabel("Username"))
     .fill("actions-browser-viewer");
   await viewer
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-actions-viewer-2026");
   await viewer.getByRole("button", { name: "Sign In", exact: true }).click();
   await navigation(viewer).waitFor();

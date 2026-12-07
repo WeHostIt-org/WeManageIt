@@ -3,6 +3,7 @@ import { Mail } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import { useFormErrors } from "../../lib/formErrors";
 import { currentEdition } from "../../lib/edition";
 
 type Mail = {
@@ -24,8 +25,18 @@ export function MailServer() {
     [password, setPassword] = useState(""),
     [to, setTo] = useState(""),
     [notice, setNotice] = useState(""),
-    [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // Errors from Core show under the field they name.
+  const errs = useFormErrors({
+      host: ["SMTP host", "host"],
+      port: "port",
+      security: ["starttls", "security"],
+      username: ["SMTP username", "username"],
+      password: ["SMTP password", "password"],
+      from: ["sender", "sender address"],
+    }),
+    error = errs.error,
+    setError = errs.setForm;
   function show(m: Mail) {
     setMail(m);
     setSaved(m);
@@ -47,7 +58,8 @@ export function MailServer() {
       setNotice(done);
       setError("");
     } catch (e) {
-      setError(message(e));
+      setNotice("");
+      errs.fail(e);
     } finally {
       setBusy(false);
     }
@@ -73,32 +85,32 @@ export function MailServer() {
         <Mail size={20} />
         Mail Server
       </h3>
-      <p className="muted">
+      <p className="muted help-text">
         Account email, such as password reset links, is sent through this SMTP
-        server. People reset a forgotten password themselves once it is set, the
-        public address is set under Authentication, and they have an email
-        address.
+        server.
       </p>
       <LiveNotice stale={live.stale} onReload={live.reload} />
-      <ErrorBox error={error} />
+      <ErrorBox error={error} stay />
       {notice && <p role="status">{notice}</p>}
-      <form onSubmit={save}>
+      <form ref={errs.formRef} onSubmit={save}>
         <div className="form-grid">
-          <Field label="SMTP host">
+          <Field label="SMTP host" {...errs.field("host")}>
             <input
               value={mail.host}
               onChange={(e) => set({ host: e.target.value })}
               placeholder="smtp.example.com"
             />
           </Field>
-          <Field label="Port">
+          <Field label="Port" {...errs.field("port")}>
             <input
               type="number"
+              min={1}
+              max={65535}
               value={mail.port}
               onChange={(e) => set({ port: Number(e.target.value) })}
             />
           </Field>
-          <Field label="Security">
+          <Field label="Security" {...errs.field("security")}>
             <select
               value={mail.security}
               onChange={(e) => set({ security: e.target.value })}
@@ -108,7 +120,7 @@ export function MailServer() {
               <option value="none">None (local relay)</option>
             </select>
           </Field>
-          <Field label="SMTP username">
+          <Field label="SMTP username" {...errs.field("username")}>
             <input
               value={mail.username}
               onChange={(e) => set({ username: e.target.value })}
@@ -117,6 +129,7 @@ export function MailServer() {
           </Field>
           <Field
             label="SMTP password"
+            {...errs.field("password")}
             hint={
               mail.hasPassword
                 ? "Stored. Enter a new one to replace it."
@@ -132,6 +145,7 @@ export function MailServer() {
           </Field>
           <Field
             label="Sender"
+            {...errs.field("from")}
             hint={`Such as ${currentEdition().product} <noreply@example.com>.`}
           >
             <input

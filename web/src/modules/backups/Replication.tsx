@@ -83,12 +83,9 @@ export function ReplicationDialog({
     <Modal title={"Replication into " + repository.name} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="muted">
-          Copies the snapshots of another repository into {repository.name} with
-          restic copy, so a second location holds the same recovery points. A
-          copy adds what is missing and never deletes: snapshots forgotten in
-          the source stay here until this repository's own retention or a person
-          removes them.
+        <p className="muted help-text">
+          Copies the snapshots of another repository into {repository.name}. A
+          copy adds what is missing and never deletes.
         </p>
         {current?.copiedAt && (
           <p>
@@ -124,7 +121,7 @@ export function ReplicationDialog({
             </select>
           </Field>
         )}
-        <p className="muted small">
+        <p className="muted small help-text">
           To copy on a schedule, add the step "Copy snapshots into a backup
           repository" to a scheduled Procedure.
         </p>

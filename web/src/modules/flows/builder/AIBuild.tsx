@@ -299,7 +299,7 @@ export function BuildPanel({
         <Sparkles size={18} aria-hidden />
         <span>
           <strong>Build With AI</strong>
-          <small>
+          <small className="help-text">
             Describe a Flow; review the proposal before it changes anything.
           </small>
         </span>
@@ -429,7 +429,7 @@ export function BuildPanel({
                 Discard
               </button>
             </div>
-            <p className="muted small">
+            <p className="muted small help-text">
               Accepting changes the Builder as one step you can undo; Save keeps
               it.
             </p>

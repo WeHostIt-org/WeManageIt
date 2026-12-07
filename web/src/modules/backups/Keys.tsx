@@ -87,10 +87,8 @@ export function KeysDialog({
   return (
     <Modal title={"Keys of " + repository.name} onClose={onClose}>
       <p className="muted">
-        The repository's password opens its restic key, which protects the
-        backups. It is separate from Core's master.key, which only encrypts the
-        passwords Core stores: keep a copy of this password somewhere Core is
-        not, to restore without Core.
+        The repository&apos;s password is separate from Core&apos;s master.key.
+        Keep a copy of it somewhere Core is not, to restore without Core.
       </p>
       <ErrorBox error={error || keys?.error || ""} />
       {notice && <p role="status">{notice}</p>}
@@ -113,7 +111,8 @@ export function KeysDialog({
           <legend>Rotate</legend>
           <Field
             label="New password"
-            hint="Bring your own (12 characters or more), or leave empty to generate one. The new key is added and checked before the old one is removed."
+            keepHint
+            hint="12 characters or more, or leave empty to generate one."
           >
             <input
               type="password"
@@ -185,7 +184,7 @@ export function KeysDialog({
             ))}
           </ul>
           <h4>Reveal for Recovery</h4>
-          <p className="muted small">
+          <p className="muted small help-text">
             Shows the password in use, after signing in within five minutes.
             Each reveal is recorded with its reason.
           </p>

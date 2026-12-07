@@ -261,6 +261,7 @@ function BuildForm({
         {form.source === "inline" ? (
           <Field
             label="Dockerfile"
+            keepHint
             hint="The build context is empty; use remote sources such as images or ADD with a URL."
           >
             <textarea
@@ -308,6 +309,7 @@ function BuildForm({
           </Field>
           <Field
             label="Tags"
+            keepHint
             hint="Comma separated; may use {number}, {commit}, {branch} and {date}."
           >
             <input value={tags} onChange={(e) => setTags(e.target.value)} />
@@ -354,7 +356,8 @@ function BuildForm({
         </div>
         <Field
           label="Build secrets"
-          hint="id=value, one per line, used with RUN --mount=type=secret. Values are stored encrypted and never shown again."
+          keepHint
+          hint="id=value, one per line, for RUN --mount=type=secret. Stored encrypted and never shown again."
         >
           <textarea
             className="mono"
@@ -526,9 +529,10 @@ export default function Builds({
             </button>
           }
         >
-          Build an image from a Git repository, a Dockerfile written here or a
-          context on a Server. Builds run on a Docker engine or on a Server
-          whose agent runs with -builds, and can push to your registries.
+          <span className="help-text">
+            Builds run on a Docker engine or on a Server whose agent runs with
+            -builds.
+          </span>
         </Empty>
       ) : (
         <div className="git-grid">

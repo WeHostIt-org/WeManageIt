@@ -116,12 +116,7 @@ export function StacksTab({
         {!stacks && !error && (
           <LoadingPlaceholder label="Reading stacks…" inset />
         )}
-        {stacks?.length === 0 && (
-          <p className="panel-note">
-            No stacks. Deploy a Compose file here, or stacks deployed with
-            docker stack deploy appear by their labels.
-          </p>
-        )}
+        {stacks?.length === 0 && <p className="panel-note">No stacks.</p>}
         {stacks && stacks.length > 0 && (
           <div className="table-scroll" tabIndex={0} aria-label="Stacks">
             <table>
@@ -466,7 +461,11 @@ export function StackEditor({
         crumbs={[...crumbs, { label: draft ? draft.name : "Deploy a Stack" }]}
         title={draft ? `Redeploy ${draft.name}` : "Deploy a Stack"}
         kind="Swarm stack"
-        meta="Runs docker stack deploy through the Swarm's manager"
+        meta={
+          <span className="help-text">
+            Runs docker stack deploy through the Swarm's manager
+          </span>
+        }
       />
       <form onSubmit={deploy} className="sectioned-form swarm-form">
         <ErrorBox error={error} />
@@ -513,6 +512,7 @@ export function StackEditor({
           </Field>
           <Field
             label="Variables"
+            keepHint
             hint={
               draft
                 ? "NAME=value, one per line, interpolated as ${NAME}. Masked values (••••••) keep the saved ones. Stored encrypted."
@@ -641,7 +641,7 @@ export function FromContainer({
     <Modal title="Deploy a Container as a Service" onClose={onClose} wide>
       <form onSubmit={create}>
         <ErrorBox error={error} />
-        <p>
+        <p className="help-text">
           Copies a container's image, command, environment, ports, mounts,
           restart policy and limits into a new Swarm service. The container
           itself is left as it is.

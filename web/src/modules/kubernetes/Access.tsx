@@ -101,7 +101,7 @@ const settingRows: [keyof ClusterSettings, string, string][] = [
   [
     "restricted",
     "Restricted cluster",
-    "Only cluster administrators, access entries and Server permissions reach the cluster. Off: operators act as operators and viewers as helpdesk across the cluster.",
+    "Only cluster administrators, access entries and Server permissions reach the cluster.",
   ],
   [
     "defaultNamespaceAdminOnly",
@@ -116,7 +116,7 @@ const settingRows: [keyof ClusterSettings, string, string][] = [
   [
     "bindings",
     "Keep role bindings in the cluster in step",
-    "Applies the wemanageit ClusterRoles and bindings whenever access changes, so requests made for people (the API proxy and kubectl shell) are limited by the cluster too.",
+    "Applies the wemanageit ClusterRoles and bindings whenever access changes, so the cluster limits requests made for people too.",
   ],
 ];
 
@@ -380,7 +380,11 @@ function SettingsPanel({
               />
               <span>
                 {label}
-                <small>
+                <small
+                  className={
+                    key === "bindings" && !direct ? undefined : "help-text"
+                  }
+                >
                   {key === "bindings" && !direct
                     ? "Clusters connected through an agent are read-only."
                     : hint}
@@ -430,11 +434,10 @@ function Bindings({ base, direct }: { base: string; direct: boolean }) {
         </button>
       }
     >
-      <p className="panel-text">
-        Each role is a ClusterRole, <code>wemanageit:&lt;role&gt;</code>.
+      <p className="panel-text help-text">
         Requests made for a person impersonate{" "}
-        <code>wemanageit:&lt;username&gt;</code> with groups that these bindings
-        grant, so the cluster enforces the same roles and namespaces.
+        <code>wemanageit:&lt;username&gt;</code>, so the cluster enforces the
+        same roles and namespaces.
       </p>
       <ErrorBox error={error} />
       {plan && (

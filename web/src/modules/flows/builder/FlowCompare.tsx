@@ -409,7 +409,7 @@ function JsonCompare({ before, after }: { before: unknown; after: unknown }) {
   );
   return (
     <div className="bn-fields bn-json-compare" aria-label="JSON changes">
-      <p className="muted small">
+      <p className="muted small help-text">
         One side is an Outline version, so the versions are compared as JSON.
       </p>
       <div className="bn-field">

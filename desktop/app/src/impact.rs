@@ -172,25 +172,37 @@ impl App {
     /// `kind` for `stacks`, then puts them into the open form titled
     /// `title` in place of its `_impact` rows.
     pub(crate) fn impact_load(&self, title: String, route: (&str, String), name: String, kind: String, stacks: Vec<String>) {
+        let body = json!({"route": {"method": route.0, "path": route.1}});
+        let kinds = if kind.is_empty() { vec![] } else { vec![kind] };
+        self.impact_read(title, body, name, kinds, stacks);
+    }
+
+    /// [`App::impact_load`] for any impact request (a route, or targets
+    /// with an operation as a batch asks) and the change gate of each of
+    /// `kinds` (a restart is a stop and a start).
+    pub(crate) fn impact_read(&self, title: String, body: Value, name: String, kinds: Vec<String>, stacks: Vec<String>) {
         let Some(client) = self.client() else {
-            self.impact_put(&title, None, None, &name);
+            self.impact_put(&title, None, &[], &name);
             return;
         };
-        let body = json!({"route": {"method": route.0, "path": route.1}});
-        let check = json!({"kind": kind.clone(), "servers": [], "stacks": stacks});
         self.rt.spawn(async move {
+            let checks = futures_util::future::join_all(kinds.iter().map(|k| {
+                let check = json!({"kind": k, "servers": [], "stacks": stacks});
+                let client = client.clone();
+                async move { client.call("POST", "/api/changes/check", &[], Some(check)).await.ok() }
+            }));
             let (i, d) = futures_util::future::join(
                 tokio::time::timeout(std::time::Duration::from_secs(2), client.call("POST", "/api/inventory/impact", &[], Some(body))),
-                client.call("POST", "/api/changes/check", &[], Some(check)),
+                checks,
             )
             .await;
             let i = i.ok().and_then(|r| r.ok());
-            let d = d.ok().filter(|_| !kind.is_empty());
-            crate::on_ui(move |app, _| app.impact_put(&title, i.as_ref(), d.as_ref(), &name));
+            let d: Vec<Value> = d.into_iter().flatten().collect();
+            crate::on_ui(move |app, _| app.impact_put(&title, i.as_ref(), &d, &name));
         });
     }
 
-    pub(crate) fn impact_put(&self, title: &str, impact: Option<&Value>, decision: Option<&Value>, name: &str) {
+    pub(crate) fn impact_put(&self, title: &str, impact: Option<&Value>, decisions: &[Value], name: &str) {
         {
             let mut slot = self.form.borrow_mut();
             let Some(f) = slot.as_mut() else { return };
@@ -200,7 +212,7 @@ impl App {
             let at = f.fields.iter().position(|x| x.key == "_impact").unwrap_or(f.fields.len());
             f.fields.retain(|x| x.key != "_impact" && x.key != "_gate");
             let mut add = rows(impact, name);
-            if let Some(g) = decision.and_then(gate) {
+            for g in decisions.iter().filter_map(gate) {
                 add.push(note("_gate", "", &g));
             }
             f.fields.splice(at.min(f.fields.len())..at.min(f.fields.len()), add);

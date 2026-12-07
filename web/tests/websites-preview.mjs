@@ -2,6 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { fieldLabel } from "./support.mjs";
 
 // Website previews against the real server: the Preview page's build
 // progress, the Live and Draft side by side in sandboxed frames running
@@ -121,13 +122,13 @@ const call = async (method, path, data) => {
 try {
   await page.goto(base);
   await page.getByLabel("Setup token").fill(token);
-  await page.getByLabel("Username", { exact: true }).fill("site-admin");
+  await page.getByLabel(fieldLabel("Username")).fill("site-admin");
   await page
-    .getByLabel("Password", { exact: true })
+    .getByLabel(fieldLabel("Password"))
     .fill("browser-sites-password-2026");
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/auth/setup") && r.ok()),
-    page.getByRole("button", { name: "Create workspace" }).click(),
+    page.getByRole("button", { name: "Create workspace" }).first().click(),
   ]);
 
   // A real site connection; its repository is never fetched here.

@@ -5,6 +5,7 @@ import {
   api,
   message,
   type ContainerManager,
+  type ContainerOrigin,
   type Environment,
   type Settings,
   type Stack,
@@ -123,7 +124,8 @@ export default function ContainerWorkspace({
     [replaced, setReplaced] = useState(false),
     // gone is set once the container no longer exists, as after a removal.
     [gone, setGone] = useState(false),
-    [managedBy, setManagedBy] = useState<ContainerManager | undefined>();
+    [managedBy, setManagedBy] = useState<ContainerManager | undefined>(),
+    [origin, setOrigin] = useState<ContainerOrigin | undefined>();
   const opened = useRef(Date.now()),
     instance = useRef("");
   const admin = user.role === "admin",
@@ -136,7 +138,14 @@ export default function ContainerWorkspace({
   const [cid, setCid] = useState("");
   const base = `${list}/${cid}`;
   const load = () =>
-    api<{ Id: string; Names: string[]; ManagedBy?: ContainerManager }[]>(list)
+    api<
+      {
+        Id: string;
+        Names: string[];
+        ManagedBy?: ContainerManager;
+        Origin?: ContainerOrigin;
+      }[]
+    >(list)
       .then((all) => {
         const found = all.find((c) =>
           c.Names.some((n) => n.replace(/^\//, "") === name),
@@ -149,6 +158,7 @@ export default function ContainerWorkspace({
         }
         setGone(false);
         setManagedBy(found.ManagedBy);
+        setOrigin(found.Origin);
         if (instance.current && instance.current !== found.Id) {
           setReplaced(true);
           setSamples([]);
@@ -260,6 +270,7 @@ export default function ContainerWorkspace({
                 state: summary.state,
                 project: summary.project,
                 managedBy,
+                origin,
               }}
               environment={environment.id}
               environments={environments}
@@ -281,9 +292,8 @@ export default function ContainerWorkspace({
       />
       {replaced && (
         <p className="notice" role="status">
-          This container was replaced by a new instance with the same name, for
-          example by a redeploy. The page now shows the new instance; the
-          earlier samples were cleared.
+          This container was replaced by a new instance with the same name. The
+          page now shows the new instance; the earlier samples were cleared.
         </p>
       )}
       {gone ? (
@@ -543,7 +553,7 @@ export default function ContainerWorkspace({
         {active === "terminal" && admin && (
           <Panel title="Terminal">
             <div className="terminal-gate">
-              <p>
+              <p className="help-text">
                 A terminal runs a shell inside <strong>{name}</strong> on{" "}
                 <strong>{environment.name}</strong>. Nothing connects until you
                 choose to; viewing this page sends no commands.

@@ -69,9 +69,20 @@ Volume data, container writable layers and secrets the source does not return (P
 
 **Import N item(s)** runs an `import.apply` execution. It creates the selected items in dependency order: settings, environment tags, accounts, registries, shared values, repositories, checkouts, networks, volumes, stacks, builds, containers, Actions, Procedures, Alerters, users. Each one goes through WeManageIt's own API as you, so it is validated, encrypted and audited like a change made in the app. References resolve to what was just imported or already exists: a repository's account, a build's repository, a container's build, Procedure targets, Alerter resources.
 
-With **Start containers and deploy stacks that were running at the source**, containers that ran are started after creation, and stacks that ran are deployed. Workloads already running on the environment are adopted rather than redeployed. An adopted Git Stack keeps the directory its containers run from as its working directory, so relative bind mounts keep their data; see [Adopted Stacks](STACKS.md#adopted-stacks-and-their-working-directory). Komodo runs Stacks in `/etc/komodo/stacks` and Stacks from linked repositories in `/etc/komodo/repos`; allow the ones your Stacks use on each Server's agent with `install.sh --update-options --stack-dirs` ([Adopted Git Stacks](AGENT-SETUP.md)).
+With **Start containers and deploy stacks that were running at the source**, containers that ran are started after creation, and stacks that ran are deployed. A repository whose remote matches one already saved (the same address, written another way; see [One repository per remote](GIT.md#one-repository-per-remote)) is not added again: the plan shows it as existing, with a note, and Git Stacks that use it get the saved repository with their own branch and pinned commit. Workloads already running on the environment are adopted rather than redeployed. An adopted Git Stack keeps the directory its containers run from as its working directory, so relative bind mounts keep their data; see [Adopted Stacks](STACKS.md#adopted-stacks-and-their-working-directory). Komodo runs Stacks in `/etc/komodo/stacks` and Stacks from linked repositories in `/etc/komodo/repos`; allow the ones your Stacks use on each Server's agent with `install.sh --update-options --stack-dirs` ([Adopted Git Stacks](AGENT-SETUP.md)).
 
 One item failing does not stop the others. Each result appears in the plan and in the execution output. An import can be applied again: imported items now show as *Already here*, and failed or new ones can be retried. Deleting an import removes its saved scan and secrets; imported resources stay.
+
+## After importing: WeManageIt manages everything
+
+What an import brings over is WeManageIt's from then on, whatever labels Komodo or Portainer left on the containers:
+
+- **Imported Stacks** deploy, pull, start, stop, restart, edit, redeploy and are forgotten (with Tear Down first to remove their containers) like any other Stack, including Git Stacks whose checkout lives in Komodo's directory.
+- **Their containers** belong to their Stack, so the Stack's actions apply to them, and container actions work as for a native Stack's containers.
+- **Containers still labelled by Komodo, Portainer or Coolify that were not imported** are managed here too: a lone one is a standalone container (edit, duplicate, move, remove), and removal shows one warning line that the other tool may still manage it. A Compose project that is not a Stack yet can be taken over in one step with **Take Over**, from Compose Stacks › **Not Managed Yet** or from any of its containers; it is adopted where it runs, with its files and directory. See [Taking over a running project](STACKS.md#taking-over-a-running-project).
+
+While the other tool still runs, it can recreate containers or undo changes made in WeManageIt. Stop managing the imported Stacks and containers there once they are in WeManageIt.
+
 
 ## API
 

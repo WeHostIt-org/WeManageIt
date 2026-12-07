@@ -439,7 +439,7 @@ export default function HeatmapPanel(props: PanelProps) {
             }}
           />
           <span>{fmtCount(cmax)}</span>
-          <span className="obs-note">
+          <span className="obs-note help-text">
             Stronger colour means a higher count; exact counts are in Show data.
           </span>
         </div>

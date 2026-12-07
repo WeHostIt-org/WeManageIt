@@ -70,7 +70,7 @@ export default function Releases({ site }: { site: Site }) {
       <div className="section-title">
         <div>
           <h1>Releases</h1>
-          <p>
+          <p className={live ? undefined : "help-text"}>
             {live
               ? `${site.container} runs ${live.image.split("/").pop()}, released ${new Date(live.updatedAt).toLocaleString()}.`
               : "Every published change is one commit to the site's branch, then the image built from it."}
@@ -87,8 +87,7 @@ export default function Releases({ site }: { site: Site }) {
       )}
       {releases && releases.length === 0 && (
         <Empty title="Nothing Published Yet">
-          Changes published from the Changes page appear here with their commit
-          and deployment.
+          Publish changes from the Changes page.
         </Empty>
       )}
       {releases && releases.length > 0 && (
