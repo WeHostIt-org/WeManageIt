@@ -2,6 +2,73 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.32.0 — 2026-12-07
+
+### Features
+
+- Add link preview tags and keep clear of phone safe areas ([`5bdcc96b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5bdcc96ba3727fa9c8cb9596af2afe82f1c278d5))
+- Add the Help switch, the Accessibility panel and the Lexend typeface ([`045a1a8b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/045a1a8b6e4c9f1f44d11167c7c56a2b77db6c5e))
+
+### Fixes and improvements
+
+- Pin gorilla/websocket to the commit that fixes GO-2026-6278 ([`e8bdf22c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e8bdf22c2b0b8d05193cebbf01684138ee4ce403))
+- Upgrade go-billy to v5.9.0 for GO-2026-5597 and GO-2026-5490 ([`054589e3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/054589e3afd9905e80429d33638917e2b814315a))
+- Upgrade crewjam/saml to v0.5.2 for GO-2026-6909 ([`4400ac40`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4400ac40179e817812be01497ff5156a12eabaa5))
+- Upgrade gobwas/ws to v1.5.0 for GO-2026-6940 ([`257100d6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/257100d6b740c1090fbcbab05e2bf3157c86d20c))
+- Upgrade OpenTelemetry otel/sdk and otel/trace to v1.47.0 for GO-2026-6974 ([`baf84dad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/baf84dad28773107676b5ae28ab27a4a8a30cc18))
+- Upgrade go-smtp to v0.25.1 for GO-2026-7029 ([`20f57a6c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20f57a6cd619a726b472740604ccb4ec2c4375eb))
+- Keep the first edit to a field after its error shows ([`938672fb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/938672fb8875f09284ea7e75d9c8bf01c2e7305f))
+- Refuse Stack commands on a restricted Server before reading its files ([`4c33abac`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4c33abacc8111074bf3f1a825b31ec00f31741a0))
+- Open the Automation area on Workspace Home again ([`f7aa95e0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f7aa95e0965a92e055b5d973ce4387ec71274604))
+- Let a busy button take a retry as soon as its request answers ([`23747bce`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/23747bced62b36a84a834fdf8eae12edb957998c))
+- Restack list tables as cards on phones ([`9ca322c2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9ca322c2cf444aee78e07052a4a2b382bfc35fb1))
+- Keep the submit button still when leaving a field for it ([`bba840a3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bba840a35c16087adf61b565afe3f557bd1a38a1))
+- Show form errors beside the field they are about ([`21ee7665`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/21ee7665107279dfc6c54edccd8192bfbf06cc32))
+- Wait for a busy database before refusing audited operations ([`78a855fc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/78a855fca83f5aaff288bdb3862e082998ec9a4b))
+- Make System the default colour mode ([`6161a32d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6161a32de5332250be165b6fab45360b93718800))
+- Keep Compose commands that only have a timeout when saving a Stack ([`87b67472`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/87b674726785a9aec3ac2be723d20294a54486e9))
+- Bring the Help switch and accessibility settings to the desktop app ([`3d904ca7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3d904ca7dce2338066cdf193d8427140df71de23))
+- Guard where Stack commands run, moves and agent bundles ([`32b710dc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/32b710dc5271f7ce7ad198d8e4423681d88e4486))
+- Keep an unavailable action's reason out of its name ([`6941c662`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6941c662878f0917a3a258605ea832d092ba8f9c))
+- Keep the header on one row up to 1600px ([`9c450db9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9c450db9bb396cf6be49b86187aade9ebe2e2b1e))
+- Run a Stack's own scripts for Deploy, Update, Pull, Stop and Down ([`00672099`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0067209966c23897a53acdcb0cef339083156ce5))
+- Keep action rows and choices on screen on a phone ([`a5f1a70b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a5f1a70bcd3b0dc8068db30494427a8f4f118180))
+- Let the File Share header wrap on a phone ([`4b92e6ca`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4b92e6cabad21981ab38259bb4678d29d087e22b))
+- Keep the header on one row and its panels on screen ([`97e53c71`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/97e53c71ab2291e3e27f8c195d50c6df5b575c55))
+- Right-align the headers of number columns ([`2fd3a72b`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2fd3a72bb7363e437e42259ee3c04e81b3934811))
+- Take full control of Komodo, Portainer and hand-run Compose projects ([`a5f5b45a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a5f5b45a59d4891373b3b3def83c5f135a735b53))
+- Point Stacks at one chosen repository ([`fa4c689d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fa4c689d3746e9910c9b066e6ec7581993721978))
+- Bring drifted Stacks back in line with Git ([`cc5bec5f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cc5bec5f8aaa253789e6869e9c86c1f8c742eb6f))
+- Show message state with icons and tidy accents, scrollbars and type ([`b2dacba7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b2dacba7f55a3c2728a52b5c9a6179c296e01a04))
+- Align table numbers and tune motion and loading timing ([`db81e55a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/db81e55a0e04d39888eea3dd489d9ea8a2eb3346))
+- Fix the remaining WCAG findings from the design audit ([`b89ed5e9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b89ed5e92d6f55db2d015947e8696c6e2c47d235))
+- Act on several Compose Stacks at once ([`c65950c9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c65950c9ac291b6e888995fdcd5d8aab95db46b3))
+- Cut and hide explanatory text in the remaining pages ([`8e3e9834`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8e3e9834632e0af5c5f0016fedfc982c1d07d5d8))
+- Cut and hide explanatory text from Imports through Swarm ([`94f759d3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/94f759d35713d2361ca375257b3c8da197627117))
+- Cut and hide explanatory text from ACI through Hosts ([`f2d37748`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f2d37748be39c965d5a8df0d706794b62a2982a5))
+- Cut and hide explanatory text in the wordiest areas ([`c7e68d64`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c7e68d64227d396eb920946060eb586576c51408))
+
+### Documentation, tests and tooling
+
+- Record the govulncheck dependency upgrades in the docs ([`f4b6388e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f4b6388e76e9208d4b451f7d5929ee9f362f8294))
+- Fit two browser tests to the combined app ([`44e60617`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/44e60617365888a06b71847713e8048a4e310621))
+- Satisfy clippy in the desktop bulk Stack results ([`dcffe72a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dcffe72adce260508a446b85621668199d3a9671))
+- Turn off time-window grouping in the incidents core test ([`3edca786`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3edca78636660f33dda553d2acce723849ff3e67))
+- Bring the resources browser test in line with Inventory, Compose Stacks and the Accessibility panel ([`636200bd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/636200bd6cbf624fb22b1ed09eebe04f1840b7c0))
+- Wait for container search results through the API before checking the search palette ([`b9e47a52`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b9e47a522a0d9627d4bbdab4b87483348c9a2d55))
+- Set Runbooks test hooks before the background loop starts ([`d0c05e68`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d0c05e68f33cd07d7803beb0884807ef61e7cbef))
+- Regenerate the desktop Graphite theme for the new scrollbar colour ([`ad0ec6b2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ad0ec6b22096532b5f363dc72e7875401355b0ee))
+- Stop the release test reading GitLab CI variables ([`34b2f828`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/34b2f828fa6a4de473e1e090e47ecf6c06035946))
+- Give the plugin chart section time for its first handler call ([`2e42f7ef`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e42f7ef86d3aff5ae4d3a6e47a7f5be57250179))
+- Bring browser tests in line with current pages and controls ([`3021d6b9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/3021d6b99b350cedc8ba688435fe1f9d81070a43))
+- Run the webhook browser test against a local Git repository ([`20e55d1a`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20e55d1a17c278e6f4acef97ba2e8e7c0be96273))
+- Add browser-test helpers for moved pages and a local Git server ([`29adb273`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/29adb2733b2a7f1586bf7370f98ffd4074988adb))
+- Match form labels that carry the Required marker in browser tests ([`9dc89bf6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9dc89bf646e11646823a4b883f094b08790ca90f))
+- Act on several Stacks and move repositories in the desktop app ([`309a876e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/309a876e22b2080ab3b742d65d969900e1fa53f0))
+- Show and edit Stack commands in the desktop client ([`414f6926`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/414f69265a01a80ee4ef2a283f5499053b1d90d6))
+- Document the accessibility audit fixes ([`bc1a7b30`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bc1a7b306d798ac4b528525594c3ec8f1a0d0ca5))
+- Refresh the README, add a contributing guide and commit the changelog with each release ([`a0253176`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a02531767d726665334d8221489d0b1ed5b16722))
+
 ## 1.31.0 — 2026-12-05
 
 ### Features
