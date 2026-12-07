@@ -300,6 +300,7 @@ fn look(ui: &AppWindow) -> Look {
         density: ["compact", "comfortable", "roomy"].get(s.get_density_choice().max(0) as usize).copied().unwrap_or("comfortable"),
         colour_vision: wmi_desktop_core::settings::COLOUR_VISIONS.get(s.get_colour_vision_choice().max(0) as usize).copied().unwrap_or("standard"),
         bolder_text: s.get_bolder_text_choice(),
+        text_size: wmi_desktop_core::settings::TEXT_SIZES.get(s.get_text_size_choice().max(0) as usize).copied().unwrap_or(16),
     }
 }
 

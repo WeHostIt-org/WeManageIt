@@ -215,6 +215,16 @@ fn main() {
         if args.iter().any(|a| a == "--light") {
             state.set_theme_choice(1);
         }
+        // --text-size large|largest and --show-help show any demo page at
+        // that text size, or with the explanations on.
+        match arg(&args, "--text-size").as_deref() {
+            Some("large") => state.set_text_size_choice(1),
+            Some("largest") => state.set_text_size_choice(2),
+            _ => {}
+        }
+        if args.iter().any(|a| a == "--show-help") {
+            state.set_help_choice(true);
+        }
         // --area-open shows the Workspace Area menu open.
         if args.iter().any(|a| a == "--area-open") {
             state.set_area_open(true);
@@ -468,6 +478,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
         });
         state.set_colour_vision_choice(settings.colour_vision() as i32);
         state.set_bolder_text_choice(settings.bolder_text);
+        state.set_text_size_choice(settings.text_size_step() as i32);
         state.set_help_choice(settings.help);
     }
     state.set_reduce_motion(wmi_desktop_platform::reduce_motion());
@@ -496,6 +507,7 @@ fn wire(app: &Rc<App>, ui: &AppWindow) {
             });
             settings.set_colour_vision(s.get_colour_vision_choice().max(0) as usize);
             settings.bolder_text = s.get_bolder_text_choice();
+            settings.set_text_size_step(s.get_text_size_choice().max(0) as usize);
             settings.help = s.get_help_choice();
         }
         a.save_settings();

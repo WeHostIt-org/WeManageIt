@@ -34,7 +34,7 @@ cargo run -p wemanageit-desktop
 
 `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|backups|restore|status|incident|oncall|changes|approvals|fleets|vulnerabilities|software|compliance|fail2ban|account|identity|procedures|runbooks|schedules|triggers|workers|checkouts|builds|runners|gitops|syncs|promotions|delivery|connections|storage|datatables|flows|dashboards|explore|metrics|logs|traces|profiles|rules|silences|slos|cost|shares|share-users|protocols|file-connections|incident-rules|inbound|incident-reports|incidents-overview|incident-settings|status-overview|vantage|status-settings|docker-sockets|uptime-import|notify-overview|notify-events|event-types|notify-sources|notify-routes|notify-templates|notify-add-ons|notify-settings|my-notifications|channels|subscribers|deliveries|marketplace|api|registries|git|webhooks|shared-configuration|import|workspace|folders|trash|workspace-settings|apps|ai-usage|pipelines|dependencies|http-routes|versions|resources|environments|activity|ingestion|telemetry-storage|correlations|snapshots|sites|web-views|inbox|alerts|about|search|appearance|light` (a page name such as `identity:3` opens that tab of a list-and-detail page) shows a page with sample data and no
 server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
-quit, and `--light` to show it in the light theme.
+quit, `--light` to show it in the light theme, `--text-size large` or `--text-size largest` to show it at that text size, and `--show-help` to show it with Help on.
 
 In debug builds, `--test-core http://127.0.0.1:5180 --web-page /#Registries`
 signs in to a local test server with the test session `desktop-test-session`

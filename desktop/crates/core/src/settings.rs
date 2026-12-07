@@ -92,6 +92,10 @@ pub struct Settings {
     pub colour_vision: String,
     /// Bolder Text lifts the regular weight.
     pub bolder_text: bool,
+    /// Text Size as the web's root size in pixels: 16 Standard, 18 Large or
+    /// 20 Largest. Anything else (0 in an older file) reads as Standard.
+    /// See [`Settings::text_size_step`].
+    pub text_size: u32,
     /// Help shows the explanations on each page; off hides them.
     pub help: bool,
     /// A public latest-release API to read updates from; empty asks the
@@ -120,6 +124,10 @@ pub enum Motion {
 
 /// The colour vision types the status colours can be set for, as the web's.
 pub const COLOUR_VISIONS: [&str; 5] = ["standard", "protan", "deutan", "tritan", "mono"];
+
+/// The Text Size steps, as the web's Accessibility panel: the root size in
+/// pixels for Standard, Large and Largest.
+pub const TEXT_SIZES: [u32; 3] = [16, 18, 20];
 
 impl Settings {
     /// The Spacing choice. A file from before Roomy has only `compact`.
@@ -177,6 +185,15 @@ impl Settings {
 
     pub fn set_colour_vision(&mut self, i: usize) {
         self.colour_vision = COLOUR_VISIONS.get(i).copied().unwrap_or("standard").into();
+    }
+
+    /// The Text Size step: 0 Standard, 1 Large, 2 Largest.
+    pub fn text_size_step(&self) -> usize {
+        TEXT_SIZES.iter().position(|s| *s == self.text_size).unwrap_or(0)
+    }
+
+    pub fn set_text_size_step(&mut self, i: usize) {
+        self.text_size = TEXT_SIZES.get(i).copied().unwrap_or(16);
     }
 
     /// Reads settings from `path`. A missing file gives defaults; an
@@ -318,6 +335,7 @@ mod tests {
         assert_eq!(back.density(), Density::Roomy);
         assert_eq!(back.motion(), Some(Motion::Full));
         assert_eq!(back.colour_vision, "tritan");
+        assert_eq!(back.text_size_step(), 0);
         s.set_density(Density::Compact);
         s.set_motion(Some(Motion::Minimal));
         assert!(s.compact && s.reduce_motion);
@@ -326,6 +344,20 @@ mod tests {
         // A value from a later version reads as the default, not an error.
         let s: Settings = serde_json::from_str(r#"{"density":"huge","motion":"wild","colourVision":"x"}"#).unwrap();
         assert_eq!((s.density(), s.motion(), s.colour_vision()), (Density::Comfortable, None, 0));
+    }
+
+    #[test]
+    fn text_size_round_trips_as_the_web_size() {
+        let mut s = Settings::default();
+        assert_eq!(s.text_size_step(), 0);
+        s.set_text_size_step(2);
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(text.contains("\"textSize\":20"), "{text}");
+        let back: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.text_size_step(), 2);
+        // A size the desktop has no step for reads as Standard.
+        let s: Settings = serde_json::from_str(r#"{"textSize":28}"#).unwrap();
+        assert_eq!(s.text_size_step(), 0);
     }
 
     #[test]

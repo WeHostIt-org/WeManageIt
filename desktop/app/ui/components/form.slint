@@ -50,7 +50,7 @@ component FieldLabel inherits HorizontalLayout {
 // The web's field help (.field small, 14px).
 component Hint inherits Text {
     color: Graphite.secondary;
-    font-size: 14px;
+    font-size: Tokens.scaled(14px);
     wrap: word-wrap;
 }
 
@@ -79,7 +79,7 @@ component FieldRow inherits VerticalLayout {
                 Text {
                     text: f.label;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-weight: 700;
                     wrap: word-wrap;
                 }
@@ -88,14 +88,14 @@ component FieldRow inherits VerticalLayout {
                     Text {
                         text: f.hint;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         vertical-alignment: center;
                     }
                     if f.tag != "": Text {
                         text: f.tag;
                         color: Graphite.foreground;
                         font-family: Tokens.mono;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                 }
@@ -118,7 +118,7 @@ component FieldRow inherits VerticalLayout {
                         width: bt.preferred-width + 31px;
                         background: Tokens.neutral-tint;
                         border-radius: 4px;
-                        height: 26px;
+                        height: Tokens.scaled(26px);
                         HorizontalLayout {
                             padding-left: 8px;
                             padding-right: 8px;
@@ -135,7 +135,7 @@ component FieldRow inherits VerticalLayout {
                             bt := Text {
                                 text: f.button;
                                 color: Graphite.secondary;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 vertical-alignment: center;
                             }
                         }
@@ -165,7 +165,7 @@ component FieldRow inherits VerticalLayout {
     if f.item == 2: Text {
         text: f.label;
         color: Graphite.foreground;
-        font-size: 16px;
+        font-size: Tokens.scaled(16px);
         font-weight: 700;
     }
     // A fieldset legend on its frame's top border.
@@ -174,14 +174,14 @@ component FieldRow inherits VerticalLayout {
         padding-left: -6px;
         Rectangle {
             width: lg.preferred-width + 10px;
-            height: 22px;
+            height: Tokens.scaled(22px);
             background: Graphite.panel;
             lg := Text {
                 x: 5px;
                 text: f.label;
                 // The web's Observe fieldsets (ox-pairs): a quiet legend.
                 color: AppState.form-left ? Graphite.secondary : Graphite.foreground;
-                font-size: AppState.form-left ? 14px : 15px;
+                font-size: AppState.form-left ? Tokens.scaled(14px) : Tokens.scaled(15px);
                 font-weight: AppState.form-left ? 400 : 700;
                 vertical-alignment: center;
             }
@@ -193,7 +193,7 @@ component FieldRow inherits VerticalLayout {
         Text {
             text: f.label;
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 700;
             vertical-alignment: center;
         }
@@ -221,13 +221,13 @@ component FieldRow inherits VerticalLayout {
                 Text {
                     text: h;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                 }
                 property <int> ft: f.table-tones.length > hi ? f.table-tones[hi] : 0;
                 if ft < 10 || ft > 18: Text {
                     text: f.table.length > 0 ? f.table[0][hi] : "";
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-family: ft == 2 ? Tokens.mono : Tokens.font;
                     wrap: word-wrap;
                 }
@@ -235,14 +235,14 @@ component FieldRow inherits VerticalLayout {
                 if ft >= 10 && ft <= 13: HorizontalLayout {
                     alignment: start;
                     Rectangle {
-                        height: 22px;
+                        height: Tokens.scaled(22px);
                         width: fb.preferred-width + 16px;
                         border-radius: 11px;
                         background: ft == 11 ? Tokens.good-tint : Tokens.neutral-tint;
                         fb := Text {
                             text: "•  " + (f.table.length > 0 ? f.table[0][hi] : "");
                             color: ft == 11 ? Tokens.good : ft == 12 ? Tokens.warn : ft == 13 ? Tokens.bad : Graphite.secondary;
-                            font-size: 12px;
+                            font-size: Tokens.scaled(12px);
                             font-weight: 600;
                         }
                     }
@@ -275,7 +275,7 @@ component FieldRow inherits VerticalLayout {
                     Text {
                         text: f.table.length > 0 ? f.table[0][hi] : "";
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                 }
             }
@@ -288,7 +288,7 @@ component FieldRow inherits VerticalLayout {
     if f.item == 9 && f.label != "": Text {
         text: f.label;
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
     }
     // Output in a light box (item 9), as the web's pre blocks.
     if f.item == 9: Rectangle {
@@ -302,7 +302,7 @@ component FieldRow inherits VerticalLayout {
             text: f.hint;
             color: Graphite.foreground;
             font-family: Tokens.mono;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
     }
@@ -311,7 +311,7 @@ component FieldRow inherits VerticalLayout {
     if f.item == 13 && f.hint != "": Text {
         text: f.hint;
         color: Graphite.foreground;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
     // A wizard's steps (item 23), as the web's ox-steps: the notes in a
@@ -325,7 +325,7 @@ component FieldRow inherits VerticalLayout {
                 text: o;
                 color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
                 font-weight: oi == f.chosen ? 650 : 400;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
             }
         }
         Rectangle {
@@ -336,7 +336,7 @@ component FieldRow inherits VerticalLayout {
     if f.item == 6 && f.hint != "": Text {
         text: f.hint;
         color: Graphite.muted;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
     // A line of boxes (20) draws its name in the line.
@@ -384,7 +384,7 @@ component FieldRow inherits VerticalLayout {
             width: parent.width - 30px;
             text: f.hint;
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
     }
@@ -423,7 +423,7 @@ component FieldRow inherits VerticalLayout {
                 if ci < f.chips.length - 1: Text {
                     text: "·";
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     vertical-alignment: center;
                 }
             }
@@ -437,7 +437,7 @@ component FieldRow inherits VerticalLayout {
                     width: parent.width;
                     text: @markdown("\{f.hint}**\{f.placeholder}**\{f.value}");
                     default-color: Graphite.foreground;
-                    default-font-size: 15px;
+                    default-font-size: Tokens.scaled(15px);
                 }
                 clt := Text {
                     visible: f.placeholder == "";
@@ -447,7 +447,7 @@ component FieldRow inherits VerticalLayout {
                     // Measured with the bold part too, so the box fits it.
                     text: (f.label != "" ? f.label + " " : "") + f.hint + f.placeholder + f.value;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -470,7 +470,7 @@ component FieldRow inherits VerticalLayout {
             if f.options.length == 0: Text {
                 text: f.placeholder;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
             }
             for o[oi] in f.options: Rectangle {
                 border-radius: 5px;
@@ -484,12 +484,12 @@ component FieldRow inherits VerticalLayout {
                     Text {
                         text: o;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                     }
                     if oi < f.notes.length && f.notes[oi] != "": Text {
                         text: f.notes[oi];
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                 }
                 ta := PressArea {
@@ -516,7 +516,7 @@ component FieldRow inherits VerticalLayout {
             if f.notes.length == 0: Text {
                 text: f.hint;
                 color: Tokens.code-ink;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
             }
             for l[li] in f.notes: Rectangle {
                 property <int> tone: li < f.table-tones.length ? f.table-tones[li] : 0;
@@ -529,7 +529,7 @@ component FieldRow inherits VerticalLayout {
                     color: parent.tone == 1 ? Graphite.foreground : parent.tone == 2 ? Tokens.bad : parent.tone == 3 ? Tokens.code-tag-ink : Tokens.code-ink;
                     font-italic: parent.tone == 3;
                     font-family: Tokens.mono;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     wrap: word-wrap;
                 }
             }
@@ -558,14 +558,14 @@ component FieldRow inherits VerticalLayout {
                 if r.length > 1 && r[1] != "": Text {
                     text: r[1];
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                     wrap: word-wrap;
                 }
                 if r.length > 2 && r[2] != "": Text {
                     text: r[2];
                     color: Graphite.foreground;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     vertical-alignment: center;
                 }
             }
@@ -611,13 +611,13 @@ component FieldRow inherits VerticalLayout {
                     Text {
                         text: f.label;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         vertical-alignment: center;
                     }
                     Text {
                         text: f.hint;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 700;
                         vertical-alignment: center;
                     }
@@ -632,7 +632,7 @@ component FieldRow inherits VerticalLayout {
             if f.on && f.about != "": Text {
                 text: f.about;
                 color: Graphite.muted;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
             if f.on: Rectangle {
@@ -643,7 +643,7 @@ component FieldRow inherits VerticalLayout {
                     if f.notes.length == 0: Text {
                         text: "No differences.";
                         color: Tokens.code-ink;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                     for l[li] in f.notes: Rectangle {
                         property <int> tone: li < f.table-tones.length ? f.table-tones[li] : 0;
@@ -656,7 +656,7 @@ component FieldRow inherits VerticalLayout {
                             color: parent.tone == 1 ? Graphite.foreground : parent.tone == 2 ? Tokens.bad : parent.tone == 3 ? Tokens.code-tag-ink : Tokens.code-ink;
                             font-italic: parent.tone == 3;
                             font-family: Tokens.mono;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             wrap: word-wrap;
                         }
                     }
@@ -676,19 +676,19 @@ component FieldRow inherits VerticalLayout {
             Text {
                 text: f.label;
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 700;
             }
             Text {
                 text: f.hint;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
             if f.about != "": Text {
                 text: f.about;
                 color: Graphite.foreground;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
         }
@@ -704,7 +704,7 @@ component FieldRow inherits VerticalLayout {
                 text: f.tag;
                 color: Graphite.secondary;
                 font-family: Tokens.mono;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 600;
             }
         }
@@ -804,7 +804,7 @@ component FieldRow inherits VerticalLayout {
     // box growing with what it holds.
     if f.kind == 2 && f.mono && f.tag != "": VerticalLayout {
         if f.tag != "": Rectangle {
-            height: 44px;
+            height: Tokens.scaled(44px);
             background: Tokens.code-bar;
             border-top-left-radius: 7px;
             border-top-right-radius: 7px;
@@ -815,7 +815,7 @@ component FieldRow inherits VerticalLayout {
                     text: f.label;
                     color: Tokens.code-bar-ink;
                     font-family: Tokens.mono;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
                 Rectangle {
@@ -825,7 +825,7 @@ component FieldRow inherits VerticalLayout {
                     text: f.tag;
                     color: Tokens.code-tag-ink;
                     font-family: Tokens.mono;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
             }
@@ -848,7 +848,7 @@ component FieldRow inherits VerticalLayout {
                 color: Tokens.code-ink;
                 selection-background-color: Graphite.cyan.with-alpha(0.35);
                 font-family: Tokens.mono;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 accessible-label: f.label;
                 edited => {
                     AppState.form-edited(step, self.text);
@@ -864,7 +864,7 @@ component FieldRow inherits VerticalLayout {
             width: parent.width;
             height: parent.height;
             font-family: f.mono ? Tokens.mono : "";
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             text: f.value;
             placeholder-text: f.placeholder;
             // A disabled code box is read-only but readable (the web's
@@ -894,14 +894,14 @@ component FieldRow inherits VerticalLayout {
             horizontal-stretch: 0;
             text: f.label;
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 700;
             vertical-alignment: center;
         }
         // Each box takes its share of the line, whatever its own size, or
         // its own width.
         for c in f.cells: HorizontalLayout {
-            property <length> own: c.px * 1px + (c.lead != "" ? lw.width + 6px : 0px);
+            property <length> own: Tokens.scaled(c.px * 1px) + (c.lead != "" ? lw.width + 6px : 0px);
             horizontal-stretch: c.px > 0 ? 0 : c.weight;
             min-width: c.px > 0 ? self.own : 0px;
             preferred-width: c.px > 0 ? self.own : 0px;
@@ -909,10 +909,10 @@ component FieldRow inherits VerticalLayout {
             spacing: 6px;
             lw := Text {
                 visible: c.lead != "";
-                width: c.lead == "" ? 0px : c.lead-w > 0 ? c.lead-w * 1px : self.preferred-width;
+                width: c.lead == "" ? 0px : c.lead-w > 0 ? Tokens.scaled(c.lead-w * 1px) : self.preferred-width;
                 text: c.lead;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
                 vertical-alignment: center;
             }
@@ -922,7 +922,7 @@ component FieldRow inherits VerticalLayout {
                 if c.above: Text {
                     text: c.label;
                     color: Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                 }
                 Rectangle {
                     height: Tokens.control-height;
@@ -1013,7 +1013,7 @@ component FieldRow inherits VerticalLayout {
                 width: orow.text-w;
                 text: f.label;
                 color: f.across ? Graphite.secondary : Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 700;
                 wrap: word-wrap;
             }
@@ -1023,7 +1023,7 @@ component FieldRow inherits VerticalLayout {
                 width: orow.text-w;
                 text: f.hint;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
             TouchArea {
@@ -1066,7 +1066,7 @@ component FieldRow inherits VerticalLayout {
             horizontal-stretch: 1;
             text: f.label;
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             wrap: word-wrap;
             vertical-alignment: center;
             accessible-role: AccessibleRole.none;
@@ -1130,7 +1130,7 @@ component FieldRow inherits VerticalLayout {
                 text: st >= 10 && st < 20 ? "•  " + c : c;
                 color: st == 11 || st == 26 ? Tokens.good : st == 12 ? Tokens.warn : st == 13 || st == 27 ? Tokens.bad : (st >= 20 && st < 23) ? Graphite.cyan : (st == 3 || st == 4 || st == 10 || st == 23) ? Graphite.secondary : Graphite.foreground;
                 font-family: st == 2 || st == 3 || st == 20 ? Tokens.mono : "";
-                font-size: st == 5 ? 15px : st == 2 || st == 3 ? 15px : st == 4 || st == 23 || (st >= 10 && st < 20) ? 13px : 14px;
+                font-size: st == 5 ? Tokens.scaled(15px) : st == 2 || st == 3 ? Tokens.scaled(15px) : st == 4 || st == 23 || (st >= 10 && st < 20) ? Tokens.scaled(13px) : Tokens.scaled(14px);
                 font-weight: st == 1 || st == 5 || st == 20 ? 700 : st >= 10 && st < 20 ? 600 : 400;
                 vertical-alignment: center;
             }
@@ -1170,7 +1170,7 @@ component FieldRow inherits VerticalLayout {
                         wrap: word-wrap;
                         text: h;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 500;
                     }
                 }
@@ -1230,7 +1230,7 @@ component FieldRow inherits VerticalLayout {
                             Text {
                                 text: c;
                                 color: Math.mod(mark, 2) == 1 ? Tokens.link : Graphite.foreground;
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 vertical-alignment: center;
                                 Press {
                                     label: c;
@@ -1245,7 +1245,7 @@ component FieldRow inherits VerticalLayout {
                         if ci == 0 && Math.mod(mark, 2) == 1 && Math.mod(Math.floor(mark / 4), 4) == 0: Text {
                             text: c;
                             color: Tokens.link;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             wrap: word-wrap;
                             Press {
                                 label: c;
@@ -1260,7 +1260,7 @@ component FieldRow inherits VerticalLayout {
                             color: Graphite.foreground;
                             property <bool> mono: Math.mod(Math.floor(f.rows / Math.pow(2, ci)), 2) == 1;
                             font-family: mono ? Tokens.mono : "";
-                            font-size: mono ? 13px : 14px;
+                            font-size: mono ? Tokens.scaled(13px) : Tokens.scaled(14px);
                             font-weight: ci == 0 && f.table-tones.length > 0 && f.table-button == "" ? 700 : 400;
                             wrap: word-wrap;
                             vertical-alignment: center;
@@ -1268,7 +1268,7 @@ component FieldRow inherits VerticalLayout {
                         if f.table-details.length > ri && f.table-details[ri].length > ci && f.table-details[ri][ci] != "": Text {
                             text: f.table-details[ri][ci];
                             color: Graphite.secondary;
-                            font-size: 12px;
+                            font-size: Tokens.scaled(12px);
                             wrap: word-wrap;
                         }
                         }
@@ -1276,7 +1276,7 @@ component FieldRow inherits VerticalLayout {
                             alignment: center;
                             spacing: 4px;
                             Rectangle {
-                                height: 22px;
+                                height: Tokens.scaled(22px);
                                 width: tb.preferred-width + 16px;
                                 border-radius: 11px;
                                 background: f.table-tones[ri] == 1 ? Tokens.good-tint : Tokens.neutral-tint;
@@ -1284,14 +1284,14 @@ component FieldRow inherits VerticalLayout {
                                 tb := Text {
                                     text: "•  " + c;
                                     color: f.table-tones[ri] == 1 ? Tokens.good : f.table-tones[ri] == 2 ? Tokens.warn : f.table-tones[ri] == 3 ? Tokens.bad : Graphite.secondary;
-                                    font-size: 12px;
+                                    font-size: Tokens.scaled(12px);
                                     font-weight: 600;
                                 }
                             }
                             if f.table-notes.length > ri && f.table-notes[ri] != "": Text {
                                 text: f.table-notes[ri];
                                 color: Graphite.secondary;
-                                font-size: 12px;
+                                font-size: Tokens.scaled(12px);
                             }
                         }
                     }
@@ -1320,7 +1320,7 @@ component FieldRow inherits VerticalLayout {
             Text {
                 text: f.placeholder;
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 vertical-alignment: center;
             }
         }
@@ -1341,7 +1341,7 @@ component FieldRow inherits VerticalLayout {
             text: f.label;
             color: Graphite.foreground;
             font-family: f.mono ? Tokens.mono : "";
-            font-size: f.mono ? 13px : 14px;
+            font-size: f.mono ? Tokens.scaled(13px) : Tokens.scaled(14px);
             font-weight: AppState.form-settings && !f.mono ? 700 : 400;
             wrap: word-wrap;
             vertical-alignment: center;
@@ -1418,7 +1418,7 @@ component FieldRow inherits VerticalLayout {
             if ci < f.chips.length: HorizontalLayout {
                 alignment: start;
                 spacing: 8px;
-                height: 40px;
+                height: Tokens.scaled(40px);
                 CheckBox {
                     text: "";
                     checked: c.on;
@@ -1437,7 +1437,7 @@ component FieldRow inherits VerticalLayout {
                 Text {
                     text: c.label;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
             }
@@ -1506,7 +1506,7 @@ component FieldRow inherits VerticalLayout {
                     segt := Text {
                         text: o;
                         color: oi == f.chosen ? Graphite.cyan : Graphite.secondary;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 600;
                     }
                     TouchArea {
@@ -1529,7 +1529,7 @@ component FieldRow inherits VerticalLayout {
         Text {
             text: f.label;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             font-weight: 600;
         }
         VerticalLayout {
@@ -1548,7 +1548,7 @@ component FieldRow inherits VerticalLayout {
                     pill := Rectangle {
                         x: 0px;
                         width: pl.preferred-width + 24px;
-                        height: 37px;
+                        height: Tokens.scaled(37px);
                         border-width: 1px;
                         border-radius: 7px;
                         border-color: oi == f.chosen ? Graphite.secondary : Graphite.edge;
@@ -1571,7 +1571,7 @@ component FieldRow inherits VerticalLayout {
                             Text {
                                 text: o;
                                 color: Graphite.foreground;
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 vertical-alignment: center;
                             }
                         }
@@ -1602,13 +1602,13 @@ component FieldRow inherits VerticalLayout {
             x: 8px;
             y: 0px;
             width: legend.preferred-width + 12px;
-            height: 20px;
+            height: Tokens.scaled(20px);
             background: Graphite.panel;
             legend := Text {
                 x: 6px;
                 text: f.label;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 600;
                 vertical-alignment: center;
             }
@@ -1628,7 +1628,7 @@ component FieldRow inherits VerticalLayout {
                 for o[oi] in f.options: Rectangle {
                     visible: oi < f.wrap.length && f.wrap[oi] == line;
                     width: self.visible ? ol.preferred-width + 18px : 0px;
-                    height: 22px;
+                    height: Tokens.scaled(22px);
                     accessible-role: AccessibleRole.radio-button;
                     accessible-label: o;
                     accessible-checked: oi == f.chosen;
@@ -1648,7 +1648,7 @@ component FieldRow inherits VerticalLayout {
                         Text {
                             text: o;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             vertical-alignment: center;
                         }
                     }
@@ -1706,14 +1706,14 @@ component FieldRow inherits VerticalLayout {
                         if card.real: Text {
                             text: f.options[card.oi];
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             font-weight: 700;
                             wrap: word-wrap;
                         }
                         if card.oi < f.notes.length && f.notes[card.oi] != "": Text {
                             text: f.notes[card.oi];
                             color: Graphite.secondary;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             wrap: word-wrap;
                         }
                     }
@@ -1740,7 +1740,7 @@ component FieldRow inherits VerticalLayout {
             accessible-checked: oi == f.chosen;
             HorizontalLayout {
                 y: 0px;
-                height: 22px;
+                height: Tokens.scaled(22px);
                 spacing: 9px;
                 VerticalLayout {
                     alignment: center;
@@ -1757,7 +1757,7 @@ component FieldRow inherits VerticalLayout {
                 Text {
                     text: o;
                     color: Graphite.foreground;
-                    font-size: Tokens.small-font + 1px;
+                    font-size: Tokens.small-font + Tokens.scaled(1px);
                     vertical-alignment: center;
                 }
                 Rectangle {
@@ -1787,7 +1787,7 @@ component FieldRow inherits VerticalLayout {
         spacing: 22px;
         alignment: start;
         for o[oi] in f.options: Rectangle {
-            height: 22px;
+            height: Tokens.scaled(22px);
             accessible-role: AccessibleRole.radio-button;
             accessible-label: o;
             accessible-checked: oi == f.chosen;
@@ -1807,7 +1807,7 @@ component FieldRow inherits VerticalLayout {
                 Text {
                     text: o;
                     color: Graphite.foreground;
-                    font-size: Tokens.small-font + 1px;
+                    font-size: Tokens.small-font + Tokens.scaled(1px);
                     vertical-alignment: center;
                 }
             }
@@ -1835,7 +1835,7 @@ component FieldRow inherits VerticalLayout {
     if f.error != "": Text {
         text: f.error;
         color: Tokens.bad;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         wrap: word-wrap;
     }
     // A check box's hint sits under its words, as the web's.
@@ -1877,7 +1877,7 @@ export component FormBody inherits VerticalLayout {
                 // written, never uppercase or tracked.
                 text: g.title;
                 color: Graphite.foreground;
-                font-size: 12.5px;
+                font-size: Tokens.scaled(12.5px);
                 font-weight: 600;
             }
             HorizontalLayout {
@@ -1887,7 +1887,7 @@ export component FormBody inherits VerticalLayout {
                 for it in g.items: Text {
                     text: it;
                     color: jt.has-hover ? Graphite.cyan : Graphite.foreground;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 600;
                     accessible-role: AccessibleRole.button;
                     jt := PressArea {
@@ -1962,11 +1962,11 @@ export component FormBody inherits VerticalLayout {
             if AppState.form-settings && f.card != "": VerticalLayout {
                 HorizontalLayout {
                     padding-left: 20px;
-                    height: 54px;
+                    height: Tokens.scaled(54px);
                     Text {
                         text: f.card;
                         color: Graphite.foreground;
-                        font-size: 17px;
+                        font-size: Tokens.scaled(17px);
                         font-weight: 700;
                         vertical-alignment: center;
                     }
@@ -1982,20 +1982,20 @@ export component FormBody inherits VerticalLayout {
                 HorizontalLayout {
                     padding-left: 18px;
                     padding-right: 18px;
-                    height: 50px;
+                    height: Tokens.scaled(50px);
                     spacing: 12px;
                     Text {
                         horizontal-stretch: 1;
                         text: f.label;
                         color: Graphite.foreground;
-                        font-size: 16px;
+                        font-size: Tokens.scaled(16px);
                         font-weight: 700;
                         vertical-alignment: center;
                     }
                     if f.hint != "": Text {
                         text: f.hint;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                 }
@@ -2025,14 +2025,14 @@ export component FormBody inherits VerticalLayout {
                         st := Text {
                         text: f.setting;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 700;
                         wrap: word-wrap;
                     }
                     if f.about != "": Text {
                         text: f.about;
                         color: Graphite.foreground;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         wrap: word-wrap;
                     }
                     }
@@ -2189,7 +2189,7 @@ export component FormBody inherits VerticalLayout {
             Text {
                 text: AppState.form-aside;
                 color: Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
             if AppState.form-aside-code != "": VerticalLayout {
@@ -2203,7 +2203,7 @@ export component FormBody inherits VerticalLayout {
                         text: AppState.form-aside-code;
                         color: Graphite.foreground;
                         font-family: Tokens.mono;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                 }
             }
@@ -2279,7 +2279,7 @@ export component FormPanel inherits Rectangle {
                     horizontal-stretch: AppState.form-tag == "" ? 1 : 0;
                     text: AppState.form-title;
                     color: Graphite.foreground;
-                    font-size: 19px;
+                    font-size: Tokens.scaled(19px);
                     font-weight: 700;
                     wrap: word-wrap;
                     vertical-alignment: center;
@@ -2288,7 +2288,7 @@ export component FormPanel inherits Rectangle {
                 if AppState.form-tag != "": VerticalLayout {
                     alignment: center;
                     Rectangle {
-                        height: 24px;
+                        height: Tokens.scaled(24px);
                         width: tg.preferred-width + 16px;
                         border-radius: 6px;
                         border-width: 1px;
@@ -2297,7 +2297,7 @@ export component FormPanel inherits Rectangle {
                         tg := Text {
                             text: AppState.form-tag;
                             color: Graphite.secondary;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 600;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -2409,7 +2409,7 @@ export component FormDialog inherits Rectangle {
                         spacing: 2px;
                         for o[oi] in AppState.form-fields[0].options: Rectangle {
                             property <bool> on: oi == AppState.form-fields[0].chosen;
-                            height: 40px;
+                            height: Tokens.scaled(40px);
                             border-radius: Tokens.radius;
                             border-width: self.on ? 1px : 0px;
                             border-color: Graphite.cyan;
@@ -2420,7 +2420,7 @@ export component FormDialog inherits Rectangle {
                             Text {
                                 text: o;
                                 color: parent.on ? Graphite.cyan : Graphite.foreground;
-                                font-size: 15px;
+                                font-size: Tokens.scaled(15px);
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                             }
@@ -2475,7 +2475,7 @@ export component FormDialog inherits Rectangle {
                             horizontal-stretch: 1;
                             text: AppState.form-title;
                             color: Graphite.foreground;
-                            font-size: 21px;
+                            font-size: Tokens.scaled(21px);
                             font-weight: 700;
                             wrap: word-wrap;
                         }
@@ -2552,7 +2552,7 @@ export component SecretDialog inherits Rectangle {
                 Text {
                     text: AppState.secret-title;
                     color: Graphite.foreground;
-                    font-size: 21px;
+                    font-size: Tokens.scaled(21px);
                     font-weight: 700;
                     wrap: word-wrap;
                 }
@@ -2574,7 +2574,7 @@ export component SecretDialog inherits Rectangle {
                         text: AppState.secret-value;
                         color: Graphite.foreground;
                         font-family: "Consolas";
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         wrap: char-wrap;
                         accessible-role: AccessibleRole.text;
                         accessible-label: "Secret";

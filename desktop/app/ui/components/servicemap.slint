@@ -52,7 +52,7 @@ component Layer inherits HorizontalLayout {
     Text {
         text: root.text;
         color: Graphite.foreground;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         vertical-alignment: center;
         TouchArea {
             mouse-cursor: pointer;
@@ -137,7 +137,7 @@ component Graph inherits Rectangle {
             y: (l.y - 10) * root.k * 1px;
             text: l.text;
             color: Graphite.secondary;
-            font-size: 10px * root.k;
+            font-size: Tokens.scaled(10px) * root.k;
         }
         for n[i] in AppState.sm-nodes: Rectangle {
             x: n.x * root.k * 1px;
@@ -171,7 +171,7 @@ component Graph inherits Rectangle {
                 y: 7px * root.k;
                 text: n.title;
                 color: Graphite.foreground;
-                font-size: 13px * root.k;
+                font-size: Tokens.scaled(13px) * root.k;
                 font-weight: 600;
             }
             Text {
@@ -179,21 +179,21 @@ component Graph inherits Rectangle {
                 y: 27px * root.k;
                 text: n.kind;
                 color: Graphite.secondary;
-                font-size: 11px * root.k;
+                font-size: Tokens.scaled(11px) * root.k;
             }
             if n.health != "": Text {
                 x: parent.width - self.width - 8px * root.k;
                 y: 27px * root.k;
                 text: n.health;
                 color: SmIcons.tone(n.tone);
-                font-size: 11px * root.k;
+                font-size: Tokens.scaled(11px) * root.k;
             }
             if n.badge != "": Text {
                 x: parent.width - self.width - 8px * root.k;
                 y: 7px * root.k;
                 text: n.badge;
                 color: Graphite.secondary;
-                font-size: 11px * root.k;
+                font-size: Tokens.scaled(11px) * root.k;
             }
             PressArea {
                 mouse-cursor: pointer;
@@ -221,7 +221,7 @@ component Graph inherits Rectangle {
             if n < 2: Text {
                 text: g;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }
@@ -264,7 +264,7 @@ component MapTable inherits Rectangle {
                     preferred-width: 0px;
                     text: h;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 700;
                     vertical-alignment: center;
                 }
@@ -288,7 +288,7 @@ component MapTable inherits Rectangle {
                     text: r.name;
                     vertical-alignment: center;
                     color: Tokens.link;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                 }
                 Text {
                     horizontal-stretch: 1;
@@ -297,7 +297,7 @@ component MapTable inherits Rectangle {
                     text: r.kind;
                     vertical-alignment: center;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                 }
                 Text {
                     horizontal-stretch: 1;
@@ -306,7 +306,7 @@ component MapTable inherits Rectangle {
                     text: r.health;
                     vertical-alignment: center;
                     color: SmIcons.tone(r.tone);
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                 }
                 Text {
                     horizontal-stretch: 2;
@@ -315,7 +315,7 @@ component MapTable inherits Rectangle {
                     text: r.rels;
                     vertical-alignment: center;
                     color: Graphite.foreground;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     overflow: elide;
                 }
             }
@@ -337,7 +337,7 @@ component Side inherits Rectangle {
         Text {
             text: AppState.sm-side-title;
             color: Tokens.link;
-            font-size: 21px;
+            font-size: Tokens.scaled(21px);
             font-weight: 700;
             wrap: word-wrap;
             Press {
@@ -351,41 +351,41 @@ component Side inherits Rectangle {
         Text {
             text: AppState.sm-side-kind;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
         Text {
             text: AppState.sm-side-health;
             color: SmIcons.tone(AppState.sm-side-health-tone);
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
         }
         Text {
             text: AppState.sm-side-crit;
             color: SmIcons.tone(AppState.sm-side-crit-tone);
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             font-weight: AppState.sm-side-crit-tone > 0 ? 600 : 400;
         }
         for l in AppState.sm-side-lines: Text {
             text: l;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
         if AppState.sm-side-changed != "": Text {
             text: AppState.sm-side-changed;
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
         }
         Text {
             text: "Relationships Here";
             color: Graphite.foreground;
-            font-size: 16px;
+            font-size: Tokens.scaled(16px);
             font-weight: 700;
         }
         for r in AppState.sm-side-rels: Text {
             text: "•  " + r;
             color: Graphite.foreground;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
         HorizontalLayout {
@@ -401,7 +401,7 @@ component Side inherits Rectangle {
             Text {
                 text: "Open";
                 color: Tokens.link;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 vertical-alignment: center;
                 Press {
                     label: "Open";
@@ -432,7 +432,7 @@ export component ServiceMapBody inherits VerticalLayout {
             Text {
                 text: "Focused on " + AppState.sm-focus-name;
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 600;
                 vertical-alignment: center;
             }
@@ -549,7 +549,7 @@ export component ServiceMapBody inherits VerticalLayout {
     if AppState.sm-truncated: Text {
         text: "The map shows the 1,500 most critical assets; narrow it with filters or focus.";
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
     }
     if AppState.sm-empty: VerticalLayout {
         padding: 40px;
@@ -558,14 +558,14 @@ export component ServiceMapBody inherits VerticalLayout {
         Text {
             text: "Nothing to map";
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 700;
             horizontal-alignment: center;
         }
         Text {
             text: "Assets appear as WeManageIt collects them; filters may hide them.";
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             horizontal-alignment: center;
         }
     }

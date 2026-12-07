@@ -88,7 +88,7 @@ export component LineEdit inherits Rectangle {
             enabled: root.enabled;
             read-only: root.read-only;
             font-family: Tokens.mono;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             color: Graphite.foreground;
             selection-background-color: Graphite.cyan.with-alpha(0.35);
             vertical-alignment: center;
@@ -108,7 +108,7 @@ export component LineEdit inherits Rectangle {
             text: root.placeholder-text;
             color: Graphite.secondary;
             font-family: Tokens.mono;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             vertical-alignment: center;
         }
     }
@@ -125,7 +125,7 @@ export component CheckBox inherits Rectangle {
     in property <string> text;
     in-out property <bool> checked;
     in property <bool> enabled: true;
-    in property <length> font-size: 14px;
+    in property <length> font-size: Tokens.scaled(14px);
     callback toggled();
     min-height: 24px;
     preferred-height: max(24px, label.preferred-height);
@@ -251,7 +251,7 @@ export component ComboBox inherits Rectangle {
             height: parent.height;
             text: root.current-value;
             color: Graphite.foreground;
-            font-size: root.text-size;
+            font-size: Tokens.scaled(root.text-size);
             vertical-alignment: center;
             overflow: elide;
         }

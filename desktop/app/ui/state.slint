@@ -1176,7 +1176,8 @@ export global AppState {
     // contrast; spacing 0 Compact, 1 Comfortable, 2 Roomy; motion 0 Auto
     // (Balanced, or Minimal when the computer asks), 1 Minimal, 2 Balanced,
     // 3 Full; colour vision 0 Standard, 1 Protan, 2 Deutan, 3 Tritan,
-    // 4 Monochrome; Bolder Text; Help (off hides explanations).
+    // 4 Monochrome; Bolder Text; Help (off hides explanations); text size 0
+    // Standard, 1 Large, 2 Largest.
     in-out property <int> theme-choice: 2;
     in-out property <bool> more-contrast-choice;
     in-out property <int> density-choice: 1;
@@ -1184,6 +1185,7 @@ export global AppState {
     in-out property <int> colour-vision-choice;
     in-out property <bool> bolder-text-choice;
     in-out property <bool> help-choice;
+    in-out property <int> text-size-choice;
     // The computer asks for less motion (platform::reduce_motion).
     in property <bool> reduce-motion;
     // The page's description is data (a count, a live time), not help, so

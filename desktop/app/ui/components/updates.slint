@@ -30,18 +30,18 @@ component Count inherits Box {
         Text {
             text: root.s.label;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
         }
         Text {
             text: root.s.value;
             color: Graphite.foreground;
-            font-size: 24px;
+            font-size: Tokens.scaled(24px);
             font-weight: 650;
         }
         Text {
             text: root.s.detail;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             overflow: elide;
         }
     }
@@ -51,7 +51,7 @@ component Count inherits Box {
 component UsedChip inherits Rectangle {
     in property <string> text;
     in property <bool> old;
-    height: 26px;
+    height: Tokens.scaled(26px);
     width: t.preferred-width + 14px;
     border-radius: 4px;
     border-width: 1px;
@@ -61,7 +61,7 @@ component UsedChip inherits Rectangle {
     t := Text {
         text: root.text;
         color: root.old ? Tokens.warn : Graphite.foreground;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         vertical-alignment: center;
         horizontal-alignment: center;
         accessible-role: AccessibleRole.none;
@@ -70,7 +70,7 @@ component UsedChip inherits Rectangle {
 
 component Head inherits Text {
     color: Graphite.secondary;
-    font-size: 14px;
+    font-size: Tokens.scaled(14px);
     font-weight: 650;
     letter-spacing: 0.6px;
     vertical-alignment: center;
@@ -78,7 +78,7 @@ component Head inherits Text {
 
 component Small inherits Text {
     color: Graphite.secondary;
-    font-size: 14px;
+    font-size: Tokens.scaled(14px);
     overflow: elide;
 }
 
@@ -103,7 +103,7 @@ component ImageLine inherits Rectangle {
                 Text {
                     text: root.r.image;
                     font-family: Tokens.mono;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     font-weight: 700;
                     color: Graphite.foreground;
                     vertical-alignment: center;
@@ -144,7 +144,7 @@ component ImageLine inherits Rectangle {
             if root.r.error != "": Text {
                 text: root.r.error;
                 color: Tokens.bad;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 overflow: elide;
             }
         }
@@ -199,7 +199,7 @@ component ImageLine inherits Rectangle {
 
 component PanelTitle inherits Text {
     color: Graphite.foreground;
-    font-size: 17px;
+    font-size: Tokens.scaled(17px);
     font-weight: 700;
 }
 
@@ -217,7 +217,7 @@ component PolicyLine inherits VerticalLayout {
     Text {
         text: root.p.title;
         color: Graphite.foreground;
-        font-size: 16px;
+        font-size: Tokens.scaled(16px);
         font-weight: 700;
     }
     Small {
@@ -249,7 +249,7 @@ component PolicyLine inherits VerticalLayout {
         Text {
             text: "Comma separated. Excluded services are never updated automatically.";
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
     }
@@ -277,21 +277,21 @@ component EventLine inherits Rectangle {
             Text {
                 text: root.e.text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
                 overflow: elide;
             }
             if root.e.place != "": Text {
                 text: " · " + root.e.place;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 vertical-alignment: center;
             }
         }
         Text {
             text: root.e.at;
             color: Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             vertical-alignment: center;
         }
         if root.e.job && AppState.upd-admin: Button {
@@ -325,26 +325,26 @@ component DecisionLine inherits VerticalLayout {
             Text {
                 text: root.d.title;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
             }
             Text {
                 text: root.d.text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
             Text {
                 text: root.d.sub;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
         Text {
             text: root.d.at;
             color: Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
         }
         if root.d.job && AppState.upd-admin: Button {
             text: "Execution";
@@ -386,7 +386,7 @@ export component UpdatesBody inherits VerticalLayout {
     if AppState.upd-message != "": Text {
         text: AppState.upd-message;
         color: Tokens.good;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
     }
     HorizontalLayout {
         spacing: 16px;
@@ -403,7 +403,7 @@ export component UpdatesBody inherits VerticalLayout {
             width: parent.width - 32px;
             text: AppState.upd-notice;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
             accessible-role: AccessibleRole.text;
         }
@@ -416,13 +416,13 @@ export component UpdatesBody inherits VerticalLayout {
             Text {
                 text: "Nothing checked yet";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
             }
             Text {
                 text: "The scheduled check compares the images your containers run with their registries. Run a check now to see the result.";
                 color: Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
         }
@@ -521,7 +521,7 @@ export component UpdatesBody inherits VerticalLayout {
                 if AppState.upd-policies.length == 0: Text {
                     text: "Turn automatic updates on for a container or Stack in the table above.";
                     color: Graphite.secondary;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
                 for p[i] in AppState.upd-policies: PolicyLine {
@@ -556,7 +556,7 @@ export component UpdatesBody inherits VerticalLayout {
             if AppState.upd-events.length == 0: Text {
                 text: "No updates found or applied yet.";
                 color: Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
             }
             for e[i] in AppState.upd-events: EventLine {
                 e: e;

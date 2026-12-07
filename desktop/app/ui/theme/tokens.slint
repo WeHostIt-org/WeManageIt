@@ -60,11 +60,11 @@ export global Tokens {
     out property <color> sidebar-count-ink: #e5edf3;
     out property <length> sidebar-width: 258px;
     out property <length> sidebar-padding: 16px;
-    out property <length> nav-height: compact ? 36px : 44px;
-    out property <length> nav-font: 16px;
+    out property <length> nav-height: scaled(compact ? 36px : 44px);
+    out property <length> nav-font: scaled(16px);
     out property <int> nav-weight: 500;
-    out property <length> nav-label-font: 14px;
-    out property <length> nav-label-height: compact ? 40px : 52px;
+    out property <length> nav-label-font: scaled(14px);
+    out property <length> nav-label-height: scaled(compact ? 40px : 52px);
 
     // ---- Wordmark (Press Start 2P) --------------------------------------------------
     out property <string> wordmark: "Press Start 2P";
@@ -74,33 +74,42 @@ export global Tokens {
     out property <color> wordmark-it: #f331c5;
 
     // ---- Type ------------------------------------------------------------------------
+    // Text Size (the Appearance page): Standard 1, Large 1.125 and Largest
+    // 1.25, the web's 16, 18 and 20px root sizes. Every font size goes
+    // through scaled(), as do the heights of rows, controls and headers
+    // that hold a line of text, so they grow with it. Terminals keep their
+    // own size, so their columns stay aligned.
+    in-out property <float> text-scale: 1;
+    public pure function scaled(size: length) -> length {
+        return size * text-scale;
+    }
     out property <string> font: "Segoe UI";
     out property <string> mono: "Cascadia Code";
-    out property <length> body-font: 16px;
-    out property <length> small-font: 14px;
-    out property <length> title-font: 34px;
+    out property <length> body-font: scaled(16px);
+    out property <length> small-font: scaled(14px);
+    out property <length> title-font: scaled(34px);
     out property <int> title-weight: 650;
     out property <length> title-spacing: -0.8px;
-    out property <length> description-font: 15px;
+    out property <length> description-font: scaled(15px);
 
     // ---- Top bar ------------------------------------------------------------------------
-    out property <length> topbar-height: compact ? 60px : 76px;
+    out property <length> topbar-height: scaled(compact ? 60px : 76px);
     out property <length> topbar-padding: 28px;
-    out property <length> search-height: 42px;
+    out property <length> search-height: scaled(42px);
     out property <length> icon-button: 40px;
 
     // ---- Controls ---------------------------------------------------------------------
     out property <length> radius: 7px;
-    out property <length> control-height: compact ? 36px : 44px;
-    out property <length> control-font: 16px;
+    out property <length> control-height: scaled(compact ? 36px : 44px);
+    out property <length> control-font: scaled(16px);
     out property <int> primary-weight: 650;
     out property <length> button-padding: 14px;
 
     // ---- Badges -------------------------------------------------------------------------
     out property <length> badge-radius: 5px;
-    out property <length> badge-font: 14px;
+    out property <length> badge-font: scaled(14px);
     out property <int> badge-weight: 550;
-    out property <length> badge-height: 28px;
+    out property <length> badge-height: scaled(28px);
     out property <length> badge-padding: 8px;
 
     // ---- Panels, tables and dialogs -----------------------------------------------------
@@ -109,8 +118,8 @@ export global Tokens {
     out property <length> table-radius: 8px;
     out property <color> table-bg: Graphite.dark-mode ? #202223 : #ffffff;
     out property <color> table-head-bg: Graphite.dark-mode ? #1a1c1d : #f7f9fc;
-    out property <length> table-head-height: compact ? 40px : 52px;
-    out property <length> table-head-font: 14px;
+    out property <length> table-head-height: scaled(compact ? 40px : 52px);
+    out property <length> table-head-font: scaled(14px);
     out property <int> table-head-weight: 600;
     out property <length> table-head-spacing: 1px;
     // The web's .badge behind a state that is not good: the raised panel
@@ -128,8 +137,8 @@ export global Tokens {
     // raised heading band and lighter rules between rows.
     out property <color> scroll-head-bg: Graphite.panel-raised;
     out property <color> scroll-rule: Graphite.dark-mode ? #262d34 : #dde3e8;
-    out property <length> cell-font: 15px;
-    out property <length> cell-sub-font: 14px;
+    out property <length> cell-font: scaled(15px);
+    out property <length> cell-sub-font: scaled(14px);
     out property <length> cell-padding: 20px;
     out property <length> dialog-radius: 13px;
     out property <length> dialog-padding: 27px;
@@ -153,7 +162,13 @@ export global Tokens {
     // Motion is Minimal (chosen, or Auto when the computer asks for less):
     // the loading bar, spinner and skeletons hold still, as the web's.
     in-out property <bool> reduce-motion: false;
-    out property <length> row-height: compact ? 40px : roomy ? 64px : 56px;
+    out property <length> row-height: scaled(compact ? 40px : roomy ? 64px : 56px);
     out property <length> page-padding: compact ? 18px : roomy ? 36px : 28px;
     out property <length> page-padding-top: compact ? 20px : roomy ? 38px : 30px;
+    // The window's width (the window sets it), and the width a page's
+    // content has beside the sidebar. Layouts read it to choose how many
+    // cards fit a row or whether buttons wrap without depending on their
+    // own width.
+    in-out property <length> window-width: 1400px;
+    out property <length> content-width: window-width - sidebar-width - 2 * page-padding;
 }

@@ -26,13 +26,13 @@ global TplIcons {
 
 component Muted inherits Text {
     color: Graphite.secondary;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     wrap: word-wrap;
 }
 
 component Strong inherits Text {
     color: Graphite.foreground;
-    font-size: 16px;
+    font-size: Tokens.scaled(16px);
     font-weight: 600;
     wrap: word-wrap;
 }
@@ -40,7 +40,7 @@ component Strong inherits Text {
 component Link inherits Text {
     callback clicked;
     color: Graphite.cyan;
-    font-size: 16px;
+    font-size: Tokens.scaled(16px);
     font-weight: 600;
     accessible-role: AccessibleRole.button;
     accessible-action-default => {
@@ -73,7 +73,7 @@ component Head inherits Text {
     min-width: 0px;
     preferred-width: 0px;
     color: Graphite.secondary;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     font-weight: 600;
     vertical-alignment: center;
 }
@@ -89,7 +89,7 @@ component Cell inherits VerticalLayout {
     Text {
         text: root.text;
         color: root.ink;
-        font-size: 16px;
+        font-size: Tokens.scaled(16px);
         wrap: word-wrap;
     }
     if root.sub != "": Muted {
@@ -112,7 +112,7 @@ component Tabs inherits HorizontalLayout {
     spacing: 8px;
     alignment: start;
     for tab[i] in root.tabs: Rectangle {
-        height: 46px;
+        height: Tokens.scaled(46px);
         width: label.preferred-width + chip.width + 32px;
         accessible-role: AccessibleRole.tab;
         accessible-label: tab;
@@ -135,21 +135,21 @@ component Tabs inherits HorizontalLayout {
             height: parent.height - 2px;
             text: tab;
             color: i == root.current ? Graphite.cyan : Graphite.secondary;
-            font-size: 17px;
+            font-size: Tokens.scaled(17px);
             font-weight: 600;
             vertical-alignment: center;
         }
         chip := Rectangle {
             x: label.x + label.preferred-width + 14px;
             y: (parent.height - 2px - self.height) / 2;
-            height: 20px;
+            height: Tokens.scaled(20px);
             width: max(20px, count.preferred-width + 10px);
             border-radius: 10px;
             background: Graphite.panel-raised;
             count := Text {
                 text: i < root.counts.length ? root.counts[i] : "";
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 font-weight: 600;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -250,13 +250,13 @@ component Deploy inherits RPanel {
                     alignment: center;
                     Rectangle {
                         width: 40px;
-                        height: 40px;
+                        height: Tokens.scaled(40px);
                         border-radius: 6px;
                         background: Graphite.panel-raised;
                         Text {
                             text: app.initial;
                             color: Graphite.secondary;
-                            font-size: 16px;
+                            font-size: Tokens.scaled(16px);
                             font-weight: 700;
                         }
                     }
@@ -270,13 +270,13 @@ component Deploy inherits RPanel {
                     Text {
                         text: app.text;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         wrap: word-wrap;
                     }
                     Text {
                         text: app.meta;
                         color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                 }
                 VerticalLayout {
@@ -298,7 +298,7 @@ component Deploy inherits RPanel {
 component Deployed inherits RPanel {
     VerticalLayout {
         HorizontalLayout {
-            height: 56px;
+            height: Tokens.scaled(56px);
             padding-left: 20px;
             padding-right: 20px;
             Strong {
@@ -309,7 +309,7 @@ component Deployed inherits RPanel {
             Text {
                 text: AppState.tpl-deployed-meta;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 vertical-alignment: center;
             }
         }
@@ -378,7 +378,7 @@ component Deployed inherits RPanel {
                     Text {
                         text: d.state;
                         color: TplIcons.tone(d.tone);
-                        font-size: 16px;
+                        font-size: Tokens.scaled(16px);
                         font-weight: 600;
                     }
                     if d.exec != "": Muted {
@@ -397,7 +397,7 @@ component Deployed inherits RPanel {
                         Text {
                             text: d.exec;
                             color: TplIcons.tone(d.exec-tone);
-                            font-size: 16px;
+                            font-size: Tokens.scaled(16px);
                             font-weight: 600;
                         }
                     }
@@ -457,7 +457,7 @@ component Deployed inherits RPanel {
             Text {
                 text: "Removing a Compose application runs docker compose down and forgets the stack; its named volumes are kept. Removing a Kubernetes application deletes the objects it created; the namespace is kept.";
                 color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
         }
@@ -508,7 +508,7 @@ component Table inherits VerticalLayout {
                 if r.sub != "": Text {
                     text: r.sub;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -542,18 +542,18 @@ export component TemplatesBody inherits VerticalLayout {
             width: parent.width - 28px;
             text: AppState.tpl-error;
             color: Tokens.bad;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             wrap: word-wrap;
         }
     }
     if AppState.tpl-notice != "": Text {
         text: AppState.tpl-notice;
         color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
     if AppState.tpl-pending != "": Rectangle {
-        height: 56px;
+        height: Tokens.scaled(56px);
         border-radius: 6px;
         border-width: 1px;
         border-color: Tokens.warn;
@@ -564,12 +564,12 @@ export component TemplatesBody inherits VerticalLayout {
             Text {
                 text: AppState.tpl-pending;
                 color: Graphite.foreground;
-                font-size: 16px;
+                font-size: Tokens.scaled(16px);
                 vertical-alignment: center;
             }
             Link {
                 text: "Review";
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 400;
                 vertical-alignment: center;
                 clicked => {
@@ -658,7 +658,7 @@ export component TemplatesBody inherits VerticalLayout {
                 Text {
                     text: "Built-in templates are read-only: opening one starts a custom copy.";
                     color: Graphite.dark-mode ? Graphite.secondary : Graphite.cyan.mix(Graphite.secondary, 0.2);
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }

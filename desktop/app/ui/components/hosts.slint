@@ -22,26 +22,26 @@ component Box inherits Rectangle {
 
 component Title inherits Text {
     color: Graphite.foreground;
-    font-size: 17px;
+    font-size: Tokens.scaled(17px);
     font-weight: 700;
     vertical-alignment: center;
 }
 
 component Body inherits Text {
     color: Graphite.foreground;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     wrap: word-wrap;
 }
 
 component Muted inherits Text {
     color: Graphite.secondary;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     wrap: word-wrap;
 }
 
 component Label inherits Text {
     color: Graphite.secondary;
-    font-size: 13px;
+    font-size: Tokens.scaled(13px);
     font-weight: 650;
     letter-spacing: 0.6px;
 }
@@ -50,14 +50,14 @@ component Label inherits Text {
 // words as written, never uppercase or tracked.
 component FactLabel inherits Text {
     color: Graphite.secondary;
-    font-size: 12.5px;
+    font-size: Tokens.scaled(12.5px);
     font-weight: 600;
 }
 
 // The web's tag chip: a bordered word.
 component Chip inherits Rectangle {
     in property <string> text;
-    height: 26px;
+    height: Tokens.scaled(26px);
     width: t.preferred-width + 14px;
     border-radius: 4px;
     border-width: 1px;
@@ -65,7 +65,7 @@ component Chip inherits Rectangle {
     t := Text {
         text: root.text;
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         vertical-alignment: center;
         horizontal-alignment: center;
     }
@@ -111,21 +111,21 @@ component TagLine inherits HorizontalLayout {
         }
         if root.t.extra != "": Muted {
             text: root.t.extra;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
         }
         for l in root.t.lines: HorizontalLayout {
             spacing: 6px;
             alignment: start;
             Muted {
                 text: l.label;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: no-wrap;
             }
             Text {
                 text: l.value;
                 color: Graphite.foreground;
                 font-family: Tokens.mono;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 600;
             }
         }
@@ -136,7 +136,7 @@ component TagLine inherits HorizontalLayout {
                 text: p.name;
                 color: Graphite.foreground;
                 font-family: Tokens.mono;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
             }
             HorizontalLayout {
@@ -148,7 +148,7 @@ component TagLine inherits HorizontalLayout {
             }
             Muted {
                 text: p.types;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
             }
         }
         if root.t.text != "": Body {
@@ -195,7 +195,7 @@ component PkgLine inherits Rectangle {
             text: root.p.version;
             color: Graphite.secondary;
             font-family: Tokens.mono;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             vertical-alignment: center;
             overflow: elide;
         }
@@ -227,14 +227,14 @@ component RunLine inherits HorizontalLayout {
         min-width: 0px;
         text: root.r.text;
         color: Graphite.foreground;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         vertical-alignment: center;
         overflow: elide;
     }
     Text {
         text: root.r.at;
         color: Graphite.secondary;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         vertical-alignment: center;
     }
     if root.r.job: Button {
@@ -273,7 +273,7 @@ component Disclosure inherits HorizontalLayout {
     Text {
         text: root.text;
         color: Graphite.foreground;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         accessible-role: AccessibleRole.button;
         accessible-label: root.text;
         // Says whether it is open, as the web's <details>.
@@ -304,7 +304,7 @@ component Packages inherits VerticalLayout {
         Title {
             horizontal-stretch: 1;
             text: "Package Updates";
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
         }
         Button {
             text: AppState.host-busy ? "Checking…" : "Check for Updates";
@@ -318,7 +318,7 @@ component Packages inherits VerticalLayout {
     if AppState.host-pkg-error != "" && AppState.host-pkg-error-key == "": Text {
         text: AppState.host-pkg-error;
         color: Tokens.bad;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
     if AppState.host-pkg-error-key != "": Refusal {
@@ -335,7 +335,7 @@ component Packages inherits VerticalLayout {
             Text {
                 text: AppState.host-pkg-system;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
             }
             Body {
@@ -356,7 +356,7 @@ component Packages inherits VerticalLayout {
         if AppState.host-pkg-age != "": Text {
             text: AppState.host-pkg-age;
             color: AppState.host-pkg-age-warn ? Tokens.warn : Graphite.secondary;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             wrap: word-wrap;
         }
         if AppState.host-pkgs.length > 0: Box {
@@ -373,7 +373,7 @@ component Packages inherits VerticalLayout {
                         preferred-width: 0px;
                         horizontal-stretch: j == 1 ? 50 : 25;
                         text: h;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         vertical-alignment: center;
                     }
                 }
@@ -390,13 +390,13 @@ component Packages inherits VerticalLayout {
             Text {
                 text: "Update Packages";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
             }
             if AppState.host-notice != "": Text {
                 text: AppState.host-notice;
                 color: Tokens.good;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
             }
             if AppState.host-pkgs.length > 0: Box {
                 background: transparent;
@@ -407,7 +407,7 @@ component Packages inherits VerticalLayout {
                     Text {
                         text: "Review an update";
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 600;
                     }
                     HorizontalLayout {
@@ -423,7 +423,7 @@ component Packages inherits VerticalLayout {
                     }
                     Muted {
                         text: AppState.host-pkg-chosen;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                     HorizontalLayout {
                         spacing: 20px;
@@ -466,7 +466,7 @@ component Packages inherits VerticalLayout {
                             }
                             Muted {
                                 text: "Runs after the upgrade (and restart); the update fails if it fails.";
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                             }
                         }
                     }
@@ -490,7 +490,7 @@ component Packages inherits VerticalLayout {
                     Text {
                         text: "Plan";
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 700;
                     }
                     Body {
@@ -517,7 +517,7 @@ component Packages inherits VerticalLayout {
                     text: AppState.host-plan-commands;
                     color: Graphite.foreground;
                     font-family: Tokens.mono;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-weight: 600;
                     wrap: word-wrap;
                 }
@@ -580,7 +580,7 @@ component Packages inherits VerticalLayout {
             text: AppState.host-evidence;
             color: Graphite.foreground;
             font-family: Tokens.mono;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
     }
@@ -598,13 +598,13 @@ component Teleport inherits VerticalLayout {
         Text {
             text: n.label;
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 700;
             vertical-alignment: center;
         }
         Muted {
             text: n.value;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: no-wrap;
             vertical-alignment: center;
         }
@@ -618,12 +618,12 @@ component Teleport inherits VerticalLayout {
     }
     if AppState.host-tp-terminals: Muted {
         text: "Open a Teleport Terminal from Terminals › New Terminal.";
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
     }
     Text {
         text: "Recent Sessions";
         color: Graphite.foreground;
-        font-size: 16px;
+        font-size: Tokens.scaled(16px);
         font-weight: 700;
     }
     if AppState.host-tp-sessions.length == 0: Muted {
@@ -681,7 +681,7 @@ component Management inherits VerticalLayout {
         spacing: 12px;
         Title {
             text: "Host Management";
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
         }
         VerticalLayout {
             alignment: center;
@@ -747,7 +747,7 @@ component Management inherits VerticalLayout {
             spacing: 4px;
             for t[i] in ["Files", "PCI Devices", "Physical Disks"]: Rectangle {
                 width: tl.preferred-width + 24px;
-                height: 40px;
+                height: Tokens.scaled(40px);
                 accessible-role: AccessibleRole.tab;
                 accessible-label: t;
                 accessible-action-default => {
@@ -767,7 +767,7 @@ component Management inherits VerticalLayout {
                 tl := Text {
                     text: t;
                     color: AppState.host-tab == i ? Graphite.cyan : Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     font-weight: 600;
                     vertical-alignment: center;
                     horizontal-alignment: center;
@@ -811,7 +811,7 @@ component Management inherits VerticalLayout {
         if AppState.host-tab-error != "" && AppState.host-tab-error-key == "": Text {
             text: AppState.host-tab-error;
             color: Tokens.bad;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             wrap: word-wrap;
         }
         if AppState.host-tab-error-key != "": Refusal {
@@ -905,7 +905,7 @@ export component HostsBody inherits VerticalLayout {
     if AppState.host-error != "" && AppState.host-error-key == "": Text {
         text: AppState.host-error;
         color: Tokens.bad;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
     if AppState.host-error-key != "": Refusal {
@@ -936,7 +936,7 @@ export component HostsBody inherits VerticalLayout {
                         text: f.value;
                         color: Graphite.foreground;
                         font-family: f.mono ? Tokens.mono : Tokens.font;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: f.mono ? 700 : 500;
                         wrap: word-wrap;
                         overflow: elide;
@@ -954,7 +954,7 @@ export component HostsBody inherits VerticalLayout {
             width: parent.width - 32px;
             text: AppState.host-restart;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
             accessible-role: AccessibleRole.text;
         }

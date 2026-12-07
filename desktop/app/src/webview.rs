@@ -141,8 +141,7 @@ pub async fn proxy(client: Option<Client>, request: http::Request<Vec<u8>>) -> R
 
 /// The desktop's appearance and accessibility settings as the web page
 /// takes them (web/src/lib/embed.ts, `EmbedHost`), so a page shown in the
-/// app matches the app. Text size and the easier-to-read font are not
-/// desktop settings, so the page keeps its own for those.
+/// app matches the app.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Look {
     pub dark: bool,
@@ -155,11 +154,13 @@ pub struct Look {
     /// One of wmi_desktop_core::settings::COLOUR_VISIONS.
     pub colour_vision: &'static str,
     pub bolder_text: bool,
+    /// The web's root text size in pixels: 16, 18 or 20.
+    pub text_size: u32,
 }
 
 impl Default for Look {
     fn default() -> Look {
-        Look { dark: true, contrast: false, help: false, motion: "auto", density: "comfortable", colour_vision: "standard", bolder_text: false }
+        Look { dark: true, contrast: false, help: false, motion: "auto", density: "comfortable", colour_vision: "standard", bolder_text: false, text_size: 16 }
     }
 }
 
@@ -173,6 +174,7 @@ impl Look {
             "density": self.density,
             "colourVision": self.colour_vision,
             "bolderText": self.bolder_text,
+            "textSize": self.text_size,
         })
     }
 }
@@ -428,7 +430,8 @@ mod tests {
 
     #[test]
     fn the_page_gets_every_setting() {
-        let look = Look { dark: false, contrast: true, help: true, motion: "minimal", density: "roomy", colour_vision: "tritan", bolder_text: true };
+        let look =
+            Look { dark: false, contrast: true, help: true, motion: "minimal", density: "roomy", colour_vision: "tritan", bolder_text: true, text_size: 20 };
         let s = init_script("/#Boards", &look);
         for part in [
             "\"page\":\"/#Boards\"",
@@ -439,6 +442,7 @@ mod tests {
             "\"density\":\"roomy\"",
             "\"colourVision\":\"tritan\"",
             "\"bolderText\":true",
+            "\"textSize\":20",
         ] {
             assert!(s.contains(part), "{part}");
         }

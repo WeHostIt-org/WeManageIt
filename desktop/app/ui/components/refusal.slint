@@ -27,7 +27,7 @@ export component Refusal inherits Rectangle {
         width: parent.width - 32px - rb.preferred-width - 10px;
         text: root.text;
         color: Tokens.bad;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
 }

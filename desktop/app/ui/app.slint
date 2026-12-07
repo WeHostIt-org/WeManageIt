@@ -40,6 +40,7 @@ export component AppWindow inherits Window {
     property <bool> contrast: AppState.more-contrast-choice;
     property <int> density: AppState.density-choice;
     property <int> vision: AppState.colour-vision-choice;
+    property <int> text-size: AppState.text-size-choice;
     // Minimal when chosen, or on Auto when the computer asks for less.
     property <bool> still: AppState.motion-choice == 1 || (AppState.motion-choice == 0 && AppState.reduce-motion);
     property <bool> os-dark: Palette.color-scheme == ColorScheme.unknown ? Palette.background == #1c1c1c : Palette.color-scheme == ColorScheme.dark;
@@ -50,6 +51,7 @@ export component AppWindow inherits Window {
         Tokens.compact = density == 0;
         Tokens.roomy = density == 2;
         Tokens.colour-vision = vision;
+        Tokens.text-scale = text-size == 2 ? 1.25 : text-size == 1 ? 1.125 : 1;
         Tokens.reduce-motion = still;
     }
     changed still => { apply-appearance(); }
@@ -57,8 +59,15 @@ export component AppWindow inherits Window {
     changed contrast => { apply-appearance(); }
     changed density => { apply-appearance(); }
     changed vision => { apply-appearance(); }
+    changed text-size => { apply-appearance(); }
     changed os-dark => { apply-appearance(); }
-    init => { apply-appearance(); }
+    init => {
+        apply-appearance();
+        Tokens.window-width = self.width;
+    }
+    changed width => {
+        Tokens.window-width = self.width;
+    }
     // A dialog that closes gives the focus back to the control that opened
     // it from the keyboard (Opener), as the web's Modal.
     property <bool> dialog: AppState.form-open && !AppState.form-inline;

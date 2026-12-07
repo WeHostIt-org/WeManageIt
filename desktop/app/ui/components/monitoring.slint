@@ -34,7 +34,7 @@ component Range inherits Rectangle {
     label := Text {
         text: root.text;
         color: root.on ? Graphite.cyan : Graphite.secondary;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -66,7 +66,7 @@ export component Plot inherits Rectangle {
         y: (12 + (1 - v / 100) * 176) * 1px - 9px;
         text: v + "%";
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         horizontal-alignment: right;
     }
     for t in root.c.ticks: Text {
@@ -75,7 +75,7 @@ export component Plot inherits Rectangle {
         y: t.y * 1px - 15px;
         text: t.text;
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         horizontal-alignment: center;
     }
     for l in root.c.lines: Path {
@@ -97,14 +97,14 @@ export component Plot inherits Rectangle {
         y: n.y * 1px - 13px;
         text: n.text;
         color: Graphite.foreground;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
     }
     if root.c.empty: Text {
         y: root.height * 0.4;
         width: root.width;
         text: "No samples in this range yet.";
         color: Graphite.secondary;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         horizontal-alignment: center;
     }
 }
@@ -125,7 +125,7 @@ component ChartPanel inherits Rectangle {
             Text {
                 text: root.c.title;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
                 vertical-alignment: center;
             }
@@ -183,7 +183,7 @@ component ChartPanel inherits Rectangle {
                 Text {
                     text: l.text;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                 }
             }
         }
@@ -195,25 +195,25 @@ component ChartPanel inherits Rectangle {
             content-height: 36px + root.c.rows.length * 33px;
             VerticalLayout {
                 HorizontalLayout {
-                    height: 36px;
+                    height: Tokens.scaled(36px);
                     spacing: 12px;
                     for h in root.c.heads: Text {
                         horizontal-stretch: 1;
                         text: h;
                         color: Graphite.secondary;
-                        font-size: 12px;
+                        font-size: Tokens.scaled(12px);
                         font-weight: 700;
                         vertical-alignment: center;
                     }
                 }
                 for r in root.c.rows: HorizontalLayout {
-                    height: 33px;
+                    height: Tokens.scaled(33px);
                     spacing: 12px;
                     for cell in r.cells: Text {
                         horizontal-stretch: 1;
                         text: cell;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         vertical-alignment: center;
                     }
                 }
@@ -234,7 +234,7 @@ export component MonitoringBody inherits VerticalLayout {
             width: parent.width - 24px;
             text: AppState.mon-error;
             color: Tokens.bad;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
     }
@@ -244,7 +244,7 @@ export component MonitoringBody inherits VerticalLayout {
         Text {
             text: "No Agent-Managed Servers Yet";
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 700;
             horizontal-alignment: center;
         }
@@ -254,7 +254,7 @@ export component MonitoringBody inherits VerticalLayout {
                 max-width: 320px;
                 text: "Metrics are collected from Servers enrolled with the WeManageIt agent. Enroll one in Servers to start collecting.";
                 color: Tokens.description;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 horizontal-alignment: center;
                 wrap: word-wrap;
             }
@@ -299,7 +299,7 @@ export component MonitoringBody inherits VerticalLayout {
         }
     }
     for a in AppState.mon-alerts: Rectangle {
-        height: 52px;
+        height: Tokens.scaled(52px);
         border-radius: 8px;
         border-width: 1px;
         border-color: a.critical ? Tokens.bad.transparentize(0.7) : Tokens.warn.transparentize(0.7);
@@ -319,14 +319,14 @@ export component MonitoringBody inherits VerticalLayout {
             Text {
                 text: a.name;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
                 vertical-alignment: center;
             }
             Text {
                 text: a.text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
                 overflow: elide;
             }
@@ -335,7 +335,7 @@ export component MonitoringBody inherits VerticalLayout {
     if AppState.mon-notice != "": Text {
         text: AppState.mon-notice;
         color: Tokens.description;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         wrap: word-wrap;
     }
     // The web keeps more room between its charts.
@@ -375,7 +375,7 @@ export component MonitoringBody inherits VerticalLayout {
             Text {
                 text: "Collection and Retention";
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
             }
             Rectangle {
@@ -391,7 +391,7 @@ export component MonitoringBody inherits VerticalLayout {
                     Text {
                         text: "Collection interval (seconds)";
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 600;
                     }
                     interval := LineEdit {
@@ -403,7 +403,7 @@ export component MonitoringBody inherits VerticalLayout {
                     Text {
                         text: "15–3600";
                         color: Tokens.description;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                 }
                 VerticalLayout {
@@ -413,7 +413,7 @@ export component MonitoringBody inherits VerticalLayout {
                     Text {
                         text: "Keep history (days)";
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 600;
                     }
                     retention := LineEdit {
@@ -425,14 +425,14 @@ export component MonitoringBody inherits VerticalLayout {
                     Text {
                         text: "1–365; older samples are pruned hourly";
                         color: Tokens.description;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                 }
             }
             if AppState.mon-settings-error != "": Text {
                 text: AppState.mon-settings-error;
                 color: Tokens.bad;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
             HorizontalLayout {
@@ -441,7 +441,7 @@ export component MonitoringBody inherits VerticalLayout {
                 if AppState.mon-saved != "": Text {
                     text: AppState.mon-saved;
                     color: Tokens.good;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
                 Button {

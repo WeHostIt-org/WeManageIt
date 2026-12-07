@@ -18,7 +18,7 @@ component Link inherits Rectangle {
     t := Text {
         text: root.text;
         color: Graphite.cyan;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         accessible-role: AccessibleRole.none;
     }
     PressArea {
@@ -58,14 +58,14 @@ export component StepUpDialog inherits Rectangle {
                 Text {
                     text: "Confirm It's You";
                     color: Graphite.foreground;
-                    font-size: 19px;
+                    font-size: Tokens.scaled(19px);
                     font-weight: 700;
                     accessible-role: AccessibleRole.text;
                 }
                 Text {
                     text: AppState.step-up-text;
                     color: Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
                 }
@@ -84,21 +84,21 @@ export component StepUpDialog inherits Rectangle {
                 if AppState.step-up-mode == 2: Text {
                     text: "Confirm it in your browser, with a passkey or your sign-in provider. You come back here when it's done.";
                     color: Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
                 }
                 if AppState.step-up-mode == 3: Text {
                     text: "Waiting for the browser… Confirm it there, then come back.";
                     color: Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
                 }
                 if AppState.step-up-error != "": Text {
                     text: AppState.step-up-error;
                     color: Tokens.bad;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     wrap: word-wrap;
                     accessible-role: AccessibleRole.text;
                 }
@@ -108,7 +108,7 @@ export component StepUpDialog inherits Rectangle {
                     Text {
                         text: "Signed in with SSO or a passkey?";
                         color: Graphite.muted;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         accessible-role: AccessibleRole.text;
                     }
                     Link {
@@ -120,7 +120,7 @@ export component StepUpDialog inherits Rectangle {
                     Text {
                         text: "instead.";
                         color: Graphite.muted;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         accessible-role: AccessibleRole.text;
                     }
                 }
