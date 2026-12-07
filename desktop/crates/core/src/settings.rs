@@ -96,6 +96,8 @@ pub struct Settings {
     /// 20 Largest. Anything else (0 in an older file) reads as Standard.
     /// See [`Settings::text_size_step`].
     pub text_size: u32,
+    /// The Easier-To-Read Font: Lexend Exa instead of Lexend.
+    pub easy_font: bool,
     /// Help shows the explanations on each page; off hides them.
     pub help: bool,
     /// A public latest-release API to read updates from; empty asks the
@@ -322,6 +324,7 @@ mod tests {
         assert_eq!(s.motion(), None);
         assert_eq!(s.colour_vision(), 0);
         assert!(!s.help && !s.bolder_text);
+        assert!(!s.easy_font);
     }
 
     #[test]

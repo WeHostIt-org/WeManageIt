@@ -612,10 +612,10 @@ component HeadActions inherits HorizontalLayout {
 
 export component ListPage inherits VerticalLayout {
     spacing: 12px;
-    // At a larger text size the header's buttons move under the title when
-    // they do not fit beside it. They are measured off the layout, so the
-    // choice does not depend on where they sit.
-    property <bool> head-wrap: Tokens.text-scale > 1 && title.preferred-width + head-measure.preferred-width + 40px > Tokens.content-width;
+    // The header's buttons move under the title when they do not fit
+    // beside it. They are measured off the layout, so the choice does not
+    // depend on where they sit.
+    property <bool> head-wrap: title.preferred-width + head-measure.preferred-width + 40px > Tokens.content-width;
     HorizontalLayout {
         spacing: 10px;
         VerticalLayout {

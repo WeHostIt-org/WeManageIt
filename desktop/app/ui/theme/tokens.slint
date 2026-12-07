@@ -83,7 +83,10 @@ export global Tokens {
     public pure function scaled(size: length) -> length {
         return size * text-scale;
     }
-    out property <string> font: "Segoe UI";
+    // Lexend, as the web's; the Easier-To-Read Font (the Appearance page)
+    // is Lexend Exa, its wider version.
+    in-out property <bool> easy-font;
+    out property <string> font: easy-font ? "Lexend Exa" : "Lexend";
     out property <string> mono: "Cascadia Code";
     out property <length> body-font: scaled(16px);
     out property <length> small-font: scaled(14px);

@@ -34,7 +34,7 @@ cargo run -p wemanageit-desktop
 
 `--demo connect|password|wait|shell|terminal|executions|stepup|server|images|stack|compose|infra|updates|host|hardware|monitoring|kubernetes|templates|servicemap|backups|restore|status|incident|oncall|changes|approvals|fleets|vulnerabilities|software|compliance|fail2ban|account|identity|procedures|runbooks|schedules|triggers|workers|checkouts|builds|runners|gitops|syncs|promotions|delivery|connections|storage|datatables|flows|dashboards|explore|metrics|logs|traces|profiles|rules|silences|slos|cost|shares|share-users|protocols|file-connections|incident-rules|inbound|incident-reports|incidents-overview|incident-settings|status-overview|vantage|status-settings|docker-sockets|uptime-import|notify-overview|notify-events|event-types|notify-sources|notify-routes|notify-templates|notify-add-ons|notify-settings|my-notifications|channels|subscribers|deliveries|marketplace|api|registries|git|webhooks|shared-configuration|import|workspace|folders|trash|workspace-settings|apps|ai-usage|pipelines|dependencies|http-routes|versions|resources|environments|activity|ingestion|telemetry-storage|correlations|snapshots|sites|web-views|inbox|alerts|about|search|appearance|light` (a page name such as `identity:3` opens that tab of a list-and-detail page) shows a page with sample data and no
 server; add `--exit-after 5 --screenshot out.png` to save a screenshot and
-quit, `--light` to show it in the light theme, `--text-size large` or `--text-size largest` to show it at that text size, and `--show-help` to show it with Help on.
+quit, `--light` to show it in the light theme, `--text-size large` or `--text-size largest` to show it at that text size, `--show-help` to show it with Help on, and `--easy-font` to show it in Lexend Exa.
 
 In debug builds, `--test-core http://127.0.0.1:5180 --web-page /#Registries`
 signs in to a local test server with the test session `desktop-test-session`
@@ -135,3 +135,7 @@ opens WeManageIt in the browser.
 ## Icons
 
 The sidebar and top bar use the web app's Lucide icons, written as SVG files into `app/icons/lucide/` from `web/node_modules/lucide-react` (the same version as the web). Lucide is under the ISC licence; its licence text is `app/icons/lucide/LICENSE`. `src/nav.rs` lists which page uses which icon.
+
+## Fonts
+
+The UI is set in Lexend, as the web app is, with Lexend Exa for the Easier-To-Read Font. The static TTFs (Regular, Medium, SemiBold and Bold) in `app/ui/fonts/lexend/` are the Lexend project's own, from `fonts/lexend/ttf` and `fonts/exa/ttf` in github.com/googlefonts/lexend at commit 7894f02; the web's variable WOFF2 files cannot be used, as Slint reads TTF and OTF. They are under the SIL Open Font License, in `app/ui/fonts/lexend/OFL.txt`. `app.slint` imports them, which embeds them in the binary and registers them when the window starts. The wordmark's Press Start 2P is in `app/ui/fonts/` with its own licence.

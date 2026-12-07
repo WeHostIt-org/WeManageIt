@@ -156,11 +156,23 @@ pub struct Look {
     pub bolder_text: bool,
     /// The web's root text size in pixels: 16, 18 or 20.
     pub text_size: u32,
+    /// The Easier-To-Read Font (Lexend Exa).
+    pub easy_font: bool,
 }
 
 impl Default for Look {
     fn default() -> Look {
-        Look { dark: true, contrast: false, help: false, motion: "auto", density: "comfortable", colour_vision: "standard", bolder_text: false, text_size: 16 }
+        Look {
+            dark: true,
+            contrast: false,
+            help: false,
+            motion: "auto",
+            density: "comfortable",
+            colour_vision: "standard",
+            bolder_text: false,
+            text_size: 16,
+            easy_font: false,
+        }
     }
 }
 
@@ -175,6 +187,7 @@ impl Look {
             "colourVision": self.colour_vision,
             "bolderText": self.bolder_text,
             "textSize": self.text_size,
+            "easyFont": self.easy_font,
         })
     }
 }
@@ -430,8 +443,17 @@ mod tests {
 
     #[test]
     fn the_page_gets_every_setting() {
-        let look =
-            Look { dark: false, contrast: true, help: true, motion: "minimal", density: "roomy", colour_vision: "tritan", bolder_text: true, text_size: 20 };
+        let look = Look {
+            dark: false,
+            contrast: true,
+            help: true,
+            motion: "minimal",
+            density: "roomy",
+            colour_vision: "tritan",
+            bolder_text: true,
+            text_size: 20,
+            easy_font: true,
+        };
         let s = init_script("/#Boards", &look);
         for part in [
             "\"page\":\"/#Boards\"",
@@ -443,6 +465,7 @@ mod tests {
             "\"colourVision\":\"tritan\"",
             "\"bolderText\":true",
             "\"textSize\":20",
+            "\"easyFont\":true",
         ] {
             assert!(s.contains(part), "{part}");
         }

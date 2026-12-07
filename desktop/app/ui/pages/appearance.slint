@@ -203,6 +203,19 @@ export component AppearancePage inherits VerticalLayout {
                 }
             }
         }
+        Setting {
+            label: "Easier-To-Read Font";
+            description: "Uses Lexend Exa, a wider version of the app's typeface.";
+            Segmented {
+                label: "Easier-To-Read Font";
+                options: ["Off", "On"];
+                current: AppState.easy-font-choice ? 1 : 0;
+                chosen(i) => {
+                    AppState.easy-font-choice = i == 1;
+                    AppState.appearance-changed();
+                }
+            }
+        }
     }
     Group {
         title: "Spacing and Motion";
@@ -264,6 +277,7 @@ export component AppearancePage inherits VerticalLayout {
                 AppState.colour-vision-choice = 0;
                 AppState.bolder-text-choice = false;
                 AppState.text-size-choice = 0;
+                AppState.easy-font-choice = false;
                 AppState.density-choice = 1;
                 AppState.motion-choice = 0;
                 AppState.help-choice = false;
