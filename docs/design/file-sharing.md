@@ -710,7 +710,7 @@ Listening is a change to the agent's trust model (`transport.go`: no agent liste
   refuses smb). `Listen` checks the spec (option, 1–8 private `ip:port`, 1–64 private client networks within one RFC
   1918/ULA range; `internal/lanaddr`) and opens the listeners before Core is told the connector is ready, so an address
   in use is reported as such. `go-nfs` (v0.0.4, Apache-2.0) serves NFSv3 + MOUNT on each listener over a read-only
-  `billy.Filesystem` (go-billy v5.6.0, Apache-2.0) on the SFTP client: no write capability (ROFS), modes 0444/0555,
+  `billy.Filesystem` (go-billy v5.9.0, Apache-2.0) on the SFTP client: no write capability (ROFS), modes 0444/0555,
   owner uid/gid from the spec, open files kept 10 s and stats 2 s so a burst of READs is one open (one Activity entry).
   The listener closes connections from outside `allowCidrs` before reading, holds at most 64, drops a client idle for
   15 minutes, and closes them all when the connection to Core ends. One connector per protocol: a new connection
@@ -750,7 +750,7 @@ favour of WebDAV mounts if the library work does not hold up". It does not hold 
   `file_connectors.protocol` keeps `smb` in its check so a later version can add it without a migration.
 - Windows and macOS clients use WebDAV (Map Network Drive / Connect to Server), SFTP or FTPS; documented in
   FILE-SHARING.md#smb. Revisit if a maintained, audited pure-Go SMB 3.1.1 server appears.
-- **Libraries:** `github.com/willscott/go-nfs` v0.0.4 (Apache-2.0), `github.com/go-git/go-billy/v5` v5.6.0
+- **Libraries:** `github.com/willscott/go-nfs` v0.0.4 (Apache-2.0), `github.com/go-git/go-billy/v5` v5.9.0
   (Apache-2.0), and their dependencies `github.com/hashicorp/golang-lru/v2` v2.0.7 (MPL-2.0, used unmodified) and
   `github.com/rasky/go-xdr` (ISC); `github.com/willscott/go-nfs-client` (BSD-2) in tests only.
 
