@@ -245,7 +245,7 @@ Choose **Accessibility** in the top bar, or **Appearance** in the account menu, 
 | Display | Colour Mode | System, Light or Dark. System follows your computer and is the default for a new settings file; a saved choice is kept. |
 | Display | Contrast | Standard or High. High strengthens text, borders and dividers. |
 | Display | Colour Vision | Standard, Protan, Deutan, Tritan or Monochrome. Moves the status colours (dots, badges, counts) to the web's pairs for that type. |
-| Text | Size | Standard, Large or Largest, as the web's. All text grows, and so do rows, buttons, headers and dialogs. Fewer cards fit a row, and a page's buttons move under its title when they no longer fit beside it. Terminals keep their size so their columns line up. |
+| Text | Size | Standard, Large or Largest, as the web's. All text grows, and so do rows, buttons, headers and dialogs. Fewer cards fit a row, a page's buttons move under its title when they no longer fit beside it, a settings page's links take two lines, and a short choice in settings takes the whole row. Terminals keep their size so their columns line up. |
 | Text | Bolder Text | Makes regular text heavier; headings and labels keep their weight. |
 | Text | Easier-To-Read Font | Uses Lexend Exa, a wider version of the app's typeface. |
 | Spacing and Motion | Spacing | Compact, Comfortable or Roomy. Text keeps its size. |

@@ -576,6 +576,19 @@ fn options(first: (&str, &str), v: &Value, label: fn(&Value) -> String) -> Vec<(
     std::iter::once((first.0.to_string(), first.1.to_string())).chain(list.iter().filter_map(|x| Some((x["id"].as_str()?.to_string(), label(x))))).collect()
 }
 
+/// `git+error` in the demo: Add Repository after a save that failed, a
+/// required field left empty and Core's sentence placed under the field it
+/// names.
+pub fn demo_error() -> Form {
+    let mut f = repository_form(None, &Value::Null, &Value::Null);
+    if let Some(x) = f.field("url") {
+        x.value = "git@git.example.org:team/services.git".into();
+    }
+    f.check();
+    f.place_error("Repository URL must start with https://.".into());
+    f
+}
+
 pub fn repository_form(item: Option<&Value>, accounts: &Value, envs: &Value) -> Form {
     let providers = ["gitlab", "github", "gitea", "forgejo", "bitbucket", "generic"].iter().map(|p| (p.to_string(), p.to_string())).collect();
     let accounts = options(("", "Public repository — no account"), accounts, |a| {

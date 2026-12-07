@@ -152,10 +152,20 @@ fn stacks_page(s: &AppState, which: &str) {
     use serde_json::json;
     stacks::reset();
     let now = crate::operations::now();
-    let v = stacks::demo(now);
+    let mut v = stacks::demo(now);
+    // A Stack of host files with an Update script, for the Commands card.
+    if which == "stacks-commands" {
+        if let Some(x) = v.stacks.iter_mut().find(|x| x["id"] == "s2") {
+            x["configuration"]["source"] = json!("host");
+            x["configuration"]["workingDirectory"] = json!("/opt/stacks/downloads");
+            x["configuration"]["hostFiles"] = json!(["compose.yaml"]);
+            x["configuration"]["commands"] = json!({"update": {"mode": "script", "command": "./update.sh --pull", "timeoutSeconds": 1800}});
+        }
+    }
     stacks::keep(v.clone());
     let sel = match which {
-        "stacks" => "",
+        "stacks" | "stacks-bulk" | "stacks-bulk-confirm" => "",
+        "stacks-commands" => "s2",
         "stacks-git" | "stacks-move" => "s1",
         _ => "s3",
     };
@@ -165,6 +175,9 @@ fn stacks_page(s: &AppState, which: &str) {
         c.services_for = sel.into();
         c.form_for = Some(sel.into());
         c.filters_open = which == "stacks-filters";
+        if which.starts_with("stacks-bulk") {
+            c.picked = vec!["s1".into(), "s2".into(), "s3".into()];
+        }
     });
     crate::pages::fleet_heading(s, Section::Stacks);
     s.set_list_tabs(ModelRc::default());
@@ -216,6 +229,12 @@ fn stacks_page(s: &AppState, which: &str) {
             dialogs::demo_plan(&mut f);
             Some(f)
         }
+        "stacks-bulk-confirm" => {
+            let ids = stacks::choice().picked;
+            let (run, skipped) = stacks::bulk::plan("start", &v, &ids);
+            Some(stacks::bulk::confirm_form("start", &v, &run, &skipped))
+        }
+        "stacks-takeover" => Some(dialogs::take_over_form("e2", "nextcloud")),
         "stacks-bao" => {
             let mut f = dialogs::reference_form();
             dialogs::demo_bao(&mut f);
@@ -755,6 +774,10 @@ fn show_page(ui: &AppWindow, which: &str) {
                 | "stacks-move"
                 | "stacks-details"
                 | "stacks-bao"
+                | "stacks-bulk"
+                | "stacks-bulk-confirm"
+                | "stacks-takeover"
+                | "stacks-commands"
                 | "swarm"
                 | "proxmox"
                 | "azure"

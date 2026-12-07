@@ -1951,20 +1951,31 @@ export component FormBody inherits VerticalLayout {
                 font-size: Tokens.scaled(12.5px);
                 font-weight: 600;
             }
-            HorizontalLayout {
-                spacing: 18px;
+            // At a larger Text Size a long group takes two lines, so its
+            // links stay in the card.
+            property <int> split: Tokens.text-scale > 1 && g.items.length > 4 ? Math.ceil(g.items.length / 2) : g.items.length;
+            for line in (split < g.items.length ? 2 : 1): HorizontalLayout {
+                spacing: 0px;
                 padding-left: 8px;
                 alignment: start;
-                for it in g.items: Text {
-                    text: it;
-                    color: jt.has-hover ? Graphite.cyan : Graphite.foreground;
-                    font-size: Tokens.scaled(13px);
-                    font-weight: 600;
-                    accessible-role: AccessibleRole.button;
-                    jt := PressArea {
-                        mouse-cursor: pointer;
-                        clicked => {
-                            AppState.form-jump = it;
+                // A link on the other line is left out (no size at all).
+                for it[i] in g.items: HorizontalLayout {
+                    spacing: 0px;
+                    padding: 0px;
+                    if (line == 0 ? i < split : i >= split): HorizontalLayout {
+                        padding-right: 18px;
+                        Text {
+                            text: it;
+                            color: jt.has-hover ? Graphite.cyan : Graphite.foreground;
+                            font-size: Tokens.scaled(13px);
+                            font-weight: 600;
+                            accessible-role: AccessibleRole.button;
+                            jt := PressArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    AppState.form-jump = it;
+                                }
+                            }
                         }
                     }
                 }
@@ -2120,10 +2131,13 @@ export component FormBody inherits VerticalLayout {
                 }
                 // The second of a pair whose button sits beside it takes
                 // twice the room (the web's link title and address).
-                // A half field alone keeps its half, the rest left empty.
+                // A half field alone keeps its half, the rest left empty;
+                // at a larger Text Size it takes the whole row, so its
+                // words fit.
                 if f.beside == -2 && !f.thirds: Rectangle {
                     horizontal-stretch: 1;
                     min-width: 0px;
+                    max-width: Tokens.text-scale > 1 ? 0px : 100000px;
                     preferred-width: one.preferred-width;
                 }
                 if f.beside >= 0: FieldRow {
