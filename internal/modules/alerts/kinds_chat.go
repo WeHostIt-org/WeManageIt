@@ -19,7 +19,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"wemanageit/internal/platform"
@@ -118,14 +117,9 @@ func chatCode(b []byte, key string) error {
 	return fmt.Errorf("error %d: %s", int64(code), chatClip(msg, 200))
 }
 
-// chatTime is when the notified event happened.
-func chatTime(n Notification) string {
-	at := n.Alert.StartedAt
-	if n.Event == "resolve" && n.Alert.ResolvedAt != nil {
-		at = *n.Alert.ResolvedAt
-	}
-	return at.UTC().Format(time.RFC1123)
-}
+// chatTime is when the notified event happened, with the delivery's date
+// and time preferences.
+func chatTime(n Notification) string { return n.when() }
 
 func chatSecretURL(label string) func(string) error {
 	return func(v string) error { return checkURL(v, label, true) }

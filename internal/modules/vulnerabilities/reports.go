@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"wemanageit/internal/datetime"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/vulnscan"
 )
@@ -35,6 +36,10 @@ type Report struct {
 	// noBackups leaves recovery readiness out, where the edition has no
 	// backup policies.
 	noBackups bool
+	// dates is how the Markdown report writes times: the reader's date and
+	// time preferences, or the instance default when sent to the Alerters.
+	// JSON and CSV keep their UTC values.
+	dates datetime.Prefs
 }
 
 // Freshness is when the evidence was gathered.
@@ -83,6 +88,15 @@ func when(t *time.Time) string {
 		return ""
 	}
 	return t.UTC().Format("2006-01-02 15:04 UTC")
+}
+
+// at writes a time for the Markdown report with its date and time
+// preferences.
+func (r Report) at(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return r.dates.Format(*t)
 }
 
 func (m *Module) hasTable(ctx context.Context, name string) bool {
@@ -350,11 +364,11 @@ func cell(s string) string { return strings.ReplaceAll(strings.ReplaceAll(s, "|"
 // Markdown renders the report for people and notification channels.
 func (r Report) Markdown() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\nGenerated %s · %s\n\n", r.Title, when(&r.GeneratedAt), r.Scope)
+	fmt.Fprintf(&b, "# %s\n\nGenerated %s · %s\n\n", r.Title, r.at(&r.GeneratedAt), r.Scope)
 	b.WriteString("## Evidence freshness\n\n")
 	advisory := "not downloaded"
 	if r.Freshness.AdvisoryUpdated != nil {
-		advisory = when(r.Freshness.AdvisoryUpdated)
+		advisory = r.at(r.Freshness.AdvisoryUpdated)
 		if r.Freshness.AdvisoryStale {
 			advisory += " (stale)"
 		}
@@ -362,16 +376,16 @@ func (r Report) Markdown() string {
 	fmt.Fprintf(&b, "- Advisory database: %s\n", advisory)
 	kev, epss := "not loaded", "not loaded"
 	if r.Freshness.KEVReleased != nil {
-		kev = when(r.Freshness.KEVReleased)
+		kev = r.at(r.Freshness.KEVReleased)
 	}
 	if r.Freshness.EPSSScored != nil {
-		epss = when(r.Freshness.EPSSScored)
+		epss = r.at(r.Freshness.EPSSScored)
 	}
 	fmt.Fprintf(&b, "- CISA KEV catalog: %s\n- EPSS scores: %s\n", kev, epss)
 	for _, s := range r.Freshness.Scans {
 		at := "never scanned"
 		if s.At != nil {
-			at = "scanned " + when(s.At)
+			at = "scanned " + r.at(s.At)
 		}
 		fmt.Fprintf(&b, "- %s: %s\n", s.Server, at)
 	}
@@ -390,7 +404,7 @@ func (r Report) Markdown() string {
 	for _, x := range r.Readiness {
 		last := "never"
 		if x.LastSuccess != nil {
-			last = when(x.LastSuccess)
+			last = r.at(x.LastSuccess)
 		}
 		fmt.Fprintf(&b, "- %s: %s (last successful backup %s, %d policies)\n", x.Server, x.Status, last, x.Policies)
 	}
@@ -425,6 +439,7 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	report.dates = datetime.ForUser(r.Context(), m.DB, platform.CurrentUser(r).ID)
 	format := r.URL.Query().Get("format")
 	name := strings.ToLower(product()) + "-" + kind + "-" + report.GeneratedAt.Format("20060102")
 	platform.Audit(m.DB, r, "vulnerability.report.download", kind, "success")
@@ -453,6 +468,7 @@ func (m *Module) sendReport(ctx context.Context, kind, actor string) (Report, er
 	if err != nil {
 		return report, err
 	}
+	report.dates = datetime.LoadInstance(ctx, m.DB)
 	text := report.Markdown()
 	if len(text) > 30000 {
 		text = text[:30000] + "\n\n… (download the full report from Vulnerabilities)"

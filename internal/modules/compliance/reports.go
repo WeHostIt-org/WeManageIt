@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-pdf/fpdf"
 
+	"wemanageit/internal/datetime"
 	"wemanageit/internal/platform"
 )
 
@@ -37,6 +38,9 @@ type Report struct {
 	Summary     map[string]string `json:"summary"`
 	Tables      []Table           `json:"tables"`
 	Disclaimer  string            `json:"disclaimer"`
+	// Dates is how the PDF writes times: the reader's date and time
+	// preferences (internal/datetime). JSON and CSV keep RFC 3339.
+	Dates datetime.Prefs `json:"-"`
 }
 
 // Table is one table of a report.
@@ -384,14 +388,14 @@ func (r Report) PDF() ([]byte, error) {
 		pdf.SetY(-12)
 		pdf.SetFont("Helvetica", "", 7)
 		pdf.SetTextColor(110, 110, 110)
-		pdf.CellFormat(0, 6, tr(fmt.Sprintf("%s · %s · generated %s · page %d", r.Instance, r.Title, r.GeneratedAt.Format("2006-01-02 15:04 MST"), pdf.PageNo())), "", 0, "L", false, 0, "")
+		pdf.CellFormat(0, 6, tr(fmt.Sprintf("%s · %s · generated %s · page %d", r.Instance, r.Title, r.Dates.Format(r.GeneratedAt), pdf.PageNo())), "", 0, "L", false, 0, "")
 	})
 	pdf.AddPage()
 	pdf.SetFont("Helvetica", "B", 20)
 	pdf.SetTextColor(20, 20, 20)
 	pdf.CellFormat(0, 14, tr(r.Title), "", 1, "L", false, 0, "")
 	pdf.SetFont("Helvetica", "", 11)
-	for _, line := range []string{"Scope: " + r.Scope, "Period: " + r.From + " to " + r.To, "Generated: " + r.GeneratedAt.Format(time.RFC3339)} {
+	for _, line := range []string{"Scope: " + r.Scope, "Period: " + r.From + " to " + r.To, "Generated: " + r.Dates.Format(r.GeneratedAt)} {
 		pdf.CellFormat(0, 7, tr(line), "", 1, "L", false, 0, "")
 	}
 	pdf.Ln(3)
@@ -505,6 +509,7 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	rep.Dates = datetime.ForUser(ctx, m.DB, u.ID)
 	var body []byte
 	contentType, ext := "application/json", "json"
 	switch format {
