@@ -6,6 +6,18 @@ Two buttons in the header, on every page, control how much the app explains and 
 
 Pages show their controls, data and warnings, and leave the explanations out. Choose **Help** in the header to show the explanations on every page: what a section is for, how a setting works, and tips. Choose it again to hide them. The choice is kept in this browser until you change it.
 
+### Help for one item
+
+While Help is off, a small question mark in a circle stands beside each heading, field label or sentence that has an explanation. Choose it to read that one explanation in a small box beside it, without turning Help on for the whole page. The box ends with **Open The Guide**, which opens the guide for that item in the Wiki, at its section where it has one.
+
+- One box is open at a time: opening another closes the first.
+- **Escape**, or a click or tap anywhere else, closes it. **Escape** puts the cursor back on the question mark.
+- With the keyboard, move to the question mark and press **Enter** or **Space**. The box takes the cursor, so a screen reader reads it out; **Tab** moves to **Open The Guide**, and **Tab** again closes the box and carries on through the page.
+- A screen reader names each question mark after its item, such as "Help: Forwarding To Syslog And SIEM". A field's explanation is still read as the field's description, whether Help is on or off.
+- On a narrow screen the box stays inside the screen, and it opens beside, above or below the question mark so it covers the item as little as it can.
+
+While Help is on, every explanation is already on the page, so the question marks are hidden.
+
 Some text always shows, whatever Help is set to:
 
 - Warnings about what an action does, such as deleting data, exposing something publicly or ending sessions.
@@ -77,7 +89,7 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 
 ### File Share
 
-The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser.
+The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser. Their question marks open the explanation without **Open The Guide**, since the Wiki is part of the main app.
 
 ## WeManageIt Desktop
 
