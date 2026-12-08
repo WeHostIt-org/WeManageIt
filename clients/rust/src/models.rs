@@ -52318,10 +52318,14 @@ pub struct SearchPageFacetsValueItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SearchPageHitsItem {
+    #[serde(rename = "changed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub changed: ::std::option::Option<::std::string::String>,
     #[serde(rename = "context", skip_serializing_if = "::std::option::Option::is_none")]
     pub context: ::std::option::Option<::std::vec::Vec<SearchPageHitsItemContextItem>>,
     #[serde(rename = "detail")]
     pub detail: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<SearchPageHitsItemFieldsItem>>,
     #[serde(rename = "highlight", skip_serializing_if = "::std::option::Option::is_none")]
     pub highlight: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<i64>>>>,
     #[serde(rename = "id")]
@@ -52330,8 +52334,14 @@ pub struct SearchPageHitsItem {
     pub name: ::std::string::String,
     #[serde(rename = "nav")]
     pub nav: SearchPageHitsItemNav,
+    #[serde(rename = "snippet", skip_serializing_if = "::std::option::Option::is_none")]
+    pub snippet: ::std::option::Option<SearchPageHitsItemSnippet>,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
 }
@@ -52345,6 +52355,15 @@ pub struct SearchPageHitsItemContextItem {
     pub name: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SearchPageHitsItemFieldsItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -52364,6 +52383,27 @@ pub struct SearchPageHitsItemNav {
     pub tab: ::std::string::String,
     #[serde(rename = "workspaceId")]
     pub workspace_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SearchPageHitsItemSnippet {
+    #[serde(rename = "field")]
+    pub field: ::std::string::String,
+    #[serde(rename = "matches", skip_serializing_if = "::std::option::Option::is_none")]
+    pub matches: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<i64>>>>,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+/// `SearchPrefs` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SearchPrefs {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "level", skip_serializing_if = "::std::option::Option::is_none")]
+    pub level: ::std::option::Option<::std::string::String>,
 }
 
 /// `SearchRecentInput` in the OpenAPI contract.
@@ -52440,10 +52480,14 @@ pub struct SearchResultsGroupsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct SearchResultsGroupsItemHitsItem {
+    #[serde(rename = "changed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub changed: ::std::option::Option<::std::string::String>,
     #[serde(rename = "context", skip_serializing_if = "::std::option::Option::is_none")]
     pub context: ::std::option::Option<::std::vec::Vec<SearchResultsGroupsItemHitsItemContextItem>>,
     #[serde(rename = "detail")]
     pub detail: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<SearchResultsGroupsItemHitsItemFieldsItem>>,
     #[serde(rename = "highlight", skip_serializing_if = "::std::option::Option::is_none")]
     pub highlight: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<i64>>>>,
     #[serde(rename = "id")]
@@ -52452,8 +52496,14 @@ pub struct SearchResultsGroupsItemHitsItem {
     pub name: ::std::string::String,
     #[serde(rename = "nav")]
     pub nav: SearchResultsGroupsItemHitsItemNav,
+    #[serde(rename = "snippet", skip_serializing_if = "::std::option::Option::is_none")]
+    pub snippet: ::std::option::Option<SearchResultsGroupsItemHitsItemSnippet>,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
 }
@@ -52467,6 +52517,15 @@ pub struct SearchResultsGroupsItemHitsItemContextItem {
     pub name: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SearchResultsGroupsItemHitsItemFieldsItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -52486,6 +52545,17 @@ pub struct SearchResultsGroupsItemHitsItemNav {
     pub tab: ::std::string::String,
     #[serde(rename = "workspaceId")]
     pub workspace_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SearchResultsGroupsItemHitsItemSnippet {
+    #[serde(rename = "field")]
+    pub field: ::std::string::String,
+    #[serde(rename = "matches", skip_serializing_if = "::std::option::Option::is_none")]
+    pub matches: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<i64>>>>,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
 }
 
 /// `SearchSettings` in the OpenAPI contract.
@@ -52583,6 +52653,8 @@ pub struct SearchTypes {
 pub struct SearchTypesCommonItem {
     #[serde(rename = "facet")]
     pub facet: bool,
+    #[serde(rename = "key")]
+    pub key: bool,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
     #[serde(rename = "label")]
@@ -52615,6 +52687,8 @@ pub struct SearchTypesTypesItem {
 pub struct SearchTypesTypesItemFieldsItem {
     #[serde(rename = "facet")]
     pub facet: bool,
+    #[serde(rename = "key")]
+    pub key: bool,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
     #[serde(rename = "label")]

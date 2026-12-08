@@ -35,6 +35,18 @@ type Hit struct {
 	Highlight [][2]int   `json:"highlight,omitempty"`
 	Nav       Navigation `json:"nav"`
 	Source    string     `json:"source"`
+	// Status, Tags, Snippet, Fields and Changed are sent when the level
+	// of detail asked for includes them (detail.go).
+	Status  string     `json:"status,omitempty"`
+	Tags    []string   `json:"tags,omitempty"`
+	Snippet *Snippet   `json:"snippet,omitempty"`
+	Fields  []KeyValue `json:"fields,omitempty"`
+	Changed *time.Time `json:"changed,omitempty"`
+	// What the document holds, for shape.
+	keywords  []string
+	body      string
+	facets    map[string]any
+	changedAt time.Time
 	score     float64
 	refs      []string
 	acl       [3][]string
@@ -141,6 +153,11 @@ func (m *Module) palette(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Search for 1 to 200 characters")
 		return
 	}
+	d, err := ParseDetail(r.URL.Query())
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	if !m.allow(w, r, false) {
 		return
 	}
@@ -162,7 +179,7 @@ func (m *Module) palette(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	single := utf8.RuneCountInString(raw) < 2
-	hits, more, err := m.entities(ctx, s, n, kinds, single, perGroup, 0)
+	hits, more, err := m.entities(ctx, s, n, kinds, single, perGroup, d)
 	if err != nil {
 		queryError(w, err)
 		return
@@ -187,6 +204,9 @@ func (m *Module) palette(w http.ResponseWriter, r *http.Request) {
 	}
 	if !single {
 		for _, g := range m.liveHits(ctx, s, raw) {
+			for i := range g.Hits {
+				m.shape(&g.Hits[i], d, liveWords(n))
+			}
 			if s.typeShown(g.Type) {
 				out.Groups = append(out.Groups, g)
 			}
@@ -202,6 +222,11 @@ func (m *Module) results(w http.ResponseWriter, r *http.Request) {
 	raw := strings.TrimSpace(q.Get("q"))
 	if utf8.RuneCountInString(raw) > query.MaxLength {
 		platform.Error(w, 400, "Queries are limited to 2000 characters")
+		return
+	}
+	d, err := ParseDetail(q)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	if !m.allow(w, r, false) {
@@ -236,7 +261,7 @@ func (m *Module) results(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-	hits, total, err := m.page(ctx, s, n, splitList(q.Get("kinds")), limit, offset)
+	hits, total, err := m.page(ctx, s, n, splitList(q.Get("kinds")), limit, offset, d)
 	if err != nil {
 		queryError(w, err)
 		return
@@ -321,41 +346,34 @@ func recentJoin(b *sqlBuilder, userID string) string {
 	return "LEFT JOIN search_recent rr ON rr.user_id=" + b.arg(userID) + " AND rr.type=d.type AND rr.id=d.id"
 }
 
-const hitColumns = `d.type,d.id,d.name,d.keywords,d.body,d.facets,d.refs,d.source,d.acl_any,d.acl_all,d.min_role,d.grantable`
+const hitColumns = `d.type,d.id,d.name,d.keywords,d.body,d.facets,d.refs,d.source,d.acl_any,d.acl_all,d.min_role,d.grantable,d.changed_at`
 
 func scanHit(row interface{ Scan(...any) error }, extra ...any) (Hit, error) {
 	var h Hit
-	var keywords []string
-	var body string
-	var facets map[string]any
-	dest := append([]any{&h.Type, &h.ID, &h.Name, &keywords, &body, &facets, &h.refs, &h.Source, &h.acl[0], &h.acl[1], &h.minRole, &h.grantable}, extra...)
+	dest := append([]any{&h.Type, &h.ID, &h.Name, &h.keywords, &h.body, &h.facets, &h.refs, &h.Source, &h.acl[0], &h.acl[1], &h.minRole, &h.grantable, &h.changedAt}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return h, err
 	}
-	str := func(k string) string { v, _ := facets[k].(string); return v }
+	str := func(k string) string { v, _ := h.facets[k].(string); return v }
 	h.Nav = Navigation{EnvironmentID: str("environmentId"), StackID: str("stackId"), Container: str("container"), WorkspaceID: str("workspace"), Plugin: str("plugin"), Tab: str("tab")}
-	switch {
-	case len(keywords) > 0 && keywords[0] != "" && h.Type != "server":
-		h.Detail = keywords[0]
-	case body != "":
-		h.Detail = body
-	}
-	if len(h.Detail) > 160 {
-		cut := 160
-		for cut > 0 && !utf8.RuneStart(h.Detail[cut]) {
-			cut--
-		}
-		h.Detail = h.Detail[:cut] + "…"
-	}
-	if s := str("state"); s != "" && h.Type == "container" {
-		h.Detail += " · " + s
-	}
 	return h, nil
+}
+
+// liveWords are a query's positive free-text words, for the highlights of
+// hits that do not come from the index.
+func liveWords(n query.Node) []string {
+	var out []string
+	query.Walk(n, func(t *query.Term, neg bool) {
+		if t.Field == "" && !neg && t.Op != query.Regex {
+			out = append(out, strings.ToLower(t.Value))
+		}
+	})
+	return out
 }
 
 // entities finds the top hits per type. single limits a one-character
 // query to the caller's recent items.
-func (m *Module) entities(ctx context.Context, s *Scope, n query.Node, kinds []string, single bool, per, _ int) ([]Hit, map[string]bool, error) {
+func (m *Module) entities(ctx context.Context, s *Scope, n query.Node, kinds []string, single bool, per int, d Detail) ([]Hit, map[string]bool, error) {
 	b := &sqlBuilder{}
 	q, where, err := m.base(b, s, n, kinds)
 	if err != nil {
@@ -398,12 +416,12 @@ func (m *Module) entities(ctx context.Context, s *Scope, n query.Node, kinds []s
 	}
 	rows.Close()
 	hits = m.verify(ctx, s, hits)
-	m.finish(ctx, s, hits, q.words)
+	m.finish(ctx, s, hits, q.words, d)
 	return hits, more, nil
 }
 
 // page returns one page of hits across types, ranked.
-func (m *Module) page(ctx context.Context, s *Scope, n query.Node, kinds []string, limit, offset int) ([]Hit, int, error) {
+func (m *Module) page(ctx context.Context, s *Scope, n query.Node, kinds []string, limit, offset int, d Detail) ([]Hit, int, error) {
 	b := &sqlBuilder{}
 	q, where, err := m.base(b, s, n, kinds)
 	if err != nil {
@@ -440,7 +458,7 @@ func (m *Module) page(ctx context.Context, s *Scope, n query.Node, kinds []strin
 		}
 	}
 	hits = m.verify(ctx, s, hits)
-	m.finish(ctx, s, hits, q.words)
+	m.finish(ctx, s, hits, q.words, d)
 	return hits, total, nil
 }
 
@@ -484,10 +502,14 @@ func (m *Module) mismatch(ctx context.Context, typ, id string) {
 	m.Touch(context.WithoutCancel(ctx), nil, typ, id)
 }
 
-// finish resolves context references and highlights.
-func (m *Module) finish(ctx context.Context, s *Scope, hits []Hit, words []string) {
+// finish resolves context references (when d asks for the location; a
+// smaller level skips the lookup), highlights and what else d asks for.
+func (m *Module) finish(ctx context.Context, s *Scope, hits []Hit, words []string, d Detail) {
 	var types, ids []string
 	for _, h := range hits {
+		if !d.Location {
+			break
+		}
 		for _, ref := range h.refs {
 			typ, id, ok := strings.Cut(ref, "/")
 			if ok {
@@ -524,6 +546,7 @@ func (m *Module) finish(ctx context.Context, s *Scope, hits []Hit, words []strin
 			}
 		}
 		hits[i].Highlight = Highlight(hits[i].Name, words)
+		m.shape(&hits[i], d, words)
 	}
 }
 

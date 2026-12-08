@@ -57,6 +57,15 @@ import {
 } from "../search/parts";
 import "../search/search.css";
 import { searchEverythingEvent } from "../../lib/searchEverything";
+import { detailQuery, shown } from "../../lib/search-detail";
+import { useSearchDetail } from "../../lib/search-detail-sync";
+import {
+  DetailPicker,
+  HitBody,
+  describedBy,
+  rowStyle,
+  useSearchTypes,
+} from "../search/detail";
 import { pageOfLabel } from "../../lib/sections";
 
 export type { Destination };
@@ -77,7 +86,14 @@ type Option = {
   hit?: Hit;
   choose: () => void;
 };
-type Group = { label: string; options: Option[] };
+// count is the number of a type's results, with more when there are
+// more than shown.
+type Group = {
+  label: string;
+  options: Option[];
+  count?: number;
+  more?: boolean;
+};
 
 export default function GlobalSearch({
   pages,
@@ -118,6 +134,12 @@ export default function GlobalSearch({
     trigger = useRef<HTMLButtonElement>(null),
     id = useId();
   const { mode, term } = parseMode(query);
+  // How much each result shows (lib/search-detail.ts): Core is asked for
+  // only that.
+  const detail = useSearchDetail();
+  const visible = useMemo(() => shown(detail), [detail]);
+  const ask = detailQuery(detail);
+  const types = useSearchTypes(open && remote);
 
   function show() {
     setOpen(true);
@@ -185,7 +207,7 @@ export default function GlobalSearch({
   useEffect(() => {
     setActive(0);
     setActionsOf(null);
-    const path = open && remote ? serverRequest(mode, term) : null;
+    const path = open && remote ? serverRequest(mode, term, ask) : null;
     if (!path) {
       setFound(null);
       setLoading(false);
@@ -216,7 +238,7 @@ export default function GlobalSearch({
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [term, mode, open, remote]);
+  }, [term, mode, open, remote, ask]);
 
   function openHit(h: Hit) {
     if (h.source !== "legacy") remember(h.type, h.id);
@@ -417,6 +439,8 @@ export default function GlobalSearch({
     for (const g of found?.groups ?? [])
       out.push({
         label: titleCase(g.label),
+        count: g.hits.length,
+        more: g.more,
         options: [
           ...g.hits.map((h) => ({
             key: g.type + "-" + h.id,
@@ -510,6 +534,9 @@ export default function GlobalSearch({
     const current = options[active];
     const act = paletteKey(e, !!actionsOf, !!current);
     if (!act) return;
+    // Tab on a page, setting or doc moves on to the controls after the
+    // box; only results have actions.
+    if (act === "actions" && !current?.hit) return;
     e.preventDefault();
     if (act === "next") setActive((a) => step(a, options.length, 1));
     else if (act === "previous") setActive((a) => step(a, options.length, -1));
@@ -627,6 +654,11 @@ export default function GlobalSearch({
               <X size={18} />
             </button>
           </div>
+          {remote && !actionsOf && (
+            <div className="palette-tools">
+              <DetailPicker types={types} compact />
+            </div>
+          )}
           {found?.rebuilding && !actionsOf && (
             <p className="palette-note">
               Index rebuilding: results may be incomplete
@@ -652,21 +684,47 @@ export default function GlobalSearch({
                   role="presentation"
                 >
                   {g.label}
+                  {g.count !== undefined && (
+                    <span className="search-group-count">
+                      <span className="sr-only">, </span>
+                      {g.count}
+                      {g.more ? "+" : ""}
+                      <span className="sr-only">
+                        {g.more ? " shown, more in Search" : " shown"}
+                      </span>
+                    </span>
+                  )}
                 </div>
                 {g.options.map((o) => {
                   const i = n++;
+                  const hit = o.hit && o.hit.source !== "legacy" ? o.hit : null;
                   return (
                     <div
                       key={o.key}
                       id={optionId(i)}
                       role="option"
                       aria-selected={i === active}
-                      aria-labelledby={optionId(i) + "-label"}
-                      aria-describedby={
-                        o.sub ? optionId(i) + "-sub" : undefined
+                      aria-labelledby={
+                        hit
+                          ? optionId(i) +
+                            "-label" +
+                            (visible.has("type")
+                              ? " " + optionId(i) + "-type"
+                              : "")
+                          : optionId(i) + "-label"
                       }
+                      aria-describedby={
+                        hit
+                          ? describedBy(hit, visible, optionId(i))
+                          : o.sub
+                            ? optionId(i) + "-sub"
+                            : undefined
+                      }
+                      style={hit ? rowStyle(visible) : undefined}
                       className={
-                        i === active ? "search-option active" : "search-option"
+                        (i === active
+                          ? "search-option active"
+                          : "search-option") + (hit ? " palette-hit" : "")
                       }
                       onMouseDown={(e) => {
                         e.preventDefault();
@@ -677,14 +735,23 @@ export default function GlobalSearch({
                       <span className="search-option-icon">
                         <TypeIcon icon={o.icon} />
                       </span>
-                      <span className="search-option-text">
-                        <strong id={optionId(i) + "-label"}>
-                          <Marked text={o.label} spans={o.spans} />
-                        </strong>
-                        {o.sub && (
-                          <small id={optionId(i) + "-sub"}>{o.sub}</small>
-                        )}
-                      </span>
+                      {hit ? (
+                        <HitBody
+                          hit={hit}
+                          set={visible}
+                          types={types}
+                          idBase={optionId(i)}
+                        />
+                      ) : (
+                        <span className="search-option-text">
+                          <strong id={optionId(i) + "-label"}>
+                            <Marked text={o.label} spans={o.spans} />
+                          </strong>
+                          {o.sub && (
+                            <small id={optionId(i) + "-sub"}>{o.sub}</small>
+                          )}
+                        </span>
+                      )}
                       {o.hit && i === active && (
                         <kbd className="search-option-tab" aria-hidden="true">
                           Tab

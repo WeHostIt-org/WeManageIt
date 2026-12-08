@@ -337,7 +337,7 @@ func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
 				if i >= perGroup || d.ID == "" || d.Name == "" {
 					break
 				}
-				g.Hits = append(g.Hits, Hit{Type: full, ID: d.ID, Name: truncate(d.Name, 200), Detail: truncate(d.Body, 160), Context: []Ref{}, Source: "plugin:" + pt.plugin,
+				g.Hits = append(g.Hits, Hit{Type: full, ID: d.ID, Name: truncate(d.Name, 200), body: d.Body, Context: []Ref{}, Source: "plugin:" + pt.plugin,
 					Nav: Navigation{Plugin: pt.plugin, Tab: strings.ReplaceAll(pt.def.Link, "{id}", d.ID)}})
 			}
 			if len(g.Hits) > 0 {

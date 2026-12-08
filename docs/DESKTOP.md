@@ -278,6 +278,8 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 
 - Date and time: the web app's Date And Time settings ([Date and time](DATE-TIME.md)) are not in the app yet. Its own pages show dates and times in the computer's format and time zone, and its calendars start the week on Monday; web pages shown in the app follow your settings.
 
+- Search detail: the levels of detail for search results ([Levels of detail](SEARCH.md#levels-of-detail)) and their Custom choice are not in the app yet. The app's search shows each result's name with its context line as before; the Search page and Settings shown in the app as web pages follow your choice.
+
 - Sidebar and sections: the web app's collapsible sidebar and hidden sections ([Sidebar and sections](SECTIONS.md)) are not in the app yet; its sidebar lists every page you can open. Notifications already follow your sections, since Core filters them, and web pages shown in the app follow them too.
 
 - Switching a record on or off (rules, sources, routes, triggers, integrations, protocols, connectors) reads the whole record from your server when you press the button and changes only that one setting, so settings the app does not show, such as label matchers, mappings and options, are kept as they are.

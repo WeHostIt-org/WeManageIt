@@ -130,6 +130,22 @@ export const settingsCategories: SettingsCategory[] = [
         false,
       ),
       card(
+        "search-results",
+        "Search",
+        [
+          "Detail",
+          "Minimal",
+          "Basic",
+          "Standard",
+          "Detailed",
+          "Full",
+          "Custom",
+          "Choose Items",
+          "search results",
+        ],
+        false,
+      ),
+      card(
         "sections",
         "Sections",
         [
@@ -588,6 +604,7 @@ const cardModules: Record<string, string> = {
   "flow-binary": "flows",
   "flow-hosts": "flows",
   search: "search",
+  "search-results": "search",
 };
 
 /** Who is looking: only administrators see administrator-only entries.

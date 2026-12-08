@@ -177,6 +177,7 @@
 .palette mark,
 .search-page-marks mark,
 .hit-row mark,
+.hit-body mark,
 .text-line mark {
   background: var(--selected);
   color: inherit;
@@ -184,6 +185,248 @@
   text-decoration: underline;
   text-underline-offset: 2px;
   border-radius: 2px;
+}
+
+/* ---- levels of detail (detail.tsx) ------------------------------------- */
+.palette-tools {
+  padding: var(--space-6) var(--space-12);
+  border-bottom: 1px solid var(--edge);
+}
+.search-detail-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-12);
+}
+.search-detail-levels.compact {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  gap: var(--space-4);
+  align-items: center;
+}
+/* The legend sits in the row, before the choices. */
+.search-detail-levels.compact legend {
+  float: left;
+  width: auto;
+  margin: 0 var(--space-4) 0 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.search-detail-levels.compact label {
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-6);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  min-height: 1.75rem;
+}
+.search-detail-levels input[type="radio"] {
+  flex: none;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+.search-detail-levels label:has(input:checked) {
+  font-weight: 700;
+  border-color: var(--cyan);
+  background: var(--selected);
+}
+.search-detail-levels label:has(input:focus-visible) {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.search-detail-toggle {
+  font-size: 0.8125rem;
+  padding: var(--space-4) var(--space-10);
+}
+.search-detail-toggle[aria-expanded="true"] {
+  background: var(--selected);
+  border-color: var(--cyan);
+}
+.search-detail-error {
+  margin: var(--space-6) 0 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.search-detail-panel {
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--edge);
+}
+.search-detail-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-8) var(--space-16);
+  margin-bottom: var(--space-12);
+}
+.search-detail-items fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-6) var(--space-10) var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+}
+.search-detail-items legend {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0 var(--space-4);
+}
+.search-detail-items input[type="checkbox"] {
+  flex: none;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+}
+.search-detail-items .check {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.search-detail-settings .search-detail-levels label {
+  min-height: 2.75rem;
+}
+.search-detail-preview h4 {
+  margin: 0 0 var(--space-6);
+  font-size: 0.875rem;
+}
+.search-detail-preview .hit-row {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+  margin-bottom: var(--space-8);
+}
+.search-detail {
+  margin-bottom: var(--space-12);
+}
+.palette .search-detail {
+  margin-bottom: 0;
+}
+
+/* A result row: the name larger and bold, the type a quiet label, the
+   extras smaller and muted (--muted keeps 4.5:1 in every theme). Every
+   row of a level is as tall as its lines, so rows line up. */
+.palette-hit,
+.hit-row {
+  min-height: calc(var(--hit-lines, 1) * 1.375rem + 1rem);
+}
+.palette .search-option.palette-hit {
+  align-items: flex-start;
+}
+.palette .search-option.palette-hit .search-option-icon {
+  padding-top: var(--space-2);
+}
+.palette .search-option.active {
+  box-shadow: inset 4px 0 0 var(--cyan);
+}
+button.hit-row,
+div.hit-row {
+  align-items: flex-start;
+}
+.hit-row .hit-icon {
+  padding-top: var(--space-2);
+}
+.hit-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  flex: 1;
+  line-height: 1.375rem;
+}
+.hit-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.hit-name {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.hit-type {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--muted);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-tag);
+  padding: 0 var(--space-6);
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+.hit-line {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.hit-line:has(.hit-where, .hit-status) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.hit-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.hit-status {
+  flex: none;
+  color: var(--ink);
+  font-weight: 600;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-8);
+  line-height: 1.25rem;
+}
+.hit-snippet {
+  color: var(--ink);
+}
+.hit-key {
+  color: var(--muted);
+}
+.hit-tags {
+  display: flex;
+  gap: var(--space-4);
+}
+.hit-tag {
+  flex: none;
+  color: var(--ink);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-8);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+.search-group-count {
+  margin-left: var(--space-6);
+  padding: 0 var(--space-6);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.hit-group + .hit-group {
+  margin-top: var(--space-12);
+}
+h3.search-group {
+  margin: 0 0 var(--space-4);
+  font-size: 0.8125rem;
 }
 
 /* ---- query bar --------------------------------------------------------- */

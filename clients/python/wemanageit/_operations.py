@@ -15802,7 +15802,7 @@ class Operations:
     def search_everything(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search everything.
 
-        q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search.
+        q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search. detail picks how much each hit carries: minimal (name, type, ID and where it opens), basic (adds context: server, stack, workspace, folder), standard (adds status), detailed (adds snippet, the text other than the name that matched with UTF-16 match offsets, and tags), full (adds fields, the type’s key fields, detail and changed) or custom; fields adds items (location, status, snippet, tags, keys, description, changed). Without either, hits carry context and detail as before. Every item comes from what the caller may open.
 
         ``GET /api/search`` · requires any role.
         """
@@ -15811,7 +15811,7 @@ class Operations:
     def search_resources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search resources.
 
-        q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see.
+        q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see. detail and fields as for GET /api/search.
 
         ``GET /api/search/results`` · requires any role.
         """
@@ -15936,6 +15936,25 @@ class Operations:
         Body schema: ``SearchSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/search/settings", None, body)
+
+    def read_your_search_detail(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your search detail.
+
+        How much you see of each search result: level (minimal, the default, basic, standard, detailed, full or custom) and items, what custom shows (name, type, location, status, snippet, tags, description, id, changed and key:<type>/<field>). Follows your account to every browser.
+
+        ``GET /api/me/search`` · requires any role.
+        """
+        return self.call("GET", "/api/me/search", query, None)
+
+    def save_your_search_detail(self, body: Any) -> Any:
+        """Save your search detail.
+
+        level and items as returned; name is always shown. At most 300 items.
+
+        ``PUT /api/me/search`` · requires any role.
+        Body schema: ``SearchPrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/search", None, body)
 
     def read_dashboard_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the dashboard summary.

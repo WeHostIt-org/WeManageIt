@@ -27,7 +27,11 @@ import { remember, searchGet, SearchError } from "./client";
 import QueryBar, { type QueryError } from "./QueryBar";
 import SavedSearches from "./SavedSearches";
 import TextResults from "./TextResults";
-import { Marked, TypeIcon, contextLine } from "./parts";
+import { TypeIcon } from "./parts";
+import { detailQuery, shown } from "../../lib/search-detail";
+import { useSearchDetail } from "../../lib/search-detail-sync";
+import { titleCase } from "../../lib/workspaces";
+import { DetailPicker, HitBody, rowStyle } from "./detail";
 import "./search.css";
 
 export default function SearchPage({
@@ -193,13 +197,16 @@ function Resources({
     [loading, setLoading] = useState(false),
     [more, setMore] = useState(false),
     [error, setError] = useState("");
+  const detail = useSearchDetail();
+  const visible = shown(detail);
+  const ask = detailQuery(detail);
   useEffect(() => {
     setPage(null);
     if (!q.trim()) return;
     const ctl = new AbortController();
     setLoading(true);
     searchGet<Page>(
-      "/search/results?facets=1&q=" + encodeURIComponent(q.trim()),
+      "/search/results?facets=1&" + ask + "&q=" + encodeURIComponent(q.trim()),
       ctl.signal,
     )
       .then((p) => {
@@ -214,13 +221,15 @@ function Resources({
       })
       .finally(() => !ctl.signal.aborted && setLoading(false));
     return () => ctl.abort();
-  }, [q]);
+  }, [q, ask]);
   async function loadMore() {
     if (!page?.nextCursor) return;
     setMore(true);
     try {
       const next = await searchGet<Page>(
-        "/search/results?q=" +
+        "/search/results?" +
+          ask +
+          "&q=" +
           encodeURIComponent(q.trim()) +
           "&cursor=" +
           encodeURIComponent(page.nextCursor),
@@ -254,6 +263,18 @@ function Resources({
         <code>type:container state:exited</code>.
       </p>
     );
+  // Results grouped by type, in the order their best result ranks, each
+  // with its count in the person's scope.
+  const groups: { type: string; hits: Hit[] }[] = [];
+  for (const h of page?.hits ?? []) {
+    const g = groups.find((x) => x.type === h.type);
+    if (g) g.hits.push(h);
+    else groups.push({ type: h.type, hits: [h] });
+  }
+  const countOf = (type: string) =>
+    page?.facets?.type?.find((f) => f.value === type)?.count;
+  const labelOf = (type: string) =>
+    titleCase(types?.types.find((t) => t.name === type)?.label ?? type);
   const facets = Object.entries(page?.facets ?? {}).filter(
     ([, list]) => list.length,
   );
@@ -304,33 +325,51 @@ function Resources({
                 : "No matches."
               : ""}
         </p>
-        {page && page.hits.length > 0 && (
-          <ul className="hit-list">
-            {page.hits.map((h) => (
-              <li key={h.type + "/" + h.id}>
-                <button
-                  type="button"
-                  className="hit-row"
-                  onClick={() => open(h)}
-                >
-                  <span className="hit-icon">
-                    <TypeIcon icon={iconOf(h.type)} size={18} />
+        <DetailPicker types={types} compact />
+        {groups.map((g) => {
+          const count = countOf(g.type) ?? g.hits.length;
+          const head = "search-type-" + g.type.replace(/[^a-z0-9-]/gi, "-");
+          return (
+            <section key={g.type} className="hit-group" aria-labelledby={head}>
+              <h3 id={head} className="search-group">
+                {labelOf(g.type)}
+                <span className="search-group-count">
+                  <span className="sr-only">, </span>
+                  {count.toLocaleString()}
+                  <span className="sr-only">
+                    {count === 1 ? " result" : " results"}
                   </span>
-                  <span className="hit-text">
-                    <strong>
-                      <Marked text={h.name} spans={h.highlight} />
-                    </strong>
-                    <small>
-                      {types?.types.find((t) => t.name === h.type)?.label ??
-                        h.type}
-                      {contextLine(h) && " · " + contextLine(h)}
-                    </small>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+                </span>
+              </h3>
+              <ul className="hit-list">
+                {g.hits.map((h) => {
+                  const idBase =
+                    "hit-" + (h.type + "-" + h.id).replace(/[^a-z0-9-]/gi, "-");
+                  return (
+                    <li key={h.type + "/" + h.id}>
+                      <button
+                        type="button"
+                        className="hit-row"
+                        style={rowStyle(visible)}
+                        onClick={() => open(h)}
+                      >
+                        <span className="hit-icon">
+                          <TypeIcon icon={iconOf(h.type)} size={18} />
+                        </span>
+                        <HitBody
+                          hit={h}
+                          set={visible}
+                          types={types}
+                          idBase={idBase}
+                        />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
         {page?.nextCursor && (
           <button type="button" onClick={loadMore} disabled={more}>
             {more ? "Loading…" : "Load More"}
