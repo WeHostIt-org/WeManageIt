@@ -118,7 +118,7 @@ pub fn rows(impact: Option<&Value>, name: &str) -> Vec<Field> {
         .flatten()
         .take(3)
         .map(|c| {
-            let at = crate::imageupdates::local(c["at"].as_str().unwrap_or_default(), wmi_desktop_platform::utc_offset_minutes() as i64).1;
+            let at = crate::imageupdates::local(c["at"].as_str().unwrap_or_default(), crate::datetime::offset_minutes() as i64).1;
             format!("{} {} {at}", c["assetName"].as_str().unwrap_or_default(), c["change"].as_str().unwrap_or_default()).trim().to_string()
         })
         .collect();

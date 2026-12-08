@@ -323,7 +323,7 @@ fn used_by_text(c: &Value) -> String {
 
 /// The web's checkTime: the time today, else the day.
 fn check_time(at: &str, now: i64) -> String {
-    let tz = jiff::tz::TimeZone::system();
+    let tz = crate::datetime::zone();
     let (Ok(ts), Ok(nw)) = (at.parse::<jiff::Timestamp>(), jiff::Timestamp::from_second(now)) else { return String::new() };
     let (d, n) = (ts.to_zoned(tz.clone()), nw.to_zoned(tz));
     if d.date() == n.date() {
@@ -442,7 +442,7 @@ fn when_in(at: &str, now: i64, tz: &jiff::tz::TimeZone) -> String {
 }
 
 fn when_text(at: &str) -> String {
-    when_in(at, super::now(), &jiff::tz::TimeZone::system())
+    when_in(at, super::now(), &crate::datetime::zone())
 }
 
 /// The web's countText: "1,204".
@@ -714,7 +714,7 @@ fn job_input(f: &Value, version: Option<i64>) -> Result<Value, String> {
 }
 
 fn zone() -> String {
-    jiff::tz::TimeZone::system().iana_name().unwrap_or("UTC").to_string()
+    crate::datetime::zone().iana_name().unwrap_or("UTC").to_string()
 }
 
 // ---- The list --------------------------------------------------------------------------

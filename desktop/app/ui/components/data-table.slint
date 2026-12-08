@@ -19,10 +19,18 @@ export struct TableColumn {
 // titled "@check", "@check-on" or "@check-off" heads them with a select-all
 // box (clear, ticked, greyed) that calls head-toggled. tone 30 and 31 draw a sparkline (normal, bad) from sub,
 // path commands in a 100 × 24 box.
+// label names the sub line for screen readers ("Image"), as the web's
+// Stacked Cells (DESIGN.md): a merged column reads "Image: nginx". sub2
+// is a second detail line under it (plain text, badge and name cells),
+// named by label2, in the monospaced face when mono2 (a path, a subnet).
 export struct TableCell {
     text: string,
     sub: string,
     tone: int,
+    label: string,
+    sub2: string,
+    label2: string,
+    mono2: bool,
 }
 
 // button: a per-row button's label (mockup 07), empty for none.
@@ -308,7 +316,16 @@ export component DataTable inherits Rectangle {
                             }
                             if cell.sub != "": Text {
                                 text: cell.sub;
+                                accessible-label: cell.label != "" ? cell.label + ": " + cell.sub : cell.sub;
                                 color: Graphite.muted;
+                                font-size: Tokens.cell-sub-font;
+                                overflow: elide;
+                            }
+                            if cell.sub2 != "": Text {
+                                text: cell.sub2;
+                                accessible-label: cell.label2 != "" ? cell.label2 + ": " + cell.sub2 : cell.sub2;
+                                color: Graphite.muted;
+                                font-family: cell.mono2 ? Tokens.mono : "";
                                 font-size: Tokens.cell-sub-font;
                                 overflow: elide;
                             }
@@ -327,7 +344,16 @@ export component DataTable inherits Rectangle {
                             }
                             if cell.sub != "": Text {
                                 text: cell.sub;
+                                accessible-label: cell.label != "" ? cell.label + ": " + cell.sub : cell.sub;
                                 color: Graphite.secondary;
+                                font-size: Tokens.cell-sub-font;
+                                overflow: elide;
+                            }
+                            if cell.sub2 != "": Text {
+                                text: cell.sub2;
+                                accessible-label: cell.label2 != "" ? cell.label2 + ": " + cell.sub2 : cell.sub2;
+                                color: Graphite.muted;
+                                font-family: cell.mono2 ? Tokens.mono : "";
                                 font-size: Tokens.cell-sub-font;
                                 overflow: elide;
                             }
@@ -365,6 +391,7 @@ export component DataTable inherits Rectangle {
                             }
                             if cell.sub != "": Text {
                                 text: cell.sub;
+                                accessible-label: cell.label != "" ? cell.label + ": " + cell.sub : cell.sub;
                                 color: Graphite.secondary;
                                 font-size: Tokens.cell-font;
                                 overflow: elide;
@@ -383,8 +410,17 @@ export component DataTable inherits Rectangle {
                             }
                             if cell.sub != "": Text {
                                 text: cell.sub;
+                                accessible-label: cell.label != "" ? cell.label + ": " + cell.sub : cell.sub;
                                 color: cell.tone == 45 || cell.tone == 46 ? Graphite.secondary : Graphite.muted;
                                 font-family: cell.tone == 45 || cell.tone == 46 ? Tokens.mono : "";
+                                font-size: Tokens.cell-sub-font;
+                                overflow: elide;
+                            }
+                            if cell.sub2 != "": Text {
+                                text: cell.sub2;
+                                accessible-label: cell.label2 != "" ? cell.label2 + ": " + cell.sub2 : cell.sub2;
+                                color: Graphite.muted;
+                                font-family: cell.mono2 ? Tokens.mono : "";
                                 font-size: Tokens.cell-sub-font;
                                 overflow: elide;
                             }

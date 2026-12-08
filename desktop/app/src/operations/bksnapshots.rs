@@ -153,7 +153,7 @@ fn local_day(d: &str, at: &str) -> Option<String> {
         return None;
     }
     let x = super::secs(&format!("{d}T{at}Z"))?;
-    Some(super::oncall::stamp(x - wmi_desktop_platform::utc_offset_minutes() as i64 * 60))
+    Some(super::oncall::stamp(x - crate::datetime::offset_minutes() as i64 * 60))
 }
 fn is_day(d: &str) -> bool {
     local_day(d, "00:00:00").is_some()

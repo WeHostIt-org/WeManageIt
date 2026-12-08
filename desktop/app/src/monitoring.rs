@@ -434,7 +434,7 @@ impl crate::App {
         let Some(ui) = self.ui.upgrade() else { return };
         let st = slint::ComponentHandle::global::<AppState>(&ui);
         let admin = crate::operations::is_admin(&st);
-        draw(&st, &view(), admin, crate::operations::now(), wmi_desktop_platform::utc_offset_minutes() as i64);
+        draw(&st, &view(), admin, crate::operations::now(), crate::datetime::offset_minutes() as i64);
     }
 
     pub(crate) fn mon_range(&self, i: i32) {

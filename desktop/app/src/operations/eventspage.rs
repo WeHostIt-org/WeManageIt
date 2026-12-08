@@ -37,7 +37,7 @@ const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 /// The web's `when`: the time today, else the day and the time.
 pub fn when(at: &str, now: i64) -> String {
     let Some(x) = super::secs(at) else { return String::new() };
-    let off = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let off = crate::datetime::offset_minutes() as i64 * 60;
     let (st, today) = (super::oncall::stamp(x + off), super::oncall::stamp(now + off));
     let h = st[11..13].parse::<u32>().unwrap_or(0);
     let time = format!("{:02}:{} {}", if h % 12 == 0 { 12 } else { h % 12 }, &st[14..16], if h < 12 { "AM" } else { "PM" });
@@ -51,7 +51,7 @@ pub fn when(at: &str, now: i64) -> String {
 /// The web's long receive time: "Nov 23, 05:32:30 AM".
 fn long_when(at: &str) -> String {
     let Some(x) = super::secs(at) else { return String::new() };
-    let st = super::oncall::stamp(x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60);
+    let st = super::oncall::stamp(x + crate::datetime::offset_minutes() as i64 * 60);
     let h = st[11..13].parse::<u32>().unwrap_or(0);
     let m = st[5..7].parse::<usize>().unwrap_or(1).clamp(1, 12);
     format!(

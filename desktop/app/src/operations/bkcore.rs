@@ -224,7 +224,7 @@ pub fn edit(sid: &str, row: i32, text: &str) {
 /// The web harness's snapshots, for screenshots.
 pub fn demo() -> Data {
     let now = super::now();
-    let off = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let off = crate::datetime::offset_minutes() as i64 * 60;
     const DAY: i64 = 86_400;
     let midnight = (now + off).div_euclid(DAY) * DAY - off;
     let snap = |days: i64, hour: i64, size: i64, rows: i64, trigger: &str, actor: &str| {

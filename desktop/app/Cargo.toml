@@ -27,6 +27,9 @@ png = "0.17"
 # Times in a named time zone (a Schedule's, as the web shows them); the
 # zone database is bundled on Windows.
 jiff = "0.2"
+# This computer's language and region, for Automatic dates and times
+# (datetime.rs); Slint already uses it.
+sys-locale = "0.3"
 # Web pages in the window (webpage.rs): WebView2, WKWebView or WebKitGTK.
 # x11: child views on Linux; linux-body: request bodies through the app's
 # scheme on Linux (WebKitGTK 2.40 or later).

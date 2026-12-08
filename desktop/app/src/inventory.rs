@@ -893,7 +893,7 @@ impl crate::App {
         let s = slint::ComponentHandle::global::<AppState>(&ui);
         let v = view();
         let admin = crate::operations::is_admin(&s);
-        draw(&s, &v, admin, wmi_desktop_platform::utc_offset_minutes() as i64);
+        draw(&s, &v, admin, crate::datetime::offset_minutes() as i64);
         let settings = self.form.borrow().as_ref().is_some_and(|f| f.title == "Inventory Settings");
         if v.tab == 3 && admin && v.settings.is_object() && self.form.borrow().is_none() {
             *self.form.borrow_mut() = Some(settings_form(&v.settings));

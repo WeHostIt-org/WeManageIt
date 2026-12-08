@@ -152,4 +152,4 @@ A section is named by its workspace's id (`observe`) or as workspace/page in low
 
 ## WeManageIt Desktop
 
-The desktop app does not have the collapsed sidebar or hidden sections yet. Notifications are filtered by Core, so its notifications already follow your sections.
+The desktop app has the collapse button and a **Sections** page in its account menu, saved to your account as here, so both follow one choice. It hides the same sections from its sidebar, area switcher and search, honours the locks your administrator set (and says why a section is locked), and shows **Show Hidden Sections** in the sidebar while something is hidden. A page your administrator hid shows **Hidden By Your Administrator**. Hiding and locking sections for everyone stays in the browser. Notifications are filtered by Core, so its notifications follow your sections too. See [WeManageIt Desktop](DESKTOP.md#sidebar-and-sections).

@@ -125,7 +125,7 @@ pub(crate) fn quiet_text(q: &Value) -> String {
 
 /// When a mute choice ends, from now in local time.
 fn mute_until(choice: usize, now: i64) -> i64 {
-    let off = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let off = crate::datetime::offset_minutes() as i64 * 60;
     match choice {
         0 => now + 3600,
         1 => now + 8 * 3600,
@@ -140,7 +140,7 @@ fn mute_until(choice: usize, now: i64) -> i64 {
 /// "Tue 08:00" in local time, as the web's muted status.
 fn local_short(t: &str) -> String {
     let Some(x) = super::secs(t) else { return String::new() };
-    let local = x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let local = x + crate::datetime::offset_minutes() as i64 * 60;
     let day = DAYS[((local.div_euclid(86400) + 4).rem_euclid(7)) as usize];
     let m = local.rem_euclid(86400) / 60;
     format!("{day} {:02}:{:02}", m / 60, m % 60)

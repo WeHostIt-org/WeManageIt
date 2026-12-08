@@ -131,6 +131,11 @@ fn live_key(section: Section) -> &'static str {
     }
 }
 
+thread_local! {
+    /// Tries a page again while Core waits for its Server.
+    static WAIT: slint::Timer = slint::Timer::default();
+}
+
 /// Every key the app follows while signed in.
 pub const LIVE_KEYS: [&str; 12] = [
     "api:/environments",
@@ -687,6 +692,8 @@ impl App {
         s.set_list_text_only(false);
         clear_side(&s);
         self.drop_forms();
+        s.set_as_of(SharedString::new());
+        s.set_as_of_problem(SharedString::new());
         s.set_empty_title(SharedString::new());
         s.set_side_empty_title(SharedString::new());
         s.set_list_cards(section == Section::Servers);
@@ -1037,6 +1044,10 @@ impl App {
         } else {
             self.poll.stop();
         }
+        if section == Section::Sections {
+            crate::sections::show(self, &s, "");
+            return;
+        }
         if section == Section::About || section == Section::Appearance {
             return;
         }
@@ -1046,6 +1057,7 @@ impl App {
         }
         s.set_list_summary("Loading…".into());
         s.set_list_empty("Loading…".into());
+        crate::pagecache::prefer_next();
         self.load();
     }
 
@@ -1283,6 +1295,7 @@ impl App {
         self.visible.borrow_mut().clear();
         s.set_list_summary(SharedString::new());
         s.set_list_empty("Loading…".into());
+        crate::pagecache::prefer_next();
         self.load();
     }
 
@@ -1321,7 +1334,7 @@ impl App {
             s.set_list_cards(true);
             s.set_list_filter_off(true);
             s.set_list_side_off(true);
-            crate::hosts::draw(s, &crate::hosts::view(), crate::operations::is_admin(s), false, wmi_desktop_platform::utc_offset_minutes() as i64);
+            crate::hosts::draw(s, &crate::hosts::view(), crate::operations::is_admin(s), false, crate::datetime::offset_minutes() as i64);
         } else {
             s.set_detail_on(false);
             s.set_detail_after(ModelRc::new(VecModel::from(crate::detail::relationships(v.relations.as_ref()).into_iter().collect::<Vec<_>>())));
@@ -1411,6 +1424,7 @@ impl App {
         self.visible.borrow_mut().clear();
         s.set_list_summary(SharedString::new());
         s.set_list_empty("Loading…".into());
+        crate::pagecache::prefer_next();
         self.load();
     }
 
@@ -1642,24 +1656,31 @@ impl App {
             files: crate::nav::serves_module("files"),
             server_tab: self.server_tab_id(),
         };
+        // Moving to a page may show its reads from the page cache
+        // (pagecache.rs); a refresh, an event or an action reads afresh.
+        let prefer = crate::pagecache::take_prefer();
         let generation = self.generation.get() + 1;
         self.generation.set(generation);
         self.rt.spawn(async move {
-            let result = match (section, platform) {
-                (Section::Platform, Some(p)) => cluster_tab(&client, &p, tab).await,
-                (Section::Kubernetes, _) => {
-                    crate::kube::keep(crate::kube::fetch(&client, &kube).await);
-                    Ok((Data::Detail, None))
+            let (result, age) = crate::pagecache::scope(prefer, async {
+                match (section, platform) {
+                    (Section::Platform, Some(p)) => cluster_tab(&client, &p, tab).await,
+                    (Section::Kubernetes, _) => {
+                        crate::kube::keep(crate::kube::fetch(&client, &kube).await);
+                        Ok((Data::Detail, None))
+                    }
+                    (section, _) if kind_of(section).is_some() => clusters(&client, kind_of(section).unwrap_or(Kind::Swarm)).await,
+                    (section, _) if crate::operations::is_ops(section) => crate::operations::fetch(&client, section, tab, focus).await,
+                    _ => fetch(&client, section, server, stack, reach).await,
                 }
-                (section, _) if kind_of(section).is_some() => clusters(&client, kind_of(section).unwrap_or(Kind::Swarm)).await,
-                (section, _) if crate::operations::is_ops(section) => crate::operations::fetch(&client, section, tab, focus).await,
-                _ => fetch(&client, section, server, stack, reach).await,
-            };
+            })
+            .await;
             on_ui(move |app, ui| {
                 if app.generation.get() != generation {
                     return;
                 }
                 let s = ui.global::<AppState>();
+                let waiting = app.show_age(&age, result.is_err());
                 match result {
                     Ok((data, note)) => {
                         if let (Data::Servers(list), Section::Servers) = (&data, section) {
@@ -1710,6 +1731,11 @@ impl App {
                         }
                     }
                     Err(e) => {
+                        if waiting {
+                            s.set_list_empty("Waiting For The Server…".into());
+                            app.summary("Waiting For The Server…");
+                            return;
+                        }
                         let text = explain(&e);
                         s.set_list_empty(split_request_id(&text).0.into());
                         app.summary(text);
@@ -2085,7 +2111,7 @@ impl App {
             s.set_list_filter_off(true);
             s.set_list_side_off(true);
             s.set_list_summary(SharedString::new());
-            crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), true, wmi_desktop_platform::utc_offset_minutes() as i64);
+            crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), true, crate::datetime::offset_minutes() as i64);
         }
         if let Some(first) = auto_attach {
             // After this drawing: attaching chooses the page again.
@@ -2510,7 +2536,7 @@ impl App {
         s.set_list_side_off(true);
         s.set_list_summary(SharedString::new());
         s.set_list_header_actions(ModelRc::new(VecModel::from(if admin { vec![action("updates-check", "Check Now", true, false)] } else { vec![] })));
-        crate::imageupdates::draw(s, &v, admin, wmi_desktop_platform::utc_offset_minutes() as i64);
+        crate::imageupdates::draw(s, &v, admin, crate::datetime::offset_minutes() as i64);
         let open = self.form.borrow().as_ref().map(|f| f.path == "/api/image-updates/settings");
         match open {
             Some(true) => {
@@ -2612,7 +2638,7 @@ impl App {
             &crate::environments::view(),
             crate::operations::is_admin(&s),
             crate::operations::now(),
-            wmi_desktop_platform::utc_offset_minutes() as i64,
+            crate::datetime::offset_minutes() as i64,
         );
     }
 
@@ -2754,7 +2780,7 @@ impl App {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
         let picker = s.get_section() == Section::Hosts;
-        crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), picker, wmi_desktop_platform::utc_offset_minutes() as i64);
+        crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), picker, crate::datetime::offset_minutes() as i64);
     }
 
     fn host_env_pick(&self, i: i32) {
@@ -3515,6 +3541,37 @@ impl App {
         self.reload.start(slint::TimerMode::SingleShot, Duration::from_secs(1), || on_ui(|app, _| crate::loading::in_background(|| app.load())));
     }
 
+    /// Shows a page's As Of line from what its reads said (pagecache.rs),
+    /// and while Core waits for a Server (503 with Retry-After), Waiting
+    /// For The Server, trying again by itself. Returns whether it waits.
+    pub(crate) fn show_age(&self, age: &crate::pagecache::Note, failed: bool) -> bool {
+        let Some(ui) = self.state() else { return false };
+        let s = ui.global::<AppState>();
+        let waiting = age.waiting.filter(|_| failed || age.at.is_none());
+        if let Some(secs) = waiting {
+            s.set_as_of("Waiting For The Server…".into());
+            s.set_as_of_problem(SharedString::new());
+            WAIT.with(|t| {
+                t.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), || {
+                    on_ui(|app, _| crate::loading::in_background(|| app.load()));
+                })
+            });
+            return true;
+        }
+        WAIT.with(|t| t.stop());
+        match crate::pagecache::age_note(age, crate::operations::now()) {
+            Some((text, problem)) => {
+                s.set_as_of(text.into());
+                s.set_as_of_problem(problem.into());
+            }
+            None => {
+                s.set_as_of(SharedString::new());
+                s.set_as_of_problem(SharedString::new());
+            }
+        }
+        false
+    }
+
     // The split pane --------------------------------------------------------
 
     fn open_pane(&self, title: &str, subtitle: &str, actions: Vec<ActionItem>) -> watch::Receiver<bool> {
@@ -4119,7 +4176,7 @@ async fn containers_on(client: &Client, envs: &[Environment]) -> (Data, Option<S
     let pages = futures_util::future::join_all(envs.iter().filter(|e| e.kind != "kubernetes").map(|e| {
         let p = path("/api/environments/{id}/containers/page", &[("id", &e.id)]);
         async move {
-            let page: wemanageit::Result<ContainerPage> = client.call_as("GET", &p, &[("limit", "200"), ("sort", "name")], None).await;
+            let page: wemanageit::Result<ContainerPage> = crate::pagecache::get_as(client, &p, &[("limit", "200"), ("sort", "name")]).await;
             (e.clone(), page)
         }
     }))
@@ -4148,11 +4205,11 @@ async fn containers_on(client: &Client, envs: &[Environment]) -> (Data, Option<S
 
 /// Every stack with its state and server name, sorted by name.
 async fn stacks(client: &Client) -> wemanageit::Result<Vec<(Stack, Option<StackStatus>, String)>> {
-    let stacks: Vec<Stack> = client.call_as("GET", "/api/stacks", &[], None).await?;
+    let stacks: Vec<Stack> = crate::pagecache::get_as(client, "/api/stacks", &[]).await?;
     // States and server names make the list readable; it still shows
     // without them.
-    let states: Vec<StackStatus> = client.call_as("GET", "/api/stacks/status", &[], None).await.unwrap_or_default();
-    let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await.unwrap_or_default();
+    let states: Vec<StackStatus> = crate::pagecache::get_as(client, "/api/stacks/status", &[]).await.unwrap_or_default();
+    let envs: Vec<Environment> = crate::pagecache::get_as(client, "/api/environments", &[]).await.unwrap_or_default();
     let mut rows: Vec<(Stack, Option<StackStatus>, String)> = stacks
         .into_iter()
         .map(|s| {
@@ -4188,7 +4245,7 @@ async fn infra(client: &Client) -> wemanageit::Result<(Data, Option<String>)> {
 async fn fleet(client: &Client, section: Section, only: Option<&Environment>) -> wemanageit::Result<(Data, Option<String>)> {
     let envs: Vec<Environment> = match only {
         Some(e) => vec![e.clone()],
-        None => client.call_as("GET", "/api/environments", &[], None).await?,
+        None => crate::pagecache::get_as(client, "/api/environments", &[]).await?,
     };
     let what = match section {
         Section::Networks => "networks",
@@ -4200,7 +4257,7 @@ async fn fleet(client: &Client, section: Section, only: Option<&Environment>) ->
         let sized = what == "volumes" && crate::engine::measured(&e.id);
         async move {
             let q: &[(&str, &str)] = if sized { &[("sizes", "true")] } else { &[] };
-            (i, client.call_as::<serde_json::Value>("GET", &p, q, None).await)
+            (i, crate::pagecache::get(client, &p, q).await)
         }
     }))
     .await;
@@ -4264,8 +4321,8 @@ pub(crate) fn update_stats(list: &[ImageUpdate]) -> ModelRc<Stat> {
         stat("Images with updates", waiting.len().to_string(), format!("{old} container(s) run an older image")),
         stat(
             "Last check",
-            if last.is_empty() { "Never".into() } else { crate::imageupdates::local(last, wmi_desktop_platform::utc_offset_minutes() as i64).0 },
-            crate::imageupdates::local(last, wmi_desktop_platform::utc_offset_minutes() as i64).1,
+            if last.is_empty() { "Never".into() } else { crate::imageupdates::local(last, crate::datetime::offset_minutes() as i64).0 },
+            crate::imageupdates::local(last, crate::datetime::offset_minutes() as i64).1,
         ),
     ]))
 }
@@ -4399,7 +4456,7 @@ async fn fetch(
             (Data::Detail, None)
         }
         Section::Containers => {
-            let envs: Vec<Environment> = client.call_as("GET", "/api/environments", &[], None).await?;
+            let envs: Vec<Environment> = crate::pagecache::get_as(client, "/api/environments", &[]).await?;
             crate::docker::set_servers(&envs);
             containers_on(client, &envs).await
         }

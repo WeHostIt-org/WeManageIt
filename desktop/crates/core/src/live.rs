@@ -26,9 +26,14 @@ pub enum LiveState {
 /// A subscription: its version goes up whenever what it watches changed.
 pub type Subscription = watch::Receiver<u64>;
 
+/// Hears every batch of changes (None after a resync or reconnect), such as
+/// the app's page cache.
+pub type Tap = Arc<dyn Fn(Option<&[LiveChange]>) + Send + Sync>;
+
 #[derive(Default)]
 struct Inner {
     subs: HashMap<String, watch::Sender<u64>>,
+    tap: Option<Tap>,
 }
 
 /// Routes changes to subscriptions. Cheap to clone.
@@ -49,6 +54,12 @@ impl Router {
         inner.subs.entry(key.to_string()).or_insert_with(|| watch::channel(0).0).subscribe()
     }
 
+    /// Hands every batch of changes to `tap` before the subscriptions
+    /// hear of them.
+    pub fn set_tap(&self, tap: Tap) {
+        self.inner.lock().expect("live router").tap = Some(tap);
+    }
+
     /// Marks the subscriptions a change touches. An `api` change to
     /// `/stacks/ID/services` touches `api:/stacks/ID/services`,
     /// `api:/stacks/ID` and `api:/stacks`; lists refetch when an item
@@ -56,6 +67,9 @@ impl Router {
     pub fn apply(&self, changes: &[LiveChange]) -> usize {
         let mut touched = 0;
         let mut inner = self.inner.lock().expect("live router");
+        if let Some(tap) = &inner.tap {
+            tap(Some(changes));
+        }
         inner.subs.retain(|_, tx| tx.receiver_count() > 0);
         for (key, tx) in inner.subs.iter() {
             if changes.iter().any(|c| matches(key, c)) {
@@ -69,6 +83,9 @@ impl Router {
     /// Marks every subscription, after a resync or a reconnect.
     pub fn resync(&self) {
         let mut inner = self.inner.lock().expect("live router");
+        if let Some(tap) = &inner.tap {
+            tap(None);
+        }
         inner.subs.retain(|_, tx| tx.receiver_count() > 0);
         for tx in inner.subs.values() {
             tx.send_modify(|v| *v += 1);
@@ -128,7 +145,9 @@ impl Router {
 fn matches(key: &str, change: &LiveChange) -> bool {
     match change.kind.as_str() {
         "job" => key.strip_prefix("job:") == Some(change.id.as_str()),
-        "api" => {
+        // A Server's state changed (docs/LIVE-UPDATES.md, "Server state"):
+        // the pages that show it read again, as after a write.
+        "api" | "state" => {
             let Some(path) = key.strip_prefix("api:") else { return false };
             let path = path.trim_end_matches('/');
             // The changed path, or something under the subscribed path, or
@@ -181,5 +200,19 @@ mod tests {
         assert!(!matches("api:/stacks/s1", &api("/stacks/s10")));
         assert!(matches("api:/stacks/s1", &api("/stacks/s1")));
         assert!(!matches("job:j1", &api("/jobs/j1")));
+    }
+
+    #[test]
+    fn state_events_reach_server_pages_and_the_tap() {
+        let state = LiveChange { kind: "state".into(), id: "/environments/e1/containers".into(), resource: "containers".into() };
+        assert!(matches("api:/environments", &state));
+        assert!(!matches("api:/stacks", &state));
+        let router = Router::new();
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let h = heard.clone();
+        router.set_tap(Arc::new(move |c: Option<&[LiveChange]>| h.lock().unwrap().push(c.map_or(0, |c| c.len()))));
+        router.apply(&[state.clone(), api("/stacks")]);
+        router.resync();
+        assert_eq!(*heard.lock().unwrap(), [2, 0]);
     }
 }

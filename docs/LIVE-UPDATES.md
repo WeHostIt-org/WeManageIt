@@ -107,7 +107,7 @@ In code: `useCached(path)` in `web/src/lib/pagecache.ts` reads through the cache
 
 **Still polling, and why:** Service Logs and a container's logs follow the log while it is open (every 3 seconds); a container's statistics; Monitoring usage; Overview's counts and the attention list; the notification bell, active freezes and instance health; and the Server list in the app's frame (`/environments`, `/settings`), whose last-seen times change without an event. All pause while the tab is hidden. A Server's health in the frame is read through the page cache.
 
-The desktop client's native pages do not use the page cache yet ([DESKTOP.md](DESKTOP.md#known-limits)).
+The desktop client keeps a page cache of its own for Containers, Images, Volumes, Networks, Compose Stacks and a Server's page, with the same rules for what makes a page read again, **As Of** and **Waiting For The Server** ([DESKTOP.md](DESKTOP.md#page-cache-and-as-of)).
 
 ## Errors and request IDs
 

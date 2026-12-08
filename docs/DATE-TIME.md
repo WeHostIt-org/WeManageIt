@@ -55,4 +55,4 @@ Automatic in the default leaves pages to each browser. In what Core writes itsel
 
 ## Desktop app
 
-WeManageIt Desktop does not have these settings yet: its own pages show times in the computer's format and zone. Web pages shown inside the app follow your settings.
+WeManageIt Desktop has the same four settings under **Date And Time** on its Appearance page, saved to your account with `PUT /api/me/datetime`, so the app and the browser follow one choice. The app reads them when you sign in; Automatic follows the default your administrator set, then the computer's locale and time zone. Every date and time the app draws itself follows them, and its Change Calendar starts the week on your first day. Web pages shown inside the app follow them too. Setting the default for everyone stays in the browser.

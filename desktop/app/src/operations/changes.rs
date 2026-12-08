@@ -19,7 +19,8 @@ const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "Jun
 
 pub struct Week {
     pub cal: ChangeCalendar,
-    /// Monday 00:00 UTC of the week shown.
+    /// The first day of the week shown, at midnight in the shown zone (as
+    /// UTC seconds).
     pub start: i64,
 }
 
@@ -100,10 +101,16 @@ pub fn setup(s: &AppState, tab: i32) {
     }
 }
 
-/// Monday 00:00 UTC of the week `offset` weeks from this one.
-pub fn monday(now: i64, offset: i64) -> i64 {
-    let d = now.div_euclid(DAY);
-    (d - (d + 3).rem_euclid(7) + offset * 7) * DAY
+/// Midnight, in the shown zone, of the first day of the week `offset` weeks
+/// from this one; weeks start on the person's First Day Of The Week
+/// (crate::datetime).
+pub fn week_of(now: i64, offset: i64) -> i64 {
+    crate::datetime::week_start(now, offset, crate::datetime::first_day(), off())
+}
+
+/// The shown zone's offset from UTC, in seconds.
+fn off() -> i64 {
+    crate::datetime::offset_minutes() as i64 * 60
 }
 
 pub async fn fetch(client: &Client, tab: i32, offset: i64) -> wemanageit::Result<Page> {
@@ -112,7 +119,7 @@ pub async fn fetch(client: &Client, tab: i32, offset: i64) -> wemanageit::Result
         2 => Page::Requests(super::list(client, "/api/changes/requests", &[]).await?),
         3 => Page::Overrides(super::list(client, "/api/changes/overrides", &[]).await?),
         _ => {
-            let start = monday(now(), offset);
+            let start = week_of(now(), offset);
             let (from, to) = (super::oncall::stamp(start), super::oncall::stamp(start + 7 * DAY));
             let cal = client.call_as("GET", "/api/changes/calendar", &[("from", from.as_str()), ("to", to.as_str())], None).await?;
             Page::Calendar(Box::new(Week { cal, start }))
@@ -122,7 +129,7 @@ pub async fn fetch(client: &Client, tab: i32, offset: i64) -> wemanageit::Result
 
 /// `17 – 23 November` (or across months, `29 December – 4 January`).
 pub fn range(start: i64) -> String {
-    let date = |x: i64| crate::rows::date(x.div_euclid(DAY));
+    let date = |x: i64| crate::rows::date((x + off()).div_euclid(DAY));
     let (a, b) = (date(start), date(start + 6 * DAY));
     let month = |d: &str| d.get(5..7).and_then(|m| m.parse::<usize>().ok()).and_then(|m| MONTHS.get(m - 1)).copied().unwrap_or("");
     let day = |d: &str| d.get(8..10).unwrap_or("").trim_start_matches('0').to_string();
@@ -167,7 +174,7 @@ fn item_text(w: &Week, item: Item) -> (String, i32) {
     match item {
         Item::Done(i) => {
             let e = &w.cal.events[i];
-            let at = e.at.get(11..16).unwrap_or("");
+            let at = secs(&e.at).map(crate::datetime::clock).unwrap_or_default();
             if denied(e) {
                 (format!("{at} {} · denied by freeze", e.label), 3)
             } else {
@@ -176,7 +183,7 @@ fn item_text(w: &Week, item: Item) -> (String, i32) {
         }
         Item::Planned(i) => {
             let p = &w.cal.planned[i];
-            let at = p.at.get(11..16).unwrap_or("");
+            let at = secs(&p.at).map(crate::datetime::clock).unwrap_or_default();
             match p.conflict.as_str() {
                 "" => (format!("{at} {}", p.label), 4),
                 "warn" => (format!("{at} {} · in a freeze", p.label), 4),
@@ -188,18 +195,19 @@ fn item_text(w: &Week, item: Item) -> (String, i32) {
 
 /// The calendar's days with their items and the freeze drawn behind.
 fn cal_days(w: &Week, items: &[Vec<Item>]) -> Vec<CalDay> {
-    let today = now().div_euclid(DAY);
+    let today = (now() + off()).div_euclid(DAY);
     (0..7)
         .map(|d| {
             let from = w.start + d * DAY;
-            let date = crate::rows::date(from / DAY);
-            let label = format!("{} {}", WEEKDAYS[((from / DAY) + 4).rem_euclid(7) as usize], date.get(8..10).unwrap_or("").trim_start_matches('0'));
+            let local = (from + off()).div_euclid(DAY);
+            let date = crate::rows::date(local);
+            let label = format!("{} {}", WEEKDAYS[(local + 4).rem_euclid(7) as usize], date.get(8..10).unwrap_or("").trim_start_matches('0'));
             let band = w.cal.freezes.iter().find(|f| secs(&f.from).is_some_and(|a| a < from + DAY) && secs(&f.to).is_some_and(|b| b > from));
             let (band, band_from) = match band {
                 Some(f) => {
                     let a = secs(&f.from).unwrap_or(from);
                     if a > from {
-                        (format!("{} · {} · from {}", f.title, f.mode, f.from.get(11..16).unwrap_or("")), (a - from) as f32 / DAY as f32)
+                        (format!("{} · {} · from {}", f.title, f.mode, crate::datetime::clock(a)), (a - from) as f32 / DAY as f32)
                     } else {
                         (f.title.clone(), 0.0)
                     }
@@ -208,7 +216,7 @@ fn cal_days(w: &Week, items: &[Vec<Item>]) -> Vec<CalDay> {
             };
             CalDay {
                 label: label.into(),
-                today: from / DAY == today,
+                today: local == today,
                 events: super::model(
                     items[d as usize]
                         .iter()
@@ -517,10 +525,12 @@ mod tests {
     #[test]
     fn lays_out_a_week() {
         let now = secs("2026-11-18T12:00:00Z").unwrap();
-        let start = monday(now, 0);
-        assert_eq!(super::super::oncall::stamp(start), "2026-11-16T00:00:00Z");
-        assert_eq!(range(start), "16 – 22 November");
-        assert_eq!(range(monday(now, 6)), "28 December – 3 January");
+        let start = week_of(now, 0);
+        // Automatic in the United States (the tests' locale): weeks start on
+        // Sunday.
+        assert_eq!(super::super::oncall::stamp(start), "2026-11-15T00:00:00Z");
+        assert_eq!(range(start), "15 – 21 November");
+        assert_eq!(range(week_of(now, 6)), "27 December – 2 January");
         let cal: ChangeCalendar = serde_json::from_value(json!({
             "events": [{"id": "e", "at": "2026-11-17T09:12:00Z", "label": "gitlab redeploy", "decision": "allow"}],
             "planned": [{"id": "p", "at": "2026-11-19T20:00:00Z", "label": "Proxmox 9.1 upgrade", "conflict": "block", "kind": "proxmox.update"}],
@@ -529,10 +539,10 @@ mod tests {
         .unwrap();
         let w = Week { cal, start };
         let d = days(&w);
-        assert_eq!((d[1].clone(), d[3].clone()), (vec![Item::Done(0)], vec![Item::Planned(0)]));
+        assert_eq!((d[2].clone(), d[4].clone()), (vec![Item::Done(0)], vec![Item::Planned(0)]));
         let c = cal_days(&w, &d);
-        assert_eq!((c[4].band.as_str(), c[4].band_from), ("Weekend freeze · block · from 18:00", 0.75));
-        assert_eq!(c[5].band.as_str(), "Weekend freeze");
+        assert_eq!((c[5].band.as_str(), c[5].band_from), ("Weekend freeze · block · from 6:00 PM", 0.75));
+        assert_eq!(c[6].band.as_str(), "Weekend freeze");
         let b = request_body(&w, Item::Planned(0), " Security fix ");
         assert_eq!((b["kind"].as_str(), b["reason"].as_str()), (Some("proxmox.update"), Some("Security fix")));
     }

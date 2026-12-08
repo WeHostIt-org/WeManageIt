@@ -380,7 +380,7 @@ pub struct Chosen {
 fn us_time(t: &str) -> String {
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let Some(x) = secs(t) else { return or_dash(t).to_string() };
-    let x = x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let x = x + crate::datetime::offset_minutes() as i64 * 60;
     let s = stamp(x);
     let (m, d) = (s[5..7].parse::<usize>().unwrap_or(1), s[8..10].parse::<u32>().unwrap_or(1));
     let (h, min) = (s[11..13].parse::<u32>().unwrap_or(0), &s[14..16]);
@@ -473,7 +473,7 @@ const DELAYS: [(&str, &str); 4] = [("off", "Off"), ("0", "At once"), ("5", "Afte
 /// "11/18/2026, 12:34:30 AM": the web's toLocaleString (en-US, local).
 fn us_long(t: &str) -> String {
     let Some(x) = secs(t) else { return or_dash(t).to_string() };
-    let s = stamp(x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60);
+    let s = stamp(x + crate::datetime::offset_minutes() as i64 * 60);
     let (y, m, d) = (&s[0..4], s[5..7].parse::<u32>().unwrap_or(1), s[8..10].parse::<u32>().unwrap_or(1));
     let h = s[11..13].parse::<u32>().unwrap_or(0);
     let (h12, ap) = (if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" });
@@ -763,11 +763,11 @@ pub fn panel_act(app: &App, sid: &str, id: &str, row: i32, _item: i32) {
 
 /// A local `2026-11-21 09:00` as RFC 3339, or None.
 fn local_typed(text: &str) -> Option<String> {
-    typed_time(text).and_then(|t| secs(&t)).map(|x| stamp(x - wmi_desktop_platform::utc_offset_minutes() as i64 * 60))
+    typed_time(text).and_then(|t| secs(&t)).map(|x| stamp(x - crate::datetime::offset_minutes() as i64 * 60))
 }
 
 fn local_now_box(x: i64) -> String {
-    stamp(x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60)[..16].replace('T', " ")
+    stamp(x + crate::datetime::offset_minutes() as i64 * 60)[..16].replace('T', " ")
 }
 
 fn is_local_time(t: &str) -> bool {
@@ -782,7 +782,7 @@ fn people(users: &[serde_json::Value]) -> Vec<(String, String)> {
 /// chosen, in order.
 pub fn schedule_form(users: &[serde_json::Value]) -> crate::forms::Form {
     use crate::forms::{Field as F, Form, Kind};
-    let today9 = now().div_euclid(DAY) * DAY + 9 * 3600 - wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let today9 = now().div_euclid(DAY) * DAY + 9 * 3600 - crate::datetime::offset_minutes() as i64 * 60;
     let mut rotation = F::new("", "Rotation", Kind::Select(vec![("daily".into(), "Daily".into()), ("weekly".into(), "Weekly".into())]));
     rotation.choose("weekly");
     rotation.group = "rotation";

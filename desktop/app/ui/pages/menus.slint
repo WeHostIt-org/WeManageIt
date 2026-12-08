@@ -3,9 +3,11 @@
 // outside closes them.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Dot, PressArea, Opener } from "../components/basics.slint";
+import { Dot, PressArea, Press, Opener } from "../components/basics.slint";
 import { ScrollView } from "std-widgets.slint";
 import { AppState, Section } from "../state.slint";
+import { Segmented } from "../components/segmented.slint";
+import { HitBody, HitSize } from "../components/searchhit.slint";
 
 // Esc in a menu closes it and puts the focus back on the button that
 // opened it, as the web's menus.
@@ -227,6 +229,52 @@ export component SearchPanel inherits MenuCard {
     accessible-role: AccessibleRole.list;
     accessible-label: "Search results";
     list := VerticalLayout {
+        // Detail, as the web's palette: how much each result shows, saved
+        // to the account (searchdetail.rs). Choose Items opens Appearance,
+        // where the Custom checklist and a preview are.
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 10px;
+            Text {
+                text: "Detail";
+                color: Graphite.muted;
+                font-size: Tokens.scaled(12.5px);
+                font-weight: 600;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            Segmented {
+                compact: true;
+                label: "Detail";
+                options: ["Minimal", "Basic", "Standard", "Detailed", "Full", "Custom"];
+                current: AppState.sd-level;
+                chosen(i) => {
+                    AppState.sd-choose(i);
+                }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+            Press {
+                width: items.preferred-width;
+                label: "Choose Items";
+                clicked => {
+                    AppState.search-open = false;
+                    AppState.choose-section(Section.appearance);
+                }
+                items := Text {
+                    text: "Choose Items";
+                    color: Graphite.cyan;
+                    font-size: Tokens.scaled(12.5px);
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.none;
+                }
+            }
+        }
+        Divider { }
         if AppState.search-status != "": Text {
             text: AppState.search-status;
             color: Graphite.muted;
@@ -244,10 +292,10 @@ export component SearchPanel inherits MenuCard {
                 padding-top: 6px;
                 padding-bottom: 6px;
                 for row in AppState.search-rows: Rectangle {
-                    height: row.header ? 30px : 50px;
+                    height: row.header ? 30px : HitSize.height(row.lines);
                     background: !row.header && row.index == AppState.search-selected ? Graphite.selected : (hit-touch.has-hover && !row.header ? Graphite.panel-raised : transparent);
                     accessible-role: AccessibleRole.list-item;
-                    accessible-label: row.header ? row.title : row.title + (row.detail != "" ? ", " + row.detail : "") + (row.here ? "" : ", opens in the browser");
+                    accessible-label: row.header ? row.title : row.title + (row.type-label != "" ? ", " + row.type-label : "") + (row.detail != "" ? ", " + row.detail : "") + (row.here ? "" : ", opens in the browser");
                     accessible-item-selectable: !row.header;
                     accessible-item-selected: !row.header && row.index == AppState.search-selected;
                     accessible-action-default => {
@@ -288,25 +336,10 @@ export component SearchPanel inherits MenuCard {
                         padding-left: 14px;
                         padding-right: 14px;
                         spacing: 10px;
-                        VerticalLayout {
+                        HitBody {
                             horizontal-stretch: 1;
-                            alignment: center;
-                            spacing: 2px;
-                            Text {
-                                text: row.title;
-                                color: row.index == AppState.search-selected ? Graphite.cyan : Graphite.foreground;
-                                font-size: Tokens.scaled(14px);
-                                font-weight: 600;
-                                overflow: elide;
-                                accessible-role: AccessibleRole.none;
-                            }
-                            if row.detail != "": Text {
-                                text: row.detail;
-                                color: Graphite.muted;
-                                font-size: Tokens.scaled(12.5px);
-                                overflow: elide;
-                                accessible-role: AccessibleRole.none;
-                            }
+                            hit: row;
+                            selected: row.index == AppState.search-selected;
                         }
                         if !row.here: Text {
                             text: "Opens in Browser";
@@ -367,6 +400,13 @@ export component AccountMenu inherits MenuCard {
             clicked => {
                 AppState.account-open = false;
                 AppState.choose-section(Section.appearance);
+            }
+        }
+        MenuRow {
+            title: "Sections";
+            clicked => {
+                AppState.account-open = false;
+                AppState.choose-section(Section.sections);
             }
         }
         MenuRow {

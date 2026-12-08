@@ -159,7 +159,7 @@ fn delivery_state(state: &str) -> (&'static str, i32) {
 fn short_date(at: &str, year: bool) -> String {
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let Some(x) = super::secs(at) else { return "—".into() };
-    let local = super::oncall::stamp(x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60);
+    let local = super::oncall::stamp(x + crate::datetime::offset_minutes() as i64 * 60);
     let y = &local[0..4];
     let m = MONTHS[local[5..7].parse::<usize>().unwrap_or(1).clamp(1, 12) - 1];
     let d = local[8..10].parse::<u32>().unwrap_or(1);

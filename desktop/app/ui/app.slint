@@ -55,6 +55,7 @@ export component AppWindow inherits Window {
     property <int> vision: AppState.colour-vision-choice;
     property <int> text-size: AppState.text-size-choice;
     property <bool> easy-font: AppState.easy-font-choice;
+    property <bool> collapsed: AppState.sidebar-collapsed;
     // Minimal when chosen, or on Auto when the computer asks for less.
     property <bool> still: AppState.motion-choice == 1 || (AppState.motion-choice == 0 && AppState.reduce-motion);
     property <bool> os-dark: Palette.color-scheme == ColorScheme.unknown ? Palette.background == #1c1c1c : Palette.color-scheme == ColorScheme.dark;
@@ -68,6 +69,7 @@ export component AppWindow inherits Window {
         Tokens.text-scale = text-size == 2 ? 1.25 : text-size == 1 ? 1.125 : 1;
         Tokens.easy-font = easy-font;
         Tokens.reduce-motion = still;
+        Tokens.sidebar-collapsed = collapsed;
     }
     changed still => { apply-appearance(); }
     changed theme => { apply-appearance(); }
@@ -76,6 +78,7 @@ export component AppWindow inherits Window {
     changed vision => { apply-appearance(); }
     changed text-size => { apply-appearance(); }
     changed easy-font => { apply-appearance(); }
+    changed collapsed => { apply-appearance(); }
     changed os-dark => { apply-appearance(); }
     init => {
         apply-appearance();

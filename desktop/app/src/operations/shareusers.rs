@@ -352,7 +352,7 @@ fn end_of_day(d: &str) -> Value {
     format!("{d}T23:59:59")
         .parse::<jiff::civil::DateTime>()
         .ok()
-        .and_then(|x| x.to_zoned(jiff::tz::TimeZone::system()).ok())
+        .and_then(|x| x.to_zoned(crate::datetime::zone()).ok())
         .map(|z| json!(z.timestamp().to_string()))
         .unwrap_or(Value::Null)
 }
