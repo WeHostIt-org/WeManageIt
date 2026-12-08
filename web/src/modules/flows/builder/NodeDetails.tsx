@@ -74,6 +74,7 @@ import { LISTENING_TYPES } from "./listen";
 import { CURL_TYPE, ImportCurl } from "./CurlImport";
 import { tabKeys } from "../../../components/workspace";
 import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Named = { id: string; name: string };
 
@@ -277,17 +278,17 @@ export default function NodeDetails({
         <div className="split-menu" role="menu">
           <button role="menuitem" onClick={() => run1("node")}>
             <strong>Run This Node</strong>
-            <small className="help-text">
+            <HelpTip as="small" doc="flows.builder">
               Reuses the shown run's results; only this node, the nodes changed
               since, and the ones after them run.
-            </small>
+            </HelpTip>
           </button>
           <button role="menuitem" onClick={() => run1("to")}>
             <strong>Run to Here</strong>
-            <small className="help-text">
+            <HelpTip as="small" doc="flows.builder">
               Runs everything from the trigger up to and including this node
               again.
-            </small>
+            </HelpTip>
           </button>
         </div>
       )}
@@ -909,7 +910,11 @@ export function ItemsView({
             : `Load More (${items.length} of ${total})`}
         </button>
       )}
-      {hint && draggable && <p className="hint help-text">{hint}</p>}
+      {hint && draggable && (
+        <HelpTip doc="flows.builder" className="hint">
+          {hint}
+        </HelpTip>
+      )}
     </>
   );
 }
@@ -1345,7 +1350,7 @@ function SettingsPane({
   return (
     <div className="nd-settings">
       {(spec?.description || docsSlug(spec)) && (
-        <p className="muted small help-text">
+        <HelpTip doc="flows.builder" className="muted small">
           {spec?.description}
           {docsSlug(spec) && (
             <>
@@ -1353,7 +1358,7 @@ function SettingsPane({
               <a href={wikiHash(docsSlug(spec))}>Node reference</a>
             </>
           )}
-        </p>
+        </HelpTip>
       )}
       {node.type === CURL_TYPE && !readOnly && (
         <ImportCurl node={node} onChange={onChange} />
@@ -1380,9 +1385,9 @@ function SettingsPane({
               );
           }}
         />
-        <small className={problem ? undefined : "help-text"}>
+        <HelpTip as="small" doc="flows.builder" keep={!!problem}>
           {problem || "Expressions refer to the node by this name."}
-        </small>
+        </HelpTip>
       </div>
       {(spec?.credentials ?? []).map((slot) => {
         const value = node.credentials?.[slot.name] ?? "";
@@ -1509,9 +1514,9 @@ function SettingsPane({
                 <option value="once">Once for all items</option>
                 <option value="perItem">Once for each item</option>
               </select>
-              <small className="help-text">
+              <HelpTip as="small" doc="flows.builder">
                 Once for all its input items, or once for each item.
-              </small>
+              </HelpTip>
             </div>
           )}
           <div className="field">
@@ -1556,9 +1561,9 @@ function SettingsPane({
                 );
               }}
             />
-            <small className="help-text">
+            <HelpTip as="small" doc="flows.builder">
               How many more times a failed run of this node is tried.
-            </small>
+            </HelpTip>
           </div>
           <label className="bn-check">
             <input
@@ -1740,13 +1745,13 @@ function Param({
       ) : null}
       {asExpr && at && <Preview at={at} template={asText(value)} />}
       {hint && (
-        <small
-          className={
-            hint.trim().split(/\s+/).length >= 8 ? "help-text" : undefined
-          }
+        <HelpTip
+          as="small"
+          doc="flows.builder"
+          keep={!(hint.trim().split(/\s+/).length >= 8)}
         >
           {hint}
-        </small>
+        </HelpTip>
       )}
     </div>
   );
@@ -1978,9 +1983,9 @@ function JsonParam({
         }}
       />
       {(error || spec.description) && (
-        <small className={error ? undefined : "help-text"}>
+        <HelpTip as="small" doc="flows.builder" keep={!!error}>
           {error || spec.description}
-        </small>
+        </HelpTip>
       )}
     </div>
   );

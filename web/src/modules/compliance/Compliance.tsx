@@ -15,6 +15,7 @@ import { DriftDialog } from "../stacks/GitDrift";
 import { useLive } from "../../lib/live";
 import { tabKeys } from "../../components/workspace";
 import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Score = {
   effective: number | null;
@@ -281,6 +282,7 @@ export default function Compliance({
   return (
     <div className="page compliance-page">
       <SectionTitle
+        helpDoc="compliance"
         eyebrow="Security & access"
         title="Compliance"
         description="Hardening benchmarks, policies as code, configuration drift, waivers and auditor reports for the Servers, Stacks, clusters and endpoints you may see."
@@ -1075,6 +1077,7 @@ function Policies({ operator }: { operator: boolean }) {
               />
             </Field>
             <Field
+              helpDoc="compliance"
               label="Applies to"
               hint="compose, container, manifest, image, server, endpoint, asset, promotion, flow, action"
             >
@@ -1121,6 +1124,7 @@ function Policies({ operator }: { operator: boolean }) {
               </p>
             )}
             <Field
+              helpDoc="compliance"
               label="At admission"
               hint="approve holds the change for an approval of exactly that content, valid 24 hours on that server"
             >
@@ -1183,9 +1187,9 @@ function Admissions() {
   };
   return list.length === 0 ? (
     <Empty title="No Admission Decisions">
-      <span className="help-text">
+      <HelpTip as="span" doc="compliance">
         Changes that break admission policies are listed here.
-      </span>
+      </HelpTip>
     </Empty>
   ) : (
     <Table
@@ -1348,9 +1352,9 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
       <ErrorBox error={error} />
       {list.length === 0 ? (
         <Empty title="No Waivers">
-          <span className="help-text">
+          <HelpTip as="span" doc="compliance">
             Accepted risk, with owners and expiry dates, is listed here.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <Table
@@ -1467,9 +1471,9 @@ function Remediation({
       <ErrorBox error={error} />
       {list.length === 0 ? (
         <Empty title="No Plans">
-          <span className="help-text">
+          <HelpTip as="span" doc="compliance">
             Select findings and choose Fix Selected to build a plan.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         list.map((p) => (

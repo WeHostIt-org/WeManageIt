@@ -6,6 +6,7 @@ import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, Status, bytes, type Tone } from "../../components/workspace";
 import { Confirm, type Access } from "./Services";
 import { pairs } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 type SwarmNetwork = {
   id: string;
@@ -74,9 +75,9 @@ export function NetworksTab({
         title="Overlay Networks"
         flush
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="swarm">
             Span every node; services reach each other by name
-          </span>
+          </HelpTip>
         }
       >
         {!list && !error && (
@@ -416,9 +417,9 @@ export function VolumesTab({
         title="Cluster Volumes"
         flush
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="swarm">
             CSI volumes the Swarm schedules with their tasks
-          </span>
+          </HelpTip>
         }
       >
         {!data && !error && (
@@ -525,9 +526,9 @@ export function VolumesTab({
         title="Local Volumes in Services"
         flush
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="swarm">
             Each node running a task has its own copy
-          </span>
+          </HelpTip>
         }
       >
         {data && data.local.length === 0 && (
@@ -653,6 +654,7 @@ function CreateVolume({
             />
           </Field>
           <Field
+            helpDoc="swarm"
             label="CSI plugin"
             hint="The plugin installed on the nodes, such as democratic-csi:latest."
           >
@@ -663,6 +665,7 @@ function CreateVolume({
             />
           </Field>
           <Field
+            helpDoc="swarm"
             label="Group"
             hint="Optional. Services can ask for any volume of a group."
           >

@@ -3,6 +3,7 @@ import { api, message, type Environment } from "../../lib/api";
 import { Badge, ErrorBox, Field, Modal } from "../../components/ui";
 import { useEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Keys = {
   shared: boolean;
@@ -185,10 +186,10 @@ export function KeysDialog({
             ))}
           </ul>
           <h4>Reveal for Recovery</h4>
-          <p className="muted small help-text">
+          <HelpTip doc="backups" className="muted small">
             Shows the password in use, after signing in within five minutes.
             Each reveal is recorded with its reason.
-          </p>
+          </HelpTip>
           <div className="row">
             <input
               aria-label="Reason to reveal"

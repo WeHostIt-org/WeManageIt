@@ -1,6 +1,7 @@
 // Container and machine sources in the backup policy editor: their fields,
 // how they read as text, and how a draft becomes a source.
 import { Field } from "../../../components/ui";
+import { HelpTip } from "../../../components/HelpTip";
 
 export type RecoverySource = {
   container?: string;
@@ -167,6 +168,7 @@ export function RecoverySourceFields({
               />
             </Field>
             <Field
+              helpDoc="backups.recovery"
               label="After the copy"
               hint="Runs even when the copy fails, such as removing the dump."
             >
@@ -213,10 +215,10 @@ export function RecoverySourceFields({
           />
           <span>
             <strong>Every local file system</strong>
-            <small className="help-text">
+            <HelpTip as="small" doc="backups.recovery">
               A file-level image for bare-metal restores and single files alike.
               Network and pseudo file systems are left out.
-            </small>
+            </HelpTip>
           </span>
         </label>
         <label className="rc-choice">
@@ -228,11 +230,11 @@ export function RecoverySourceFields({
           />
           <span>
             <strong>Whole disks, block by block</strong>
-            <small className="help-text">
+            <HelpTip as="small" doc="backups.recovery">
               Each device as a raw image. Exact, but files cannot be browsed;
               in-use disks are crash-consistent unless read through LVM
               snapshots.
-            </small>
+            </HelpTip>
           </span>
         </label>
       </fieldset>
@@ -266,9 +268,9 @@ export function RecoverySourceFields({
       <p className="muted">
         Needs the agent running as root on the host with{" "}
         <code>-machine-backups</code>; it reads every file on the Server.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="backups.recovery">
           Restores boot the machine from recovery media (Backups → Recovery).
-        </span>
+        </HelpTip>
       </p>
     </div>
   );

@@ -27,6 +27,7 @@ import type { Item } from "./items";
 import "./executions.css";
 import { poll } from "../../../lib/poll";
 import { formatDate, formatTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 // RunInfo is a Flow run as the run list has it.
 export type RunInfo = {
@@ -574,9 +575,9 @@ function RunList({
             {list.runs.length}
             {list.more ? "+" : ""} {list.runs.length === 1 ? "run" : "runs"}
             {list.older ? "" : " in the last 30 days"} match.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="flows.builder">
               Search covers what the runs kept, with secrets masked.
-            </span>
+            </HelpTip>
           </p>
         )}
         {searching && !list.older && (

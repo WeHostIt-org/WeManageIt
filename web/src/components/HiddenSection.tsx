@@ -2,6 +2,7 @@
 // the page, or its workspace, to Always Hidden for this person
 // (lib/sections.ts). It is not a permission: the API still answers.
 import { EyeOff } from "lucide-react";
+import { HelpTip } from "./HelpTip";
 
 export function HiddenByAdministrator({
   title,
@@ -21,10 +22,10 @@ export function HiddenByAdministrator({
         </h3>
         <p className="muted">
           {title} is hidden for you.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="settings.sections">
             Ask an administrator if you need it. Hiding changes what the app
             shows, not what you may do.
-          </span>
+          </HelpTip>
         </p>
         <div className="button-row">
           <button type="button" className="primary" onClick={onHome}>

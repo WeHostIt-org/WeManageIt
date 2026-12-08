@@ -32,6 +32,7 @@ import { Bandwidth } from "./Bandwidth";
 import { KeysDialog } from "./Keys";
 import { ReplicationDialog } from "./Replication";
 import { formatDate, formatDateTime, shownZone } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type CheckSchedule = {
   schedule: string;
@@ -505,7 +506,12 @@ function Editor({
                   {field.hint && <small className="muted"> {field.hint}</small>}
                 </label>
               ) : (
-                <Field key={field.key} label={field.label} hint={field.hint}>
+                <Field
+                  helpDoc="backups"
+                  key={field.key}
+                  label={field.label}
+                  hint={field.hint}
+                >
                   {field.options ? (
                     <select
                       value={String(config[field.key] ?? "")}
@@ -623,6 +629,7 @@ function Editor({
           onChange={setRows}
         />
         <Field
+          helpDoc="backups"
           label="Deletions"
           hint={`Describes the storage; it does not configure it. ${edition.product} never forgets or prunes snapshots in storage that refuses deletions.`}
         >
@@ -671,9 +678,9 @@ function Editor({
               </button>
               {tested && <CheckBadge check={tested} />}
             </div>
-            <small id="repository-test-from-hint" className="help-text">
+            <HelpTip as="small" doc="backups" id="repository-test-from-hint">
               Opens the repository from this Server without changing it.
-            </small>
+            </HelpTip>
           </div>
         )}
         <div className="form-actions">
@@ -727,9 +734,9 @@ export default function Repositories({
   return (
     <>
       <div className="toolbar">
-        <span className="muted help-text">
+        <HelpTip as="span" doc="backups" className="muted">
           Encrypted restic repositories. Several policies can share one.
-        </span>
+        </HelpTip>
         <button
           disabled={!items?.length}
           title="Make the snapshot catalog match every enabled repository"
@@ -1170,10 +1177,10 @@ function TestDialog({
   return (
     <Modal title={"Test " + repository.name} onClose={onClose}>
       <ErrorBox error={error} />
-      <p className="muted help-text">
+      <HelpTip doc="backups" className="muted">
         Opens the repository from a Server with its password, without changing
         anything.
-      </p>
+      </HelpTip>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
           {servers.map((s) => (
@@ -1241,11 +1248,11 @@ function ImportDialog({
   return (
     <Modal title={"Import the history of " + repository.name} onClose={onClose}>
       <ErrorBox error={error} />
-      <p className="muted help-text">
+      <HelpTip doc="backups" className="muted">
         Adds the repository&apos;s snapshots to the catalog as imported. Nothing
         in the repository changes; its policy and its original Server are not
         needed.
-      </p>
+      </HelpTip>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
           {servers.map((s) => (
@@ -1339,10 +1346,10 @@ function MeasureDialog({
       onClose={onClose}
     >
       <ErrorBox error={error} />
-      <p className="muted help-text">
+      <HelpTip doc="backups" className="muted">
         {maintenance[action].about} It runs as maintenance of the repository,
         one at a time.
-      </p>
+      </HelpTip>
       <Field label="From">
         <select value={server} onChange={(e) => setServer(e.target.value)}>
           {servers.map((s) => (
@@ -1434,10 +1441,10 @@ export function RestoreDialog({
       )}
       <form onSubmit={run}>
         <ErrorBox error={error} />
-        <p className="muted help-text">
+        <HelpTip doc="backups" className="muted">
           Restores into an empty or new directory on the Server, never over
           existing files. The Server's agent must be allowed to write there.
-        </p>
+        </HelpTip>
         <Field label="Server">
           <select value={server} onChange={(e) => setServer(e.target.value)}>
             {servers.map((s) => (
@@ -1462,6 +1469,7 @@ export function RestoreDialog({
           />
         </Field>
         <Field
+          helpDoc="backups"
           label="Directory in the snapshot"
           hint="Restore only this directory's contents, such as /srv/app. Empty: the whole snapshot, under its full paths."
         >
@@ -1473,6 +1481,7 @@ export function RestoreDialog({
           />
         </Field>
         <Field
+          helpDoc="backups"
           label="Restore into"
           hint="An absolute directory on the Server, empty or new, such as /srv/restore."
         >
@@ -1627,6 +1636,7 @@ function CheckMode({
   return (
     <>
       <Field
+        helpDoc="backups"
         label="Check"
         hint="Reading data finds damaged files the structure check cannot, and takes longer: it downloads what it reads."
       >
@@ -1750,11 +1760,12 @@ function CheckScheduleDialog({
         }}
       >
         <ErrorBox error={error} />
-        <p className="muted help-text">
+        <HelpTip doc="backups" className="muted">
           Checks the repository&apos;s integrity on a schedule of its own. It
           runs as the Procedure &quot;Repository check: {repository.name}&quot;.
-        </p>
+        </HelpTip>
         <Field
+          helpDoc="backups"
           label="Cron schedule"
           hint="Five fields: minute hour day month weekday, such as 0 4 * * 0 for Sundays at 04:00."
         >

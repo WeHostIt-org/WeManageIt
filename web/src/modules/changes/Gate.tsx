@@ -289,6 +289,7 @@ function RefusalDialog({
                   />
                 </Field>
                 <Field
+                  helpDoc="changes"
                   label="Incident"
                   hint={
                     d.requireIncident

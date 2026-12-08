@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { Facts, Status, Ago } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 type Settings = {
   enabled: boolean;
@@ -95,10 +96,10 @@ export function Metrics() {
         <Activity size={20} />
         Prometheus Metrics
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.metrics" className="muted">
         Core serves request rates, executions, agents, workers, backup outcomes
         and its own runtime in the Prometheus text format.
-      </p>
+      </HelpTip>
       <p>
         {s.enabled ? (
           <Status tone="good">Serving {endpoint}</Status>
@@ -164,10 +165,10 @@ export function Metrics() {
           />
           Allow scrapes from this machine without the token
         </label>
-        <p className="muted small help-text">
+        <HelpTip doc="settings.metrics" className="muted small">
           For a scraper on Core&apos;s own host (127.0.0.1 or ::1). Requests a
           reverse proxy forwards never count as local.
-        </p>
+        </HelpTip>
         <Field
           label="Allowed networks"
           keepHint

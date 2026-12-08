@@ -8,6 +8,7 @@ import { agentOptions, available } from "./agentOptions";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // installOptions are the options a new Server can start with.
 const installOptions = agentOptions.filter((o) => o.install);
@@ -115,13 +116,13 @@ export default function AgentInstall({
         <ErrorBox error={error} />
         <p>
           Run this on the Linux Server as a user who can use sudo.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="agents">
             It installs the agent{" "}
             {method === "docker"
               ? "as a Docker container"
               : "as a system service"}
             , enrols it and connects it here.
-          </span>
+          </HelpTip>
         </p>
         <Field
           label="Install command"
@@ -144,16 +145,16 @@ export default function AgentInstall({
           </button>
         </div>
         {install.pinnedAuthority && (
-          <p className="muted help-text">
+          <HelpTip doc="agents" className="muted">
             Core uses its own certificate authority, so the command first
             fetches it and checks its fingerprint.
-          </p>
+          </HelpTip>
         )}
         {method === "docker" && (
-          <p className="muted help-text">
+          <HelpTip doc="agents" className="muted">
             If the agent image's registry is private, run{" "}
             <code>docker login</code> for it on the Server first.
-          </p>
+          </HelpTip>
         )}
         <p role="status" className={connected ? "notice" : "muted"}>
           {connected
@@ -174,10 +175,10 @@ export default function AgentInstall({
   return (
     <form ref={errs.formRef} onSubmit={generate}>
       <ErrorBox error={error} stay />
-      <p className="help-text">
+      <HelpTip doc="agents">
         Generate a command to paste on a Linux Server. It installs the agent,
         enrols the Server and adds it here as an environment.
-      </p>
+      </HelpTip>
       <Field
         label="Server name"
         keepHint
@@ -217,10 +218,10 @@ export default function AgentInstall({
         aria-labelledby="agent-allow-title"
       >
         <h3 id="agent-allow-title">What Should This Server Allow?</h3>
-        <p className="muted small help-text">
+        <HelpTip doc="agents" className="muted small">
           These are set on the Server, not from {currentEdition().product}:
           change them later with Change Agent Options on the Server.
-        </p>
+        </HelpTip>
         <AgentOptionList
           ticked={ticked}
           onChange={setTicked}

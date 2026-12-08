@@ -56,7 +56,7 @@ export function NameDialog({
     <Modal title={title} onClose={() => !busy && onClose()}>
       <form onSubmit={go}>
         <ErrorBox error={error} />
-        <Field label={label} hint={hint}>
+        <Field helpDoc="files" label={label} hint={hint}>
           <input
             value={value}
             onChange={(e) => setValue(e.target.value)}

@@ -5,6 +5,7 @@ import { api, message, type User } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice, TableWrap } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { Status } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 type Member = { userId: string; username?: string; role: string };
 type Workspace = {
@@ -141,10 +142,10 @@ export function InstanceWorkspaces() {
         Workspaces Across the Instance
       </h3>
       <LiveNotice stale={live.stale} onReload={live.reload} />
-      <p className="muted help-text">
+      <HelpTip doc="settings.workspaces" className="muted">
         Super administrators change settings for many workspaces at once and
         choose what new workspaces start with.
-      </p>
+      </HelpTip>
       {!sup && (
         <p>
           <Status tone="neutral">

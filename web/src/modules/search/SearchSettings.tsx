@@ -10,6 +10,7 @@ import { Badge, ErrorBox } from "../../components/ui";
 import { useSettingsCard } from "../settings/shell";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const when = (t: string | null) => (t ? formatDateTime(t) : "Never");
 
@@ -228,10 +229,10 @@ export function SearchSettings() {
         />
         Record search text in the audit trail
       </label>
-      <p className="muted small help-text">
+      <HelpTip doc="search" className="muted small">
         When off, searches are audited without their text, as queries can name
         people or contain pasted secrets.
-      </p>
+      </HelpTip>
     </section>
   );
 }

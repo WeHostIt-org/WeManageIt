@@ -19,6 +19,7 @@ import {
 } from "../resources/Resources";
 import { RunsOn, useBuilders, type Builder } from "../builders/Builders";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Source = "git" | "inline" | "host";
 export type Build = {
@@ -275,6 +276,7 @@ function BuildForm({
         ) : (
           <div className="form-grid">
             <Field
+              helpDoc="builds"
               label="Build context"
               hint={
                 form.source === "host"
@@ -404,6 +406,7 @@ function BuildForm({
             />
           </Field>
           <Field
+            helpDoc="builds"
             label="Pre-build command"
             hint="Runs with sh in the context on the build host first."
           >
@@ -500,6 +503,7 @@ export default function Builds({
   return (
     <>
       <SectionTitle
+        helpDoc="builds"
         eyebrow="IMAGES FROM SOURCE"
         title="Image Builds"
         description="Build Docker images from Git, a Dockerfile or a folder on a Server, and push them to your registries."
@@ -530,10 +534,10 @@ export default function Builds({
             </button>
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="builds">
             Builds run on a Docker engine or on a Server whose agent runs with
             -builds.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <div className="git-grid">

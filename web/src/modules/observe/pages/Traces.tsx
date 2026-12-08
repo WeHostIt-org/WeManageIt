@@ -23,6 +23,7 @@ import {
 } from "./api";
 import { TimePicker, Viz } from "./common";
 import { TraceSearch } from "./Explore";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Red = {
   service: string;
@@ -164,9 +165,9 @@ export default function Traces(_props: { user: User }) {
         {graph && rows.length === 0 && (
           <p className="muted ox-pad">
             No spans in this time range.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="observe">
               Send OpenTelemetry traces to /otlp/v1/traces (see Ingestion).
-            </span>
+            </HelpTip>
           </p>
         )}
         {rows.length > 0 && (
@@ -241,9 +242,9 @@ export default function Traces(_props: { user: User }) {
       <Panel
         title="Service Graph"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="observe">
             Calls between services; the data table lists every edge
-          </span>
+          </HelpTip>
         }
       >
         <Viz

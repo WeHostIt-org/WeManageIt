@@ -6,6 +6,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Facts, Status } from "../../components/workspace";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Archive = {
   enabled: boolean;
@@ -107,7 +108,7 @@ export function LogArchive() {
         <ArchiveIcon size={18} />
         Archive to S3
       </h3>
-      <p className="muted small help-text">
+      <HelpTip doc="workers" className="muted small">
         Each complete hour becomes one object,{" "}
         <code>
           {(form.prefix ? form.prefix + "/" : "") +
@@ -115,7 +116,7 @@ export function LogArchive() {
         </code>{" "}
         (UTC, gzip-compressed JSON lines), written before retention deletes the
         lines here.
-      </p>
+      </HelpTip>
       <p>
         {!a.enabled ? (
           <Status tone="neutral">Off</Status>
@@ -143,6 +144,7 @@ export function LogArchive() {
       <form onSubmit={submit}>
         <div className="form-grid">
           <Field
+            helpDoc="workers"
             label="Endpoint"
             hint="Such as https://s3.eu-west-1.amazonaws.com, or your MinIO or R2 address."
           >
@@ -181,6 +183,7 @@ export function LogArchive() {
             />
           </Field>
           <Field
+            helpDoc="workers"
             label="Secret key"
             hint={
               a.hasSecret

@@ -213,6 +213,7 @@ export function PackagePlans({
               </select>
             </Field>
             <Field
+              helpDoc="hosts"
               label="Verify with a Procedure"
               hint="Runs after the upgrade (and restart); the update fails if it fails."
             >

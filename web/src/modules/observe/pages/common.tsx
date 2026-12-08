@@ -27,6 +27,7 @@ import {
   type Range,
 } from "./api";
 import type { Completions } from "./CodeField";
+import { HelpTip } from "../../../components/HelpTip";
 
 export const CodeField = lazy(() => import("./CodeField"));
 
@@ -571,9 +572,9 @@ export function Note({
   help?: boolean;
 }) {
   return (
-    <p className={help ? "ox-note help-text" : "ox-note"} role="note">
+    <HelpTip doc="observe" keep={!help} className="ox-note" role="note">
       {children}
-    </p>
+    </HelpTip>
   );
 }
 

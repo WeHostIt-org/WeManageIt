@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Target = { kind: "container" | "stack"; id: string; name: string };
 type Status = {
@@ -238,6 +239,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
         />
       )}
       <SectionTitle
+        helpDoc="updates"
         eyebrow="KEEP CURRENT"
         title="Image Updates"
         description="Know when your images change in their registries, and update them automatically where you choose."
@@ -321,10 +323,10 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                 ) : undefined
               }
             >
-              <span className="help-text">
+              <HelpTip as="span" doc="updates">
                 The scheduled check compares your containers' images with their
                 registries.
-              </span>
+              </HelpTip>
             </Empty>
           ) : (
             <TableWrap>
@@ -470,6 +472,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                   </select>
                 </Field>
                 <Field
+                  helpDoc="updates"
                   label="Notification webhook"
                   hint={
                     data.settings.notify
@@ -501,6 +504,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                   </label>
                 )}
                 <Field
+                  helpDoc="updates"
                   label="Health window (seconds)"
                   hint="Updated containers must stay healthy this long, or the update is rolled back. 0 checks once."
                 >
@@ -551,6 +555,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                       </div>
                       {p.kind === "stack" && (
                         <Field
+                          helpDoc="updates"
                           label={`Services excluded from ${p.targetName}`}
                           hint="Comma separated. Excluded services are never updated automatically."
                         >

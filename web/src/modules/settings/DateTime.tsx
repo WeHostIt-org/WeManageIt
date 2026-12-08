@@ -29,6 +29,7 @@ import {
 } from "../../lib/datetime-sync";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import { HelpTip } from "../../components/HelpTip";
 
 const formatNames: Record<DateFormat, string> = {
   auto: "Automatic",
@@ -225,10 +226,10 @@ export function DateTimePreferences() {
         <CalendarClock size={20} aria-hidden="true" />
         Date And Time
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.date-time" className="muted">
         Saved to your account. Automatic uses the instance default, then this
         browser.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       <DateTimeFields
         name="own"
@@ -299,10 +300,10 @@ export function DateTimeDefaults() {
         <CalendarClock size={20} aria-hidden="true" />
         Date And Time Defaults
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.date-time" className="muted">
         For people who keep Automatic, and for emails, digests and reports.
         Automatic uses each browser; emails use UTC.
-      </p>
+      </HelpTip>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {notice && (

@@ -5,6 +5,7 @@ import { ErrorBox, TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 type Replica = {
   id: string;
@@ -58,10 +59,10 @@ export function Replicas() {
       </h3>
       {list.highAvailability ? (
         <p className="muted">
-          <span className="help-text">
+          <HelpTip as="span" doc="settings.replicas">
             One Core is active. Standbys forward every request to it and take
             over within seconds when it stops.
-          </span>{" "}
+          </HelpTip>{" "}
           {standbys === 0
             ? `No standby is running, so a failure stops ${currentEdition().product} until the active Core restarts.`
             : `${standbys} ${standbys === 1 ? "standby is" : "standbys are"} ready to take over.`}
@@ -69,11 +70,11 @@ export function Replicas() {
       ) : (
         <p className="muted">
           One Core serves this installation.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="settings.replicas">
             To keep {currentEdition().product} running when it stops, run more
             Cores on the same database with <code>WMI_HA=on</code> and the same
             master key.
-          </span>
+          </HelpTip>
         </p>
       )}
       <ErrorBox error={error} />

@@ -13,6 +13,7 @@ import {
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Item = {
   key: string;
@@ -208,6 +209,7 @@ export default function Import({
         />
       )}
       <SectionTitle
+        helpDoc="imports"
         eyebrow="MOVE IN"
         title="Import"
         description="Bring servers, stacks, containers, repositories and settings over from Komodo or Portainer. Nothing changes until you review the plan."
@@ -228,14 +230,14 @@ export default function Import({
       )}
       {!plan ? (
         <>
-          <p className="muted small help-text">
+          <HelpTip doc="imports" className="muted small">
             Moving from Uptime Kuma? Its monitors, notifications, maintenance
             and status pages are imported under{" "}
             <a href={"#" + encodeURIComponent("Uptime import")}>
               Status → Uptime Import
             </a>
             .
-          </p>
+          </HelpTip>
           <section className="panel">
             <h3>Read a Source</h3>
             <form onSubmit={scan}>
@@ -255,6 +257,7 @@ export default function Import({
               </fieldset>
               {!(source === "komodo" && files.length > 0) && (
                 <Field
+                  helpDoc="imports"
                   label={sourceNames[source] + " address"}
                   hint={
                     source === "komodo"
@@ -275,6 +278,7 @@ export default function Import({
               {source === "komodo" && files.length === 0 && (
                 <div className="form-grid">
                   <Field
+                    helpDoc="imports"
                     label="API key"
                     hint="Settings → Profile → API keys, from an administrator so secrets and accounts are included"
                   >
@@ -302,6 +306,7 @@ export default function Import({
               )}
               {source === "komodo" && (
                 <Field
+                  helpDoc="imports"
                   label="Or upload resource TOML"
                   hint="Komodo's export or resource sync files. Files carry no tokens, networks, volumes or running state."
                 >
@@ -324,6 +329,7 @@ export default function Import({
               )}
               {source === "portainer" && (
                 <Field
+                  helpDoc="imports"
                   label="Access token"
                   hint="My account → Access tokens, from an administrator"
                 >
@@ -449,11 +455,11 @@ export default function Import({
             </details>
           )}
           <h3>Servers</h3>
-          <p className="muted help-text">
+          <HelpTip doc="imports" className="muted">
             Map each {sourceNames[plan.source]} server to a WeManageIt
             environment. Resources already there are skipped; missing ones are
             created.
-          </p>
+          </HelpTip>
           <TableWrap>
             <table aria-label="Servers">
               <thead>

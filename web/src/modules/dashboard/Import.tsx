@@ -18,6 +18,7 @@ import {
 } from "./model";
 import { loadDatasources, type Datasource } from "./obsapi";
 import { folderPath } from "./DashboardSettings";
+import { HelpTip } from "../../components/HelpTip";
 
 type Input = {
   name: string;
@@ -291,6 +292,7 @@ export default function Import() {
             />
           </Field>
           <Field
+            helpDoc="dashboard"
             label="Or a grafana.com dashboard ID or address"
             hint="Core fetches it when fetching from grafana.com is turned on"
           >
@@ -326,6 +328,7 @@ export default function Import() {
               {(plan.plan.inputs ?? []).map((i) =>
                 i.type === "datasource" ? (
                   <Field
+                    helpDoc="dashboard"
                     key={i.name}
                     label={`${i.label || i.name} (${i.pluginName || i.pluginId || "data source"})`}
                     hint={
@@ -361,6 +364,7 @@ export default function Import() {
                   </Field>
                 ) : (
                   <Field
+                    helpDoc="dashboard"
                     key={i.name}
                     label={i.label || i.name}
                     hint={i.description}
@@ -397,10 +401,10 @@ export default function Import() {
                 onChange={(e) => setKeepColours(e.target.checked)}
               />{" "}
               Keep original colours
-              <small className="row-detail help-text">
+              <HelpTip as="small" doc="dashboard" className="row-detail">
                 Otherwise colours are mapped to the nearest contrast-checked
                 palette colour, with a note in the report.
-              </small>
+              </HelpTip>
             </label>
           </div>
           <div className="form-actions">

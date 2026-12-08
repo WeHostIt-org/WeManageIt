@@ -131,6 +131,7 @@ export default function StepUp() {
                   </Field>
                 ) : (
                   <Field
+                    helpDoc="auth"
                     label="Password"
                     hint="Set up an authenticator app or passkey under Account & security to confirm with it instead."
                   >

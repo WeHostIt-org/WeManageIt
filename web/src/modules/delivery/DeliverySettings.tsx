@@ -10,6 +10,7 @@ import {
 } from "../../components/ui";
 import { DiffView, kindLabels } from "./Versions";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Rules = {
   promotesTo: string | null;
@@ -170,6 +171,7 @@ export default function DeliverySettings({
     return (
       <>
         <SectionTitle
+          helpDoc="delivery"
           eyebrow="DELIVERY"
           title="Delivery Settings"
           description="Loading…"
@@ -183,6 +185,7 @@ export default function DeliverySettings({
   return (
     <>
       <SectionTitle
+        helpDoc="delivery"
         eyebrow="DELIVERY"
         title="Delivery Settings"
         description="Where this workspace promotes to, how it is protected, its Git repository, forks and tests."
@@ -203,6 +206,7 @@ export default function DeliverySettings({
           )}
           <div className="form-grid">
             <Field
+              helpDoc="delivery"
               label="Promotes to"
               hint="Pairs this development workspace with its production one."
             >
@@ -221,6 +225,7 @@ export default function DeliverySettings({
               </select>
             </Field>
             <Field
+              helpDoc="delivery"
               label="Path prefix"
               hint="Keeps this workspace's route paths, App paths and email addresses apart from other copies (/prefix/…)."
             >
@@ -290,6 +295,7 @@ export default function DeliverySettings({
           </h2>
           <div className="form-grid">
             <Field
+              helpDoc="delivery"
               label="Repository"
               hint="From Git repositories; its account needs write access to push."
             >
@@ -308,6 +314,7 @@ export default function DeliverySettings({
               </select>
             </Field>
             <Field
+              helpDoc="delivery"
               label="Directory"
               hint="Where the definitions live in the repository; its root when empty."
             >
@@ -380,6 +387,7 @@ export default function DeliverySettings({
               {rules.git.error && <ErrorBox error={rules.git.error} />}
               {rules.git.webhook && (
                 <Field
+                  helpDoc="delivery"
                   label="Webhook URL"
                   hint="Add it to the repository's push webhooks to deploy commits at once."
                 >
@@ -548,6 +556,7 @@ export default function DeliverySettings({
             }}
           >
             <Field
+              helpDoc="delivery"
               label="Fork this workspace"
               hint="A copy for isolated work; its routes, Schedules and triggers start disabled."
             >
@@ -568,11 +577,11 @@ export default function DeliverySettings({
         <h2>
           <FlaskConical size={18} /> Tests
         </h2>
-        <p className="muted help-text">
+        <HelpTip doc="delivery" className="muted">
           A test Action runs after each deployment of what it tests. Name items
           in it with a comment such as <code>// wmi:test flow/nightly</code>, or
           here.
-        </p>
+        </HelpTip>
         <TableWrap>
           <table>
             <thead>

@@ -39,6 +39,7 @@ import {
   type ServerScan,
   type WebApp,
 } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 type Suggestion = { app: WebApp; scan: ServerScan; url: string };
 
@@ -520,10 +521,10 @@ export default function Boards({
           </div>
           <div className="wv-welcome-copy">
             <h1 id="wv-welcome">Your Web Apps, Beside Your Servers</h1>
-            <p className="help-text">
+            <HelpTip doc="webviews">
               Pin the dashboards and admin pages you check every day to a board.
               Each board is yours.
-            </p>
+            </HelpTip>
             <div className="wv-welcome-actions">
               <button
                 type="button"

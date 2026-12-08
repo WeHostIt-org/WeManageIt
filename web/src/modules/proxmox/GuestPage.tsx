@@ -31,6 +31,7 @@ import {
   type Overview,
 } from "./model";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Detail = {
   guest: Guest;
@@ -440,10 +441,10 @@ export function GuestPage({
                     ) : (
                       <p className="panel-note">
                         Not linked to a Server.{" "}
-                        <span className="help-text">
+                        <HelpTip as="span" doc="proxmox">
                           When the WeManageIt agent runs in this Guest, the
                           inventory links them.
-                        </span>
+                        </HelpTip>
                       </p>
                     )}
                   </Panel>
@@ -811,7 +812,11 @@ function SnapshotDialog({
     <Modal title={`Take a Snapshot of ${guestName(guest)}`} onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBox error={error} />
-        <Field label="Name" hint={invalid || "Such as before-upgrade."}>
+        <Field
+          helpDoc="proxmox"
+          label="Name"
+          hint={invalid || "Such as before-upgrade."}
+        >
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}

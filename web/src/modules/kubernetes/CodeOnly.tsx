@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
 import { Panel } from "../../components/workspace";
 import type { ClusterSettings, CodeOnly } from "./Access";
+import { HelpTip } from "../../components/HelpTip";
 
 const empty: CodeOnly = {
   enabled: false,
@@ -92,10 +93,14 @@ export function CodeOnlyPanel({
             />
             <span>
               Deploy from Git only
-              <small className="help-text">
+              <HelpTip
+                as="small"
+                doc="kubernetes"
+                section="Code-only deployment"
+              >
                 GitOps and Helm releases from Git keep working. The forms, Helm
                 charts from repositories and kubectl writes are refused.
-              </small>
+              </HelpTip>
             </span>
           </label>
         </fieldset>
@@ -142,7 +147,9 @@ export function CodeOnlyPanel({
                   />
                   <span>
                     {label}
-                    <small className="help-text">{hint}</small>
+                    <HelpTip as="small" doc="kubernetes">
+                      {hint}
+                    </HelpTip>
                   </span>
                 </label>
               ))}

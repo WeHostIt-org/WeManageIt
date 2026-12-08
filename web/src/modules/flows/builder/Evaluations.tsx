@@ -9,6 +9,7 @@ import { AGENT, type Graph, type NodeSpec } from "./graph";
 import { modelTypes } from "./AIBuild";
 import { parseCases, skipsByDefault } from "./evalcases";
 import { formatDate, formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 // Evaluations (docs/FLOW-EVALUATIONS.md): datasets of test cases run
 // against the Flow, or one AI Agent or LLM Call node, as test runs, and
@@ -161,10 +162,10 @@ export function Evaluations({
   if (!list) return <LoadingPlaceholder label="Loading evaluations…" />;
   return (
     <section className="ev-tab" aria-label="Evaluations">
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         Test cases with expected outputs, run as test runs. Nodes that change
         things are skipped unless an evaluation allows them.
-      </p>
+      </HelpTip>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -974,10 +975,10 @@ function CaseFromRun({
   }, [flowId]);
   return (
     <Modal title="Add From An Execution" onClose={onClose}>
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         The execution's input becomes the case's input, and its output the
         expected output, to check later versions against.
-      </p>
+      </HelpTip>
       {runs && runs.length === 0 && (
         <p className="muted">This Flow has no finished executions yet.</p>
       )}
@@ -1141,10 +1142,10 @@ function EvaluationEditor({
               </option>
             ))}
           </select>
-          <small className="muted help-text">
+          <HelpTip as="small" doc="flows.builder" className="muted">
             A node gets each case's input as its own and runs with its tools,
             without the rest of the Flow.
-          </small>
+          </HelpTip>
         </div>
         <fieldset className="ev-checks-edit">
           <legend>Checks</legend>
@@ -1212,9 +1213,9 @@ function EvaluationEditor({
               >
                 Remove
               </button>
-              <small className="muted ev-hint help-text">
+              <HelpTip as="small" doc="flows.builder" className="muted ev-hint">
                 {KINDS.find((k) => k[0] === c.kind)?.[2]}
-              </small>
+              </HelpTip>
             </div>
           ))}
           {checks.length < 20 && (
@@ -1241,9 +1242,9 @@ function EvaluationEditor({
             value={passMark}
             onChange={(e) => setPassMark(Number(e.target.value))}
           />
-          <small className="muted help-text">
+          <HelpTip as="small" doc="flows.builder" className="muted">
             A case passes when its weighted score reaches this.
-          </small>
+          </HelpTip>
         </div>
         {usesJudge && (
           <fieldset>

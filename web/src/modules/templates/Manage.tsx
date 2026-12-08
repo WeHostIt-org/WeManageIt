@@ -11,6 +11,7 @@ import {
   type Parameter,
   type Template,
 } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 // TemplateAdmin lists every template for administrators, with the editor
 // and community import.
@@ -117,9 +118,9 @@ export function TemplateAdmin({
             </tbody>
           </table>
         </div>
-        <p className="panel-note help-text">
+        <HelpTip doc="templates" className="panel-note">
           Built-in templates are read-only: opening one starts a custom copy.
-        </p>
+        </HelpTip>
       </section>
       {draft && (
         <TemplateEditor
@@ -278,6 +279,7 @@ function TemplateEditor({
           />
         </Field>
         <Field
+          helpDoc="templates"
           label="Definition"
           hint="Reference parameters as ${NAME}; quote references inside { } and [ ]."
         >
@@ -496,10 +498,10 @@ function ImportDialog({
     <Modal title="Import Community Templates" onClose={onClose}>
       <form onSubmit={submit} className="fleet-form">
         <ErrorBox error={error} />
-        <p className="muted help-text">
+        <HelpTip doc="templates" className="muted">
           Reads a Portainer App Templates list (versions 2 and 3). Importing
           again updates the templates. Stack templates kept in Git are skipped.
-        </p>
+        </HelpTip>
         <fieldset className="terminal-choice">
           <legend>Source</legend>
           <label>
@@ -613,10 +615,10 @@ export function CatalogAdmin({
         {catalogs.length === 0 ? (
           <div className="quiet-state">
             <strong>No catalogs</strong>
-            <p className="help-text">
+            <HelpTip doc="templates" section="Catalogs">
               Operators deploy a catalog's templates to their groups'
               environments.
-            </p>
+            </HelpTip>
           </div>
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Catalogs">

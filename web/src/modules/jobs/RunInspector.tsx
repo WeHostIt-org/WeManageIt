@@ -31,6 +31,7 @@ import {
 } from "./model";
 import { LogView } from "./LogView";
 import { formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const sourceNames = {
   action: "Action",
@@ -495,10 +496,10 @@ function RunBody({
                     </button>
                   </div>
                 )}
-                <p className="ex-quiet help-text">
+                <HelpTip doc="jobs" className="ex-quiet">
                   Resolving keeps the run's outcome; it marks the failure as
                   handled.
-                </p>
+                </HelpTip>
               </section>
             )}
             {!active(job) && (

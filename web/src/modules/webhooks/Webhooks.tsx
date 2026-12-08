@@ -14,6 +14,7 @@ import {
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Trigger = {
   id: string;
@@ -158,6 +159,7 @@ function Editor({
           />
         </Field>
         <Field
+          helpDoc="webhooks"
           label="Source repository"
           hint="Only pushes to this repository's configured branch are accepted. Pinned repositories cannot receive triggers."
         >
@@ -214,31 +216,31 @@ function Editor({
           </Field>
         )}
         {action === "git.sync" && (
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Fetches an isolated snapshot of the pushed commit.
-          </p>
+          </HelpTip>
         )}
         {action === "stack.deploy" && (
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Deploys the Git Stack at the pushed commit. Only Git Stacks
             deploying from this repository are listed.
-          </p>
+          </HelpTip>
         )}
         {action === "stack.refresh" && (
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Updates the saved Compose definition without deploying it. Host
             files are not supported.
-          </p>
+          </HelpTip>
         )}
         {action === "procedure.run" && (
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Runs the saved Procedure. Its Git steps keep their own refs.
-          </p>
+          </HelpTip>
         )}
         {action === "flow.run" && (
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Runs the saved Flow with its default inputs.
-          </p>
+          </HelpTip>
         )}
         {action === "build.run" && (
           <p>
@@ -247,14 +249,14 @@ function Editor({
           </p>
         )}
         {action === "checkout.pull" && (
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Pulls the pushed commit into the checkout and runs its scripts.
-          </p>
+          </HelpTip>
         )}
         {action === "gitops.refresh" && (
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Builds a plan for the pushed commit to review in Resource syncs.
-          </p>
+          </HelpTip>
         )}
         {action === "gitops.apply" && (
           <>
@@ -287,10 +289,10 @@ function Editor({
           />
           Enabled
         </label>
-        <p className="help-text">
+        <HelpTip doc="webhooks">
           After saving, generate a secret and configure a push webhook at your
           Git provider.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" className="button" onClick={close}>
             Cancel
@@ -402,6 +404,7 @@ export default function Webhooks() {
   return (
     <section className="webhooks-page">
       <SectionTitle
+        helpDoc="webhooks"
         eyebrow=""
         title="Git Webhooks"
         description="Turn authenticated pushes into queued deployments and workflows."
@@ -554,10 +557,10 @@ export default function Webhooks() {
               onFocus={(e) => e.target.select()}
             />
           </Field>
-          <p className="help-text">
+          <HelpTip doc="webhooks">
             Busy targets return 409; redeliver after the current execution
             finishes.
-          </p>
+          </HelpTip>
           <div className="form-actions">
             <button className="button primary" onClick={() => setSecret(null)}>
               Done

@@ -24,6 +24,7 @@ import {
   type ServerRunResult,
 } from "./serverBackup";
 import { formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 type Key = {
   id: string;
   name: string;
@@ -210,6 +211,7 @@ export default function Servers({
   return (
     <>
       <SectionTitle
+        helpDoc="agents"
         eyebrow="MULTI-SERVER MANAGEMENT"
         title={reduced ? "Your Servers" : "Your Server Fleet"}
         description={
@@ -275,9 +277,9 @@ export default function Servers({
             <span>Backup Failing</span>
           </div>
         )}
-        <p className="help-text">
+        <HelpTip doc="agents">
           Agents connect over HTTPS. No inbound port is needed on your Servers.
-        </p>
+        </HelpTip>
       </div>
       <Field label="Find a Server" hint="Search Server names or tags.">
         <input
@@ -307,10 +309,10 @@ export default function Servers({
           }
         >
           No Servers have enrolled yet.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="agents">
             Use Add Environment to get a one-line install command, or create an
             onboarding key and install the agent yourself.
-          </span>
+          </HelpTip>
         </Empty>
       ) : visible.length === 0 ? (
         <Empty
@@ -383,10 +385,10 @@ export default function Servers({
       {admin && (
         <section className="fleet-keys">
           <h2>Onboarding Keys</h2>
-          <p className="muted help-text">
+          <HelpTip doc="agents" className="muted">
             Reusable keys enrol new hosts with default tags. Revoking a key
             leaves existing Servers connected.
-          </p>
+          </HelpTip>
           {loading ? (
             <LoadingPlaceholder label="Loading onboarding keys…" rows={2} />
           ) : keys.length === 0 ? (
@@ -485,6 +487,7 @@ export default function Servers({
               />
             </Field>
             <Field
+              helpDoc="agents"
               label="Server name"
               hint="Optional: the key then enrols only a Server with this name, once."
             >

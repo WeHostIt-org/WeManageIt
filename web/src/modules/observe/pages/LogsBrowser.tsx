@@ -18,6 +18,7 @@ import {
   type Range,
 } from "./api";
 import { TimePicker, useLoad, Viz } from "./common";
+import { HelpTip } from "../../../components/HelpTip";
 
 const quote = (s: string) =>
   '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
@@ -188,9 +189,9 @@ export default function LogsBrowser(_props: { user: User }) {
           {labels && labels.length === 0 && (
             <p className="muted">
               No logs in the store yet.{" "}
-              <span className="help-text">
+              <HelpTip as="span" doc="observe">
                 Agents send warnings and errors by default; see Ingestion.
-              </span>
+              </HelpTip>
             </p>
           )}
           <ul className="ox-namelist">

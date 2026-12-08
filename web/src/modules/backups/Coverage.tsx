@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { backupGateServed, useEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Resource = {
   kind: string;
@@ -63,12 +64,12 @@ export default function Coverage() {
   const when = (at: string | null) => (at ? formatDateTime(at) : "Never");
   return (
     <>
-      <div className="toolbar help-text">
+      <HelpTip as="div" doc="backups" className="toolbar">
         <span className="muted">
           What backups protect on each Server: its files, Docker volumes and
           containers.
         </span>
-      </div>
+      </HelpTip>
       <div className="form-grid" role="search" aria-label="Coverage limits">
         <Field
           label="Stale after (hours)"
@@ -83,6 +84,7 @@ export default function Coverage() {
           />
         </Field>
         <Field
+          helpDoc="backups"
           label="Verified within (days)"
           hint="A passed restore test of its data in this time."
         >
@@ -229,10 +231,10 @@ function UpdateGate() {
   return (
     <form className="panel" aria-label="Update gate" onSubmit={save}>
       <h3>Backup Gate Before Updates</h3>
-      <p className="muted help-text">
+      <HelpTip doc="backups" className="muted">
         Image updates and vulnerability fixes check that the data they affect
         has a recent copy and a passed restore test.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       <div className="form-grid">
         <Field label="Gate">

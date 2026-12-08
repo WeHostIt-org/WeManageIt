@@ -926,6 +926,7 @@ export default function Vulnerabilities({
         />
       )}
       <SectionTitle
+        helpDoc="vulnerabilities"
         eyebrow="KNOW YOUR EXPOSURE"
         title="Vulnerabilities"
         description="Known vulnerabilities in your Servers' images and packages, prioritized by exploitation, exposure and criticality."
@@ -1119,6 +1120,7 @@ export default function Vulnerabilities({
         <Modal title="Scan a Server" onClose={() => setScanning(false)}>
           <form onSubmit={scan}>
             <Field
+              helpDoc="vulnerabilities"
               label="Server"
               hint="Images are exported once per image ID to make their SBOM; later scans reuse it."
             >

@@ -8,6 +8,7 @@ import { Panel, ResourceHeader } from "../../components/workspace";
 import { digestWindows } from "./routesModel";
 import { settingsProblem, type NotifySettings } from "./subscribersModel";
 import "./notify.css";
+import { HelpTip } from "../../components/HelpTip";
 
 // NotificationSettings is the workspace's own settings
 // (docs/NOTIFICATIONS.md#settings): retention, digests, inbound limits and
@@ -143,6 +144,7 @@ export function NotificationSettings({ user }: { user: User }) {
           <Panel title="Digests And Inbound">
             <div className="notify-form">
               <Field
+                helpDoc="notify"
                 label="New Digest Steps Start At"
                 hint="The window a newly added Digest step has. Existing steps keep theirs."
               >
@@ -188,6 +190,7 @@ export function NotificationSettings({ user }: { user: User }) {
           <Panel title="Sender">
             <div className="notify-form">
               <Field
+                helpDoc="notify"
                 label="Public Sender Name"
                 hint="Shown to external subscribers: the email From name and the Unsubscribe page's title. Default WeManageIt."
               >
@@ -198,11 +201,11 @@ export function NotificationSettings({ user }: { user: User }) {
                   onChange={(e) => set({ senderName: e.target.value })}
                 />
               </Field>
-              <p className="muted notify-small help-text">
+              <HelpTip doc="notify" className="muted notify-small">
                 Email and SMS to subscribers go out through the instance's Mail
                 Server and the SMS provider in{" "}
                 <a href="#Incident%20settings">Incident Settings</a>.
-              </p>
+              </HelpTip>
             </div>
           </Panel>
         </fieldset>

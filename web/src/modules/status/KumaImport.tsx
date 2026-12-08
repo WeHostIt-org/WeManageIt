@@ -19,6 +19,7 @@ import type {
   UptimeImportSummary,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 type Source = UptimeImport["source"];
 
@@ -335,13 +336,16 @@ function ReadForm({
                 />
                 <span>
                   <strong>{sourceNames[s]}</strong>
-                  <small className="help-text">{sourceHints[s]}</small>
+                  <HelpTip as="small" doc="status">
+                    {sourceHints[s]}
+                  </HelpTip>
                 </span>
               </label>
             ))}
           </fieldset>
           {source === "backup" && (
             <Field
+              helpDoc="status"
               label="Backup file"
               hint={`The JSON file Kuma 1.x exports. A ${currentEdition().product} export reads the same way.`}
             >
@@ -359,6 +363,7 @@ function ReadForm({
           {source === "live" && (
             <div className="form-grid">
               <Field
+                helpDoc="status"
                 label="Kuma's address"
                 hint={`Read by ${currentEdition().product} Core, so it must be reachable from Core.`}
               >
@@ -428,6 +433,7 @@ function ReadForm({
                 />
               </Field>
               <Field
+                helpDoc="status"
                 label="User name"
                 hint="A user with read access is enough; the import only reads."
               >
@@ -454,9 +460,9 @@ function ReadForm({
                 />
                 <span>
                   Require TLS
-                  <small className="help-text">
+                  <HelpTip as="small" doc="status">
                     Otherwise TLS is used when the server offers it.
-                  </small>
+                  </HelpTip>
                 </span>
               </label>
             </div>
@@ -623,11 +629,11 @@ function Plan({
           <div className="st-fieldset">
             {plan.dockerHosts.length > 0 && (
               <>
-                <p className="st-quiet help-text">
+                <HelpTip doc="status" className="st-quiet">
                   Kuma's Docker hosts: their container monitors check the
                   {currentEdition().product} environment you choose. Names that
                   match are chosen for you.
-                </p>
+                </HelpTip>
                 <div className="table-scroll">
                   <table className="st-table st-kuma-hosts">
                     <thead>
@@ -685,6 +691,7 @@ function Plan({
                 }}
               >
                 <Field
+                  helpDoc="status"
                   label="Apprise API address"
                   hint={`Kuma ran Apprise itself; ${currentEdition().product} sends to an Apprise API server. Kuma's Apprise URLs become its targets.`}
                 >
@@ -847,10 +854,10 @@ function Plan({
             />
             <span>
               Create monitors paused
-              <small className="help-text">
+              <HelpTip as="small" doc="status">
                 While Kuma still runs, this avoids two sets of notifications.
                 Resume them from Monitors.
-              </small>
+              </HelpTip>
             </span>
           </label>
           <div className="form-actions">
@@ -867,10 +874,10 @@ function Plan({
                   : `Apply ${counts.changes} Change${counts.changes === 1 ? "" : "s"}`}
             </button>
           </div>
-          <p className="st-quiet help-text">
+          <HelpTip doc="status" className="st-quiet">
             Applying runs as an execution with a line per item. It can be run
             again: what now exists is skipped.
-          </p>
+          </HelpTip>
         </div>
       </Panel>
     </>
@@ -910,10 +917,10 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     <Modal title="Export for Uptime Kuma" onClose={onClose}>
       <form onSubmit={download}>
         <ErrorBox error={error} />
-        <p className="help-text">
+        <HelpTip doc="status">
           A Kuma 1.x backup file of your monitors, Alerters, tags and proxies,
           for Kuma&apos;s Settings → Backup.
-        </p>
+        </HelpTip>
         <label className="check st-switch">
           <input
             type="checkbox"

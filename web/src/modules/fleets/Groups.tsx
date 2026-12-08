@@ -12,6 +12,7 @@ import {
   type Member,
 } from "./shared";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Draft = Omit<
   Group,
@@ -62,11 +63,11 @@ export default function Groups({
         {groups.length === 0 ? (
           <div className="quiet-state">
             <strong>No groups yet</strong>
-            <p className="help-text">
+            <HelpTip doc="fleets" section="Groups">
               Group environments, or gather agent-managed Servers into an Edge
               group. Fleet deployments, Edge jobs, policies and access then
               target the group instead of each environment.
-            </p>
+            </HelpTip>
           </div>
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Groups">
@@ -242,10 +243,10 @@ function MemberTable({
     return (
       <p className="panel-note">
         No environments match yet.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="fleets">
           Choose environments or tags; Edge groups only hold agent-managed
           Servers.
-        </span>
+        </HelpTip>
       </p>
     );
   return (
@@ -418,6 +419,7 @@ function GroupEditor({
         </Field>
         <div className="form-grid">
           <Field
+            helpDoc="fleets"
             label="Match tags"
             hint="Environments with these tags join automatically. Tags stay a separate feature."
           >
@@ -542,11 +544,11 @@ function AccessEditor({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <p className="muted">Access covers every environment in the group.</p>
-        <p className="muted help-text">
+        <HelpTip doc="fleets" className="muted">
           Operators deploy fleet deployments, run Edge jobs and deploy catalog
           applications there; viewers see them. Platform viewers never operate,
           whatever is chosen here. Administrators always have full access.
-        </p>
+        </HelpTip>
         <div className="table-scroll">
           <table>
             <thead>

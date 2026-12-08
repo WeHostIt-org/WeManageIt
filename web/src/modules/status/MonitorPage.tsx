@@ -41,6 +41,7 @@ import {
 } from "./model";
 import { poll } from "../../lib/poll";
 import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const ranges = ["1h", "6h", "24h", "7d", "30d", "1y"] as const;
 const rangeWords: Record<string, string> = {
@@ -462,11 +463,11 @@ export default function MonitorPage({
                         Have the service request this address at least every{" "}
                         {every(m.intervalSeconds)}. Copy it now: the token is
                         shown only once.{" "}
-                        <span className="help-text">
+                        <HelpTip as="span" doc="status">
                           Add <code>?status=down&amp;msg=…</code> to report a
                           failure, and <code>&amp;ping=</code> with milliseconds
                           to record a response time.
-                        </span>
+                        </HelpTip>
                       </p>
                       <pre className="st-code">
                         {location.origin}/api/push/{pushToken}
@@ -562,7 +563,9 @@ export default function MonitorPage({
           <Panel
             title="Events"
             meta={
-              <span className="help-text">Changes of state, newest first</span>
+              <HelpTip as="span" doc="status">
+                Changes of state, newest first
+              </HelpTip>
             }
             flush
           >

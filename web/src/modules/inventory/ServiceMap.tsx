@@ -210,6 +210,7 @@ export default function ServiceMap() {
   return (
     <>
       <SectionTitle
+        helpDoc="inventory"
         eyebrow="INFRASTRUCTURE"
         title="Service Map"
         description="How what you run depends on each other, with health from monitors, alerts and incidents."

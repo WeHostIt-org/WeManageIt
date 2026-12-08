@@ -36,6 +36,7 @@ import {
 } from "./model";
 import { inWeekOrder, shownZone } from "../../lib/datetime";
 import "./fileshare.css";
+import { HelpTip } from "../../components/HelpTip";
 
 /** readJob reads the job open over the File Connections page: an id,
  * "new", or "" for none. */
@@ -319,6 +320,7 @@ export default function TransferJobPage({
                 />
               </Field>
               <Field
+                helpDoc="fileshare"
                 label="Workspace"
                 hint={isNew ? "The workspace the job’s Flow lives in." : ""}
               >
@@ -658,15 +660,11 @@ export default function TransferJobPage({
               )}
             </div>
           </Panel>
-          <p
-            className={
-              readOnly ? "fs-callout info" : "fs-callout info help-text"
-            }
-          >
+          <HelpTip doc="fileshare" keep={readOnly} className="fs-callout info">
             {readOnly
               ? "This job’s Flow was changed in the Flow Builder, so this form is read-only. Change it in the Flow Builder."
               : "Saved as a Flow. Add steps in the Flow Builder; this form then becomes read-only."}
-          </p>
+          </HelpTip>
         </aside>
       </div>
     </>
@@ -786,9 +784,9 @@ function AlerterPicker({
     return (
       <p className="panel-note">
         No Alerters to choose.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="fileshare">
           An administrator adds them under Notifications → Channels.
-        </span>
+        </HelpTip>
       </p>
     );
   const toggle = (id: string, on: boolean) =>

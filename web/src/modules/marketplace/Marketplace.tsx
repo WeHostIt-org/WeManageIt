@@ -75,6 +75,7 @@ import { categoryIcon } from "./categoryIcons";
 import { lucideIcon } from "../flows/builder/icons";
 import { areaById, areaIds, areaTitle } from "../../lib/workspaces";
 import "./marketplace.css";
+import { HelpTip } from "../../components/HelpTip";
 
 // Sort orders a list of plugins: by name, by category (in the rail's order,
 // then name) or by trust. The catalog carries no publication dates, so
@@ -1826,6 +1827,7 @@ function TokenFields({
   return (
     <>
       <Field
+        helpDoc="marketplace"
         label="Access token"
         hint="For catalogs behind authentication. It is only sent to the catalog's own host."
       >
@@ -1884,10 +1886,10 @@ function TokenDialog({
     <Modal title={`Access Token for ${catalog.name}`} onClose={onClose}>
       <form className="catalog-form" onSubmit={save}>
         {catalog.official && (
-          <p className="muted help-text">
+          <HelpTip doc="marketplace" className="muted">
             The official catalog is public and needs no token. Set one only when
             this installation reads the catalog from a private mirror.
-          </p>
+          </HelpTip>
         )}
         <TokenFields
           token={token}
@@ -2003,11 +2005,11 @@ function Catalogs({
       <header>
         <div>
           <h2 id="catalogs-title">Catalogs</h2>
-          <p className="help-text">
+          <HelpTip doc="marketplace" section="Catalogs">
             Each catalog's index is checked against its publisher's key, and
             each bundle against the index. The WeManageIt catalog is the
             official one, published by WeHostIt.
-          </p>
+          </HelpTip>
         </div>
         <div className="catalog-tools">
           <input
@@ -2050,6 +2052,7 @@ function Catalogs({
               />
             </Field>
             <Field
+              helpDoc="marketplace"
               label="Index address"
               hint="The catalog's index.json over https. Its signature is read from the same address with .sig added."
             >
@@ -2062,6 +2065,7 @@ function Catalogs({
               />
             </Field>
             <Field
+              helpDoc="marketplace"
               label="Publisher's public key"
               hint="Starts with ed25519:. Ask the publisher for it, or run wmi plugin keygen for your own catalog."
             >

@@ -28,6 +28,7 @@ import {
   fixPlan,
   type StackDriftSummary,
 } from "./drift";
+import { HelpTip } from "../../components/HelpTip";
 
 type DriftFile = {
   path: string;
@@ -311,10 +312,10 @@ function KeepServerChanges({
               </a>
             </p>
           )}
-          <p className="help-text">
+          <HelpTip doc="stacks">
             Once it is merged, Deploy From Git deploys it and these files stay
             as they are on the Server.
-          </p>
+          </HelpTip>
         </>
       ) : (
         <>
@@ -339,10 +340,10 @@ function KeepServerChanges({
               </label>
             ))}
           </fieldset>
-          <p className="help-text">
+          <HelpTip doc="stacks">
             Env files are never proposed: their values are secrets. Files
             missing on the Server cannot be kept this way.
-          </p>
+          </HelpTip>
         </>
       )}
       <ErrorBox error={error} />

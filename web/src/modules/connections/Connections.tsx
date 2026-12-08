@@ -20,6 +20,7 @@ import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
 import { CredentialsTab } from "./Credentials";
 import { canDevelop, type Folder, type Workspace } from "../workspaces/shared";
 import "./connections.css";
+import { HelpTip } from "../../components/HelpTip";
 
 export type ResourceType = {
   id: string;
@@ -340,7 +341,9 @@ export function Inspector({
             <fieldset className="cn-typed">
               <legend>{type.title} fields</legend>
               {type.description && (
-                <p className="muted small help-text">{type.description}</p>
+                <HelpTip doc="connections" className="muted small">
+                  {type.description}
+                </HelpTip>
               )}
               <Fields
                 type={type}
@@ -353,11 +356,11 @@ export function Inspector({
             </fieldset>
           )}
           <p className="muted small">
-            <span className="help-text">
+            <HelpTip as="span" doc="connections">
               A text field can hold <code>$res:name</code> (another resource)
               or, for administrators, <code>$var:NAME</code> (Shared
               configuration).
-            </span>
+            </HelpTip>
             {references.length > 0 &&
               ` References: ${references.map(([k]) => k).join(", ")}.`}
           </p>
@@ -705,10 +708,10 @@ export default function Connections({ workspace }: { workspace: Workspace }) {
                   }
                 >
                   {develop ? (
-                    <span className="help-text">
+                    <HelpTip as="span" doc="connections">
                       Add a database, bucket or API once, then use it by name in
                       Actions, Flows and apps.
-                    </span>
+                    </HelpTip>
                   ) : (
                     "Developers and workspace admins add resources here."
                   )}

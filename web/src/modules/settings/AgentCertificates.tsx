@@ -6,6 +6,7 @@ import { useLive } from "../../lib/live";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type TrustAnchor = {
   id: string;
@@ -118,11 +119,11 @@ export function AgentCertificates() {
         <KeyRound size={20} />
         Agent Certificates
       </h3>
-      <p className="muted small help-text">
+      <HelpTip doc="settings.agent-certificates" className="muted small">
         Each Server&rsquo;s agent proves who it is with a certificate from the
         authorities below. Retire the built-in authority once no Server needs
         it.
-      </p>
+      </HelpTip>
       <p>
         <Status tone={o.issuer === "step-ca-pending" ? "warn" : "good"}>
           {issuers[o.issuer]}
@@ -242,6 +243,7 @@ export function AgentCertificates() {
         }}
       >
         <Field
+          helpDoc="settings.agent-certificates"
           label="Renewal Grace (Days)"
           hint="Days a switched-off Server may still renew with an expired certificate. 0 turns it off."
         >

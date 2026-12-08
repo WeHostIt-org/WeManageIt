@@ -36,6 +36,7 @@ import { exploreFor } from "../observe/inventory";
 import ObserveTab from "./ObserveTab";
 import { poll } from "../../lib/poll";
 import { formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type ContainerSummary = {
   id: string;
@@ -554,11 +555,11 @@ export default function ContainerWorkspace({
         {active === "terminal" && admin && (
           <Panel title="Terminal">
             <div className="terminal-gate">
-              <p className="help-text">
+              <HelpTip doc="infrastructure">
                 A terminal runs a shell inside <strong>{name}</strong> on{" "}
                 <strong>{environment.name}</strong>. Nothing connects until you
                 choose to; viewing this page sends no commands.
-              </p>
+              </HelpTip>
               {running ? (
                 <button
                   type="button"

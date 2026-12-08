@@ -44,6 +44,7 @@ import type {
   RecoveryPoint,
 } from "./types";
 import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 const steps = ["Recovery point", "Target", "Review", "Confirm", "Restore"];
 
@@ -247,6 +248,7 @@ export default function RestoreWizard({
             >
               <div className="rc-pit">
                 <Field
+                  helpDoc="backups.recovery"
                   label="Restore to a point in time"
                   hint="Picks the newest recovery point at or before it."
                 >
@@ -396,12 +398,12 @@ export default function RestoreWizard({
                     Nothing that exists is changed.
                   </p>
                 )}
-                <p className="muted help-text">
+                <HelpTip doc="backups.recovery" className="muted">
                   The Server plans again first and stops without writing
                   anything if its{" "}
                   {plan.kind === "machine" ? "disks" : "containers or volumes"}{" "}
                   or the snapshot changed since this review.
-                </p>
+                </HelpTip>
                 {plan.confirm && (
                   <Field label={`Type ${plan.confirm} to confirm`}>
                     <input
@@ -746,10 +748,10 @@ function RunProgress({
         {output.split("\n").slice(-200).join("\n") || "Waiting for output…"}
       </pre>
       {tone === "good" && (
-        <p className="muted help-text">
+        <HelpTip doc="backups.recovery" className="muted">
           Check the application, such as its health check or a query, before
           relying on it.
-        </p>
+        </HelpTip>
       )}
     </Panel>
   );

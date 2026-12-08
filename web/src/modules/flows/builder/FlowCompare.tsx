@@ -14,6 +14,7 @@ import {
 } from "./diff";
 import { normalizeGraph, type Graph, type NodeSpec } from "./graph";
 import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Version = {
   version: number;
@@ -410,9 +411,9 @@ function JsonCompare({ before, after }: { before: unknown; after: unknown }) {
   );
   return (
     <div className="bn-fields bn-json-compare" aria-label="JSON changes">
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         One side is an Outline version, so the versions are compared as JSON.
-      </p>
+      </HelpTip>
       <div className="bn-field">
         {lines.map((l, j) => (
           <div key={j} className={"bn-line " + l.kind}>

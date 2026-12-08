@@ -12,6 +12,7 @@ import {
   type WorkspaceRef,
 } from "./identityTypes";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 type ClaimHints = {
   claim: string;
@@ -82,40 +83,40 @@ function ClaimSetupHint({ p, claim }: { p: IdentityProvider; claim: string }) {
   const v = vendor(p);
   if (v === "authentik")
     return claim === "groups" ? (
-      <p className="muted identity-note help-text">
+      <HelpTip doc="auth" className="muted identity-note">
         Authentik sends <code>groups</code> with its default{" "}
         <strong>profile</strong> scope. If it is missing, check that the
         provider in Authentik includes that scope mapping.
-      </p>
+      </HelpTip>
     ) : (
-      <p className="muted identity-note help-text">
+      <HelpTip doc="auth" className="muted identity-note">
         Authentik does not send <code>{claim}</code> by default. Add a scope
         mapping that returns it under Customization → Property Mappings, and
         request that scope under Connection.
-      </p>
+      </HelpTip>
     );
   if (v === "keycloak")
     return (
-      <p className="muted identity-note help-text">
+      <HelpTip doc="auth" className="muted identity-note">
         In Keycloak, add a mapper to the client&apos;s dedicated scope: Group
         Membership for groups (turn off Full group path for plain names), or
         User Realm Role for roles, with the token claim name{" "}
         <code>{claim}</code>.
-      </p>
+      </HelpTip>
     );
   if (v === "entra")
     return (
-      <p className="muted identity-note help-text">
+      <HelpTip doc="auth" className="muted identity-note">
         Entra ID sends group object IDs, not names, in <code>groups</code>, and
         app roles in <code>roles</code>. Emit only the groups assigned to the
         application to stay under the 200-group limit.
-      </p>
+      </HelpTip>
     );
   return (
-    <p className="muted identity-note help-text">
+    <HelpTip doc="auth" className="muted identity-note">
       Ask the provider to include <code>{claim}</code> in the ID token, as a
       list of values.
-    </p>
+    </HelpTip>
   );
 }
 
@@ -223,10 +224,10 @@ export function AccessGuide({
         title={`Who Can Use ${currentEdition().product}`}
         meta={simple.length === 1 ? "1 rule" : `${simple.length} rules`}
       >
-        <p className="muted identity-note help-text">
+        <HelpTip doc="auth" className="muted identity-note">
           Matching is exact and case-sensitive. When several rules match, the
           highest access wins.
-        </p>
+        </HelpTip>
         <label className="check identity-require">
           <input
             type="checkbox"
@@ -838,10 +839,10 @@ function TryIt({
             </p>
           ))}
           {ev.role && ev.role !== "admin" && (
-            <p className="muted help-text">
+            <HelpTip doc="auth" className="muted">
               A higher role set by hand stays: rules raise roles, never lower
               one set by hand.
-            </p>
+            </HelpTip>
           )}
         </div>
       )}

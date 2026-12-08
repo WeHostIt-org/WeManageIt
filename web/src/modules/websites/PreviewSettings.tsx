@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 
 type PreviewSettings = { domain: string; minutes: number };
 
@@ -51,12 +52,12 @@ export function PreviewSettingsPanel() {
           <h2 id="preview-settings">Previews</h2>
           {saved && <span className="muted small">Saved</span>}
         </div>
-        <p className="muted small help-text">
+        <HelpTip doc="websites" section="Previews" className="muted small">
           Each preview gets its own address, such as <code>{example}</code>,
           apart from WeManageIt's, so a site's scripts can never act as someone
           signed in here. Point a wildcard DNS record and certificate for the
           domain at WeManageIt.
-        </p>
+        </HelpTip>
         <p className="muted small">
           Leave the domain empty to turn previews off.
         </p>

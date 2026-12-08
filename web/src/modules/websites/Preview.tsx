@@ -15,6 +15,7 @@ import type { Site } from "./Sites";
 import type { Draft, SiteContent } from "./Content";
 import Compare from "./Compare";
 import { formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type Preview = {
   id: string;
@@ -222,11 +223,11 @@ function Lane({
             )}
           </>
         ) : (
-          <p className="muted pv-empty help-text">
+          <HelpTip doc="websites" className="muted pv-empty">
             {source === "draft"
               ? "Build the draft to see your unpublished changes."
               : "Build what is live now to compare against the draft."}
-          </p>
+          </HelpTip>
         )}
         <div className="button-row pv-actions">
           {ready && (
@@ -339,10 +340,10 @@ export default function PreviewPage({
       <div className="section-title">
         <div>
           <h1>Preview</h1>
-          <p className="help-text">
+          <HelpTip doc="websites">
             Previews are built from the site's source, with no production
             settings or secrets, and stop by themselves.
-          </p>
+          </HelpTip>
         </div>
       </div>
       <ErrorBox error={error} />

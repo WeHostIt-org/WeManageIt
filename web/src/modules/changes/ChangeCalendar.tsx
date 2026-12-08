@@ -50,6 +50,7 @@ import {
 } from "./model";
 import "./changes.css";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Named = { id: string; name: string; environmentId?: string };
 
@@ -92,6 +93,7 @@ export default function ChangeCalendar({ role }: { role: Role }) {
   return (
     <>
       <SectionTitle
+        helpDoc="changes"
         eyebrow="Automation"
         title="Change Calendar"
         description="Past and planned changes, and the freeze windows that hold them back."
@@ -524,11 +526,11 @@ function Freezes({
             ) : undefined
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="changes">
             {archived
               ? "Archived freezes are kept so the ledger keeps naming them."
               : "A freeze window blocks changes, holds them for an approval or warns."}
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -800,7 +802,11 @@ function FreezeEditor({
           ))}
         </fieldset>
         <div className="form-grid">
-          <Field label="Mode" hint={modes.find(([v]) => v === f.mode)?.[2]}>
+          <Field
+            helpDoc="changes"
+            label="Mode"
+            hint={modes.find(([v]) => v === f.mode)?.[2]}
+          >
             <select
               value={f.mode}
               onChange={(e) => set({ mode: e.target.value as Freeze["mode"] })}
@@ -1004,10 +1010,10 @@ function Requests() {
       <ErrorBox error={error} />
       {list && !list.length && (
         <Empty title="No Change Requests">
-          <span className="help-text">
+          <HelpTip as="span" doc="changes">
             When a freeze needs an approval, a refused change can ask for one;
             once approved it is let through once.
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1122,10 +1128,10 @@ function Overrides({
       <ErrorBox error={error} />
       {list && !list.length && (
         <Empty title="No Overrides">
-          <span className="help-text">
+          <HelpTip as="span" doc="changes">
             An emergency override lifts freezes for a while, with a reason; each
             one is audited and sent to Alerters.
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1227,10 +1233,10 @@ function OverrideDialog({
           every change, until it ends or is revoked. It is audited and sent to
           Alerters.
         </p>
-        <p className="help-text">
+        <HelpTip doc="changes">
           To lift a freeze for one change, start the change and override it from
           the refusal.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         <Field
           label="Reason"

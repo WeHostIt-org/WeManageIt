@@ -24,6 +24,7 @@ import {
 } from "./model";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // SeverityTag names a severity in words, never by colour alone.
 export function SeverityTag({ severity }: { severity: number }) {
@@ -145,10 +146,10 @@ export function IncidentsOverview({ role }: { role: Role }) {
       {admin && noRules && builtin && (
         <Panel title="Turn Incidents On">
           <p>No incident rule is on, so alerts do not open incidents yet.</p>
-          <p className="help-text">
+          <HelpTip doc="incidents">
             The built-in rule opens a SEV2 incident for every critical alert. It
             pages nobody until you give it an escalation policy.
-          </p>
+          </HelpTip>
           <button type="button" className="primary" onClick={turnOn}>
             Turn On
           </button>

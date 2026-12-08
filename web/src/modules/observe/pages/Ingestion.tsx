@@ -31,6 +31,7 @@ import { CollectorsTab, OwnCollector } from "./Collectors";
 import { ProfilesTab } from "../profiles/ProfilesIngestion";
 import { poll } from "../../../lib/poll";
 import { currentEdition, serves } from "../../../lib/edition";
+import { HelpTip } from "../../../components/HelpTip";
 
 // Collectors (the Alloy Gateway) and profiles come with Core add-ons, which
 // a standalone app such as WeObserveIt leaves out (docs/WEOBSERVEIT.md).
@@ -166,10 +167,10 @@ function Agents() {
   return (
     <>
       <ErrorBox error={list.error} />
-      <p className="muted help-text">
+      <HelpTip doc="observe" className="muted">
         Agents send Server metrics and, by default, warning and error log lines.
         Choose per Server what they collect.
-      </p>
+      </HelpTip>
       {list.data && list.data.length === 0 && (
         <Empty title="No Servers with Agents">
           Add a Server under Infrastructure first.
@@ -735,6 +736,7 @@ function TokenForm({
           ))}
         </fieldset>
         <Field
+          helpDoc="observe"
           label="Server"
           hint="Data is labelled with this Server, so only people who may read it see it."
         >
@@ -778,9 +780,9 @@ function TokenForm({
             />
           </Field>
         </div>
-        <p className="muted ox-small help-text">
+        <HelpTip doc="observe" className="muted ox-small">
           Creating a token asks you to confirm your sign-in.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         <div className="button-row">
           <button type="submit" className="primary" disabled={!signals.length}>
@@ -842,10 +844,10 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
       {list.data && list.data.length === 0 && (
         <p className="muted">
           No scrape jobs.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="observe">
             A job reads Prometheus /metrics endpoints on a schedule, from{" "}
             {currentEdition().product} or an agent.
-          </span>
+          </HelpTip>
         </p>
       )}
       {list.data && list.data.length > 0 && (

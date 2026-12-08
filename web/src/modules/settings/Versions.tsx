@@ -15,6 +15,7 @@ import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Eligibility = {
   eligible: boolean;
@@ -349,10 +350,10 @@ export function Versions() {
           </span>
         </p>
       )}
-      <p className="muted small help-text">
+      <HelpTip doc="settings.versions" className="muted small">
         Upgrade Core first, then agents. Pinned images, other binary installs
         and Kubernetes agents are upgraded where they&apos;re deployed.
-      </p>
+      </HelpTip>
       {behind.length > 0 && (
         <div className="notice versions-agents" aria-label="Agent upgrades">
           <strong>
@@ -371,12 +372,14 @@ export function Versions() {
       )}
       <div className="form-grid">
         <Field
+          helpDoc="settings.versions"
           label="Release feed"
           hint="An https latest-release API (GitLab or GitHub). Checking sends nothing about this installation."
         >
           <input value={feed} onChange={(e) => setFeed(e.target.value)} />
         </Field>
         <Field
+          helpDoc="settings.versions"
           label="Access token"
           hint={
             o.tokenSet

@@ -337,6 +337,7 @@ export default function Inspector({
       {confirm === "move" && (
         <div className="panel inspector-confirm">
           <Field
+            helpDoc="workspaces"
             label="Move to workspace"
             hint={
               item.kind === "procedure" || item.kind === "flow"

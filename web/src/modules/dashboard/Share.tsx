@@ -13,6 +13,7 @@ import type { Frame } from "../observe/lib/frames";
 import type { Dashboard } from "./model";
 import { download } from "./obsapi";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Report = {
   id?: string;
@@ -138,10 +139,10 @@ function LinkTab({ link, panelId }: { link: string; panelId?: string }) {
         label={panelId ? "Link to this panel" : "Link to this dashboard"}
         value={u.toString()}
       />
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         The link opens only for signed-in people who may see the dashboard.
         {currentEdition().product} has no public dashboards.
-      </p>
+      </HelpTip>
     </div>
   );
 }
@@ -187,9 +188,9 @@ function SnapshotTab({
     <div className="dg-share">
       <p>
         {withData.length} of {panels.length} panels have data.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="dashboard">
           A snapshot keeps the data the panels show now, not the queries.
-        </span>
+        </HelpTip>
       </p>
       <form
         onSubmit={(e) => {
@@ -384,10 +385,10 @@ function ExportTab({ board }: { board: Dashboard }) {
           <Download size={15} aria-hidden="true" /> Grafana JSON
         </button>
       </div>
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         In Grafana JSON, widgets that are not panels (notes, bookmarks and the
         like) export as text panels.
-      </p>
+      </HelpTip>
       {error && <p className="inline-error">{error}</p>}
     </div>
   );
@@ -436,10 +437,10 @@ function ReportsTab({
   };
   return (
     <div className="dg-share">
-      <p className="help-text">
+      <HelpTip doc="dashboard">
         A scheduled report sends a snapshot link and CSV files of the panels you
         choose through Alerters.
-      </p>
+      </HelpTip>
       {error && <p className="inline-error">{error}</p>}
       {list && list.length > 0 && (
         <table>

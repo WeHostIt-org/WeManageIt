@@ -27,6 +27,7 @@ import {
   inWeekOrder,
   shownZone,
 } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Named = { id: string; name: string; access?: string };
 // A Schedule runs a Procedure, a Flow or an Action; targets name them as
@@ -359,7 +360,7 @@ export function Editor({
     set: (v: string) => void,
     hint: string,
   ) => (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="schedules" label={label} hint={hint}>
       <select value={value} onChange={(e) => set(e.target.value)}>
         <option value="">None</option>
         {actions.map((a) => (
@@ -388,6 +389,7 @@ export function Editor({
           />
         </Field>
         <Field
+          helpDoc="schedules"
           label="Runs"
           {...errs.field("target")}
           hint="Each run uses the current saved Procedure or Flow, or the deployed Action, with this Schedule's arguments."
@@ -563,6 +565,7 @@ export function Editor({
           </>
         )}
         <Field
+          helpDoc="schedules"
           label="Timezone"
           {...fieldError("timezone")}
           hint="IANA name, such as America/Toronto, Europe/London or UTC."
@@ -625,10 +628,10 @@ export function Editor({
             <option value="once">Run once to catch up</option>
           </select>
         </Field>
-        <p className="muted help-text">
+        <HelpTip doc="schedules" className="muted">
           Runs less than one minute late are accepted. Catch-up combines missed
           runs into one. An active run causes the overlapping run to be skipped.
-        </p>
+        </HelpTip>
         <details
           className="schedule-advanced"
           open={Boolean(check || onError || onRecover)}
@@ -1241,6 +1244,7 @@ export default function Schedules({
   return (
     <>
       <SectionTitle
+        helpDoc="schedules"
         eyebrow="AUTOMATION"
         title="Schedules"
         description="Run your Procedures, Flows and Actions on a timetable or once, with checks and failure handlers."

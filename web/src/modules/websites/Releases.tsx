@@ -7,6 +7,7 @@ import type { Site } from "./Sites";
 import { ChangeList, type Release } from "./Changes";
 import type { SiteContent } from "./Content";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export const releaseStates: Record<Release["state"], [string, string]> = {
   publishing: ["Publishing", "warn"],
@@ -71,11 +72,11 @@ export default function Releases({ site }: { site: Site }) {
       <div className="section-title">
         <div>
           <h1>Releases</h1>
-          <p className={live ? undefined : "help-text"}>
+          <HelpTip doc="websites" keep={!!live} section="Releases">
             {live
               ? `${site.container} runs ${live.image.split("/").pop()}, released ${formatDateTime(live.updatedAt)}.`
               : "Every published change is one commit to the site's branch, then the image built from it."}
-          </p>
+          </HelpTip>
         </div>
       </div>
       <ErrorBox error={error} />

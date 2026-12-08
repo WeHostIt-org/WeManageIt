@@ -14,6 +14,7 @@ import {
 } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
 import { useKube } from "./Dashboard";
+import { HelpTip } from "../../components/HelpTip";
 
 export type CloudAuth = Record<string, string> & {
   provider: "eks" | "aks" | "gke";
@@ -96,7 +97,7 @@ export function CloudFields({
         </select>
       </Field>
       {providerFields[auth.provider].map((f) => (
-        <Field key={f.key} label={f.label} hint={f.hint}>
+        <Field helpDoc="kubernetes" key={f.key} label={f.label} hint={f.hint}>
           {f.area ? (
             <textarea
               rows={5}
@@ -117,11 +118,11 @@ export function CloudFields({
           )}
         </Field>
       ))}
-      <p className="muted help-text">
+      <HelpTip doc="kubernetes" className="muted">
         WeManageIt reads the cluster&apos;s address from{" "}
         {providerNames[auth.provider]}, stores the credentials encrypted and
         signs in with short-lived tokens.
-      </p>
+      </HelpTip>
     </>
   );
 }
@@ -843,10 +844,10 @@ function OmniCreate({
           </Field>
           <Field label="Worker class">{classSelect("workerClass")}</Field>
         </div>
-        <p className="muted help-text">
+        <HelpTip doc="kubernetes" className="muted">
           Omni allocates machines from the classes and installs Talos. When the
           cluster is ready, WeManageIt connects it as a Kubernetes environment.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="button" onClick={onClose}>

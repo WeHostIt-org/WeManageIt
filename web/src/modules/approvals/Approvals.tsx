@@ -21,6 +21,7 @@ import { ApprovalTeleport } from "../teleport/ApprovalTeleport";
 import { poll } from "../../lib/poll";
 import { serves, useEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
@@ -270,6 +271,7 @@ export default function Approvals({ workspace }: { workspace?: string }) {
   return (
     <>
       <SectionTitle
+        helpDoc="approvals"
         eyebrow="AUTOMATION"
         title="Approvals"
         description="Durable workflows and Flows waiting for someone to approve, with their forms."
@@ -299,9 +301,9 @@ export default function Approvals({ workspace }: { workspace?: string }) {
       </div>
       {!loading && list.length === 0 ? (
         <Empty title={all ? "No Approvals Yet" : "Nothing Waits for You"}>
-          <span className="help-text">
+          <HelpTip as="span" doc="approvals">
             Workflows wait with approval() and Flows with approval steps.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <div className="approval-list">

@@ -13,6 +13,7 @@ import {
 } from "./placement";
 import { HostFields } from "./HostFields";
 import { hostCapable, hostLabel, type HostSettings } from "./hostTargets";
+import { HelpTip } from "../../components/HelpTip";
 
 // ScriptPlacement is GET /api/actions/placement: the Default Docker Server
 // for Container Runtimes and what the bundled runner offers.
@@ -160,7 +161,9 @@ export function RuntimeFields({
             >
               <Icon size={18} aria-hidden />
               <strong>{card.name}</strong>
-              <small className="help-text">{card.description}</small>
+              <HelpTip as="small" doc="actions">
+                {card.description}
+              </HelpTip>
             </button>
           );
         })}
@@ -168,6 +171,7 @@ export function RuntimeFields({
       {onCore && <p className="muted">{coreHint}</p>}
       <div className="form-grid">
         <Field
+          helpDoc="actions"
           label={onHosts ? "Language" : "Runtime"}
           hint={
             locked
@@ -223,6 +227,7 @@ export function RuntimeFields({
         </Field>
         {rt?.kind === "container" && placement === "container" && (
           <Field
+            helpDoc="actions"
             label="Server"
             hint="A short-lived container runs here; the image is pulled on first use."
           >
@@ -306,6 +311,7 @@ export function RuntimeFields({
             <details className="runtime-advanced" open={!!settings.tag}>
               <summary>Advanced</summary>
               <Field
+                helpDoc="actions"
                 label="Worker tag (optional)"
                 hint={
                   rt?.kind === "deno"
@@ -330,6 +336,7 @@ export function RuntimeFields({
               ))}
             </datalist>
             <Field
+              helpDoc="actions"
               label="Priority"
               hint="−100 to 100; higher runs first among waiting work."
             >
@@ -344,6 +351,7 @@ export function RuntimeFields({
               />
             </Field>
             <Field
+              helpDoc="actions"
               label="Debounce (seconds)"
               hint="Waits this long for more runs; a newer one replaces a waiting one. 0 runs each."
             >
@@ -399,6 +407,7 @@ export function RuntimeFields({
           {rt?.kind === "deno" && settings.sandbox?.mode === "container" && (
             <div className="form-grid">
               <Field
+                helpDoc="actions"
                 label="Server"
                 hint="The Docker Server the sandbox container runs on."
               >
@@ -447,6 +456,7 @@ export function RuntimeFields({
             </Field>
             {runtime === "container" && (
               <Field
+                helpDoc="actions"
                 label="Command"
                 hint="Run with sh -c; empty runs the image's own command. The script is /work/script."
               >
@@ -460,6 +470,7 @@ export function RuntimeFields({
           </div>
           {runtime === "ansible" && (
             <Field
+              helpDoc="actions"
               label="Inventory"
               hint="INI inventory; empty runs on the container itself (localhost)."
             >

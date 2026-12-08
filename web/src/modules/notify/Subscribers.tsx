@@ -53,6 +53,7 @@ import {
 import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
 import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // Subscribers is the Notifications workspace's people page
 // (docs/NOTIFICATIONS.md#subscribers): People (people with accounts and
@@ -407,6 +408,7 @@ function SubscriberDialog({
           />
         </Field>
         <Field
+          helpDoc="notify"
           label="Reference"
           hint="Optional. Your own ID for them, such as a customer number. Search finds it."
         >
@@ -417,6 +419,7 @@ function SubscriberDialog({
           />
         </Field>
         <Field
+          helpDoc="notify"
           label="Language"
           hint="Optional. A language tag such as en-GB, kept with the subscriber."
         >
@@ -427,6 +430,7 @@ function SubscriberDialog({
           />
         </Field>
         <Field
+          helpDoc="notify"
           label="Time Zone"
           hint="For their quiet hours and daily digests. Default UTC."
         >
@@ -857,6 +861,7 @@ function AudienceDialog({
         )}
         {kind === "group" && (
           <Field
+            helpDoc="notify"
             label="Group"
             hint={`Everyone in the ${currentEdition().product} group.`}
           >
@@ -877,6 +882,7 @@ function AudienceDialog({
         )}
         {kind === "oncall" && (
           <Field
+            helpDoc="notify"
             label="Schedule"
             hint="Whoever is on call when an event arrives."
           >
@@ -1353,10 +1359,10 @@ function ExternalMethods({
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad help-text">
+      <HelpTip doc="notify" className="muted notify-small notify-pad">
         Only a masked hint of each address is shown. Messages to {sub.name} end
         with an Unsubscribe link for the method they went to.
-      </p>
+      </HelpTip>
       {adding && (
         <AddContact
           base={base}
@@ -1474,9 +1480,9 @@ function PersonMethods({ sub, admin }: { sub: Subscriber; admin: boolean }) {
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad help-text">
+      <HelpTip doc="notify" className="muted notify-small notify-pad">
         {sub.name} sets these on My Notifications and My On-Call.
-      </p>
+      </HelpTip>
     </Panel>
   );
 }
@@ -1542,11 +1548,11 @@ function SubscriberPreferences({
       <Panel title="Preferences" flush>
         <ReadOnlyPreferences prefs={saved} />
         <p className="muted notify-small notify-pad">
-          <span className="help-text">
+          <HelpTip as="span" doc="notify">
             {sub.kind === "user"
               ? `${sub.name} sets these on My Notifications.`
               : "Only administrators change an external subscriber's preferences."}{" "}
-          </span>
+          </HelpTip>
           Quiet Hours:{" "}
           {saved.quietHours
             ? `${saved.quietHours.start}–${saved.quietHours.end}`
@@ -1810,10 +1816,10 @@ function Deliveries({ sub }: { sub: Subscriber }) {
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad help-text">
+      <HelpTip doc="notify" className="muted notify-small notify-pad">
         The last 200 messages to {sub.name}'s contact methods. Inbox messages
         are on their bell.
-      </p>
+      </HelpTip>
     </Panel>
   );
 }

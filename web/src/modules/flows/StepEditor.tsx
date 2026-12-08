@@ -18,6 +18,7 @@ import {
   type Step,
   type Transform,
 } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 
@@ -95,13 +96,14 @@ function TransformField({
         )}
       </div>
       {hint && (
-        <small
-          className={
-            hint.trim().split(/\s+/).length >= 8 ? "muted help-text" : "muted"
-          }
+        <HelpTip
+          as="small"
+          doc="flows"
+          keep={!(hint.trim().split(/\s+/).length >= 8)}
+          className="muted"
         >
           {hint}
-        </small>
+        </HelpTip>
       )}
     </div>
   );
@@ -123,7 +125,7 @@ function NumberField({
   min?: number;
 }) {
   return (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="flows" label={label} hint={hint}>
       <input
         type="number"
         min={min}
@@ -156,10 +158,10 @@ function ApprovalSettings({
   return (
     <section className="flow-approval" aria-label="Approval">
       <h4>Approval</h4>
-      <p className="muted small help-text">
+      <HelpTip doc="flows" className="muted small">
         The run waits until someone approves or another system calls its resume
         link (resume_urls.{step.id}). Later steps read the response as resume.
-      </p>
+      </HelpTip>
       <Field label="Description" hint="Markdown shown to approvers.">
         <textarea
           rows={3}
@@ -168,6 +170,7 @@ function ApprovalSettings({
         />
       </Field>
       <Field
+        helpDoc="flows"
         label="Wait up to (hours)"
         hint="At most 30 days; then the step fails."
       >
@@ -200,6 +203,7 @@ function ApprovalSettings({
         Whoever started the run may not approve it
       </label>
       <Field
+        helpDoc="flows"
         label="Groups that may respond"
         hint="Workspace group names, separated by commas; empty for anyone allowed above."
       >
@@ -341,6 +345,7 @@ export default function StepEditor({
       </div>
       <div className="form-grid">
         <Field
+          helpDoc="flows"
           label="Step ID"
           hint={
             idError || "Other steps read its result as results." + step.id + "."
@@ -390,10 +395,10 @@ export default function StepEditor({
           />
           <div className="actions-script-label">
             <span>Script</span>
-            <small className="help-text">
+            <HelpTip as="small" doc="flows">
               <code>main</code>'s parameters are the step's inputs; its return
               value is the step's result.
-            </small>
+            </HelpTip>
           </div>
           <Suspense
             fallback={
@@ -413,6 +418,7 @@ export default function StepEditor({
       )}
       {v.type === "script" && (
         <Field
+          helpDoc="flows"
           label="Action"
           hint="Runs the Action's deployed version, in this workspace."
         >
@@ -431,6 +437,7 @@ export default function StepEditor({
       )}
       {v.type === "flow" && (
         <Field
+          helpDoc="flows"
           label="Flow"
           hint="Runs another Flow of this workspace as one step."
         >
@@ -491,7 +498,9 @@ export default function StepEditor({
               )}
             </div>
           ))}
-          <small className="muted help-text">{hint}</small>
+          <HelpTip as="small" doc="flows" className="muted">
+            {hint}
+          </HelpTip>
           <div className="flow-add-input">
             <input
               aria-label="New input name"
@@ -561,10 +570,10 @@ export default function StepEditor({
       )}
       {v.type === "whileloopflow" && (
         <>
-          <p className="muted small help-text">
+          <HelpTip doc="flows" className="muted small">
             Repeats its steps until one meets its stop condition, at most 1000
             times.
-          </p>
+          </HelpTip>
           <label className="check">
             <input
               type="checkbox"
@@ -578,11 +587,11 @@ export default function StepEditor({
       {(v.type === "branchone" || v.type === "branchall") && (
         <section className="flow-branches" aria-label="Branches">
           <h4>Branches</h4>
-          <p className="muted small help-text">
+          <HelpTip doc="flows" className="muted small">
             {v.type === "branchone"
               ? "The first branch whose condition is true runs; otherwise the default does."
               : "Every branch runs; the result is the list of their results."}
-          </p>
+          </HelpTip>
           {branches.map((b, i) => (
             <div
               key={i}
@@ -604,7 +613,11 @@ export default function StepEditor({
                   />
                 </Field>
                 {v.type === "branchone" ? (
-                  <Field label={`Branch ${i + 1} condition`} hint={hint}>
+                  <Field
+                    helpDoc="flows"
+                    label={`Branch ${i + 1} condition`}
+                    hint={hint}
+                  >
                     <input
                       className="code-input"
                       value={b.expr ?? ""}
@@ -696,6 +709,7 @@ export default function StepEditor({
         </label>
         <div className="form-grid">
           <Field
+            helpDoc="flows"
             label="Retries"
             hint="How many more times to try after a failure."
           >
@@ -795,6 +809,7 @@ export default function StepEditor({
           />
           {["rawscript", "script"].includes(step.value.type) && (
             <Field
+              helpDoc="flows"
               label="Worker tag"
               hint="Runs the step on workers with this tag; empty uses the script's own."
             >
@@ -989,6 +1004,7 @@ function PluginStepFields({
   return (
     <>
       <Field
+        helpDoc="flows"
         label="Plugin step"
         hint={
           chosen?.description ||
@@ -1014,6 +1030,7 @@ function PluginStepFields({
       </Field>
       {named.length > 0 && (
         <Field
+          helpDoc="flows"
           label="Connection"
           hint={`Which of ${chosen?.name}'s connections the step uses.`}
         >

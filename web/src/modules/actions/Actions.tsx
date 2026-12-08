@@ -64,6 +64,7 @@ import "./studio.css";
 import { tabKeys } from "../../components/workspace";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // isWorkflow mirrors the server: a script that imports the workflow
 // helpers is a durable workflow.
@@ -1033,10 +1034,10 @@ export default function Actions({
         {!draft ? (
           <section className="studio-welcome" aria-label="Get started">
             <h2>Write, Test and Deploy Scripts</h2>
-            <p className="help-text">
+            <HelpTip doc="actions">
               Scripts keep a shared draft: test it beside the editor, then
               deploy it as a new version.
-            </p>
+            </HelpTip>
             <div className="button-row">
               <button
                 type="button"
@@ -1378,6 +1379,7 @@ export default function Actions({
                   )}
                   <h3>Defaults</h3>
                   <Field
+                    helpDoc="actions"
                     label="Default arguments (JSON)"
                     hint="Merged under the values given at run time; input defaults apply after these."
                   >
@@ -1399,10 +1401,10 @@ export default function Actions({
                       />
                     </>
                   )}
-                  <p className="muted small help-text">
+                  <HelpTip doc="actions" className="muted small">
                     Settings are part of the draft: save it to keep them, and
                     deploy to use them in runs.
-                  </p>
+                  </HelpTip>
                 </form>
               )}
               {tab === "versions" && draft.id && (
@@ -1735,7 +1737,7 @@ export default function Actions({
 // RuntimeHint says how a script reaches the API and its inputs.
 function RuntimeHint({ runtime }: { runtime: string }) {
   return (
-    <p className="muted small runtime-hint help-text">
+    <HelpTip doc="actions" className="muted small runtime-hint">
       <TerminalSquare size={14} aria-hidden />
       {runtime === "deno" ? (
         <span>
@@ -1749,7 +1751,7 @@ function RuntimeHint({ runtime }: { runtime: string }) {
           result to WMI_RESULT.
         </span>
       )}
-    </p>
+    </HelpTip>
   );
 }
 
@@ -1877,10 +1879,10 @@ function NewScript({
               : `The copy has the same code, inputs and settings. ${from.name} stays unchanged.`}
           </p>
         )}
-        <p className="muted small help-text">
+        <HelpTip doc="actions" className="muted small">
           Nothing is saved until you save or test the script; saving makes
           version 1.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

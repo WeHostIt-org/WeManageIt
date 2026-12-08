@@ -15,6 +15,7 @@ import {
   type Shift,
 } from "./model";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const contactKinds: [string, string, string[]][] = [
   ["email", "Email", ["address"]],
@@ -372,6 +373,7 @@ export function AddContact({
           const info = fieldInfo(kind, k);
           return (
             <Field
+              helpDoc="incidents"
               key={kind + k}
               label={info.optional ? info.label + " (optional)" : info.label}
               hint={info.hint}
@@ -516,9 +518,9 @@ export function IncidentRules() {
       <ResourceHeader
         title="Incident Rules"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="incidents">
             Evaluated in order; the first that matches decides
-          </span>
+          </HelpTip>
         }
       />
       <ErrorBox error={error} />
@@ -638,9 +640,9 @@ export function IncidentIntegrations() {
       <ResourceHeader
         title="Inbound Integrations"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="incidents">
             Events from Alertmanager, Grafana and other systems
-          </span>
+          </HelpTip>
         }
       />
       <ErrorBox error={error} />

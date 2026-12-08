@@ -4,6 +4,7 @@ import { Siren } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 type Handled = {
   jobId: string;
@@ -115,10 +116,10 @@ export function ErrorHandler({
         <Siren size={18} />
         Error Handler
       </h3>
-      <p className="muted small help-text">
+      <HelpTip doc="workspaces" className="muted small">
         An Action that runs whenever one of this workspace&apos;s Actions or
         Flows fails, with the failed run&apos;s details.
-      </p>
+      </HelpTip>
       <p className="muted small">It runs as the administrator who set it.</p>
       <p>
         {h.actionId ? (
@@ -167,9 +168,9 @@ export function ErrorHandler({
           {candidates.length > 0 && (
             <fieldset className="error-handler-skip">
               <legend>Leave out</legend>
-              <p className="muted small help-text">
+              <HelpTip doc="workspaces" className="muted small">
                 Failures of these items do not start the handler.
-              </p>
+              </HelpTip>
               <ul>
                 {candidates.map((i) => {
                   const key = `${i.kind}:${i.id}`;

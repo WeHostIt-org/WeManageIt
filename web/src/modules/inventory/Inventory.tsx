@@ -42,6 +42,7 @@ import {
 import AssetPage from "./Asset";
 import { TabStrip, tabKeys } from "../../components/workspace";
 import { confirmAction } from "../../components/ConfirmDialog";
+import { HelpTip } from "../../components/HelpTip";
 
 type Sort = {
   field: "name" | "kind" | "criticality" | "health" | "location";
@@ -96,6 +97,7 @@ function InventoryHome({ admin }: { admin: boolean }) {
   return (
     <>
       <SectionTitle
+        helpDoc="inventory"
         eyebrow="INFRASTRUCTURE"
         title="Inventory"
         description="Everything WeManageIt knows, how it relates, who owns it and how critical it is."
@@ -792,6 +794,7 @@ function NewAsset({ onClose }: { onClose: () => void }) {
       <form onSubmit={save} className="details-form">
         <ErrorBox error={error} />
         <Field
+          helpDoc="inventory"
           label="Kind"
           hint="Hardware is equipment WeManageIt does not discover; external means SaaS and third parties."
         >
@@ -994,10 +997,10 @@ function Projects() {
   }
   return (
     <>
-      <p className="muted help-text">
+      <HelpTip doc="inventory" className="muted">
         Projects group and scope assets for lists, the map, exports and
         dashboards. They do not grant access.
-      </p>
+      </HelpTip>
       <div className="inv-actions">
         <button className="primary" onClick={() => setEditing({})}>
           <Plus size={16} />
@@ -1144,11 +1147,11 @@ function Matches() {
   }
   return (
     <>
-      <p className="muted help-text">
+      <HelpTip doc="inventory" className="muted">
         A machine seen by several sources merges when two trusted identifiers
         agree; weaker matches wait here. Conflicts, such as cloned virtual
         machines, never merge.
-      </p>
+      </HelpTip>
       <div className="toolbar">
         <select
           aria-label="Match state"
@@ -1377,10 +1380,10 @@ function SettingsTab() {
           </select>
         </Field>
         <h2>Impact Policy</h2>
-        <p className="muted small help-text">
+        <HelpTip doc="inventory" className="muted small">
           These rules add friction before disruptive operations; they never
           replace step-up or approvals.
-        </p>
+        </HelpTip>
         <Field label="Typed confirmation when impact reaches criticality">
           <select
             value={s.impactPolicy.typedConfirmation}
@@ -1493,11 +1496,11 @@ function SettingsTab() {
       </section>
       <section className="panel details-form">
         <h2>Backstage Catalog Import</h2>
-        <p className="muted small help-text">
+        <HelpTip doc="inventory" className="muted small">
           Reads catalog-info.yaml files from known Git repositories into
           services, external assets, projects and relationships. Nothing is
           written to the repositories.
-        </p>
+        </HelpTip>
         {backstage?.repositories.map((r, i) => (
           <div className="link-row" key={i}>
             <select

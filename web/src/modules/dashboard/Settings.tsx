@@ -3,6 +3,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { Field, Modal } from "../../components/ui";
 import type { Catalog, Widget } from "./model";
 import { newID } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 type Config = Record<string, unknown>;
 type Folder = {
@@ -63,7 +64,7 @@ function NumberField({
   onChange: (v: number | undefined) => void;
 }) {
   return (
-    <Field label={label} hint={`${min} to ${max}`}>
+    <Field helpDoc="dashboard" label={label} hint={`${min} to ${max}`}>
       <input
         type="number"
         min={min}
@@ -333,9 +334,9 @@ function GroupForm({
           </button>
         </div>
       )}
-      <small className="help-text">
+      <HelpTip as="small" doc="dashboard">
         Each widget in a group keeps its default settings.
-      </small>
+      </HelpTip>
     </div>
   );
 }
@@ -548,6 +549,7 @@ function form(
     case "notes":
       return (
         <Field
+          helpDoc="dashboard"
           label="Text"
           hint="Markdown: # headings, **bold**, *italic*, - lists, [links](https://…) and `code`"
         >
@@ -632,6 +634,7 @@ export default function WidgetSettings({
         }}
       >
         <Field
+          helpDoc="dashboard"
           label="Title"
           hint="Empty uses the widget's name; screen readers always get a title"
         >

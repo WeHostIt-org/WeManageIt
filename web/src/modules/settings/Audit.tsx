@@ -16,6 +16,7 @@ import { settingsHash } from "../../lib/settings-catalog";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { useSettingsCard } from "./shell";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Event = {
   id: number;
@@ -172,6 +173,7 @@ export default function Audit() {
   return (
     <>
       <SectionTitle
+        helpDoc="settings.audit"
         eyebrow="ACCOUNTABILITY"
         title="Activity"
         description="Every change, operation, sensitive read, failed sign-in and refused request, newest first. Entries are chained so changes to recorded history show up."
@@ -216,7 +218,11 @@ export default function Audit() {
               onChange={(e) => set("actor", e.target.value)}
             />
           </Field>
-          <Field label="Event" hint="Exact, or a prefix ending in . (auth.)">
+          <Field
+            helpDoc="settings.audit"
+            label="Event"
+            hint="Exact, or a prefix ending in . (auth.)"
+          >
             <input
               list="audit-actions"
               value={filters.action}
@@ -428,10 +434,10 @@ function ChainStatus({ check }: { check: Verification }) {
         {check.anchor > 0 && ` after entry ${check.anchor} (retention)`};{" "}
         {check.unsealed} waiting to be sealed. Head {check.headSeq}:{" "}
         <span className="mono">{check.head.slice(0, 16)}</span>.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="settings.audit">
           Compare the head with an exported copy or your SIEM to detect removed
           recent entries.
-        </span>
+        </HelpTip>
       </p>
       {check.problems.length > 0 && (
         <ul>
@@ -493,6 +499,7 @@ export function AuditRetention() {
       <form onSubmit={save}>
         <div className="form-grid">
           <Field
+            helpDoc="settings.audit"
             label="Keep entries for (days)"
             hint="0 keeps everything. Entries leave only after every destination forwarded them."
           >
@@ -589,10 +596,10 @@ export function AuditForwarding() {
         <Send size={20} />
         Forwarding to Syslog and SIEM
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.audit" className="muted">
         New entries go to each destination within seconds, in order, at least
         once: a destination that is down catches up when it returns.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       {list.length > 0 && (
@@ -768,6 +775,7 @@ function DestinationForm({
             </select>
           </Field>
           <Field
+            helpDoc="settings.audit"
             label={d.kind === "syslog" ? "Server (host:port)" : "URL"}
             hint={
               d.kind === "syslog"
@@ -821,6 +829,7 @@ function DestinationForm({
                 />
               </Field>
               <Field
+                helpDoc="settings.audit"
                 label="Header value"
                 hint={id ? "Leave empty to keep the saved value" : "Write-only"}
               >

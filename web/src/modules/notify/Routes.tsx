@@ -56,6 +56,7 @@ import "./notify.css";
 import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
 import { inWeekOrder, shownZone } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // Routes (docs/NOTIFICATIONS.md#routes): which events reach which Channels,
 // and how. The list with Reorder and Trash, and the Route Editor with
@@ -1031,9 +1032,9 @@ function AddStep({
                 onClick={() => onAdd(k.kind)}
               >
                 <strong>{k.label}</strong>
-                <span className={why ? undefined : "help-text"}>
+                <HelpTip as="span" doc="notify" keep={!!why}>
                   {why || k.about}
-                </span>
+                </HelpTip>
               </button>
             );
           })}
@@ -1272,6 +1273,7 @@ function MatchForm({
         </Field>
       </div>
       <Field
+        helpDoc="notify"
         label="Event Types"
         hint="Types or globs such as gitlab.*. None selects every type."
       >
@@ -1388,9 +1390,9 @@ function MatchForm({
         open={m.allow.length + m.block.length > 0}
       >
         <summary>Allow and Block</summary>
-        <p className="muted notify-small help-text">
+        <HelpTip doc="notify" className="muted notify-small">
           Servers, Stacks and other subjects to take or leave out.
-        </p>
+        </HelpTip>
         <RefList
           label="Only For"
           refs={m.allow}
@@ -1694,6 +1696,7 @@ function StepForm({
             </Field>
           </div>
           <Field
+            helpDoc="notify"
             label="Group By"
             hint="Optional. A template; each value has its own limit. Default the event type and subject."
           >
@@ -1769,6 +1772,7 @@ function StepForm({
       fields = (
         <>
           <Field
+            helpDoc="notify"
             label="Window"
             hint="Opens with the first event and closes on time. The steps after this one then run once, listing every event."
           >
@@ -1784,6 +1788,7 @@ function StepForm({
             </select>
           </Field>
           <Field
+            helpDoc="notify"
             label="Group By"
             hint="Empty: the event type and subject. Or a template such as {{.fields.project}}."
           >
@@ -1827,6 +1832,7 @@ function StepForm({
       fields = (
         <>
           <Field
+            helpDoc="notify"
             label="Channels"
             hint="Shared places such as a team chat. Up to 20. A disabled Channel is skipped and the trace says so."
           >
@@ -1867,6 +1873,7 @@ function StepForm({
             </div>
           </Field>
           <Field
+            helpDoc="notify"
             label="Audiences"
             hint="People reached through their own contact methods. Each person gets one message. Up to 20."
           >
@@ -1908,16 +1915,16 @@ function StepForm({
               />{" "}
               Required
             </label>
-            <p className="muted notify-small help-text">
+            <HelpTip doc="notify" className="muted notify-small">
               Sends past subscribers' minimum level and mute, for notices such
               as security warnings.
-            </p>
+            </HelpTip>
           </div>
           <details className="notify-fold" open={!!(step.subject || step.body)}>
             <summary>Message</summary>
-            <p className="muted notify-small help-text">
+            <HelpTip doc="notify" className="muted notify-small">
               Left empty, each format's template or the standard text is used.
-            </p>
+            </HelpTip>
             <Field label="Subject">
               <input
                 value={step.subject ?? ""}
@@ -1976,7 +1983,9 @@ function Check({
         />{" "}
         {label}
       </label>
-      <p className="muted notify-small help-text">{hint}</p>
+      <HelpTip doc="notify" className="muted notify-small">
+        {hint}
+      </HelpTip>
     </div>
   );
 }
@@ -2040,6 +2049,7 @@ function EscalateFields({
         </div>
       </Field>
       <Field
+        helpDoc="notify"
         label="Severity"
         hint="From the event's level: Critical opens SEV2, Warning SEV3, Info SEV4."
       >
@@ -2055,6 +2065,7 @@ function EscalateFields({
         </select>
       </Field>
       <Field
+        helpDoc="notify"
         label="Incident Title"
         hint="A template over the event. Leave empty for the event's title."
       >
@@ -2066,6 +2077,7 @@ function EscalateFields({
         />
       </Field>
       <Field
+        helpDoc="notify"
         label="Join An Open Incident Within"
         hint="Another event in the same group joins the open incident instead of opening a new one."
       >
@@ -2081,6 +2093,7 @@ function EscalateFields({
         </select>
       </Field>
       <Field
+        helpDoc="notify"
         label="Group By"
         hint="Optional. A template; leave empty for the event type and subject."
       >
@@ -2182,6 +2195,7 @@ function RunFlowFields({
         </p>
       )}
       <Field
+        helpDoc="notify"
         label="The Flow Receives"
         hint="One item: the event as templates read it, such as $json.fields.policy."
       >
@@ -2300,9 +2314,9 @@ function Simulate({ draft }: { draft: RouteDraft }) {
             )}
           </ul>
         )}
-        <p className="muted notify-small help-text">
+        <HelpTip doc="notify" className="muted notify-small">
           Nothing is sent while simulating.
-        </p>
+        </HelpTip>
       </div>
     </Panel>
   );

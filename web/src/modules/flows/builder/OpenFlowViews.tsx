@@ -5,6 +5,7 @@ import { Modal } from "../../../components/ui";
 import type { OpenFlow } from "../model";
 import Builder, { noSelection } from "./Builder";
 import { normalizeGraph, type Graph, type NodeSpec } from "./graph";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Conversion = { graph: Graph; problems: string[]; warnings: string[] };
 
@@ -76,10 +77,10 @@ export function ConvertPreview({
       <div className="bn-convert-head">
         <p>
           This is an Outline Flow. Here is how it looks in the Builder.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="flows.builder">
             Converting keeps the current version, so Versions → Restore undoes
             it.
-          </span>
+          </HelpTip>
         </p>
         <button
           type="button"
@@ -186,10 +187,15 @@ export function OpenFlowJson({ definition }: { definition: OpenFlow }) {
         >
           <Copy size={15} /> Copy
         </button>
-        <span className={"muted small" + (copied ? "" : " help-text")}>
+        <HelpTip
+          as="span"
+          doc="flows.builder"
+          keep={!!copied}
+          className="muted small"
+        >
           {copied ||
             "Edit an Outline Flow in the Outline view, or import a document with Import."}
-        </span>
+        </HelpTip>
       </div>
     </section>
   );

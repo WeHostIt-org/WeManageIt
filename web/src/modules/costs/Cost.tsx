@@ -67,6 +67,7 @@ import {
   type StackCost,
   type TrendMonth,
 } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 const noAccess =
   "You need the View Costs right to see costs. An administrator can grant it under Access.";
@@ -121,6 +122,7 @@ export default function CostPage({
     return (
       <>
         <SectionTitle
+          helpDoc="costs"
           eyebrow="OVERVIEW"
           title="Cost"
           description="What your Servers, Stacks and providers cost."
@@ -160,6 +162,7 @@ export default function CostPage({
   return (
     <>
       <SectionTitle
+        helpDoc="costs"
         eyebrow="OVERVIEW"
         title="Cost"
         description="What your Servers, Stacks and providers cost, from provider plugins and manual costs, excluding tax."
@@ -288,10 +291,10 @@ function Overview({
   )
     return (
       <Empty title="No Costs Yet">
-        <span className="help-text">
+        <HelpTip as="span" doc="costs">
           Costs come from provider plugins that report them and from manual
           costs you add.
-        </span>
+        </HelpTip>
       </Empty>
     );
   return (
@@ -530,10 +533,10 @@ function BreakdownTab({
       <LiveNotice stale={stale} onReload={load} />
       <ErrorBox error={error} />
       {unattached && (
-        <p className="muted help-text">
+        <HelpTip doc="costs" className="muted">
           Costs WeManageIt could not tie to a Server. Assign To Server ties a
           resource's costs to a Server from now on.
-        </p>
+        </HelpTip>
       )}
       {data && data.rows.length === 0 ? (
         <Empty title={`No Costs by ${noun}`}>
@@ -733,10 +736,10 @@ function Budgets({ onEditing }: { onEditing: (v: boolean) => void }) {
             ) : undefined
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="costs">
             A budget is a monthly limit that warns through your Alerters as
             spend or the forecast nears it.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         data && (
@@ -1084,10 +1087,10 @@ function ManualCosts({ onEditing }: { onEditing: (v: boolean) => void }) {
             </button>
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="costs">
             Add costs no plugin reports, such as licences or a fixed monthly
             cost for a Server.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         costs && (
@@ -1464,6 +1467,7 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
             />
           </Field>
           <Field
+            helpDoc="costs"
             label="Environment Tag"
             hint="A Server tagged env:production is in the production Environment."
           >
@@ -1495,6 +1499,7 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
       <Panel title="Splitting a Server's Cost">
         <div className="form-grid">
           <Field
+            helpDoc="costs"
             label="Split Over Stacks By"
             hint="Uses Observe's container metrics; days without them are split evenly."
           >
@@ -1529,11 +1534,11 @@ function SettingsTab({ onEditing }: { onEditing: (v: boolean) => void }) {
           />
           Read the European Central Bank's daily reference rates
         </label>
-        <p className="muted small help-text">
+        <HelpTip doc="costs" className="muted small">
           An override replaces the ECB's rate for a currency from its date on. A
           closed month uses the average of its days; the current month uses the
           latest rate.
-        </p>
+        </HelpTip>
         {s.overrides.map((o, i) => (
           <div className="form-grid" key={i}>
             <Field label="Currency">

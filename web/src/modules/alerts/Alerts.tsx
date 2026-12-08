@@ -26,6 +26,7 @@ import { KindFields, KindSelect, type Kind } from "./KindFields";
 import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Delivery = {
   alerter: string;
@@ -197,6 +198,7 @@ export function ChannelDeliveries() {
   return (
     <>
       <SectionTitle
+        helpDoc="alerts"
         eyebrow="NOTIFICATIONS"
         title="Deliveries"
         description="Every message sent through a Channel, waiting, retrying or given up on, with its attempts."
@@ -301,6 +303,7 @@ function AlertsView({
   return (
     <>
       <SectionTitle
+        helpDoc="alerts"
         eyebrow={tab === "alerts" ? "STAY INFORMED" : "NOTIFICATIONS"}
         title={tab === "alerts" ? "Alerts" : "Channels"}
         description={
@@ -328,11 +331,11 @@ function AlertsView({
         <>
           {admin && <InstanceHealth />}
           {admin && (
-            <p className="muted small help-text">
+            <HelpTip doc="alerts" className="muted small">
               Where alerts are sent is set up under Notifications:{" "}
               <a href="#Channels">Channels</a> and{" "}
               <a href="#Deliveries">Deliveries</a>.
-            </p>
+            </HelpTip>
           )}
           <div className="toolbar">
             <select
@@ -353,10 +356,10 @@ function AlertsView({
             <LoadingPlaceholder label="Loading alerts…" />
           ) : alerts.length === 0 ? (
             <Empty title={state === "open" ? "All Clear" : "No Alerts Yet"}>
-              <span className="help-text">
+              <HelpTip as="span" doc="alerts">
                 Alerts open when a Server goes offline, a container stops or a
                 Stack becomes unhealthy.
-              </span>
+              </HelpTip>
             </Empty>
           ) : (
             <TableWrap>
@@ -467,9 +470,9 @@ function AlertsView({
             </button>
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="alerts">
             Add a Channel to send alerts to chat, email, webhooks and more.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <TableWrap>
@@ -886,6 +889,7 @@ function AlerterEditor({
         )}
         {urlLabel[a.kind] && (
           <Field
+            helpDoc="alerts"
             label={urlLabel[a.kind][0]}
             hint={
               a.kind === "webhook"
@@ -903,7 +907,7 @@ function AlerterEditor({
         )}
         {a.kind === "telegram" && (
           <div className="form-grid">
-            <Field label="Bot token" hint={kept("token")}>
+            <Field helpDoc="alerts" label="Bot token" hint={kept("token")}>
               <input
                 type="password"
                 autoComplete="off"
@@ -925,6 +929,7 @@ function AlerterEditor({
         {(a.kind === "ntfy" || a.kind === "gotify") && (
           <div className="form-grid">
             <Field
+              helpDoc="alerts"
               label={a.kind === "gotify" ? "Application token" : "Access token"}
               hint={
                 kept("token") ?? (a.kind === "ntfy" ? "Optional" : undefined)
@@ -945,7 +950,11 @@ function AlerterEditor({
                     onChange={(e) => set({ username: e.target.value })}
                   />
                 </Field>
-                <Field label="Password" hint={kept("password")}>
+                <Field
+                  helpDoc="alerts"
+                  label="Password"
+                  hint={kept("password")}
+                >
                   <input
                     type="password"
                     autoComplete="off"
@@ -988,7 +997,11 @@ function AlerterEditor({
         )}
         {a.kind === "webhook" && (
           <div className="form-grid">
-            <Field label="Signing secret" hint={kept("secret") ?? "Optional"}>
+            <Field
+              helpDoc="alerts"
+              label="Signing secret"
+              hint={kept("secret") ?? "Optional"}
+            >
               <input
                 type="password"
                 autoComplete="off"
@@ -997,6 +1010,7 @@ function AlerterEditor({
               />
             </Field>
             <Field
+              helpDoc="alerts"
               label="Headers"
               hint={kept("headers") ?? "Optional; Name: value, one per line"}
             >
@@ -1043,7 +1057,7 @@ function AlerterEditor({
                   onChange={(e) => set({ username: e.target.value })}
                 />
               </Field>
-              <Field label="Password" hint={kept("password")}>
+              <Field helpDoc="alerts" label="Password" hint={kept("password")}>
                 <input
                   type="password"
                   autoComplete="off"
