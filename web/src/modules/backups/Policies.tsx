@@ -59,6 +59,7 @@ import {
   type RecoveryDraft,
   type RecoverySource,
 } from "./recovery/SourceKinds";
+import { formatDateTime, shownZone } from "../../lib/datetime";
 
 type Source = RecoverySource & {
   name: string;
@@ -283,9 +284,7 @@ function Editor({
     ),
     [schedule, setSchedule] = useState(policy?.schedule ?? "0 2 * * *"),
     [timezone, setTimezone] = useState(
-      policy?.timezone ??
-        Intl.DateTimeFormat().resolvedOptions().timeZone ??
-        "UTC",
+      policy?.timezone ?? shownZone() ?? "UTC",
     ),
     [items, setItems] = useState<Item[] | null>(null),
     [preview, setPreview] = useState<RetentionPreview | null>(null),
@@ -1145,7 +1144,7 @@ function Editor({
                               <small>
                                 Forgets snapshots from{" "}
                                 {d.remove
-                                  .map((r) => new Date(r.time).toLocaleString())
+                                  .map((r) => formatDateTime(r.time))
                                   .slice(0, 5)
                                   .join(", ")}
                                 {d.remove.length > 5 &&
@@ -1229,7 +1228,7 @@ function Runs({
               {runs.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    {new Date(r.startedAt).toLocaleString()}
+                    {formatDateTime(r.startedAt)}
                     <small>
                       {r.trigger === "manual" ? "Manual" : "Procedure"}
                     </small>
@@ -1427,10 +1426,11 @@ export default function Policies({
                   <td>
                     {p.schedule ? (
                       <>
-                        <span className="mono">{p.schedule}</span>
+                        <span className="mono">{p.schedule}</span> (
+                        {p.timezone || "UTC"})
                         <small>
                           {p.nextRun
-                            ? "Next " + new Date(p.nextRun).toLocaleString()
+                            ? "Next " + formatDateTime(p.nextRun)
                             : "Paused"}
                         </small>
                       </>
@@ -1444,9 +1444,7 @@ export default function Policies({
                         <Badge tone={tones[p.lastRun.status] ?? "neutral"}>
                           {p.lastRun.status}
                         </Badge>
-                        <small>
-                          {new Date(p.lastRun.startedAt).toLocaleString()}
-                        </small>
+                        <small>{formatDateTime(p.lastRun.startedAt)}</small>
                       </>
                     ) : (
                       <small className="muted">Never</small>

@@ -14,21 +14,30 @@ import {
 test("views start on Monday", () => {
   // Wednesday 11 November 2026.
   const day = new Date(2026, 10, 11, 15);
-  const week = range("week", day);
+  const week = range("week", day, 1);
   assert.deepEqual(week.from, new Date(2026, 10, 9));
   assert.deepEqual(week.to, new Date(2026, 10, 16));
-  const month = range("month", day);
+  const month = range("month", day, 1);
   assert.deepEqual(month.from, new Date(2026, 9, 26));
   assert.equal(
     Math.round((month.to.getTime() - month.from.getTime()) / 864e5),
     42,
   );
-  assert.deepEqual(range("day", day), {
+  assert.deepEqual(range("day", day, 1), {
     from: new Date(2026, 10, 11),
     to: new Date(2026, 10, 12),
   });
   assert.deepEqual(step("month", day, 1), new Date(2026, 11, 1));
   assert.deepEqual(step("week", day, -1), new Date(2026, 10, 4));
+});
+
+test("views follow the first day of the week", () => {
+  // Wednesday 11 November 2026: Sunday the 8th, Saturday the 7th.
+  const day = new Date(2026, 10, 11, 15);
+  assert.deepEqual(range("week", day, 0).from, new Date(2026, 10, 8));
+  assert.deepEqual(range("week", day, 6).from, new Date(2026, 10, 7));
+  // 1 November 2026 is a Sunday: a Sunday month starts on it.
+  assert.deepEqual(range("month", day, 0).from, new Date(2026, 10, 1));
 });
 
 test("overlaps finds windows touching a day", () => {

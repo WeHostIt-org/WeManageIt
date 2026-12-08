@@ -11,6 +11,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { formatDateTime } from "../../lib/datetime";
 
 export type Item = {
   kind: string;
@@ -121,8 +122,7 @@ function VersionDialog({
     >
       <ErrorBox error={error} />
       <p className="muted">
-        Deployed by {version.author} on{" "}
-        {new Date(version.createdAt).toLocaleString()}
+        Deployed by {version.author} on {formatDateTime(version.createdAt)}
         {version.message ? " · " + version.message : ""}
       </p>
       <div className="toolbar">
@@ -248,7 +248,7 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
                   {v.message || <span className="muted">No message</span>}
                 </td>
                 <td>{v.author}</td>
-                <td>{new Date(v.createdAt).toLocaleString()}</td>
+                <td>{formatDateTime(v.createdAt)}</td>
                 <td>
                   <button onClick={() => setOpen(v)}>
                     Compare or Redeploy

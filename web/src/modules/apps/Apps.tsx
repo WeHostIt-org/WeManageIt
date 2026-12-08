@@ -32,6 +32,7 @@ import { poll } from "../../lib/poll";
 import { JobDialog } from "../jobs/Executions";
 import type { InputSchema } from "../actions/SchemaForm";
 import { tabKeys } from "../../components/workspace";
+import { formatDateTime } from "../../lib/datetime";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 
@@ -789,7 +790,7 @@ function Editor({
             <tbody>
               {builds.map((b) => (
                 <tr key={b.id}>
-                  <td>{new Date(b.createdAt).toLocaleString()}</td>
+                  <td>{formatDateTime(b.createdAt)}</td>
                   <td>
                     <Badge tone={tone(b.state)}>{b.state}</Badge>{" "}
                     {b.preview && <Badge>preview</Badge>}

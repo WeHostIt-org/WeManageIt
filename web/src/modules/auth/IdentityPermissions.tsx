@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status, Tabs } from "../../components/workspace";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 // Groups, resource permissions, rights and role templates (see
 // docs/PERMISSIONS.md). Everything here is enforced on the server.
@@ -456,7 +457,7 @@ function GroupMembers({
                   )}
                 </td>
                 <td>{m.via}</td>
-                <td>{new Date(m.addedAt).toLocaleDateString()}</td>
+                <td>{formatDate(m.addedAt)}</td>
                 <td>
                   {group.canManage && m.source === "manual" && (
                     <button
@@ -715,9 +716,7 @@ function Permissions({
                     </>
                   )}
                 </td>
-                <td>
-                  {p.expiresAt ? new Date(p.expiresAt).toLocaleString() : "—"}
-                </td>
+                <td>{p.expiresAt ? formatDateTime(p.expiresAt) : "—"}</td>
                 <td>{p.createdBy}</td>
                 <td>
                   <button
@@ -829,8 +828,7 @@ function Templates({
             {t.assignments.map((a) => (
               <span className="identity-chip" key={a.principal}>
                 {a.principalName}
-                {a.expiresAt &&
-                  ` until ${new Date(a.expiresAt).toLocaleDateString()}`}
+                {a.expiresAt && ` until ${formatDate(a.expiresAt)}`}
                 <button
                   className="icon-button"
                   aria-label={`Remove ${a.principalName}`}
@@ -1231,8 +1229,7 @@ export function UserPrivileges({
           {e.grants.map((g, i) => (
             <li key={i}>
               {grantWords(g, null)} — {g.source}
-              {g.expiresAt &&
-                `, until ${new Date(g.expiresAt).toLocaleString()}`}
+              {g.expiresAt && `, until ${formatDateTime(g.expiresAt)}`}
             </li>
           ))}
         </ul>

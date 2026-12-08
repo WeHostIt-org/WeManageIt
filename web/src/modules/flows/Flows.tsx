@@ -95,6 +95,7 @@ import {
   type StepType,
 } from "./model";
 import { tabKeys } from "../../components/workspace";
+import { formatDateTime } from "../../lib/datetime";
 
 type RunInfo = ExecutionInfo;
 type Summary = {
@@ -2215,7 +2216,7 @@ export default function Flows({
                             key={r.jobId}
                             className={run?.jobId === r.jobId ? "active" : ""}
                           >
-                            <td>{new Date(r.createdAt).toLocaleString()}</td>
+                            <td>{formatDateTime(r.createdAt)}</td>
                             <td>
                               <Badge tone={tone(r.state)}>
                                 {r.skipped ? "skipped" : r.state}

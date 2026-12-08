@@ -9,8 +9,9 @@ import type { SearchStatus } from "../../lib/search";
 import { Badge, ErrorBox } from "../../components/ui";
 import { useSettingsCard } from "../settings/shell";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
-const when = (t: string | null) => (t ? new Date(t).toLocaleString() : "Never");
+const when = (t: string | null) => (t ? formatDateTime(t) : "Never");
 
 export function SearchSettings() {
   const [s, setS] = useState<SearchStatus | null>(null),

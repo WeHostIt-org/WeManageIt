@@ -11,6 +11,7 @@ import {
   type HostTargetsPreview,
   type HostWaiver,
 } from "./hostTargets";
+import { formatDateTime } from "../../lib/datetime";
 
 // HostWaiverRow is Run Without Approval for a script deployed on Server
 // hosts: off by default, turned on for the deployed version only and the
@@ -88,7 +89,7 @@ export function HostWaiverRow({
         <p className="muted">
           Covers {serverList(waiver?.servers)}.
           {waiver?.setBy && <> Turned on by {waiver.setBy}</>}
-          {waiver?.setAt ? ", " + new Date(waiver.setAt).toLocaleString() : ""}
+          {waiver?.setAt ? ", " + formatDateTime(waiver.setAt) : ""}
           {waiver?.setBy ? "." : ""}
         </p>
       )}

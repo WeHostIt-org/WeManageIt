@@ -5,6 +5,7 @@ import { Archive as ArchiveIcon } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Facts, Status } from "../../components/workspace";
+import { formatDateTime } from "../../lib/datetime";
 
 type Archive = {
   enabled: boolean;
@@ -133,10 +134,7 @@ export function LogArchive() {
       {a.enabled && (
         <Facts
           items={[
-            [
-              "Archived through",
-              a.through ? new Date(a.through).toLocaleString() : "—",
-            ],
+            ["Archived through", a.through ? formatDateTime(a.through) : "—"],
             ["Last run", a.lastRun ? <Ago at={a.lastRun} /> : "Not yet"],
             ["Objects written", String(a.objects)],
           ]}

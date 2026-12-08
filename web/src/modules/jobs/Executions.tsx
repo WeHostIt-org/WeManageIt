@@ -63,6 +63,7 @@ import { RunInspector } from "./RunInspector";
 import { QueueSettings } from "./QueueSettings";
 import "./executions.css";
 import { poll } from "../../lib/poll";
+import { formatDate } from "../../lib/datetime";
 
 export { JobDialog } from "./JobDialog";
 export { memory } from "./model";
@@ -93,7 +94,7 @@ function dayOf(at: string, now = new Date()) {
   );
   if (diff === 0) return "Today";
   if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString(undefined, {
+  return formatDate(d, {
     weekday: "long",
     day: "numeric",
     month: "long",

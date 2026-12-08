@@ -25,6 +25,7 @@ import { useContributions } from "../marketplace/Contributions";
 import { KindFields, KindSelect, type Kind } from "./KindFields";
 import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
 
 type Delivery = {
   alerter: string;
@@ -394,7 +395,7 @@ function AlertsView({
                         </Badge>
                       </td>
                       <td>
-                        {new Date(a.startedAt).toLocaleString()}
+                        {formatDateTime(a.startedAt)}
                         <small>
                           {a.resolvedAt
                             ? a.type === "image_update"
@@ -519,7 +520,7 @@ function AlertsView({
                   </td>
                   <td>
                     {a.lastSent ? (
-                      new Date(a.lastSent).toLocaleString()
+                      formatDateTime(a.lastSent)
                     ) : (
                       <span className="muted">Never</span>
                     )}

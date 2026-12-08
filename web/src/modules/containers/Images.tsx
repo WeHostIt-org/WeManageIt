@@ -22,6 +22,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
+import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 
 type Image = {
   id: string;
@@ -270,10 +271,8 @@ export default function Images({
               <p className="notice" role="note">
                 This server checks in every {every(c.checkinSeconds)} and is
                 asleep. The list is its snapshot from{" "}
-                {c.snapshotAt
-                  ? new Date(c.snapshotAt).toLocaleTimeString()
-                  : "its next check-in"}
-                ; changes wake it and run after its next check-in.
+                {c.snapshotAt ? formatTime(c.snapshotAt) : "its next check-in"};
+                changes wake it and run after its next check-in.
               </p>
             ) : null;
           })()}
@@ -339,7 +338,7 @@ export default function Images({
                       <small className="mono">{short(i.id)}</small>
                     </td>
                     <td>{bytes(i.size)}</td>
-                    <td>{new Date(i.created).toLocaleDateString()}</td>
+                    <td>{formatDate(i.created)}</td>
                     <td>
                       {i.containers > 0 ? (
                         <Badge tone="good">
@@ -410,7 +409,7 @@ export default function Images({
                         {l.comment && <small>{l.comment}</small>}
                       </td>
                       <td>{bytes(l.size)}</td>
-                      <td>{new Date(l.created).toLocaleString()}</td>
+                      <td>{formatDateTime(l.created)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { formatDateTime } from "../../lib/datetime";
 
 type Run = {
   id: string;
@@ -192,7 +193,7 @@ export function Protection({
                       ` · ${r.snapshots.map((s) => `${s.pvc} ${s.restoreSize}`).join(", ")}`}
                     <small> · {r.requestedBy}</small>
                   </span>
-                  <time>{new Date(r.createdAt).toLocaleString()}</time>
+                  <time>{formatDateTime(r.createdAt)}</time>
                   {r.jobId && (
                     <button onClick={() => setJob(r.jobId)}>Execution</button>
                   )}

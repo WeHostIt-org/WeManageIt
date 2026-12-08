@@ -8,6 +8,7 @@ import FlowGraph from "../flows/FlowGraph";
 import { Prompt } from "../approvals/Approvals";
 import type { OpenFlow, Step, StepRun } from "../flows/model";
 import { poll } from "../../lib/poll";
+import { formatDateTime, formatTime } from "../../lib/datetime";
 
 export type WorkflowTask = {
   seq: number;
@@ -114,7 +115,7 @@ export function diagram(tasks: WorkflowTask[]): {
           error: t.error,
           note:
             t.kind === "sleep" && t.wakeAt && t.state === "sleeping"
-              ? `until ${new Date(t.wakeAt).toLocaleTimeString()}`
+              ? `until ${formatTime(t.wakeAt)}`
               : undefined,
         },
       ];
@@ -167,7 +168,7 @@ export default function WorkflowRunView({
             {run.test && <Badge tone="warn">test run</Badge>} {run.replays}{" "}
             {run.replays === 1 ? "replay" : "replays"} ·{" "}
             {(run.tasks ?? []).length} calls · started by {run.actor},{" "}
-            {new Date(run.createdAt).toLocaleString()}
+            {formatDateTime(run.createdAt)}
             {run.replayJob && (
               <>
                 {" "}

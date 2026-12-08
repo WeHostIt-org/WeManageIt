@@ -43,6 +43,7 @@ import type {
   RecoveryPlan,
   RecoveryPoint,
 } from "./types";
+import { formatDateTime } from "../../../lib/datetime";
 
 const steps = ["Recovery point", "Target", "Review", "Confirm", "Restore"];
 
@@ -147,7 +148,7 @@ export default function RestoreWizard({
         const p = points?.find((x) => x.id === r.selected);
         setAtNote(
           p
-            ? `The newest point at or before then: ${new Date(p.time).toLocaleString()}.`
+            ? `The newest point at or before then: ${formatDateTime(p.time)}.`
             : "",
         );
       } else setAtNote("There is no recovery point at or before that time.");
@@ -285,7 +286,7 @@ export default function RestoreWizard({
                       }}
                     />
                     <span className="rc-point-when">
-                      <strong>{new Date(p.time).toLocaleString()}</strong>
+                      <strong>{formatDateTime(p.time)}</strong>
                       <Ago at={p.time} />
                     </span>
                     <span className="rc-point-what">
@@ -370,7 +371,7 @@ export default function RestoreWizard({
                       {plan.machine?.erase.map((d) => d.path).join(", ")} on{" "}
                       {plan.server} and rebuilds{" "}
                       <strong>{plan.machine?.hostname}</strong> from the point
-                      of {new Date(plan.time).toLocaleString()} (
+                      of {formatDateTime(plan.time)} (
                       <span className="mono">{plan.snapshot.slice(0, 8)}</span>
                       ). It cannot be undone.
                     </span>
@@ -381,7 +382,7 @@ export default function RestoreWizard({
                     <span>
                       This stops <strong>{plan.container.name}</strong> on{" "}
                       {plan.server} and puts the backup of{" "}
-                      {new Date(plan.time).toLocaleString()} (
+                      {formatDateTime(plan.time)} (
                       <span className="mono">{plan.snapshot.slice(0, 8)}</span>)
                       in its place. The original is kept as{" "}
                       <span className="mono">{plan.container.replaces}</span>.
@@ -390,9 +391,8 @@ export default function RestoreWizard({
                 ) : (
                   <p>
                     Creates <strong>{plan.container?.name}</strong> on{" "}
-                    {plan.server} from the point of{" "}
-                    {new Date(plan.time).toLocaleString()} (
-                    <span className="mono">{plan.snapshot.slice(0, 8)}</span>).
+                    {plan.server} from the point of {formatDateTime(plan.time)}{" "}
+                    (<span className="mono">{plan.snapshot.slice(0, 8)}</span>).
                     Nothing that exists is changed.
                   </p>
                 )}
@@ -533,7 +533,7 @@ export default function RestoreWizard({
             {selected ? (
               <Facts
                 items={[
-                  ["Taken", new Date(selected.time).toLocaleString()],
+                  ["Taken", formatDateTime(selected.time)],
                   ["Repository", selected.repository],
                   ["Policy", selected.policy],
                   [

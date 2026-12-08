@@ -31,6 +31,7 @@ import {
 import { LiveForm, Pairs, useLiveForm, useLoad, Viz } from "./common";
 import { newTarget, nextRefId, QueryEditor } from "./QueryEditors";
 import { currentEdition, serves } from "../../../lib/edition";
+import { formatDateTime } from "../../../lib/datetime";
 
 export type RuleInput = {
   title: string;
@@ -620,7 +621,7 @@ function RuleDetail({
                     <tbody>
                       {hist.data.map((h, i) => (
                         <tr key={i}>
-                          <th scope="row">{new Date(h.at).toLocaleString()}</th>
+                          <th scope="row">{formatDateTime(h.at)}</th>
                           <td>{labelsText(h.labels)}</td>
                           <td>
                             {(stateTone[h.from]?.[1] ?? h.from) || "New"} →{" "}

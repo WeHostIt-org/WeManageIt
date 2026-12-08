@@ -11,6 +11,7 @@ import {
   type Group,
   type Member,
 } from "./shared";
+import { formatDateTime } from "../../lib/datetime";
 
 type Draft = Omit<
   Group,
@@ -182,8 +183,7 @@ export default function Groups({
               <div>
                 <dt>Updated</dt>
                 <dd>
-                  {new Date(group.updatedAt).toLocaleString()} by{" "}
-                  {group.updatedBy || "—"}
+                  {formatDateTime(group.updatedAt)} by {group.updatedBy || "—"}
                 </dd>
               </div>
             </dl>

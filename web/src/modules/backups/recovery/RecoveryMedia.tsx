@@ -6,6 +6,7 @@ import { Check, Copy, Disc3 } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { ErrorBox, Field } from "../../../components/ui";
 import { Panel } from "../../../components/workspace";
+import { formatDateTime } from "../../../lib/datetime";
 
 type Media = {
   command: string;
@@ -122,8 +123,7 @@ export default function RecoveryMedia({
             <ErrorBox error={error} />
             <p role="status">
               The recovery Server enrols as <strong>{media.name}</strong>. The
-              key works once, until {new Date(media.expiresAt).toLocaleString()}
-              .
+              key works once, until {formatDateTime(media.expiresAt)}.
             </p>
             <CopyBlock
               label="Command for the live system"

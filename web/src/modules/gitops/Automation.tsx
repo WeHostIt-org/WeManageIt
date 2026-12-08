@@ -12,6 +12,7 @@ import {
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import { poll } from "../../lib/poll";
+import { shownZone } from "../../lib/datetime";
 
 type Kind = "repository" | "sync";
 type Window = { days: string[]; start: string; end: string };
@@ -156,7 +157,7 @@ export default function Automation() {
       autoApply: a?.autoApply ?? false,
       gitOnly: a?.gitOnly ?? false,
       windows: a?.windows ?? [],
-      timezone: a?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone: a?.timezone ?? shownZone(),
       version: a?.version ?? 0,
     });
   }

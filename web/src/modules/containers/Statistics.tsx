@@ -9,6 +9,7 @@ import {
 } from "../../components/workspace";
 import LineChart from "../../components/LineChart";
 import { poll } from "../../lib/poll";
+import { formatTime } from "../../lib/datetime";
 
 export type Stats = {
   at: string;
@@ -167,7 +168,7 @@ export function ContainerStatistics({
         >
           {flows.length > 1 ? (
             <LineChart
-              label={`${name} network traffic since ${new Date(opened.current).toLocaleTimeString()}`}
+              label={`${name} network traffic since ${formatTime(opened.current)}`}
               from={opened.current}
               to={Date.now()}
               unit=" KiB/s"

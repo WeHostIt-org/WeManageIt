@@ -13,6 +13,7 @@ import {
   type Status,
 } from "./diff";
 import { normalizeGraph, type Graph, type NodeSpec } from "./graph";
+import { formatDateTime } from "../../../lib/datetime";
 
 type Version = {
   version: number;
@@ -324,7 +325,7 @@ export function FlowCompare({
             {saved && (
               <p className="muted small">
                 Version {saved.version} was saved by {saved.savedBy} on{" "}
-                {new Date(saved.savedAt).toLocaleString()}
+                {formatDateTime(saved.savedAt)}
                 {saved.note ? `. Note: "${saved.note}"` : ""}.
               </p>
             )}

@@ -7,6 +7,7 @@ import {
   MinusCircle,
 } from "lucide-react";
 import type { Environment } from "../../lib/api";
+import { formatDateTime } from "../../lib/datetime";
 
 export type Member = {
   id: string;
@@ -196,7 +197,7 @@ export const purposes: Record<Group["purpose"], string> = {
 };
 
 export const when = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleString() : "never";
+  s ? formatDateTime(s) : "never";
 
 // ExecutionState shows a job's state in words with an icon.
 export function ExecutionState({ state }: { state: string }) {

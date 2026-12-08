@@ -16,6 +16,7 @@ import {
   useResourceDetails,
 } from "../resources/Resources";
 import { RunsOn, useBuilders, type Builder } from "../builders/Builders";
+import { formatDateTime } from "../../lib/datetime";
 
 export type Checkout = {
   id: string;
@@ -377,9 +378,7 @@ export default function Checkouts() {
                   {c.lastCommit ? c.lastCommit.slice(0, 12) : "—"}
                 </dd>
                 <dt>Pulled</dt>
-                <dd>
-                  {c.syncedAt ? new Date(c.syncedAt).toLocaleString() : "—"}
-                </dd>
+                <dd>{c.syncedAt ? formatDateTime(c.syncedAt) : "—"}</dd>
                 <dt>Scripts</dt>
                 <dd>
                   {[

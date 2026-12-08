@@ -20,6 +20,13 @@ import SchemaForm, {
 } from "../actions/SchemaForm";
 import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
+import {
+  formatDate,
+  formatFields,
+  formatTime,
+  inWeekOrder,
+  shownZone,
+} from "../../lib/datetime";
 
 type Named = { id: string; name: string; access?: string };
 // A Schedule runs a Procedure, a Flow or an Action; targets name them as
@@ -78,11 +85,11 @@ type TimelineEntry = {
   runState?: string;
 };
 function date(value: string, timezone: string) {
-  return new Intl.DateTimeFormat(undefined, {
+  return formatFields(new Date(value), {
     dateStyle: "medium",
     timeStyle: "long",
     timeZone: timezone,
-  }).format(new Date(value));
+  });
 }
 const targetOf = (s: Pick<Schedule, "flowId" | "actionId" | "procedureId">) =>
   s.flowId
@@ -235,9 +242,7 @@ export function Editor({
     ),
   );
   const [timezone, setTimezone] = useState(
-    schedule?.timezone ||
-      Intl.DateTimeFormat().resolvedOptions().timeZone ||
-      "UTC",
+    schedule?.timezone || shownZone() || "UTC",
   );
   const [missedPolicy, setMissedPolicy] = useState(
     schedule?.missedPolicy || "skip",
@@ -518,7 +523,7 @@ export function Editor({
               )}
               {builder.frequency === "weekly" && (
                 <div className="weekday-picker" role="group" aria-label="Days">
-                  {weekdays.map((d, i) => (
+                  {inWeekOrder(weekdays).map(([d, i]) => (
                     <button
                       key={d}
                       type="button"
@@ -799,7 +804,7 @@ function Timeline({ workspace }: { workspace?: string }) {
   const days = useMemo(() => {
     const out: [string, TimelineEntry[]][] = [];
     for (const e of entries) {
-      const day = new Date(e.at).toLocaleDateString(undefined, {
+      const day = formatDate(e.at, {
         weekday: "long",
         month: "long",
         day: "numeric",
@@ -840,7 +845,7 @@ function Timeline({ workspace }: { workspace?: string }) {
                   >
                     {firstFuture && <span className="timeline-now">Now</span>}
                     <time dateTime={e.at}>
-                      {new Date(e.at).toLocaleTimeString([], {
+                      {formatTime(e.at, {
                         hour: "2-digit",
                         minute: "2-digit",
                       })}
@@ -1152,7 +1157,9 @@ export function ItemSchedules({
                 {x.kind === "once" ? (
                   "once " + date(x.runAt ?? x.nextRun, x.timezone)
                 ) : (
-                  <code>{x.expression}</code>
+                  <>
+                    <code>{x.expression}</code> ({x.timezone})
+                  </>
                 )}{" "}
                 ·{" "}
                 {x.enabled ? "next " + date(x.nextRun, x.timezone) : "disabled"}

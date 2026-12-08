@@ -57,6 +57,7 @@ import { FrameTable, TimePicker, useLoad, Viz } from "./common";
 import { isProfilesSource, newTarget, QueryList } from "./QueryEditors";
 import { isFlameFrame } from "../profiles/flame";
 import { objectsIn, RelatedDialog, RelatedStrip, useDeploys } from "../Related";
+import { formatDateTime } from "../../../lib/datetime";
 
 type Pane = { ds: string; queries: Target[] };
 
@@ -950,7 +951,7 @@ export function TraceSearch({
                 </th>
                 <td>
                   {col("start")[i]
-                    ? new Date(Number(col("start")[i])).toLocaleString()
+                    ? formatDateTime(Number(col("start")[i]))
                     : "Unknown"}
                 </td>
                 <td>{String(col("rootService")[i] ?? "")}</td>

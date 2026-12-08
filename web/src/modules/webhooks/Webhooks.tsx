@@ -13,6 +13,7 @@ import {
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
+import { formatDateTime } from "../../lib/datetime";
 
 type Trigger = {
   id: string;
@@ -588,7 +589,7 @@ export default function Webhooks() {
             {history.items.map((d) => (
               <article key={d.sequence}>
                 <div>
-                  <strong>{new Date(d.receivedAt).toLocaleString()}</strong>
+                  <strong>{formatDateTime(d.receivedAt)}</strong>
                   <p>{d.detail}</p>
                   <small>
                     {d.ref} · {d.commit.slice(0, 12)}

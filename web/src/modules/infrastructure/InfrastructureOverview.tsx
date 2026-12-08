@@ -37,6 +37,7 @@ import {
   type InfrastructureServer,
 } from "./model";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 const icons: Record<string, typeof Server> = {
   Server,
@@ -226,7 +227,7 @@ function ServerCard({
           )}
           <small className="infra-sampled">
             {offline ? "Last values, " : "Updated "}
-            <time dateTime={l.at} title={new Date(l.at).toLocaleString()}>
+            <time dateTime={l.at} title={formatDateTime(l.at)}>
               {freshness(l.at, now)}
             </time>
           </small>

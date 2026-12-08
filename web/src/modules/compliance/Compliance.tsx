@@ -14,6 +14,7 @@ import { JobDialog } from "../jobs/JobDialog";
 import { DriftDialog } from "../stacks/GitDrift";
 import { useLive } from "../../lib/live";
 import { tabKeys } from "../../components/workspace";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 type Score = {
   effective: number | null;
@@ -213,8 +214,7 @@ const sevTone: Record<string, string> = {
 };
 const pct = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : `${v.toFixed(1)}%`;
-const when = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleString() : "—";
+const when = (s: string | null | undefined) => (s ? formatDateTime(s) : "—");
 const DISCLAIMER =
   "Automated checks support these controls; they do not establish compliance. Control owners and auditors decide.";
 
@@ -1383,7 +1383,7 @@ function Waivers({ admin, userId }: { admin: boolean; userId: string }) {
                   <Badge tone="warning">owner left</Badge>
                 )}
               </td>
-              <td>{new Date(w.expiresAt).toLocaleDateString()}</td>
+              <td>{formatDate(w.expiresAt)}</td>
               <td>{w.status}</td>
               <td>
                 {w.source === "compliance" &&

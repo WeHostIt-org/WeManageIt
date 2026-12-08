@@ -63,6 +63,7 @@ import {
 import "./studio.css";
 import { tabKeys } from "../../components/workspace";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 // isWorkflow mirrors the server: a script that imports the workflow
 // helpers is a durable workflow.
@@ -726,7 +727,7 @@ export default function Actions({
       : [
           `Deployed version ${loaded?.version}`,
           loaded?.draft
-            ? `draft saved by ${loaded.draft.updatedBy}, ${new Date(loaded.draft.updatedAt).toLocaleString()}` +
+            ? `draft saved by ${loaded.draft.updatedBy}, ${formatDateTime(loaded.draft.updatedAt)}` +
               (loaded.draft.baseVersion !== loaded.version
                 ? ` (started from version ${loaded.draft.baseVersion})`
                 : "")
@@ -1468,8 +1469,7 @@ export default function Actions({
                           )}
                           <small className="muted">
                             {" "}
-                            · {v.deployedBy},{" "}
-                            {new Date(v.deployedAt).toLocaleString()}
+                            · {v.deployedBy}, {formatDateTime(v.deployedAt)}
                           </small>
                         </li>
                       ))}

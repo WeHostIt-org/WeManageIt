@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import { useSettingsCard } from "./shell";
+import { formatDateTime } from "../../lib/datetime";
 
 type Mode = "" | "pinned" | "both" | "public";
 type TrustOverview = {
@@ -225,9 +226,7 @@ export function AgentTrust() {
                   <td>{trusts[s.trust]}</td>
                   <td>
                     {s.problem ? (
-                      <span
-                        title={`Reported ${new Date(s.problem.at).toLocaleString()}`}
-                      >
+                      <span title={`Reported ${formatDateTime(s.problem.at)}`}>
                         <Badge tone="bad">
                           Can&rsquo;t verify Core&rsquo;s certificate (issued by{" "}
                           {s.problem.issuer})

@@ -13,6 +13,7 @@ import {
   type EdgeRun,
   type Group,
 } from "./shared";
+import { shownZone } from "../../lib/datetime";
 
 const blank = (): Partial<EdgeJob> => ({
   name: "",
@@ -23,7 +24,7 @@ const blank = (): Partial<EdgeJob> => ({
   groupIds: [],
   environmentIds: [],
   schedule: "",
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  timezone: shownZone() || "UTC",
   enabled: true,
   timeoutSeconds: 600,
   version: 0,

@@ -16,6 +16,7 @@ import { AccountEmail } from "./AccountEmail";
 import { QRCode } from "./QRCode";
 import { clearAuthOutcome } from "../../lib/workspaces";
 import { currentEdition, useEdition } from "../../lib/edition";
+import { formatDate } from "../../lib/datetime";
 type Info = {
   localPassword: boolean;
   totp: boolean;
@@ -589,8 +590,7 @@ export default function Security({ user }: { user: User }) {
                   <span>
                     <strong>{k.name}</strong>
                     <small>
-                      {k.role} · expires{" "}
-                      {new Date(k.expiresAt).toLocaleDateString()}
+                      {k.role} · expires {formatDate(k.expiresAt)}
                     </small>
                   </span>
                   <button

@@ -23,6 +23,7 @@ import {
   type Tone,
 } from "../../components/workspace";
 import type { AddonInstallation } from "./Addons";
+import { shownZone } from "../../lib/datetime";
 
 type BaoStatus = {
   installation: string;
@@ -265,7 +266,7 @@ function ProtectWithBackups({
         ],
         destinations: [{ repositoryId: repo }],
         schedule,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+        timezone: shownZone() || "UTC",
       });
       setDone(true);
     } catch (err) {

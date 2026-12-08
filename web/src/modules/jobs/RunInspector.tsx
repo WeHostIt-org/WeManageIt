@@ -30,6 +30,7 @@ import {
   type Waiting,
 } from "./model";
 import { LogView } from "./LogView";
+import { formatDateTime, formatTime } from "../../lib/datetime";
 
 const sourceNames = {
   action: "Action",
@@ -291,9 +292,7 @@ function RunBody({
             <strong>Why it waits: </strong>
             {why?.reason ??
               (job.runAfter
-                ? "Debounced until " +
-                  new Date(job.runAfter).toLocaleTimeString() +
-                  "."
+                ? "Debounced until " + formatTime(job.runAfter) + "."
                 : "Waiting for a worker.")}
           </p>
           {(why?.code === "paused" && onResume) ||
@@ -424,13 +423,13 @@ function RunBody({
             <ol className="ex-timeline" aria-label="Timeline">
               <li className="done">
                 <strong>Queued</strong>
-                <span>{new Date(job.createdAt).toLocaleString()}</span>
+                <span>{formatDateTime(job.createdAt)}</span>
               </li>
               <li className={job.startedAt ? "done" : ""}>
                 <strong>Started</strong>
                 <span>
                   {job.startedAt
-                    ? `${new Date(job.startedAt).toLocaleString()} · waited ${spell(waited || 0)}`
+                    ? `${formatDateTime(job.startedAt)} · waited ${spell(waited || 0)}`
                     : job.state === "cancelled"
                       ? "Never: cancelled while waiting"
                       : "Not yet"}
@@ -440,7 +439,7 @@ function RunBody({
                 <strong>Finished</strong>
                 <span>
                   {job.finishedAt
-                    ? `${new Date(job.finishedAt).toLocaleString()} · ran ${spell(seconds(job))}`
+                    ? `${formatDateTime(job.finishedAt)} · ran ${spell(seconds(job))}`
                     : active(job)
                       ? "Not yet"
                       : "—"}
@@ -456,9 +455,7 @@ function RunBody({
                 ["Priority", String(job.priority ?? 0)],
                 [
                   "Debounced until",
-                  job.runAfter
-                    ? new Date(job.runAfter).toLocaleString()
-                    : undefined,
+                  job.runAfter ? formatDateTime(job.runAfter) : undefined,
                 ],
                 ["Resource", <code key="r">{job.resource}</code>],
                 ["Execution ID", <code key="i">{job.id}</code>],
@@ -470,8 +467,7 @@ function RunBody({
                 {job.resolvedAt ? (
                   <p>
                     <CheckCircle2 size={16} aria-hidden="true" /> Resolved by{" "}
-                    {job.resolvedBy} on{" "}
-                    {new Date(job.resolvedAt).toLocaleString()}
+                    {job.resolvedBy} on {formatDateTime(job.resolvedAt)}
                     {job.resolution ? ": " + job.resolution : ""}{" "}
                     <button
                       type="button"
@@ -521,7 +517,7 @@ function RunBody({
                 ) : links.length > 0 ? (
                   <p className="ex-quiet">
                     Shared publicly by {links[0].createdBy} until{" "}
-                    {new Date(links[0].expiresAt).toLocaleString()}.
+                    {formatDateTime(links[0].expiresAt)}.
                   </p>
                 ) : (
                   <p className="ex-quiet">

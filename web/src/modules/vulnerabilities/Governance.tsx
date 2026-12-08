@@ -54,6 +54,7 @@ import {
   type Plan,
   type Policy,
 } from "./shared";
+import { formatDate } from "../../lib/datetime";
 
 const kindLabels = {
   accept: "Risk acceptance",
@@ -626,9 +627,7 @@ export function Plans({
 }) {
   const [plans, setPlans] = useState<Plan[] | null>(null),
     [open, setOpen] = useState<Plan | null>(null),
-    [name, setName] = useState(
-      "Remediation " + new Date().toLocaleDateString(),
-    ),
+    [name, setName] = useState("Remediation " + formatDate(new Date())),
     [environment, setEnvironment] = useState(""),
     [priority, setPriority] = useState<string[]>(["P1", "P2"]),
     [note, setNote] = useState(""),

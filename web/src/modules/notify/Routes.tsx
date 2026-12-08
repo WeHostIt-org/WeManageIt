@@ -55,6 +55,7 @@ import {
 import "./notify.css";
 import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
+import { inWeekOrder, shownZone } from "../../lib/datetime";
 
 // Routes (docs/NOTIFICATIONS.md#routes): which events reach which Channels,
 // and how. The list with Reorder and Trash, and the Route Editor with
@@ -664,7 +665,7 @@ function RouteEditor({
     setOpen("");
   };
   const addStep = (at: number, kind: StepKind) => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const zone = shownZone() || "UTC";
     const s = newStep(
       kind,
       newStepId(draft.steps.map((x) => x.id)),
@@ -1719,7 +1720,7 @@ function StepForm({
           <Zones />
           <fieldset className="notify-choice notify-inline">
             <legend>Days</legend>
-            {weekdays.map((d, i) => (
+            {inWeekOrder(weekdays).map(([d, i]) => (
               <label key={d}>
                 <input
                   type="checkbox"

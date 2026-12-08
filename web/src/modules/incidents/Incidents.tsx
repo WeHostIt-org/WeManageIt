@@ -23,6 +23,7 @@ import {
   type Schedule,
 } from "./model";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 // SeverityTag names a severity in words, never by colour alone.
 export function SeverityTag({ severity }: { severity: number }) {
@@ -204,10 +205,7 @@ export function IncidentsOverview({ role }: { role: Role }) {
                     <>
                       {s.onCall.name}
                       {s.onCall.until && (
-                        <small>
-                          {" "}
-                          until {new Date(s.onCall.until).toLocaleString()}
-                        </small>
+                        <small> until {formatDateTime(s.onCall.until)}</small>
                       )}
                     </>
                   ) : (

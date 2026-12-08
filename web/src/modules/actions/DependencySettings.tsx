@@ -9,6 +9,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import type { Ecosystem } from "./DependenciesTab";
+import { formatDateTime } from "../../lib/datetime";
 
 type Registry = {
   url: string;
@@ -505,7 +506,7 @@ export default function DependencySettings({
                         {c.fromS3 && <Badge>from S3</Badge>}
                       </td>
                       <td>{c.packages}</td>
-                      <td>{new Date(c.usedAt).toLocaleString()}</td>
+                      <td>{formatDateTime(c.usedAt)}</td>
                       <td>
                         <button
                           type="button"

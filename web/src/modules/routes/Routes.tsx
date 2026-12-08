@@ -11,6 +11,7 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { formatDateTime } from "../../lib/datetime";
 
 type Named = { id: string; name: string };
 type Route = {
@@ -674,7 +675,7 @@ function Tokens({
               <small>
                 by {t.createdBy} ·{" "}
                 {t.lastUsed
-                  ? "last used " + new Date(t.lastUsed).toLocaleString()
+                  ? "last used " + formatDateTime(t.lastUsed)
                   : "never used"}
               </small>
               <button

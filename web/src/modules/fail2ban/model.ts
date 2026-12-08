@@ -1,5 +1,6 @@
 // Types and pure helpers of the Fail2ban views (internal/modules/fail2ban).
 
+import { formatDate, formatTime } from "../../lib/datetime";
 export type Fail2banState =
   "unknown" | "ok" | "not_installed" | "not_running" | "unavailable" | "error";
 
@@ -218,7 +219,7 @@ export function hourlyBars(points: Point[]): {
   if (points.length <= 48)
     return {
       categories: points.map((p) =>
-        new Date(p.at).toLocaleTimeString([], {
+        formatTime(p.at, {
           hour: "2-digit",
           minute: "2-digit",
         }),
@@ -227,7 +228,7 @@ export function hourlyBars(points: Point[]): {
     };
   const days = new Map<string, number>();
   for (const p of points) {
-    const key = new Date(p.at).toLocaleDateString([], {
+    const key = formatDate(p.at, {
       weekday: "short",
       day: "numeric",
     });

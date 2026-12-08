@@ -12,6 +12,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { formatDateTime } from "../../lib/datetime";
 
 type Item = {
   key: string;
@@ -371,13 +372,13 @@ export default function Import({
                         <small className="mono">{s.address}</small>
                       </td>
                       <td>
-                        {new Date(s.createdAt).toLocaleString()}
+                        {formatDateTime(s.createdAt)}
                         <small>{s.createdBy}</small>
                       </td>
                       <td>
                         {s.appliedAt ? (
                           <>
-                            {new Date(s.appliedAt).toLocaleString()}
+                            {formatDateTime(s.appliedAt)}
                             <small>{s.items} item(s)</small>
                           </>
                         ) : (
@@ -413,9 +414,9 @@ export default function Import({
               <span>{sourceNames[plan.source]}</span>
               <strong>{plan.title || plan.address}</strong>
               <small>
-                Read {new Date(plan.createdAt).toLocaleString()}
+                Read {formatDateTime(plan.createdAt)}
                 {plan.appliedAt &&
-                  " · applied " + new Date(plan.appliedAt).toLocaleString()}
+                  " · applied " + formatDateTime(plan.appliedAt)}
               </small>
             </div>
             <div>

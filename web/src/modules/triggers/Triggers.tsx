@@ -13,6 +13,7 @@ import {
 } from "../../components/ui";
 import { poll } from "../../lib/poll";
 import { confirmAction } from "../../components/ConfirmDialog";
+import { formatDateTime } from "../../lib/datetime";
 
 type Trigger = {
   id: string;
@@ -456,9 +457,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
                 <td>
                   {t.events ?? 0}
                   {t.lastEventAt && (
-                    <small>
-                      last {new Date(t.lastEventAt).toLocaleString()}
-                    </small>
+                    <small>last {formatDateTime(t.lastEventAt)}</small>
                   )}
                 </td>
                 <td className="button-row">

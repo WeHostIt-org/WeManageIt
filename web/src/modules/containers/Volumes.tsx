@@ -22,6 +22,7 @@ import {
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
 import { serves, useEdition } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
 
 type Volume = {
   name: string;
@@ -212,9 +213,7 @@ function HostFiles({ base, root }: { base: string; root: string }) {
                     )}
                   </td>
                   <td>{e.type === "file" ? bytes(e.size) : "—"}</td>
-                  <td>
-                    {e.modified ? new Date(e.modified).toLocaleString() : "—"}
-                  </td>
+                  <td>{e.modified ? formatDateTime(e.modified) : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -505,11 +504,7 @@ export default function Volumes({
             <dt>Mountpoint</dt>
             <dd className="mono">{viewing.mountpoint || "—"}</dd>
             <dt>Created</dt>
-            <dd>
-              {viewing.created
-                ? new Date(viewing.created).toLocaleString()
-                : "—"}
-            </dd>
+            <dd>{viewing.created ? formatDateTime(viewing.created) : "—"}</dd>
             <dt>Options</dt>
             <dd className="mono">{list(viewing.options)}</dd>
             <dt>Labels</dt>

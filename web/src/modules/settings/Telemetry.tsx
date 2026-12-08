@@ -3,6 +3,7 @@ import { BarChart3 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import { formatDateTime } from "../../lib/datetime";
 
 type Settings = {
   enabled: boolean;
@@ -95,9 +96,7 @@ export function Telemetry() {
         Send anonymous telemetry weekly
       </label>
       {s.sentAt && (
-        <p className="muted small">
-          Last sent {new Date(s.sentAt).toLocaleString()}.
-        </p>
+        <p className="muted small">Last sent {formatDateTime(s.sentAt)}.</p>
       )}
       <div className="button-row">
         <button

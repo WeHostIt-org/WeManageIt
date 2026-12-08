@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
 import { Ago, MetricStrip, Status } from "../../components/workspace";
 import { useSettingsCard } from "./shell";
+import { formatTime } from "../../lib/datetime";
 
 type Server = {
   id: string;
@@ -181,7 +182,7 @@ export function DockerRestriction() {
         "POST",
       );
       setNotice(
-        `${s.name} will stay connected after its next check-in, expected by ${new Date(r.next).toLocaleTimeString()}. Check it then.`,
+        `${s.name} will stay connected after its next check-in, expected by ${formatTime(r.next)}. Check it then.`,
       );
     } catch (e) {
       setError(message(e));

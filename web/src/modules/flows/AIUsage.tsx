@@ -10,6 +10,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import type { Workspace } from "../workspaces/shared";
+import { formatDate } from "../../lib/datetime";
 
 // AI usage (docs/FLOWS-AI.md): what Flows' AI nodes used this month in a
 // workspace, by provider, model and Flow, against the monthly limits the
@@ -79,7 +80,7 @@ export function tokens(n: number) {
 }
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const monthName = (m: string) =>
-  new Date(m + "-01T00:00:00Z").toLocaleDateString(undefined, {
+  formatDate(m + "-01T00:00:00Z", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",

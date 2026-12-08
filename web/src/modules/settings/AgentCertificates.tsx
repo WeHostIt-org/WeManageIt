@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 export type TrustAnchor = {
   id: string;
@@ -168,7 +169,7 @@ export function AgentCertificates() {
                   </small>
                 </td>
                 <td>{a.source === "built-in" ? "Built-in" : "step-ca"}</td>
-                <td>{new Date(a.notAfter).toLocaleDateString()}</td>
+                <td>{formatDate(a.notAfter)}</td>
                 <td>{a.servers}</td>
                 <td>
                   {a.state === "active" ? (
@@ -177,7 +178,7 @@ export function AgentCertificates() {
                     <span
                       title={
                         a.retiredAt
-                          ? `Retired ${new Date(a.retiredAt).toLocaleString()} by ${a.retiredBy}`
+                          ? `Retired ${formatDateTime(a.retiredAt)} by ${a.retiredBy}`
                           : undefined
                       }
                     >

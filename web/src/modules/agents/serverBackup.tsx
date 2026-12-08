@@ -4,6 +4,7 @@
 // policies that back it up and its recovery points; POST
 // /api/backup-servers/{id}/run is Back Up Now.
 import { Ago } from "../../components/workspace";
+import { formatDateTime } from "../../lib/datetime";
 
 export type ServerRun = {
   policyId: string;
@@ -103,7 +104,7 @@ const plural = (n: number, one: string, many = one + "s") =>
 export const policyCount = (b: ServerBackup) =>
   plural(enabledPolicies(b).length, "policy", "policies");
 
-const when = (at: string) => new Date(at).toLocaleString();
+const when = (at: string) => formatDateTime(at);
 
 const minutes = (r: ServerRun) =>
   r.finishedAt

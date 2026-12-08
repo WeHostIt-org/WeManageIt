@@ -30,6 +30,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { poll } from "../../lib/poll";
+import { formatDate, formatTime } from "../../lib/datetime";
 type SortField = "name" | "image" | "state" | "created";
 const pageSize = 50;
 export default function Containers({
@@ -275,10 +276,8 @@ export default function Containers({
               <p className="notice" role="note">
                 This Server checks in every {every(c.checkinSeconds)} and is
                 asleep. The list is its snapshot from{" "}
-                {c.snapshotAt
-                  ? new Date(c.snapshotAt).toLocaleTimeString()
-                  : "its next check-in"}
-                ; changes wake it and run after its next check-in.
+                {c.snapshotAt ? formatTime(c.snapshotAt) : "its next check-in"};
+                changes wake it and run after its next check-in.
               </p>
             ) : null;
           })()}
@@ -375,11 +374,7 @@ export default function Containers({
                       </Badge>
                       <small>{c.Status}</small>
                     </td>
-                    <td>
-                      {c.Created
-                        ? new Date(c.Created * 1000).toLocaleDateString()
-                        : "—"}
-                    </td>
+                    <td>{c.Created ? formatDate(c.Created * 1000) : "—"}</td>
                     <td className="mono">
                       {c.Ports.filter((p) => p.PublicPort)
                         .map((p) => p.PublicPort + " → " + p.PrivatePort)

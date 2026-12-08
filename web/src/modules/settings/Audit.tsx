@@ -15,6 +15,7 @@ import {
 import { settingsHash } from "../../lib/settings-catalog";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { useSettingsCard } from "./shell";
+import { formatDateTime } from "../../lib/datetime";
 
 type Event = {
   id: number;
@@ -360,7 +361,7 @@ function Row({
   return (
     <>
       <tr>
-        <td>{new Date(e.at).toLocaleString()}</td>
+        <td>{formatDateTime(e.at)}</td>
         <td>{e.category}</td>
         <td>
           <strong>{e.action}</strong>
@@ -628,7 +629,7 @@ export function AuditForwarding() {
                     ) : (
                       <Badge tone="good">
                         {d.lastSuccess
-                          ? "Sent " + new Date(d.lastSuccess).toLocaleString()
+                          ? "Sent " + formatDateTime(d.lastSuccess)
                           : "Waiting for entries"}
                       </Badge>
                     )}

@@ -367,7 +367,7 @@ function General({
             )
           }
         >
-          <option value="browser">Each viewer's browser</option>
+          <option value="browser">Each viewer's zone</option>
           <option value="utc">UTC</option>
           {zones.map((z) => (
             <option key={z}>{z}</option>
@@ -379,7 +379,7 @@ function General({
           value={t.weekStart ?? ""}
           onChange={(e) => setTime("weekStart", e.target.value)}
         >
-          <option value="">Default (Monday)</option>
+          <option value="">Each viewer's setting</option>
           {["sunday", "monday", "saturday"].map((d) => (
             <option key={d} value={d}>
               {d[0].toUpperCase() + d.slice(1)}

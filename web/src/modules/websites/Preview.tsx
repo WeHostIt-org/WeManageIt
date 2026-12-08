@@ -14,6 +14,7 @@ import { Ago, Status, type Tone } from "../../components/workspace";
 import type { Site } from "./Sites";
 import type { Draft, SiteContent } from "./Content";
 import Compare from "./Compare";
+import { formatTime } from "../../lib/datetime";
 
 export type Preview = {
   id: string;
@@ -180,7 +181,7 @@ function Lane({
                 <p className="muted small">
                   Runs until{" "}
                   <time dateTime={preview.expiresAt}>
-                    {new Date(preview.expiresAt).toLocaleTimeString([], {
+                    {formatTime(preview.expiresAt, {
                       hour: "numeric",
                       minute: "2-digit",
                     })}

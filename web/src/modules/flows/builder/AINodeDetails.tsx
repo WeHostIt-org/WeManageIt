@@ -14,6 +14,7 @@ import {
   type ToolInput,
   type ToolSettings,
 } from "./graph";
+import { formatDateTime } from "../../../lib/datetime";
 
 // The Node Details sections of AI nodes (docs/FLOWS-AI.md): a tool node's
 // tool settings, an AI Agent's tools and remembered conversations, and a
@@ -354,7 +355,7 @@ function Conversations({
               </span>
               <small className="muted">
                 {s.turns} {s.turns === 1 ? "turn" : "turns"} ·{" "}
-                {new Date(s.lastAt).toLocaleString()}
+                {formatDateTime(s.lastAt)}
               </small>
               {!readOnly && (
                 <button
