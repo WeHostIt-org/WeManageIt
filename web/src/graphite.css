@@ -1090,3 +1090,6 @@ td {
   align-items: center;
   gap: var(--space-8);
 }
+.sections-table select {
+  min-width: 10.5rem;
+}

@@ -20,7 +20,7 @@ import {
   type SectionView,
 } from "../../lib/sections";
 import { areaTitle, navTitle, type Page } from "../../lib/workspaces";
-import { ErrorBox, Field } from "../../components/ui";
+import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 
 // The catalogue for the pages this person's navigation offers; every page
@@ -342,23 +342,27 @@ export function SectionPolicies({
       {policies === null ? (
         <p className="muted">Loading…</p>
       ) : (
-        <table className="sections-table">
-          <thead>
-            <tr>
-              <th scope="col">Section</th>
-              <th scope="col">Setting</th>
-              {effective && <th scope="col">Result</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {catalogue.map((e) => (
-              <Fragment key={e.key}>
-                {row(e.key, areaTitle(e.area), false)}
-                {e.pages.map((p) => row(p.key, navTitle(p.page as Page), true))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
+        <TableWrap label="Sections">
+          <table className="sections-table">
+            <thead>
+              <tr>
+                <th scope="col">Section</th>
+                <th scope="col">Setting</th>
+                {effective && <th scope="col">Result</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {catalogue.map((e) => (
+                <Fragment key={e.key}>
+                  {row(e.key, areaTitle(e.area), false)}
+                  {e.pages.map((p) =>
+                    row(p.key, navTitle(p.page as Page), true),
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
       )}
       <div className="sections-actions">
         <button
