@@ -36,10 +36,15 @@ const hookWindow = 5 * time.Second
 // claimQueries record a webhook run only when the previous one is at least
 // hookWindow old, in one statement, so concurrent deliveries cannot both
 // pass a read-then-write check. Table names are never interpolated.
+//
+// Helm releases and GitOps deployments keep the time of the last delivery
+// in hook_at, apart from last_check: the background loop writes last_check
+// on every pass, and a push that landed just after a scheduled check must
+// still sync rather than wait for the next one.
 var claimQueries = map[string]string{
 	"kube_webhooks":     `UPDATE kube_webhooks SET last_used_at=now() WHERE id::text=$1 AND (last_used_at IS NULL OR last_used_at <= $2::timestamptz - make_interval(secs => $3))`,
-	"kube_helm_sources": `UPDATE kube_helm_sources SET last_check=now() WHERE id::text=$1 AND (last_check IS NULL OR last_check <= $2::timestamptz - make_interval(secs => $3))`,
-	"kube_git_syncs":    `UPDATE kube_git_syncs SET last_check=now() WHERE id::text=$1 AND (last_check IS NULL OR last_check <= $2::timestamptz - make_interval(secs => $3))`,
+	"kube_helm_sources": `UPDATE kube_helm_sources SET hook_at=now() WHERE id::text=$1 AND (hook_at IS NULL OR hook_at <= $2::timestamptz - make_interval(secs => $3))`,
+	"kube_git_syncs":    `UPDATE kube_git_syncs SET hook_at=now() WHERE id::text=$1 AND (hook_at IS NULL OR hook_at <= $2::timestamptz - make_interval(secs => $3))`,
 }
 
 // claimHook takes the run of a webhook: false when it ran within

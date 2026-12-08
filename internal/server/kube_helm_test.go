@@ -297,10 +297,13 @@ func TestKubernetesHelm(t *testing.T) {
 		return out.String()
 	}
 	post("wrong", 404)
-	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_helm_sources SET last_check=now()-interval '1 minute'`)
 	if out := post(hook.Secret, 200); !strings.Contains(out, "Re-applied after drift") {
 		t.Fatal(out)
 	}
+	// A delivery within the window of the last one is refused; the window is
+	// restarted here so a slow check above cannot use it up.
+	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_helm_sources SET hook_at=now()`)
+	post(hook.Secret, 429)
 	if k.Get("apps/v1", "Deployment", "shop", "web")["spec"].(map[string]any)["replicas"].(float64) != 2 {
 		t.Fatal("drift not corrected")
 	}

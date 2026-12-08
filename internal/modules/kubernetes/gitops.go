@@ -26,7 +26,8 @@ const gitopsSchema = `CREATE TABLE IF NOT EXISTS kube_git_syncs(id uuid PRIMARY 
  name text NOT NULL,repository text NOT NULL,path text NOT NULL,commit_pin text NOT NULL DEFAULT '',namespace text NOT NULL,prune boolean NOT NULL DEFAULT false,
  auto boolean NOT NULL DEFAULT true,heal boolean NOT NULL DEFAULT false,owner_id uuid REFERENCES users(id) ON DELETE SET NULL,hook_secret text NOT NULL DEFAULT '',
  last_commit text NOT NULL DEFAULT '',last_check timestamptz,last_result text NOT NULL DEFAULT '',last_log text NOT NULL DEFAULT '',objects jsonb NOT NULL DEFAULT '[]',
- created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(environment_id,name));`
+ created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(environment_id,name));
+ALTER TABLE kube_git_syncs ADD COLUMN IF NOT EXISTS hook_at timestamptz;`
 
 const gitopsLabel = "wemanageit.io/gitops"
 
@@ -536,7 +537,7 @@ func (m *Module) deliverGitSync(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Webhook storage unavailable")
 		return
 	} else if !claimed {
-		platform.Error(w, 429, "Synced less than 5 seconds ago")
+		platform.Error(w, 429, "Webhook called less than 5 seconds ago")
 		return
 	}
 	res, err := m.syncAs(r.Context(), env, r.PathValue("id"), true)
