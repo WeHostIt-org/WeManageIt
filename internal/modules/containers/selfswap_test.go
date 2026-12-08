@@ -57,3 +57,35 @@ func TestUpgradeConfigFollowsNewImage(t *testing.T) {
 		t.Errorf("aliases %v", endpoint["Aliases"])
 	}
 }
+
+// An upgrade's additions replace variables of the same name and mounts at
+// the same target, and keep everything else.
+func TestSwapAdditions(t *testing.T) {
+	cfg := map[string]any{
+		"Env": []string{"DATABASE_HOST=db", "VALKEY_ADDR=", "TLS=on"},
+		"HostConfig": map[string]any{
+			"Binds":  []any{"/var/run/docker.sock:/var/run/docker.sock", "/old:/run/wmi-valkey:ro"},
+			"Mounts": []any{map[string]any{"Type": "volume", "Source": "app-data", "Target": "/data"}},
+		},
+	}
+	addTo(cfg, SwapAdditions{
+		Env:    []string{"VALKEY_ADDR=wmi-valkey:6379", "VALKEY_PASSWORD_FILE=/run/wmi-valkey/password"},
+		Mounts: []map[string]any{{"Type": "volume", "Source": "wmi-valkey-secret", "Target": "/run/wmi-valkey", "ReadOnly": true}},
+	})
+	if got, want := cfg["Env"], []string{"DATABASE_HOST=db", "TLS=on", "VALKEY_ADDR=wmi-valkey:6379", "VALKEY_PASSWORD_FILE=/run/wmi-valkey/password"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Env = %v", got)
+	}
+	host := cfg["HostConfig"].(map[string]any)
+	if got := host["Binds"]; !reflect.DeepEqual(got, []string{"/var/run/docker.sock:/var/run/docker.sock"}) {
+		t.Errorf("Binds = %v", got)
+	}
+	mounts := host["Mounts"].([]any)
+	if len(mounts) != 2 || object(mounts[1])["Source"] != "wmi-valkey-secret" {
+		t.Errorf("Mounts = %v", mounts)
+	}
+	unchanged := map[string]any{"Env": []string{"A=1"}}
+	addTo(unchanged, SwapAdditions{})
+	if !reflect.DeepEqual(unchanged, map[string]any{"Env": []string{"A=1"}}) {
+		t.Errorf("no additions changed %v", unchanged)
+	}
+}
