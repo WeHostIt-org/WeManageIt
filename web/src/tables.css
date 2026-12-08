@@ -118,6 +118,10 @@ td small.cell-line {
   :is(td, tbody th):has(> .cell-stack) {
     min-width: 0;
   }
+  /* A card is one column: a long button label wraps within it. */
+  table[data-cards] :is(td, tbody th) :is(button, .button) {
+    white-space: normal;
+  }
   .stacked-header {
     flex-direction: row;
     flex-wrap: wrap;
