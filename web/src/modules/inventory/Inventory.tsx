@@ -17,6 +17,8 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { Pager, SortHeader } from "../resources/Resources";
+import { CellStack, StackedSortHeader } from "../../components/StackedCell";
+import { joinShown } from "../../lib/stackedCells";
 import {
   assetHash,
   criticalityLabels,
@@ -494,21 +496,19 @@ function AssetList({
                     }
                   />
                 </th>
-                <SortHeader
-                  label="HEALTH"
-                  field="health"
+                <StackedSortHeader
+                  fields={[
+                    { field: "name", label: "NAME" },
+                    { field: "kind", label: "KIND" },
+                  ]}
                   sort={sort}
                   onSort={(s) => filter(() => setSort(s))}
                 />
-                <SortHeader
-                  label="NAME"
-                  field="name"
-                  sort={sort}
-                  onSort={(s) => filter(() => setSort(s))}
-                />
-                <SortHeader
-                  label="KIND"
-                  field="kind"
+                <StackedSortHeader
+                  fields={[
+                    { field: "health", label: "HEALTH" },
+                    { field: "criticality", label: "CRITICALITY" },
+                  ]}
                   sort={sort}
                   onSort={(s) => filter(() => setSort(s))}
                 />
@@ -519,14 +519,6 @@ function AssetList({
                   onSort={(s) => filter(() => setSort(s))}
                 />
                 <th>OWNER</th>
-                <th>PROJECT</th>
-                <th>STAGE</th>
-                <SortHeader
-                  label="CRITICALITY"
-                  field="criticality"
-                  sort={sort}
-                  onSort={(s) => filter(() => setSort(s))}
-                />
                 <th>TAGS</th>
               </tr>
             </thead>
@@ -548,28 +540,44 @@ function AssetList({
                     />
                   </td>
                   <td>
-                    <HealthBadge state={s.health} atRisk={s.atRisk} />
+                    <CellStack
+                      primary={
+                        <a className="link-cell" href={assetHash(s.id)}>
+                          <strong>{s.name}</strong>
+                        </a>
+                      }
+                      lines={[
+                        {
+                          label: "Kind",
+                          value: joinShown([
+                            kindLabel(kinds, s.kind),
+                            s.facets > 1 && `${s.facets} sources`,
+                            s.state === "removed" && "removed",
+                          ]),
+                        },
+                      ]}
+                    />
                   </td>
                   <td>
-                    <a className="link-cell" href={assetHash(s.id)}>
-                      <strong>{s.name}</strong>
-                    </a>
-                    {s.facets > 1 && (
-                      <span className="muted small"> · {s.facets} sources</span>
-                    )}
-                    {s.state === "removed" && (
-                      <span className="muted small"> · removed</span>
-                    )}
+                    <span className="cell-stack">
+                      <HealthBadge state={s.health} atRisk={s.atRisk} />
+                      <span>
+                        <span className="sr-only">Criticality: </span>
+                        <CriticalityBadge
+                          own={s.criticality}
+                          effective={s.effectiveCriticality}
+                        />
+                      </span>
+                    </span>
                   </td>
-                  <td>{kindLabel(kinds, s.kind)}</td>
-                  <td className="context-cell">{s.location || "—"}</td>
-                  <td>{s.owner?.name || "—"}</td>
-                  <td>{s.project?.name || "—"}</td>
-                  <td>{s.stage || "—"}</td>
+                  <td>{s.location || "—"}</td>
                   <td>
-                    <CriticalityBadge
-                      own={s.criticality}
-                      effective={s.effectiveCriticality}
+                    <CellStack
+                      primary={s.owner?.name || "—"}
+                      lines={[
+                        { label: "Project", value: s.project?.name },
+                        { label: "Stage", value: s.stage },
+                      ]}
                     />
                   </td>
                   <td>
