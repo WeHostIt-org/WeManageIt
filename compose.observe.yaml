@@ -96,7 +96,7 @@ services:
     # every table in one transaction, which needs a bigger lock table than
     # the default (docs/BACKUPS.md); telemetry's hourly and daily
     # partitions add to the tables it holds.
-    command: ["postgres", "-c", "listen_addresses=", "-c", "max_locks_per_transaction=256"]
+    command: ["postgres", "-c", "listen_addresses=", "-c", "max_locks_per_transaction=256", "-c", "max_connections=200"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: wmi

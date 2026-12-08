@@ -89,11 +89,17 @@ PostgreSQL is yours: RDS or Aurora PostgreSQL 18 (add pgvector for indexed vecto
 Fargate has no Docker socket. This Core manages servers through agents, remote Docker engines, Kubernetes clusters and cloud environments, not the machine it runs on. To pull the image from a private registry, give `RepositoryCredentialsArn`.
 
 ## PostgreSQL
-
 Core needs PostgreSQL 18. The PostgreSQL bundled in `compose.yaml`, the Swarm stack and the Kubernetes manifests is `pgvector/pgvector:0.8.6-pg18-bookworm`: PostgreSQL 18 with the [pgvector](https://github.com/pgvector/pgvector) extension, which gives Flows' vector stores indexed search ([Retrieval in Flows](FLOWS-RAG.md#pgvector)). pgvector is optional: without it, vector stores search exactly, up to 200,000 chunks a store, and everything else works the same.
 
 Before it starts, Core checks its database ([Database updates before Core starts](UPGRADES.md#database-updates-before-core-starts)). On every installation it rebuilds its text indexes when PostgreSQL orders text differently than when they were built, such as after moving from an Alpine image to a Debian one. Only a Compose install with the Docker socket mounted has its database container moved to the pgvector image by Core. Everywhere else, Core leaves the database server as it is:
 
+### Connection limits
+
+Core's connection pool holds up to 40 connections (`DATABASE_MAX_CONNS`, 4 to 1000; `pool_max_conns` in `DATABASE_URL` takes precedence). On top of that, each Core holds about 10 connections outside the pool for locks it keeps for long (the job dispatcher, the uptime scheduler, leader election and similar loops) and up to 8 for search, so one Core can use about 60 connections at its busiest.
+
+PostgreSQL allows 100 connections by default (`max_connections`, with 3 kept for superusers). One Core fits. The PostgreSQL bundled in `compose.yaml`, the other Compose files, the Swarm stack and the Kubernetes manifests ships with `max_connections=200`, which fits two Cores; an installation from before this change needs `"-c", "max_connections=200"` added to the `db` command and PostgreSQL restarted. When several Cores, a standby Core, other applications or monitoring tools share one PostgreSQL server, add up what each can open and set `max_connections` above the total, for example `postgres -c max_connections=200` in the `db` service's `command` (Compose), or in `postgresql.conf` or the managed database's parameter group. More connections use more memory on the server. If the server cannot take them, lower `DATABASE_MAX_CONNS` instead.
+
+When PostgreSQL refuses Core for being over its limit, Core's start-up error names `max_connections` and `DATABASE_MAX_CONNS`. Once running, Core logs "Database pool: all connections are in use" when its own pool is full, and `wmi_db_pool_max_connections` shows the limit.
 | Where | To get pgvector |
 |---|---|
 | Docker Compose with the socket (the default `compose.yaml`) | Nothing: Core moves a `postgres:18` container to the pgvector image itself. Afterwards change the `db` service's `image:` line, as Settings → Updates & Platform → Versions asks. |
