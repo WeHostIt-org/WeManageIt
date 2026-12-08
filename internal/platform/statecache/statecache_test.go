@@ -331,16 +331,20 @@ func TestValkeyFull(t *testing.T) {
 	if !Full(valkey.Error("OOM command not allowed when used memory > 'maxmemory'.")) || Full(errors.New("connection refused")) || Full(nil) {
 		t.Fatal("Full does not recognise Valkey's OOM answer")
 	}
+	// The cache logs to its own handler, so warnings from other tests'
+	// caches still refreshing in the background are not counted, and the
+	// interval runs on a clock the test moves, not on how fast it runs.
 	logs := &countingHandler{}
-	before := slog.Default()
-	slog.SetDefault(slog.New(logs))
-	t.Cleanup(func() { slog.SetDefault(before) })
+	var clock atomic.Int64
+	start := time.Now()
 
 	m := &Memory{}
 	s := &server{state: "a"}
 	g := &signals{}
 	c := newCache(m, s, g)
-	c.FullLog = 300 * time.Millisecond
+	c.Log = slog.New(logs)
+	c.Now = func() time.Time { return start.Add(time.Duration(clock.Load())) }
+	c.FullLog = time.Minute
 	ctx := context.Background()
 	// Something cached before Valkey filled up stays readable.
 	c.Get(ctx, "srv0", "containers")
@@ -373,7 +377,10 @@ func TestValkeyFull(t *testing.T) {
 	loads := s.loads.Load()
 	eventually(t, "a refresh without the lock", func() bool { return s.loads.Load() > loads })
 	stop()
-	time.Sleep(350 * time.Millisecond)
+	if logs.count() != 1 {
+		t.Fatalf("within the interval: logged %d times, want once: %v", logs.count(), logs.warns)
+	}
+	clock.Add(int64(time.Minute))
 	c.Get(ctx, "srv1", "containers")
 	if logs.count() != 2 {
 		t.Fatalf("after the interval: logged %d times, want 2", logs.count())

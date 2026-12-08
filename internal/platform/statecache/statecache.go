@@ -133,6 +133,10 @@ type Cache struct {
 	// Pause: how long Valkey is left alone after it failed (5 s).
 	// FullLog: how often a full Valkey is logged (1 min).
 	Fresh, Every, Hot, Keep, Wait, Limit, Pause, FullLog time.Duration
+	// Log receives the cache's warnings (slog.Default when nil). Now is
+	// the clock the FullLog interval is measured on (time.Now when nil).
+	Log *slog.Logger
+	Now func() time.Time
 
 	mu      sync.Mutex
 	kinds   map[string]Kind
@@ -164,6 +168,20 @@ func (c *Cache) dur(v, d time.Duration) time.Duration {
 		return v
 	}
 	return d
+}
+
+func (c *Cache) logger() *slog.Logger {
+	if c.Log != nil {
+		return c.Log
+	}
+	return slog.Default()
+}
+
+func (c *Cache) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
 }
 
 // Register adds a kind of state.
@@ -211,7 +229,7 @@ func (c *Cache) failed(err error) {
 	c.warned = true
 	c.mu.Unlock()
 	if warn {
-		slog.Warn("State cache: Valkey is unavailable; pages read Servers live until it answers again", "error", err)
+		c.logger().Warn("State cache: Valkey is unavailable; pages read Servers live until it answers again", "error", err)
 	}
 }
 
@@ -233,13 +251,14 @@ func (c *Cache) writeFailed(err error) {
 	c.mu.Lock()
 	c.fullSince++
 	n := c.fullSince
-	log := time.Since(c.fullLogged) >= c.dur(c.FullLog, time.Minute)
+	now := c.now()
+	log := c.fullLogged.IsZero() || now.Sub(c.fullLogged) >= c.dur(c.FullLog, time.Minute)
 	if log {
-		c.fullLogged, c.fullSince = time.Now(), 0
+		c.fullLogged, c.fullSince = now, 0
 	}
 	c.mu.Unlock()
 	if log {
-		slog.Warn("State cache: Valkey is at its memory limit and refuses new entries; pages read those Servers live. Raise Valkey's maxmemory (docs/CACHE.md#sizing-valkey)", "refused", n, "error", err)
+		c.logger().Warn("State cache: Valkey is at its memory limit and refuses new entries; pages read those Servers live. Raise Valkey's maxmemory (docs/CACHE.md#sizing-valkey)", "refused", n, "error", err)
 	}
 }
 
@@ -249,7 +268,7 @@ func (c *Cache) recovered() {
 	c.warned = false
 	c.mu.Unlock()
 	if was {
-		slog.Info("State cache: Valkey answers again; pages read from the cache")
+		c.logger().Info("State cache: Valkey answers again; pages read from the cache")
 	}
 }
 
