@@ -180,7 +180,9 @@ func TestHiddenSections(t *testing.T) {
 
 	// Search: the types of a hidden section are not offered, nor searched.
 	searchTypes := func(c *http.Client) map[string]bool {
-		var r struct{ Types []struct{ Name, Section string } }
+		var r struct {
+			Types []struct{ Name, Section string }
+		}
 		json.Unmarshal(f.call(c, "GET", "/api/search/types", nil, 200), &r)
 		out := map[string]bool{}
 		for _, ty := range r.Types {
