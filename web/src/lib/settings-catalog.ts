@@ -78,6 +78,15 @@ export const settingsCategories: SettingsCategory[] = [
         "New workspaces start with",
         "Add a default member",
       ]),
+      card("datetime-defaults", "Date And Time Defaults", [
+        "Time Zone",
+        "Date Format",
+        "Clock",
+        "First Day Of The Week",
+        "12-hour",
+        "24-hour",
+        "timezone",
+      ]),
       card("config", "Configuration as Code", [
         "Apply a configuration",
         "export",
@@ -104,6 +113,20 @@ export const settingsCategories: SettingsCategory[] = [
         "reading",
         "Appearance & Reading",
         ["Text preset", "Spacing", "Theme", "Contrast", "dark mode", "density"],
+        false,
+      ),
+      card(
+        "datetime",
+        "Date And Time",
+        [
+          "Time Zone",
+          "Date Format",
+          "Clock",
+          "First Day Of The Week",
+          "12-hour",
+          "24-hour",
+          "timezone",
+        ],
         false,
       ),
       card(

@@ -23,6 +23,7 @@ import {
   visibleCategories,
   type SettingsMatch,
 } from "../../lib/settings-catalog";
+import { DateTimeDefaults, DateTimePreferences } from "./DateTime";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
@@ -192,6 +193,8 @@ export default function Settings({
     workspaces: <InstanceWorkspaces />,
     config: <InstanceConfig />,
     reading: <ReadingPreferences />,
+    datetime: <DateTimePreferences />,
+    "datetime-defaults": <DateTimeDefaults />,
     password: <YourPassword />,
     "sign-in": <SignIn onOpen={onOpenPage} />,
     people: <People user={user} />,

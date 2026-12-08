@@ -276,6 +276,8 @@ The Appearance page shows where it is on your computer. It never holds a passwor
 
 ## Known limits
 
+- Date and time: the web app's Date And Time settings ([Date and time](DATE-TIME.md)) are not in the app yet. Its own pages show dates and times in the computer's format and time zone, and its calendars start the week on Monday; web pages shown in the app follow your settings.
+
 - Switching a record on or off (rules, sources, routes, triggers, integrations, protocols, connectors) reads the whole record from your server when you press the button and changes only that one setting, so settings the app does not show, such as label matchers, mappings and options, are kept as they are.
 
 - Web pages in the app: terminals and shared editing in a web page need a WebSocket, which does not reach your server from inside the app; use the app's own terminals, or **Open in Browser**. Downloads (exports) from a web page may not save; use **Open in Browser** for them. A menu, the search results or a dialog of the app hides the web page while it is open. Each window shows one web page at a time.

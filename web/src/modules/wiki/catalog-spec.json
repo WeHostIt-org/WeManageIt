@@ -19,6 +19,11 @@
           "label": "Help and accessibility"
         },
         {
+          "file": "DATE-TIME.md",
+          "label": "Date and time",
+          "pages": ["Settings"]
+        },
+        {
           "file": "ARCHITECTURE.md",
           "label": "Architecture"
         },

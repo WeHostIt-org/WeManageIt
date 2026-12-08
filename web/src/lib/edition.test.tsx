@@ -246,7 +246,7 @@ test("Settings adds About and drops what a standalone app does not run", () => {
   const general = mine.find((c) => c.slug === "general")!;
   assert.deepEqual(
     general.cards.map((c) => c.id),
-    ["workspace"],
+    ["workspace", "datetime-defaults"],
   );
   assert.equal(general.elsewhere.length, 0);
   // Everyone sees About in a standalone app.

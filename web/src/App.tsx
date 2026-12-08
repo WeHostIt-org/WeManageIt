@@ -211,6 +211,7 @@ import {
   type EditionStatus,
 } from "./lib/edition";
 import { visibleCategories } from "./lib/settings-catalog";
+import { loadDateTimePrefs, useDateTimePrefs } from "./lib/datetime-sync";
 import { NotIncludedPage } from "./components/Edition";
 
 // named lazily loads a module's named export as a component.
@@ -622,6 +623,12 @@ export default function App() {
     area: WorkspaceArea;
     available: WorkspaceArea[];
   }>({ plugins: [], area: "Overview", available: [] });
+  // Date and time preferences follow the account (lib/datetime-sync.ts):
+  // read at sign-in, and a change draws every page again.
+  useDateTimePrefs();
+  useEffect(() => {
+    if (user) void loadDateTimePrefs();
+  }, [user?.id]);
   // A sign-in's ?auth= outcome is spent once someone is signed in; link
   // outcomes are shown, then removed, by Account & security.
   useEffect(() => {
