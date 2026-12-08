@@ -277,13 +277,12 @@ export function MyNotifications() {
                 <thead>
                   <tr>
                     <th scope="col">Event Types</th>
-                    <th scope="col">Minimum Level</th>
+                    <LevelDigestHeader />
                     {formats.map((f) => (
                       <th scope="col" key={f.id} title={f.about}>
                         {f.label}
                       </th>
                     ))}
-                    <th scope="col">Digest</th>
                     <th scope="col">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -403,6 +402,19 @@ export function MyNotifications() {
   );
 }
 
+/** LevelDigestHeader heads the column that stacks a row's Minimum Level
+ * select over its Digest select (PreferenceLine), in that order. */
+export function LevelDigestHeader() {
+  return (
+    <th scope="col" aria-label="Minimum Level and Digest">
+      <span className="stacked-header">
+        <span>Minimum Level</span>
+        <span>Digest</span>
+      </span>
+    </th>
+  );
+}
+
 export function PreferenceLine({
   row,
   def,
@@ -436,20 +448,36 @@ export function PreferenceLine({
         )}
       </th>
       <td>
-        <select
-          aria-label={`Minimum level for ${name}`}
-          value={row.minLevel}
-          onChange={(e) =>
-            onChange({ ...row, minLevel: e.target.value as Level | "" })
-          }
-        >
-          {!isDefault && <option value="">Default</option>}
-          {(Object.keys(levelLabels) as Level[]).map((l) => (
-            <option key={l} value={l}>
-              {levelLabels[l]}
-            </option>
-          ))}
-        </select>
+        <span className="cell-stack notify-level-digest">
+          <select
+            aria-label={`Minimum level for ${name}`}
+            value={row.minLevel}
+            onChange={(e) =>
+              onChange({ ...row, minLevel: e.target.value as Level | "" })
+            }
+          >
+            {!isDefault && <option value="">Default</option>}
+            {(Object.keys(levelLabels) as Level[]).map((l) => (
+              <option key={l} value={l}>
+                {levelLabels[l]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={`Digest for ${name}`}
+            value={row.digest}
+            onChange={(e) =>
+              onChange({ ...row, digest: e.target.value as Digest | "" })
+            }
+          >
+            {!isDefault && <option value="">Default</option>}
+            {(Object.keys(digestLabels) as Digest[]).map((d) => (
+              <option key={d} value={d}>
+                {digestLabels[d]}
+              </option>
+            ))}
+          </select>
+        </span>
       </td>
       {formats
         .filter((f) => !noInbox || f.id !== "inbox")
@@ -468,22 +496,6 @@ export function PreferenceLine({
             </td>
           );
         })}
-      <td>
-        <select
-          aria-label={`Digest for ${name}`}
-          value={row.digest}
-          onChange={(e) =>
-            onChange({ ...row, digest: e.target.value as Digest | "" })
-          }
-        >
-          {!isDefault && <option value="">Default</option>}
-          {(Object.keys(digestLabels) as Digest[]).map((d) => (
-            <option key={d} value={d}>
-              {digestLabels[d]}
-            </option>
-          ))}
-        </select>
-      </td>
       <td>
         {onRemove && (
           <button

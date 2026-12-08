@@ -6,7 +6,7 @@
 
 | Action | Who | Notes |
 |---|---|---|
-| View volumes | Everyone | Name, driver, scope and mountpoint, and the containers that mount each volume (running or stopped). Anonymous volumes, which Docker names itself, are marked and listed last. **Measure Sizes** asks Docker for disk usage, which can be slow on large hosts. |
+| View volumes | Everyone | Name, with its driver, scope and mountpoint under it, and the containers that mount each volume (running or stopped): their count, with their names under it. Anonymous volumes, which Docker names itself, are marked and listed last. **Measure Sizes** asks Docker for disk usage, which can be slow on large hosts. |
 | Inspect | Everyone | **Details** shows the full name, driver, mountpoint, creation time, driver options, labels, and each container with its mount path, read-only flag and state. `GET …/volumes/{volume}` returns Docker's raw inspection. |
 | Create | Administrators | Name, driver (`local` by default; plugin drivers must be installed on the engine host), driver options and labels. With the `local` driver, options mount NFS or CIFS shares, for example `type=nfs`, `o=addr=10.0.0.5,rw` and `device=:/exports/data`. An existing name is refused rather than reused. |
 | Attach to a container | Administrators | **Attach and Replace**: choose a container, a path inside it and read-only if needed. Docker cannot add a mount to an existing container, so this queues the same replacement the container editor uses: the container is recreated with all its settings plus the new mount, and restarted if it was running. Follow it in **Executions**. Containers managed by a Git deployment are refused, as in the editor. |

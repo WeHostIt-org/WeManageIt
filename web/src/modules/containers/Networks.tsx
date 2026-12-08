@@ -22,6 +22,8 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { CellLine, CellStack } from "../../components/StackedCell";
+import { joinShown } from "../../lib/stackedCells";
 
 type Subnet = { subnet: string; gateway?: string; ipRange?: string };
 type Network = {
@@ -374,7 +376,6 @@ export default function Networks({
             <tr>
               <th>NETWORK</th>
               <th>DRIVER</th>
-              <th>SUBNET</th>
               <th>CONTAINERS</th>
               <th>ACTIONS</th>
             </tr>
@@ -384,24 +385,31 @@ export default function Networks({
               <tr key={n.id}>
                 <td>
                   <strong>{n.name}</strong>
-                  <small className="mono">{n.id.slice(0, 12)}</small>
+                  <CellLine label="ID" mono>
+                    {n.id.slice(0, 12)}
+                  </CellLine>
                 </td>
                 <td>
-                  {n.driver}
-                  <small>
-                    {[
-                      n.scope,
-                      n.predefined && "predefined",
-                      n.internal && "internal",
-                      n.attachable && "attachable",
-                      n.ipv6 && "IPv6",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
-                </td>
-                <td className="mono">
-                  {n.subnets.map((s) => s.subnet).join(", ") || "—"}
+                  <CellStack
+                    primary={n.driver}
+                    lines={[
+                      {
+                        label: "Options",
+                        value: joinShown([
+                          n.scope,
+                          n.predefined && "predefined",
+                          n.internal && "internal",
+                          n.attachable && "attachable",
+                          n.ipv6 && "IPv6",
+                        ]),
+                      },
+                      {
+                        label: "Subnet",
+                        value: n.subnets.map((s) => s.subnet).join(", "),
+                        mono: true,
+                      },
+                    ]}
+                  />
                 </td>
                 <td>
                   {n.containers.length ? (

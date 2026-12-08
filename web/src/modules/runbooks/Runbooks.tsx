@@ -18,6 +18,7 @@ import {
   LiveNotice,
   Modal,
   SectionTitle,
+  TableWrap,
 } from "../../components/ui";
 import {
   Ago,
@@ -202,59 +203,61 @@ function RunbookList({
                   : "No Runbooks yet."}
               </Empty>
             ) : (
-              <table className="rb-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Applies To</th>
-                    <th>Version</th>
-                    <th>Last Run</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((b) => (
-                    <tr key={b.id}>
-                      <td>
-                        <a href={runbookHash(b.id)}>{b.name}</a>
-                        {b.description && <small>{b.description}</small>}
-                      </td>
-                      <td>
-                        {b.links.length === 0
-                          ? "Not linked"
-                          : b.links
-                              .slice(0, 3)
-                              .map((l) => l.name || l.ref)
-                              .join(", ") +
-                            (b.links.length > 3
-                              ? ` and ${b.links.length - 3} more`
-                              : "")}
-                      </td>
-                      <td>
-                        {b.published ? (
-                          `Version ${b.published}`
-                        ) : (
-                          <Badge>Draft</Badge>
-                        )}
-                      </td>
-                      <td>
-                        {b.lastRun ? (
-                          <a href={runHash(b.lastRun.number)}>
-                            <Status tone={runTone(b.lastRun.state)}>
-                              {runWords[b.lastRun.state]}
-                            </Status>{" "}
-                            <Ago at={b.lastRun.startedAt} />
-                          </a>
-                        ) : (
-                          "Never run"
-                        )}
-                        {b.openRuns > 0 && (
-                          <small>{b.openRuns} in progress</small>
-                        )}
-                      </td>
+              <TableWrap label="Runbooks">
+                <table className="rb-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Applies To</th>
+                      <th>Version</th>
+                      <th>Last Run</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {items.map((b) => (
+                      <tr key={b.id}>
+                        <td>
+                          <a href={runbookHash(b.id)}>{b.name}</a>
+                          {b.description && <small>{b.description}</small>}
+                        </td>
+                        <td>
+                          {b.links.length === 0
+                            ? "Not linked"
+                            : b.links
+                                .slice(0, 3)
+                                .map((l) => l.name || l.ref)
+                                .join(", ") +
+                              (b.links.length > 3
+                                ? ` and ${b.links.length - 3} more`
+                                : "")}
+                        </td>
+                        <td>
+                          {b.published ? (
+                            `Version ${b.published}`
+                          ) : (
+                            <Badge>Draft</Badge>
+                          )}
+                        </td>
+                        <td>
+                          {b.lastRun ? (
+                            <a href={runHash(b.lastRun.number)}>
+                              <Status tone={runTone(b.lastRun.state)}>
+                                {runWords[b.lastRun.state]}
+                              </Status>{" "}
+                              <Ago at={b.lastRun.startedAt} />
+                            </a>
+                          ) : (
+                            "Never run"
+                          )}
+                          {b.openRuns > 0 && (
+                            <small>{b.openRuns} in progress</small>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableWrap>
             )}
           </>
         ) : runs === null ? (
@@ -1392,36 +1395,38 @@ function Versions({ runbook: b }: { runbook: Runbook }) {
           Publish the draft to make version 1.
         </Empty>
       ) : (
-        <table className="rb-table">
-          <thead>
-            <tr>
-              <th>Version</th>
-              <th>Change Note</th>
-              <th>Published</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((v) => (
-              <tr key={v.version}>
-                <td>Version {v.version}</td>
-                <td>{v.changeNote || "No note"}</td>
-                <td>
-                  {v.publishedBy} <Ago at={v.publishedAt} />
-                </td>
-                <td>
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() => void view(v)}
-                  >
-                    View
-                  </button>
-                </td>
+        <TableWrap label="Versions">
+          <table className="rb-table">
+            <thead>
+              <tr>
+                <th>Version</th>
+                <th>Change Note</th>
+                <th>Published</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.map((v) => (
+                <tr key={v.version}>
+                  <td>Version {v.version}</td>
+                  <td>{v.changeNote || "No note"}</td>
+                  <td>
+                    {v.publishedBy} <Ago at={v.publishedAt} />
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => void view(v)}
+                    >
+                      View
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
       )}
       {open && open.v.definition && (
         <Modal

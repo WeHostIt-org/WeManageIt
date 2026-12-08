@@ -5,6 +5,7 @@ import { Empty, ErrorBox, SectionTitle, TableWrap } from "../../components/ui";
 import { assetHash, type AssetDetail, type InventoryPage } from "./types";
 import { download, lifecycles, useKinds } from "./shared";
 import { ImportDialog } from "./Inventory";
+import { CellLine, CellStack } from "../../components/StackedCell";
 
 type Row = {
   id: string;
@@ -122,14 +123,10 @@ export default function Hardware() {
             <thead>
               <tr>
                 <th>NAME</th>
-                <th>MANUFACTURER</th>
                 <th>MODEL</th>
                 <th>SERIAL</th>
-                <th>ASSET TAG</th>
                 <th>SITE / RACK</th>
                 <th>LIFECYCLE</th>
-                <th>WARRANTY END</th>
-                <th>END OF LIFE</th>
               </tr>
             </thead>
             <tbody>
@@ -145,15 +142,38 @@ export default function Hardware() {
                 return (
                   <tr key={r.id}>
                     <td>
-                      <a href={assetHash(r.id)}>{r.name}</a>{" "}
-                      <span className="muted small">
-                        {kinds?.kinds.find((k) => k.kind === r.kind)?.label}
-                      </span>
+                      <CellStack
+                        primary={<a href={assetHash(r.id)}>{r.name}</a>}
+                        lines={[
+                          {
+                            label: "Kind",
+                            value: kinds?.kinds.find((k) => k.kind === r.kind)
+                              ?.label,
+                          },
+                        ]}
+                      />
                     </td>
-                    <td>{r.attrs.manufacturer || "—"}</td>
-                    <td>{r.attrs.model || "—"}</td>
-                    <td className="mono">{r.attrs.serial || "—"}</td>
-                    <td>{r.attrs.assetTag || "—"}</td>
+                    <td>
+                      <CellStack
+                        primary={r.attrs.model || "—"}
+                        lines={[
+                          {
+                            label: "Manufacturer",
+                            value: r.attrs.manufacturer,
+                          },
+                        ]}
+                      />
+                    </td>
+                    <td>
+                      <CellStack
+                        primary={
+                          <span className="mono">{r.attrs.serial || "—"}</span>
+                        }
+                        lines={[
+                          { label: "Asset tag", value: r.attrs.assetTag },
+                        ]}
+                      />
+                    </td>
                     <td>
                       {[
                         r.attrs.site,
@@ -163,22 +183,30 @@ export default function Hardware() {
                         .filter(Boolean)
                         .join(" / ") || "—"}
                     </td>
-                    <td>{r.attrs.lifecycle || "—"}</td>
                     <td>
-                      {w ? (
-                        <span className={state ? "inv-health " + state : ""}>
-                          {w}
-                          {state === "bad"
-                            ? " · ended"
-                            : state === "warn"
-                              ? " · within 90 days"
-                              : ""}
-                        </span>
-                      ) : (
-                        "—"
-                      )}
+                      <span className="cell-stack">
+                        <span>{r.attrs.lifecycle || "—"}</span>
+                        {w && (
+                          <CellLine label="">
+                            <span
+                              className={state ? "inv-health " + state : ""}
+                            >
+                              Warranty ends {w}
+                              {state === "bad"
+                                ? " · ended"
+                                : state === "warn"
+                                  ? " · within 90 days"
+                                  : ""}
+                            </span>
+                          </CellLine>
+                        )}
+                        {r.attrs.endOfLife && (
+                          <CellLine label="">
+                            End of life {r.attrs.endOfLife}
+                          </CellLine>
+                        )}
+                      </span>
                     </td>
-                    <td>{r.attrs.endOfLife || "—"}</td>
                   </tr>
                 );
               })}

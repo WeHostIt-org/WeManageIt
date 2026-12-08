@@ -353,6 +353,8 @@ Each subscriber has a **default** and rows for event types or globs (such as `gi
 | **Formats** | Which contact methods are used: `email`, `sms`, `chat` (Slack, Discord, Teams, Telegram, Matrix, Apprise, webhooks), `push` (ntfy, Gotify, Pushover) and `inbox` |
 | **Digest** | `off`, `15m`, `1h` or `daily` (at 08:00 in the subscriber's time zone): events are collected and sent as one message listing them |
 
+In the preferences table, each row's **Minimum Level** and **Digest** share one column, the level above the digest, so the table fits beside Contact Methods without scrolling sideways.
+
 Without saved preferences, people get warnings and above by inbox, email, chat and push (not SMS), and external subscribers get everything by email, chat, push and SMS. Subscribers can also have **quiet hours** (a time zone, days and a start and end; an end before the start crosses midnight), which hold their messages until the stretch ends, and a **mute** until a time, which suppresses them. Critical events are never held for quiet hours or a digest. A Required Send step passes the minimum level and the mute, but not the choice of formats or an unsubscribe.
 
 People who hid the section an event comes from ([Sidebar and sections](SECTIONS.md#notifications)) get only its critical events, unless an on-call audience reaches them or the step is Required. The trace shows the others as **suppressed**.

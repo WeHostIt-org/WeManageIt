@@ -11,6 +11,8 @@ import {
   TableWrap,
 } from "../../components/ui";
 import Inspector from "./Inspector";
+import { CellLine, CellStack } from "../../components/StackedCell";
+import { joinShown } from "../../lib/stackedCells";
 import {
   kinds,
   roles,
@@ -352,42 +354,53 @@ export default function WorkspaceHome({
           <table aria-label="All items">
             <thead>
               <tr>
-                <th>TYPE</th>
                 <th>NAME</th>
-                <th>FOLDER</th>
                 <th>TAGS</th>
-                <th>MODIFIED</th>
                 <th>LAST RUN</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((i) => (
                 <tr key={i.kind + i.id}>
-                  <td>{kinds[i.kind]}</td>
                   <td>
-                    <button
-                      className="text-button"
-                      onClick={() => setSelected(i.id)}
-                    >
-                      <strong>{i.name}</strong>
-                    </button>
-                    <small className="muted">{i.description || i.detail}</small>
+                    <CellStack
+                      primary={
+                        <button
+                          className="text-button"
+                          onClick={() => setSelected(i.id)}
+                        >
+                          <strong>{i.name}</strong>
+                        </button>
+                      }
+                      lines={[
+                        {
+                          label: "Type and folder",
+                          value: joinShown([kinds[i.kind], i.folder]),
+                        },
+                        {
+                          label: "Description",
+                          value: i.description || i.detail,
+                          truncate: true,
+                        },
+                      ]}
+                    />
                   </td>
-                  <td>{i.folder || "—"}</td>
                   <td>
                     {i.tags.map((t) => (
                       <Badge key={t}>#{t}</Badge>
                     ))}
                   </td>
-                  <td>{when(i.updatedAt)}</td>
                   <td>
-                    {i.lastRun ? (
-                      <Badge tone={stateTone(i.lastRun.state)}>
-                        {i.lastRun.state}
-                      </Badge>
-                    ) : (
-                      <span className="muted">never</span>
-                    )}
+                    <span className="cell-stack">
+                      {i.lastRun ? (
+                        <Badge tone={stateTone(i.lastRun.state)}>
+                          {i.lastRun.state}
+                        </Badge>
+                      ) : (
+                        <span className="muted">never</span>
+                      )}
+                      <CellLine label="">Modified {when(i.updatedAt)}</CellLine>
+                    </span>
                   </td>
                 </tr>
               ))}

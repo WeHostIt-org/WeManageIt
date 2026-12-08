@@ -14,7 +14,7 @@ WeManageIt records who did what in one audit trail: configuration changes, every
 | `authentication` | Refused sign-ins and credentials: invalid or expired sessions, API keys and tokens, wrong codes (`auth.failed`) | The audit trail, after the response |
 | `authorization` | Requests refused for permission, missing request protection or cross-origin (`access.denied`) | The audit trail, after the response |
 
-Each entry has the person (name and ID), the connecting address, the action, the resource, the outcome, a category, the time and details. A request that a [permission or right](PERMISSIONS.md) raised to a higher role records which one (`delegation`) and the person's own role.
+Each entry has the person (name and ID), the connecting address, the action, the resource, the outcome, a category, the time and details. The Activity page lists the action with its category and time under it, the person with their address under it, the resource (cut short; **Details** shows it in full) and the outcome. A request that a [permission or right](PERMISSIONS.md) raised to a higher role records which one (`delegation`) and the person's own role.
 
 ### Scripts on Server hosts
 

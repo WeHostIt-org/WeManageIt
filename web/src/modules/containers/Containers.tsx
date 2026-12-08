@@ -21,6 +21,7 @@ import {
   type Settings,
 } from "../../lib/api";
 import { Pager, SortHeader } from "../resources/Resources";
+import { CellLine, StackedSortHeader } from "../../components/StackedCell";
 import {
   AddEnvironment,
   Modal,
@@ -298,15 +299,11 @@ export default function Containers({
                     sort={sort}
                     onSort={sortBy}
                   />
-                  <SortHeader
-                    label="STATE"
-                    field="state"
-                    sort={sort}
-                    onSort={sortBy}
-                  />
-                  <SortHeader
-                    label="CREATED"
-                    field="created"
+                  <StackedSortHeader
+                    fields={[
+                      { field: "state", label: "STATE" },
+                      { field: "created", label: "CREATED" },
+                    ]}
                     sort={sort}
                     onSort={sortBy}
                   />
@@ -347,27 +344,39 @@ export default function Containers({
                       ) : (
                         <strong>{nameOf(c)}</strong>
                       )}
-                      <small className="mono">{c.Image}</small>
+                      <CellLine label="Image" mono>
+                        {c.Image}
+                      </CellLine>
                     </td>
                     <td>
-                      <Badge
-                        tone={
-                          c.State === "running"
-                            ? "good"
-                            : c.State === "exited"
-                              ? "neutral"
-                              : "warn"
-                        }
-                      >
-                        {c.State}
-                      </Badge>
-                      <small>{c.Status}</small>
+                      <span className="cell-stack">
+                        <Badge
+                          tone={
+                            c.State === "running"
+                              ? "good"
+                              : c.State === "exited"
+                                ? "neutral"
+                                : "warn"
+                          }
+                        >
+                          {c.State}
+                        </Badge>
+                        <CellLine label="Status">{c.Status}</CellLine>
+                        {c.Created ? (
+                          <CellLine label="Created">
+                            {formatDate(c.Created * 1000)}
+                          </CellLine>
+                        ) : null}
+                      </span>
                     </td>
-                    <td>{c.Created ? formatDate(c.Created * 1000) : "—"}</td>
-                    <td className="mono">
-                      {c.Ports.filter((p) => p.PublicPort)
-                        .map((p) => p.PublicPort + " → " + p.PrivatePort)
-                        .join(", ") || "—"}
+                    <td className="mono cell-list">
+                      {c.Ports.some((p) => p.PublicPort)
+                        ? c.Ports.filter((p) => p.PublicPort).map((p, i) => (
+                            <span key={i}>
+                              {p.PublicPort + " → " + p.PrivatePort}
+                            </span>
+                          ))
+                        : "—"}
                     </td>
                     <td>
                       <ContainerActions
@@ -397,7 +406,7 @@ export default function Containers({
             {visible.length === 0 && loading && (
               <LoadingPlaceholder
                 label="Loading containers…"
-                columns={5}
+                columns={4}
                 inset
               />
             )}

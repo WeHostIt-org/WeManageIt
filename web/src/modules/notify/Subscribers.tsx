@@ -15,7 +15,13 @@ import {
 } from "../../components/workspace";
 import { AddContact, Verify } from "../incidents/Manage";
 import { type ContactMethod } from "../incidents/model";
-import { AddRow, PreferenceLine, QuietHoursField } from "./MyNotifications";
+import {
+  AddRow,
+  LevelDigestHeader,
+  PreferenceLine,
+  QuietHoursField,
+} from "./MyNotifications";
+import { CellStack } from "../../components/StackedCell";
 import {
   digestLabels,
   formats,
@@ -258,7 +264,6 @@ function PeopleTab({
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Kind</th>
                   <th>Contact Methods</th>
                   <th>Quiet Hours</th>
                   <th>Audiences</th>
@@ -277,17 +282,20 @@ function PeopleTab({
                   return (
                     <tr key={s.id}>
                       <td>
-                        <a className="notify-name" href={subscriberHref(s.id)}>
-                          {s.name || "Unnamed"}
-                        </a>
-                        {s.reference && (
-                          <div className="muted notify-small">
-                            {s.reference}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span className="update-chip">{subscriberKind(s)}</span>
+                        <CellStack
+                          primary={
+                            <a
+                              className="notify-name"
+                              href={subscriberHref(s.id)}
+                            >
+                              {s.name || "Unnamed"}
+                            </a>
+                          }
+                          lines={[
+                            { label: "Kind", value: subscriberKind(s) },
+                            { label: "Reference", value: s.reference },
+                          ]}
+                        />
                       </td>
                       <td>{contactsText(s, sum)}</td>
                       <td className={sum?.quietHours ? "" : "muted"}>
@@ -1602,7 +1610,7 @@ function SubscriberPreferences({
           <thead>
             <tr>
               <th scope="col">Event Types</th>
-              <th scope="col">Minimum Level</th>
+              <LevelDigestHeader />
               {formats
                 .filter((f) => f.id !== "inbox")
                 .map((f) => (
@@ -1610,7 +1618,6 @@ function SubscriberPreferences({
                     {f.label}
                   </th>
                 ))}
-              <th scope="col">Digest</th>
               <th scope="col">
                 <span className="sr-only">Actions</span>
               </th>

@@ -6,7 +6,7 @@
 
 | Action | Who | Notes |
 |---|---|---|
-| View networks | Everyone | Driver, scope and flags (internal, attachable, IPv6), subnets, and the attached containers with their addresses. Docker's `bridge`, `host` and `none` are marked predefined. |
+| View networks | Everyone | Driver, with its scope, flags (internal, attachable, IPv6) and subnets under it, and the attached containers with their addresses. Docker's `bridge`, `host` and `none` are marked predefined. |
 | Inspect | Everyone | **Details** shows subnets with gateways and IP ranges, driver options, labels and attached containers. `GET …/networks/{network}` returns Docker's raw inspection. |
 | Create | Administrators | **Create Network**: name and driver: `bridge` by default; `macvlan`, `ipvlan` and plugin drivers where the engine supports them; `overlay` needs Swarm. Optional subnet, gateway and IP range (checked to fit together), internal, attachable and IPv6 flags, driver options (such as `parent=eth0` for macvlan or `com.docker.network.bridge.name`) and labels. |
 | Connect a container | Administrators | Choose a container, optional aliases (other names it answers to on the network) and a fixed IPv4 address inside the subnet. |
