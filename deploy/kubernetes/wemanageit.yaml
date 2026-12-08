@@ -4,6 +4,8 @@
 #   kubectl create namespace wemanageit
 #   kubectl -n wemanageit create secret generic wemanageit-database \
 #     --from-literal=DATABASE_URL='postgres://wmi:…@postgres:5432/wemanageit?sslmode=disable'
+#   kubectl -n wemanageit create secret generic wemanageit-valkey \
+#     --from-literal=password="$(openssl rand -hex 24)"
 #   kubectl -n wemanageit apply -k deploy/kubernetes
 #
 # The bundled postgres.yaml serves no TLS, so sslmode=disable says what
@@ -74,6 +76,14 @@ spec:
                 secretKeyRef:
                   name: wemanageit-database
                   key: DATABASE_URL
+            # Valkey (valkey.yaml), which Core requires.
+            - name: VALKEY_ADDR
+              value: valkey:6379
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: wemanageit-valkey
+                  key: password
           ports:
             - name: https
               containerPort: 8080

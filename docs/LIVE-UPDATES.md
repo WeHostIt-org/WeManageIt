@@ -4,7 +4,7 @@ Open pages and dialogs update themselves when what they show changes, so nobody 
 
 ## What publishes a change
 
-Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>`. Every Core that shares the database listens, so a change reaches every browser, whichever Core, worker or agent made it. With the [Valkey add-on](ADDONS.md#valkey-shared-state-for-core-replicas) in use, events for API writes go through Valkey instead; background writes still use `NOTIFY`.
+Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>`. Every Core that shares the database listens, so a change reaches every browser, whichever Core, worker or agent made it. Events for API writes and [Server state](#server-state) go through Core's Valkey ([CACHE.md](CACHE.md)) instead, falling back to `NOTIFY` while it is unreachable; background writes still use `NOTIFY`.
 
 | Source | Event |
 |---|---|
@@ -13,6 +13,7 @@ Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>
 | Remediation plans and runs, from triggers on `vuln_plans` and `vuln_runs` | `api` events for `/vulnerabilities/plans/<id>` and `/vulnerabilities/runs/<id>`; a run also publishes its plan |
 | Findings, from a statement trigger on `vuln_findings` (scans and fix checks change many at once) | One `api` event for `/vulnerabilities/findings` per statement |
 | Observe's background work, from `live.Publish` in the observability module (see below) | `api` events under `/observe/` |
+| A Server's cached containers, images, volumes, networks or host facts change, found by a refresh of the [state cache](CACHE.md) | `{kind: "state", id: "/environments/<id>/<kind>", resource: <kind>}` (see below) |
 
 Writes the API does not see (background work) need a trigger, or a call to `live.Publish(ctx, tx, path)` inside the writing transaction. Work that changes the same thing often publishes it at most once every 5 seconds, with a change inside that window published when it ends, so none is lost. `NOTIFY` is transactional, so nothing is published for a change that rolls back. Signing in and out, step-up and search's own bookkeeping publish nothing.
 
@@ -34,6 +35,16 @@ Every Observe API write publishes its own path, such as `/observe/silences/<id>`
 
 Pages subscribe by area: `api:/observe/rules`, `api:/observe/silences`, `api:/observe/slos`, `api:/observe/datasources`, `api:/observe/correlations`, `api:/observe/snapshots`, `api:/observe/history`, `api:/observe/agent-logs`, `api:/observe/ingest-tokens`, `api:/observe/scrape-jobs`, `api:/observe/settings` and `api:/observe/storage`; one record's views use `api:/observe/<area>/<id>`. Copy progress is kept by the Core running the copy.
 
+### Server state
+
+Core keeps each Server's containers, images, volumes, networks and host facts in its [state cache](CACHE.md) and refreshes them in the background. When a refresh finds a difference (ignoring a container's uptime text), it publishes through Valkey to every Core:
+
+```json
+{"kind":"state","id":"/environments/<id>/containers","resource":"containers"}
+```
+
+`resource` is `containers`, `images`, `volumes`, `networks` or `host`, and `id` is the API path, without `/api`, that serves it. `host` stands for `/environments/<id>/host` and the engine health. A state event goes only to people who may `GET` its path, checked like an `api` event. A page follows it by refetching that path, and the answer's `X-WMI-State-Age` header says how old the state is.
+
 ## The stream
 
 `GET /api/events` is a Server-Sent Events stream for a signed-in person:
@@ -46,6 +57,7 @@ Pages subscribe by area: `api:/observe/rules`, `api:/observe/silences`, `api:/ob
 Each person hears only what they may read:
 
 - `api` events for paths they may `GET`. For a path that is only written to, such as `…/review`, the nearest parent path that can be read decides.
+- `state` events for the same paths as `api` events.
 - `job` events for administrators, and for whoever started the execution.
 
 Verdicts are remembered for 30 seconds per stream. A person may hold 4 streams, and a Core 512. Streams end after 30 minutes and the browser reconnects. Streams are re-checked with terminals and other live sockets, and close as soon as their person is suspended, signed out everywhere or loses the role that opened them.

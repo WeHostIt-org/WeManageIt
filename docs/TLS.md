@@ -123,6 +123,7 @@ Core reads its settings from its environment (a native installation also from `-
 | `WEB_DIR` | The built web app. The image sets `/app/web`; a native installation finds `web/` next to the server. |
 | `TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` or `Forwarded` header Core believes: CIDRs or addresses, comma or space separated, plus `private` and `cloudflare`. More can be added in the authentication settings. |
 | `WMI_LOG_LEVEL`, `WMI_LOG_FORMAT` | Core's own log: the least severe line written (`debug`, `info`, `warn`, `error`; default `info`) and `text` or `json` (default `text`). See [Core's own log](LOGS.md#cores-own-log). |
+| `VALKEY_ADDR`, `VALKEY_URL`, `VALKEY_PASSWORD_FILE`, `VALKEY_PASSWORD`, `VALKEY_USERNAME`, `VALKEY_DB`, `VALKEY_TLS`, `VALKEY_TLS_CA_FILE`, `VALKEY_TLS_SERVER_NAME` | Core's Valkey, which it requires ([Configuration](CACHE.md#configuration)). |
 | `WMI_HA`, `WMI_ADVERTISE_URL` | Several Cores on one database ([High availability](HIGH-AVAILABILITY.md)). |
 | `WMI_EDITION`, `WMI_MODULES` | Which edition Core runs: `full` (default), `status`, `observe`, `vulnerabilities` or `backup`, and modules added to a standalone edition ([Editions](EDITIONS.md)). |
 | `ACTIONS_API_URL` | The address Actions and plugin handlers call Core back on (see [Serving HTTPS](#serving-https)). |

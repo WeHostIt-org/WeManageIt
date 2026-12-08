@@ -60087,6 +60087,8 @@ pub struct ValkeyStatus {
     pub append_only: bool,
     #[serde(rename = "clients")]
     pub clients: i64,
+    #[serde(rename = "configured")]
+    pub configured: bool,
     #[serde(rename = "cores", skip_serializing_if = "::std::option::Option::is_none")]
     pub cores: ::std::option::Option<::std::vec::Vec<ValkeyStatusCoresItem>>,
     #[serde(rename = "current")]

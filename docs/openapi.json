@@ -120901,6 +120901,9 @@
           "clients": {
             "type": "integer"
           },
+          "configured": {
+            "type": "boolean"
+          },
           "cores": {
             "anyOf": [
               {
@@ -135256,7 +135259,7 @@
     },
     "/api/addons/valkey/core": {
       "get": {
-        "description": "Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.",
+        "description": "Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. configured is true when Core's own Valkey is set in its environment (VALKEY_ADDR or VALKEY_URL, required from this version): Core then always uses it, for that state and for its cache of each Server's state (docs/CACHE.md), and the setting cannot be changed here.",
         "operationId": "get_api_addons_valkey_core",
         "parameters": [],
         "responses": {
@@ -135376,7 +135379,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.",
+        "description": "Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure. 409 when Core's Valkey is configured in its environment.",
         "operationId": "put_api_addons_valkey_core",
         "parameters": [
           {
@@ -188232,7 +188235,7 @@
     },
     "/api/environments/{id}/containers": {
       "get": {
-        "description": "Engine response fields may vary by API version.",
+        "description": "Engine response fields may vary by API version. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.",
         "operationId": "get_api_environments_id_containers",
         "parameters": [
           {
@@ -188525,7 +188528,7 @@
     },
     "/api/environments/{id}/containers/page": {
       "get": {
-        "description": "Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset.",
+        "description": "Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.",
         "operationId": "get_api_environments_id_containers_page",
         "parameters": [
           {
@@ -191196,7 +191199,7 @@
     },
     "/api/environments/{id}/health": {
       "get": {
-        "description": "engine is Docker or Podman (from the engine's version components) with its apiVersion.",
+        "description": "engine is Docker or Podman (from the engine's version components) with its apiVersion. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.",
         "operationId": "get_api_environments_id_health",
         "parameters": [
           {
@@ -191328,7 +191331,7 @@
     },
     "/api/environments/{id}/host": {
       "get": {
-        "description": "Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status.",
+        "description": "Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.",
         "operationId": "get_api_environments_id_host",
         "parameters": [
           {
@@ -194259,7 +194262,7 @@
     },
     "/api/environments/{id}/images": {
       "get": {
-        "description": "Newest first. containers counts the containers (running or not) using each image; dangling images have no tags.",
+        "description": "Newest first. containers counts the containers (running or not) using each image; dangling images have no tags. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.",
         "operationId": "get_api_environments_id_images",
         "parameters": [
           {
@@ -209794,7 +209797,7 @@
     },
     "/api/environments/{id}/networks": {
       "get": {
-        "description": "Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none.",
+        "description": "Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.",
         "operationId": "get_api_environments_id_networks",
         "parameters": [
           {
@@ -211133,7 +211136,7 @@
     },
     "/api/environments/{id}/volumes": {
       "get": {
-        "description": "Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself.",
+        "description": "Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.",
         "operationId": "get_api_environments_id_volumes",
         "parameters": [
           {

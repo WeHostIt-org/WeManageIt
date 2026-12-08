@@ -88,26 +88,35 @@ func (r rawVolume) volume() Volume {
 // listVolumes lists volumes with the containers that mount them. With
 // sizes=true it also asks Docker for disk usage, which can be slow.
 func (m *Module) listVolumes(w http.ResponseWriter, r *http.Request) {
-	e := m.engine(w, r)
-	if e == nil {
-		return
-	}
-	defer e.Close()
-	b, err := e.Call(r.Context(), "GET", "/volumes", nil)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
+	var volumeList, containerList []byte
+	var e *Engine
+	if r.URL.Query().Get("sizes") == "true" {
+		// Measuring is asked for explicitly and read live.
+		if e = m.engine(w, r); e == nil {
+			return
+		}
+		defer e.Close()
+		var err error
+		if volumeList, err = e.Call(r.Context(), "GET", "/volumes", nil); err == nil {
+			containerList, err = e.Call(r.Context(), "GET", "/containers/json?all=true", nil)
+		}
+		if err != nil {
+			platform.Error(w, 502, err.Error())
+			return
+		}
+	} else {
+		res, ok := m.states(w, r, StateVolumes, StateContainers)
+		if !ok {
+			return
+		}
+		volumeList, containerList = res[0].Data, res[1].Data
 	}
 	var list struct{ Volumes []rawVolume }
-	if json.Unmarshal(b, &list) != nil {
+	if json.Unmarshal(volumeList, &list) != nil {
 		platform.Error(w, 502, "Invalid engine response")
 		return
 	}
-	b, err = e.Call(r.Context(), "GET", "/containers/json?all=true", nil)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
-	}
+	b := containerList
 	var running []struct {
 		ID     string `json:"Id"`
 		Names  []string
@@ -134,7 +143,7 @@ func (m *Module) listVolumes(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sizes := map[string]int64{}
-	if r.URL.Query().Get("sizes") == "true" {
+	if e != nil {
 		if b, err := e.Call(r.Context(), "GET", "/system/df?type=volume", nil); err == nil {
 			var df struct{ Volumes []rawVolume }
 			if json.Unmarshal(b, &df) == nil {

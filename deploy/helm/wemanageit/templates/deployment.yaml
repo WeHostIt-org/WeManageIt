@@ -48,6 +48,17 @@ spec:
                 secretKeyRef:
                   name: {{ include "wemanageit.databaseSecret" . }}
                   key: DATABASE_URL
+            - name: VALKEY_ADDR
+              value: {{ include "wemanageit.valkeyAddress" . | quote }}
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "wemanageit.valkeySecret" . }}
+                  key: password
+            {{- if .Values.valkey.tls }}
+            - name: VALKEY_TLS
+              value: "on"
+            {{- end }}
           ports:
             - name: http
               containerPort: 8080

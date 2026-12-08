@@ -65,3 +65,22 @@ backupAgent:
   resources: {}
   nodeSelector: {}
   tolerations: []
+
+# Valkey, which Core requires: its cache of each Server's last known state
+# and its change signals (docs/CACHE.md).
+valkey:
+  # Run a memory-only Valkey beside Core with a generated password. Set
+  # false and fill address and passwordSecret to use your own.
+  bundled: true
+  image: valkey/valkey:9.1.3-alpine
+  maxMemory: 256mb
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 384Mi}
+  # Your own Valkey (or Redis): host:port, and an existing Secret with its
+  # password under the key password.
+  address: ""
+  passwordSecret: ""
+  # Connect with TLS (VALKEY_TLS=on), verified against the system's
+  # authorities.
+  tls: false

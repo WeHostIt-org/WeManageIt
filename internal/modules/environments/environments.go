@@ -103,8 +103,9 @@ type Module struct {
 	// local file a write sends.
 	AgentHostChange func(ctx context.Context, id, action, path string, change hostinfo.Change, content string) (*http.Response, error)
 	AgentStats      func(ctx context.Context, id string) (*http.Response, error)
-	// AgentAsleep reports whether an asynchronous agent is between check-ins.
-	AgentAsleep func(ctx context.Context, id string) bool
+	// AgentAsleep reports whether an agent in mode (standard or async) is
+	// between check-ins, without reading the database.
+	AgentAsleep func(id, mode string) bool
 	// CloudToken signs in to a managed cluster and returns a bearer token.
 	CloudToken func(ctx context.Context, environmentID string, a CloudAuth) (string, error)
 	// KubernetesHealth summarises a cluster in the engine health shape.
@@ -240,7 +241,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		if mode != nil && seconds != nil && seen != nil {
 			e.Connection = &Connection{Mode: *mode, CheckinSeconds: *seconds, SnapshotAt: snapshotAt, LastSeen: *seen}
 			if m.AgentAsleep != nil {
-				e.Connection.Asleep = m.AgentAsleep(r.Context(), e.ID)
+				e.Connection.Asleep = m.AgentAsleep(e.ID, *mode)
 			}
 		}
 		out = append(out, e)

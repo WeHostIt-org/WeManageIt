@@ -153,6 +153,9 @@ func TestContainerOperations(t *testing.T) {
 	docker.mu.Lock()
 	docker.Version = `{"ApiVersion":"1.40","Components":[{"Name":"Podman Engine","Version":"3.0.1"}]}`
 	docker.mu.Unlock()
+	// An engine changed outside WeManageIt shows at the next refresh of the
+	// cached state (docs/CACHE.md); forget it to see the change now.
+	f.app.State.Invalidate(f.ctx, f.env)
 	if b := f.call(viewer, "GET", base+"/health", nil, 502); !strings.Contains(string(b), "Podman 3.4 or later") {
 		t.Fatalf("old podman: %s", b)
 	}

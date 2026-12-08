@@ -73,6 +73,8 @@ if [ -z "$password_file" ] && [ -z "${DATABASE_URL:-}" ]; then
 fi
 private DATABASE_PASSWORD_FILE "$password_file"
 private DATABASE_SSLROOTCERT "${DATABASE_SSLROOTCERT:-}"
+private VALKEY_PASSWORD_FILE "${VALKEY_PASSWORD_FILE:-}"
+private VALKEY_TLS_CA_FILE "${VALKEY_TLS_CA_FILE:-}"
 private MASTER_KEY_FILE "${MASTER_KEY_FILE:-}"
 private TLS_CERT_FILE "${TLS_CERT_FILE:-}"
 private TLS_KEY_FILE "${TLS_KEY_FILE:-}"

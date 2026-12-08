@@ -49,7 +49,7 @@ $envFile = Join-Path $DataRoot 'core.env'
 if (-not (Test-Path $envFile)) {
     $example = Join-Path $source 'core.env.example'
     (Get-Content $example) -replace '^DATA_DIR=.*', "DATA_DIR=$data" | Set-Content -Encoding utf8 $envFile
-    Write-Host "Wrote $envFile from the example: set DATABASE_URL and TLS_HOSTNAMES in it before starting."
+    Write-Host "Wrote $envFile from the example: set DATABASE_URL, VALKEY_ADDR, VALKEY_PASSWORD and TLS_HOSTNAMES in it before starting."
 }
 
 if (-not (Get-Service $name -ErrorAction SilentlyContinue)) {

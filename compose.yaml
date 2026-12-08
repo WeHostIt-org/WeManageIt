@@ -21,6 +21,9 @@ services:
       # database is never on a network, so there is nothing to encrypt.
       DATABASE_HOST: /var/run/postgresql
       DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      # Valkey, which Core requires (the valkey service below).
+      VALKEY_ADDR: valkey:6379
+      VALKEY_PASSWORD_FILE: /run/secrets/valkey_password
       # Set to true behind an HTTPS reverse proxy. Defaults to true when
       # Core serves HTTPS itself.
       SECURE_COOKIES: ${SECURE_COOKIES:-}
@@ -46,6 +49,7 @@ services:
       RUNNER_TRUST_DIR: /run/wmi-runner-trust
     secrets:
       - db_password
+      - valkey_password
     volumes:
       - app-data:/data
       - /var/run/docker.sock:/var/run/docker.sock
@@ -60,6 +64,8 @@ services:
           - core.wmi.internal
     depends_on:
       db:
+        condition: service_healthy
+      valkey:
         condition: service_healthy
     security_opt:
       - no-new-privileges:true
@@ -168,6 +174,35 @@ services:
       - SETUID
     mem_limit: ${RUNNER_MEMORY:-2g}
     pids_limit: 512
+  valkey:
+    # Valkey: Core's cache of each Server's last known state (containers,
+    # images, volumes, networks, host facts) and its change signals
+    # (docs/CACHE.md). Required. Memory only, with no persistence (Core
+    # refills the cache from the Servers), a password, and no published
+    # port: only Core reaches it, on this project's network.
+    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    restart: unless-stopped
+    # The password goes into a config file on a tmpfs, not on the command
+    # line; the image's entrypoint then runs Valkey as its valkey user.
+    command: ["sh", "-c", "umask 077 && printf 'requirepass \"%s\"\\n' \"$$(cat /run/secrets/valkey_password)\" > /run/valkey/valkey.conf && chown valkey:valkey /run/valkey/valkey.conf && exec docker-entrypoint.sh valkey-server /run/valkey/valkey.conf --save '' --appendonly no --maxmemory ${VALKEY_MEMORY:-256mb} --maxmemory-policy noeviction"]
+    secrets:
+      - valkey_password
+    tmpfs:
+      - /run/valkey:size=64k,mode=0755
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /run/secrets/valkey_password)\" valkey-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
 volumes:
   app-data:
   postgres-data:
@@ -182,3 +217,5 @@ networks:
 secrets:
   db_password:
     file: ./.secrets/db_password
+  valkey_password:
+    file: ./.secrets/valkey_password

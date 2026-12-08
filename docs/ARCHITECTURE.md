@@ -362,7 +362,11 @@ SAML providers (`saml.go`) are `auth_providers` rows of kind `saml` whose sealed
 
 - **step-ca** (`internal/modules/stepca`, client `internal/stepca`): Core acts as a registration authority with its own provisioners, issues agent certificates through the authority, keeps Servers' SSH host certificates and signs the short-lived user certificates of Terminals' SSH Login. The authority's keys never leave step-ca.
 - **OpenBao** (`internal/secretref`): `bao://<mount>/<path>#<key>` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources are read from OpenBao (or HashiCorp Vault) KV version 2 instead of being stored in WeManageIt.
-- **Valkey** (`valkey.go`): when turned on, every Core shares sign-in rate limits, live-update events and execution wake-ups through it; without it, Core keeps that state in process and in Postgres.
+- **Valkey** (`valkey.go`): every Core shares sign-in rate limits, live-update events and execution wake-ups through it. When Core's own Valkey is configured (`VALKEY_ADDR`, required from this version) it is always used; otherwise only when turned on. Without it, Core keeps that state in process and in Postgres.
+
+## Server state cache
+
+`internal/platform/statecache` keeps each Server's containers, images, volumes, networks and host facts in Core's Valkey, sealed with the vault, under `wmi:<schema>:state:v1:<kind>:<server>` with a TTL. `internal/modules/containers/state.go` registers the kinds and serves the list pages from it, with the state's age in `X-WMI-State-*` headers. Reads are stale-while-revalidate: concurrent misses share one load, a lock in Valkey keeps Cores from reading one Server at once, and state someone looks at is refreshed every 15 seconds. `internal/server/statecache.go` forgets a Server's state after API writes and executions that change it, and stores what asynchronous agents send at check-in. A refresh that finds a change publishes a `state` live event ([LIVE-UPDATES.md](LIVE-UPDATES.md#server-state)). Permissions are checked per request, before the cache is used. See [CACHE.md](CACHE.md).
 - **Apprise API** and **ntfy**: Alerter kinds and on-call contact methods.
 
 ## Fail2ban

@@ -1,6 +1,7 @@
 package containers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"wemanageit/internal/platform"
 )
@@ -142,14 +144,8 @@ func engineStatus(err error) int {
 // listNetworks lists networks with their attached containers. The list
 // endpoint omits containers, so each network is inspected.
 func (m *Module) listNetworks(w http.ResponseWriter, r *http.Request) {
-	e := m.engine(w, r)
-	if e == nil {
-		return
-	}
-	defer e.Close()
-	b, err := e.Call(r.Context(), "GET", "/networks", nil)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
+	b, ok := m.state(w, r, StateNetworks)
+	if !ok {
 		return
 	}
 	var list []rawNetwork
@@ -159,12 +155,6 @@ func (m *Module) listNetworks(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []Network{}
 	for _, item := range list {
-		if detail, err := e.Call(r.Context(), "GET", "/networks/"+url.PathEscape(item.ID), nil); err == nil {
-			var full rawNetwork
-			if json.Unmarshal(detail, &full) == nil {
-				item = full
-			}
-		}
 		out = append(out, item.network())
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -174,6 +164,29 @@ func (m *Module) listNetworks(w http.ResponseWriter, r *http.Request) {
 		return out[i].Name < out[j].Name
 	})
 	platform.JSON(w, 200, out)
+}
+
+// inspectNetworks replaces each listed network with its inspection, which
+// names its containers; a network that cannot be inspected keeps what the
+// list said. Four run at a time: an agent runs four operations at once.
+func inspectNetworks(ctx context.Context, e *Engine, list []rawNetwork) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for i := range list {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if detail, err := e.Call(ctx, "GET", "/networks/"+url.PathEscape(list[i].ID), nil); err == nil {
+				var full rawNetwork
+				if json.Unmarshal(detail, &full) == nil {
+					list[i] = full
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func networkPath(w http.ResponseWriter, r *http.Request) (string, bool) {
