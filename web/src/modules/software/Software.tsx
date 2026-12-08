@@ -96,7 +96,7 @@ export default function Software({
         action={
           <a className="button" href={searchHash({ q: searchQuery(filters) })}>
             <Search size={16} aria-hidden="true" />
-            Open in Search
+            Open In Search
           </a>
         }
       />

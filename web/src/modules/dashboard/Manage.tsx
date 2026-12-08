@@ -224,7 +224,11 @@ export default function Manage() {
     <div className="workspace-page">
       <ResourceHeader
         title="Manage Dashboards"
-        meta={list ? `${list.length} dashboards you can open` : "Loading"}
+        meta={
+          list
+            ? `${list.length} ${list.length === 1 ? "dashboard" : "dashboards"} you can open`
+            : "Loading"
+        }
         actions={
           <>
             <a className="button" href="#dashboard/import">

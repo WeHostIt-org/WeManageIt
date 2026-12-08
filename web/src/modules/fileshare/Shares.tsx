@@ -406,8 +406,9 @@ function ShareList({ user }: { user: User }) {
         {list && (
           <div className="table-footer">
             <span>
-              Showing {shown.length} of {list.length} · Usage measured hourly
-              and adjusted by every write through WeManageIt
+              Showing {shown.length.toLocaleString()} of{" "}
+              {list.length.toLocaleString()} · Usage measured hourly and
+              adjusted by every write through WeManageIt
             </span>
           </div>
         )}
@@ -1195,8 +1196,9 @@ function ShareDetail({
               )}
               <div className="table-footer">
                 <span>
-                  Showing {shown.length} of {grants?.length ?? 0} · Changes
-                  reach open sessions at once
+                  Showing {shown.length.toLocaleString()} of{" "}
+                  {(grants?.length ?? 0).toLocaleString()} · Changes reach open
+                  sessions at once
                 </span>
               </div>
             </Panel>

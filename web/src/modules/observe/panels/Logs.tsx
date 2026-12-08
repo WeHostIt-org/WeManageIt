@@ -438,7 +438,8 @@ export default function LogsPanel(props: PanelProps) {
       {!rows.length && <p className="obs-empty">No log lines.</p>}
       {rows.length > LIMIT && (
         <p className="obs-note">
-          Showing {LIMIT} of {rows.length} lines.
+          Showing {LIMIT.toLocaleString()} of {rows.length.toLocaleString()}{" "}
+          lines.
         </p>
       )}
     </PanelFigure>

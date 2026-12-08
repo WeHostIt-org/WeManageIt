@@ -154,7 +154,7 @@ try {
     .getByRole("navigation", { name: "Breadcrumb" })
     .getByRole("button", { name: "Subscribers" })
     .click();
-  await page.getByLabel("Search by name or reference").fill("cust-00");
+  await page.getByPlaceholder("Search by name or reference").fill("cust-00");
   await expect(people.getByRole("row")).toHaveCount(2);
   await expect(people).toContainText("List · Customers");
   await people.getByRole("link", { name: "Acme Ltd" }).click();
