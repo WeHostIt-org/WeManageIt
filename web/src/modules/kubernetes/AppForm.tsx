@@ -8,6 +8,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { useKube, withNamespace, type ConfigRow } from "./Dashboard";
 import { ChangePreview, type Change } from "./Manifest";
+import { HelpTip } from "../../components/HelpTip";
 
 export type AppEnv = {
   name: string;
@@ -106,7 +107,11 @@ function Group({
   return (
     <fieldset className="kube-fieldset">
       <legend>{title}</legend>
-      {hint && <p className={keepHint ? "muted" : "muted help-text"}>{hint}</p>}
+      {hint && (
+        <HelpTip doc="kubernetes" keep={keepHint} className="muted">
+          {hint}
+        </HelpTip>
+      )}
       {children}
     </fieldset>
   );
@@ -261,6 +266,7 @@ export function AppForm({
               </datalist>
             </Field>
             <Field
+              helpDoc="kubernetes"
               label="Runs as"
               hint={
                 {
@@ -564,6 +570,7 @@ export function AppForm({
               </Field>
               {spec.expose && (
                 <Field
+                  helpDoc="kubernetes"
                   label="Web address"
                   hint={`An Ingress to port ${spec.ports[0].port}.`}
                 >
@@ -874,6 +881,7 @@ export function AppForm({
               />
             </Field>
             <Field
+              helpDoc="kubernetes"
               label="Ready when this path answers"
               hint="An HTTP path such as /healthz. Empty: when the container starts."
             >

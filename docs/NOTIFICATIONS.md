@@ -353,13 +353,17 @@ Each subscriber has a **default** and rows for event types or globs (such as `gi
 | **Formats** | Which contact methods are used: `email`, `sms`, `chat` (Slack, Discord, Teams, Telegram, Matrix, Apprise, webhooks), `push` (ntfy, Gotify, Pushover) and `inbox` |
 | **Digest** | `off`, `15m`, `1h` or `daily` (at 08:00 in the subscriber's time zone): events are collected and sent as one message listing them |
 
+In the preferences table, each row's **Minimum Level** and **Digest** share one column, the level above the digest, so the table fits beside Contact Methods without scrolling sideways.
+
 Without saved preferences, people get warnings and above by inbox, email, chat and push (not SMS), and external subscribers get everything by email, chat, push and SMS. Subscribers can also have **quiet hours** (a time zone, days and a start and end; an end before the start crosses midnight), which hold their messages until the stretch ends, and a **mute** until a time, which suppresses them. Critical events are never held for quiet hours or a digest. A Required Send step passes the minimum level and the mute, but not the choice of formats or an unsubscribe.
+
+People who hid the section an event comes from ([Sidebar and sections](SECTIONS.md#notifications)) get only its critical events, unless an on-call audience reaches them or the step is Required. The trace shows the others as **suppressed**.
 
 What preferences hold back is released by the worker when it is due; a digest of several events is one message titled, for example, "3 notifications". Every decision is in the run's trace: **suppressed** (with whose level or mute), **held** (until when, and why), **skipped** (no verified method for the formats) or **sent** to the subscriber's method. People's **inbox** format puts events in their inbox under the bell straight away: the inbox is quiet, so it is never held for quiet hours or a digest, and it needs no contact method.
 
 ### The inbox and My Notifications
 
-Everyone's inbox under the bell holds alerts and the events routes send them, newest first, and updates live. Its tabs are **All** (not archived or snoozed), **Unread** and **Archived**. Each item can be marked read or unread, **snoozed** for an hour (it leaves the list and comes back unread) or **archived**; nothing is deleted. An event's item says where it came from (its source and route) and opens the event's page for those who can read Notifications. Alerts about a server or resource someone cannot read are left out of their inbox, as on the Alerts page.
+Everyone's inbox under the bell holds alerts and the events routes send them, newest first, and updates live. Its tabs are **All** (not archived or snoozed), **Unread** and **Archived**. Each item can be marked read or unread, **snoozed** for an hour (it leaves the list and comes back unread) or **archived**; nothing is deleted. An event's item says where it came from (its source and route) and opens the event's page for those who can read Notifications. Alerts about a server or resource someone cannot read are left out of their inbox, as on the Alerts page. Alerts and events below critical from a section the person hid are left out too, and are not counted as unread.
 
 Which alerts reach an inbox is decided by the person's preferences, as event type `alert.<type>` (such as `alert.backup_run`). The bell's old settings are kept in them: the minimum level is the default's, and choosing alert types moves the inbox from the default to one row per type. Upgrading carries existing settings over this way.
 

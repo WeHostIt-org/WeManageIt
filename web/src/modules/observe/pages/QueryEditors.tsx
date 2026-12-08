@@ -7,6 +7,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { metadata, UID, type Datasource, type Target } from "./api";
 import { Code } from "./common";
 import { loadTypes } from "../profiles/api";
+import { HelpTip } from "../../../components/HelpTip";
 
 // ---- Metadata, cached for the session ----
 
@@ -362,7 +363,9 @@ function PromQLEditor({
                       }
                     />
                   )}
-                  <small className="muted help-text">{spec.hint}</small>
+                  <HelpTip as="small" doc="observe" className="muted">
+                    {spec.hint}
+                  </HelpTip>
                   <button
                     type="button"
                     className="icon-button"

@@ -84,9 +84,19 @@ pub(crate) fn zoned(iso: &str, tz: &str) -> String {
     format!("{} {name}", z.strftime("%b %-d, %Y, %-I:%M:%S %p"))
 }
 
-/// A time in this computer's timezone, by a strftime pattern.
+/// A time in the shown zone (the person's date and time settings, else this
+/// computer's), by a strftime pattern. The web's toLocaleString,
+/// toLocaleDateString and toLocaleTimeString patterns go through the one
+/// formatter (crate::datetime), so they follow the date format and clock.
 pub(crate) fn local(iso: &str, pattern: &str) -> String {
-    iso.parse::<jiff::Timestamp>().map(|ts| ts.to_zoned(jiff::tz::TimeZone::system()).strftime(pattern).to_string()).unwrap_or_default()
+    let Ok(ts) = iso.parse::<jiff::Timestamp>() else { return String::new() };
+    let secs = ts.as_second();
+    match pattern {
+        "%-m/%-d/%Y, %-I:%M:%S %p" => crate::datetime::datetime(secs),
+        "%-m/%-d/%Y" => crate::datetime::date(secs),
+        "%-I:%M:%S %p" => crate::datetime::parts(secs).1,
+        _ => ts.to_zoned(crate::datetime::zone()).strftime(pattern).to_string(),
+    }
 }
 
 /// A cron field's allowed values, lo..=hi, or None when it does not parse.
@@ -555,7 +565,7 @@ pub fn schedule_form(v: Option<&Value>, x: &Value) -> Form {
         .valid(|t| !t.trim().is_empty() && t.len() <= 128, "Enter a cron expression.");
     expression.about = expr.clone();
     fields.push(expression);
-    let tz = if s(v, "timezone").is_empty() { jiff::tz::TimeZone::system().iana_name().unwrap_or("UTC").to_string() } else { s(v, "timezone").into_owned() };
+    let tz = if s(v, "timezone").is_empty() { crate::datetime::zone().iana_name().unwrap_or("UTC").to_string() } else { s(v, "timezone").into_owned() };
     fields.push(
         F::text("timezone", "Timezone")
             .hint("IANA name, such as America/Toronto, Europe/London or UTC.")
@@ -733,7 +743,7 @@ fn adjust(f: &mut Form) {
         value(f, "_runAt")
             .parse::<jiff::civil::DateTime>()
             .ok()
-            .and_then(|d| d.to_zoned(jiff::tz::TimeZone::system()).ok())
+            .and_then(|d| d.to_zoned(crate::datetime::zone()).ok())
             .map(|z| vec![z.timestamp().to_string()])
             .ok_or_else(|| "Enter a date and time such as 2026-12-24T21:30.".to_string())
     } else if jiff::tz::TimeZone::get(&tz).is_err() {
@@ -771,7 +781,7 @@ fn shape(f: &Form, body: &mut Value) {
         value(f, "_runAt")
             .parse::<jiff::civil::DateTime>()
             .ok()
-            .and_then(|d| d.to_zoned(jiff::tz::TimeZone::system()).ok())
+            .and_then(|d| d.to_zoned(crate::datetime::zone()).ok())
             .map(|z| json!(z.timestamp().to_string()))
             .unwrap_or(Value::Null)
     } else {

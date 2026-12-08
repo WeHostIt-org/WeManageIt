@@ -1,4 +1,5 @@
 import { Field } from "./ui";
+import { inWeekOrder } from "../lib/datetime";
 
 // Window is a weekly maintenance window: days (0 is Sunday) from start to
 // end (HH:MM) in an IANA timezone.
@@ -59,7 +60,7 @@ export function WindowsEditor({
             </Field>
           </div>
           <div className="automation-days">
-            {dayNames.map((d, n) => (
+            {inWeekOrder(dayNames).map(([d, n]) => (
               <label className="check" key={d}>
                 <input
                   type="checkbox"

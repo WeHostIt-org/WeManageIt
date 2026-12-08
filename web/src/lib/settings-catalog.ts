@@ -78,6 +78,15 @@ export const settingsCategories: SettingsCategory[] = [
         "New workspaces start with",
         "Add a default member",
       ]),
+      card("datetime-defaults", "Date And Time Defaults", [
+        "Time Zone",
+        "Date Format",
+        "Clock",
+        "First Day Of The Week",
+        "12-hour",
+        "24-hour",
+        "timezone",
+      ]),
       card("config", "Configuration as Code", [
         "Apply a configuration",
         "export",
@@ -104,6 +113,50 @@ export const settingsCategories: SettingsCategory[] = [
         "reading",
         "Appearance & Reading",
         ["Text preset", "Spacing", "Theme", "Contrast", "dark mode", "density"],
+        false,
+      ),
+      card(
+        "datetime",
+        "Date And Time",
+        [
+          "Time Zone",
+          "Date Format",
+          "Clock",
+          "First Day Of The Week",
+          "12-hour",
+          "24-hour",
+          "timezone",
+        ],
+        false,
+      ),
+      card(
+        "search-results",
+        "Search",
+        [
+          "Detail",
+          "Minimal",
+          "Basic",
+          "Standard",
+          "Detailed",
+          "Full",
+          "Custom",
+          "Choose Items",
+          "search results",
+        ],
+        false,
+      ),
+      card(
+        "sections",
+        "Sections",
+        [
+          "Hide",
+          "Show",
+          "Hidden sections",
+          "Show All Sections",
+          "workspaces",
+          "pages",
+          "collapse sidebar",
+        ],
         false,
       ),
       card(
@@ -175,6 +228,13 @@ export const settingsCategories: SettingsCategory[] = [
         "SSO, OIDC, SAML and LDAP providers, and sign-in settings.",
         ["sso", "oidc", "saml", "ldap", "public address"],
         "tab=providers",
+      ),
+      away(
+        "Sections For Everyone",
+        "Identity & access",
+        "Always Shown, Always Hidden or User's Choice for each workspace and page, per person, group or instance.",
+        ["hide sections", "always hidden", "always shown", "master control"],
+        "tab=sections",
       ),
       away(
         "Groups & Permissions",
@@ -544,6 +604,7 @@ const cardModules: Record<string, string> = {
   "flow-binary": "flows",
   "flow-hosts": "flows",
   search: "search",
+  "search-results": "search",
 };
 
 /** Who is looking: only administrators see administrator-only entries.

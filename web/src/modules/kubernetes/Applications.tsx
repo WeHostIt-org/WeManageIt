@@ -26,6 +26,7 @@ import { ManifestDialog } from "./Manifest";
 import { AppForm, type AppSpec } from "./AppForm";
 import { PodTable, type KubePodRow } from "./Kubernetes";
 import type { Detail } from "../../lib/workspaces";
+import { HelpTip } from "../../components/HelpTip";
 
 type Application = {
   name: string;
@@ -285,11 +286,11 @@ function Webhooks({
   const url = (path: string) => `${location.origin}${path}`;
   return (
     <Panel title="Webhooks" meta="For CI and registries">
-      <p className="panel-text help-text">
+      <HelpTip doc="kubernetes" className="panel-text">
         A webhook restarts {app.name}, or rolls it to the image its request
         names, when called with its token. It acts with the role of the person
         who made it.
-      </p>
+      </HelpTip>
       {hooks.length > 0 && (
         <ul className="kube-hooks">
           {hooks.map((h) => (

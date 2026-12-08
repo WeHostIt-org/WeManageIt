@@ -11,6 +11,7 @@ import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
 import type { Monitor, Window } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 const blank = (): Window => ({
   id: "",
@@ -74,10 +75,10 @@ export default function Maintenance({ role }: { role: Role }) {
       <ResourceHeader
         title="Maintenance"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="status">
             Monitors in a window record maintenance instead of checking, and
             notify nobody
-          </span>
+          </HelpTip>
         }
         actions={
           operator && (

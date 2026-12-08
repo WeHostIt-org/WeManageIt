@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import uPlot from "uplot";
 import { resolveColour, withAlpha } from "../lib/palette";
 import { formattedValueToString, getValueFormat } from "../lib/units";
+import { formatDate, formatTime, preferredZone } from "../../../lib/datetime";
 
 export { uPlot };
 
@@ -47,9 +48,38 @@ export function unitValues(unit?: string, decimals?: number | null) {
     );
 }
 
+// timeLabel writes a time axis label for a tick step (in ms) with the date
+// and time preferences, in the chart's zone ("browser" or none: the
+// person's zone).
+export function timeLabel(ts: number, step: number, timeZone?: string) {
+  const zone =
+    !timeZone || timeZone === "browser"
+      ? undefined
+      : timeZone.toLowerCase() === "utc"
+        ? "UTC"
+        : timeZone;
+  if (step < 60_000)
+    return formatTime(ts, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      timeZone: zone,
+    });
+  if (step < 86_400_000)
+    return formatTime(ts, {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: zone,
+    });
+  if (step < 28 * 86_400_000)
+    return formatDate(ts, { month: "short", day: "numeric", timeZone: zone });
+  return formatDate(ts, { month: "short", year: "numeric", timeZone: zone });
+}
+
 export function timeAxis(
   theme: ChartTheme,
   extra: Partial<uPlot.Axis> = {},
+  timeZone?: string,
 ): uPlot.Axis {
   return {
     stroke: theme.text,
@@ -57,6 +87,14 @@ export function timeAxis(
     grid: { stroke: theme.grid, width: 1 },
     ticks: { stroke: theme.grid, width: 1, size: 4 },
     space: 70,
+    // Labels follow the date and time preferences (lib/datetime.ts).
+    values: (
+      _u: uPlot,
+      splits: number[],
+      _axis: number,
+      _space: number,
+      step: number,
+    ) => splits.map((v) => (v == null ? "" : timeLabel(v, step, timeZone))),
     ...extra,
   };
 }
@@ -86,7 +124,9 @@ export function valueAxis(
 export function tzDateFor(
   timeZone?: string,
 ): ((ts: number) => Date) | undefined {
-  if (!timeZone || timeZone === "browser") return undefined;
+  // The browser's zone means the person's chosen zone, when they chose one.
+  if (!timeZone || timeZone === "browser") timeZone = preferredZone();
+  if (!timeZone) return undefined;
   const tz = timeZone.toLowerCase() === "utc" ? "Etc/UTC" : timeZone;
   return (ts: number) => uPlot.tzDate(new Date(ts), tz);
 }

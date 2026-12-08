@@ -4,7 +4,7 @@ Open pages and dialogs update themselves when what they show changes, so nobody 
 
 ## What publishes a change
 
-Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>`. Every Core that shares the database listens, so a change reaches every browser, whichever Core, worker or agent made it. With the [Valkey add-on](ADDONS.md#valkey-shared-state-for-core-replicas) in use, events for API writes go through Valkey instead; background writes still use `NOTIFY`.
+Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>`. Every Core that shares the database listens, so a change reaches every browser, whichever Core, worker or agent made it. Events for API writes and [Server state](#server-state) go through Core's Valkey ([CACHE.md](CACHE.md)) instead, falling back to `NOTIFY` while it is unreachable; background writes still use `NOTIFY`.
 
 | Source | Event |
 |---|---|
@@ -13,6 +13,7 @@ Changes are published with PostgreSQL `NOTIFY` on the channel `wmi_live:<schema>
 | Remediation plans and runs, from triggers on `vuln_plans` and `vuln_runs` | `api` events for `/vulnerabilities/plans/<id>` and `/vulnerabilities/runs/<id>`; a run also publishes its plan |
 | Findings, from a statement trigger on `vuln_findings` (scans and fix checks change many at once) | One `api` event for `/vulnerabilities/findings` per statement |
 | Observe's background work, from `live.Publish` in the observability module (see below) | `api` events under `/observe/` |
+| A Server's cached containers, images, volumes, networks or host facts change, found by a refresh of the [state cache](CACHE.md) | `{kind: "state", id: "/environments/<id>/<kind>", resource: <kind>}` (see below) |
 
 Writes the API does not see (background work) need a trigger, or a call to `live.Publish(ctx, tx, path)` inside the writing transaction. Work that changes the same thing often publishes it at most once every 5 seconds, with a change inside that window published when it ends, so none is lost. `NOTIFY` is transactional, so nothing is published for a change that rolls back. Signing in and out, step-up and search's own bookkeeping publish nothing.
 
@@ -34,6 +35,16 @@ Every Observe API write publishes its own path, such as `/observe/silences/<id>`
 
 Pages subscribe by area: `api:/observe/rules`, `api:/observe/silences`, `api:/observe/slos`, `api:/observe/datasources`, `api:/observe/correlations`, `api:/observe/snapshots`, `api:/observe/history`, `api:/observe/agent-logs`, `api:/observe/ingest-tokens`, `api:/observe/scrape-jobs`, `api:/observe/settings` and `api:/observe/storage`; one record's views use `api:/observe/<area>/<id>`. Copy progress is kept by the Core running the copy.
 
+### Server state
+
+Core keeps each Server's containers, images, volumes, networks and host facts in its [state cache](CACHE.md) and refreshes them in the background. When a refresh finds a difference (ignoring a container's uptime text), it publishes through Valkey to every Core:
+
+```json
+{"kind":"state","id":"/environments/<id>/containers","resource":"containers"}
+```
+
+`resource` is `containers`, `images`, `volumes`, `networks` or `host`, and `id` is the API path, without `/api`, that serves it. `host` stands for `/environments/<id>/host` and the engine health. A state event goes only to people who may `GET` its path, checked like an `api` event. A page follows it by refetching that path, and the answer's `X-WMI-State-Age` header says how old the state is.
+
 ## The stream
 
 `GET /api/events` is a Server-Sent Events stream for a signed-in person:
@@ -46,6 +57,7 @@ Pages subscribe by area: `api:/observe/rules`, `api:/observe/silences`, `api:/ob
 Each person hears only what they may read:
 
 - `api` events for paths they may `GET`. For a path that is only written to, such as `…/review`, the nearest parent path that can be read decides.
+- `state` events for the same paths as `api` events.
 - `job` events for administrators, and for whoever started the execution.
 
 Verdicts are remembered for 30 seconds per stream. A person may hold 4 streams, and a Core 512. Streams end after 30 minutes and the browser reconnects. Streams are re-checked with terminals and other live sockets, and close as soon as their person is suspended, signed out everywhere or loses the role that opened them.
@@ -71,6 +83,31 @@ When a view holds unsaved input, `dirty` returns true. A change then does not ov
 Each page's code loads the first time the page is opened, so the first visit is quick: the sign-in page, the workspace's frame and Overview come first, and other pages follow when you go to them. While a page's code loads, its skeleton shows (after a short pause, so a page that loads at once does not flash one). A list or table still loading its data shows grey placeholder rows, under the table's real column headings where it has them, so the page does not jump when the rows arrive. The placeholders sweep gently and stand still with **Reduce motion**; screen readers hear "Loading".
 
 When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**.
+
+## Page cache
+
+Pages you have opened stay in the browser while you move around the app. Going back to Containers, Images, Volumes, Networks or Hosts shows the page at once, without placeholder rows, and a list comes back as you left it: its filters, sort, page and scroll position. The Containers list no longer reads on the refresh interval in **Settings → General → Workspace**; it follows changes instead. The page is read again only when something says it changed, and then quietly in place: no loading bar, and what you selected, opened, typed or filtered stays.
+
+What makes a page read again:
+
+- A change on the live stream that covers it: a write through the API (yours or someone else's), or a [Server state](#server-state) event that says the Server's containers, images, volumes, networks or host facts really changed. A write to a Server covers all of that Server's pages, because Core forgets its state after it. A change to containers also covers the Images and Volumes pages and the Server's health, which count containers.
+- The stream missing changes (it reconnected, or Core asked every view to read again).
+- Age, as a fallback: a Server's state is read again after 2 minutes on screen even with no change (1 minute while the live stream is down), which also keeps Core refreshing it. Data no signal covers is read again after 30 seconds, or as its page says. The API catalogue is kept for an hour.
+- While the live stream is down, coming back to the window.
+
+A page you are not looking at, or in a hidden tab, is only marked as changed and reads when you open it or show the tab. Two pages that need the same data share one request. After your own action (create, start, stop, remove), the page reads at once, so you see the change without waiting for the event.
+
+**As Of.** When Core answers from its [state cache](CACHE.md) with a state more than a minute old, or its last read of the Server failed, the page says so quietly under its toolbar: "As Of 14:03", with the Server's problem when there is one. When a read fails and the page still shows what it had, it shows the error and "As Of" the last good read. A Server Core has never read yet (503 with `Retry-After`) shows **Waiting For The Server…** with placeholder rows, and the page tries again by itself; it is not an error. The time follows your [Date and time](DATE-TIME.md) settings, and the "?" beside it explains where the state comes from ([Server state cache](CACHE.md)).
+
+**What can be out of date, and for how long.** A Server's pages follow its state cache, which Core refreshes every 15 seconds while someone looks at them, so a change on the Server usually shows within about 15 seconds. If the live stream cannot reach the browser (a proxy that buffers it), a page on screen reads again after a minute and when you come back to the window. Measured volume sizes are read again only when you ask, or after a change to volumes.
+
+**Privacy.** The cache is held in memory only, never written to disk. Each entry is kept for the signed-in person (with their role) and Automation workspace. It is dropped when you sign out, when someone else signs in, when your role changes, and when roles, groups, permissions or elevations change. It holds at most 200 reads and about 8 MB; the least recently used go first.
+
+In code: `useCached(path)` in `web/src/lib/pagecache.ts` reads through the cache and returns the data, the error, `waiting`, and the state headers; `cachedRead(path)` does the same outside a component. `useRemembered` and `useScrollMemory` in `web/src/lib/remember.ts` keep a page's filters and scroll position. `StateAge` (`web/src/components/StateAge.tsx`) shows **As Of** and **Waiting For The Server**; the time is formatted in `web/src/lib/asof.ts` through the shared formatter `web/src/lib/datetime.ts`. `useLive` keys that start with `api:` follow `state` events too.
+
+**Still polling, and why:** Service Logs and a container's logs follow the log while it is open (every 3 seconds); a container's statistics; Monitoring usage; Overview's counts and the attention list; the notification bell, active freezes and instance health; and the Server list in the app's frame (`/environments`, `/settings`), whose last-seen times change without an event. All pause while the tab is hidden. A Server's health in the frame is read through the page cache.
+
+The desktop client keeps a page cache of its own for Containers, Images, Volumes, Networks, Compose Stacks and a Server's page, with the same rules for what makes a page read again, **As Of** and **Waiting For The Server** ([DESKTOP.md](DESKTOP.md#page-cache-and-as-of)).
 
 ## Errors and request IDs
 

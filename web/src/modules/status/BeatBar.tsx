@@ -1,4 +1,5 @@
 import { beatStatus, ms, type Beat } from "./model";
+import { formatDateTime } from "../../lib/datetime";
 
 // BeatBar draws a monitor's latest checks, oldest first. Marks differ by
 // shape as well as tone, so state never rests on colour: up is a filled
@@ -54,7 +55,7 @@ export default function BeatBar({
       {shown.map((b, i) => {
         const x = (empty + i) * (w + gap);
         const s = beatStatus(b.status);
-        const title = `${new Date(b.at).toLocaleString()}: ${s}${b.latencyMs !== null ? ", " + ms(b.latencyMs) : ""}${b.message ? " — " + b.message : ""}`;
+        const title = `${formatDateTime(b.at)}: ${s}${b.latencyMs !== null ? ", " + ms(b.latencyMs) : ""}${b.message ? " — " + b.message : ""}`;
         return (
           <g key={b.at + i} className={"st-beat " + s}>
             <title>{title}</title>

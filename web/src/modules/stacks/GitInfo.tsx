@@ -11,6 +11,7 @@ import { JobDialog } from "../jobs/JobDialog";
 import { useLive } from "../../lib/live";
 import { diffLines } from "./gitdiff";
 import GitDrift from "./GitDrift";
+import { HelpTip } from "../../components/HelpTip";
 
 export type CommitInfo = {
   sha: string;
@@ -229,11 +230,11 @@ function DeployedConfig({ info }: { info: StackGitInfo }) {
           <p className="panel-text">No deploy has been recorded yet.</p>
         ) : (
           <>
-            <p className="panel-text help-text">
+            <HelpTip doc="stacks" className="panel-text">
               {last.rendered
                 ? "The configuration Compose rendered on the Server before up, with environment values masked."
                 : "The Server did not render a configuration (its agent predates this), so the files are shown as deployed."}
-            </p>
+            </HelpTip>
             {info.deployed && last.commit !== info.deployed.sha && (
               <p className="notice">
                 This record is for <code>{short(last.commit)}</code>, not the
@@ -537,9 +538,9 @@ export default function GitInfo({ stack }: { stack: Stack }) {
             </button>
           }
         >
-          <p className="panel-text help-text">
+          <HelpTip doc="stacks" className="panel-text">
             Env files from the repository, passed to Compose with --env-file.
-          </p>
+          </HelpTip>
           {env.map((f) => (
             <FileView key={f.path + String(info?.revealed)} file={f} />
           ))}

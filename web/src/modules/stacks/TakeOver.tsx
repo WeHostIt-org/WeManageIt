@@ -8,6 +8,7 @@ import {
   type TakeOverPlan,
 } from "../../lib/api";
 import { commandActions } from "./commands";
+import { HelpTip } from "../../components/HelpTip";
 
 // takeOverPath is the take-over endpoint of a Compose project on a Server.
 export const takeOverPath = (environment: string, project: string) =>
@@ -93,10 +94,10 @@ export default function TakeOver({
           </dl>
           {plan.ready ? (
             <>
-              <p className="help-text">
+              <HelpTip doc="stacks">
                 Saves the project as a Stack where it is. No file is moved or
                 rewritten and no container is recreated until you deploy it.
-              </p>
+              </HelpTip>
               {plan.warning && (
                 <p className="notice" role="note">
                   {plan.warning}
@@ -136,10 +137,10 @@ export default function TakeOver({
               </li>
             ))}
           </ul>
-          <p className="help-text">
+          <HelpTip doc="stacks">
             To use one, open the Stack&apos;s Settings and choose Script under
             Commands. Until then every action uses Compose.
-          </p>
+          </HelpTip>
         </>
       )}
       {error && (

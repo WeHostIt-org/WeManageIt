@@ -14,6 +14,7 @@ import { safeLinkUrl } from "../lib/sanitize";
 import { dateTimeIso, fromNow } from "../lib/units";
 import { PanelFigure } from "./common";
 import type { PanelProps } from "./types";
+import { formatDate } from "../../../lib/datetime";
 
 export type AlertItem = {
   name: string;
@@ -336,7 +337,7 @@ export function NewsView(props: PanelProps) {
               </span>
               {Number.isFinite(date) && (
                 <time dateTime={new Date(date).toISOString()}>
-                  {new Date(date).toLocaleDateString()}
+                  {formatDate(date)}
                 </time>
               )}
             </li>

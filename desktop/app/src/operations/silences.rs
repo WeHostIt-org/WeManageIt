@@ -212,11 +212,11 @@ fn local(iso: &str) -> String {
 
 fn local_now(plus_hours: i64) -> String {
     let ts = jiff::Timestamp::from_second(super::now() + plus_hours * 3600).unwrap_or(jiff::Timestamp::UNIX_EPOCH);
-    ts.to_zoned(jiff::tz::TimeZone::system()).strftime(LOCAL).to_string()
+    ts.to_zoned(crate::datetime::zone()).strftime(LOCAL).to_string()
 }
 
 fn zoned(text: &str) -> Option<jiff::Zoned> {
-    text.trim().parse::<jiff::civil::DateTime>().ok().and_then(|d| d.to_zoned(jiff::tz::TimeZone::system()).ok())
+    text.trim().parse::<jiff::civil::DateTime>().ok().and_then(|d| d.to_zoned(crate::datetime::zone()).ok())
 }
 
 /// new Date(local).toISOString().
@@ -360,7 +360,7 @@ fn act(app: &crate::App, i: usize, which: usize) {
                     drop(slot);
                     return app.form_paint(true);
                 };
-                let ends = (z.timestamp() + jiff::SignedDuration::from_hours(*h)).to_zoned(jiff::tz::TimeZone::system()).strftime(LOCAL).to_string();
+                let ends = (z.timestamp() + jiff::SignedDuration::from_hours(*h)).to_zoned(crate::datetime::zone()).strftime(LOCAL).to_string();
                 if let Some(e) = at(f, "Ends") {
                     f.fields[e].value = ends;
                     f.fields[e].error.clear();

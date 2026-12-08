@@ -8,6 +8,7 @@ import type { Site } from "./Sites";
 import type { SiteContent } from "./Content";
 import { describe } from "./Changes";
 import { ExtractionPanel } from "./Extraction";
+import { formatDateTime } from "../../lib/datetime";
 
 type Finding = {
   severity: "warn" | "info";
@@ -117,7 +118,7 @@ export default function Report({
                   : "Nothing to fix"}
               </h2>
               <span className="muted small">
-                Checked {new Date(report.generatedAt).toLocaleString()}
+                Checked {formatDateTime(report.generatedAt)}
               </span>
             </div>
             {report.findings.length === 0 ? (

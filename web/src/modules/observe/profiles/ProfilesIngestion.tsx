@@ -15,6 +15,7 @@ import {
   type ProfileTarget,
   type ProfileTargetInput,
 } from "./api";
+import { HelpTip } from "../../../components/HelpTip";
 
 const stateTone = (s: string): Tone =>
   /running|healthy|ok/i.test(s)
@@ -46,9 +47,9 @@ function ProfilesStatusBlock() {
     <Panel
       title="Status"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="observe">
           The store, the collectors that send profiles, and the Profilers
-        </span>
+        </HelpTip>
       }
     >
       <ErrorBox error={s.error} />
@@ -104,10 +105,10 @@ function ProfilesStatusBlock() {
           {(st.profilers ?? []).length === 0 ? (
             <p className="muted">
               No Server has a Profiler.{" "}
-              <span className="help-text">
+              <HelpTip as="span" doc="observe">
                 Profile This Server on a Server's Observe tab installs one, for
                 whole-host CPU profiles.
-              </span>
+              </HelpTip>
             </p>
           ) : (
             <div
@@ -167,10 +168,10 @@ function ProfileTargets({ environments }: { environments: Environment[] }) {
     <Panel
       title="Profile Targets"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="observe">
           Go applications serving /debug/pprof that the Alloy Gateway scrapes
           every 15 s
-        </span>
+        </HelpTip>
       }
       action={
         <button
@@ -391,6 +392,7 @@ function TargetForm({
           />
         </Field>
         <Field
+          helpDoc="observe"
           label="Server"
           hint="Labels the profiles with the Server, so people who may read it see them. Without one only administrators do."
         >

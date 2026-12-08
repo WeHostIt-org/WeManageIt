@@ -1154,7 +1154,8 @@ td.mono {
   gap: 8px;
   margin-bottom: 18px;
 }
-.field > label {
+.field > label,
+.field-label-row > label {
   font-size: 0.875rem;
   font-weight: 600;
 }

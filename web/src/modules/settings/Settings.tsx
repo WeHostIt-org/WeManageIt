@@ -23,6 +23,8 @@ import {
   visibleCategories,
   type SettingsMatch,
 } from "../../lib/settings-catalog";
+import { DateTimeDefaults, DateTimePreferences } from "./DateTime";
+import { SectionsPreferences } from "./Sections";
 import { MailServer } from "./MailServer";
 import { Versions } from "./Versions";
 import { Telemetry } from "./Telemetry";
@@ -40,6 +42,7 @@ import { FlowBinaryData, FlowPrivateHosts } from "./FlowSettings";
 import { AuditForwarding, AuditRetention } from "./Audit";
 import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
+import { SearchDetailSettings } from "../search/detail";
 import {
   AccessBoundaries,
   ContainerAccess,
@@ -192,6 +195,9 @@ export default function Settings({
     workspaces: <InstanceWorkspaces />,
     config: <InstanceConfig />,
     reading: <ReadingPreferences />,
+    datetime: <DateTimePreferences />,
+    sections: <SectionsPreferences />,
+    "datetime-defaults": <DateTimeDefaults />,
     password: <YourPassword />,
     "sign-in": <SignIn onOpen={onOpenPage} />,
     people: <People user={user} />,
@@ -212,6 +218,7 @@ export default function Settings({
     metrics: <Metrics />,
     telemetry: <Telemetry />,
     search: <SearchSettings />,
+    "search-results": <SearchDetailSettings />,
     versions: <Versions />,
     replicas: <Replicas />,
     about: <EditionAbout />,

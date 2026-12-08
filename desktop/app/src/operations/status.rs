@@ -673,7 +673,7 @@ fn blank_window() -> Value {
 /// An ISO time as the box shows it: local `2026-11-21 21:14`.
 fn local_box(iso: &str) -> String {
     let Some(x) = super::secs(iso) else { return String::new() };
-    let x = x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let x = x + crate::datetime::offset_minutes() as i64 * 60;
     let stamp = super::oncall::stamp(x);
     format!("{} {}", &stamp[..10], &stamp[11..16])
 }
@@ -683,7 +683,7 @@ fn from_box(text: &str) -> Option<String> {
     let t = text.trim().replace('T', " ");
     let (d, h) = t.split_once(' ')?;
     let iso = format!("{d}T{h}:00Z");
-    let x = super::secs(&iso)? - wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let x = super::secs(&iso)? - crate::datetime::offset_minutes() as i64 * 60;
     Some(super::oncall::stamp(x))
 }
 

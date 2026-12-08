@@ -12,6 +12,7 @@ import {
   type Report,
   type Rules,
 } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 const emptyRules = (): Rules => ({
   registries: { allowed: [], requireDigest: false, forbidLatest: false },
@@ -125,11 +126,11 @@ export default function Policies({
         {policies.length === 0 ? (
           <div className="quiet-state">
             <strong>No policies</strong>
-            <p className="help-text">
+            <HelpTip doc="fleets" section="Governance policies">
               Set registry, Docker and Kubernetes rules for groups. Report on
               them first, then enforce them to block deployments that break
               them.
-            </p>
+            </HelpTip>
           </div>
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Policies">
@@ -357,7 +358,7 @@ function ListInput({
 }) {
   const [text, setText] = useState(value.join(", "));
   return (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="fleets" label={label} hint={hint}>
       <input
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -639,10 +640,10 @@ function PolicyEditor({
         </fieldset>
         <fieldset className="fleet-rules">
           <legend>Self-service guardrails</legend>
-          <p className="muted help-text">
+          <HelpTip doc="fleets" className="muted">
             Apply to people who are not administrators deploying from the
             application catalog, whether or not the policy is enforced.
-          </p>
+          </HelpTip>
           <Toggle
             label="Disable self-service deployments here"
             checked={rules.selfService.disabled}

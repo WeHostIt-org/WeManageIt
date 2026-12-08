@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type HealthcheckStatus = {
   configured: boolean;
@@ -42,21 +44,22 @@ export function HealthcheckDialog({
   const base = `/backup-policies/${policy.id}/healthcheck`;
   return (
     <Modal title={"Health check of " + policy.name} onClose={onClose}>
-      <p className="muted help-text">
+      <HelpTip doc="backups" className="muted">
         Each run pings a Healthchecks.io check: <em>start</em> when it begins,
         then <em>success</em> or <em>fail</em>.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       {status?.configured && (
         <p aria-label="Health check status">
           Pinging {status.host}
           {status.lastPingAt &&
-            ` · last ${status.lastEvent} ${new Date(status.lastPingAt).toLocaleString()}`}
+            ` · last ${status.lastEvent} ${formatDateTime(status.lastPingAt)}`}
           {status.lastError && ` · ${status.lastError}`}
         </p>
       )}
       <Field
+        helpDoc="backups"
         label="Ping URL"
         hint={
           status?.configured

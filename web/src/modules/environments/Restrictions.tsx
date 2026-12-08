@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, message, type Environment, type Security } from "../../lib/api";
 import { Modal, ErrorBox } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 
 // The restrictions, in the order they are shown, with what each refuses.
 export const restrictions: [keyof Security, string, string][] = [
@@ -84,10 +85,10 @@ export function SecurityRestrictions({
           Existing containers keep running; replacing one that breaks a
           restriction is refused.
         </p>
-        <p className="muted help-text">
+        <HelpTip doc="environments" className="muted">
           This covers container edits, Compose Stacks, Git deployments, resource
           syncs, Procedures and moves. Changes are recorded in Activity.
-        </p>
+        </HelpTip>
         <fieldset className="restriction-list">
           <legend>Refuse</legend>
           {restrictions.map(([key, label, hint]) => (
@@ -99,7 +100,9 @@ export function SecurityRestrictions({
               />
               <span>
                 {label}
-                <small className="help-text">{hint}</small>
+                <HelpTip as="small" doc="environments">
+                  {hint}
+                </HelpTip>
               </span>
             </label>
           ))}

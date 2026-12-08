@@ -196,6 +196,7 @@ export default function Proxmox({
   return (
     <>
       <SectionTitle
+        helpDoc="proxmox"
         eyebrow="VIRTUALIZATION"
         title="Proxmox"
         description="Proxmox VE clusters' nodes, Guests and storage, polled every 30 seconds and operated with a scoped API token."
@@ -778,6 +779,7 @@ function Editor({
           />
         </Field>
         <Field
+          helpDoc="proxmox"
           label="Certificate fingerprint"
           hint="SHA-256, for a self-signed cluster certificate (Datacenter → nodes → Certificates). Empty: trust public certificates."
         >

@@ -12,6 +12,8 @@ import {
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import { poll } from "../../lib/poll";
+import { shownZone } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Kind = "repository" | "sync";
 type Window = { days: string[]; start: string; end: string };
@@ -156,7 +158,7 @@ export default function Automation() {
       autoApply: a?.autoApply ?? false,
       gitOnly: a?.gitOnly ?? false,
       windows: a?.windows ?? [],
-      timezone: a?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone: a?.timezone ?? shownZone(),
       version: a?.version ?? 0,
     });
   }
@@ -176,6 +178,7 @@ export default function Automation() {
     <section>
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
       <SectionTitle
+        helpDoc="gitops"
         eyebrow="GITOPS"
         title="GitOps Automation"
         description="Deploy from Git without clicking: poll for new commits, reconcile drift on a schedule, apply only inside change windows, and make managed resources Git-only."
@@ -399,10 +402,10 @@ function Editor({
         </label>
         <fieldset className="registry-scope">
           <legend>Change windows</legend>
-          <p className="muted help-text">
+          <HelpTip doc="gitops" className="muted">
             Automatic runs and webhook deployments wait for a window. Leave
             empty to allow changes at any time. Manual runs are not limited.
-          </p>
+          </HelpTip>
           <Field label="Time zone">
             <input
               value={draft.timezone}

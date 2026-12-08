@@ -5,6 +5,8 @@ import { Badge, ErrorBox, Field } from "../../components/ui";
 import type { Site } from "./Sites";
 import { languageOf } from "./Code";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const DiffView = lazy(() => import("../actions/DiffView"));
 
@@ -101,11 +103,11 @@ export function ExtractionPanel({
       <div className="panel-heading">
         <div>
           <h2 id="extraction-title">Content Extraction</h2>
-          <p className="muted small help-text">
+          <HelpTip doc="websites" className="muted small">
             Claude proposes content files in{" "}
             <span className="mono-inline">{site.contentDir}</span>. Nothing
             changes until you add the proposal to the draft.
-          </p>
+          </HelpTip>
         </div>
         <button
           disabled={busy || latest?.state === "running"}
@@ -145,7 +147,7 @@ export function ExtractionPanel({
             </Badge>
             <span className="muted small">
               {latest.model} · {latest.commit.slice(0, 7)} · asked by{" "}
-              {latest.createdBy} {new Date(latest.createdAt).toLocaleString()}
+              {latest.createdBy} {formatDateTime(latest.createdAt)}
             </span>
           </div>
           <div className="extraction-summary">
@@ -296,9 +298,9 @@ export function AISettingsPanel() {
           <h2 id="ai-settings">Content Extraction</h2>
           {saved && <span className="muted small">Saved</span>}
         </div>
-        <p className="muted small help-text">
+        <HelpTip doc="websites" className="muted small">
           Administrators can ask Claude to propose content files for a site.
-        </p>
+        </HelpTip>
         <p className="muted small">
           The site's source is sent to the Claude API; images, dependencies and
           build output are not.

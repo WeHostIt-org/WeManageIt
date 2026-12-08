@@ -28,6 +28,7 @@ import {
   type Block,
 } from "./markdown";
 import "./wiki.css";
+import { HelpTip } from "../../components/HelpTip";
 
 const parsed = new Map<string, Block[]>();
 function blocksOf(doc: Doc) {
@@ -543,10 +544,10 @@ function Article({
               </a>
             )}
           </nav>
-          <p className="help-text">
+          <HelpTip>
             This page is <code>{doc.path}</code> as it was when this release was
             built.
-          </p>
+          </HelpTip>
         </footer>
       </article>
       {toc.length > 0 && (

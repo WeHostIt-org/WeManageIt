@@ -11,6 +11,7 @@ import {
   type Where,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 export const defaultVantage: Vantage = {
   where: "",
@@ -51,18 +52,18 @@ export default function VantageFields({
   const chosen = value.agents.length > 0;
   return section(
     <>
-      <p
-        className={
-          "st-quiet st-vantage-intro" + (live.length === 0 ? "" : " help-text")
-        }
+      <HelpTip
+        doc="status"
+        keep={live.length === 0}
+        className="st-quiet st-vantage-intro"
       >
-        <span className="help-text">
+        <HelpTip as="span" doc="status">
           Approved uptime agents check monitors from their own networks. A
           monitor goes down only when its vantage points agree.
-        </span>
+        </HelpTip>
         {live.length === 0 &&
           ` No agent runs uptime checks yet; until one does, ${currentEdition().product} checks alone.`}
-      </p>
+      </HelpTip>
       <div className="form-grid">
         <Field label="Check from">
           <select
@@ -160,6 +161,7 @@ export default function VantageFields({
           ) : (
             <div className="form-grid">
               <Field
+                helpDoc="status"
                 label="How many"
                 hint="0 uses the default. Each monitor keeps the same agents while they last."
               >

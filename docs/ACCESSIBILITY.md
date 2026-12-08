@@ -6,6 +6,18 @@ Two buttons in the header, on every page, control how much the app explains and 
 
 Pages show their controls, data and warnings, and leave the explanations out. Choose **Help** in the header to show the explanations on every page: what a section is for, how a setting works, and tips. Choose it again to hide them. The choice is kept in this browser until you change it.
 
+### Help for one item
+
+While Help is off, a small question mark in a circle stands beside each heading, field label or sentence that has an explanation: at the end of a checkbox's label, in the name of a group of options (never among its buttons), and in the card's heading for a note that stands on its own. When a heading or label has more than one explanation, its one question mark shows them all. Choose it to read that one explanation in a small box beside it, without turning Help on for the whole page. The box ends with **Open The Guide**, which opens the guide for that item in the Wiki, at its section where it has one.
+
+- One box is open at a time: opening another closes the first.
+- **Escape**, or a click or tap anywhere else, closes it. **Escape** puts the cursor back on the question mark.
+- With the keyboard, move to the question mark and press **Enter** or **Space**. The box takes the cursor, so a screen reader reads it out; **Tab** moves to **Open The Guide**, and **Tab** again closes the box and carries on through the page.
+- A screen reader names each question mark after its item, such as "Help: Forwarding To Syslog And SIEM". A field's explanation is still read as the field's description, whether Help is on or off.
+- On a narrow screen the box stays inside the screen, and it opens beside, above or below the question mark so it covers the item as little as it can. It does not cover the header at the top of the page when there is room below.
+
+While Help is on, every explanation is already on the page, so the question marks are hidden.
+
 Some text always shows, whatever Help is set to:
 
 - Warnings about what an action does, such as deleting data, exposing something publicly or ending sessions.
@@ -16,6 +28,10 @@ Some text always shows, whatever Help is set to:
 The guide for each area is in the Wiki: choose the book icon in the header.
 
 ## Accessibility
+
+Your time zone, date format, clock and first day of the week are in **Settings → Your Account → Date And Time** ([Date and time](DATE-TIME.md)).
+
+The button at the top left of every page collapses the sidebar to a rail of icons, each with its name as a tooltip and accessible name; **Settings → Your Account → Sections** hides workspaces and pages you do not use ([Sidebar and sections](SECTIONS.md)).
 
 Choose **Accessibility** in the header to open the panel. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Appearance & Reading**, which also has a text size slider with eight steps.
 
@@ -68,18 +84,21 @@ The app is set in Lexend, which it serves itself, so it looks the same on every 
 - Scrollbars are thin and match the theme. A row that scrolls sideways shows its scrollbar. In Windows high-contrast mode, scrollbars use the system's own.
 - On a phone, the app keeps clear of the notch, the rounded corners and the home indicator.
 - On a screen narrower than about 600 pixels, lists such as Containers and Users show each row as a card instead of a table you scroll sideways. The row's name is the card's title, every other column is on its own line with its column name, and the row's select box and actions stay on the card. Sorting is in the **Sort By** buttons above the cards, beside **Select All** where the list has one. Screen readers still read the list as a table. Wide data grids, such as logs, still scroll sideways inside their own box.
+- On wider screens, lists fit the page instead of scrolling sideways: long names and paths wrap, and related values share one column, with the details under the main value in smaller text (a container's image under its name, its status and creation date under its state). Screen readers announce what each detail is ("Image: …"). A value cut short with an ellipsis shows in full when you point at it or Tab to it. Where a shared column was sortable, it has a sort button for each value.
 - On a touch screen, the link icon beside each Wiki heading is always visible.
 - The page footer is a separate landmark from the main content, so screen readers can jump past it.
 
 ### File Share
 
-The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser.
+The File Share pages, both for signed-in Share Users and for public links, have the same **Help** and **Accessibility** buttons in their header. Your choices are shared with the main app in the same browser. Their question marks open the explanation without **Open The Guide**, since the Wiki is part of the main app.
 
 ## WeManageIt Desktop
 
 The desktop app has the same **Help** switch and an **Accessibility** button in its top bar. Accessibility opens the desktop's **Appearance** page, described in [WeManageIt Desktop](DESKTOP.md#appearance), with these settings from the panel: Colour Mode, Contrast (Standard or High), Colour Vision, Text Size (Standard, Large or Largest), Bolder Text, Easier-To-Read Font, Spacing, Motion and Show Help Text On Pages, and **Reset**. They are saved on that computer.
 
 Web pages shown inside the desktop app follow the desktop's colour mode, contrast, Help, Motion, Spacing, Colour Vision, Text Size, Bolder Text and Easier-To-Read Font, and change at once when you change them in the desktop.
+
+While Help is off, the desktop's own pages show the question mark beside an item whose explanation is hidden, as described in [Help for one item](#help-for-one-item): the pop-up, **Open The Guide**, one open at a time, `Esc` and the "Help: " name work the same way.
 
 In the desktop app's own forms, errors show under the field they are about, as described in [Form errors](#form-errors), and the keyboard moves to the first field to fix.
 

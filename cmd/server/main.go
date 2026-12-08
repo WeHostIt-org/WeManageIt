@@ -37,7 +37,7 @@ func protectFromSandboxes() {
 	if h := os.Getenv("DATABASE_HOST"); strings.HasPrefix(h, "/") {
 		list = append(list, h)
 	}
-	for _, k := range []string{"DATABASE_PASSWORD_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"} {
+	for _, k := range []string{"DATABASE_PASSWORD_FILE", "VALKEY_PASSWORD_FILE", "VALKEY_TLS_CA_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"} {
 		if f := os.Getenv(k); f != "" {
 			list = append(list, f)
 		}
@@ -72,7 +72,7 @@ func main() {
 	}
 	// The in-app upgrade's helper container runs this binary from the new image.
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
-		os.Exit(selfupgrade.Main(os.Args[2:]))
+		os.Exit(selfupgrade.MainCore(os.Args[2:]))
 	}
 	// Native installations keep their settings in a KEY=VALUE file
 	// (--env-file or WMI_ENV_FILE); see docs/NATIVE.md.
@@ -114,6 +114,15 @@ func main() {
 		fatal("Database startup failed", "error", err)
 	}
 	defer db.Close()
+	// Valkey keeps each Server's last known state and Core's shared state
+	// (docs/CACHE.md). Core requires it: it does not start without it.
+	valkeyOpts, err := valkeyOptions()
+	if err != nil {
+		fatal("Valkey is not configured", "error", err)
+	}
+	if err = connectValkey(valkeyOpts, 30*time.Second); err != nil {
+		fatal("Valkey is unreachable", "error", err)
+	}
 	// No sandboxed script may see Core's data directory (the master key
 	// and database snapshots), its secrets, database socket or programs.
 	protectFromSandboxes()
@@ -211,7 +220,7 @@ func main() {
 	if !ed.IsFull() {
 		slog.Info("Edition", "edition", ed.ID, "product", ed.Product)
 	}
-	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed})
+	app, err := server.NewWithOptions(db, vault, token, get("WEB_DIR", "web/dist"), get("SECURE_COOKIES", map[bool]string{true: "true", false: "false"}[tlsOn]) == "true", server.Options{HighAvailability: ha, Edition: ed, Valkey: &valkeyOpts})
 	if err != nil {
 		fatal("Core startup failed", "error", err)
 	}
@@ -268,12 +277,14 @@ func main() {
 	go func() { defer close(otelDone); app.OpenTelemetry.Run(workerCtx) }()
 	replicasDone := make(chan struct{})
 	go func() { defer close(replicasDone); app.Replicas.Run(workerCtx) }()
-	// Every Core, active or standby, connects to the Valkey add-on when an
-	// administrator turned it on. Jobs, live updates and sign-in limits share
-	// state through it, so it runs in every edition, with or without the
-	// add-on catalog.
+	// Every Core, active or standby, connects to the Valkey in its
+	// configuration. Jobs, live updates and sign-in limits share state
+	// through it, so it runs in every edition, with or without the add-on
+	// catalog.
 	valkeyDone := make(chan struct{})
 	go func() { defer close(valkeyDone); app.Addons.RunValkey(workerCtx) }()
+	// Every Core refreshes the Servers' state its pages look at.
+	go app.State.Run(workerCtx)
 	// Agent trust anchors added on another Core load within a minute.
 	if app.Has("agents") {
 		go app.Agents.RunAnchors(workerCtx)

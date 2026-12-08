@@ -14,6 +14,7 @@ import {
   type Mapping,
   type WorkspaceRef,
 } from "./identityTypes";
+import { HelpTip } from "../../components/HelpTip";
 
 type Decision = {
   role: string;
@@ -295,10 +296,10 @@ export function Mappings({
             ? "attribute"
             : "claim"}
           .{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="auth">
             Rules match exact values, so use stable identifiers rather than
             display names. Deny rules win over every allow rule.
-          </span>
+          </HelpTip>
         </p>
       )}
       <Panel
@@ -456,6 +457,7 @@ export function Mappings({
             </select>
           </Field>
           <Field
+            helpDoc="auth"
             label="Group identifier"
             hint={
               claimsOK
@@ -624,6 +626,7 @@ export function Mappings({
       <Panel title="Test and Apply">
         <div className="identity-sim">
           <Field
+            helpDoc="auth"
             label="Test with"
             hint="A person's last sign-in uses what the provider really reported; their claims stay redacted."
           >
@@ -642,6 +645,7 @@ export function Mappings({
           {!subjectUser && (
             <>
               <Field
+                helpDoc="auth"
                 label="Test groups"
                 hint="One group per line, as the provider would report them."
               >

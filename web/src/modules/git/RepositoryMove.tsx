@@ -15,6 +15,7 @@ import {
   type MoveItem,
   type MovePlan,
 } from "./move";
+import { HelpTip } from "../../components/HelpTip";
 
 export type MoveRepo = { id: string; name: string; remote?: string };
 type Override = { id: string; branch: string; runDirectory: string };
@@ -141,15 +142,17 @@ export default function RepositoryMove({
                     <tr key={it.kind + it.id}>
                       <th scope="row">
                         {it.name}
-                        <small className="help-text">
+                        <HelpTip as="small" doc="git">
                           {KIND_LABELS[it.kind] ?? it.kind}
                           {it.fromName ? " · from " + it.fromName : ""}
-                        </small>
+                        </HelpTip>
                       </th>
                       <td>
                         <Status tone={s.tone}>{s.text}</Status>
                         {it.sameRemote && (
-                          <small className="help-text">Same remote</small>
+                          <HelpTip as="small" doc="git">
+                            Same remote
+                          </HelpTip>
                         )}
                       </td>
                       <td>

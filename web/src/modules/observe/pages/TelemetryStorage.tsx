@@ -14,6 +14,7 @@ import {
 } from "../../../components/workspace";
 import { LiveForm, Note, useLiveForm, useLoad } from "./common";
 import { currentEdition, serves } from "../../../lib/edition";
+import { HelpTip } from "../../../components/HelpTip";
 
 // Storage engines are Core add-ons or addresses that only the full
 // WeManageIt switches to; a standalone app such as WeObserveIt keeps every
@@ -162,9 +163,9 @@ export default function TelemetryStorage(_props: { user: User }) {
           <Panel
             title="Thresholds"
             meta={
-              <span className="help-text">
+              <HelpTip as="span" doc="observe">
                 Past these, an engine serves better than Postgres
-              </span>
+              </HelpTip>
             }
             flush
           >
@@ -293,10 +294,10 @@ export default function TelemetryStorage(_props: { user: User }) {
               {(s.addons ?? []).length === 0 ? (
                 <p className="muted ox-pad">
                   No storage add-ons are installed.{" "}
-                  <span className="help-text">
+                  <HelpTip as="span" doc="observe">
                     Install VictoriaMetrics, VictoriaLogs or Jaeger as Core
                     add-ons, or use an external address.
-                  </span>
+                  </HelpTip>
                 </p>
               ) : (
                 <div
@@ -405,7 +406,7 @@ function RetentionForm({
     version: (x) => x.version,
   });
   const field = (k: keyof Retention, label: string, hint?: string) => (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="observe" label={label} hint={hint}>
       <input
         type="number"
         min={1}
@@ -460,10 +461,10 @@ function RetentionForm({
             </select>
           </Field>
         </div>
-        <p className="muted ox-small help-text">
+        <HelpTip doc="observe" className="muted ox-small">
           Retention applies to the Postgres store; engines keep their own
           retention.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         <LiveForm form={live} />
         <div className="button-row">

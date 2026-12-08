@@ -10,6 +10,7 @@ import { Empty, ErrorBox, Field, Modal } from "../../../components/ui";
 import { Ago, Panel, Status, type Tone } from "../../../components/workspace";
 import { CopyButton, Note, useLoad } from "./common";
 import { poll } from "../../../lib/poll";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Flow = {
   accepted: number | null;
@@ -87,10 +88,10 @@ export function CollectorsTab() {
   return (
     <>
       <ErrorBox error={list.error} />
-      <p className="muted help-text">
+      <HelpTip doc="observe" className="muted">
         The Alloy Gateway is a Core add-on that receives OpenTelemetry over gRPC
         and HTTP, and syslog, and forwards it to Core.
-      </p>
+      </HelpTip>
       {data && (
         <Note>
           {data.grpc
@@ -265,10 +266,10 @@ function ConfigDialog({
   return (
     <Modal title={`${collector.name} Configuration`} onClose={onClose} wide>
       <ErrorBox error={cfg.error} />
-      <p className="muted help-text">
+      <HelpTip doc="observe" className="muted">
         It holds no secrets: the token and Core's certificate authority come
         from the container's environment.
-      </p>
+      </HelpTip>
       {cfg.data && (
         <>
           <div className="button-row">
@@ -328,11 +329,11 @@ export function OwnCollector() {
         Create an ingest token on the Tokens tab and set it as WMI_INGEST_TOKEN
         in the collector's environment.
         {out?.ca && (
-          <span className="help-text">
+          <HelpTip as="span" doc="observe">
             {" "}
             Core's certificate is not publicly trusted, so the configuration
             also trusts Core's own authority.
-          </span>
+          </HelpTip>
         )}
       </p>
       <div className="ox-grid ox-collector-options">

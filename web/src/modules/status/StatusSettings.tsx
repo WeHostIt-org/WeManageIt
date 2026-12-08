@@ -12,6 +12,7 @@ import {
   type Tag,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 export default function StatusSettings({ role }: { role: Role }) {
   const admin = allows(role, "admin");
@@ -189,6 +190,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                 />
               </Field>
               <Field
+                helpDoc="status"
                 label="Chromium for real-browser checks"
                 hint="An absolute path on Core. Empty uses UPTIME_CHROMIUM, or a monitor's remote browser."
               >
@@ -202,11 +204,11 @@ export default function StatusSettings({ role }: { role: Role }) {
             <h3 className="st-subhead">
               {currentEdition().product}'s Own Network
             </h3>
-            <p className="st-quiet help-text">
+            <HelpTip doc="status" className="st-quiet">
               {currentEdition().product} checks these canaries every 30 seconds.
               When most of them fail, its network counts as degraded and one
               alert says so.
-            </p>
+            </HelpTip>
             <div className="form-grid">
               <Field
                 label="Canaries"
@@ -226,10 +228,10 @@ export default function StatusSettings({ role }: { role: Role }) {
               </Field>
             </div>
             <h3 className="st-subhead">Dead-Man's Switch</h3>
-            <p className="st-quiet help-text">
+            <HelpTip doc="status" className="st-quiet">
               {currentEdition().product} requests this address while it checks
               monitors, so an outside service can tell you when it stops.
-            </p>
+            </HelpTip>
             <div className="form-grid">
               <Field label="Heartbeat URL">
                 <input
@@ -285,11 +287,12 @@ export default function StatusSettings({ role }: { role: Role }) {
         </Panel>
         <Panel title="Custom Domains">
           <fieldset disabled={!admin} className="st-fieldset">
-            <p className="st-quiet help-text">
+            <HelpTip doc="status" className="st-quiet">
               A base domain gives every published page a name of its own.
-            </p>
+            </HelpTip>
             <div className="form-grid">
               <Field
+                helpDoc="status"
                 label="Status base domain"
                 hint={`Each published page is also served at <slug>.${
                   s.baseDomain?.trim() || "<base domain>"
@@ -323,6 +326,7 @@ export default function StatusSettings({ role }: { role: Role }) {
                 </select>
               </Field>
               <Field
+                helpDoc="status"
                 label="Domains should point at"
                 hint={`Comma-separated addresses, or one host for a CNAME. Empty uses ${currentEdition().product}'s public address.`}
               >
@@ -379,10 +383,10 @@ export default function StatusSettings({ role }: { role: Role }) {
             ))}
           </ul>
         )}
-        <p className="st-quiet st-pad help-text">
+        <HelpTip doc="status" className="st-quiet st-pad">
           Prometheus can scrape <code>/api/uptime/metrics</code> with an API
           key, using Uptime Kuma's metric names.
-        </p>
+        </HelpTip>
       </Panel>
       <div className="workspace-columns st-even">
         <Panel

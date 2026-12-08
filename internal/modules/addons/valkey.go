@@ -51,9 +51,12 @@ type ValkeySettings struct {
 type ValkeyStatus struct {
 	Settings ValkeySettings `json:"settings"`
 	// State is off, not-installed, connecting, connected or unreachable.
-	State   string `json:"state"`
-	Detail  string `json:"detail,omitempty"`
-	Address string `json:"address,omitempty"`
+	State string `json:"state"`
+	// Configured is set when Core uses the Valkey in its configuration
+	// (VALKEY_ADDR, docs/CACHE.md): Settings does not apply then.
+	Configured bool   `json:"configured"`
+	Detail     string `json:"detail,omitempty"`
+	Address    string `json:"address,omitempty"`
 	// Since is when this Core's state last changed.
 	Since         time.Time `json:"since,omitzero"`
 	Version       string    `json:"version,omitempty"`
@@ -126,6 +129,9 @@ func (m *Module) valkeyStep(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	if m.CoreValkey != nil {
+		s.Enabled = true
+	}
 	if !s.Enabled {
 		m.valkeyDisconnect()
 		m.link.mu.Lock()
@@ -135,6 +141,10 @@ func (m *Module) valkeyStep(ctx context.Context) {
 		return
 	}
 	opts, err := m.valkeyTarget(c, s)
+	if m.CoreValkey != nil {
+		opts, err = *m.CoreValkey, nil
+		opts.Name = m.link.prefix + "core:" + m.coreID()
+	}
 	if err != nil {
 		m.valkeyDisconnect()
 		m.link.mu.Lock()
@@ -342,6 +352,10 @@ func (m *Module) putValkey(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
+	if m.CoreValkey != nil {
+		platform.Error(w, 409, "Core uses the Valkey in its configuration (VALKEY_ADDR); change it there")
+		return
+	}
 	var in ValkeyInput
 	if !platform.Decode(w, r, &in) {
 		return
@@ -392,7 +406,10 @@ func (m *Module) ValkeyStatus(ctx context.Context) (ValkeyStatus, error) {
 	}
 	l := &m.link
 	l.mu.Lock()
-	st := ValkeyStatus{Settings: s, State: l.state, Detail: l.detail, Address: l.address, Since: l.since, Cores: []ValkeyCore{}, Current: m.coreID()}
+	if m.CoreValkey != nil {
+		s.Enabled = true
+	}
+	st := ValkeyStatus{Settings: s, State: l.state, Detail: l.detail, Address: l.address, Since: l.since, Cores: []ValkeyCore{}, Current: m.coreID(), Configured: m.CoreValkey != nil}
 	client, store := l.client, l.store
 	l.mu.Unlock()
 	// A setting just saved shows as applying until this Core's loop

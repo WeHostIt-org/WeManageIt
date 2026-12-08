@@ -17,6 +17,7 @@ import {
   type Me,
 } from "./Access";
 import { ReleaseDialog, releaseTone, type Release } from "./Applications";
+import { HelpTip } from "../../components/HelpTip";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 
@@ -156,6 +157,7 @@ function RepoDialog({
             />
           </Field>
           <Field
+            helpDoc="kubernetes"
             label="Password or token"
             hint={
               repo?.hasPassword ? "Empty keeps the stored one." : "Optional."
@@ -464,6 +466,7 @@ function ReleaseForm({
               )}
               {chart && (
                 <Field
+                  helpDoc="kubernetes"
                   label="Version"
                   hint={
                     version
@@ -492,6 +495,7 @@ function ReleaseForm({
           ) : (
             <div className="form-grid">
               <Field
+                helpDoc="kubernetes"
                 label="Git repository"
                 hint={
                   admin
@@ -537,6 +541,7 @@ function ReleaseForm({
                 />
               </Field>
               <Field
+                helpDoc="kubernetes"
                 label="Pinned commit"
                 hint="Optional full SHA. Empty uses the branch's newest commit."
               >
@@ -557,11 +562,11 @@ function ReleaseForm({
             />
             <span>
               Follow new {from === "git" ? "commits" : "chart versions"}
-              <small className="help-text">
+              <HelpTip as="small" doc="kubernetes">
                 {from === "git"
                   ? "Without a pinned commit, the release upgrades when the branch moves."
                   : "Without a pinned version, the release upgrades to new stable versions."}
-              </small>
+              </HelpTip>
             </span>
           </label>
         </fieldset>
@@ -610,9 +615,9 @@ function ReleaseForm({
           {!reuse && (
             <>
               <p className="muted">
-                <span className="help-text">
+                <HelpTip as="span" doc="kubernetes">
                   Only what differs from the chart's defaults.{" "}
-                </span>
+                </HelpTip>
                 {defaults && (
                   <button
                     type="button"
@@ -769,10 +774,10 @@ function HookDialog({
   return (
     <Modal title={`Webhook for ${release.name}`} onClose={onClose}>
       <Loading error={h.error} ready={!!h.data} what="the webhook">
-        <p className="muted help-text">
+        <HelpTip doc="kubernetes" className="muted">
           Calling it checks the release against its source at once. Add it to
           your Git repository's push webhooks or your CI.
-        </p>
+        </HelpTip>
         <div className="notice kube-token">
           <code>{url}</code>
           <code>{h.data?.secret}</code>
@@ -846,10 +851,10 @@ function SourceDialog({
         />
         <span>
           Keep it in step with its source
-          <small className="help-text">
+          <HelpTip as="small" doc="kubernetes">
             Re-applies the deployed version when objects change in the cluster
             or the source renders differently.
-          </small>
+          </HelpTip>
         </span>
       </label>
       <p className="muted">Checks act with your role from now on.</p>

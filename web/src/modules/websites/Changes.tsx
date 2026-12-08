@@ -13,6 +13,7 @@ import {
   type FieldSchema,
   type SiteContent,
 } from "./Content";
+import { HelpTip } from "../../components/HelpTip";
 
 export type ReviewState = "editing" | "review" | "approved" | "publishing";
 export type ReviewedDraft = Draft & {
@@ -320,10 +321,10 @@ export default function Changes({
     <div className="section-title">
       <div>
         <h1>Changes</h1>
-        <p className="help-text">
+        <HelpTip doc="websites">
           Review the draft field by field. Publishing makes one commit to{" "}
           <code>{content?.branch ?? site.branch ?? "the site's branch"}</code>.
-        </p>
+        </HelpTip>
       </div>
     </div>
   );
@@ -349,9 +350,9 @@ export default function Changes({
             title="No Changes in the Draft"
             action={<button onClick={onEdit}>Edit Content</button>}
           >
-            <span className="help-text">
+            <HelpTip as="span" doc="websites">
               Changes made in Content wait here for review.
-            </span>
+            </HelpTip>
           </Empty>
         )
       ) : (
@@ -478,6 +479,7 @@ export default function Changes({
             )}
             {(state === "editing" || state === "review") && (
               <Field
+                helpDoc="websites"
                 label={
                   state === "review" && publisher
                     ? "Note to the editor"

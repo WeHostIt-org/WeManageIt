@@ -4,6 +4,7 @@ import type { Environment } from "../../../lib/api";
 import { Field } from "../../../components/ui";
 import { Status, bytes } from "../../../components/workspace";
 import type { ContainerPlan, RecoveryItem } from "./types";
+import { HelpTip } from "../../../components/HelpTip";
 
 export type ContainerTarget = {
   environmentId: string;
@@ -58,10 +59,10 @@ export function ContainerTargetFields({
           />
           <span>
             <strong>Alongside, as a copy</strong>
-            <small className="help-text">
+            <HelpTip as="small" doc="backups.recovery">
               A new container with new volumes. The original keeps running
               untouched.
-            </small>
+            </HelpTip>
           </span>
         </label>
         <label className={"rc-choice" + (original ? "" : " disabled")}>
@@ -91,6 +92,7 @@ export function ContainerTargetFields({
       </fieldset>
       <div className="form-grid">
         <Field
+          helpDoc="backups.recovery"
           label="Server"
           hint={
             value.mode === "replace"

@@ -6,6 +6,7 @@ import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import { Confirm, type Access } from "./Services";
 import type { FileReference } from "./serviceTypes";
 import { lines, pairs } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 export type ObjectKind = "configs" | "secrets";
 
@@ -510,12 +511,13 @@ function ObjectDetail({
           </Field>
         )}
         {kind === "secrets" && (
-          <p className="panel-text help-text">
+          <HelpTip doc="swarm" className="panel-text">
             Secret content is never shown. Services read it from{" "}
             <code>/run/secrets</code>; rotate it to replace it.
-          </p>
+          </HelpTip>
         )}
         <Field
+          helpDoc="swarm"
           label="Labels"
           hint={admin ? "key=value, one per line." : undefined}
         >

@@ -31,6 +31,7 @@ import { ValkeyCore } from "./ValkeyCore";
 import { OpenBaoPanel } from "./OpenBao";
 import { StepCAPanel } from "./StepCA";
 import type { Parameter } from "../templates/types";
+import { HelpTip } from "../../components/HelpTip";
 
 export type AddonStatus =
   | "not-installed"
@@ -327,7 +328,9 @@ export function AddonDetail({
         <Boxes size={16} aria-hidden="true" />
         <span>
           <strong>This is a Core add-on, not a plugin.</strong>{" "}
-          <span className="help-text">{addonExplainer}</span>
+          <HelpTip as="span" doc="marketplace.addons">
+            {addonExplainer}
+          </HelpTip>
         </span>
       </p>
       <div className="plugin-overview">

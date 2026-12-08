@@ -15,7 +15,13 @@ import {
 } from "../../components/workspace";
 import { AddContact, Verify } from "../incidents/Manage";
 import { type ContactMethod } from "../incidents/model";
-import { AddRow, PreferenceLine, QuietHoursField } from "./MyNotifications";
+import {
+  AddRow,
+  LevelDigestHeader,
+  PreferenceLine,
+  QuietHoursField,
+} from "./MyNotifications";
+import { CellStack } from "../../components/StackedCell";
 import {
   digestLabels,
   formats,
@@ -52,6 +58,8 @@ import {
 } from "./subscribersModel";
 import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
+import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // Subscribers is the Notifications workspace's people page
 // (docs/NOTIFICATIONS.md#subscribers): People (people with accounts and
@@ -256,7 +264,6 @@ function PeopleTab({
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Kind</th>
                   <th>Contact Methods</th>
                   <th>Quiet Hours</th>
                   <th>Audiences</th>
@@ -275,17 +282,20 @@ function PeopleTab({
                   return (
                     <tr key={s.id}>
                       <td>
-                        <a className="notify-name" href={subscriberHref(s.id)}>
-                          {s.name || "Unnamed"}
-                        </a>
-                        {s.reference && (
-                          <div className="muted notify-small">
-                            {s.reference}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span className="update-chip">{subscriberKind(s)}</span>
+                        <CellStack
+                          primary={
+                            <a
+                              className="notify-name"
+                              href={subscriberHref(s.id)}
+                            >
+                              {s.name || "Unnamed"}
+                            </a>
+                          }
+                          lines={[
+                            { label: "Kind", value: subscriberKind(s) },
+                            { label: "Reference", value: s.reference },
+                          ]}
+                        />
                       </td>
                       <td>{contactsText(s, sum)}</td>
                       <td className={sum?.quietHours ? "" : "muted"}>
@@ -406,6 +416,7 @@ function SubscriberDialog({
           />
         </Field>
         <Field
+          helpDoc="notify"
           label="Reference"
           hint="Optional. Your own ID for them, such as a customer number. Search finds it."
         >
@@ -416,6 +427,7 @@ function SubscriberDialog({
           />
         </Field>
         <Field
+          helpDoc="notify"
           label="Language"
           hint="Optional. A language tag such as en-GB, kept with the subscriber."
         >
@@ -426,6 +438,7 @@ function SubscriberDialog({
           />
         </Field>
         <Field
+          helpDoc="notify"
           label="Time Zone"
           hint="For their quiet hours and daily digests. Default UTC."
         >
@@ -856,6 +869,7 @@ function AudienceDialog({
         )}
         {kind === "group" && (
           <Field
+            helpDoc="notify"
             label="Group"
             hint={`Everyone in the ${currentEdition().product} group.`}
           >
@@ -876,6 +890,7 @@ function AudienceDialog({
         )}
         {kind === "oncall" && (
           <Field
+            helpDoc="notify"
             label="Schedule"
             hint="Whoever is on call when an event arrives."
           >
@@ -1119,7 +1134,7 @@ function SubscriberPage({
                   ],
                   [
                     "Added",
-                    new Date(sub.createdAt).toLocaleDateString(undefined, {
+                    formatDate(sub.createdAt, {
                       day: "numeric",
                       month: "short",
                       year: "numeric",
@@ -1294,7 +1309,7 @@ function ExternalMethods({
                       {off ? (
                         <Status tone="unknown">
                           Unsubscribed{" "}
-                          {new Date(off).toLocaleDateString(undefined, {
+                          {formatDate(off, {
                             day: "numeric",
                             month: "short",
                           })}
@@ -1352,10 +1367,10 @@ function ExternalMethods({
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad help-text">
+      <HelpTip doc="notify" className="muted notify-small notify-pad">
         Only a masked hint of each address is shown. Messages to {sub.name} end
         with an Unsubscribe link for the method they went to.
-      </p>
+      </HelpTip>
       {adding && (
         <AddContact
           base={base}
@@ -1383,7 +1398,7 @@ function ExternalMethods({
         <Modal title="Resubscribe?" onClose={() => setResubscribing(null)}>
           <p>
             {sub.name} unsubscribed {resubscribing.method.label} themselves on{" "}
-            {new Date(resubscribing.at).toLocaleDateString(undefined, {
+            {formatDate(resubscribing.at, {
               day: "numeric",
               month: "short",
             })}
@@ -1473,9 +1488,9 @@ function PersonMethods({ sub, admin }: { sub: Subscriber; admin: boolean }) {
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad help-text">
+      <HelpTip doc="notify" className="muted notify-small notify-pad">
         {sub.name} sets these on My Notifications and My On-Call.
-      </p>
+      </HelpTip>
     </Panel>
   );
 }
@@ -1541,11 +1556,11 @@ function SubscriberPreferences({
       <Panel title="Preferences" flush>
         <ReadOnlyPreferences prefs={saved} />
         <p className="muted notify-small notify-pad">
-          <span className="help-text">
+          <HelpTip as="span" doc="notify">
             {sub.kind === "user"
               ? `${sub.name} sets these on My Notifications.`
               : "Only administrators change an external subscriber's preferences."}{" "}
-          </span>
+          </HelpTip>
           Quiet Hours:{" "}
           {saved.quietHours
             ? `${saved.quietHours.start}–${saved.quietHours.end}`
@@ -1595,7 +1610,7 @@ function SubscriberPreferences({
           <thead>
             <tr>
               <th scope="col">Event Types</th>
-              <th scope="col">Minimum Level</th>
+              <LevelDigestHeader />
               {formats
                 .filter((f) => f.id !== "inbox")
                 .map((f) => (
@@ -1603,7 +1618,6 @@ function SubscriberPreferences({
                     {f.label}
                   </th>
                 ))}
-              <th scope="col">Digest</th>
               <th scope="col">
                 <span className="sr-only">Actions</span>
               </th>
@@ -1809,10 +1823,10 @@ function Deliveries({ sub }: { sub: Subscriber }) {
           </table>
         </TableWrap>
       )}
-      <p className="muted notify-small notify-pad help-text">
+      <HelpTip doc="notify" className="muted notify-small notify-pad">
         The last 200 messages to {sub.name}'s contact methods. Inbox messages
         are on their bell.
-      </p>
+      </HelpTip>
     </Panel>
   );
 }

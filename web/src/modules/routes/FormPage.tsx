@@ -193,6 +193,7 @@ export function FormPage() {
               />
               {parts!.files.map((f) => (
                 <Field
+                  helpDoc="routes"
                   key={f.name}
                   label={f.title + (f.required ? " (required)" : "")}
                   hint={f.description}

@@ -11,6 +11,7 @@ import {
   SectionTitle,
 } from "../../components/ui";
 import { Panel, Status, type Tone } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 type Connection = {
   id: string;
@@ -123,11 +124,11 @@ function ConnectionForm({
       wide
     >
       <form onSubmit={save}>
-        <p className="muted help-text">
+        <HelpTip doc="aci" className="muted">
           Use a service principal (app registration) with the Contributor role,
           or a custom role allowing Microsoft.ContainerInstance, on the resource
           groups you deploy to.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         <div className="form-grid">
           <Field label="Name">
@@ -162,6 +163,7 @@ function ConnectionForm({
             />
           </Field>
           <Field
+            helpDoc="aci"
             label="Client secret"
             hint={
               connection.hasSecret
@@ -414,6 +416,7 @@ function GroupForm({
                 />
               </Field>
               <Field
+                helpDoc="aci"
                 label="Secure variables"
                 hint="Azure keeps these hidden; they are not stored in WeManageIt."
               >
@@ -582,6 +585,7 @@ export default function AzureContainers({ user }: { user: User }) {
   return (
     <>
       <SectionTitle
+        helpDoc="aci"
         eyebrow="CLOUD CONTAINERS"
         title="Azure Container Instances"
         description="Run containers in Azure without servers to manage, next to the rest of your fleet."
@@ -617,10 +621,10 @@ export default function AzureContainers({ user }: { user: User }) {
             ) : undefined
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="aci">
             Connect a subscription with a service principal to manage container
             groups and read their logs.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <>

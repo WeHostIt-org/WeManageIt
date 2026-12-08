@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
+import { HelpTip } from "./HelpTip";
 import { parseBlock } from "../modules/agents/agentOptions";
 import { splitRequestId } from "../lib/api";
 import { fieldErrorEvent, relayTarget } from "../lib/formErrors";
@@ -181,6 +182,7 @@ export function Field({
   keepHint,
   error,
   onEdit,
+  helpDoc,
 }: {
   label: string;
   children: ReactNode;
@@ -190,6 +192,8 @@ export function Field({
   error?: string;
   // onEdit runs when the person changes the control (it clears error).
   onEdit?: () => void;
+  // helpDoc is a long hint's help topic (lib/help-docs).
+  helpDoc?: string;
 }) {
   const id = useId();
   const wrap = useRef<HTMLDivElement>(null);
@@ -201,6 +205,10 @@ export function Field({
   const edited = useRef(new WeakSet<EventTarget>());
   const shown = error || relayed || checked;
   const errorId = id + "-error";
+  // A hint of eight words or more is help: hidden unless Help is on, and
+  // shown by the "?" beside the label (HelpTip).
+  const longHint = !!hint && !keepHint && hint.trim().split(/\s+/).length >= 8;
+  const labelRow = useRef<HTMLDivElement>(null);
   const child = isValidElement(children)
     ? (children as ReactElement<{
         id?: string;
@@ -289,6 +297,18 @@ export function Field({
       else control.setAttribute("aria-describedby", before);
     };
   }, [direct, shown, errorId]);
+  const labelEl = (
+    <label htmlFor={id}>
+      {label}
+      {marked && (
+        // A natively required control is announced as required already.
+        <span className="field-required" aria-hidden={native || undefined}>
+          {" "}
+          Required
+        </span>
+      )}
+    </label>
+  );
   return (
     <div
       className={shown ? "field field-invalid" : "field"}
@@ -296,16 +316,14 @@ export function Field({
       onInput={edit}
       onChange={edit}
     >
-      <label htmlFor={id}>
-        {label}
-        {marked && (
-          // A natively required control is announced as required already.
-          <span className="field-required" aria-hidden={native || undefined}>
-            {" "}
-            Required
-          </span>
-        )}
-      </label>
+      {longHint ? (
+        // A long hint is help (HelpTip): its "?" shares the label's line.
+        <div className="field-label-row" ref={labelRow}>
+          {labelEl}
+        </div>
+      ) : (
+        labelEl
+      )}
       {child
         ? cloneElement(child, {
             id,
@@ -324,17 +342,18 @@ export function Field({
           <span>{shown}</span>
         </small>
       )}
-      {hint && (
-        <small
+      {longHint ? (
+        <HelpTip
+          as="small"
           id={id + "-hint"}
-          className={
-            !keepHint && hint.trim().split(/\s+/).length >= 8
-              ? "help-text"
-              : undefined
-          }
+          doc={helpDoc}
+          label={label}
+          anchor={labelRow}
         >
           {hint}
-        </small>
+        </HelpTip>
+      ) : (
+        hint && <small id={id + "-hint"}>{hint}</small>
       )}
     </div>
   );
@@ -607,6 +626,7 @@ export function SectionTitle({
   description,
   action,
   keepDescription,
+  helpDoc,
 }: {
   eyebrow: string;
   title: string;
@@ -614,14 +634,18 @@ export function SectionTitle({
   action?: ReactNode;
   // keepDescription shows a description that is data (counts), not help.
   keepDescription?: boolean;
+  // helpDoc is the description's help topic (lib/help-docs).
+  helpDoc?: string;
 }) {
   return (
     <div className="section-title">
       <div>
         <h1>{title}</h1>
-        <p className={keepDescription ? undefined : "help-text"}>
-          {description}
-        </p>
+        {keepDescription ? (
+          <p>{description}</p>
+        ) : (
+          <HelpTip doc={helpDoc}>{description}</HelpTip>
+        )}
       </div>
       {action}
     </div>

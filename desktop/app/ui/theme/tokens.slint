@@ -58,8 +58,11 @@ export global Tokens {
     out property <color> sidebar-hover-bg: #242c33;
     out property <color> sidebar-count-bg: #29353d;
     out property <color> sidebar-count-ink: #e5edf3;
-    out property <length> sidebar-width: 258px;
-    out property <length> sidebar-padding: 16px;
+    // The collapsed sidebar is a rail of icons (AppState.sidebar-collapsed,
+    // set by the window).
+    in-out property <bool> sidebar-collapsed;
+    out property <length> sidebar-width: sidebar-collapsed ? 72px : 258px;
+    out property <length> sidebar-padding: sidebar-collapsed ? 10px : 16px;
     out property <length> nav-height: scaled(compact ? 36px : 44px);
     out property <length> nav-font: scaled(16px);
     out property <int> nav-weight: 500;

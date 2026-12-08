@@ -12,6 +12,7 @@ import { confirmAction } from "../../../components/ConfirmDialog";
 import { Ago, Panel, ResourceHeader } from "../../../components/workspace";
 import { download, hashParams, toCSV, type Frame } from "./api";
 import { useLoad, Viz } from "./common";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Snapshot = {
   id: string;
@@ -144,10 +145,10 @@ function SnapshotList({ admin }: { admin: boolean }) {
         </label>
         <button type="submit">Open</button>
       </form>
-      <p className="muted ox-small help-text">
+      <HelpTip doc="observe" className="muted ox-small">
         Snapshot keys are stored only as a digest, so a snapshot opens from the
         link it was shared with.
-      </p>
+      </HelpTip>
       {list.data && list.data.length === 0 && (
         <Empty title="No Snapshots">
           Share a dashboard's snapshot from its Share menu.
@@ -290,10 +291,10 @@ function SnapshotView({
       {data && (
         <p className="ox-note" role="note">
           This snapshot holds data as it was when taken.
-          <span className="help-text">
+          <HelpTip as="span" doc="observe">
             {" "}
             Everyone signed in with the link sees the same data.
-          </span>
+          </HelpTip>
         </p>
       )}
       <div className="ox-snapshot-grid">

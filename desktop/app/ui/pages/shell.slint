@@ -10,6 +10,7 @@ import { Button, Panel, Heading, Body, Small, Wordmark, SectionLabel, NavItem, D
 import { ListPage } from "list.slint";
 import { SearchPanel } from "menus.slint";
 import { AppearancePage } from "appearance.slint";
+import { SectionsPage } from "sections.slint";
 import { AppState, Section } from "../state.slint";
 import { TopProgress } from "../components/loading.slint";
 
@@ -129,10 +130,27 @@ component TopBar inherits Rectangle {
         padding-left: Tokens.topbar-padding;
         padding-right: Tokens.topbar-padding;
         spacing: 20px;
+        // Collapses the sidebar to a rail of icons and expands it again,
+        // as the web's button at the top left (sections.rs saves it).
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: AppState.sidebar-collapsed ? AppState.panel-open-icon : AppState.panel-close-icon;
+                label: AppState.sidebar-collapsed ? "Expand Sidebar" : "Collapse Sidebar";
+                accessible-expandable: true;
+                accessible-expanded: !AppState.sidebar-collapsed;
+                clicked => {
+                    AppState.toggle-sidebar();
+                }
+            }
+        }
         // The Workspace Area switcher, as on the web.
         HorizontalLayout {
             spacing: 12px;
-            Text {
+            // The label gives way in a narrow window (1280 and under), so
+            // the bar, and the page under it, never scroll sideways; the
+            // switcher still names itself to screen readers.
+            if Tokens.window-width >= 1360px: Text {
                 text: "Workspace area";
                 color: Graphite.secondary;
                 font-size: Tokens.small-font;
@@ -210,7 +228,7 @@ component TopBar inherits Rectangle {
             max-width: 680px;
             // An edition without search keeps the space and hides the box.
             search-box := Rectangle {
-                min-width: 240px;
+                min-width: 180px;
                 height: Tokens.search-height;
                 visible: AppState.search-served;
                 keys := FocusScope {
@@ -557,7 +575,7 @@ component Sidebar inherits Rectangle {
     // The arrow keys move the focus down the whole list (the area's pages,
     // its Plugins, then Settings) without opening anything; Enter opens.
     property <int> cursor: -1;
-    property <int> total: AppState.nav-items.length + AppState.plugin-items.length + 1;
+    property <int> total: AppState.nav-items.length + AppState.plugin-items.length + (AppState.sec-any-hidden ? 2 : 1);
     function move(from: int, how: int) {
         cursor = how == 1 ? Math.mod(from + 1, total) : how == -1 ? Math.mod(from - 1 + total, total) : how == -2 ? 0 : total - 1;
         reveal-row(cursor);
@@ -578,11 +596,11 @@ component Sidebar inherits Rectangle {
             padding-left: 12px;
             alignment: center;
             spacing: 2px;
-            Wordmark {
+            if !AppState.sidebar-collapsed: Wordmark {
                 on-sidebar: true;
                 middle: AppState.edition-middle;
             }
-            if !AppState.edition-full: Rectangle {
+            if !AppState.edition-full && !AppState.sidebar-collapsed: Rectangle {
                 height: part.preferred-height;
                 accessible-role: AccessibleRole.button;
                 accessible-label: AppState.edition-product + ", Part Of WeManageIt: About";
@@ -605,7 +623,7 @@ component Sidebar inherits Rectangle {
             }
         }
         SectionLabel { text: AppState.nav-area; }
-        if AppState.nav-workspaces.length > 0: WorkspacePicker { }
+        if AppState.nav-workspaces.length > 0 && !AppState.sidebar-collapsed: WorkspacePicker { }
         // The list fills the space down to the Workspace group, as the
         // web's, and scrolls when it does not fit.
         slot := Rectangle {
@@ -655,13 +673,24 @@ component Sidebar inherits Rectangle {
         }
         SectionLabel { text: "Workspace"; }
         NavItem {
+            property <int> at: AppState.nav-items.length + AppState.plugin-items.length;
             text: "Settings";
             icon: AppState.settings-icon;
             active: AppState.settings-active;
+            wanted: root.cursor == self.at;
+            focused => { root.cursor = self.at; }
+            step(how) => { root.move(self.at, how); }
+            clicked => { AppState.choose-settings(); }
+        }
+        // When something is hidden, the Sections page is one click away.
+        if AppState.sec-any-hidden: NavItem {
+            text: "Show Hidden Sections";
+            icon: AppState.eye-off-icon;
+            active: AppState.section == Section.sections;
             wanted: root.cursor == root.total - 1;
             focused => { root.cursor = root.total - 1; }
             step(how) => { root.move(root.total - 1, how); }
-            clicked => { AppState.choose-settings(); }
+            clicked => { AppState.choose-section(Section.sections); }
         }
     }
     Rectangle {
@@ -868,7 +897,37 @@ component NotIncludedPage inherits VerticalLayout {
     Heading {
         text: AppState.not-included-page;
     }
-    Panel {
+    // An administrator hid the page for this person (sections.rs).
+    if AppState.not-included-hidden: Panel {
+        VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                Image {
+                    width: 20px;
+                    height: 20px;
+                    source: AppState.eye-off-icon;
+                    colorize: Graphite.foreground;
+                    accessible-role: AccessibleRole.none;
+                }
+                Text {
+                    text: "Hidden By Your Administrator";
+                    color: Graphite.foreground;
+                    font-size: Tokens.scaled(17px);
+                    font-weight: 700;
+                }
+            }
+            Body {
+                text: AppState.not-included-page + " is hidden for you.";
+            }
+            if AppState.help-choice: Body {
+                text: "Ask an administrator if you need it. Hiding changes what the app shows, not what you may do.";
+            }
+        }
+    }
+    if !AppState.not-included-hidden: Panel {
         VerticalLayout {
             padding: 20px;
             spacing: 12px;
@@ -982,11 +1041,56 @@ export component ShellPage inherits Rectangle {
                     vertical-stretch: 1;
                     padding: Tokens.page-padding;
                     padding-top: Tokens.page-padding-top;
+                    // A page reached while hidden in the person's sections
+                    // says so, with Show It (sections.rs).
+                    if AppState.sec-notice != "": Rectangle {
+                        height: notice.preferred-height;
+                        border-radius: Tokens.radius;
+                        border-width: 1px;
+                        border-color: Graphite.cyan.with-alpha(0.5);
+                        background: Graphite.selected;
+                        accessible-role: AccessibleRole.text;
+                        accessible-label: AppState.sec-notice;
+                        notice := HorizontalLayout {
+                            padding: 8px;
+                            padding-left: 14px;
+                            spacing: 12px;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: AppState.sec-notice;
+                                color: Graphite.foreground;
+                                vertical-alignment: center;
+                                accessible-role: AccessibleRole.none;
+                            }
+                            Button {
+                                text: "Show It";
+                                clicked => {
+                                    AppState.sec-show-it();
+                                }
+                            }
+                        }
+                    }
+                    if AppState.sec-notice != "": Rectangle {
+                        height: 12px;
+                    }
+                    if AppState.section == Section.sections: ScrollView {
+                        vertical-stretch: 1;
+                        content-width: self.visible-width;
+                        SectionsPage {
+                            width: parent.visible-width - 16px;
+                        }
+                    }
                     if (AppState.section == Section.overview || AppState.section == Section.infra || AppState.section == Section.environments || AppState.section == Section.servers || AppState.section == Section.server || AppState.section == Section.containers || AppState.section == Section.stacks || AppState.section == Section.stack || AppState.section == Section.images || AppState.section == Section.image-updates || AppState.section == Section.networks || AppState.section == Section.volumes || AppState.section == Section.hosts || AppState.section == Section.inventory || AppState.section == Section.hardware || AppState.section == Section.monitoring || AppState.section == Section.swarm || AppState.section == Section.kubernetes || AppState.section == Section.proxmox || AppState.section == Section.azure || AppState.section == Section.platform || AppState.section == Section.templates || AppState.section == Section.servicemap || AppState.section == Section.backups || AppState.section == Section.status || AppState.section == Section.incidents || AppState.section == Section.incident || AppState.section == Section.oncall || AppState.section == Section.changes || AppState.section == Section.approvals || AppState.section == Section.fleets || AppState.section == Section.catalog || AppState.section == Section.executions || AppState.section == Section.alerts || AppState.section == Section.notifications || AppState.section == Section.terminals): ListPage {
                         vertical-stretch: 1;
                     }
-                    if AppState.section == Section.appearance: AppearancePage {
+                    // Appearance is longer than the window with Date And Time.
+                    if AppState.section == Section.appearance: ScrollView {
                         vertical-stretch: 1;
+                        // Never sideways: the scroll bar takes room on the right.
+                        content-width: self.visible-width;
+                        appearance := AppearancePage {
+                            width: parent.visible-width - 16px;
+                        }
                     }
                     if AppState.section == Section.web: WebPage {
                         vertical-stretch: 1;

@@ -105,7 +105,7 @@ func (m *Module) reader(r *http.Request) func(Event) bool {
 		switch e.Kind {
 		case "job":
 			return u.Role == "admin" || (e.actor != "" && e.actor == u.ID)
-		case "api":
+		case "api", "state":
 			if v, ok := seen[e.ID]; ok && time.Since(v.at) < verdictTTL {
 				return v.ok
 			}

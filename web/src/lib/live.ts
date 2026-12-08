@@ -16,6 +16,9 @@ export type Change = { kind: string; id: string; resource?: string };
 export function changeKeys(c: Change): string[] {
   if (c.kind === "job")
     return c.resource ? ["job:" + c.id, "job@" + c.resource] : ["job:" + c.id];
+  // A Server's state changed (docs/CACHE.md): views follow it with the same
+  // api: key they follow its writes with.
+  if (c.kind === "state") return ["api:" + c.id, "state:" + c.id];
   return [c.kind + ":" + c.id];
 }
 
@@ -49,7 +52,11 @@ const hiddenGrace = 60_000;
 /** LiveFeed shares one event stream among a tab's views. */
 export class LiveFeed {
   status: FeedStatus = "off";
-  private listeners = new Set<{ keys: string[]; fire: () => void }>();
+  private listeners = new Set<{
+    keys: string[];
+    fire: () => void;
+    raw?: (batch: Change[]) => void;
+  }>();
   private watchers = new Set<(s: FeedStatus) => void>();
   private source: Source | null = null;
   private opened = false;
@@ -71,8 +78,8 @@ export class LiveFeed {
 
   /** subscribe calls fire when a change matches keys, and after the stream
    * missed changes; it returns the function that unsubscribes. */
-  subscribe(keys: string[], fire: () => void) {
-    const l = { keys, fire };
+  subscribe(keys: string[], fire: () => void, raw?: (batch: Change[]) => void) {
+    const l = { keys, fire, raw };
     this.listeners.add(l);
     if (!this.source && !this.o.hidden()) this.connect();
     return () => {
@@ -83,6 +90,13 @@ export class LiveFeed {
       // nothing to catch up on: the views that subscribe then load afresh.
       this.opened = false;
     };
+  }
+
+  /** subscribeAll hands fn every batch of changes, and null when changes
+   * may have been missed (a resync or a reopened stream). The page cache
+   * (lib/pagecache.ts) follows the stream this way. */
+  subscribeAll(fn: (batch: Change[] | null) => void) {
+    return this.subscribe([], () => fn(null), fn);
   }
 
   /** watch calls fn with the stream's status now and when it changes. */
@@ -105,6 +119,7 @@ export class LiveFeed {
   private changed(batch: Change[]) {
     const keys = batch.flatMap(changeKeys);
     this.listeners.forEach((l) => {
+      if (l.raw) return l.raw(batch);
       if (l.keys.some((k) => keys.some((c) => matches(k, c)))) l.fire();
     });
   }
@@ -175,7 +190,8 @@ export class LiveFeed {
 }
 
 let shared: LiveFeed | null = null;
-function feed() {
+/** feed is the tab's one shared stream. */
+export function feed() {
   if (!shared)
     shared = new LiveFeed({
       open: (url) =>

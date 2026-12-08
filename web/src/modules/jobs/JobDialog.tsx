@@ -18,6 +18,8 @@ import {
   type Link,
 } from "./model";
 import { LogView } from "./LogView";
+import { formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const tone = (job: Job) =>
   job.resolvedAt
@@ -160,22 +162,20 @@ export function JobDialog({
             <Facts
               className="job-times"
               items={[
-                ["Queued", new Date(job.createdAt).toLocaleString()],
+                ["Queued", formatDateTime(job.createdAt)],
                 [
                   "Started",
                   job.startedAt
-                    ? new Date(job.startedAt).toLocaleString()
+                    ? formatDateTime(job.startedAt)
                     : job.runAfter
                       ? "Waiting until " +
-                        new Date(job.runAfter).toLocaleTimeString() +
+                        formatTime(job.runAfter) +
                         " (debounced)"
                       : "Not started",
                 ],
                 [
                   "Finished",
-                  job.finishedAt
-                    ? new Date(job.finishedAt).toLocaleString()
-                    : "—",
+                  job.finishedAt ? formatDateTime(job.finishedAt) : "—",
                 ],
                 ["Duration", duration(job)],
                 ["Peak memory", memory(job.peakMemory)],
@@ -284,7 +284,7 @@ export function JobDialog({
                 {job.resolvedAt ? (
                   <p>
                     <CheckCircle2 size={16} /> Resolved by {job.resolvedBy} on{" "}
-                    {new Date(job.resolvedAt).toLocaleString()}
+                    {formatDateTime(job.resolvedAt)}
                     {job.resolution ? ": " + job.resolution : ""}{" "}
                     <button
                       className="text-button"
@@ -307,10 +307,10 @@ export function JobDialog({
                     </button>
                   </div>
                 )}
-                <small className="muted help-text">
+                <HelpTip as="small" doc="jobs" className="muted">
                   Resolving keeps the run's outcome; it marks the failure as
                   handled.
-                </small>
+                </HelpTip>
               </section>
             )}
             {!active(job) && (
@@ -328,7 +328,7 @@ export function JobDialog({
                 ) : links.length > 0 ? (
                   <p className="muted">
                     Shared publicly by {links[0].createdBy} until{" "}
-                    {new Date(links[0].expiresAt).toLocaleString()}.
+                    {formatDateTime(links[0].expiresAt)}.
                   </p>
                 ) : null}
                 <div className="form-actions">

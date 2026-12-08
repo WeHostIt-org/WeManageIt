@@ -5,6 +5,7 @@ import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { useFormErrors } from "../../lib/formErrors";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 type Mail = {
   host: string;
@@ -85,10 +86,10 @@ export function MailServer() {
         <Mail size={20} />
         Mail Server
       </h3>
-      <p className="muted help-text">
+      <HelpTip className="muted">
         Account email, such as password reset links, is sent through this SMTP
         server.
-      </p>
+      </HelpTip>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} stay />
       {notice && <p role="status">{notice}</p>}

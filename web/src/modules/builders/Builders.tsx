@@ -17,6 +17,7 @@ import {
   useResourceDetails,
 } from "../resources/Resources";
 import { poll } from "../../lib/poll";
+import { HelpTip } from "../../components/HelpTip";
 
 export type AWSConfig = {
   region: string;
@@ -124,7 +125,7 @@ export function RunsOn({
   onChange: (environmentId: string, builderId: string) => void;
 }) {
   return (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="builders" label={label} hint={hint}>
       <select
         value={builderId ? "builder:" + builderId : environmentId}
         onChange={(e) => {
@@ -247,10 +248,10 @@ function BuilderForm({
           <>
             <fieldset className="registry-scope">
               <legend>Servers</legend>
-              <p className="help-text">
+              <HelpTip doc="builders">
                 Each run takes the least busy online Server with a free slot.
                 Checkouts need Servers that run the agent.
-              </p>
+              </HelpTip>
               {docker.map((e) => (
                 <label className="check" key={e.id}>
                   <input
@@ -286,10 +287,10 @@ function BuilderForm({
           </>
         ) : (
           <>
-            <p className="muted help-text">
+            <HelpTip doc="builders" className="muted">
               Each run launches one instance, does the work and is then
               terminated. Instances also shut down after the time limit.
-            </p>
+            </HelpTip>
             <div className="form-grid">
               <Field label="Region">
                 <input
@@ -308,6 +309,7 @@ function BuilderForm({
                 />
               </Field>
               <Field
+                helpDoc="builders"
                 label="Secret access key"
                 hint={
                   aws.hasSecret
@@ -324,6 +326,7 @@ function BuilderForm({
                 />
               </Field>
               <Field
+                helpDoc="builders"
                 label="Image (AMI)"
                 hint="Amazon Linux, Ubuntu or Debian work; Docker is installed when missing."
               >
@@ -367,6 +370,7 @@ function BuilderForm({
                 />
               </Field>
               <Field
+                helpDoc="builders"
                 label="Instance profile"
                 hint="Optional IAM role, such as for pushing to ECR."
               >
@@ -466,6 +470,7 @@ function BuilderForm({
               </Field>
             </div>
             <Field
+              helpDoc="builders"
               label="Core CA (PEM)"
               hint="For a private or generated certificate on Core."
             >
@@ -477,6 +482,7 @@ function BuilderForm({
               />
             </Field>
             <Field
+              helpDoc="builders"
               label="Setup script"
               hint="Runs as root before the agent starts, such as docker login for a private agent image."
             >
@@ -586,6 +592,7 @@ export default function Builders({
   return (
     <>
       <SectionTitle
+        helpDoc="builders"
         eyebrow="BUILD CAPACITY"
         title="Build Runners"
         description="Run image builds and checkouts on a pool of your Servers, or on temporary AWS instances that are removed afterwards."
@@ -608,10 +615,10 @@ export default function Builders({
             </button>
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="builders">
             A Build Runner spreads builds and checkouts across several Servers,
             or launches a temporary AWS instance for each run.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <div className="git-grid">

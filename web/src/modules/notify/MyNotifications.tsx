@@ -31,6 +31,9 @@ import {
 } from "./myModel";
 import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
+import { formatDateTime, inWeekOrder, shownZone } from "../../lib/datetime";
+import { sectionView, visible } from "../../lib/sections";
+import { HelpTip } from "../../components/HelpTip";
 
 // MyNotifications is everyone's own page (docs/NOTIFICATIONS.md#the-inbox-and-my-notifications):
 // contact methods (the same as My On-call's), quiet hours, preferences by
@@ -160,7 +163,7 @@ export function MyNotifications() {
             {muted && saved?.mutedUntil && (
               <Status tone="warn">
                 Muted until{" "}
-                {new Date(saved.mutedUntil).toLocaleString([], {
+                {formatDateTime(saved.mutedUntil, {
                   weekday: "short",
                   hour: "2-digit",
                   minute: "2-digit",
@@ -240,10 +243,10 @@ export function MyNotifications() {
                   </Button>
                 </div>
               ))}
-              <p className="muted notify-small help-text">
+              <HelpTip doc="notify" className="muted notify-small">
                 The same contact methods page you about incidents; remove or set
                 their paging on My On-Call.
-              </p>
+              </HelpTip>
             </div>
             <QuietHoursField
               value={draft.quietHours}
@@ -274,13 +277,12 @@ export function MyNotifications() {
                 <thead>
                   <tr>
                     <th scope="col">Event Types</th>
-                    <th scope="col">Minimum Level</th>
+                    <LevelDigestHeader />
                     {formats.map((f) => (
                       <th scope="col" key={f.id} title={f.about}>
                         {f.label}
                       </th>
                     ))}
-                    <th scope="col">Digest</th>
                     <th scope="col">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -312,15 +314,14 @@ export function MyNotifications() {
                 </tbody>
               </table>
             </TableWrap>
-            <p
-              className={
-                "muted notify-small notify-my-foot" +
-                (saved.requiredRoutes.length > 0 ? "" : " help-text")
-              }
+            <HelpTip
+              doc="notify"
+              keep={saved.requiredRoutes.length > 0}
+              className="muted notify-small notify-my-foot"
             >
-              <span className="help-text">
+              <HelpTip as="span" doc="notify">
                 Critical events are never held for a digest or quiet hours.
-              </span>
+              </HelpTip>
               {saved.requiredRoutes.length > 0 && (
                 <>
                   {" "}
@@ -329,7 +330,7 @@ export function MyNotifications() {
                   past your minimum level and mute, by the methods you tick.
                 </>
               )}
-            </p>
+            </HelpTip>
           </Panel>
         </div>
       )}
@@ -401,6 +402,19 @@ export function MyNotifications() {
   );
 }
 
+/** LevelDigestHeader heads the column that stacks a row's Minimum Level
+ * select over its Digest select (PreferenceLine), in that order. */
+export function LevelDigestHeader() {
+  return (
+    <th scope="col" aria-label="Minimum Level and Digest">
+      <span className="stacked-header">
+        <span>Minimum Level</span>
+        <span>Digest</span>
+      </span>
+    </th>
+  );
+}
+
 export function PreferenceLine({
   row,
   def,
@@ -434,20 +448,36 @@ export function PreferenceLine({
         )}
       </th>
       <td>
-        <select
-          aria-label={`Minimum level for ${name}`}
-          value={row.minLevel}
-          onChange={(e) =>
-            onChange({ ...row, minLevel: e.target.value as Level | "" })
-          }
-        >
-          {!isDefault && <option value="">Default</option>}
-          {(Object.keys(levelLabels) as Level[]).map((l) => (
-            <option key={l} value={l}>
-              {levelLabels[l]}
-            </option>
-          ))}
-        </select>
+        <span className="cell-stack notify-level-digest">
+          <select
+            aria-label={`Minimum level for ${name}`}
+            value={row.minLevel}
+            onChange={(e) =>
+              onChange({ ...row, minLevel: e.target.value as Level | "" })
+            }
+          >
+            {!isDefault && <option value="">Default</option>}
+            {(Object.keys(levelLabels) as Level[]).map((l) => (
+              <option key={l} value={l}>
+                {levelLabels[l]}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={`Digest for ${name}`}
+            value={row.digest}
+            onChange={(e) =>
+              onChange({ ...row, digest: e.target.value as Digest | "" })
+            }
+          >
+            {!isDefault && <option value="">Default</option>}
+            {(Object.keys(digestLabels) as Digest[]).map((d) => (
+              <option key={d} value={d}>
+                {digestLabels[d]}
+              </option>
+            ))}
+          </select>
+        </span>
       </td>
       {formats
         .filter((f) => !noInbox || f.id !== "inbox")
@@ -466,22 +496,6 @@ export function PreferenceLine({
             </td>
           );
         })}
-      <td>
-        <select
-          aria-label={`Digest for ${name}`}
-          value={row.digest}
-          onChange={(e) =>
-            onChange({ ...row, digest: e.target.value as Digest | "" })
-          }
-        >
-          {!isDefault && <option value="">Default</option>}
-          {(Object.keys(digestLabels) as Digest[]).map((d) => (
-            <option key={d} value={d}>
-              {digestLabels[d]}
-            </option>
-          ))}
-        </select>
-      </td>
       <td>
         {onRemove && (
           <button
@@ -509,16 +523,16 @@ export function QuietHoursField({
   onEdit: () => void;
   onChange: (q: QuietHours | null) => void;
 }) {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const zone = shownZone() || "UTC";
   if (!editing)
     return (
       <div className="notify-my-quiet">
         <div>
           <strong>Quiet Hours</strong>
           <div>{quietText(value)}</div>
-          <p className="muted notify-small help-text">
+          <HelpTip doc="notify" className="muted notify-small">
             Critical notifications still arrive unless a route says otherwise.
-          </p>
+          </HelpTip>
         </div>
         <button type="button" className="small" onClick={onEdit}>
           Edit
@@ -562,7 +576,7 @@ export function QuietHoursField({
           <div className="field">
             <span className="field-label">Days</span>
             <div className="notify-days" role="group" aria-label="Days">
-              {dayNames.map((d, i) => (
+              {inWeekOrder(dayNames).map(([d, i]) => (
                 <label key={d} className="notify-day">
                   <input
                     type="checkbox"
@@ -582,6 +596,7 @@ export function QuietHoursField({
             </div>
           </div>
           <Field
+            helpDoc="notify"
             label="Time Zone"
             hint="Messages are held until the quiet hours end, then sent. Critical notifications still arrive."
           >
@@ -676,8 +691,16 @@ export function AddRow({
     [types, setTypes] = useState<string[]>([]),
     [error, setError] = useState("");
   useEffect(() => {
-    api<{ key: string }[]>("/notify/event-types")
-      .then((list) => setTypes(list.map((t) => t.key)))
+    // Types from sections the person does not see are not offered
+    // (lib/sections.ts); only their critical events reach them.
+    api<{ key: string; section?: string }[]>("/notify/event-types")
+      .then((list) =>
+        setTypes(
+          list
+            .filter((t) => visible(sectionView(), t.section ?? ""))
+            .map((t) => t.key),
+        ),
+      )
       .catch(() => setTypes([]));
   }, []);
   return (
@@ -713,10 +736,10 @@ export function AddRow({
           ))}
         </datalist>
         <ErrorBox error={error} />
-        <p className="muted notify-small help-text">
+        <HelpTip doc="notify" className="muted notify-small">
           The new row starts as a copy of Default, so nothing changes until a
           box is changed.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

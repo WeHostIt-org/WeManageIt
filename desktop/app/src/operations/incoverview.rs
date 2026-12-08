@@ -89,7 +89,7 @@ fn duration(x: f64) -> String {
 /// "11/25/2026, 12:44:14 AM": the web's toLocaleString (en-US, local).
 pub(crate) fn us_long(t: &str) -> String {
     let Some(x) = crate::operations::secs(t) else { return t.to_string() };
-    let s = crate::operations::oncall::stamp(x + wmi_desktop_platform::utc_offset_minutes() as i64 * 60);
+    let s = crate::operations::oncall::stamp(x + crate::datetime::offset_minutes() as i64 * 60);
     let (y, m, d) = (&s[0..4], s[5..7].parse::<u32>().unwrap_or(1), s[8..10].parse::<u32>().unwrap_or(1));
     let h = s[11..13].parse::<u32>().unwrap_or(0);
     let (h12, ap) = (if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" });

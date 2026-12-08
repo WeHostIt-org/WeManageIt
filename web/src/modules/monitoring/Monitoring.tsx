@@ -20,6 +20,7 @@ import {
 import { bytes } from "../hosts/Hosts";
 import { useTheme, readingFontSize } from "../../lib/theme";
 import { poll } from "../../lib/poll";
+import { formatDateTime, formatTime } from "../../lib/datetime";
 
 // Categorical slots in fixed order (validated for adjacent CVD separation on
 // white, and the dark steps on the dark card surface). Colors follow the
@@ -75,8 +76,8 @@ type Line = {
   points: { at: number; value: number }[];
 };
 function time(at: number, range: Range) {
-  return new Date(at).toLocaleString(
-    undefined,
+  return formatDateTime(
+    at,
     range === "7d" || range === "30d"
       ? { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
       : { hour: "2-digit", minute: "2-digit" },
@@ -513,7 +514,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
                   <span>
                     <strong>{a.environment}</strong> {a.resource} at{" "}
                     {pct(a.value)} (threshold {pct(a.threshold)}) since{" "}
-                    {new Date(a.startedAt).toLocaleString()}
+                    {formatDateTime(a.startedAt)}
                   </span>
                 </div>
               ))}
@@ -547,7 +548,7 @@ export default function Monitoring({ admin }: { admin: boolean }) {
                       <h3>{s.name}</h3>
                       <small>
                         {l
-                          ? "Updated " + new Date(l.at).toLocaleTimeString()
+                          ? "Updated " + formatTime(l.at)
                           : s.supported
                             ? "Waiting for the first sample"
                             : "Direct connection"}

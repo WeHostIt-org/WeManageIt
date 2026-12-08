@@ -1,0 +1,383 @@
+// Sections: which workspaces and pages a person sees. SectionsPreferences
+// is the person's own Show or Hide for each (Your Account);
+// SectionPolicies is the administrator's master control (Identity &
+// Access): Always Shown, Always Hidden or User's Choice for the instance,
+// a group or a person. Both read the catalogue from lib/sections.ts.
+// Hiding is a preference, not a permission.
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { EyeOff, Lock, PanelLeftClose } from "lucide-react";
+import { api, message } from "../../lib/api";
+import {
+  lockOf,
+  lockReason,
+  offeredPages,
+  saveSections,
+  sectionCatalogue,
+  useSectionView,
+  visible,
+  type SectionMode,
+  type SectionPolicy,
+  type SectionView,
+} from "../../lib/sections";
+import { areaTitle, navTitle, type Page } from "../../lib/workspaces";
+import { ErrorBox, Field, TableWrap } from "../../components/ui";
+import { useSettingsCard } from "./shell";
+import { HelpTip } from "../../components/HelpTip";
+
+// The catalogue for the pages this person's navigation offers; every page
+// when App has not said (Settings opened before the app drew).
+function useCatalogue() {
+  return useMemo(() => {
+    const pages = offeredPages();
+    return sectionCatalogue(pages.length ? pages : undefined);
+  }, []);
+}
+
+// SectionSwitch is one Show or Hide switch, locked when an administrator
+// decided.
+function SectionSwitch({
+  label,
+  shown,
+  locked,
+  onChange,
+}: {
+  label: string;
+  shown: boolean;
+  locked?: string;
+  onChange: (shown: boolean) => void;
+}) {
+  return (
+    <label className={"section-switch" + (locked ? " locked" : "")}>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={shown}
+        disabled={!!locked}
+        aria-describedby={undefined}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span className="section-name">{label}</span>
+      <span className="section-state">
+        {locked && <Lock size={14} aria-hidden="true" />}
+        {shown ? "Shown" : "Hidden"}
+      </span>
+      {locked && <span className="section-lock muted">{locked}</span>}
+    </label>
+  );
+}
+
+/** SectionsPreferences is the person's own sections, saved as they
+ * switch. */
+export function SectionsPreferences() {
+  const view = useSectionView();
+  const catalogue = useCatalogue();
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [undo, setUndo] = useState<string[] | null>(null);
+  useSettingsCard("sections", ["api:/me/sections"], () => {}, false);
+  async function save(hidden: string[], note: string, previous?: string[]) {
+    setError("");
+    try {
+      await saveSections({ hidden, sidebarCollapsed: view.sidebarCollapsed });
+      setStatus(note);
+      setUndo(previous ?? null);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  function toggle(key: string, name: string, show: boolean) {
+    const before = view.hidden;
+    const hidden = show
+      ? before.filter((k) => k !== key)
+      : [...before.filter((k) => k !== key), key];
+    void save(hidden, (show ? "Showing " : "Hidden: ") + name + ".", before);
+  }
+  const lockText = (key: string) => {
+    const l = lockOf(view, key);
+    return l ? lockReason(l) : undefined;
+  };
+  const hiddenNow = catalogue.some(
+    (e) => !visible(view, e.key) || e.pages.some((p) => !visible(view, p.key)),
+  );
+  return (
+    <section className="panel sections-settings" aria-labelledby="sections">
+      <h3 id="sections">
+        <EyeOff size={20} aria-hidden="true" />
+        Sections
+      </h3>
+      <HelpTip doc="settings.sections" className="muted">
+        Hidden workspaces and pages leave the sidebar, search, widgets and
+        notifications. Critical alerts sent to you still arrive. Links to a
+        hidden page still open it.
+      </HelpTip>
+      <ErrorBox error={error} />
+      <div className="sections-actions">
+        <span className="muted" role="status">
+          {status}
+        </span>
+        {undo && (
+          <button
+            type="button"
+            onClick={() => void save(undo, "Undone.", undefined)}
+          >
+            Undo
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!view.hidden.length}
+          onClick={() =>
+            void save([], "Every section you hid is shown again.", view.hidden)
+          }
+        >
+          Show All Sections
+        </button>
+      </div>
+      {!hiddenNow && <p className="muted">Nothing is hidden.</p>}
+      <div className="sections-list">
+        {catalogue.map((e) => {
+          const wsShown = visible(view, e.key);
+          return (
+            <fieldset key={e.key} className="sections-workspace">
+              <legend>
+                <SectionSwitch
+                  label={areaTitle(e.area)}
+                  shown={wsShown}
+                  locked={lockText(e.key)}
+                  onChange={(show) => toggle(e.key, areaTitle(e.area), show)}
+                />
+              </legend>
+              {wsShown && (
+                <div className="sections-pages">
+                  {e.pages.map((p) => (
+                    <SectionSwitch
+                      key={p.key}
+                      label={navTitle(p.page)}
+                      shown={visible(view, p.key)}
+                      locked={lockText(p.key)}
+                      onChange={(show) => toggle(p.key, navTitle(p.page), show)}
+                    />
+                  ))}
+                </div>
+              )}
+            </fieldset>
+          );
+        })}
+      </div>
+      <HelpTip doc="settings.sections" className="muted">
+        <PanelLeftClose size={14} aria-hidden="true" /> The button at the top
+        left collapses the sidebar to icons on every page.
+      </HelpTip>
+    </section>
+  );
+}
+
+type Target = { scope: "instance" | "group" | "user"; id: string };
+const modeNames: [SectionMode, string][] = [
+  ["choice", "User's Choice"],
+  ["shown", "Always Shown"],
+  ["hidden", "Always Hidden"],
+];
+
+/** SectionPolicies is the administrator's master control over sections,
+ * for the instance, a group or a person. */
+export function SectionPolicies({
+  people,
+}: {
+  people: { id: string; username: string }[];
+}) {
+  const catalogue = useMemo(() => sectionCatalogue(), []);
+  const [policies, setPolicies] = useState<SectionPolicy[] | null>(null);
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const [target, setTarget] = useState<Target>({ scope: "instance", id: "" });
+  const [form, setForm] = useState<Record<string, SectionMode>>({});
+  const [effective, setEffective] = useState<SectionView | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const saved = useMemo(() => {
+    const out: Record<string, SectionMode> = {};
+    for (const p of policies ?? [])
+      if (p.scope === target.scope && (p.scopeId ?? "") === target.id)
+        out[p.section] = p.mode;
+    return out;
+  }, [policies, target]);
+  const changed = Object.keys(form).filter(
+    (k) => (form[k] ?? "choice") !== (saved[k] ?? "choice"),
+  );
+  async function load() {
+    const [p, g] = await Promise.all([
+      api<{ policies: SectionPolicy[] }>("/sections/policies"),
+      api<{ id: string; name: string }[]>("/iam/groups").catch(() => []),
+    ]);
+    setPolicies(p.policies ?? []);
+    setGroups(g.map(({ id, name }) => ({ id, name })));
+  }
+  useEffect(() => {
+    void load().catch((e) => setError(message(e)));
+  }, []);
+  useEffect(() => setForm(saved), [saved]);
+  // For a person, what they see now, with every level applied.
+  useEffect(() => {
+    setEffective(null);
+    if (target.scope !== "user" || !target.id) return;
+    void api<SectionView>("/sections/people/" + target.id)
+      .then(setEffective)
+      .catch(() => {});
+  }, [target, policies]);
+  async function save() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const modes: Record<string, SectionMode> = {};
+      for (const k of changed) modes[k] = form[k] ?? "choice";
+      const p = await api<{ policies: SectionPolicy[] }>(
+        "/sections/policies",
+        "PUT",
+        { scope: target.scope, scopeId: target.id, modes },
+      );
+      setPolicies(p.policies ?? []);
+      setNotice("Saved.");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const counts = (scope: string, id: string) =>
+    (policies ?? []).filter((p) => p.scope === scope && p.scopeId === id)
+      .length;
+  const setNote = (n: number) => (n ? ` (${n} Set)` : "");
+  const pick = (
+    <Field label="Applies To">
+      <select
+        value={target.scope + ":" + target.id}
+        onChange={(e) => {
+          const [scope, id] = e.target.value.split(/:(.*)/s);
+          setTarget({ scope: scope as Target["scope"], id: id ?? "" });
+          setNotice("");
+        }}
+      >
+        <option value="instance:">
+          Everyone (Instance Default){setNote(counts("instance", ""))}
+        </option>
+        {groups.length > 0 && (
+          <optgroup label="Groups">
+            {groups.map((g) => (
+              <option key={g.id} value={"group:" + g.id}>
+                {g.name}
+                {setNote(counts("group", g.id))}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="People">
+          {people.map((u) => (
+            <option key={u.id} value={"user:" + u.id}>
+              {u.username}
+              {setNote(counts("user", u.id))}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+    </Field>
+  );
+  const row = (key: string, label: string, page: boolean) => {
+    const value = form[key] ?? "choice";
+    const sees = effective ? visible(effective, key) : undefined;
+    const lock = effective ? lockOf(effective, key) : undefined;
+    return (
+      <tr key={key} className={page ? "section-page-row" : "section-ws-row"}>
+        <th scope="row">{label}</th>
+        <td>
+          <select
+            aria-label={label}
+            value={value}
+            onChange={(e) =>
+              setForm({ ...form, [key]: e.target.value as SectionMode })
+            }
+          >
+            {modeNames.map(([m, name]) => (
+              <option key={m} value={m}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </td>
+        {effective && (
+          <td className="muted">
+            {sees ? "Sees it" : "Does not see it"}
+            {lock && lock.source !== "user" && (
+              <>
+                {" · "}
+                {lockReason(lock)
+                  .replace(" for you", "")
+                  .replace("your group", "group")
+                  .replace("your groups", "groups")}
+              </>
+            )}
+          </td>
+        )}
+      </tr>
+    );
+  };
+  return (
+    <section className="panel sections-policies" aria-labelledby="policies">
+      <h3 id="policies">
+        <Lock size={20} aria-hidden="true" />
+        Sections
+      </h3>
+      <HelpTip doc="settings.sections" className="muted">
+        A person's setting beats their groups', which beat the instance's. When
+        groups disagree, Always Shown wins. Hiding is not a permission: links
+        and the API still work for people who have access.
+      </HelpTip>
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="success" role="status">
+          {notice}
+        </div>
+      )}
+      {pick}
+      {policies === null ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <TableWrap label="Sections">
+          <table className="sections-table">
+            <thead>
+              <tr>
+                <th scope="col">Section</th>
+                <th scope="col">Setting</th>
+                {effective && <th scope="col">Result</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {catalogue.map((e) => (
+                <Fragment key={e.key}>
+                  {row(e.key, areaTitle(e.area), false)}
+                  {e.pages.map((p) =>
+                    row(p.key, navTitle(p.page as Page), true),
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
+      <div className="sections-actions">
+        <button
+          className="primary"
+          type="button"
+          disabled={busy || changed.length === 0}
+          onClick={() => void save()}
+        >
+          Save Sections
+        </button>
+        {changed.length > 0 && (
+          <span className="muted">{changed.length} changed</span>
+        )}
+      </div>
+    </section>
+  );
+}

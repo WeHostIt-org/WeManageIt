@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { HelpTip } from "../../../components/HelpTip";
 
 export const SearchContext = createContext("");
 
@@ -72,9 +73,8 @@ export function Section({
   );
 }
 
-// hintClass hides a long hint (8 or more words) with Help off, as Field does.
-const hintClass = (hint: string) =>
-  hint.trim().split(/\s+/).length >= 8 ? "help-text" : undefined;
+// longHint: a hint of 8 or more words is help (HelpTip), as in Field.
+const longHint = (hint: string) => hint.trim().split(/\s+/).length >= 8;
 
 // Opt is one labelled option; it hides when the search does not match.
 export function Opt({
@@ -90,12 +90,30 @@ export function Opt({
 }) {
   const search = useContext(SearchContext);
   const id = useId();
+  const labelRow = useRef<HTMLDivElement>(null);
   if (!matches(search, label, hint)) return null;
+  const long = !!hint && longHint(hint);
   return (
     <div className={"oe-opt" + (wide ? " wide" : "")}>
-      <label htmlFor={id}>{label}</label>
+      {long ? (
+        <div className="field-label-row" ref={labelRow}>
+          <label htmlFor={id}>{label}</label>
+        </div>
+      ) : (
+        <label htmlFor={id}>{label}</label>
+      )}
       <SearchContext.Provider value="">{children(id)}</SearchContext.Provider>
-      {hint && <small className={hintClass(hint)}>{hint}</small>}
+      {hint && (
+        <HelpTip
+          as="small"
+          doc="observe"
+          keep={!long}
+          label={label}
+          anchor={labelRow}
+        >
+          {hint}
+        </HelpTip>
+      )}
     </div>
   );
 }
@@ -244,7 +262,11 @@ export function CheckOpt({
         />
         {label}
       </label>
-      {hint && <small className={hintClass(hint)}>{hint}</small>}
+      {hint && (
+        <HelpTip as="small" doc="observe" keep={!longHint(hint)} label={label}>
+          {hint}
+        </HelpTip>
+      )}
     </div>
   );
 }

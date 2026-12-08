@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import SchemaForm, { defaults, names, type InputSchema } from "./SchemaForm";
+import { HelpTip } from "../../components/HelpTip";
 
 const kinds = ["string", "number", "integer", "boolean", "object", "array"];
 const formats: [string, string][] = [
@@ -83,8 +84,10 @@ export default function SchemaEditor({
     });
   return (
     <div className="schema-editor">
-      <p
-        className={"muted small" + (context === "resource" ? "" : " help-text")}
+      <HelpTip
+        doc="actions"
+        keep={context === "resource"}
+        className="muted small"
       >
         {/* A saved schema already says whether it came from main(), before
             the editor's own inference answers. */}
@@ -97,7 +100,7 @@ export default function SchemaEditor({
               : inferred.supported
                 ? "Add a main function (or parameter block) to read inputs from the script, or add inputs here. Runs get them in WMI_ARGS."
                 : "Add inputs here; runs get them in WMI_ARGS and /work/args.json."}
-      </p>
+      </HelpTip>
       <div className="segmented" role="group" aria-label="Inputs editor">
         <button
           type="button"

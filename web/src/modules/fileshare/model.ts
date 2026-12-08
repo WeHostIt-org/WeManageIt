@@ -2,6 +2,7 @@
 // pure helpers, without React or network dependencies, so model.test.ts
 // runs them in Node.
 
+import { dateTimePrefs, formatDate, formatTime } from "../../lib/datetime";
 export type Level = "read" | "upload" | "write" | "manage";
 export type Source = "folder" | "mount" | "volume" | "remote";
 
@@ -291,7 +292,7 @@ export const splitList = (s: string) =>
 /** expiryText shows a grant's expiry: Never, or the day. */
 export function expiryText(at: string | null) {
   if (!at) return "Never";
-  return new Date(at).toLocaleDateString(undefined, {
+  return formatDate(at, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -423,7 +424,7 @@ export function shareUserState(u: ShareUser): { tone: Tone; text: string } {
 /** lastUsedText words a last use: "14 Nov · SFTP". */
 export function lastUsedText(at: string | null, via: string) {
   if (!at) return "Never";
-  const day = new Date(at).toLocaleDateString(undefined, {
+  const day = formatDate(at, {
     day: "numeric",
     month: "short",
   });
@@ -971,8 +972,8 @@ export function usedByText(usedBy: string[] | null) {
 export function checkTime(at: string, now = new Date()) {
   const d = new Date(at);
   return d.toDateString() === now.toDateString()
-    ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    ? formatTime(d, { hour: "2-digit", minute: "2-digit" })
+    : formatDate(d, { day: "numeric", month: "short" });
 }
 
 /** lastCheckText is a connection's last check as the table shows it,
@@ -1184,7 +1185,9 @@ export function scheduleText(s: TransferSchedule) {
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// clock is 24-hour unless the person chose a 12-hour clock.
+const clock = (d: Date) =>
+  formatTime(d, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
 /** whenText words a run's time near now: "14:30" today, "Tomorrow 06:00",
@@ -1197,6 +1200,8 @@ export function whenText(at: string | Date, now = new Date()) {
   if (days === 1) return `Tomorrow ${t}`;
   if (days === -1) return `Yesterday ${t}`;
   if (Math.abs(days) < 7) return `${weekdays[(d.getDay() + 6) % 7][1]} ${t}`;
+  if (dateTimePrefs().dateFormat !== "auto")
+    return `${formatDate(d, { day: "numeric", month: "short" })} ${t}`;
   return `${d.getDate()} ${months[d.getMonth()]} ${t}`;
 }
 

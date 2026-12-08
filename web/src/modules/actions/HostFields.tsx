@@ -13,6 +13,7 @@ import {
   type HostTargets,
   type HostTargetsPreview,
 } from "./hostTargets";
+import { HelpTip } from "../../components/HelpTip";
 
 // HostFields edits a script that runs on Server hosts: the user it runs
 // as, its time limit and the Servers it runs on.
@@ -81,6 +82,7 @@ export function HostFields({
       <legend>Server Hosts</legend>
       <div className="form-grid">
         <Field
+          helpDoc="actions"
           label="Run As"
           hint="The user on each host; the agent switches to it. Default root."
         >
@@ -93,6 +95,7 @@ export function HostFields({
           />
         </Field>
         <Field
+          helpDoc="actions"
           label="Timeout (seconds)"
           hint={`At most ${hostMaxTimeout} (24 hours).`}
         >
@@ -111,6 +114,7 @@ export function HostFields({
         </Field>
       </div>
       <Field
+        helpDoc="actions"
         label="Servers"
         hint="Servers, Server tags and Fleet groups. Runs on each whose agent has Host Scripts turned on."
       >
@@ -234,10 +238,10 @@ export function HostFields({
         />
         Let Whoever Starts a Run Approve It
       </label>
-      <p className="muted help-text">
+      <HelpTip doc="actions" className="muted">
         Each run waits for an Approval. Only the deployed version runs on hosts;
         testing a draft needs an instance administrator.
-      </p>
+      </HelpTip>
     </fieldset>
   );
 }

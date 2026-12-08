@@ -10,6 +10,8 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Target = { kind: "container" | "stack"; id: string; name: string };
 type Status = {
@@ -237,6 +239,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
         />
       )}
       <SectionTitle
+        helpDoc="updates"
         eyebrow="KEEP CURRENT"
         title="Image Updates"
         description="Know when your images change in their registries, and update them automatically where you choose."
@@ -277,7 +280,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               <strong>{data.settings.enabled ? "On" : "Off"}</strong>
               <small>
                 {data.settings.enabled
-                  ? `Next ${new Date(data.settings.nextRun).toLocaleString()}`
+                  ? `Next ${formatDateTime(data.settings.nextRun)}`
                   : "Only manual checks run"}
               </small>
             </div>
@@ -285,12 +288,12 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
               <span>Last check</span>
               <strong>
                 {data.settings.lastRun
-                  ? new Date(data.settings.lastRun).toLocaleDateString()
+                  ? formatDate(data.settings.lastRun)
                   : "—"}
               </strong>
               <small>
                 {data.settings.lastRun
-                  ? new Date(data.settings.lastRun).toLocaleTimeString()
+                  ? formatTime(data.settings.lastRun)
                   : "Not checked yet"}
               </small>
             </div>
@@ -320,10 +323,10 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                 ) : undefined
               }
             >
-              <span className="help-text">
+              <HelpTip as="span" doc="updates">
                 The scheduled check compares your containers' images with their
                 registries.
-              </span>
+              </HelpTip>
             </Empty>
           ) : (
             <TableWrap>
@@ -352,7 +355,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                         )}
                         <small>
                           {s.environment} · checked{" "}
-                          {new Date(s.checkedAt).toLocaleString()}
+                          {formatDateTime(s.checkedAt)}
                         </small>
                         {s.pinning.risk && <small>{s.pinning.risk}.</small>}
                         {s.pinning.risk && s.pinning.pinned && (
@@ -367,10 +370,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                       <td>
                         <Badge tone={tones[s.state]}>{labels[s.state]}</Badge>
                         {s.state === "available" && s.availableSince && (
-                          <small>
-                            since{" "}
-                            {new Date(s.availableSince).toLocaleDateString()}
-                          </small>
+                          <small>since {formatDate(s.availableSince)}</small>
                         )}
                         {s.state === "error" && (
                           <small className="connection-error">
@@ -472,6 +472,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                   </select>
                 </Field>
                 <Field
+                  helpDoc="updates"
                   label="Notification webhook"
                   hint={
                     data.settings.notify
@@ -503,6 +504,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                   </label>
                 )}
                 <Field
+                  helpDoc="updates"
                   label="Health window (seconds)"
                   hint="Updated containers must stay healthy this long, or the update is rolled back. 0 checks once."
                 >
@@ -553,6 +555,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                       </div>
                       {p.kind === "stack" && (
                         <Field
+                          helpDoc="updates"
                           label={`Services excluded from ${p.targetName}`}
                           hint="Comma separated. Excluded services are never updated automatically."
                         >
@@ -614,7 +617,7 @@ export default function ImageUpdates({ admin }: { admin: boolean }) {
                       {e.message}
                       {e.environment && <small> · {e.environment}</small>}
                     </span>
-                    <time>{new Date(e.at).toLocaleString()}</time>
+                    <time>{formatDateTime(e.at)}</time>
                     {e.jobId && admin && (
                       <button onClick={() => setJob(e.jobId)}>Execution</button>
                     )}
@@ -676,12 +679,12 @@ function DataDecisions({
                 <small>
                   {" "}
                   · {d.environment}. Updates of {d.name} wait for this decision.
-                  To restore, use a snapshot from before{" "}
-                  {new Date(d.at).toLocaleString()} under Backups → Snapshots.
+                  To restore, use a snapshot from before {formatDateTime(d.at)}{" "}
+                  under Backups → Snapshots.
                 </small>
               )}
             </span>
-            <time>{new Date(d.at).toLocaleString()}</time>
+            <time>{formatDateTime(d.at)}</time>
             {d.jobId && admin && (
               <button onClick={() => onJob(d.jobId)}>Execution</button>
             )}

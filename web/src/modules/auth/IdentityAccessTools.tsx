@@ -100,6 +100,7 @@ export function Invitations({
       <Panel title="Invite Someone">
         <form className="identity-form-grid" onSubmit={create}>
           <Field
+            helpDoc="auth"
             label="Email (optional)"
             hint="Recorded on the account; not used to match a sign-in."
           >
@@ -146,6 +147,7 @@ export function Invitations({
             />
           </Field>
           <Field
+            helpDoc="auth"
             label="Account expires after (days)"
             hint="For contractors. 0 keeps the account until someone disables it."
           >
@@ -425,6 +427,7 @@ export function AccessInspector({
           </Field>
           {mode === "operation" ? (
             <Field
+              helpDoc="auth"
               label="Operation"
               hint="Search by what it does or its API path."
             >

@@ -21,6 +21,7 @@ import {
 } from "../../components/workspace";
 import type { AddonInstallation } from "./Addons";
 import { poll } from "../../lib/poll";
+import { HelpTip } from "../../components/HelpTip";
 
 type ValkeyState =
   "off" | "not-installed" | "connecting" | "connected" | "unreachable";
@@ -135,10 +136,10 @@ export function ValkeyCore({
       meta={status && <Status tone={tone}>{label}</Status>}
       className="valkey-core"
     >
-      <p className="muted help-text">
+      <HelpTip doc="marketplace" className="muted">
         Core replicas share sign-in rate limits, live updates and execution
         wake-ups through Valkey.
-      </p>
+      </HelpTip>
       <LiveNotice
         stale={stale}
         onReload={() => {
@@ -237,6 +238,7 @@ export function ValkeyCore({
           </Field>
         )}
         <Field
+          helpDoc="marketplace"
           label="Address override"
           hint="host:port every Core reaches, when it differs from the installation's own listen address."
         >

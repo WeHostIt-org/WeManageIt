@@ -10,6 +10,7 @@ import {
   statusTone,
   type HostRun,
 } from "./hostTargets";
+import { formatDateTime } from "../../lib/datetime";
 
 // HostRunPanel is the drawer under the editor for a script on Server
 // hosts: the chosen run's result on each Server, and the run history.
@@ -210,7 +211,7 @@ export default function HostRunPanel({
                     key={r.id}
                     className={r.id === selected ? "selected" : undefined}
                   >
-                    <td>{new Date(r.createdAt).toLocaleString()}</td>
+                    <td>{formatDateTime(r.createdAt)}</td>
                     <td>
                       <Status tone={statusTone(r.state)}>
                         {statusLabels[r.state] ?? r.state}

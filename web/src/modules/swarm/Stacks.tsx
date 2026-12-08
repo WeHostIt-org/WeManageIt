@@ -19,6 +19,7 @@ import { JobDialog } from "../jobs/Executions";
 import { Confirm, ServicesTab, TaskTable, type Access } from "./Services";
 import { lines, pairs } from "./types";
 import type { SwarmTask } from "./serviceTypes";
+import { HelpTip } from "../../components/HelpTip";
 
 export type SwarmStack = {
   name: string;
@@ -462,9 +463,9 @@ export function StackEditor({
         title={draft ? `Redeploy ${draft.name}` : "Deploy a Stack"}
         kind="Swarm stack"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="swarm">
             Runs docker stack deploy through the Swarm's manager
-          </span>
+          </HelpTip>
         }
       />
       <form onSubmit={deploy} className="sectioned-form swarm-form">
@@ -472,6 +473,7 @@ export function StackEditor({
         <Panel title="Compose File">
           <div className="form-grid">
             <Field
+              helpDoc="swarm"
               label="Stack name"
               hint="Prefixes the names of its services, networks, configs and secrets."
             >
@@ -484,6 +486,7 @@ export function StackEditor({
               />
             </Field>
             <Field
+              helpDoc="swarm"
               label="Resolve images"
               hint="Pin each image to its registry digest so every node runs the same one."
             >
@@ -498,6 +501,7 @@ export function StackEditor({
             </Field>
           </div>
           <Field
+            helpDoc="swarm"
             label="Compose file"
             hint="Compose file format 3 with deploy keys. build is ignored by Swarm; use built images."
           >
@@ -641,11 +645,11 @@ export function FromContainer({
     <Modal title="Deploy a Container as a Service" onClose={onClose} wide>
       <form onSubmit={create}>
         <ErrorBox error={error} />
-        <p className="help-text">
+        <HelpTip doc="swarm">
           Copies a container's image, command, environment, ports, mounts,
           restart policy and limits into a new Swarm service. The container
           itself is left as it is.
-        </p>
+        </HelpTip>
         <div className="form-grid">
           <Field label="Server">
             <select
@@ -695,6 +699,7 @@ export function FromContainer({
           </Field>
         </div>
         <Field
+          helpDoc="swarm"
           label="Overlay networks"
           hint="Comma-separated. A container's local bridge network cannot be joined by a service."
         >

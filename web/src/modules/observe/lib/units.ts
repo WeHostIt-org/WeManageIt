@@ -2,6 +2,7 @@
 // dashboards keep their figures (design §2.3). Formatters return text with
 // an optional prefix and suffix, as Grafana's FormattedValue does.
 
+import { formatDateTime } from "../../../lib/datetime";
 export type FormattedValue = { text: string; prefix?: string; suffix?: string };
 export type DecimalCount = number | null | undefined;
 export type ValueFormatter = (
@@ -459,8 +460,7 @@ const formats: Record<string, ValueFormatter> = {
   dtdurationms: (v, d) => toDuration(v, d, "millisecond"),
   // date and time
   dateTimeAsIso: (v, _d, tz) => nonFinite(v) ?? { text: dateTimeIso(v, tz) },
-  dateTimeAsSystem: (v) =>
-    nonFinite(v) ?? { text: new Date(v).toLocaleString() },
+  dateTimeAsSystem: (v) => nonFinite(v) ?? { text: formatDateTime(v) },
   dateTimeFromNow: (v) => nonFinite(v) ?? { text: fromNow(v) },
   // temperature
   celsius: toFixedUnit("°C"),

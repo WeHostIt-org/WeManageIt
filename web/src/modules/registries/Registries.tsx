@@ -13,6 +13,7 @@ import {
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
 import { serves, useEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 type Provider =
   | "dockerhub"
@@ -254,6 +255,7 @@ export default function Registries({
   return (
     <section>
       <SectionTitle
+        helpDoc="registries"
         eyebrow="IMAGES"
         title="Registries"
         description="Credentials for private registries, used automatically when containers and Stacks pull images. Browse repositories and pull tags to any environment."
@@ -370,6 +372,7 @@ export default function Registries({
                   />
                 </Field>
                 <Field
+                  helpDoc="registries"
                   label="Registry address"
                   hint="Host name and optional port, as it appears in image names."
                 >
@@ -415,6 +418,7 @@ export default function Registries({
               </fieldset>
               {draft.useFile ? (
                 <Field
+                  helpDoc="registries"
                   label="Secret file"
                   hint="Absolute path on Core, such as a Docker secret."
                 >
@@ -429,6 +433,7 @@ export default function Registries({
                 </Field>
               ) : (
                 <Field
+                  helpDoc="registries"
                   label="Password or token"
                   hint={
                     draft.hasSecret
@@ -462,15 +467,15 @@ export default function Registries({
               <fieldset className="registry-scope">
                 <legend>Use for</legend>
                 {withGroups ? (
-                  <p className="muted help-text">
+                  <HelpTip doc="registries" className="muted">
                     Leave all unchecked to use these credentials everywhere. An
                     environment match takes priority, then a group match.
-                  </p>
+                  </HelpTip>
                 ) : (
-                  <p className="muted help-text">
+                  <HelpTip doc="registries" className="muted">
                     Leave all unchecked to use these credentials everywhere. An
                     environment match takes priority.
-                  </p>
+                  </HelpTip>
                 )}
                 {groups.map((g) => (
                   <label key={g.id} className="check">
@@ -509,6 +514,7 @@ export default function Registries({
               </fieldset>
               {draft.provider === "custom" && (
                 <Field
+                  helpDoc="registries"
                   label="CA certificate (optional)"
                   hint={
                     draft.hasCA

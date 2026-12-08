@@ -159,7 +159,14 @@ func (f authFixture) membership(t *testing.T, workspace, user string) string {
 
 func (f authFixture) me(t *testing.T, c *http.Cookie) map[string]string {
 	t.Helper()
-	return decode[map[string]string](t, f.call(t, "GET", "/api/me", nil, c, 200))
+	// Only the text fields: sections is an object.
+	out := map[string]string{}
+	for k, v := range decode[map[string]any](t, f.call(t, "GET", "/api/me", nil, c, 200)) {
+		if s, ok := v.(string); ok {
+			out[k] = s
+		}
+	}
+	return out
 }
 
 func (f authFixture) getProvider(t *testing.T, id string) Provider {

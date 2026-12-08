@@ -16,6 +16,7 @@ import { size } from "./format";
 import { RunTimeline, type RunMark } from "./layout/RunTimeline";
 import { CapacityMeter, type RepositoryUse } from "./layout/CapacityMeter";
 import { HealthSummary, backupHealth } from "./layout/HealthSummary";
+import { HelpTip } from "../../components/HelpTip";
 
 type Dashboard = {
   policies: number;
@@ -367,10 +368,10 @@ export default function Overview({
         className="bk-policies"
         flush
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="backups">
             Run history, then each destination as a separate copy with its own
             freshness
-          </span>
+          </HelpTip>
         }
         action={
           <button type="button" onClick={onRepositories}>
@@ -588,11 +589,11 @@ export default function Overview({
         ) : tests.length === 0 ? (
           <p className="panel-note">
             No restore tests yet.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="backups">
               Test a snapshot from Snapshots, or add the step &quot;Test
               restoring a backup policy&apos;s latest snapshot&quot; to a
               scheduled Procedure.
-            </span>
+            </HelpTip>
           </p>
         ) : (
           <ul className="attention-list">

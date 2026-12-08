@@ -10,6 +10,7 @@ import RowMenu, { type RowAction } from "../../components/RowMenu";
 import { Loading, Section, useKube } from "./Dashboard";
 import { can, type Me } from "./Access";
 import { ChangePreview, type Change } from "./Manifest";
+import { HelpTip } from "../../components/HelpTip";
 
 type GitSync = {
   id: string;
@@ -138,10 +139,10 @@ function SyncDialog({
         }}
       >
         <p className="muted">
-          <span className="help-text">
+          <HelpTip as="span" doc="kubernetes">
             Every .yaml, .yml and .json manifest in the folder is applied with
             server-side apply.{" "}
-          </span>
+          </HelpTip>
           Syncs act with your role from now on.
         </p>
         <div className="form-grid">
@@ -163,6 +164,7 @@ function SyncDialog({
             </select>
           </Field>
           <Field
+            helpDoc="kubernetes"
             label="Git repository"
             hint={
               admin ? undefined : "Its name; you need permission to read it."
@@ -194,6 +196,7 @@ function SyncDialog({
             )}
           </Field>
           <Field
+            helpDoc="kubernetes"
             label="Folder"
             hint="Such as deploy/production. Empty: the repository's top folder."
           >
@@ -243,9 +246,9 @@ function SyncDialog({
               />
               <span>
                 {l}
-                <small className={k === "heal" ? undefined : "help-text"}>
+                <HelpTip as="small" doc="kubernetes" keep={k === "heal"}>
                   {h}
-                </small>
+                </HelpTip>
               </span>
             </label>
           ))}
@@ -306,10 +309,10 @@ function Hook({
   return (
     <Modal title={`Webhook for ${sync.name}`} onClose={onClose}>
       <Loading error={h.error} ready={!!h.data} what="the webhook">
-        <p className="muted help-text">
+        <HelpTip doc="kubernetes" className="muted">
           Calling it syncs the deployment at once. Add it to the repository's
           push webhooks.
-        </p>
+        </HelpTip>
         <div className="notice kube-token">
           <code>{url}</code>
           <code>{h.data?.secret}</code>

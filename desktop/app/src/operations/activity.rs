@@ -18,11 +18,9 @@ fn entry_cells(v: &Value, now: i64) -> Vec<TableCell> {
         _ => 0,
     };
     vec![
-        cell(time(v, "at", now, ""), "", 0),
-        cell(title_case(&s(v, "category")), "", 0),
-        cell(s(v, "action").into_owned(), "", 0),
-        cell(or_dash(&s(v, "actor")).to_string(), s(v, "address").into_owned(), 0),
-        cell(or_dash(&s(v, "resource")).to_string(), "", 0),
+        crate::rows::stacked(s(v, "action").into_owned(), format!("{} · {}", title_case(&s(v, "category")), time(v, "at", now, "")), "Category and When", 0),
+        crate::rows::stacked(or_dash(&s(v, "actor")).to_string(), s(v, "address").into_owned(), "Address", 0),
+        cell(or_dash(&s(v, "resource")).to_string(), "", 44),
         c,
     ]
 }
@@ -60,7 +58,9 @@ pub static ACTIVITY: Spec = Spec {
         query: &[],
         items: Items::Auto,
         admin: true,
-        columns: &[("When", 130.0), ("Category", 110.0), ("Action", 210.0), ("Person", 150.0), ("Resource", 210.0), ("Result", 100.0)],
+        // Stacked as the web's Audit table (DESIGN.md, "Stacked Cells"): the
+        // action with its category and time, the person with their address.
+        columns: &[("Action", 280.0), ("Person", 180.0), ("Resource", 240.0), ("Result", 110.0)],
         cells: entry_cells,
         side: entry_side,
         detail: None,

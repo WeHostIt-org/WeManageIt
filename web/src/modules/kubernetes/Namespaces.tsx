@@ -21,6 +21,7 @@ import {
   type ClusterSettings,
   type Me,
 } from "./Access";
+import { HelpTip } from "../../components/HelpTip";
 
 type Quota = {
   cpu: string;
@@ -498,7 +499,7 @@ function QuotaFields({
     placeholder: string,
     hint?: string,
   ) => (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="kubernetes" label={label} hint={hint}>
       <input
         value={String(quota[key] || "")}
         placeholder={placeholder}
@@ -530,9 +531,9 @@ function QuotaFields({
       <fieldset className="kube-fieldset">
         <legend>Quota</legend>
         <p className="muted">
-          <span className="help-text">
+          <HelpTip as="span" doc="kubernetes">
             The most the namespace may use in total.{" "}
-          </span>
+          </HelpTip>
           Empty is unlimited.
         </p>
         <div className="form-grid">
@@ -548,10 +549,10 @@ function QuotaFields({
       </fieldset>
       <fieldset className="kube-fieldset">
         <legend>Container defaults</legend>
-        <p className="muted help-text">
+        <HelpTip doc="kubernetes" className="muted">
           What a container gets when its manifest names no requests or limits,
           and the most one container may ask for.
-        </p>
+        </HelpTip>
         <div className="form-grid">
           {def("requestCpu", "Default CPU request", "100m")}
           {def("requestMemory", "Default memory request", "128Mi")}
@@ -578,10 +579,10 @@ function AccessRows({
   return (
     <fieldset className="kube-fieldset">
       <legend>Who may use it</legend>
-      <p className="muted help-text">
+      <HelpTip doc="kubernetes" className="muted">
         People and groups with a role in this namespace only. Cluster
         administrators and cluster-wide roles reach it anyway.
-      </p>
+      </HelpTip>
       {rows.map((r, i) => (
         <div className="kube-access-row" key={i}>
           <select
@@ -696,6 +697,7 @@ function CreateNamespace({
     <Modal title="Create Namespace" onClose={onClose} wide>
       <form onSubmit={submit}>
         <Field
+          helpDoc="kubernetes"
           label="Name"
           hint="Lower-case letters, digits and dashes, up to 63 characters."
         >

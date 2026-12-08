@@ -125,9 +125,13 @@ p {
 }
 .text-size-label {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-16);
   font-weight: 600;
+}
+/* The label and its "?" on the left, the value on the right. */
+.text-size-label output {
+  margin-inline-start: auto;
 }
 #reading-size {
   width: 100%;
@@ -192,4 +196,44 @@ p {
   .account-menu {
     flex-shrink: 0;
   }
+}
+/* Date and time settings (modules/settings/DateTime.tsx). */
+.datetime-formats {
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-16);
+  display: grid;
+  gap: var(--space-4);
+}
+.datetime-formats legend {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin-bottom: var(--space-8);
+}
+.datetime-formats .check {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  min-height: 2.75rem;
+}
+.datetime-example {
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+}
+.datetime-settings .segmented label {
+  min-height: 2.75rem;
+}
+.datetime-preview {
+  border-top: 1px solid var(--edge);
+  padding-top: var(--space-16);
+  margin-block: var(--space-16);
+  overflow-wrap: anywhere;
+}
+.datetime-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
 }

@@ -24,6 +24,10 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { tabKeys } from "../../components/workspace";
+import { useCached } from "../../lib/pagecache";
+import { StateAge } from "../../components/StateAge";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
@@ -66,9 +70,7 @@ export default function Hosts({
   // onConnect opens Add Environment, for those who may add one.
   onConnect?: () => void;
 }) {
-  const [details, setDetails] = useState<HostDetails | null>(null),
-    [error, setError] = useState(""),
-    [loading, setLoading] = useState(false),
+  const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState(false),
     [tab, setTab] = useState<Tab>("files"),
@@ -78,27 +80,16 @@ export default function Hosts({
     [agentOptions, setAgentOptions] = useState(false);
   const serverName = environments.find((e) => e.id === selected)?.name;
   const base = "/environments/" + selected + "/host";
-  const enabled = admin && !!details?.management.enabled;
   // Responses for a previous environment or tab are discarded.
-  const detailRequest = useRef(0),
-    hostRequest = useRef(0);
-  async function load() {
-    if (!selected) return;
-    const id = ++detailRequest.current;
-    setLoading(true);
-    try {
-      const result = await api<HostDetails>(base);
-      if (id !== detailRequest.current) return;
-      setDetails(result);
-      setError("");
-    } catch (e) {
-      if (id !== detailRequest.current) return;
-      setDetails(null);
-      setError(message(e));
-    } finally {
-      if (id === detailRequest.current) setLoading(false);
-    }
-  }
+  const hostRequest = useRef(0);
+  // The page cache shows the last details at once and reads them again when
+  // the Server's host facts change (lib/pagecache.ts).
+  const read = useCached<HostDetails>(selected ? base : null);
+  const details = read.data ?? null,
+    loading = read.loading,
+    load = read.reload,
+    shown = error || (read.error ? message(read.error) : "");
+  const enabled = admin && !!details?.management.enabled;
   async function loadHost() {
     const id = ++hostRequest.current;
     setHostError("");
@@ -117,11 +108,9 @@ export default function Hosts({
     }
   }
   useEffect(() => {
-    setDetails(null);
     setDevices(null);
     setDisks(null);
     setHostError("");
-    void load();
   }, [selected]);
   useEffect(() => {
     if (enabled) void loadHost();
@@ -169,7 +158,7 @@ export default function Hosts({
                 "Up For",
                 uptime(details.status.uptimeSeconds) +
                   " · since " +
-                  new Date(details.status.bootTime).toLocaleString(),
+                  formatDateTime(details.status.bootTime),
               ],
               [
                 "Restart",
@@ -182,6 +171,7 @@ export default function Hosts({
   return (
     <AgentServerProvider id={selected} name={serverName}>
       <SectionTitle
+        helpDoc="hosts"
         eyebrow="YOUR MACHINES"
         title="Hosts"
         description="What each engine runs on, and the hardware underneath it."
@@ -209,13 +199,14 @@ export default function Hosts({
             </select>
             <button
               aria-label="Refresh host details"
-              onClick={load}
+              onClick={() => void load()}
               disabled={loading}
             >
               <RefreshCw size={17} className={loading ? "spin" : ""} />
             </button>
           </div>
-          <ErrorBox error={error} />
+          <ErrorBox error={shown} />
+          <StateAge snap={read} />
           {details && (
             <>
               <section className="panel host-facts" aria-label="Host details">
@@ -658,10 +649,10 @@ function PackageUpdates({ environment }: { environment: string }) {
       {!check && (
         <p className="muted">
           Not checked yet.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="hosts" section="Package updates">
             Checking lists pending updates with the Server&rsquo;s package
             manager, changing nothing.
-          </span>
+          </HelpTip>
         </p>
       )}
       {check && (
@@ -669,7 +660,7 @@ function PackageUpdates({ environment }: { environment: string }) {
           <p>
             <strong>{check.distribution || "Unknown system"}</strong>
             {check.manager && " · " + check.manager} · checked{" "}
-            {new Date(check.checkedAt).toLocaleString()}
+            {formatDateTime(check.checkedAt)}
           </p>
           {check.error && parseBlock(check.error) ? (
             <ErrorBox error={check.error} />
@@ -691,8 +682,7 @@ function PackageUpdates({ environment }: { environment: string }) {
               role="note"
               aria-label="Package lists age"
             >
-              Package lists refreshed{" "}
-              {new Date(check.metadataAt!).toLocaleString()}
+              Package lists refreshed {formatDateTime(check.metadataAt!)}
               {age > 7 &&
                 ` — ${Math.floor(age)} days ago. Refresh them on the Server (${refresh[check.manager] ?? "with its package manager"}) for current results.`}
             </p>

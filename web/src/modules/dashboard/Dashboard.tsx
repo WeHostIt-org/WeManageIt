@@ -68,7 +68,8 @@ import {
   type Template,
   type Widget,
 } from "./model";
-import { views, widgetServed, type Context } from "./widgets";
+import { views, widgetHidden, widgetServed, type Context } from "./widgets";
+import { sectionView } from "../../lib/sections";
 import WidgetSettings from "./Settings";
 import DashboardSettings from "./DashboardSettings";
 import Share from "./Share";
@@ -115,6 +116,7 @@ import {
 import "../observe/editor/observe-editor.css";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 const PanelView = lazy(() => import("../observe/panels/PanelView"));
 const PanelEditor = lazy(() => import("../observe/editor/PanelEditor"));
@@ -1166,6 +1168,8 @@ function DashboardView({
           <p className="dg-note">
             This widget is not included in {currentEdition().product}.
           </p>
+        ) : widgetHidden(sectionView(), w.type) ? (
+          <p className="dg-note">Hidden in your sections.</p>
         ) : view_ ? (
           createElement(view_.view, context(w))
         ) : (
@@ -1809,9 +1813,9 @@ function RowSettings({
           />{" "}
           Collapsed when the dashboard opens
         </label>
-        <p className="dg-note help-text">
+        <HelpTip doc="dashboard" className="dg-note">
           Put panels in this row from each panel's menu while editing.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

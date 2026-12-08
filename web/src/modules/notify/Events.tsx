@@ -29,6 +29,7 @@ import {
 } from "./routesModel";
 import "./notify.css";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 // Events (docs/NOTIFICATIONS.md#events): every event from every source,
 // with what the routes did with it, as approved in the N7 mockups.
@@ -241,7 +242,7 @@ function EventList({ digest }: { digest: string }) {
                         <td className="muted">
                           <time
                             dateTime={e.receivedAt}
-                            title={new Date(e.receivedAt).toLocaleString()}
+                            title={formatDateTime(e.receivedAt)}
                           >
                             {clock(e.receivedAt)}
                           </time>
@@ -408,7 +409,7 @@ function EventView({ id, tab, user }: { id: string; tab: string; user: User }) {
             {eventStatus(event)} · {event.source} ·{" "}
             <time
               dateTime={event.receivedAt}
-              title={new Date(event.receivedAt).toLocaleString()}
+              title={formatDateTime(event.receivedAt)}
             >
               {clock(event.receivedAt)}
             </time>
@@ -501,7 +502,7 @@ function EventView({ id, tab, user }: { id: string; tab: string; user: User }) {
                   ],
                   [
                     "Received",
-                    new Date(event.receivedAt).toLocaleString(undefined, {
+                    formatDateTime(event.receivedAt, {
                       day: "numeric",
                       month: "short",
                       hour: "2-digit",

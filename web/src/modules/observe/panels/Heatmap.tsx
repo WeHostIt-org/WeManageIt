@@ -15,6 +15,7 @@ import { customPlotOptions, pxr } from "./canvasPlot";
 import { PanelFigure, Tooltip, useThemeVersion } from "./common";
 import type { PanelProps } from "./types";
 import { chartTheme, plotBox, uPlot, UPlotChart } from "./uplot";
+import { HelpTip } from "../../../components/HelpTip";
 
 export type HeatModel = {
   xs: number[];
@@ -439,9 +440,9 @@ export default function HeatmapPanel(props: PanelProps) {
             }}
           />
           <span>{fmtCount(cmax)}</span>
-          <span className="obs-note help-text">
+          <HelpTip as="span" doc="observe" className="obs-note">
             Stronger colour means a higher count; exact counts are in Show data.
-          </span>
+          </HelpTip>
         </div>
       )}
     </PanelFigure>

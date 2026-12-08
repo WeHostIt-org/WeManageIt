@@ -305,7 +305,7 @@ func TestElevationAndEmergencyAccess(t *testing.T) {
 	}
 	// A denied request, and self-approval.
 	_, self := f.addUser(t, "selma", "admin")
-	f.call(t, "PUT", "/api/authentication/users/"+decode[map[string]string](t, f.call(t, "GET", "/api/me", nil, self, 200))["id"]+"/role", map[string]string{"role": "viewer"}, f.admin, 200)
+	f.call(t, "PUT", "/api/authentication/users/"+f.me(t, self)["id"]+"/role", map[string]string{"role": "viewer"}, f.admin, 200)
 	self = findCookie(t, f.login(t, "selma", 200), "wmi_session")
 	other := decode[map[string]any](t, f.call(t, "POST", "/api/me/elevations", ElevationInput{Role: "operator", Minutes: 15, Justification: "Restart the edge proxy"}, self, 201))
 	f.call(t, "POST", "/api/authentication/elevations/"+other["id"].(string)+"/decision", map[string]any{"approve": false, "note": "Use the runbook"}, second, 200)

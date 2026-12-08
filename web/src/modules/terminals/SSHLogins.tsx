@@ -4,6 +4,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Badge, Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 
 export type SSHLoginRule = {
   id: string;
@@ -60,10 +61,10 @@ export function SSHLogins({ onClose }: { onClose: () => void }) {
   }
   return (
     <Modal title="SSH Logins" onClose={onClose} wide>
-      <p className="muted help-text">
+      <HelpTip doc="terminals" className="muted">
         These rules say who may log in to a Server&rsquo;s sshd as which Unix
         user, with a certificate that lasts 5 minutes.
-      </p>
+      </HelpTip>
       <p className="muted">root is allowed only where a rule names it.</p>
       <ErrorBox error={error} />
       {rules === null ? (
@@ -257,6 +258,7 @@ function RuleDialog({
           />
         </Field>
         <Field
+          helpDoc="terminals"
           label="Server Tags"
           hint="Only on Servers with any of these tags. Empty: every Server set up for SSH certificates."
         >

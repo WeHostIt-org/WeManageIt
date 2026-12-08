@@ -3,6 +3,8 @@ import { BarChart3 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Settings = {
   enabled: boolean;
@@ -71,7 +73,9 @@ export function Telemetry() {
         Once a week it sends a random installation ID, versions, counts in
         ranges and which features are used. Never names, addresses, credentials,
         backup contents or vulnerability findings.{" "}
-        <span className="help-text">Turning it off forgets the ID.</span>
+        <HelpTip as="span" doc="settings.telemetry">
+          Turning it off forgets the ID.
+        </HelpTip>
       </p>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error || s.error} />
@@ -95,9 +99,7 @@ export function Telemetry() {
         Send anonymous telemetry weekly
       </label>
       {s.sentAt && (
-        <p className="muted small">
-          Last sent {new Date(s.sentAt).toLocaleString()}.
-        </p>
+        <p className="muted small">Last sent {formatDateTime(s.sentAt)}.</p>
       )}
       <div className="button-row">
         <button

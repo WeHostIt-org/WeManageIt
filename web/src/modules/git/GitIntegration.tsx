@@ -25,6 +25,7 @@ import {
   usagesFrom,
   type Usages,
 } from "./Usages";
+import { HelpTip } from "../../components/HelpTip";
 type Account = {
   id: string;
   name: string;
@@ -108,6 +109,7 @@ function AccountForm({
           />
         </Field>
         <Field
+          helpDoc="git"
           label="Account address"
           hint="HTTPS server address, optionally scoped to a group path. Credentials are only sent to repositories under this address."
         >
@@ -128,6 +130,7 @@ function AccountForm({
           />
         </Field>
         <Field
+          helpDoc="git"
           label="Access token"
           hint={
             account?.hasToken
@@ -146,6 +149,7 @@ function AccountForm({
         <details>
           <summary>Private Certificate Authority</summary>
           <Field
+            helpDoc="git"
             label="CA certificate"
             hint={
               account?.hasCA
@@ -345,11 +349,11 @@ function RepoForm({
           />
           Deploy with the repository's files
         </label>
-        <p className="editor-hint help-text">
+        <HelpTip doc="git" className="editor-hint">
           Keeps the commit's files on the Server, so relative paths and build
           contexts work. Needs an agent run with -projects, or Core's local
           engine.
-        </p>
+        </HelpTip>
         <label className="git-check">
           <input
             type="checkbox"
@@ -360,11 +364,11 @@ function RepoForm({
         </label>
         {hook && (
           <>
-            <p className="editor-hint help-text">
+            <HelpTip doc="git" className="editor-hint">
               GitHub, GitLab, Gitea and Forgejo push events only. After saving,
               generate a webhook secret from the repository card and configure
               it with your provider.
-            </p>
+            </HelpTip>
             <label className="git-check">
               <input
                 name="autoDeploy"
@@ -584,6 +588,7 @@ export default function GitIntegration({
   return (
     <>
       <SectionTitle
+        helpDoc="git"
         eyebrow="DELIVERY"
         title="Git Repositories"
         description="Your sources, accounts and deployment destinations — in one place."

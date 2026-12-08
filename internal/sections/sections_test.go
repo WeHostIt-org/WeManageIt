@@ -1,0 +1,134 @@
+package sections_test
+
+import (
+	"strings"
+	"testing"
+
+	"wemanageit/internal/modules/alerts"
+	. "wemanageit/internal/sections"
+)
+
+func TestResolvePrecedence(t *testing.T) {
+	locks := Resolve([]Policy{
+		{Scope: "instance", Section: "observe", Mode: Hidden},
+		{Scope: "instance", Section: "status", Mode: Hidden},
+		{Scope: "group", ScopeName: "Ops", Section: "status", Mode: Shown},
+		{Scope: "group", ScopeName: "Finance", Section: "status", Mode: Hidden},
+		{Scope: "group", ScopeName: "Finance", Section: "websites", Mode: Hidden},
+		{Scope: "user", Section: "websites", Mode: Shown},
+		{Scope: "group", ScopeName: "Ops", Section: "incidents", Mode: Choice},
+		{Scope: "instance", Section: "incidents", Mode: Hidden},
+		{Scope: "user", Section: "automation/runbooks", Mode: Shown},
+		{Scope: "instance", Section: "observe/explore", Mode: Shown},
+	})
+	want := map[string]Lock{
+		// The instance decides when nobody else does.
+		"observe": {Mode: Hidden, Source: "instance"},
+		// Groups beat the instance; when they disagree, shown wins.
+		"status": {Mode: Shown, Source: "group", Name: "Ops", Conflict: true},
+		// The person's own setting beats their groups'.
+		"websites": {Mode: Shown, Source: "user"},
+		// User's Choice at a level passes the decision on.
+		"incidents": {Mode: Hidden, Source: "instance"},
+		// A page Always Shown keeps its workspace.
+		"automation/runbooks": {Mode: Shown, Source: "user"},
+		"automation":          {Mode: Shown, Source: "page", Name: "automation/runbooks"},
+		// A workspace Always Hidden hides its pages.
+		"observe/explore": {Mode: Hidden, Source: "workspace", Name: "observe"},
+	}
+	if len(locks) != len(want) {
+		t.Fatalf("locks %+v", locks)
+	}
+	for k, w := range want {
+		if locks[k] != w {
+			t.Errorf("%s: got %+v, want %+v", k, locks[k], w)
+		}
+	}
+}
+
+func TestVisible(t *testing.T) {
+	e := Effective{
+		Prefs: Prefs{Hidden: []string{"websites", "observe/traces", "status", "automation"}},
+		Locks: Resolve([]Policy{
+			{Scope: "instance", Section: "status", Mode: Shown},
+			{Scope: "instance", Section: "backup-recovery", Mode: Hidden},
+			{Scope: "instance", Section: "automation/runbooks", Mode: Shown},
+		}),
+	}
+	cases := map[string]bool{
+		"":                        true,
+		"overview":                true,
+		"websites":                false,
+		"websites/sites":          false, // its workspace is hidden
+		"observe":                 true,
+		"observe/traces":          false,
+		"observe/explore":         true,
+		"status":                  true, // Always Shown beats the person's choice
+		"backup-recovery":         false,
+		"backup-recovery/backups": false,
+		"automation/runbooks":     true, // Always Shown keeps its workspace
+		"automation/flows":        true,
+	}
+	for k, want := range cases {
+		if got := e.Visible(k); got != want {
+			t.Errorf("Visible(%q) = %v, want %v", k, got, want)
+		}
+	}
+	if !e.AlwaysHidden("backup-recovery/backups") || e.AlwaysHidden("websites") {
+		t.Fatal("AlwaysHidden")
+	}
+}
+
+func TestSilenced(t *testing.T) {
+	e := Effective{Prefs: Prefs{Hidden: []string{"backup-recovery", "observe/alert-rules"}}, Locks: map[string]Lock{}}
+	cases := []struct {
+		eventType, level string
+		silenced         bool
+	}{
+		{"alert.backup_run", "warning", true},
+		{"backup.failed", "critical", false}, // critical always arrives
+		{"backup.partial", "warning", true},
+		{"alert.observability_rule", "info", true},
+		{"alert.observability_datasource", "warning", false}, // another page of Observe
+		{"alert.identity", "info", false},                    // account security has no section
+		{"alert.instance_health", "warning", false},
+		{"source.custom", "info", false},
+		{"alert.container_state", "warning", false},
+	}
+	for _, c := range cases {
+		if got := e.Silenced(c.eventType, c.level); got != c.silenced {
+			t.Errorf("Silenced(%s, %s) = %v", c.eventType, c.level, got)
+		}
+	}
+}
+
+// TestEventSectionsNamed keeps every mapped section a valid name, and
+// every alert type either mapped or deliberately left without a section.
+func TestEventSectionsNamed(t *testing.T) {
+	for k, s := range EventSections() {
+		if !ValidKey(s) {
+			t.Errorf("%s maps to %q", k, s)
+		}
+	}
+	none := map[string]bool{alerts.Identity: true, alerts.InstanceHealth: true, alerts.SecretBackend: true}
+	for _, a := range alerts.Types {
+		if (ForEvent("alert."+a) == "") != none[a] {
+			t.Errorf("alert type %s: section %q", a, ForEvent("alert."+a))
+		}
+	}
+	if ForEvent("alert.plugin:pangolin:down") != "integrations" {
+		t.Fatal("plugin alerts")
+	}
+}
+
+func TestPrefsNormalize(t *testing.T) {
+	p, err := Prefs{Hidden: []string{"observe", " observe ", "status/monitors"}, SidebarCollapsed: true}.Normalize()
+	if err != nil || strings.Join(p.Hidden, ",") != "observe,status/monitors" || !p.SidebarCollapsed {
+		t.Fatalf("%+v %v", p, err)
+	}
+	for _, bad := range []string{"Observe", "a/b/c", "", "x y"} {
+		if _, err := (Prefs{Hidden: []string{bad}}).Normalize(); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

@@ -23,6 +23,7 @@ import {
   HelpButton,
 } from "../components/AccessibilityPanel";
 import "../modules/fileshare/fileshare.css";
+import { HelpTip } from "../components/HelpTip";
 
 const day = (at: string) => expiryText(at);
 
@@ -345,9 +346,9 @@ function DropBox({ info, token }: { info: LinkInfo; token: string }) {
         />
       </Field>
       <Progress jobs={jobs} />
-      <p className="detail muted help-text">
+      <HelpTip doc="fileshare" className="detail muted">
         A file with the same name as one already there is saved as “name (2)”.
-      </p>
+      </HelpTip>
       <p className="detail muted">
         This drop box closes {day(info.expiresAt)}.
       </p>

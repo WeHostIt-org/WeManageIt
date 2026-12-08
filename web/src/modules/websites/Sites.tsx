@@ -12,6 +12,7 @@ import {
 } from "../../components/ui";
 import { AISettingsPanel } from "./Extraction";
 import { PreviewSettingsPanel } from "./PreviewSettings";
+import { HelpTip } from "../../components/HelpTip";
 
 export type SiteRole = "admin" | "publisher" | "editor";
 export type Site = {
@@ -152,10 +153,10 @@ function SiteForm({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         {!site.id && (
-          <p className="notice help-text">
+          <HelpTip doc="websites" className="notice">
             Connecting only reads the repository. Nothing changes until someone
             publishes a reviewed change.
-          </p>
+          </HelpTip>
         )}
         <div className="form-grid">
           <Field label="Name">
@@ -199,6 +200,7 @@ function SiteForm({
             </select>
           </Field>
           <Field
+            helpDoc="websites"
             label="Branch"
             hint={`Published changes are committed here. Empty uses ${repository?.branch || "the repository's branch"}.`}
           >
@@ -231,6 +233,7 @@ function SiteForm({
         <h3 className="form-section">Where It Runs</h3>
         <div className="form-grid">
           <Field
+            helpDoc="websites"
             label="Server"
             hint="Optional until you publish. The environment running the site."
           >
@@ -247,6 +250,7 @@ function SiteForm({
             </select>
           </Field>
           <Field
+            helpDoc="websites"
             label="Container or Compose service"
             hint="The site's container, such as site-web-1. A Compose project must be saved under Stacks."
           >
@@ -270,6 +274,7 @@ function SiteForm({
             />
           </Field>
           <Field
+            helpDoc="websites"
             label="Check address"
             hint="Fetched after each release starts; it must answer below 400 or the release goes back. Empty uses the first domain over HTTPS."
           >
@@ -289,6 +294,7 @@ function SiteForm({
         <h3 className="form-section">Previews</h3>
         <div className="form-grid">
           <Field
+            helpDoc="websites"
             label="Preview Server"
             hint="Previews are built and run here, with the agent started with -builds. Empty uses the site's Server."
           >
@@ -305,6 +311,7 @@ function SiteForm({
             </select>
           </Field>
           <Field
+            helpDoc="websites"
             label="Dockerfile"
             hint="Its path in the repository. The build gets no secrets or production settings."
           >
@@ -316,6 +323,7 @@ function SiteForm({
             />
           </Field>
           <Field
+            helpDoc="websites"
             label="Port"
             hint="The port the built image serves the site on."
           >
@@ -387,10 +395,10 @@ function Members({ site, admin }: { site: Site; admin: boolean }) {
         <h2 id="site-members">People</h2>
       </div>
       <ErrorBox error={error} />
-      <p className="muted site-roles-note help-text">
+      <HelpTip doc="websites" className="muted site-roles-note">
         Editors change content and request review. Publishers also approve and
         publish.
-      </p>
+      </HelpTip>
       {members.length === 0 ? (
         <p className="muted">Only administrators can open this site.</p>
       ) : (
@@ -542,6 +550,7 @@ export default function Sites({
   return (
     <>
       <SectionTitle
+        helpDoc="websites"
         eyebrow="WEBSITES"
         title="Sites"
         description="Websites you run with WeManageIt. Git keeps the source; the container runs the image built from it."

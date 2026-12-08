@@ -37,6 +37,8 @@ import {
 import "./notify.css";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // Sources (docs/NOTIFICATIONS.md#sources): where events come from. The list,
 // the Add Source dialog and each source's page, as approved in the N6
@@ -410,6 +412,7 @@ function VerificationFields({
   return (
     <>
       <Field
+        helpDoc="notify"
         label="Verification"
         hint="How the sender proves each request comes from it."
       >
@@ -439,6 +442,7 @@ function VerificationFields({
             />
           </Field>
           <Field
+            helpDoc="notify"
             label="Timestamp Header"
             hint="Optional, recommended. Requests more than 5 minutes off are refused."
           >
@@ -471,6 +475,7 @@ function VerificationFields({
         </Field>
       )}
       <Field
+        helpDoc="notify"
         label="Delivery ID Header"
         hint="Optional. A request repeating an ID seen in the last 24 hours is refused."
       >
@@ -605,9 +610,9 @@ function AddSource({
                   </>
                 )}
               </strong>
-              <span className={p.problem ? undefined : "help-text"}>
+              <HelpTip as="span" doc="notify" keep={!!p.problem}>
                 {p.problem || p.description}
-              </span>
+              </HelpTip>
             </button>
           ))}
           {shown.length === 0 && (
@@ -1281,7 +1286,7 @@ function SetupTab({
               {source.previousSecretUntil && (
                 <small>
                   The previous secret is accepted until{" "}
-                  {new Date(source.previousSecretUntil).toLocaleString()}.
+                  {formatDateTime(source.previousSecretUntil)}.
                 </small>
               )}
             </div>
@@ -1493,7 +1498,7 @@ function MappingTab({
                 >
                   {samples.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {new Date(s.receivedAt).toLocaleString()}
+                      {formatDateTime(s.receivedAt)}
                     </option>
                   ))}
                 </select>
@@ -1529,10 +1534,10 @@ function MappingTab({
               {editable ? ", or paste a sample payload" : ""}.
             </p>
           )}
-          <p className="muted small help-text">
+          <HelpTip doc="notify" className="muted small">
             Samples are redacted before they are kept, and only the last 5 are
             kept.
-          </p>
+          </HelpTip>
         </Panel>
         <Panel
           title="Becomes"
@@ -1790,7 +1795,7 @@ function RejectedTab({ source }: { source: Source }) {
             <tbody>
               {list.map((r, i) => (
                 <tr key={i}>
-                  <td className="muted">{new Date(r.at).toLocaleString()}</td>
+                  <td className="muted">{formatDateTime(r.at)}</td>
                   <td>
                     <Status tone="warn">{word(r.reason)}</Status>
                   </td>

@@ -47,7 +47,7 @@ Workspace admins change roles and remove members; anyone can leave. A member who
 
 - **Recent Failures**: items whose last run failed.
 - **Search content** (see below).
-- **All items**: every Action, Flow, App, Procedure, Schedule, connection resource and pipeline, with its folder, tags, modification time and last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
+- **All items**: every Action, Flow, App, Procedure, Schedule, connection resource and pipeline, with its tags and last run; its type, folder and description sit under its name, and its modification time under its last run. You can filter by type, folder (including *No folder*), tag and text in names and descriptions.
 
 Selecting an item shows its details:
 

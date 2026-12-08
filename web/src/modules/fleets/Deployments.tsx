@@ -14,6 +14,7 @@ import {
   type FleetPlan,
   type Group,
 } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 type Repo = { id: string; name: string };
 const blank = (): Partial<Deployment> => ({
@@ -126,10 +127,10 @@ export default function Deployments({
         {deployments.length === 0 ? (
           <div className="quiet-state">
             <strong>No fleet deployments</strong>
-            <p className="help-text">
+            <HelpTip doc="fleets" section="Fleet deployments">
               Put one Compose definition on every environment of a group, with
               per-group and per-device variables.
-            </p>
+            </HelpTip>
           </div>
         ) : (
           <div
@@ -233,10 +234,10 @@ export default function Deployments({
                   )
                   .join(" · ")}
                 {plan.commit && ` · commit ${plan.commit.slice(0, 10)}`}.{" "}
-                <span className="help-text">
+                <HelpTip as="span" doc="fleets">
                   Review each environment, then deploy. Unchanged environments
                   are skipped; blocked ones never run.
-                </span>
+                </HelpTip>
               </p>
               <div className="table-scroll" tabIndex={0} aria-label="Plan">
                 <table>
@@ -522,6 +523,7 @@ function DeploymentEditor({
               </Field>
             </div>
             <Field
+              helpDoc="fleets"
               label="Configuration directory"
               hint="Optional. groups/<group>.env and devices/<environment>.env in this directory are layered over the variables below."
             >
@@ -547,6 +549,7 @@ function DeploymentEditor({
           </>
         ) : (
           <Field
+            helpDoc="fleets"
             label="Compose definition"
             hint="${NAME} and ${NAME:-default} are filled in per environment; unknown names are left for Compose."
           >

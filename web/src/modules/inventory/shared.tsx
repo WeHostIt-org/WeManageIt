@@ -15,6 +15,7 @@ import {
   type Kinds,
   type Project,
 } from "./types";
+import { formatDateTime } from "../../lib/datetime";
 
 // HealthBadge shows a state with its icon and word, never by colour alone
 // (Graphite rule).
@@ -140,7 +141,7 @@ export const lifecycles = [
 export function when(iso: string | null | undefined) {
   if (!iso) return "—";
   const d = new Date(iso);
-  return isNaN(d.getTime()) ? "—" : d.toLocaleString();
+  return isNaN(d.getTime()) ? "—" : formatDateTime(d);
 }
 
 // download saves an export through the API (it is audited there).

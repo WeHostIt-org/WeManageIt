@@ -43,6 +43,8 @@ import type {
   RecoveryPlan,
   RecoveryPoint,
 } from "./types";
+import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 const steps = ["Recovery point", "Target", "Review", "Confirm", "Restore"];
 
@@ -147,7 +149,7 @@ export default function RestoreWizard({
         const p = points?.find((x) => x.id === r.selected);
         setAtNote(
           p
-            ? `The newest point at or before then: ${new Date(p.time).toLocaleString()}.`
+            ? `The newest point at or before then: ${formatDateTime(p.time)}.`
             : "",
         );
       } else setAtNote("There is no recovery point at or before that time.");
@@ -246,6 +248,7 @@ export default function RestoreWizard({
             >
               <div className="rc-pit">
                 <Field
+                  helpDoc="backups.recovery"
                   label="Restore to a point in time"
                   hint="Picks the newest recovery point at or before it."
                 >
@@ -285,7 +288,7 @@ export default function RestoreWizard({
                       }}
                     />
                     <span className="rc-point-when">
-                      <strong>{new Date(p.time).toLocaleString()}</strong>
+                      <strong>{formatDateTime(p.time)}</strong>
                       <Ago at={p.time} />
                     </span>
                     <span className="rc-point-what">
@@ -370,7 +373,7 @@ export default function RestoreWizard({
                       {plan.machine?.erase.map((d) => d.path).join(", ")} on{" "}
                       {plan.server} and rebuilds{" "}
                       <strong>{plan.machine?.hostname}</strong> from the point
-                      of {new Date(plan.time).toLocaleString()} (
+                      of {formatDateTime(plan.time)} (
                       <span className="mono">{plan.snapshot.slice(0, 8)}</span>
                       ). It cannot be undone.
                     </span>
@@ -381,7 +384,7 @@ export default function RestoreWizard({
                     <span>
                       This stops <strong>{plan.container.name}</strong> on{" "}
                       {plan.server} and puts the backup of{" "}
-                      {new Date(plan.time).toLocaleString()} (
+                      {formatDateTime(plan.time)} (
                       <span className="mono">{plan.snapshot.slice(0, 8)}</span>)
                       in its place. The original is kept as{" "}
                       <span className="mono">{plan.container.replaces}</span>.
@@ -390,18 +393,17 @@ export default function RestoreWizard({
                 ) : (
                   <p>
                     Creates <strong>{plan.container?.name}</strong> on{" "}
-                    {plan.server} from the point of{" "}
-                    {new Date(plan.time).toLocaleString()} (
-                    <span className="mono">{plan.snapshot.slice(0, 8)}</span>).
+                    {plan.server} from the point of {formatDateTime(plan.time)}{" "}
+                    (<span className="mono">{plan.snapshot.slice(0, 8)}</span>).
                     Nothing that exists is changed.
                   </p>
                 )}
-                <p className="muted help-text">
+                <HelpTip doc="backups.recovery" className="muted">
                   The Server plans again first and stops without writing
                   anything if its{" "}
                   {plan.kind === "machine" ? "disks" : "containers or volumes"}{" "}
                   or the snapshot changed since this review.
-                </p>
+                </HelpTip>
                 {plan.confirm && (
                   <Field label={`Type ${plan.confirm} to confirm`}>
                     <input
@@ -533,7 +535,7 @@ export default function RestoreWizard({
             {selected ? (
               <Facts
                 items={[
-                  ["Taken", new Date(selected.time).toLocaleString()],
+                  ["Taken", formatDateTime(selected.time)],
                   ["Repository", selected.repository],
                   ["Policy", selected.policy],
                   [
@@ -746,10 +748,10 @@ function RunProgress({
         {output.split("\n").slice(-200).join("\n") || "Waiting for output…"}
       </pre>
       {tone === "good" && (
-        <p className="muted help-text">
+        <HelpTip doc="backups.recovery" className="muted">
           Check the application, such as its health check or a query, before
           relying on it.
-        </p>
+        </HelpTip>
       )}
     </Panel>
   );

@@ -65,6 +65,7 @@ import Transformations from "./Transformations";
 import Inspector, { type InspectData } from "./Inspector";
 import FramesTable from "./FramesTable";
 import "./observe-editor.css";
+import { HelpTip } from "../../../components/HelpTip";
 
 export type PanelEditorProps = {
   widget: Widget;
@@ -768,9 +769,9 @@ function SaveLibrary({
             .finally(() => setBusy(false));
         }}
       >
-        <p className="help-text">
+        <HelpTip doc="observe">
           A library panel is kept once and can be added to many dashboards.
-        </p>
+        </HelpTip>
         <p>Editing it changes it everywhere.</p>
         <Field label="Name">
           <input
@@ -782,6 +783,7 @@ function SaveLibrary({
           />
         </Field>
         <Field
+          helpDoc="observe"
           label="Folder"
           hint="People who may see the folder may use the panel; without a folder only you can"
         >

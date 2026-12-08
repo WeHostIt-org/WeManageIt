@@ -34,8 +34,14 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
 }
 
 /// The panel's rows for an `/api/search` answer: each group's label, then
-/// its hits. Hits are numbered in order for the selection.
+/// its hits, with what the level of detail shows (searchdetail.rs). Hits
+/// are numbered in order for the selection.
 pub fn rows(answer: &serde_json::Value) -> (Vec<SearchRow>, Vec<Hit>) {
+    let set = crate::searchdetail::shown(&crate::searchdetail::prefs());
+    rows_with(answer, &set, &crate::searchdetail::types())
+}
+
+pub fn rows_with(answer: &serde_json::Value, set: &std::collections::BTreeSet<String>, types: &serde_json::Value) -> (Vec<SearchRow>, Vec<Hit>) {
     let text = |v: &serde_json::Value, k: &str| v.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
     let mut rows = Vec::new();
     let mut hits = Vec::new();
@@ -51,16 +57,10 @@ pub fn rows(answer: &serde_json::Value) -> (Vec<SearchRow>, Vec<Hit>) {
             title: label.into(),
             detail: if more { "More in the browser".into() } else { Default::default() },
             index: -1,
-            here: false,
+            ..Default::default()
         });
         for h in list {
             let nav = h.get("nav").cloned().unwrap_or_default();
-            let mut detail: Vec<String> =
-                h.get("context").and_then(serde_json::Value::as_array).into_iter().flatten().map(|c| text(c, "name")).filter(|n| !n.is_empty()).collect();
-            let extra = text(&h, "detail");
-            if !extra.is_empty() {
-                detail.push(extra);
-            }
             let hit = Hit {
                 kind: text(&h, "type"),
                 id: text(&h, "id"),
@@ -68,13 +68,7 @@ pub fn rows(answer: &serde_json::Value) -> (Vec<SearchRow>, Vec<Hit>) {
                 environment_id: text(&nav, "environmentId"),
                 container: text(&nav, "container"),
             };
-            rows.push(SearchRow {
-                header: false,
-                title: hit.name.as_str().into(),
-                detail: detail.join(" · ").into(),
-                index: hits.len() as i32,
-                here: opens_here(&hit),
-            });
+            rows.push(crate::searchdetail::hit_row(&h, set, types, hits.len() as i32, opens_here(&hit)));
             hits.push(hit);
         }
     }
@@ -114,8 +108,11 @@ impl App {
 
     fn search_now(&self, generation: u64, q: String) {
         let Some(client) = self.client() else { return };
+        let detail = crate::searchdetail::query(&crate::searchdetail::prefs());
         self.rt.spawn(async move {
-            let answer = client.call("GET", "/api/search", &[("q", &q)], None).await;
+            let mut params: Vec<(&str, &str)> = vec![("q", &q)];
+            params.extend(detail.iter().map(|(k, v)| (*k, v.as_str())));
+            let answer = client.call("GET", "/api/search", &params, None).await;
             on_ui(move |app, ui| {
                 // A newer query has been typed since.
                 if app.search_generation.get() != generation {
@@ -147,6 +144,18 @@ impl App {
                 }
             });
         });
+    }
+
+    /// Asks again with the same words, after the level of detail changed.
+    pub(crate) fn search_again(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let q = ui.global::<AppState>().get_search_text().trim().to_string();
+        if q.is_empty() {
+            return;
+        }
+        let generation = self.search_generation.get() + 1;
+        self.search_generation.set(generation);
+        self.search_now(generation, q);
     }
 
     /// Enter or a click opens a hit; Ctrl+Enter (browser) opens the full
@@ -256,7 +265,8 @@ mod tests {
             {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab https"}]},
             {"type": "user", "label": "Users", "hits": []}
         ], "commands": []});
-        let (rows, hits) = rows(&answer);
+        let set = crate::searchdetail::tier_items("basic");
+        let (rows, hits) = rows_with(&answer, &set, &serde_json::Value::Null);
         let titles: Vec<_> = rows.iter().map(|r| (r.header, r.title.to_string(), r.index)).collect();
         assert_eq!(
             titles,
@@ -269,8 +279,10 @@ mod tests {
                 (false, "gitlab https".into(), 2),
             ]
         );
-        assert_eq!(rows[1].detail.as_str(), "10.0.10.21");
+        assert_eq!(rows[1].type_label.as_str(), "Server");
+        assert_eq!(rows[1].lines, 2);
         assert_eq!(rows[2].detail.as_str(), "More in the browser");
+        assert_eq!(rows[3].where_text.as_str(), "docker-01");
         assert_eq!(rows[3].detail.as_str(), "docker-01");
         assert!(rows[1].here && rows[3].here && !rows[5].here);
         assert_eq!(hits[1].environment_id, "e1");

@@ -21,6 +21,7 @@ import {
 } from "./api";
 import { formatProfileValue, layout, shareText, topFunctions } from "./flame";
 import { objectFilters, profilesHash, selectorOf } from "./state";
+import { HelpTip } from "../../../components/HelpTip";
 
 const day = 86_400_000;
 
@@ -162,11 +163,11 @@ export default function ProfilesCard({
         <p className="muted">
           No CPU profiles for this {kind} in this time range.
           {!profiler && (
-            <span className="help-text">
+            <HelpTip as="span" doc="observe">
               {kind === "Server"
                 ? " A Profiler on this Server records whole-host CPU profiles."
                 : " Its Server has no Profiler; containers can still send profiles through Profile Targets or an SDK."}
-            </span>
+            </HelpTip>
           )}
         </p>
       ) : (
@@ -181,10 +182,10 @@ export default function ProfilesCard({
           <span className="muted ox-small">
             Installs the Profiler add-on here: a privileged Alloy that records
             CPU profiles of every process.
-            <span className="help-text">
+            <HelpTip as="span" doc="observe">
               {" "}
               You'll be asked to confirm it's you.
-            </span>
+            </HelpTip>
           </span>
         </div>
       )}

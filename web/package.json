@@ -81,7 +81,8 @@
     "test:settings": "node tests/settings.mjs",
     "test:coediting": "node tests/coediting.mjs",
     "test:notifications": "node tests/notifications.mjs",
-    "test:loading": "node tests/loading-states.mjs"
+    "test:loading": "node tests/loading-states.mjs",
+    "test:help-tips": "node tests/help-tips.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

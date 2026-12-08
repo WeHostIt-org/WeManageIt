@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { api } from "../lib/api";
 import type { Impact, ImpactItem } from "../modules/inventory/types";
 import { assetHash, criticalityLabels } from "../modules/inventory/types";
+import { formatTime } from "../lib/datetime";
 
 // ImpactSummary shows the blast radius of a disruptive operation inside
 // its confirmation (service map design §7.4). It loads with the dialog
@@ -140,10 +141,7 @@ export default function ImpactSummary({
           Recent changes:{" "}
           {impact.recentChanges
             .slice(0, 3)
-            .map(
-              (c) =>
-                `${c.assetName} ${c.change} ${new Date(c.at).toLocaleTimeString()}`,
-            )
+            .map((c) => `${c.assetName} ${c.change} ${formatTime(c.at)}`)
             .join("; ")}
         </p>
       )}

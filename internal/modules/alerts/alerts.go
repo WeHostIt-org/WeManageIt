@@ -31,6 +31,7 @@ import (
 
 	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 // Alert types.
@@ -761,6 +762,19 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		platform.Error(w, 500, "Could not read alerts")
 		return
+	}
+	// Alerts from sections the person does not see are left out, except
+	// critical ones, unless they ask for them (include=hidden).
+	if r.URL.Query().Get("include") != "hidden" {
+		if e, err := sections.ForUser(r.Context(), m.DB, platform.CurrentUser(r).ID); err == nil {
+			kept := out[:0]
+			for _, a := range out {
+				if !e.Silenced("alert."+a.Type, a.Level) {
+					kept = append(kept, a)
+				}
+			}
+			out = kept
+		}
 	}
 	platform.JSON(w, 200, scoped(out, platform.Reaching(r, "read")))
 }

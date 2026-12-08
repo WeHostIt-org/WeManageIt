@@ -11,6 +11,8 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status } from "../../components/workspace";
+import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // Service accounts, their keys, and the token issuers whose JWTs and CI
 // tokens act as them (see docs/PERMISSIONS.md#service-accounts).
@@ -67,7 +69,7 @@ type Issuer = {
 };
 type Person = { id: string; username: string; kind?: string };
 
-const when = (s: string | null) => (s ? new Date(s).toLocaleString() : "never");
+const when = (s: string | null) => (s ? formatDateTime(s) : "never");
 
 export function ServiceAccounts({ people }: { people: Person[] }) {
   const [list, setList] = useState<ServiceAccount[]>([]),
@@ -91,10 +93,10 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
       <Panel
         title="Service Accounts"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="auth">
             Automation identities: they never sign in, and act only through keys
             and trusted tokens.
-          </span>
+          </HelpTip>
         }
         action={
           <button
@@ -151,7 +153,7 @@ export function ServiceAccounts({ people }: { people: Person[] }) {
                     {s.expiresAt && (
                       <small className="muted">
                         {" "}
-                        until {new Date(s.expiresAt).toLocaleDateString()}
+                        until {formatDate(s.expiresAt)}
                       </small>
                     )}
                   </td>
@@ -244,6 +246,7 @@ function ServiceForm({
           </Field>
         )}
         <Field
+          helpDoc="auth"
           label="Purpose"
           hint="What it is for, for its owner and reviewers"
         >
@@ -415,7 +418,7 @@ function ServiceKeys({
                 <td>
                   {k.name} <small className="muted">({k.role})</small>
                 </td>
-                <td>{new Date(k.expiresAt).toLocaleString()}</td>
+                <td>{formatDateTime(k.expiresAt)}</td>
                 <td>{when(k.lastUsed)}</td>
                 <td>{k.source ? "Token exchange" : k.createdBy}</td>
                 <td className="button-row">
@@ -483,10 +486,10 @@ function Issuers({ accounts }: { accounts: ServiceAccount[] }) {
     <Panel
       title="Trusted Token Issuers"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="auth">
           Signed JWTs from these issuers act as service accounts; CI pipelines
           exchange their tokens for short-lived keys.
-        </span>
+        </HelpTip>
       }
       action={
         <button
@@ -679,6 +682,7 @@ function IssuerForm({
             </select>
           </Field>
           <Field
+            helpDoc="auth"
             label="Issuer"
             hint={
               i.kind === "github"
@@ -694,6 +698,7 @@ function IssuerForm({
             />
           </Field>
           <Field
+            helpDoc="auth"
             label="Audience"
             hint="A value only these tokens carry, never a sign-in client ID"
           >
@@ -911,6 +916,7 @@ function TokenTester({
       <form onSubmit={test}>
         <ErrorBox error={error} />
         <Field
+          helpDoc="auth"
           label="Token"
           hint="Checked, not used: it can still be exchanged afterwards"
         >

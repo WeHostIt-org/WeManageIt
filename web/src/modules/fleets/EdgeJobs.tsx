@@ -13,6 +13,8 @@ import {
   type EdgeRun,
   type Group,
 } from "./shared";
+import { shownZone } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const blank = (): Partial<EdgeJob> => ({
   name: "",
@@ -23,7 +25,7 @@ const blank = (): Partial<EdgeJob> => ({
   groupIds: [],
   environmentIds: [],
   schedule: "",
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  timezone: shownZone() || "UTC",
   enabled: true,
   timeoutSeconds: 600,
   version: 0,
@@ -120,9 +122,9 @@ export default function EdgeJobs({
         {jobs.length === 0 ? (
           <div className="quiet-state">
             <strong>No Edge jobs</strong>
-            <p className="help-text">
+            <HelpTip doc="fleets" section="Edge jobs">
               Run a script across selected servers, now or on a schedule.
-            </p>
+            </HelpTip>
           </div>
         ) : (
           <div className="table-scroll" tabIndex={0} aria-label="Edge jobs">
@@ -383,6 +385,7 @@ function EdgeJobEditor({
           }
         />
         <Field
+          helpDoc="fleets"
           label="Script"
           hint="Runs with sh -c. Its output and exit status become each server's execution."
         >
@@ -414,6 +417,7 @@ function EdgeJobEditor({
           </p>
         ) : (
           <Field
+            helpDoc="fleets"
             label="Image"
             hint="The container the script runs in, pulled when the server lacks it."
           >

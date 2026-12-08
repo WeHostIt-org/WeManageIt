@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 // InternalSource is the built-in WeManageIt source. It cannot be removed.
@@ -449,6 +450,7 @@ func (m *Module) eventTypes(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (EventType, error) {
 		var t EventType
+		t.Section = sections.ForEvent(t.Key)
 		return t, row.Scan(&t.Key, &t.Label, &t.Description, &t.Origin, &t.SourceID, &t.DefaultSeverity, &t.Confirmed)
 	})
 	if err != nil {

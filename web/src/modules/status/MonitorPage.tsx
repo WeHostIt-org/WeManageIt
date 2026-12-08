@@ -40,6 +40,8 @@ import {
   type Tag,
 } from "./model";
 import { poll } from "../../lib/poll";
+import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const ranges = ["1h", "6h", "24h", "7d", "30d", "1y"] as const;
 const rangeWords: Record<string, string> = {
@@ -461,11 +463,11 @@ export default function MonitorPage({
                         Have the service request this address at least every{" "}
                         {every(m.intervalSeconds)}. Copy it now: the token is
                         shown only once.{" "}
-                        <span className="help-text">
+                        <HelpTip as="span" doc="status">
                           Add <code>?status=down&amp;msg=…</code> to report a
                           failure, and <code>&amp;ping=</code> with milliseconds
                           to record a response time.
-                        </span>
+                        </HelpTip>
                       </p>
                       <pre className="st-code">
                         {location.origin}/api/push/{pushToken}
@@ -544,10 +546,10 @@ export default function MonitorPage({
                   [
                     "Certificate",
                     m.state.cert
-                      ? `${m.state.cert.subject}, expires ${new Date(m.state.cert.notAfter).toLocaleDateString()}`
+                      ? `${m.state.cert.subject}, expires ${formatDate(m.state.cert.notAfter)}`
                       : undefined,
                   ],
-                  ["Created", new Date(m.createdAt).toLocaleString()],
+                  ["Created", formatDateTime(m.createdAt)],
                   ["Description", m.description || undefined],
                 ]}
               />
@@ -561,7 +563,9 @@ export default function MonitorPage({
           <Panel
             title="Events"
             meta={
-              <span className="help-text">Changes of state, newest first</span>
+              <HelpTip as="span" doc="status">
+                Changes of state, newest first
+              </HelpTip>
             }
             flush
           >
@@ -600,9 +604,7 @@ export default function MonitorPage({
                   {events?.map((e) => (
                     <tr key={e.at}>
                       <th scope="row">
-                        <time dateTime={e.at}>
-                          {new Date(e.at).toLocaleString()}
-                        </time>
+                        <time dateTime={e.at}>{formatDateTime(e.at)}</time>
                       </th>
                       <td>
                         <Status tone={statusTone[beatStatus(e.status)]}>

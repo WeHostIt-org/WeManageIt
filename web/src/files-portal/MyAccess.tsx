@@ -12,6 +12,7 @@ import {
   type Secret,
 } from "../modules/fileshare/model";
 import { call, Failure, type Connect, type Me } from "./api";
+import { HelpTip } from "../components/HelpTip";
 
 type Access = {
   secrets: Secret[];
@@ -347,18 +348,18 @@ function ConnectDetail({ c, me }: { c: Connect; me: Me }) {
     return (
       <>
         <CopyRow text={c.url} />
-        <p className="help-text">
+        <HelpTip doc="fileshare">
           <strong>Windows:</strong> File Explorer → This PC → Map Network Drive
           → paste the address → sign in with your username and file access
           password.
-        </p>
-        <p className="help-text">
+        </HelpTip>
+        <HelpTip doc="fileshare">
           <strong>macOS:</strong> Finder → Go → Connect To Server (⌘K) → paste
           the address.
-        </p>
-        <p className="muted help-text">
+        </HelpTip>
+        <HelpTip doc="fileshare" className="muted">
           Large uploads are faster and resumable on this page or over SFTP.
-        </p>
+        </HelpTip>
       </>
     );
   return (

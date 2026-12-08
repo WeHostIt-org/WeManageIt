@@ -231,14 +231,14 @@ pub async fn fetch_server(client: &Client, env: &Environment, history: bool, now
     let (health, host, monitoring, hist, containers, stacks, gate, relations) = tokio::join!(
         async {
             if engine {
-                Some(client.call_as::<EngineHealth>("GET", &health_path, &[], None).await)
+                Some(crate::pagecache::get_as::<EngineHealth>(client, &health_path, &[]).await)
             } else {
                 None
             }
         },
         async {
             if serves("hosts") {
-                client.call_as::<HostDetails>("GET", &host_path, &[], None).await.ok()
+                crate::pagecache::get_as::<HostDetails>(client, &host_path, &[]).await.ok()
             } else {
                 None
             }
@@ -259,14 +259,14 @@ pub async fn fetch_server(client: &Client, env: &Environment, history: bool, now
         },
         async {
             if engine {
-                Some(client.call_as::<Vec<ContainerItem>>("GET", &containers_path, &[], None).await)
+                Some(crate::pagecache::get_as::<Vec<ContainerItem>>(client, &containers_path, &[]).await)
             } else {
                 None
             }
         },
         async {
             if stacked {
-                client.call_as::<Vec<Stack>>("GET", "/api/stacks", &[], None).await.ok()
+                crate::pagecache::get_as::<Vec<Stack>>(client, "/api/stacks", &[]).await.ok()
             } else {
                 None
             }
@@ -576,7 +576,7 @@ fn chart(s: &AppState, points: &[MetricPoint], now: i64, offset: i64) {
 pub fn server_overview(s: &AppState, v: &ServerView, now: i64) {
     let env = &v.env;
     let agent = is_agent(env);
-    let offset = wmi_desktop_platform::utc_offset_minutes() as i64;
+    let offset = crate::datetime::offset_minutes() as i64;
     let series = v.history.as_ref().and_then(|h| h.series.iter().find(|x| x.environment_id == env.id));
     let mut usage = panel("Resource Use");
     match (v.monitored.as_ref().filter(|m| m.supported), series) {

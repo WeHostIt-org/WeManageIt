@@ -32,6 +32,8 @@ import {
 } from "../../components/ui";
 import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { useFormErrors } from "../../lib/formErrors";
+import { formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 // every formats a check-in interval in seconds.
 export const every = (s: number) =>
   s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : `${s}s`;
@@ -243,11 +245,11 @@ export function EnvironmentForm({
       <Modal title="Connect an Environment" onClose={onClose}>
         {choice}
         <div>
-          <p className="help-text">
+          <HelpTip doc="environments">
             A host you cannot install an agent on, such as a NAS, can be watched
             through a read-only Docker socket proxy. It is not managed and does
             not appear in Infrastructure.
-          </p>
+          </HelpTip>
           <div className="form-actions">
             <button type="button" onClick={onClose}>
               Cancel
@@ -286,6 +288,7 @@ export function EnvironmentForm({
         <ErrorBox error={error} stay />
         {choice}
         <Field
+          helpDoc="environments"
           label="Environment name"
           {...errs.field("name")}
           hint={
@@ -436,6 +439,7 @@ export function EnvironmentForm({
               />
             </Field>
             <Field
+              helpDoc="environments"
               label="Client private key (PEM)"
               hint="Encrypted at rest and never returned through the API."
               {...errs.field("key")}
@@ -447,6 +451,7 @@ export function EnvironmentForm({
         {type === "kubernetes" && credentials && !agent && (
           <>
             <Field
+              helpDoc="environments"
               label="Cluster CA certificate (PEM)"
               {...errs.field("ca")}
               hint="Optional when the API server uses a publicly trusted certificate."
@@ -474,6 +479,7 @@ export function EnvironmentForm({
             </fieldset>
             {auth === "token" ? (
               <Field
+                helpDoc="environments"
                 label="Bearer token"
                 {...errs.field("token")}
                 hint="A service account token with read access. Encrypted at rest and never returned."
@@ -563,6 +569,7 @@ export default function Environments({
   return (
     <>
       <SectionTitle
+        helpDoc="environments"
         eyebrow="YOUR FLEET"
         title="Environments"
         description="A clear view of every engine you manage."
@@ -613,7 +620,7 @@ export default function Environments({
                   <p className="muted small">
                     Asleep. Showing the snapshot from{" "}
                     {e.connection.snapshotAt
-                      ? new Date(e.connection.snapshotAt).toLocaleTimeString()
+                      ? formatTime(e.connection.snapshotAt)
                       : "its next check-in"}
                     .
                   </p>

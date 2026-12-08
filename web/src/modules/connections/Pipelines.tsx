@@ -19,6 +19,7 @@ import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
 import type { Folder, Workspace } from "../workspaces/shared";
 import { ResultTable, type Result } from "./DataTables";
 import "./connections.css";
+import { HelpTip } from "../../components/HelpTip";
 
 type Test = {
   kind: string;
@@ -271,10 +272,10 @@ function Versions({
       <ErrorBox error={error} />
       <p className="muted small">
         The last five versions are kept.
-        <span className="help-text">
+        <HelpTip as="span" doc="connections">
           {" "}
           Rolling back publishes an old version's rows as a new version.
-        </span>
+        </HelpTip>
       </p>
       {list.length === 0 ? (
         <p className="muted">No versions yet.</p>
@@ -428,6 +429,7 @@ function Settings({
             />
           </Field>
           <Field
+            helpDoc="connections"
             label="Models folder"
             hint="Its SQL Actions with an @model header are the pipeline's models."
           >
@@ -581,10 +583,10 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
           }
         >
           {develop ? (
-            <span className="help-text">
+            <HelpTip as="span" doc="connections">
               Put SQL Actions with an @model header in a folder, then create a
               pipeline for that folder.
-            </span>
+            </HelpTip>
           ) : (
             "Developers create pipelines from folders of SQL models."
           )}
@@ -1028,10 +1030,10 @@ export default function Pipelines({ workspace }: { workspace: Workspace }) {
               void start({ model: selected.name, ...backfill }, "backfill");
             }}
           >
-            <p className="muted small help-text">
+            <HelpTip doc="connections" className="muted small">
               Rebuilds each {selected.partition.grain} from the first to the
               last, then the models downstream.
-            </p>
+            </HelpTip>
             <div className="cn-row">
               <Field label="From">
                 <input

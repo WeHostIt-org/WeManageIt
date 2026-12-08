@@ -14,6 +14,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/statecache"
 	"wemanageit/internal/sharedvalues"
 )
 
@@ -34,6 +35,9 @@ type Module struct {
 	// Gate, when set, checks an image against the vulnerability policy
 	// before a container is created from it.
 	Gate func(ctx context.Context, env environments.Environment, container, image string, out io.Writer) error
+	// State is the cache of Servers' last known state (RegisterState); nil
+	// reads every Server live.
+	State *statecache.Cache
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -105,30 +109,34 @@ func (m *Module) health(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, h)
 		return
 	}
-	e := m.engine(w, r)
-	if e == nil {
+	res, ok := m.states(w, r, StateHost)
+	if !ok {
 		return
 	}
-	defer e.Close()
-	b, err := e.Call(r.Context(), "GET", "/info", nil)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
-	}
+	var bundle map[string]json.RawMessage
 	var data map[string]any
-	if json.Unmarshal(b, &data) != nil {
+	var version struct {
+		APIVersion string `json:"ApiVersion"`
+		Components []struct{ Name string }
+	}
+	if json.Unmarshal(res[0].Data, &bundle) != nil || json.Unmarshal(bundle["/info"], &data) != nil || json.Unmarshal(bundle["/version"], &version) != nil {
 		platform.Error(w, 502, "Invalid engine response")
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"name": data["Name"], "version": data["ServerVersion"], "os": data["OperatingSystem"], "cpus": data["NCPU"], "memory": data["MemTotal"], "containers": data["Containers"], "running": data["ContainersRunning"], "engine": e.Product, "apiVersion": e.APIVersion})
+	product := "Docker"
+	for _, c := range version.Components {
+		if strings.Contains(strings.ToLower(c.Name), "podman") {
+			product = "Podman"
+		}
+	}
+	platform.JSON(w, 200, map[string]any{"name": data["Name"], "version": data["ServerVersion"], "os": data["OperatingSystem"], "cpus": data["NCPU"], "memory": data["MemTotal"], "containers": data["Containers"], "running": data["ContainersRunning"], "engine": product, "apiVersion": version.APIVersion})
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	e := m.engine(w, r)
-	if e == nil {
+	b, ok := m.state(w, r, StateContainers)
+	if !ok {
 		return
 	}
-	defer e.Close()
-	rows, err := containerRows(r.Context(), e)
+	rows, err := parseRows(b)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return

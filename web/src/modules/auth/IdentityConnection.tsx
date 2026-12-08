@@ -14,6 +14,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Breadcrumbs, Panel, Status } from "../../components/workspace";
 import { isDirectory, kindNames, type IdentityProvider } from "./identityTypes";
+import { HelpTip } from "../../components/HelpTip";
 
 export type SignupMode = "none" | "direct" | "sso" | "both";
 export type SignInSettings = {
@@ -238,6 +239,7 @@ export function SignInSettingsPanel({
           </p>
         )}
         <Field
+          helpDoc="auth"
           label="Public workspace URL"
           hint="The exact HTTPS origin people use, for provider callbacks and passkeys. HTTP localhost is allowed for development."
         >
@@ -260,7 +262,9 @@ export function SignInSettingsPanel({
               />
               <span>
                 {label}
-                <small className="muted help-text">{hint}</small>
+                <HelpTip as="small" doc="auth" className="muted">
+                  {hint}
+                </HelpTip>
               </span>
             </label>
           ))}
@@ -325,9 +329,9 @@ export function SignInSettingsPanel({
             </ul>
           </div>
         )}
-        <p className="muted identity-wide help-text">
+        <HelpTip doc="auth" className="muted identity-wide">
           New accounts start as viewers. Invitations work in every mode.
-        </p>
+        </HelpTip>
         <div className="form-actions identity-wide">
           <button disabled={busy}>Save Sign-In Settings</button>
         </div>
@@ -479,6 +483,7 @@ export function ConnectionForm({
           />
         </Field>
         <Field
+          helpDoc="auth"
           label={
             directory
               ? "Directory LDAPS address"
@@ -507,12 +512,14 @@ export function ConnectionForm({
       {draft.kind === "saml" ? (
         <Section title="SAML">
           <Field
+            helpDoc="auth"
             label="Identity provider metadata URL"
             hint="Fetched again daily, so a new signing certificate is picked up. Or paste the metadata below."
           >
             <input name="samlMetadataUrl" type="url" />
           </Field>
           <Field
+            helpDoc="auth"
             label="Identity provider metadata (XML)"
             hint={
               draft.id
@@ -523,6 +530,7 @@ export function ConnectionForm({
             <textarea name="samlMetadata" rows={4} spellCheck={false} />
           </Field>
           <Field
+            helpDoc="auth"
             label="Subject attribute (optional)"
             hint="An attribute to use as the stable subject instead of the NameID. Fixed once saved."
           >
@@ -581,6 +589,7 @@ export function ConnectionForm({
             />
           </Field>
           <Field
+            helpDoc="auth"
             label="Search bind password"
             hint={
               draft.hasSecret
@@ -621,6 +630,7 @@ export function ConnectionForm({
             />
           </Field>
           <Field
+            helpDoc="auth"
             label="Immutable ID attribute"
             hint="entryUUID for LDAP, objectGUID for Active Directory. Fixed once saved."
           >
@@ -655,6 +665,7 @@ export function ConnectionForm({
       ) : (
         <Section title="Client">
           <Field
+            helpDoc="auth"
             label="OAuth client ID"
             hint={draft.id ? "Fixed once saved." : undefined}
           >
@@ -666,6 +677,7 @@ export function ConnectionForm({
             />
           </Field>
           <Field
+            helpDoc="auth"
             label="OAuth client secret"
             hint={
               draft.hasSecret
@@ -707,6 +719,7 @@ export function ConnectionForm({
       {draft.kind !== "github" && (
         <Section title="Groups">
           <Field
+            helpDoc="auth"
             label={
               directory
                 ? "Group attribute (optional)"
@@ -742,6 +755,7 @@ export function ConnectionForm({
       )}
       <Section title="Trust">
         <Field
+          helpDoc="auth"
           label="Private CA certificate (optional)"
           hint={
             draft.hasCA
@@ -781,10 +795,10 @@ export function ConnectionForm({
         </div>
       </div>
       {!draft.id && (
-        <p className="muted help-text">
+        <HelpTip doc="auth" className="muted">
           Tip: leave it disabled, save, then use Test sign-in on the
           provider&apos;s page before enabling it.
-        </p>
+        </HelpTip>
       )}
     </form>
   );

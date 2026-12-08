@@ -211,7 +211,7 @@ The header workspace-area switcher groups pages into Dashboard, Overview, Infras
 ### Named Rules
 **The List Stays Mounted Rule.** Detail pages open over their list, which stays mounted but hidden underneath, so browser Back restores filters, sort and scroll. Detail pages carry breadcrumbs back to the list.
 
-**The No Horizontal Overflow Rule.** Pages never scroll sideways at 320px or at the largest reading size; wide tables scroll inside their own container.
+**The No Horizontal Overflow Rule.** Pages never scroll sideways at 320px or at the largest reading size. List tables do not scroll sideways at 1280px and wider: they wrap and stack their values (Stacked Cells); only data grids, code and diagrams scroll inside their own container. `web/scripts/measure-scroll.mjs` measures every page.
 
 ## Elevation & Depth
 
@@ -290,6 +290,9 @@ The operations queue: one row per item with a cyan icon, the item and its contex
 
 ### Flush Tables
 Tables inside panels sit in a scroll container with no padding and no outer border: the panel is the frame. Raised header row, divider between rows, none after the last, cells padded by `--row-pad` and 1.25rem, top-aligned. The first column is usually a row header with a cyan row link and a secondary detail line.
+
+### Stacked Cells
+Tables fit their panel instead of scrolling sideways. Cell text wraps at spaces and hyphens; numbers, badges, buttons, times and status stay on one line; paths, IDs, image references and code break anywhere (`tables.css`). Related values share one cell rather than a narrow column each, the Volumes table being the model: the main value leads (a name, a state badge) and the others sit under it as muted detail lines (`CellStack`, `CellLine` in `components/StackedCell.tsx`). Merge what is read together: name with its kind, ID or image; state with its status and created time; driver with its subnet; owner with project and stage; lifecycle with its dates. Each detail line carries a visually hidden label ("Image: …") so screen readers say what it is; a line whose text already names itself passes an empty label. A long line wraps by default; mark it `truncate` when it is rarely read in full (a description), and it is cut to the column's width with the full value on hover and keyboard focus (`Truncated`). A merged column that held sortable values gets a `StackedSortHeader`, one sort button per value, so each still orders the table. Never drop a value to save room: move it under another, or into the row's detail or expander. Data grids (`data-grid`: logs, matrices, metric tables), code and diagrams keep one line per value and scroll in their own box. Under 600px the phone card layout still applies, with detail lines under their main value in the card.
 
 ### Run Drawer
 A panel below the editor: heading, state and timing, actions at the right; logs in an 8px inset on the canvas surface (mono detail size, max 18rem, wrapping). Logs pause while the operator reads and offer Resume live.

@@ -18,6 +18,7 @@ import {
   type ServerScan,
   type WebApp,
 } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 const addressWords: Record<string, string> = {
   saved: "saved address",
@@ -104,11 +105,11 @@ export default function WebApps({
           </button>
         }
       />
-      <p className="wv-lede help-text">
+      <HelpTip doc="webviews" className="wv-lede">
         Found from published ports, proxy labels and Pangolin routes. Add a{" "}
         <code>wemanageit.web.url</code> label to a container to name its address
         yourself.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {notice && (
         <p className="wv-notice" role="status">

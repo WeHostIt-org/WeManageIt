@@ -7,6 +7,7 @@ import Browse, { type Offer } from "./Browse";
 import Deployed from "./Deployed";
 import { CatalogAdmin, TemplateAdmin } from "./Manage";
 import type { AppDeployment, Catalog, Template } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 type Tab = "browse" | "deployed" | "templates" | "catalogs";
 
@@ -100,11 +101,11 @@ export default function AppTemplates({
           <div className="resource-title">
             <h1 id="app-templates-page">App Templates</h1>
           </div>
-          <p className="resource-meta help-text">
+          <HelpTip doc="templates" className="resource-meta">
             {admin
               ? "Application templates for Compose and Kubernetes, and catalogs operators deploy from."
               : "Deploy applications your administrators published."}
-          </p>
+          </HelpTip>
         </div>
       </div>
       <ErrorBox error={error} />

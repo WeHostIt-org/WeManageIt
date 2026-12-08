@@ -22,7 +22,7 @@
     "resolvedAt": null,
     "deliveries": null
   },
-  "body": "restic found errors in the repository: pack 12c68ecd not found. Affected packs: 12c68ecd25c5083b64c6d6b4fcdadb948a965c57bd9a789c9418b5e865fdbe67. See the repair steps above\nEnvironment: storage-01\nAction: verify\nError: restic found errors in the repository: pack 12c68ecd not found\nExecution: 5d0c9a2e-1f43-4c51-9b0e-6a7d2c8e9f10\nMode: all data\nRepository: offsite\nServer: storage-01\nTime: Sun, 11 Oct 2026 03:00:12 UTC",
+  "body": "restic found errors in the repository: pack 12c68ecd not found. Affected packs: 12c68ecd25c5083b64c6d6b4fcdadb948a965c57bd9a789c9418b5e865fdbe67. See the repair steps above\nEnvironment: storage-01\nAction: verify\nError: restic found errors in the repository: pack 12c68ecd not found\nExecution: 5d0c9a2e-1f43-4c51-9b0e-6a7d2c8e9f10\nMode: all data\nRepository: offsite\nServer: storage-01\nTime: 2026-10-11 03:00 UTC",
   "event": "open",
   "sentAt": "2026-10-11T03:00:12Z",
   "title": "🔴 CRITICAL: Repository damaged: offsite"

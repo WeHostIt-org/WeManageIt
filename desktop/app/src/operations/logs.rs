@@ -366,7 +366,7 @@ fn log_view(mut k: crate::KSec, found: &[Value]) -> crate::KSec {
 /// A line's time as the clock shows it, in the viewer's time zone.
 fn when(v: &Value) -> String {
     let t = &v[["time", "timestamp", "ts"].iter().find(|k| v.get(**k).is_some()).copied().unwrap_or("time")];
-    let offset = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let offset = crate::datetime::offset_minutes() as i64 * 60;
     let secs = match t {
         Value::Number(x) => x.as_f64().map(|ms| (if ms > 1e15 { ms / 1e6 } else { ms } / 1000.0) as i64),
         Value::String(text) => {

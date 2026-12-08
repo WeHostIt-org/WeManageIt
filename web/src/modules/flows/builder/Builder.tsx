@@ -94,6 +94,7 @@ import { tidy } from "./tidy";
 import { SCHEDULE, scheduleSummary } from "./schedule";
 import { left } from "./listen";
 import { poll } from "../../../lib/poll";
+import { HelpTip } from "../../../components/HelpTip";
 
 export const NODE_W = 220;
 export const nodeHeight = (inputs: number, outputs: number) =>
@@ -1851,10 +1852,10 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
           ))}
         </tbody>
       </table>
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         Shortcuts work while the canvas has focus, never while you type in a
         field.
-      </p>
+      </HelpTip>
     </Modal>
   );
 }

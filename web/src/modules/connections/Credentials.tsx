@@ -21,6 +21,8 @@ import {
   type ConnectionResource,
   type ResourceType,
 } from "./Connections";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type CredentialStatus =
   "ready" | "connected" | "not_connected" | "reconnect";
@@ -152,10 +154,10 @@ function Connection({
         <p className="muted small">{credential.error}</p>
       )}
       {!code && (
-        <p className="muted small help-text">
+        <HelpTip doc="connections" className="muted small">
           Client Credentials needs no sign-in: Core gets a token when the
           credential is used.
-        </p>
+        </HelpTip>
       )}
       {code && credential.status !== "not_connected" && (
         <Facts
@@ -171,7 +173,7 @@ function Connection({
               "Access token",
               credential.expiresAt
                 ? new Date(credential.expiresAt) > new Date()
-                  ? "Expires " + new Date(credential.expiresAt).toLocaleString()
+                  ? "Expires " + formatDateTime(credential.expiresAt)
                   : "Expired; refreshed on next use"
                 : undefined,
             ],
@@ -348,10 +350,10 @@ export function CredentialsTab({
             }
           >
             {develop ? (
-              <span className="help-text">
+              <HelpTip as="span" doc="connections">
                 Add an API key, token or OAuth2 sign-in once; Flow nodes use it
                 without seeing it.
-              </span>
+              </HelpTip>
             ) : (
               "Developers and workspace admins add credentials here."
             )}
@@ -514,9 +516,9 @@ export function CredentialPicker({
         </small>
       )}
       {error && <small className="status-text bad">{error}</small>}
-      <small className="muted help-text">
+      <HelpTip as="small" doc="connections" className="muted">
         Core adds it to this node's requests; the node never sees its secrets.
-      </small>
+      </HelpTip>
     </div>
   );
 }

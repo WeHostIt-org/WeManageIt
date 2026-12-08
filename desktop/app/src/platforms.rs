@@ -141,7 +141,7 @@ pub fn age(time: &str, today: &str) -> String {
 }
 
 fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
-    TableCell { text: text.into(), sub: sub.into(), tone }
+    TableCell { text: text.into(), sub: sub.into(), tone, ..Default::default() }
 }
 
 pub fn columns(tab: &Tab) -> ModelRc<TableColumn> {

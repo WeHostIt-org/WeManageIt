@@ -25,6 +25,13 @@ export type Hit = {
   highlight?: Span[];
   nav: Navigation;
   source: string;
+  // Sent when the level of detail asked for includes them
+  // (lib/search-detail.ts).
+  status?: string;
+  tags?: string[];
+  snippet?: { field: string; text: string; matches: Span[] };
+  fields?: { name: string; value: string }[];
+  changed?: string;
 };
 export type HitGroup = {
   type: string;
@@ -85,6 +92,8 @@ export type SearchField = {
   ref?: string;
   facet?: boolean;
   label?: string;
+  /** A key field: shown at Full detail and offered in Custom. */
+  key?: boolean;
 };
 export type SearchType = {
   name: string;
@@ -315,11 +324,18 @@ export function parseMode(raw: string): { mode: Mode; term: string } {
 }
 
 // What a mode asks the server for; null when it is answered locally.
-export function serverRequest(mode: Mode, term: string): string | null {
+// detail is the level of detail to ask for (lib/search-detail.ts
+// detailQuery), such as "detail=minimal".
+export function serverRequest(
+  mode: Mode,
+  term: string,
+  detail = "",
+): string | null {
   if (!term || [...term].length > 200) return null;
-  if (mode === "all") return "/search?q=" + encodeURIComponent(term);
+  const more = detail ? "&" + detail : "";
+  if (mode === "all") return "/search?q=" + encodeURIComponent(term) + more;
   if (mode === "people")
-    return "/search?q=" + encodeURIComponent(term) + "&kinds=user,group";
+    return "/search?q=" + encodeURIComponent(term) + "&kinds=user,group" + more;
   return null;
 }
 

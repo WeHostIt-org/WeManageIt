@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
 import { canManage, type Folder, type Member, type Workspace } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 function FolderForm({
   workspace,
@@ -358,15 +359,15 @@ function Sharing({
   return (
     <Modal title={`Share ${folder.name}`} onClose={onClose} wide>
       <ErrorBox error={error} />
-      <p className="muted help-text">
+      <HelpTip doc="workspaces" className="muted">
         Permissions raise what people may do with this folder's items: read,
         run, or write (edit).
-      </p>
-      <p className={folder.restricted ? "muted" : "muted help-text"}>
+      </HelpTip>
+      <HelpTip doc="workspaces" keep={folder.restricted} className="muted">
         {folder.restricted
           ? "The folder is restricted: other members who are not workspace admins or owners do not see its items."
           : "Every member also keeps what their workspace role allows."}
-      </p>
+      </HelpTip>
       <form
         className="inline-form"
         onSubmit={(e) => {

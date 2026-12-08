@@ -6,11 +6,15 @@ import (
 	"unicode"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 	"wemanageit/internal/version"
 )
 
 const profileSchema = `
 ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
+-- The person's own date and time preferences (internal/datetime); {} is
+-- auto for every field, which falls back to the instance default.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS datetime_prefs jsonb NOT NULL DEFAULT '{}';
 `
 
 // Me is the signed-in person: the login identity, which never changes
@@ -28,6 +32,10 @@ type Me struct {
 	// Home, the File Share page; the main app sends them there.
 	Kind string `json:"kind"`
 	Home string `json:"home,omitempty"`
+	// Sections is what the person sees: the workspaces and pages they hid,
+	// the administrator's locks, and whether the sidebar is collapsed, so the
+	// web app draws the right navigation from the first paint.
+	Sections *sections.Effective `json:"sections,omitempty"`
 }
 
 // displayName reads a person's name to show.
@@ -50,6 +58,9 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 	_ = m.DB.QueryRow(r.Context(), `SELECT kind FROM users WHERE id::text=$1`, u.ID).Scan(&me.Kind)
 	if me.Kind == "share" {
 		me.Home = "/files/"
+	}
+	if e, err := sections.ForUser(r.Context(), m.DB, u.ID); err == nil {
+		me.Sections = &e
 	}
 	platform.JSON(w, 200, me)
 }

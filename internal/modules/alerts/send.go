@@ -20,7 +20,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
 	"time"
+	"wemanageit/internal/datetime"
 
 	"wemanageit/internal/platform"
 )
@@ -46,6 +48,19 @@ type Notification struct {
 	// FromName, when set, is the name email carries as its sender (the
 	// Notifications sender name, for external subscribers).
 	FromName string `json:"fromName,omitempty"`
+	// Dates is how the text writes times: the recipient's date and time
+	// preferences when they are a known person, else the instance
+	// default (internal/datetime). Display only.
+	Dates datetime.Prefs `json:"-"`
+}
+
+// when is the time the notified event happened, written with n.Dates.
+func (n Notification) when() string {
+	at := n.Alert.StartedAt
+	if n.Event == "resolve" && n.Alert.ResolvedAt != nil {
+		at = *n.Alert.ResolvedAt
+	}
+	return n.Dates.Format(at)
 }
 
 type fromNameKey struct{}
@@ -102,15 +117,22 @@ func (n Notification) body() string {
 	for _, k := range keys {
 		lines = append(lines, k+": "+n.Alert.Details[k])
 	}
-	at := n.Alert.StartedAt
-	if n.Event == "resolve" && n.Alert.ResolvedAt != nil {
-		at = *n.Alert.ResolvedAt
-	}
-	lines = append(lines, "Time: "+at.UTC().Format(time.RFC1123))
+	lines = append(lines, "Time: "+n.when())
 	for _, l := range n.Links {
 		lines = append(lines, l.Label+": "+l.URL)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// recipientDates is how a delivery writes times: a person's own date and
+// time preferences when it goes to one of their contact methods, else
+// the instance default.
+func (m *Module) recipientDates(ctx context.Context, contact string) datetime.Prefs {
+	user := ""
+	if contact != "" {
+		_ = m.DB.QueryRow(ctx, `SELECT COALESCE(user_id::text,'') FROM contact_methods WHERE id::text=$1`, contact).Scan(&user)
+	}
+	return datetime.ForUser(ctx, m.DB, user)
 }
 
 // Deliver sends due deliveries. A failed attempt is retried with
@@ -173,6 +195,7 @@ func (m *Module) Deliver(ctx context.Context) error {
  FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id WHERE a.id=$1`, d.alert).Scan(&a.ID, &a.Type, &a.Level, &a.EnvironmentID, &a.Environment, &a.ResourceKind, &a.ResourceID, &a.ResourceName, &a.Title, &a.Message, &a.StartedAt, &a.ResolvedAt, &a.Details)
 				n = Notification{Event: d.event, Alert: a, Links: m.links(ctx)}
 			}
+			n.Dates = m.recipientDates(ctx, d.contact)
 			a := n.Alert
 			alerter, ok := byID[d.alerter]
 			switch {

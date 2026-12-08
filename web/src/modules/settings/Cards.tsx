@@ -22,6 +22,7 @@ import { pageHash } from "../../lib/workspaces";
 import { useFormErrors } from "../../lib/formErrors";
 import { ResetMFA } from "./ResetMFA";
 import { useSettingsCard } from "./shell";
+import { HelpTip } from "../../components/HelpTip";
 
 type GeneralProps = {
   settings: General;
@@ -170,10 +171,10 @@ export function ContainerAccess(props: GeneralProps) {
           />
           Allow administrators to remove containers
         </label>
-        <p className="muted small help-text">
+        <HelpTip className="muted small">
           Only standalone containers can be removed; Stack, Compose, Swarm and
           Kubernetes containers are removed where they are managed.
-        </p>
+        </HelpTip>
         <Field
           label="Who can read logs"
           keepHint
@@ -231,7 +232,7 @@ export function AccessBoundaries({ admin }: { admin: boolean }) {
         <ShieldCheck size={20} />
         Access Boundaries
       </h3>
-      <div className="role-info help-text">
+      <HelpTip as="div" className="role-info">
         <strong>Administrator</strong>
         <p>
           Manage every Server, Stack, build, Procedure, user and setting, and
@@ -247,7 +248,7 @@ export function AccessBoundaries({ admin }: { admin: boolean }) {
           Read Server health, container inventory, alerts and status pages. Logs
           and inspections follow the roles set under Container Access.
         </p>
-      </div>
+      </HelpTip>
       <div className="notice">
         Groups, resource permissions and role templates refine these baseline
         roles per resource.
@@ -483,10 +484,10 @@ export function SignIn({ onOpen }: { onOpen: (hash: string) => void }) {
         <UserCog size={20} />
         Sign-In and Security
       </h3>
-      <p className="muted help-text">
+      <HelpTip className="muted">
         Your authenticator app, passkeys, recovery codes, linked sign-in
         methods, API keys and signed-in sessions.
-      </p>
+      </HelpTip>
       <button type="button" onClick={() => onOpen(pageHash("Security"))}>
         Open Sign-In and Security
       </button>

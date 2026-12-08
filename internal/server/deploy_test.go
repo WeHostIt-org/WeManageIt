@@ -166,8 +166,8 @@ func TestDeploymentManifests(t *testing.T) {
 		"Swarm":      get(stack, "services", "db", "command"),
 		"Kubernetes": get(byKind["StatefulSet/postgres"], "spec", "template", "spec", "containers", 0, "args"),
 	} {
-		if c, _ := json.Marshal(command); !strings.Contains(string(c), `"max_locks_per_transaction=256"`) {
-			t.Errorf("%s: PostgreSQL runs without max_locks_per_transaction=256: %s", where, c)
+		if c, _ := json.Marshal(command); !strings.Contains(string(c), `"max_locks_per_transaction=256"`) || !strings.Contains(string(c), `"max_connections=200"`) {
+			t.Errorf("%s: PostgreSQL runs without max_locks_per_transaction=256 and max_connections=200: %s", where, c)
 		}
 	}
 	kustom := yamlDocs(t, "../../deploy/kubernetes/kustomization.yaml")[0]

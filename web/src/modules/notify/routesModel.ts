@@ -2,6 +2,7 @@
 // API returns and the words the Routes and Events screens show for them.
 
 import type { Tone } from "../../components/workspace";
+import { formatDate, formatTime } from "../../lib/datetime";
 
 export type Level = "info" | "warning" | "critical";
 export type StepKind =
@@ -768,12 +769,12 @@ export function runState(
 /** when says a moment briefly: the time today, else the day and time. */
 export function when(at: string, now = new Date()) {
   const d = new Date(at);
-  const time = d.toLocaleTimeString(undefined, {
+  const time = formatTime(d, {
     hour: "2-digit",
     minute: "2-digit",
   });
   if (d.toDateString() === now.toDateString()) return time;
-  const day = d.toLocaleDateString(undefined, {
+  const day = formatDate(d, {
     day: "numeric",
     month: "short",
   });

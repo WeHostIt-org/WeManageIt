@@ -22,6 +22,13 @@ import {
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
 import { serves, useEdition } from "../../lib/edition";
+import { cachedRead, useCached } from "../../lib/pagecache";
+import { useRemembered, useScrollMemory } from "../../lib/remember";
+import { StateAge } from "../../components/StateAge";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
+import { CellLine, CellStack } from "../../components/StackedCell";
+import { joinShown } from "../../lib/stackedCells";
 
 type Volume = {
   name: string;
@@ -105,6 +112,7 @@ function CreateVolume({
             />
           </Field>
           <Field
+            helpDoc="containers"
             label="Driver"
             hint="local stores data on the engine host; plugin drivers must be installed there."
           >
@@ -212,9 +220,7 @@ function HostFiles({ base, root }: { base: string; root: string }) {
                     )}
                   </td>
                   <td>{e.type === "file" ? bytes(e.size) : "—"}</td>
-                  <td>
-                    {e.modified ? new Date(e.modified).toLocaleString() : "—"}
-                  </td>
+                  <td>{e.modified ? formatDateTime(e.modified) : "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -247,9 +253,10 @@ export default function Volumes({
   const admin = user.role === "admin";
   const withHosts = serves(useEdition(), "hosts");
   const base = `/environments/${selected}/volumes`;
-  const [volumes, setVolumes] = useState<Volume[]>([]),
-    [sizes, setSizes] = useState(false),
-    [hostFiles, setHostFiles] = useState(false),
+  const [sizes, setSizes] = useRemembered(
+      "volumes:" + selected + ":sizes",
+      false,
+    ),
     [containers, setContainers] = useState<Container[]>([]),
     [creating, setCreating] = useState(false),
     [viewing, setViewing] = useState<Volume | null>(null),
@@ -264,39 +271,34 @@ export default function Volumes({
     [pruning, setPruning] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [loading, setLoading] = useState(false),
     [busy, setBusy] = useState(false);
-  async function load(measure = sizes) {
-    if (!selected) return;
-    setLoading(true);
-    try {
-      const result = await api<Volume[]>(base + (measure ? "?sizes=true" : ""));
-      setVolumes(result);
+  // The page cache shows the last list at once and reads it again when the
+  // Server's volumes or containers change (lib/pagecache.ts). Measured sizes
+  // are read again only when asked for, or after a change made here.
+  const read = useCached<Volume[]>(
+    selected ? base + (sizes ? "?sizes=true" : "") : null,
+    { keep: selected, maxAge: sizes ? 600_000 : undefined },
+  );
+  const volumes = read.data ?? [],
+    loading = !!selected && (!read.data || read.loading) && !read.error,
+    load = read.reload,
+    shown = error || (read.error ? message(read.error) : "");
+  useScrollMemory("volumes:" + selected, volumes.length > 0);
+  useEffect(
+    () =>
       setViewing((v) =>
-        v ? (result.find((n) => n.name === v.name) ?? null) : null,
-      );
-      setError("");
-    } catch (e) {
-      setError(message(e));
-      setVolumes([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => {
-    setVolumes([]);
-    setSizes(false);
-    setHostFiles(false);
-    void load(false);
-    // Host management is admin-only; it lets admins browse local volumes,
-    // where the edition runs it (not in WeSecureIt).
-    if (admin && selected && withHosts)
-      api<HostDetails>(`/environments/${selected}/host`)
-        .then((d) =>
-          setHostFiles(d.management.enabled && d.management.available),
-        )
-        .catch(() => setHostFiles(false));
-  }, [selected]);
+        v ? (volumes.find((n) => n.name === v.name) ?? null) : null,
+      ),
+    [read.data],
+  );
+  // Host management is admin-only; it lets admins browse local volumes,
+  // where the edition runs it (not in WeSecureIt). The Hosts page reads the
+  // same, so it is usually cached.
+  const host = useCached<HostDetails>(
+    admin && selected && withHosts ? `/environments/${selected}/host` : null,
+  );
+  const hostFiles =
+    !!host.data?.management.enabled && !!host.data.management.available;
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {
@@ -316,7 +318,7 @@ export default function Volumes({
     setAttaching(v);
     setAttachment({ container: "", target: "", readOnly: false });
     try {
-      const result = await api<Container[]>(
+      const result = await cachedRead<Container[]>(
         `/environments/${selected}/containers`,
       );
       setContainers(result);
@@ -334,6 +336,7 @@ export default function Volumes({
     return (
       <>
         <SectionTitle
+          helpDoc="containers"
           eyebrow="STORAGE"
           title="Volumes"
           description="Data your containers keep between restarts and replacements."
@@ -349,6 +352,7 @@ export default function Volumes({
   return (
     <>
       <SectionTitle
+        helpDoc="containers"
         eyebrow="STORAGE"
         title="Volumes"
         description="Data your containers keep between restarts and replacements."
@@ -386,18 +390,13 @@ export default function Volumes({
           <RefreshCw size={17} />
         </button>
         {!sizes && (
-          <button
-            disabled={loading}
-            onClick={() => {
-              setSizes(true);
-              void load(true);
-            }}
-          >
+          <button disabled={loading} onClick={() => setSizes(true)}>
             Measure Sizes
           </button>
         )}
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={shown} />
+      <StateAge snap={read} />
       {notice && (
         <div className="success" role="status">
           {notice}
@@ -408,9 +407,8 @@ export default function Volumes({
           <thead>
             <tr>
               <th>VOLUME</th>
-              <th>MOUNTPOINT</th>
               <th>USED BY</th>
-              <th>SIZE</th>
+              <th className="numeric">SIZE</th>
               <th>ACTIONS</th>
             </tr>
           </thead>
@@ -418,24 +416,42 @@ export default function Volumes({
             {volumes.map((v) => (
               <tr key={v.name}>
                 <td>
-                  <strong title={v.name}>{short(v.name, v.anonymous)}</strong>
-                  <small>
-                    {[v.driver, v.scope, v.anonymous && "anonymous"]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
+                  <CellStack
+                    primary={
+                      <strong title={v.name}>
+                        {short(v.name, v.anonymous)}
+                      </strong>
+                    }
+                    lines={[
+                      {
+                        label: "Driver",
+                        value: joinShown([
+                          v.driver,
+                          v.scope,
+                          v.anonymous && "anonymous",
+                        ]),
+                      },
+                      { label: "Mountpoint", value: v.mountpoint, mono: true },
+                    ]}
+                  />
                 </td>
-                <td className="mono">{v.mountpoint || "—"}</td>
                 <td>
                   {v.containers.length ? (
-                    <Badge tone="good">
-                      {v.containers.map((c) => c.name).join(", ")}
-                    </Badge>
+                    <span className="cell-stack">
+                      <Badge tone="good">
+                        {v.containers.length === 1
+                          ? "1 container"
+                          : `${v.containers.length} containers`}
+                      </Badge>
+                      <CellLine label="Containers">
+                        {v.containers.map((c) => c.name).join(", ")}
+                      </CellLine>
+                    </span>
                   ) : (
                     <Badge>Unused</Badge>
                   )}
                 </td>
-                <td>{v.size >= 0 ? bytes(v.size) : "—"}</td>
+                <td className="numeric">{v.size >= 0 ? bytes(v.size) : "—"}</td>
                 <td>
                   <div className="button-row">
                     <button
@@ -459,7 +475,7 @@ export default function Volumes({
           </tbody>
         </table>
         {volumes.length === 0 &&
-          !error &&
+          !shown &&
           (loading ? (
             <LoadingPlaceholder label="Loading volumes…" inset />
           ) : (
@@ -473,9 +489,9 @@ export default function Volumes({
                 ) : undefined
               }
             >
-              <span className="help-text">
+              <HelpTip as="span" doc="containers">
                 Create a volume, or deploy a container with a named volume.
-              </span>
+              </HelpTip>
             </Empty>
           ))}
       </TableWrap>
@@ -505,11 +521,7 @@ export default function Volumes({
             <dt>Mountpoint</dt>
             <dd className="mono">{viewing.mountpoint || "—"}</dd>
             <dt>Created</dt>
-            <dd>
-              {viewing.created
-                ? new Date(viewing.created).toLocaleString()
-                : "—"}
-            </dd>
+            <dd>{viewing.created ? formatDateTime(viewing.created) : "—"}</dd>
             <dt>Options</dt>
             <dd className="mono">{list(viewing.options)}</dd>
             <dt>Labels</dt>

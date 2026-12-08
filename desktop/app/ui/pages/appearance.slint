@@ -4,89 +4,42 @@
 // shows (webview.rs), so they match.
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
-import { Panel, Heading, Body, Small, TabKeys, Button } from "../components/basics.slint";
-import { ComboBox } from "../components/inputs.slint";
+import { Panel, Heading, Body, Small, TabKeys, Button, PressArea } from "../components/basics.slint";
+import { ComboBox, LineEdit, CheckBox } from "../components/inputs.slint";
 import { AppState } from "../state.slint";
+import { HelpTip } from "../components/helptip.slint";
+import { Segmented } from "../components/segmented.slint";
+import { HitBody, HitSize } from "../components/searchhit.slint";
 
-// A row of mutually exclusive choices: one Tab stop, Left and Right (and
-// Home and End) choose, as the web's radio group (TabKeys).
-component Segmented inherits HorizontalLayout {
-    in property <string> label;
-    in property <[string]> options;
-    // The parent keeps the choice: chosen() tells it, and the binding shows
-    // it (a Reset included).
-    in property <int> current;
-    callback chosen(int);
-    property <bool> ring;
-    spacing: 0px;
-    alignment: start;
-    for option[i] in root.options: Rectangle {
-        if i == 0: TabKeys {
-            count: root.options.length;
-            current: root.current;
-            chosen(n) => {
-                root.chosen(n);
-            }
-            ring(on) => {
-                root.ring = on;
-            }
-        }
-        if root.ring && i == root.current: Rectangle {
-            x: -3px;
-            y: -3px;
-            width: parent.width + 6px;
-            height: parent.height + 6px;
-            border-width: 2px;
-            border-color: Graphite.cyan;
-            border-radius: Tokens.radius + 2px;
-        }
-        height: Tokens.scaled(34px);
-        width: text.preferred-width + 32px;
-        border-width: 1px;
-        border-color: i == root.current ? Graphite.cyan : Tokens.control-edge;
-        border-top-left-radius: i == 0 ? Tokens.radius : 0px;
-        border-bottom-left-radius: i == 0 ? Tokens.radius : 0px;
-        border-top-right-radius: i == root.options.length - 1 ? Tokens.radius : 0px;
-        border-bottom-right-radius: i == root.options.length - 1 ? Tokens.radius : 0px;
-        background: i == root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
-        accessible-role: AccessibleRole.radio-button;
-        accessible-label: root.label + ": " + option;
-        accessible-checked: i == root.current;
-        accessible-action-default => {
-            root.chosen(i);
-        }
-        text := Text {
-            text: option;
-            color: i == root.current ? Graphite.cyan : Graphite.foreground;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            accessible-role: AccessibleRole.none;
-        }
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.chosen(i);
-            }
-        }
-    }
-}
-
-// A setting's name, with its explanation when Help is on.
+// A setting's name, with its explanation when Help is on, or behind a "?"
+// while Help is off (HelpTip) that leads to the setting's guide (doc).
 component Setting inherits HorizontalLayout {
     in property <string> label;
     in property <string> description;
+    in property <string> doc: "help";
+    in property <string> section;
     spacing: 24px;
     VerticalLayout {
         width: 300px;
         spacing: 4px;
         alignment: center;
-        Text {
-            text: root.label;
-            color: Graphite.foreground;
-            font-size: Tokens.scaled(14px);
-            font-weight: 600;
-            accessible-role: AccessibleRole.none;
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Text {
+                text: root.label;
+                color: Graphite.foreground;
+                font-size: Tokens.scaled(14px);
+                font-weight: 600;
+                vertical-alignment: center;
+                accessible-role: AccessibleRole.none;
+            }
+            HelpTip {
+                item: root.label;
+                text: root.description;
+                doc: root.doc;
+                section: root.section;
+            }
         }
         if AppState.help-choice && root.description != "": Small {
             text: root.description;
@@ -113,6 +66,8 @@ component Group inherits Panel {
 }
 
 export component AppearancePage inherits VerticalLayout {
+    // The Custom search checklist is open.
+    property <bool> sd-items-open;
     // Minimal, Balanced or Full as it applies now: Auto shows Balanced, or
     // Minimal when the computer asks for less motion.
     property <int> motion-now: AppState.motion-choice == 0 ? (AppState.reduce-motion ? 0 : 1) : AppState.motion-choice - 1;
@@ -121,13 +76,29 @@ export component AppearancePage inherits VerticalLayout {
     changed vision => {
         vision-box.current-index = vision;
     }
+    property <int> date-format: AppState.dt-format-index;
+    changed date-format => {
+        format-box.current-index = date-format;
+    }
     spacing: 16px;
     alignment: start;
     Small {
         text: "Settings";
     }
-    Heading {
-        text: "Appearance";
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Heading {
+            text: "Appearance";
+        }
+        VerticalLayout {
+            alignment: center;
+            HelpTip {
+                item: "Appearance";
+                text: "How WeManageIt Desktop looks on this computer. Web pages shown in the app follow it; the web app in a browser keeps its own.";
+                doc: "help";
+            }
+        }
     }
     if AppState.help-choice: Body {
         text: "How WeManageIt Desktop looks on this computer. Web pages shown in the app follow it; the web app in a browser keeps its own.";
@@ -244,6 +215,202 @@ export component AppearancePage inherits VerticalLayout {
                     AppState.appearance-changed();
                 }
             }
+        }
+    }
+    // Date And Time (docs/DATE-TIME.md): saved to the account, so it
+    // follows the person to the web app; the app's own pages show every
+    // time with it.
+    Group {
+        title: "Date And Time";
+        Setting {
+            label: "Time Zone";
+            doc: "settings.date-time";
+            description: "Leave it empty for Automatic: the instance default, then this computer's zone. Type to find a zone, then choose it.";
+            VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                LineEdit {
+                    width: 340px;
+                    placeholder-text: "Automatic";
+                    text <=> AppState.dt-zone-text;
+                    accessible-label: "Time Zone";
+                    edited(t) => {
+                        AppState.dt-zone-edited(t);
+                    }
+                    accepted(t) => {
+                        AppState.dt-zone-chosen(t);
+                    }
+                }
+                for zone in AppState.dt-zone-matches: Rectangle {
+                    width: 340px;
+                    height: Tokens.scaled(30px);
+                    border-radius: Tokens.radius;
+                    background: zone-touch.has-hover ? Graphite.panel-raised : transparent;
+                    accessible-role: AccessibleRole.button;
+                    accessible-label: "Time Zone: " + zone;
+                    accessible-action-default => {
+                        AppState.dt-zone-chosen(zone);
+                    }
+                    Text {
+                        x: 12px;
+                        text: zone;
+                        color: Graphite.foreground;
+                        font-size: Tokens.scaled(14px);
+                        vertical-alignment: center;
+                        accessible-role: AccessibleRole.none;
+                    }
+                    zone-touch := PressArea {
+                        ring-radius: parent.border-radius;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.dt-zone-chosen(zone);
+                        }
+                    }
+                }
+            }
+        }
+        Setting {
+            label: "Date Format";
+            doc: "settings.date-time";
+            description: "Automatic follows this computer's language and region.";
+            format-box := ComboBox {
+                width: 340px;
+                accessible-label: "Date Format";
+                model: AppState.dt-format-options;
+                current-index: AppState.dt-format-index;
+                selected => {
+                    AppState.dt-choose("dateFormat", self.current-index);
+                }
+            }
+        }
+        Setting {
+            label: "Clock";
+            doc: "settings.date-time";
+            Segmented {
+                label: "Clock";
+                options: ["Automatic", "12-Hour", "24-Hour"];
+                current: AppState.dt-clock-index;
+                chosen(i) => {
+                    AppState.dt-choose("clock", i);
+                }
+            }
+        }
+        Setting {
+            label: "First Day Of The Week";
+            doc: "settings.date-time";
+            description: "Calendars start their weeks on it.";
+            Segmented {
+                label: "First Day Of The Week";
+                options: ["Automatic", "Monday", "Sunday", "Saturday"];
+                current: AppState.dt-week-index;
+                chosen(i) => {
+                    AppState.dt-choose("weekStart", i);
+                }
+            }
+        }
+        Setting {
+            label: "Preview";
+            doc: "settings.date-time";
+            Text {
+                text: AppState.dt-preview;
+                color: Graphite.foreground;
+                font-size: Tokens.scaled(14px);
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            alignment: start;
+            Button {
+                text: "Reset Date And Time";
+                clicked => {
+                    AppState.dt-reset();
+                }
+            }
+            Small {
+                vertical-alignment: center;
+                text: AppState.dt-status;
+            }
+        }
+    }
+    Group {
+        title: "Search";
+        Setting {
+            label: "Detail";
+            doc: "search";
+            section: "Levels of detail";
+            description: "How much each search result shows. Saved to your account. The search box has the same control.";
+            Segmented {
+                label: "Detail";
+                options: ["Minimal", "Basic", "Standard", "Detailed", "Full", "Custom"];
+                current: AppState.sd-level;
+                chosen(i) => {
+                    AppState.sd-choose(i);
+                }
+            }
+        }
+        Setting {
+            label: "Items";
+            doc: "search";
+            section: "Levels of detail";
+            description: "Picking a level ticks what it shows; changing a tick switches to Custom. The name always shows.";
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: root.sd-items-open ? "Hide Items" : "Choose Items";
+                    accessible-expanded: root.sd-items-open;
+                    clicked => {
+                        root.sd-items-open = !root.sd-items-open;
+                    }
+                }
+            }
+        }
+        if root.sd-items-open: VerticalLayout {
+            spacing: 6px;
+            padding-left: 324px;
+            for it in AppState.sd-items: HorizontalLayout {
+                alignment: start;
+                padding-top: it.heading ? 8px : 0px;
+                if it.heading: Text {
+                    text: it.label;
+                    color: Graphite.secondary;
+                    font-size: Tokens.small-font;
+                    font-weight: 600;
+                    accessible-role: AccessibleRole.text;
+                }
+                if !it.heading: CheckBox {
+                    text: it.label;
+                    checked: it.checked;
+                    enabled: !it.locked;
+                    toggled => {
+                        AppState.sd-toggle(it.key);
+                    }
+                }
+            }
+        }
+        Setting {
+            label: "Preview";
+            doc: "search";
+            section: "Levels of detail";
+            Rectangle {
+                width: 420px;
+                height: HitSize.height(AppState.sd-preview.lines);
+                border-width: 1px;
+                border-color: Graphite.edge;
+                border-radius: Tokens.radius;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Preview: " + AppState.sd-preview.title + ", " + AppState.sd-preview.type-label + (AppState.sd-preview.detail != "" ? ", " + AppState.sd-preview.detail : "");
+                HitBody {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    hit: AppState.sd-preview;
+                }
+            }
+        }
+        Small {
+            text: AppState.sd-status;
+            accessible-role: AccessibleRole.text;
         }
     }
     Group {

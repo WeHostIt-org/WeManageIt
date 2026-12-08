@@ -4,23 +4,43 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io/fs"
 	"log/slog"
 	"net"
 	"net/url"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// PoolSize is the smallest connection pool Core opens.
-const PoolSize = 20
+// PoolSize is the default size of Core's connection pool. Core also holds
+// a few connections outside the pool (see LockConn) and its search reads
+// use a pool of their own, so one Core can use about 20 more than this.
+const PoolSize = 40
+
+// maxConnsFromEnv reads DATABASE_MAX_CONNS (4 to 1000) and falls back to
+// PoolSize when it is unset or invalid.
+func maxConnsFromEnv() int32 {
+	if n, err := strconv.Atoi(os.Getenv("DATABASE_MAX_CONNS")); err == nil && n >= 4 && n <= 1000 {
+		return int32(n)
+	}
+	return PoolSize
+}
+
+// connectionLimitError turns PostgreSQL's "too many clients" refusal
+// (SQLSTATE 53300) into an error that says what to raise.
+func connectionLimitError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "53300" {
+		return fmt.Errorf("PostgreSQL refused the connection because it is at its max_connections limit (100 by default). Core's pool opens up to %d connections, plus about 20 more for locks and search. Raise max_connections on the database server, lower DATABASE_MAX_CONNS (or pool_max_conns in DATABASE_URL), or stop other clients: %w", PoolSize, err)
+	}
+	return err
+}
 
 // LockConn takes a session advisory lock on a connection of its own,
 // outside the pool, for loops that hold a lock for a long time (the jobs
@@ -228,12 +248,9 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	// background loops, executions, uptime checks and requests share the
 	// pool, and a few of them waiting on each other used every connection
 	// and stopped Core. pool_max_conns in the URL wins, then
-	// DATABASE_MAX_CONNS.
+	// DATABASE_MAX_CONNS, then PoolSize (40).
 	if !strings.Contains(url, "pool_max_conns") {
-		config.MaxConns = int32(min(max(PoolSize, 4*runtime.NumCPU()), 64))
-		if n, err := strconv.Atoi(os.Getenv("DATABASE_MAX_CONNS")); err == nil && n >= 4 && n <= 1000 {
-			config.MaxConns = int32(n)
-		}
+		config.MaxConns = maxConnsFromEnv()
 	}
 	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
@@ -241,7 +258,7 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 	if err = db.Ping(ctx); err != nil {
 		db.Close()
-		return nil, err
+		return nil, connectionLimitError(err)
 	}
 	if err = migrate(ctx, db, schema); err != nil {
 		db.Close()

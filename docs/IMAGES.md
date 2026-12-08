@@ -4,7 +4,7 @@
 
 ## What the list shows
 
-- **Images:** each image's tags, short ID, size and creation date, and how many containers (running or stopped) use it. Untagged images left behind by rebuilt or re-pulled tags are shown as dangling.
+- **Images:** each image's tags, with its short ID and creation date under them, its size, and how many containers (running or stopped) use it. Untagged images left behind by rebuilt or re-pulled tags are shown as dangling.
 - **Summary:** the totals, the space taken by images no container uses and, after a check, how many updates are available.
 - **Search and filters:** search tags and IDs, and filter to in use, unused, dangling or updates available.
 

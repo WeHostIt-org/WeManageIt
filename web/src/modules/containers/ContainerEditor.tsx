@@ -3,6 +3,7 @@ import { api, message } from "../../lib/api";
 import { Modal, Field, ErrorBox } from "../../components/ui";
 import { serves, useEdition } from "../../lib/edition";
 import type { Job } from "../jobs/Executions";
+import { HelpTip } from "../../components/HelpTip";
 
 type Port = { host: number; container: number; protocol: string; bind: string };
 type Mount = {
@@ -216,6 +217,7 @@ export default function ContainerEditor({
             </Field>
             {build ? (
               <Field
+                helpDoc="containers"
                 label="Image"
                 hint="Each deployment uses the image the build last produced."
               >
@@ -245,6 +247,7 @@ export default function ContainerEditor({
           </div>
           {(builds.length > 0 || build) && (
             <Field
+              helpDoc="containers"
               label="Image source"
               hint="Deploy a saved image build. Redeploying picks up its newest image."
             >
@@ -276,6 +279,7 @@ export default function ContainerEditor({
               </select>
             </Field>
             <Field
+              helpDoc="containers"
               label="Network"
               hint="An existing Docker network name. Blank uses the default bridge."
             >
@@ -401,9 +405,9 @@ export default function ContainerEditor({
         </fieldset>
         <fieldset disabled={busy}>
           <legend>Storage</legend>
-          <p className="editor-hint help-text">
+          <HelpTip doc="containers" className="editor-hint">
             Bind paths refer to the Linux Docker host.
-          </p>
+          </HelpTip>
           <p className="editor-hint">
             Changing mount rows replaces their mount options.
           </p>
@@ -523,6 +527,7 @@ export default function ContainerEditor({
             />
           </Field>
           <Field
+            helpDoc="containers"
             label="Additional docker run options"
             hint="For example --memory 512m --cpus 1.5. Ports, storage, environment and labels use their own fields."
           >

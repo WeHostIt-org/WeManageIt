@@ -8,6 +8,7 @@ import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Facts } from "../../components/workspace";
 import type { Workspace } from "../workspaces/shared";
 import "./connections.css";
+import { HelpTip } from "../../components/HelpTip";
 
 type KeyStatus = {
   fingerprint: string;
@@ -66,10 +67,10 @@ export default function WorkspaceKey({ workspace }: { workspace: Workspace }) {
   return (
     <section className="panel" aria-label="Encryption key">
       <h3>Encryption Key</h3>
-      <p className="muted small help-text">
+      <HelpTip doc="connections" className="muted small">
         This workspace's resource secrets are sealed with a key of its own,
         which Core keeps encrypted.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {notice && (
         <p className="success" role="status">

@@ -1,6 +1,12 @@
 // Dashboard time: Grafana's relative ranges ("now-6h", "now-1d/d",
 // "now/w"), absolute times (ms or ISO), time zones and refresh choices.
 
+import {
+  firstDayOfWeek,
+  formatDateTime,
+  formatFields,
+  preferredZone,
+} from "../../lib/datetime";
 export type Range = { from: string; to: string };
 
 export const timePresets: { label: string; from: string; to?: string }[] = [
@@ -113,7 +119,8 @@ function formatter(tz: string) {
 // zone maps Grafana's names ("browser", "utc", "") to an IANA zone, or ""
 // for the browser's own.
 export function zone(tz: string | undefined): string {
-  if (!tz || tz === "browser") return "";
+  // The browser's zone is the person's chosen zone, when they chose one.
+  if (!tz || tz === "browser") return preferredZone() ?? "";
   if (tz.toLowerCase() === "utc") return "UTC";
   try {
     formatter(tz);
@@ -252,7 +259,8 @@ const weekStartOf = (w?: string) => {
     "friday",
     "saturday",
   ].indexOf((w ?? "").toLowerCase());
-  return i < 0 ? 1 : i;
+  // Unset: the person's first day of the week (lib/datetime.ts).
+  return i < 0 ? firstDayOfWeek() : i;
 };
 
 // parseTime reads a time: now, now-6h, now-1d/d, now/w, ms, ISO. roundUp
@@ -339,7 +347,7 @@ export function formatTime(
 ): string {
   const z = zone(tz);
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return formatFields(new Date(ms), {
       timeZone: z || undefined,
       year: "numeric",
       month: "short",
@@ -347,9 +355,9 @@ export function formatTime(
       hour: "2-digit",
       minute: "2-digit",
       second: withSeconds ? "2-digit" : undefined,
-    }).format(new Date(ms));
+    });
   } catch {
-    return new Date(ms).toLocaleString();
+    return formatDateTime(ms);
   }
 }
 

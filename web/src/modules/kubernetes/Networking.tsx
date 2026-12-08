@@ -19,6 +19,7 @@ import {
 } from "./Dashboard";
 import { can, type ClusterSettings, type Me } from "./Access";
 import { ManifestDialog } from "./Manifest";
+import { HelpTip } from "../../components/HelpTip";
 
 type Port = {
   name: string;
@@ -760,7 +761,9 @@ function RulesPanel({
               />
               <span>
                 {l}
-                <small className="help-text">{h}</small>
+                <HelpTip as="small" doc="kubernetes">
+                  {h}
+                </HelpTip>
               </span>
             </label>
           ))}

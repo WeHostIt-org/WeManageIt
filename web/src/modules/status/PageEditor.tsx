@@ -44,6 +44,7 @@ import {
   type StatusPage,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 const MiB = 1 << 20;
 const accept =
@@ -466,7 +467,11 @@ export default function PageEditor({
                 <strong>{publicPath(address)}</strong>
               </p>
               <div className="form-grid st-one">
-                <Field label="Description" hint={markdownHint}>
+                <Field
+                  helpDoc="status.pages"
+                  label="Description"
+                  hint={markdownHint}
+                >
                   <textarea
                     rows={4}
                     maxLength={5000}
@@ -474,7 +479,11 @@ export default function PageEditor({
                     onChange={(e) => set({ description: e.target.value })}
                   />
                 </Field>
-                <Field label="Footer" hint={markdownHint}>
+                <Field
+                  helpDoc="status.pages"
+                  label="Footer"
+                  hint={markdownHint}
+                >
                   <textarea
                     rows={2}
                     maxLength={2000}
@@ -538,6 +547,7 @@ export default function PageEditor({
               </div>
               <div className="form-grid">
                 <Field
+                  helpDoc="status.pages"
                   label="Logo"
                   hint={
                     images.length
@@ -568,10 +578,10 @@ export default function PageEditor({
                   <p className="st-quiet">
                     PNG, JPEG, GIF, WebP, SVG or ICO images and WOFF or WOFF2
                     fonts, up to 1 MiB each and 50 per page.{" "}
-                    <span className="help-text">
+                    <HelpTip as="span" doc="status.pages">
                       Refer to a file from your CSS by its path, such as{" "}
                       <code>url(assets/…)</code>.
-                    </span>
+                    </HelpTip>
                   </p>
                   <div className="button-row st-upload">
                     <input
@@ -673,10 +683,10 @@ export default function PageEditor({
                 </p>
               ) : (
                 <div className="st-design-entry">
-                  <p className="help-text">
+                  <HelpTip doc="status.pages">
                     Write the page's own template and CSS beside a live preview.
                     Changes stay in a draft until you publish them.
-                  </p>
+                  </HelpTip>
                   {/* A link, so it stays usable in the read-only view. */}
                   <a
                     className="button"
@@ -694,6 +704,7 @@ export default function PageEditor({
             </Section>
             <Section id="pg-css" title="Custom CSS">
               <Field
+                helpDoc="status.pages"
                 label="CSS"
                 hint="Applied after the page's own styles. Core removes anything that could run code or load from other sites."
               >
@@ -755,6 +766,7 @@ export default function PageEditor({
               </div>
               <div className="form-grid">
                 <Field
+                  helpDoc="status.pages"
                   label="Reload every (seconds)"
                   hint="0 never reloads; otherwise 20 seconds to 24 hours."
                 >
@@ -781,10 +793,10 @@ export default function PageEditor({
                 </Field>
               </div>
               <h3 className="st-subhead">Analytics</h3>
-              <p className="st-quiet help-text">
+              <HelpTip doc="status.pages" className="st-quiet">
                 Core writes the provider's snippet from its site ID; pasted code
                 is never accepted.
-              </p>
+              </HelpTip>
               <div className="form-grid">
                 <Field label="Provider">
                   <select
@@ -838,6 +850,7 @@ export default function PageEditor({
                 )}
                 {analytics && analytics.provider !== "google" && (
                   <Field
+                    helpDoc="status.pages"
                     label="Server address"
                     hint={
                       analytics.provider === "plausible"
@@ -1083,9 +1096,9 @@ function GroupsEditor({
 
   return (
     <div className="st-groups">
-      <p className="st-quiet help-text">
+      <HelpTip doc="status.pages" className="st-quiet">
         Visitors see each group as a titled list, in this order.
-      </p>
+      </HelpTip>
       <p className="sr-only" aria-live="polite">
         {announce}
       </p>

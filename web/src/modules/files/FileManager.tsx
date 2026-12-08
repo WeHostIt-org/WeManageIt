@@ -49,6 +49,7 @@ import {
 } from "./paths";
 import "./files.css";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 type Dialog =
   | { kind: "folder" }
@@ -591,9 +592,7 @@ export default function FileManager({
                       )}
                     </td>
                     <td>{e.type === "file" ? bytes(e.size) : "—"}</td>
-                    <td>
-                      {e.modified ? new Date(e.modified).toLocaleString() : "—"}
-                    </td>
+                    <td>{e.modified ? formatDateTime(e.modified) : "—"}</td>
                     <td className="mono">{e.mode}</td>
                     <td className="file-actions">
                       {(e.type === "file" || e.type === "symlink") && (

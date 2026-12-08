@@ -17,6 +17,7 @@ import {
   type BuildChange,
   type Proposal,
 } from "./proposal";
+import { HelpTip } from "../../../components/HelpTip";
 export { previewOf, type Proposal } from "./proposal";
 
 // Build With AI (docs/FLOWS-AI.md): a model the workspace's own
@@ -299,9 +300,9 @@ export function BuildPanel({
         <Sparkles size={18} aria-hidden />
         <span>
           <strong>Build With AI</strong>
-          <small className="help-text">
+          <HelpTip as="small" doc="flows.builder">
             Describe a Flow; review the proposal before it changes anything.
-          </small>
+          </HelpTip>
         </span>
         <button
           type="button"
@@ -429,10 +430,10 @@ export function BuildPanel({
                 Discard
               </button>
             </div>
-            <p className="muted small help-text">
+            <HelpTip doc="flows.builder" className="muted small">
               Accepting changes the Builder as one step you can undo; Save keeps
               it.
-            </p>
+            </HelpTip>
           </section>
         )}
       </div>

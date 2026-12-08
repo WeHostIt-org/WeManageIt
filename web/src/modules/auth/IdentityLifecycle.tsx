@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Panel, Status, type Tone } from "../../components/workspace";
 import type { IdentityProvider, WorkspaceRef } from "./identityTypes";
+import { HelpTip } from "../../components/HelpTip";
 
 export type AuthUser = {
   id: string;
@@ -798,10 +799,10 @@ export function Reviews({
               }
             />
           </Field>
-          <p className="muted identity-wide help-text">
+          <HelpTip doc="auth" className="muted identity-wide">
             Each account is reviewed by its owner, or by you when it has none.
             Nobody reviews their own access.
-          </p>
+          </HelpTip>
           <div className="form-actions identity-wide">
             <button className="primary" disabled={busy}>
               <ClipboardCheck size={16} aria-hidden="true" />
@@ -1168,10 +1169,10 @@ function PendingApprovals({
           </li>
         ))}
       </ul>
-      <p className="muted identity-note help-text">
+      <HelpTip doc="auth" className="muted identity-note">
         New accounts start as viewers. Declining disables the account; it can be
         approved later from its page.
-      </p>
+      </HelpTip>
       {deciding && (
         <Modal
           title={`${deciding.approve ? "Approve" : "Decline"} ${deciding.user.username}?`}

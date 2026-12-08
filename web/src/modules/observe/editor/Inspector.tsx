@@ -8,6 +8,7 @@ import { Tabs } from "../../../components/workspace";
 import type { Frame } from "../lib/frames";
 import { download, toCSV } from "../../dashboard/obsapi";
 import FramesTable, { frameName } from "./FramesTable";
+import { formatDateTime } from "../../../lib/datetime";
 
 export type InspectData = {
   // frames as the queries answered; processed after transformations.
@@ -124,7 +125,7 @@ export default function Inspector({
             {data.at && (
               <>
                 <dt>Read at</dt>
-                <dd>{new Date(data.at).toLocaleString()}</dd>
+                <dd>{formatDateTime(data.at)}</dd>
               </>
             )}
             <dt>Status</dt>

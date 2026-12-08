@@ -40,6 +40,7 @@ import {
   type TeleportServerAccess,
 } from "../teleport/types";
 import { poll } from "../../lib/poll";
+import { HelpTip } from "../../components/HelpTip";
 
 const TerminalView = lazy(() => import("./TerminalView"));
 
@@ -144,6 +145,7 @@ export default function Terminals({
   return (
     <section>
       <SectionTitle
+        helpDoc="terminals"
         eyebrow="HANDS ON"
         title="Terminals"
         description="Shells on your Servers and in containers. Sessions keep running when you close the tab."
@@ -503,6 +505,7 @@ function NewTerminal({
         )}
         {target === "server" && (sshLogins.length > 0 || sshOnly) && (
           <Field
+            helpDoc="terminals"
             label="Log In As"
             hint={
               sshOnly
@@ -551,6 +554,7 @@ function NewTerminal({
           <>
             {option.connectAs === "both" && (
               <Field
+                helpDoc="terminals"
                 label="Connect as"
                 hint="As yourself, Teleport's roles and recordings name you."
               >
@@ -605,6 +609,7 @@ function NewTerminal({
         </Field>
         {!chosen && (
           <Field
+            helpDoc="terminals"
             label="Shell"
             hint={
               "Optional path such as /bin/bash. Default: " +
@@ -683,10 +688,11 @@ function SettingsDialog({
         <p className="muted">
           Turning a kind of terminal off closes the open ones.
         </p>
-        <p className="muted help-text">
+        <HelpTip doc="terminals" className="muted">
           Server shells also need the agent's <code>-terminal</code> switch.
-        </p>
+        </HelpTip>
         <Field
+          helpDoc="terminals"
           label="Default shell"
           hint="Path without arguments. Empty uses bash when available, otherwise sh."
         >
@@ -698,6 +704,7 @@ function SettingsDialog({
           />
         </Field>
         <Field
+          helpDoc="terminals"
           label="Idle timeout (minutes)"
           hint="Sessions with nobody attached and no activity are closed after this long."
         >

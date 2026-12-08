@@ -740,7 +740,7 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let st = slint::ComponentHandle::global::<AppState>(&ui);
         let admin = crate::operations::is_admin(&st);
-        draw(&st, &view(), &choice(), admin, wmi_desktop_platform::utc_offset_minutes() as i64);
+        draw(&st, &view(), &choice(), admin, crate::datetime::offset_minutes() as i64);
     }
 
     fn admin(&self) -> bool {

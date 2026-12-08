@@ -35,7 +35,7 @@ fn inventory_page(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::inventory::draw(s, &v, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::inventory::draw(s, &v, true, crate::datetime::offset_minutes() as i64);
     let dialog = match which {
         "inventory-new" => Some(crate::inventory::new_asset_form(&v.groups)),
         "inventory-import" => Some(crate::inventory::import_form()),
@@ -71,7 +71,7 @@ fn environments_page(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::environments::draw(s, &v, true, crate::operations::now(), wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::environments::draw(s, &v, true, crate::operations::now(), crate::datetime::offset_minutes() as i64);
     // Its dialogs: environments-<form>.
     let e = v.envs.first().cloned().unwrap_or_default();
     let mut form = match which {
@@ -120,7 +120,7 @@ fn hosts_page(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::hosts::draw(s, &v, true, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::hosts::draw(s, &v, true, true, crate::datetime::offset_minutes() as i64);
 }
 
 /// The Service Map as the web's, with the inventory demo's graph:
@@ -140,7 +140,7 @@ fn service_map_page(s: &AppState, which: &str) {
     s.set_list_side_off(true);
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::servicemap::draw(s, &crate::servicemap::view(), &crate::servicemap::choice(), wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::servicemap::draw(s, &crate::servicemap::view(), &crate::servicemap::choice(), crate::datetime::offset_minutes() as i64);
     s.set_section(Section::Servicemap);
 }
 
@@ -387,7 +387,7 @@ fn templates_page(s: &AppState, which: &str) {
     if which == "templates-confirm" {
         c.confirm = "d2".into();
     }
-    crate::templates::draw(s, &v, &c, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::templates::draw(s, &v, &c, true, crate::datetime::offset_minutes() as i64);
     let dialog = match which {
         "templates-deploy" => {
             let t = &v.templates[2];
@@ -448,7 +448,7 @@ fn monitoring_page(s: &AppState) {
     s.set_list_side_off(true);
     s.set_list_rows(ModelRc::default());
     let now = crate::operations::now();
-    crate::monitoring::draw(s, &crate::monitoring::demo(now), true, now, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::monitoring::draw(s, &crate::monitoring::demo(now), true, now, crate::datetime::offset_minutes() as i64);
 }
 
 /// Terminals as the web's page, from the records the web harness serves
@@ -517,7 +517,7 @@ fn updates_page(s: &AppState) {
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint("Update Now pulls the new image and redeploys, with live output · settings save with Save Settings".into());
     s.set_image_update_count(3);
-    crate::imageupdates::draw(s, &v, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::imageupdates::draw(s, &v, true, crate::datetime::offset_minutes() as i64);
     let f = crate::imageupdates::settings_form(&v, true);
     crate::forms::paint(s, &f, true);
     s.set_form_open(true);
@@ -594,7 +594,7 @@ fn server_page(s: &AppState, which: &str) {
         s.set_list_rows(ModelRc::default());
         let mut h = crate::hosts::demo("e1", 0, now);
         h.envs.retain(|e| e.0 == "e1");
-        crate::hosts::draw(s, &h, true, false, wmi_desktop_platform::utc_offset_minutes() as i64);
+        crate::hosts::draw(s, &h, true, false, crate::datetime::offset_minutes() as i64);
     } else {
         s.set_list_cards(true);
         s.set_list_filter_off(true);
@@ -868,6 +868,8 @@ fn show_page(ui: &AppWindow, which: &str) {
                 | "not-included"
                 | "search"
                 | "appearance"
+                | "date-time"
+                | "sections"
                 | "light"
         ) || crate::operations::catalog::index_of(name).is_some()
             || name.starts_with("kube-")
@@ -966,14 +968,22 @@ fn show_page(ui: &AppWindow, which: &str) {
                 s.set_step_up_open(true);
             }
             if which == "search" {
+                // The level of detail comes from --search-detail (main.rs);
+                // the hits carry everything Full shows, as Core sends it.
+                crate::searchdetail::set_types(serde_json::json!({"types": [
+                    {"name": "server", "label": "Servers", "fields": [{"name": "address", "label": "Address", "key": true}]},
+                    {"name": "container", "label": "Containers", "fields": [{"name": "image", "label": "Image", "key": true}]},
+                    {"name": "stack", "label": "Compose stacks", "fields": []},
+                    {"name": "monitor", "label": "Monitors", "fields": [{"name": "kind", "label": "Kind", "key": true}]}
+                ]}));
                 let answer = serde_json::json!({"groups": [
-                    {"type": "server", "label": "Servers", "hits": [{"type": "server", "id": "e1", "name": "docker-01", "detail": "10.0.10.21 · production"}]},
+                    {"type": "server", "label": "Servers", "hits": [{"type": "server", "id": "e1", "name": "docker-01", "detail": "10.0.10.21 · production", "tags": ["production"], "fields": [{"name": "address", "value": "10.0.10.21"}], "changed": "2026-12-07T16:20:00Z"}]},
                     {"type": "container", "label": "Containers", "more": true, "hits": [
-                        {"type": "container", "id": "c1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}], "detail": "gitlab/gitlab-ce:18.5.1-ce.0", "nav": {"environmentId": "e1"}},
-                        {"type": "container", "id": "c2", "name": "gitlab-runner", "context": [{"type": "server", "id": "e3", "name": "ci-runner-1"}], "detail": "gitlab/gitlab-runner:v18.5.0", "nav": {"environmentId": "e3"}}
+                        {"type": "container", "id": "c1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}, {"type": "stack", "id": "s1", "name": "gitlab"}], "detail": "gitlab/gitlab-ce:18.5.1-ce.0", "nav": {"environmentId": "e1"}, "status": "running", "tags": ["prod", "git"], "snippet": {"field": "image", "text": "gitlab/gitlab-ce:18.5.1-ce.0", "matches": [[0, 6]]}, "fields": [{"name": "image", "value": "gitlab/gitlab-ce:18.5.1-ce.0"}], "changed": "2026-12-08T09:30:00Z"},
+                        {"type": "container", "id": "c2", "name": "gitlab-runner", "context": [{"type": "server", "id": "e3", "name": "ci-runner-1"}], "detail": "gitlab/gitlab-runner:v18.5.0", "nav": {"environmentId": "e3"}, "status": "exited", "snippet": {"field": "image", "text": "gitlab/gitlab-runner:v18.5.0", "matches": [[0, 6]]}, "fields": [{"name": "image", "value": "gitlab/gitlab-runner:v18.5.0"}], "changed": "2026-12-01T11:05:00Z"}
                     ]},
-                    {"type": "stack", "label": "Compose Stacks", "hits": [{"type": "stack", "id": "s1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}]}]},
-                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.example.com", "detail": "HTTPS · up 99.98%"}]}
+                    {"type": "stack", "label": "Compose Stacks", "hits": [{"type": "stack", "id": "s1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}], "status": "running", "changed": "2026-11-30T08:00:00Z"}]},
+                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.example.com", "detail": "HTTPS · up 99.98%", "status": "up", "snippet": {"field": "keyword", "text": "https://gitlab.example.com/users/sign_in", "matches": [[8, 14]]}, "fields": [{"name": "kind", "value": "HTTPS"}]}]}
                 ]});
                 let (rows, hits) = crate::search::rows(&answer);
                 s.set_search_text("gitlab".into());
@@ -981,6 +991,20 @@ fn show_page(ui: &AppWindow, which: &str) {
                 s.set_search_rows(ModelRc::new(VecModel::from(rows)));
                 s.set_search_selected(1);
                 s.set_search_open(true);
+            }
+            // Date And Time on the Appearance page, with a person's own
+            // choices (Berlin, Year-Month-Day, 24-hour, weeks from Monday).
+            if which == "date-time" {
+                crate::datetime::set(
+                    Some(crate::datetime::parse(&serde_json::json!({"timeZone": "Europe/Berlin", "dateFormat": "ymd", "clock": "24", "weekStart": "monday"}))),
+                    None,
+                );
+                crate::datetime::show(&s, "Saved to your account.");
+                s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());
+                s.set_section(Section::Appearance);
+            }
+            if which == "sections" {
+                s.set_section(Section::Sections);
             }
             if which == "appearance" {
                 s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());

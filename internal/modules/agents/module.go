@@ -42,7 +42,10 @@ type Module struct {
 	mu            sync.Mutex
 	controlMu     sync.Mutex // Serializes revocation with new request registration.
 	tasks         map[string]*pending
-	Vault         *platform.Vault
+	// queued is closed (and replaced) when a task is queued, so waiting
+	// polls hand it over at once instead of on their next check.
+	queued chan struct{}
+	Vault  *platform.Vault
 	// polls and activity track asynchronous agents: the last long poll and
 	// the last time Core had work for them.
 	polls, activity map[string]time.Time
@@ -109,6 +112,8 @@ CREATE TABLE IF NOT EXISTS agents (id uuid PRIMARY KEY REFERENCES environments(i
 CREATE TABLE IF NOT EXISTS agent_certificates (serial text PRIMARY KEY,agent_id uuid NOT NULL REFERENCES agents(id) ON DELETE CASCADE,expires_at timestamptz NOT NULL);
 CREATE TABLE IF NOT EXISTS agent_nonces (nonce text PRIMARY KEY,expires_at timestamptz NOT NULL);
 CREATE INDEX IF NOT EXISTS agent_nonce_expiry ON agent_nonces(expires_at);
+-- The Servers list and certificate renewal look up a server's newest certificate.
+CREATE INDEX IF NOT EXISTS agent_certificates_agent ON agent_certificates(agent_id,expires_at DESC);
 -- Connection mode: standard agents hold a long poll; async agents check in on an interval.
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS mode text NOT NULL DEFAULT 'standard';
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS checkin_seconds integer NOT NULL DEFAULT 0;

@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 
 type Adopted = {
   id: string;
@@ -55,10 +56,10 @@ export default function AdoptDirectories({
   const found = rows?.filter((r) => r.outcome === "found").length ?? 0;
   return (
     <Modal wide title="Adopt Running Directories" onClose={onClose}>
-      <p className="help-text">
+      <HelpTip doc="stacks">
         Adopted Git Stacks keep running Compose in the directory their
         containers already run from, so relative bind mounts keep their data.
-      </p>
+      </HelpTip>
       <p>
         Each Server's agent must allow the directories listed below with
         WMI_STACK_DIRS before they deploy: install.sh --update-options

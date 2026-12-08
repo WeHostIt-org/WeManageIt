@@ -5,6 +5,8 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status, Tabs } from "../../components/workspace";
+import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // Groups, resource permissions, rights and role templates (see
 // docs/PERMISSIONS.md). Everything here is enforced on the server.
@@ -157,10 +159,10 @@ function Groups({ people }: { people: Person[] }) {
     <Panel
       title="Groups"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="auth">
           Teams of people. A group&apos;s role raises its members; its
           permissions and role templates apply to them.
-        </span>
+        </HelpTip>
       }
       action={
         <button
@@ -326,6 +328,7 @@ function GroupForm({
           />
         </Field>
         <Field
+          helpDoc="auth"
           label="Instance role"
           hint="Members get at least this role while they belong. Administrator needs a super administrator."
         >
@@ -456,7 +459,7 @@ function GroupMembers({
                   )}
                 </td>
                 <td>{m.via}</td>
-                <td>{new Date(m.addedAt).toLocaleDateString()}</td>
+                <td>{formatDate(m.addedAt)}</td>
                 <td>
                   {group.canManage && m.source === "manual" && (
                     <button
@@ -646,10 +649,10 @@ function Permissions({
     <Panel
       title="Resource Permissions"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="auth">
           Read, execute or write on Servers, Stacks, builds and more, for people
           and groups.
-        </span>
+        </HelpTip>
       }
     >
       <ErrorBox error={error} />
@@ -715,9 +718,7 @@ function Permissions({
                     </>
                   )}
                 </td>
-                <td>
-                  {p.expiresAt ? new Date(p.expiresAt).toLocaleString() : "—"}
-                </td>
+                <td>{p.expiresAt ? formatDateTime(p.expiresAt) : "—"}</td>
                 <td>{p.createdBy}</td>
                 <td>
                   <button
@@ -782,10 +783,10 @@ function Templates({
     <Panel
       title="Role Templates"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="auth">
           Reusable bundles of rights and permissions, assigned to people and
           groups.
-        </span>
+        </HelpTip>
       }
       action={
         <button
@@ -829,8 +830,7 @@ function Templates({
             {t.assignments.map((a) => (
               <span className="identity-chip" key={a.principal}>
                 {a.principalName}
-                {a.expiresAt &&
-                  ` until ${new Date(a.expiresAt).toLocaleDateString()}`}
+                {a.expiresAt && ` until ${formatDate(a.expiresAt)}`}
                 <button
                   className="icon-button"
                   aria-label={`Remove ${a.principalName}`}
@@ -1231,8 +1231,7 @@ export function UserPrivileges({
           {e.grants.map((g, i) => (
             <li key={i}>
               {grantWords(g, null)} — {g.source}
-              {g.expiresAt &&
-                `, until ${new Date(g.expiresAt).toLocaleString()}`}
+              {g.expiresAt && `, until ${formatDateTime(g.expiresAt)}`}
             </li>
           ))}
         </ul>

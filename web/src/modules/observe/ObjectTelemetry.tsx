@@ -34,6 +34,7 @@ import { DeployList, RelatedDialog, useDeploys } from "./Related";
 import ProfilesCard from "./profiles/ProfilesCard";
 import { currentEdition, serves } from "../../lib/edition";
 import { poll } from "../../lib/poll";
+import { HelpTip } from "../../components/HelpTip";
 
 // useSignal runs one object's queries, again on every tick.
 function useSignal(queries: Target[], range: Range, tick: number) {
@@ -143,10 +144,10 @@ export default function ObjectTelemetry({
           onChange={setRange}
           onRefresh={() => setTick((t) => t + 1)}
         />
-        <span className="muted ox-small help-text">
+        <HelpTip as="span" doc="observe" className="muted ox-small">
           Scoped to this {kind}; deploys and executions are marked on the
           charts.
-        </span>
+        </HelpTip>
       </div>
       <Panel
         title="Metrics"
@@ -165,10 +166,10 @@ export default function ObjectTelemetry({
         ) ? (
           <p className="muted">
             No {host ? "host" : "container"} metrics in this time range.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="observe">
               Agent-managed Servers send them while telemetry collection is on
               for the Server.
-            </span>
+            </HelpTip>
           </p>
         ) : (
           <div className="ox-object-charts">
@@ -258,13 +259,13 @@ export default function ObjectTelemetry({
         ) : (
           <p className="muted">
             No traces in this time range.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="observe">
               {kind === "Server"
                 ? "Spans sent through this Server's agent are matched to it."
                 : kind === "Stack"
                   ? "Spans are matched to a Stack by the OpenTelemetry resource attribute service.namespace set to the Stack's name."
                   : "Spans are matched to a container by the OpenTelemetry resource attribute container.name."}
-            </span>
+            </HelpTip>
           </p>
         )}
       </Panel>

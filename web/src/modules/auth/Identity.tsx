@@ -40,6 +40,8 @@ import { AccessInspector, Invitations } from "./IdentityAccessTools";
 import { AccessControl, UserPrivileges } from "./IdentityPermissions";
 import { ServiceAccounts } from "./IdentityServices";
 import { ScimConnectors } from "./IdentitySCIM";
+import { SectionPolicies } from "../settings/Sections";
+import { HelpTip } from "../../components/HelpTip";
 type Provider = IdentityProvider;
 
 export type Session = {
@@ -272,6 +274,7 @@ export default function Identity() {
   return (
     <>
       <SectionTitle
+        helpDoc="auth"
         eyebrow="SECURITY & ACCESS"
         title="Identity & Access"
         description="Who can sign in and how, what each person can do and why, and how provider groups map to access."
@@ -300,6 +303,7 @@ export default function Identity() {
           { id: "elevation", label: "Elevation" },
           { id: "sessions", label: "Sessions" },
           { id: "policy", label: "Security Policy" },
+          { id: "sections", label: "Sections" },
           ...pluginTabs.map((c) => ({
             id: "plugin:" + c.plugin,
             label: titleCase(c.label),
@@ -372,6 +376,14 @@ export default function Identity() {
           <AllSessions browser={browser} onOpenUser={setOpen} />
         )}
         {tab === "policy" && <SecurityPolicyPanel />}
+        {tab === "sections" && (
+          <SectionPolicies
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+            }))}
+          />
+        )}
         {pluginTabs
           .filter((c) => tab === "plugin:" + c.plugin)
           .map((c) => (
@@ -486,6 +498,7 @@ function UserAccess({
                 }}
               >
                 <Field
+                  helpDoc="auth"
                   label="Role"
                   hint="Setting it by hand makes it manual: role mappings never lower it."
                 >
@@ -927,6 +940,7 @@ function ReleaseSignIn({
           is audited and alerts administrators.
         </p>
         <Field
+          helpDoc="auth"
           label="Reason"
           hint="Kept in the audit log, for example: duplicate created at first sign-in."
         >
@@ -1172,10 +1186,10 @@ function AccountPanel({
         </ul>
       )}
       {!admin && (
-        <p className="muted identity-note help-text">
+        <HelpTip doc="auth" className="muted identity-note">
           You are this account&apos;s owner: you can see its access and review
           it, and an administrator makes changes.
-        </p>
+        </HelpTip>
       )}
     </Panel>
   );

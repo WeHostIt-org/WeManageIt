@@ -465,6 +465,7 @@ function SLOWizard({
         {step === 2 && (
           <div className="ox-grid">
             <Field
+              helpDoc="observe"
               label="Target (percent good)"
               hint="99.5 leaves an error budget of 0.5% of the window."
             >
