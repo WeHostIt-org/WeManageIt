@@ -80,6 +80,10 @@
           "label": "Live Updates"
         },
         {
+          "file": "CACHE.md",
+          "label": "Server state cache"
+        },
+        {
           "file": "RELEASES.md",
           "label": "Releases and images"
         },

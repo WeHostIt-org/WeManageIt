@@ -3,6 +3,7 @@ import { AlertTriangle } from "lucide-react";
 import { ageNote, asOf } from "../lib/asof";
 import type { Snapshot } from "../lib/pagecache";
 import { usePoll } from "../lib/poll";
+import { HelpTip } from "./HelpTip";
 
 /** StateAge says, quietly, how old a page's data is when it is not recent:
  * "As Of <time>", with the Server's problem when its last refresh failed
@@ -39,7 +40,11 @@ export function StateAge({
     <p className="small muted" role="status">
       {note.problem && <AlertTriangle size={14} aria-hidden="true" />}{" "}
       {note.text}
-      {note.problem && <>: {note.problem}</>}
+      {note.problem && <>: {note.problem}</>}{" "}
+      <HelpTip as="span" doc="cache" section="How a read is answered">
+        Core shows the Server's last known state at once and refreshes it in the
+        background. The time is when it was read from the Server.
+      </HelpTip>
     </p>
   );
 }

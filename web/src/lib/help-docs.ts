@@ -25,6 +25,7 @@ export const helpTopics = {
   "backups.recovery": { file: "DISASTER-RECOVERY.md" },
   builders: { file: "BUILDERS.md" },
   builds: { file: "BUILDS.md" },
+  cache: { file: "CACHE.md" },
   changes: { file: "CHANGE-CALENDAR.md" },
   checkouts: { file: "CHECKOUTS.md" },
   compliance: { file: "COMPLIANCE.md" },

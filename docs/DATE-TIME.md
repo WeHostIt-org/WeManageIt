@@ -19,7 +19,7 @@ For each setting, Automatic means "use the instance default", and when the defau
 
 ### Where it applies
 
-- Every page: lists, details, tooltips and exports you open in the browser.
+- Every page: lists, details, tooltips and exports you open in the browser, including the **As Of** time a page shows when its data is not recent ([Page cache](LIVE-UPDATES.md#page-cache)).
 - Relative times such as "45 days ago" stay as they are; hover over one to see the exact time in your format.
 - Charts: time axes on dashboards and Observe panels use your zone and clock. A dashboard set to its own time zone keeps it; one set to the browser's zone uses yours.
 - Calendars: the Change Calendar's month and week views, and the day pickers of schedules, maintenance windows, quiet hours and transfers, start on your first day of the week. A dashboard's "week starts on" left at its default uses yours.

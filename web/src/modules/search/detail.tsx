@@ -27,6 +27,7 @@ import {
 import type { Hit, SearchTypes } from "../../lib/search";
 import { titleCase } from "../../lib/workspaces";
 import { ErrorBox } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 import { Marked, TypeIcon } from "./parts";
 import { searchGet } from "./client";
 import "./search.css";
@@ -387,10 +388,10 @@ export function SearchDetailSettings() {
       aria-labelledby="search-detail-title"
     >
       <h3 id="search-detail-title">Search</h3>
-      <p className="muted help-text">
+      <HelpTip doc="search" section="Levels of detail" className="muted">
         How much each search result shows. Saved to your account. The search box
         and the Search page have the same control.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       <DetailLevelControl value={prefs} onChange={(p) => void change(p)} />
       <DetailItems
