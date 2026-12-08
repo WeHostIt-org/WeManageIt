@@ -414,11 +414,21 @@ func TestClosingThePoolStopsListening(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("still running after its pool closed")
 	}
-	var alive bool
-	if err := watcher.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1)`, m.pid.Load()).Scan(&alive); err != nil {
-		t.Fatal(err)
-	}
-	if alive {
-		t.Fatal("the listening connection is still open")
+	// Run closed the connection before returning, but its server process
+	// leaves pg_stat_activity only once it has exited, which a loaded
+	// server can take a while to do.
+	deadline = time.Now().Add(15 * time.Second)
+	for {
+		var alive bool
+		if err := watcher.QueryRow(context.Background(), `SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1)`, m.pid.Load()).Scan(&alive); err != nil {
+			t.Fatal(err)
+		}
+		if !alive {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the listening connection is still open")
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
