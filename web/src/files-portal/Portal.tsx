@@ -38,6 +38,7 @@ import {
   HelpButton,
 } from "../components/AccessibilityPanel";
 import "../modules/fileshare/fileshare.css";
+import { formatDateTime } from "../lib/datetime";
 
 const go = (url: string) => {
   history.pushState(null, "", url);
@@ -606,7 +607,7 @@ function Browser({ share, path }: { share: PortalShare; path: string }) {
                       <td className="fs-numeric">
                         {folder ? "—" : bytes(e.size)}
                       </td>
-                      <td>{new Date(e.modified).toLocaleString()}</td>
+                      <td>{formatDateTime(e.modified)}</td>
                       <td>
                         <span className="fs-actions">
                           {caps.download && (

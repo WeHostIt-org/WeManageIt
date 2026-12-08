@@ -32,6 +32,7 @@ import {
 } from "../../components/ui";
 import { currentEdition, serves, useEdition } from "../../lib/edition";
 import { useFormErrors } from "../../lib/formErrors";
+import { formatTime } from "../../lib/datetime";
 // every formats a check-in interval in seconds.
 export const every = (s: number) =>
   s % 3600 === 0 ? `${s / 3600}h` : s % 60 === 0 ? `${s / 60}m` : `${s}s`;
@@ -613,7 +614,7 @@ export default function Environments({
                   <p className="muted small">
                     Asleep. Showing the snapshot from{" "}
                     {e.connection.snapshotAt
-                      ? new Date(e.connection.snapshotAt).toLocaleTimeString()
+                      ? formatTime(e.connection.snapshotAt)
                       : "its next check-in"}
                     .
                   </p>

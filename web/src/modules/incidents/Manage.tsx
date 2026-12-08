@@ -14,6 +14,7 @@ import {
   type Rule,
   type Shift,
 } from "./model";
+import { formatDateTime } from "../../lib/datetime";
 
 const contactKinds: [string, string, string[]][] = [
   ["email", "Email", ["address"]],
@@ -174,8 +175,7 @@ export function MyOnCall() {
           {me?.shifts.length === 0 && <li>No shifts</li>}
           {me?.shifts.map((s, n) => (
             <li key={n}>
-              {s.name}: {new Date(s.starts).toLocaleString()} –{" "}
-              {new Date(s.ends).toLocaleString()}
+              {s.name}: {formatDateTime(s.starts)} – {formatDateTime(s.ends)}
             </li>
           ))}
         </ul>

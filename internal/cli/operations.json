@@ -255,6 +255,30 @@
     "Status": 200
   },
   {
+    "Name": "readYourDateAndTimeSettings",
+    "Method": "GET",
+    "Path": "/api/me/datetime",
+    "Title": "Read your date and time settings",
+    "Note": "own is your choice and instance the administrator's default; a field set to auto in own uses instance, and auto in both uses the browser (UTC with ISO dates in emails and reports).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DateTimeSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveYourDateAndTimeSettings",
+    "Method": "PUT",
+    "Path": "/api/me/datetime",
+    "Title": "Save your date and time settings",
+    "Note": "timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Follows your account to every browser, and to the emails and digests sent to you. API values stay RFC 3339 in UTC.",
+    "Access": "user",
+    "Input": "DateTimePrefs",
+    "Output": "DateTimeSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "resetPersonSSecondFactors",
     "Method": "POST",
     "Path": "/api/users/{id}/mfa/reset",
@@ -17156,6 +17180,30 @@
     "Access": "user",
     "Input": "",
     "Output": "Settings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDateAndTimeDefaults",
+    "Method": "GET",
+    "Path": "/api/settings/datetime",
+    "Title": "Read the date and time defaults",
+    "Note": "The instance default each person's own date and time settings fall back to. Each field is auto (the browser's) or a choice.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DateTimePrefs",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDateAndTimeDefaults",
+    "Method": "PUT",
+    "Path": "/api/settings/datetime",
+    "Title": "Save the date and time defaults",
+    "Note": "timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Applies to emails, digests and reports for people without their own choice, and to pages they open. Display only: nothing runs at a different time. Audited.",
+    "Access": "admin",
+    "Input": "DateTimePrefs",
+    "Output": "DateTimePrefs",
     "Params": [],
     "Status": 200
   },

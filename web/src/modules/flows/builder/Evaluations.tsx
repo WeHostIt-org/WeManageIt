@@ -8,6 +8,7 @@ import { CredentialPicker } from "../../connections/Credentials";
 import { AGENT, type Graph, type NodeSpec } from "./graph";
 import { modelTypes } from "./AIBuild";
 import { parseCases, skipsByDefault } from "./evalcases";
+import { formatDate, formatDateTime } from "../../../lib/datetime";
 
 // Evaluations (docs/FLOW-EVALUATIONS.md): datasets of test cases run
 // against the Flow, or one AI Agent or LLM Call node, as test runs, and
@@ -505,7 +506,7 @@ function EvaluationView({
                   <td>
                     {r.passed} of {r.total}
                   </td>
-                  <td>{new Date(r.startedAt).toLocaleString()}</td>
+                  <td>{formatDateTime(r.startedAt)}</td>
                   <td>{r.startedBy}</td>
                   <td>{r.costUsd ? "$" + r.costUsd.toFixed(4) : "–"}</td>
                 </tr>
@@ -540,8 +541,7 @@ function EvaluationView({
                   .filter((r) => r.id !== detail.id && r.state === "done")
                   .map((r) => (
                     <option key={r.id} value={r.id}>
-                      v{r.version} · {pct(r.score)} ·{" "}
-                      {new Date(r.startedAt).toLocaleDateString()}
+                      v{r.version} · {pct(r.score)} · {formatDate(r.startedAt)}
                     </option>
                   ))}
               </select>
@@ -992,7 +992,7 @@ function CaseFromRun({
             >
               {runs.map((r) => (
                 <option key={r.jobId} value={r.jobId}>
-                  #{r.number ?? "?"} · {new Date(r.createdAt).toLocaleString()}
+                  #{r.number ?? "?"} · {formatDateTime(r.createdAt)}
                   {r.test ? " · test" : ""}
                 </option>
               ))}

@@ -7,6 +7,7 @@ import { AgentOptionList } from "./AgentOptionList";
 import { agentOptions, available } from "./agentOptions";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
 
 // installOptions are the options a new Server can start with.
 const installOptions = agentOptions.filter((o) => o.install);
@@ -125,7 +126,7 @@ export default function AgentInstall({
         <Field
           label="Install command"
           keepHint
-          hint={`Contains a single-use onboarding key, valid until ${new Date(install.expiresAt).toLocaleString()}. It is shown once.`}
+          hint={`Contains a single-use onboarding key, valid until ${formatDateTime(install.expiresAt)}. It is shown once.`}
         >
           <textarea
             readOnly

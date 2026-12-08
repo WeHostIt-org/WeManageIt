@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Brand } from "./ui";
 import { currentEdition } from "../lib/edition";
+import { formatTime } from "../lib/datetime";
 
 // What GET /api/maintenance answers while Core updates its database before
 // starting (internal/pgmaint). It names no table, index or value.
@@ -70,7 +71,7 @@ const left = (s: number) =>
 
 const clock = (iso?: string) =>
   iso
-    ? new Date(iso).toLocaleTimeString([], {
+    ? formatTime(iso, {
         hour: "2-digit",
         minute: "2-digit",
       })

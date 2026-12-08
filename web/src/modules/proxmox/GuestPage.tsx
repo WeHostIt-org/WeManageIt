@@ -30,6 +30,7 @@ import {
   type Operation,
   type Overview,
 } from "./model";
+import { formatDateTime } from "../../lib/datetime";
 
 type Detail = {
   guest: Guest;
@@ -488,11 +489,7 @@ export function GuestPage({
                               <small>Current state is based on it</small>
                             )}
                           </td>
-                          <td>
-                            {s.takenAt
-                              ? new Date(s.takenAt).toLocaleString()
-                              : "—"}
-                          </td>
+                          <td>{s.takenAt ? formatDateTime(s.takenAt) : "—"}</td>
                           <td>{s.ram ? "Yes" : "No"}</td>
                           <td>{s.description || "—"}</td>
                           <td className="row-actions">

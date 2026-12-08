@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Brand, Badge, ErrorBox } from "../../components/ui";
 import { failure, message } from "../../lib/api";
+import { formatDateTime } from "../../lib/datetime";
 
 type Shared = {
   label: string;
@@ -68,11 +69,11 @@ export default function SharedRun({ token }: { token: string }) {
             </Badge>
           </div>
           <p className="muted">
-            Queued {new Date(run.createdAt).toLocaleString()}
+            Queued {formatDateTime(run.createdAt)}
             {run.finishedAt
-              ? " · finished " + new Date(run.finishedAt).toLocaleString()
+              ? " · finished " + formatDateTime(run.finishedAt)
               : ""}{" "}
-            · this link works until {new Date(run.expiresAt).toLocaleString()}
+            · this link works until {formatDateTime(run.expiresAt)}
           </p>
           <pre className="log-output" aria-label="Output">
             {run.output || "No output."}

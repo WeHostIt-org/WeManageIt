@@ -179,6 +179,25 @@ class Operations:
         """
         return self.call("GET", "/api/me", query, None)
 
+    def read_your_date_and_time_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your date and time settings.
+
+        own is your choice and instance the administrator's default; a field set to auto in own uses instance, and auto in both uses the browser (UTC with ISO dates in emails and reports).
+
+        ``GET /api/me/datetime`` · requires any role.
+        """
+        return self.call("GET", "/api/me/datetime", query, None)
+
+    def save_your_date_and_time_settings(self, body: Any) -> Any:
+        """Save your date and time settings.
+
+        timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Follows your account to every browser, and to the emails and digests sent to you. API values stay RFC 3339 in UTC.
+
+        ``PUT /api/me/datetime`` · requires any role.
+        Body schema: ``DateTimePrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/datetime", None, body)
+
     def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
         """Reset a person's second factors.
 
@@ -11907,6 +11926,25 @@ class Operations:
         ``GET /api/settings`` · requires any role.
         """
         return self.call("GET", "/api/settings", query, None)
+
+    def read_date_and_time_defaults(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the date and time defaults.
+
+        The instance default each person's own date and time settings fall back to. Each field is auto (the browser's) or a choice.
+
+        ``GET /api/settings/datetime`` · requires any role.
+        """
+        return self.call("GET", "/api/settings/datetime", query, None)
+
+    def save_date_and_time_defaults(self, body: Any) -> Any:
+        """Save the date and time defaults.
+
+        timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Applies to emails, digests and reports for people without their own choice, and to pages they open. Display only: nothing runs at a different time. Audited.
+
+        ``PUT /api/settings/datetime`` · requires administrator.
+        Body schema: ``DateTimePrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/settings/datetime", None, body)
 
     def list_core_s_replicas(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Core's replicas.

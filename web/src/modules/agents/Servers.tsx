@@ -23,6 +23,7 @@ import {
   type ServerBackup,
   type ServerRunResult,
 } from "./serverBackup";
+import { formatDateTime, formatTime } from "../../lib/datetime";
 type Key = {
   id: string;
   name: string;
@@ -175,7 +176,7 @@ export default function Servers({
     try {
       const r = await api<{ next: string }>(`/agents/${h.id}/wake`, "POST");
       setNotice(
-        `${h.name} will stay connected after its next check-in, expected by ${new Date(r.next).toLocaleTimeString()}.`,
+        `${h.name} will stay connected after its next check-in, expected by ${formatTime(r.next)}.`,
       );
     } catch (e) {
       setError(message(e));
@@ -411,7 +412,7 @@ export default function Servers({
                       ? `${k.uses} of ${k.maxUses} ${k.maxUses === 1 ? "enrolment" : "enrolments"} used`
                       : `${k.uses} ${k.uses === 1 ? "enrolment" : "enrolments"} · unlimited uses`}
                   </p>
-                  <p>Expires {new Date(k.expiresAt).toLocaleString()}</p>
+                  <p>Expires {formatDateTime(k.expiresAt)}</p>
                   <p>
                     {k.serverName ? `Only for ${k.serverName}. ` : ""}
                     {k.autoApprove

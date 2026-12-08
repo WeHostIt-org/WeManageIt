@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { ErrorBox, Modal } from "../../components/ui";
 import { Ago, Facts, Status } from "../../components/workspace";
+import { formatDate } from "../../lib/datetime";
 
 type SSHHost = {
   environmentId: string;
@@ -98,9 +99,7 @@ export function SSHHostDialog({
             ["sshd Port", h.state === "ready" ? String(h.port) : undefined],
             [
               "Host Certificate Expires",
-              h.certExpires
-                ? new Date(h.certExpires).toLocaleDateString()
-                : undefined,
+              h.certExpires ? formatDate(h.certExpires) : undefined,
             ],
             [
               "Logins",

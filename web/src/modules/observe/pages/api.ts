@@ -3,6 +3,7 @@
 // internal/modules/observability (the source of truth).
 import { api, failure } from "../../../lib/api";
 import type { Frame, QueryResponse } from "../lib/frames";
+import { formatDateTime } from "../../../lib/datetime";
 
 export type { Frame, QueryResponse };
 
@@ -196,8 +197,7 @@ export const absolute = (r: Range, now = Date.now()) => ({
 export function describeRange(r: Range) {
   const p = presets.find((x) => x.from === r.from);
   if (p && r.to === "now") return p.label;
-  const fmt = (t: string) =>
-    /^now/.test(t) ? t : new Date(toMs(t)).toLocaleString();
+  const fmt = (t: string) => (/^now/.test(t) ? t : formatDateTime(toMs(t)));
   return `${fmt(r.from)} to ${fmt(r.to)}`;
 }
 
@@ -256,8 +256,7 @@ export const rowsOf = (f: Frame) =>
 
 export function cellText(v: unknown, type?: string): string {
   if (v === null || v === undefined) return "";
-  if (type === "time" && typeof v === "number")
-    return new Date(v).toLocaleString();
+  if (type === "time" && typeof v === "number") return formatDateTime(v);
   if (typeof v === "number")
     return Number.isInteger(v) ? String(v) : v.toPrecision(6);
   if (typeof v === "object") return JSON.stringify(v);

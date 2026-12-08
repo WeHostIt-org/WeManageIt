@@ -31,6 +31,7 @@ import { JobDialog } from "../jobs/Executions";
 import { Bandwidth } from "./Bandwidth";
 import { KeysDialog } from "./Keys";
 import { ReplicationDialog } from "./Replication";
+import { formatDate, formatDateTime, shownZone } from "../../lib/datetime";
 
 type CheckSchedule = {
   schedule: string;
@@ -103,7 +104,7 @@ export function CheckBadge({ check }: { check: Check }) {
       <Badge tone={tone}>{label}</Badge>
       <small>
         from {check.server}
-        {check.at ? " · " + new Date(check.at).toLocaleString() : ""}
+        {check.at ? " · " + formatDateTime(check.at) : ""}
         {check.message && check.state !== "uninitialized"
           ? " · " + check.message
           : ""}
@@ -808,8 +809,7 @@ export default function Repositories({
                     {r.snapshots}
                     {r.importedAt && (
                       <small>
-                        imported by {r.importedBy}{" "}
-                        {new Date(r.importedAt).toLocaleDateString()}
+                        imported by {r.importedBy} {formatDate(r.importedAt)}
                       </small>
                     )}
                     {r.syncError ? (
@@ -818,9 +818,7 @@ export default function Repositories({
                       </small>
                     ) : (
                       r.syncedAt && (
-                        <small>
-                          synchronized {new Date(r.syncedAt).toLocaleString()}
-                        </small>
+                        <small>synchronized {formatDateTime(r.syncedAt)}</small>
                       )
                     )}
                   </td>
@@ -837,7 +835,7 @@ export default function Repositories({
                       <>
                         {size(r.size.bytes)}
                         <small>
-                          measured {new Date(r.size.at).toLocaleString()} from{" "}
+                          measured {formatDateTime(r.size.at)} from{" "}
                           {r.size.server}
                         </small>
                       </>
@@ -1663,7 +1661,7 @@ function VerifyResult({ repository: r }: { repository: Repository }) {
         (v.status === "ok" ? (
           <small>
             <Badge tone="good">Intact</Badge> {v.mode} checked{" "}
-            {new Date(v.at).toLocaleString()}
+            {formatDateTime(v.at)}
           </small>
         ) : (
           <details className="verify-result">
@@ -1672,8 +1670,7 @@ function VerifyResult({ repository: r }: { repository: Repository }) {
                 {v.status === "damaged" ? "Damaged" : "Check failed"}
               </Badge>{" "}
               <small>
-                {v.mode} checked {new Date(v.at).toLocaleString()} from{" "}
-                {v.server}
+                {v.mode} checked {formatDateTime(v.at)} from {v.server}
               </small>
             </summary>
             {v.message && <p>{v.message}</p>}
@@ -1693,9 +1690,10 @@ function VerifyResult({ repository: r }: { repository: Repository }) {
       {r.verifySchedule && (
         <small>
           Checked on schedule{" "}
-          <span className="mono">{r.verifySchedule.schedule}</span>
+          <span className="mono">{r.verifySchedule.schedule}</span> (
+          {r.verifySchedule.timezone || "UTC"})
           {r.verifySchedule.nextRun &&
-            ", next " + new Date(r.verifySchedule.nextRun).toLocaleString()}
+            ", next " + formatDateTime(r.verifySchedule.nextRun)}
         </small>
       )}
     </>
@@ -1718,9 +1716,7 @@ function CheckScheduleDialog({
   const current = repository.verifySchedule;
   const [schedule, setSchedule] = useState(current?.schedule ?? "0 4 * * 0"),
     [timezone, setTimezone] = useState(
-      current?.timezone ??
-        Intl.DateTimeFormat().resolvedOptions().timeZone ??
-        "UTC",
+      current?.timezone ?? shownZone() ?? "UTC",
     ),
     [mode, setMode] = useState(current?.mode ?? "sampled"),
     [sample, setSample] = useState(current?.sample || 10),

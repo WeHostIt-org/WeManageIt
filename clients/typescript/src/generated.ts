@@ -297,6 +297,8 @@ export type DataTablesResult = { affected: number; columns: ({ name: string; typ
 export type DataTablesRow = { key?: Record<string, unknown> | null; schema: string; table: string; values?: Record<string, unknown> | null; };
 export type DataTablesSchema = { name: string; tables: ({ columns: ({ default: string | null; name: string; nullable: boolean; type: string; })[] | null; key: string[] | null; kind: string; name: string; rows: number; })[] | null; };
 export type DatabaseArchive = string;
+export type DateTimePrefs = { clock?: string; dateFormat?: string; timeZone?: string; weekStart?: string; };
+export type DateTimeSettings = { instance: { clock: string; dateFormat: string; timeZone: string; weekStart: string; }; own: { clock: string; dateFormat: string; timeZone: string; weekStart: string; }; };
 export type DefinitionBundle = { items: ({ folder: string; kind: string; name: string; spec: Record<string, unknown> | null; })[] | null; variables: ({ name: string; secret: boolean; value: string | null; })[] | null; };
 export type DefinitionChanges = { changes: Record<string, unknown>; };
 export type DefinitionImport = { bundle?: { items?: ({ folder?: string; kind?: string; name?: string; spec?: Record<string, unknown> | null; })[] | null; variables?: ({ name?: string; secret?: boolean; value?: string | null; })[] | null; } | null; dryRun?: boolean; env?: string; files?: Record<string, string> | null; kinds?: string[] | null; message?: string; prune?: boolean; };
@@ -1487,6 +1489,18 @@ export interface Operations {
    * `GET /api/me` · requires any role.
    */
   readCurrentIdentity(query?: Query): Promise<Me>;
+  /**
+   * Read your date and time settings.
+   * own is your choice and instance the administrator's default; a field set to auto in own uses instance, and auto in both uses the browser (UTC with ISO dates in emails and reports).
+   * `GET /api/me/datetime` · requires any role.
+   */
+  readYourDateAndTimeSettings(query?: Query): Promise<DateTimeSettings>;
+  /**
+   * Save your date and time settings.
+   * timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Follows your account to every browser, and to the emails and digests sent to you. API values stay RFC 3339 in UTC.
+   * `PUT /api/me/datetime` · requires any role.
+   */
+  saveYourDateAndTimeSettings(body: DateTimePrefs): Promise<DateTimeSettings>;
   /**
    * Reset a person's second factors.
    * Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
@@ -8946,6 +8960,18 @@ export interface Operations {
    */
   readWorkspaceSettings(query?: Query): Promise<Settings>;
   /**
+   * Read the date and time defaults.
+   * The instance default each person's own date and time settings fall back to. Each field is auto (the browser's) or a choice.
+   * `GET /api/settings/datetime` · requires any role.
+   */
+  readDateAndTimeDefaults(query?: Query): Promise<DateTimePrefs>;
+  /**
+   * Save the date and time defaults.
+   * timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Applies to emails, digests and reports for people without their own choice, and to pages they open. Display only: nothing runs at a different time. Audited.
+   * `PUT /api/settings/datetime` · requires administrator.
+   */
+  saveDateAndTimeDefaults(body: DateTimePrefs): Promise<DateTimePrefs>;
+  /**
    * List Core's replicas.
    * The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.
    * `GET /api/instance/replicas` · requires administrator.
@@ -12487,6 +12513,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDashboardVersion: ["GET","/api/dashboards/{id}/versions/{version}",["id","version"],false],
   readDataSource: ["GET","/api/observe/datasources/{uid}",["uid"],false],
   readDataSourceMetadata: ["GET","/api/observe/datasources/{uid}/metadata",["uid"],false],
+  readDateAndTimeDefaults: ["GET","/api/settings/datetime",[],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
@@ -12724,6 +12751,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSObjectStorage: ["GET","/api/workspaces/{id}/storage",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
   readYourDashboardPreferences: ["GET","/api/dashboards/preferences",[],false],
+  readYourDateAndTimeSettings: ["GET","/api/me/datetime",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationPreferences: ["GET","/api/me/notify/preferences",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
@@ -12898,6 +12926,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveCase: ["PUT","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",["id","evaluation","caseId"],true],
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
+  saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
@@ -12930,6 +12959,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveWebsiteDraft: ["PUT","/api/websites/sites/{id}/draft",["id"],true],
   saveWorkspaceSDeliverySettings: ["PUT","/api/workspaces/{id}/delivery",["id"],true],
   saveWorkspaceSettings: ["PUT","/api/settings",[],true],
+  saveYourDateAndTimeSettings: ["PUT","/api/me/datetime",[],true],
   saveYourNotificationPreferences: ["PUT","/api/me/notify/preferences",[],true],
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
   sayWhetherActionMakesChanges: ["PUT","/api/changes/actions/{id}",["id"],true],

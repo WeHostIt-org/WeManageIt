@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
+import { formatDateTime } from "../../lib/datetime";
 
 export type HealthcheckStatus = {
   configured: boolean;
@@ -52,7 +53,7 @@ export function HealthcheckDialog({
         <p aria-label="Health check status">
           Pinging {status.host}
           {status.lastPingAt &&
-            ` · last ${status.lastEvent} ${new Date(status.lastPingAt).toLocaleString()}`}
+            ` · last ${status.lastEvent} ${formatDateTime(status.lastPingAt)}`}
           {status.lastError && ` · ${status.lastError}`}
         </p>
       )}

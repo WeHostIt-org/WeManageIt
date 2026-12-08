@@ -4,6 +4,7 @@ import { AgentServerProvider } from "../../components/AgentOptionBlock";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { backupGateServed, useEdition } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
 
 type Resource = {
   kind: string;
@@ -59,8 +60,7 @@ export default function Coverage() {
       })
       .catch((e) => setError(message(e)));
   }, [staleHours, verifyDays]);
-  const when = (at: string | null) =>
-    at ? new Date(at).toLocaleString() : "Never";
+  const when = (at: string | null) => (at ? formatDateTime(at) : "Never");
   return (
     <>
       <div className="toolbar help-text">

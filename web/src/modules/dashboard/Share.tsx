@@ -12,6 +12,7 @@ import { Ago, Tabs } from "../../components/workspace";
 import type { Frame } from "../observe/lib/frames";
 import type { Dashboard } from "./model";
 import { download } from "./obsapi";
+import { formatDateTime } from "../../lib/datetime";
 
 type Report = {
   id?: string;
@@ -162,7 +163,7 @@ function SnapshotTab({
   panels: { id: string; title: string }[];
 }) {
   const [name, setName] = useState(
-    `${board.name} ${new Date().toLocaleString()}`,
+    `${board.name} ${formatDateTime(new Date())}`,
   );
   const [hours, setHours] = useState(24);
   const [ack, setAck] = useState(false);
@@ -308,7 +309,7 @@ function SnapshotTab({
                   <td>
                     <Ago at={s.createdAt} />
                   </td>
-                  <td>{new Date(s.expiresAt).toLocaleString()}</td>
+                  <td>{formatDateTime(s.expiresAt)}</td>
                   <td>
                     <button
                       type="button"

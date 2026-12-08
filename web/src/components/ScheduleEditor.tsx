@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Field } from "./ui";
+import { formatDateTime, inWeekOrder, shownZone } from "../lib/datetime";
 
 // Schedule is when a window is on, as Core's maintenance.Schedule: planned
 // maintenance in Uptime and change freeze windows share it.
@@ -31,7 +32,7 @@ const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 export const blankSchedule = (): Schedule => ({
   strategy: "single",
   active: true,
-  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  timezone: shownZone() || "UTC",
   starts: null,
   ends: null,
   startTime: "02:00",
@@ -43,24 +44,27 @@ export const blankSchedule = (): Schedule => ({
   durationMinutes: 60,
 });
 
-// describeSchedule says when a schedule is on, in words.
+// describeSchedule says when a schedule is on, in words. Recurring
+// schedules name the time zone they run in; single windows are shown in
+// the person's own zone.
 export function describeSchedule(w: Schedule) {
   const time = `${w.startTime}–${w.endTime}`;
+  const zone = w.timezone ? ` (${w.timezone})` : "";
   switch (w.strategy) {
     case "manual":
       return w.active ? "On until turned off" : "Off";
     case "single":
       return w.starts && w.ends
-        ? `${new Date(w.starts).toLocaleString()} to ${new Date(w.ends).toLocaleString()}`
+        ? `${formatDateTime(w.starts)} to ${formatDateTime(w.ends)}`
         : "—";
     case "recurring-weekday":
-      return `${w.weekdays.map((d) => days[d]).join(", ")}, ${time}`;
+      return `${w.weekdays.map((d) => days[d]).join(", ")}, ${time}${zone}`;
     case "recurring-day-of-month":
-      return `Day ${w.daysOfMonth.map((d) => (d === -1 ? "last" : d)).join(", ")} of each month, ${time}`;
+      return `Day ${w.daysOfMonth.map((d) => (d === -1 ? "last" : d)).join(", ")} of each month, ${time}${zone}`;
     case "recurring-interval":
-      return `Every ${w.intervalDays} days, ${time}`;
+      return `Every ${w.intervalDays} days, ${time}${zone}`;
     case "cron":
-      return `${w.cron}, for ${w.durationMinutes} minutes`;
+      return `${w.cron}${zone}, for ${w.durationMinutes} minutes`;
   }
   return w.strategy;
 }
@@ -213,7 +217,7 @@ export function ScheduleEditor<T extends Schedule>({
       {w.strategy === "recurring-weekday" && (
         <fieldset className="st-days">
           <legend>Days</legend>
-          {days.map((d, i) => (
+          {inWeekOrder(days).map(([d, i]) => (
             <label key={d} className="check">
               <input
                 type="checkbox"

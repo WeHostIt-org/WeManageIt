@@ -12,6 +12,7 @@ import {
   enabledPolicies,
   type ServerBackup,
 } from "./serverBackup";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 export type Host = {
   id: string;
@@ -177,16 +178,14 @@ export function ServerCard({
             <>
               <dt>Last snapshot</dt>
               <dd>
-                {h.snapshotAt
-                  ? new Date(h.snapshotAt).toLocaleString()
-                  : "None yet"}
+                {h.snapshotAt ? formatDateTime(h.snapshotAt) : "None yet"}
               </dd>
             </>
           )}
           <dt>Last connected</dt>
-          <dd>{new Date(h.lastSeen).toLocaleString()}</dd>
+          <dd>{formatDateTime(h.lastSeen)}</dd>
           <dt>Certificate expires</dt>
-          <dd>{new Date(h.certificateExpires).toLocaleDateString()}</dd>
+          <dd>{formatDate(h.certificateExpires)}</dd>
           {h.transport && (
             <>
               <dt>Reaches Core over</dt>

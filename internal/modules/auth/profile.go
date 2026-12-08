@@ -11,6 +11,9 @@ import (
 
 const profileSchema = `
 ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
+-- The person's own date and time preferences (internal/datetime); {} is
+-- auto for every field, which falls back to the instance default.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS datetime_prefs jsonb NOT NULL DEFAULT '{}';
 `
 
 // Me is the signed-in person: the login identity, which never changes

@@ -26,6 +26,7 @@ import { ItemsView } from "./NodeDetails";
 import type { Item } from "./items";
 import "./executions.css";
 import { poll } from "../../../lib/poll";
+import { formatDate, formatTime } from "../../../lib/datetime";
 
 // RunInfo is a Flow run as the run list has it.
 export type RunInfo = {
@@ -92,11 +93,11 @@ function ago(at: string, now: number): string {
   if (s < 45) return "just now";
   if (s < 3600) return `${Math.round(s / 60)} min ago`;
   if (s < 86400) return `${Math.round(s / 3600)} h ago`;
-  return new Date(at).toLocaleDateString();
+  return formatDate(at);
 }
 
 const clock = (at: string) =>
-  new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  formatTime(at, { hour: "2-digit", minute: "2-digit" });
 
 // useNow ticks while something is live, for growing bars and durations.
 function useNow(live: boolean, every = 250): number {
@@ -800,7 +801,7 @@ function RunHeader({
               </button>
             </>
           ) : null}{" "}
-          · {run.actor} · started {new Date(runStart(run)).toLocaleTimeString()}
+          · {run.actor} · started {formatTime(runStart(run))}
           {!run.test && ` · version ${run.version}`}
         </span>
         <span className="fx-grow" />

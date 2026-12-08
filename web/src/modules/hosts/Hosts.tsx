@@ -26,6 +26,7 @@ import {
 import { tabKeys } from "../../components/workspace";
 import { useCached } from "../../lib/pagecache";
 import { StateAge } from "../../components/StateAge";
+import { formatDateTime } from "../../lib/datetime";
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
@@ -156,7 +157,7 @@ export default function Hosts({
                 "Up For",
                 uptime(details.status.uptimeSeconds) +
                   " · since " +
-                  new Date(details.status.bootTime).toLocaleString(),
+                  formatDateTime(details.status.bootTime),
               ],
               [
                 "Restart",
@@ -657,7 +658,7 @@ function PackageUpdates({ environment }: { environment: string }) {
           <p>
             <strong>{check.distribution || "Unknown system"}</strong>
             {check.manager && " · " + check.manager} · checked{" "}
-            {new Date(check.checkedAt).toLocaleString()}
+            {formatDateTime(check.checkedAt)}
           </p>
           {check.error && parseBlock(check.error) ? (
             <ErrorBox error={check.error} />
@@ -679,8 +680,7 @@ function PackageUpdates({ environment }: { environment: string }) {
               role="note"
               aria-label="Package lists age"
             >
-              Package lists refreshed{" "}
-              {new Date(check.metadataAt!).toLocaleString()}
+              Package lists refreshed {formatDateTime(check.metadataAt!)}
               {age > 7 &&
                 ` — ${Math.floor(age)} days ago. Refresh them on the Server (${refresh[check.manager] ?? "with its package manager"}) for current results.`}
             </p>

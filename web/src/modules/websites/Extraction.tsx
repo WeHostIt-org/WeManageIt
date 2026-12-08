@@ -5,6 +5,7 @@ import { Badge, ErrorBox, Field } from "../../components/ui";
 import type { Site } from "./Sites";
 import { languageOf } from "./Code";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 const DiffView = lazy(() => import("../actions/DiffView"));
 
@@ -145,7 +146,7 @@ export function ExtractionPanel({
             </Badge>
             <span className="muted small">
               {latest.model} · {latest.commit.slice(0, 7)} · asked by{" "}
-              {latest.createdBy} {new Date(latest.createdAt).toLocaleString()}
+              {latest.createdBy} {formatDateTime(latest.createdAt)}
             </span>
           </div>
           <div className="extraction-summary">

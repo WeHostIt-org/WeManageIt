@@ -21,6 +21,7 @@ import {
   type ConnectionResource,
   type ResourceType,
 } from "./Connections";
+import { formatDateTime } from "../../lib/datetime";
 
 export type CredentialStatus =
   "ready" | "connected" | "not_connected" | "reconnect";
@@ -171,7 +172,7 @@ function Connection({
               "Access token",
               credential.expiresAt
                 ? new Date(credential.expiresAt) > new Date()
-                  ? "Expires " + new Date(credential.expiresAt).toLocaleString()
+                  ? "Expires " + formatDateTime(credential.expiresAt)
                   : "Expired; refreshed on next use"
                 : undefined,
             ],

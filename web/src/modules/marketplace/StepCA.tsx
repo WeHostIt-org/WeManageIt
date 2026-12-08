@@ -6,6 +6,7 @@ import { useLive } from "../../lib/live";
 import { ErrorBox, Field, LiveNotice, Modal } from "../../components/ui";
 import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import type { Migration } from "../settings/AgentCertificates";
+import { formatDate } from "../../lib/datetime";
 
 type Authority = { subject: string; fingerprint: string; notAfter: string };
 
@@ -214,7 +215,7 @@ export function StepCAPanel() {
               [
                 "Intermediate",
                 s.intermediate &&
-                  `${s.intermediate.subject}, expires ${new Date(s.intermediate.notAfter).toLocaleDateString()}`,
+                  `${s.intermediate.subject}, expires ${formatDate(s.intermediate.notAfter)}`,
               ],
               [
                 "SSH Hosts",

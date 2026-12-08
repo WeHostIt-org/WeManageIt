@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, TableWrap } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
 import type { RuntimeSettings } from "./RuntimeFields";
+import { formatDateTime } from "../../lib/datetime";
 
 export type Ecosystem = {
   id: string;
@@ -215,8 +216,8 @@ export default function DependenciesTab({
                     <Badge tone="good">locked</Badge>{" "}
                     {view.lock.packages.length}{" "}
                     {view.lock.packages.length === 1 ? "package" : "packages"}{" "}
-                    pinned, {new Date(view.lock.resolvedAt).toLocaleString()}.
-                    Runs install exactly these.
+                    pinned, {formatDateTime(view.lock.resolvedAt)}. Runs install
+                    exactly these.
                   </p>
                   <details>
                     <summary>Pinned Packages</summary>

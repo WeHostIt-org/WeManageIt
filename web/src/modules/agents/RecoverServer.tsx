@@ -41,6 +41,7 @@ import {
   type ServerPoint,
   type ServerRunResult,
 } from "./serverBackup";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 // The agent options backups use, in the order the page lists them.
 const backupOptions = ["backups", "machine-backups", "backup-commands"];
@@ -121,7 +122,7 @@ export function RecoverServerView({
                 {" · "}
                 <Ago at={host.lastSeen} prefix="last connected " />
                 {" · certificate expires "}
-                {new Date(host.certificateExpires).toLocaleDateString()}
+                {formatDate(host.certificateExpires)}
               </>
             )}
           </>
@@ -266,7 +267,7 @@ export function RecoverServerView({
                     <tbody>
                       {backup.points.map((p) => (
                         <tr key={p.id}>
-                          <td>{new Date(p.time).toLocaleString()}</td>
+                          <td>{formatDateTime(p.time)}</td>
                           <td>{p.policy}</td>
                           <td>{p.repository}</td>
                           <td>{bytes(p.bytes)}</td>

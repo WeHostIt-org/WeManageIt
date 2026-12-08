@@ -61,6 +61,7 @@ import {
 } from "./model";
 import { LinksTab, ProtocolsTab } from "./ShareLinks";
 import "./fileshare.css";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 type Server = { id: string; name: string; online: boolean; revoked: boolean };
 
@@ -1062,7 +1063,7 @@ function ShareDetail({
                 ? `of ${bytes(share.quotaBytes)} quota`
                 : "No quota") +
               (share.usedAt
-                ? ` · scanned ${new Date(share.usedAt).toLocaleString()}`
+                ? ` · scanned ${formatDateTime(share.usedAt)}`
                 : ""),
           },
           {
@@ -1250,7 +1251,7 @@ function ShareDetail({
                   ["Anonymous", anonymousText(share.anonymous.protocols)],
                   [
                     "Created",
-                    `${share.createdBy || "—"} · ${new Date(share.createdAt).toLocaleDateString()}`,
+                    `${share.createdBy || "—"} · ${formatDate(share.createdAt)}`,
                   ],
                 ]}
               />

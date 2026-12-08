@@ -142,6 +142,7 @@ var moduleRules = map[string]string{
 	"/api/mcp":                                    "mcp",
 	"/api/me":                                     "auth",
 	"/api/me/contact-methods":                     "incidents",
+	"/api/me/datetime":                            "settings",
 	"/api/me/file-access":                         "fileshare",
 	"/api/me/notification-rules":                  "incidents",
 	"/api/me/notify":                              "notify",

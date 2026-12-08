@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 type Guest = {
   vmid: number;
@@ -196,8 +197,7 @@ export function GuestBackups({
               {archives.map((a) => (
                 <tr key={a.volid}>
                   <td>
-                    <strong>{a.vmid}</strong>{" "}
-                    {new Date(a.createdAt).toLocaleString()}
+                    <strong>{a.vmid}</strong> {formatDateTime(a.createdAt)}
                     <small className="mono">{a.volid}</small>
                     {a.notes && <small>{a.notes}</small>}
                   </td>
@@ -205,7 +205,7 @@ export function GuestBackups({
                   <td>
                     {a.verifiedAt ? (
                       <Badge tone="good">
-                        restored {new Date(a.verifiedAt).toLocaleDateString()}
+                        restored {formatDate(a.verifiedAt)}
                       </Badge>
                     ) : a.verification ? (
                       <Badge tone={a.verification === "ok" ? "good" : "bad"}>
@@ -270,7 +270,7 @@ export function GuestBackups({
                 {r.targetVmid ? ` → ${r.targetVmid}` : ""}
                 {r.consistency && ` · ${r.consistency}`} · {r.requestedBy}
               </span>
-              <time>{new Date(r.createdAt).toLocaleString()}</time>
+              <time>{formatDateTime(r.createdAt)}</time>
               {r.jobId && (
                 <button onClick={() => setJob(r.jobId)}>Execution</button>
               )}

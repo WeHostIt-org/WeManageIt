@@ -34,6 +34,7 @@ import {
   type TransferJob,
   type TransferResult,
 } from "./model";
+import { inWeekOrder, shownZone } from "../../lib/datetime";
 import "./fileshare.css";
 
 /** readJob reads the job open over the File Connections page: an id,
@@ -74,7 +75,7 @@ type Alerter = Named & { enabled?: boolean };
 
 const zone = () => {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    return shownZone() || "UTC";
   } catch {
     return "UTC";
   }
@@ -542,7 +543,7 @@ export default function TransferJobPage({
                 role="group"
                 aria-label="Days"
               >
-                {weekdays.map(([d, short, long]) => (
+                {inWeekOrder(weekdays, 1).map(([[d, short, long]]) => (
                   <button
                     key={d}
                     type="button"

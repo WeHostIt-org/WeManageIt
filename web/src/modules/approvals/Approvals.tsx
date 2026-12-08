@@ -20,6 +20,7 @@ import { Markdown } from "../actions/ResultView";
 import { ApprovalTeleport } from "../teleport/ApprovalTeleport";
 import { poll } from "../../lib/poll";
 import { serves, useEdition } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
 
 const kindLabels: Record<string, string> = {
   workflow: "Workflow",
@@ -118,8 +119,7 @@ export function Respond({
       {approval.description && <Markdown source={approval.description} />}
       <p className="muted">
         {approval.sourceName} · started by {approval.startedBy || "a Schedule"}{" "}
-        · expires {new Date(approval.expiresAt).toLocaleString()} ·{" "}
-        {rules(approval)}
+        · expires {formatDateTime(approval.expiresAt)} · {rules(approval)}
       </p>
       {approval.kind === "teleport" && serves(edition, "teleport") && (
         <ApprovalTeleport approvalId={approval.id} state={approval.state} />
@@ -317,7 +317,7 @@ export default function Approvals({ workspace }: { workspace?: string }) {
                   <strong>{a.title}</strong>
                   <small>
                     {kindLabels[a.kind] ?? a.kind} {a.sourceName} ·{" "}
-                    {new Date(a.createdAt).toLocaleString()}
+                    {formatDateTime(a.createdAt)}
                   </small>
                 </div>
                 <Badge tone={approvalTone(a.state)}>{a.state}</Badge>
@@ -462,7 +462,7 @@ export function ApprovalPage() {
               {info.description && <Markdown source={info.description} />}
               <p className="muted">
                 {info.sourceName} · started by {info.startedBy} · expires{" "}
-                {new Date(info.expiresAt).toLocaleString()}
+                {formatDateTime(info.expiresAt)}
               </p>
               {info.form && (
                 <SchemaForm

@@ -33,6 +33,7 @@ import {
   type SwarmService,
   type SwarmTask,
 } from "./serviceTypes";
+import { formatDateTime } from "../../lib/datetime";
 
 export type Access = { admin: boolean; operator: boolean };
 
@@ -613,7 +614,7 @@ export function ServicePage({
                       .filter(Boolean)
                       .join(", "),
                   ],
-                  ["Created", new Date(s.createdAt).toLocaleString()],
+                  ["Created", formatDateTime(s.createdAt)],
                   ["Service ID", <code key="id">{s.id}</code>],
                 ]}
               />

@@ -7,6 +7,7 @@ import {
 } from "../../components/MaintenanceWindows";
 import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { formatDateTime } from "../../lib/datetime";
 
 type Guest = {
   vmid: number;
@@ -287,7 +288,7 @@ export function GuestUpdates({
                   </span>
                 ))}
               </span>
-              <time>{new Date(p.createdAt).toLocaleString()}</time>
+              <time>{formatDateTime(p.createdAt)}</time>
               {p.approval === "pending" && (
                 <div className="row">
                   <button

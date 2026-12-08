@@ -5,6 +5,7 @@ import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status } from "../../components/workspace";
 import type { IdentityProvider } from "./identityTypes";
+import { formatDateTime } from "../../lib/datetime";
 
 // SCIM provisioning connectors (see docs/AUTHENTICATION.md#scim-provisioning).
 
@@ -135,7 +136,7 @@ export function ScimConnectors({
                   ) : (
                     <Status tone="good">
                       {c.lastUsed
-                        ? "used " + new Date(c.lastUsed).toLocaleString()
+                        ? "used " + formatDateTime(c.lastUsed)
                         : "waiting"}
                     </Status>
                   )}

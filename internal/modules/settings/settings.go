@@ -69,6 +69,7 @@ func Require(w http.ResponseWriter, r *http.Request, db *pgxpool.Pool, read func
 func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings", m.get)
 	mux.HandleFunc("PUT /api/settings", m.put)
+	m.registerDateTime(mux)
 }
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	g, err := Load(r.Context(), m.DB)

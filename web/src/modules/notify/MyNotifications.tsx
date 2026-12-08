@@ -31,6 +31,7 @@ import {
 } from "./myModel";
 import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
+import { formatDateTime, inWeekOrder, shownZone } from "../../lib/datetime";
 
 // MyNotifications is everyone's own page (docs/NOTIFICATIONS.md#the-inbox-and-my-notifications):
 // contact methods (the same as My On-call's), quiet hours, preferences by
@@ -160,7 +161,7 @@ export function MyNotifications() {
             {muted && saved?.mutedUntil && (
               <Status tone="warn">
                 Muted until{" "}
-                {new Date(saved.mutedUntil).toLocaleString([], {
+                {formatDateTime(saved.mutedUntil, {
                   weekday: "short",
                   hour: "2-digit",
                   minute: "2-digit",
@@ -509,7 +510,7 @@ export function QuietHoursField({
   onEdit: () => void;
   onChange: (q: QuietHours | null) => void;
 }) {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const zone = shownZone() || "UTC";
   if (!editing)
     return (
       <div className="notify-my-quiet">
@@ -562,7 +563,7 @@ export function QuietHoursField({
           <div className="field">
             <span className="field-label">Days</span>
             <div className="notify-days" role="group" aria-label="Days">
-              {dayNames.map((d, i) => (
+              {inWeekOrder(dayNames).map(([d, i]) => (
                 <label key={d} className="notify-day">
                   <input
                     type="checkbox"

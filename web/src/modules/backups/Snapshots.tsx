@@ -27,6 +27,7 @@ import { JobDialog } from "../jobs/Executions";
 import Variables, { envOf, type Row } from "./Variables";
 import { agentServers } from "./Repositories";
 import { currentEdition } from "../../lib/edition";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 export type Snapshot = {
   id: string;
@@ -276,7 +277,7 @@ export default function Snapshots({
             <tbody>
               {page.items.map((s) => (
                 <tr key={s.id}>
-                  <td>{new Date(s.time).toLocaleString()}</td>
+                  <td>{formatDateTime(s.time)}</td>
                   <td>
                     <span className="mono" title={s.snapshot}>
                       {s.snapshot.slice(0, 8)}
@@ -286,7 +287,7 @@ export default function Snapshots({
                         <Status tone="neutral">
                           Held: {s.hold.reason}
                           {s.hold.expiresAt &&
-                            ` · until ${new Date(s.hold.expiresAt).toLocaleDateString()}`}
+                            ` · until ${formatDate(s.hold.expiresAt)}`}
                         </Status>
                       </small>
                     )}
@@ -337,7 +338,7 @@ export default function Snapshots({
                         <Badge tone="neutral">Imported</Badge>
                         <small>
                           by {s.recordedBy || currentEdition().product}{" "}
-                          {new Date(s.recordedAt).toLocaleDateString()}
+                          {formatDate(s.recordedAt)}
                         </small>
                       </>
                     )}
@@ -352,9 +353,7 @@ export default function Snapshots({
                             ? "Restores"
                             : "Test failed"}
                         </Badge>
-                        <small>
-                          {new Date(s.lastTest.at).toLocaleDateString()}
-                        </small>
+                        <small>{formatDate(s.lastTest.at)}</small>
                       </>
                     ) : (
                       <small className="muted">Not tested</small>
@@ -859,7 +858,7 @@ function BrowseDialog({
                     )}
                   </td>
                   <td>{e.type === "file" ? size(e.size) : "—"}</td>
-                  <td>{e.modTime && new Date(e.modTime).toLocaleString()}</td>
+                  <td>{e.modTime && formatDateTime(e.modTime)}</td>
                   <td className="mono">{e.mode}</td>
                   <td>
                     {e.user || e.uid}:{e.group || e.gid}
@@ -1130,7 +1129,7 @@ function ReviewedRestore({
             [
               "Repository integrity",
               snapshot.lastTest
-                ? `Last restore test ${snapshot.lastTest.status}, ${new Date(snapshot.lastTest.at).toLocaleString()}`
+                ? `Last restore test ${snapshot.lastTest.status}, ${formatDateTime(snapshot.lastTest.at)}`
                 : "Not restore-tested; the repository's own check is on Repositories",
             ],
             [
@@ -1199,7 +1198,7 @@ function ReviewedRestore({
                 {short}
               </code>,
             ],
-            ["Taken", new Date(snapshot.time).toLocaleString()],
+            ["Taken", formatDateTime(snapshot.time)],
             ["From", snapshot.host],
             ["Repository", snapshot.repositoryName],
             ["Policy", snapshot.policyName || "Not from a policy"],

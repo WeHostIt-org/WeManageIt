@@ -50,6 +50,7 @@ import {
 } from "./model";
 import TransferJobPage, { openJob, useJobLocation } from "./TransferJob";
 import "./fileshare.css";
+import { formatDateTime } from "../../lib/datetime";
 
 export default function Connections({ user }: { user?: User }) {
   const job = useJobLocation();
@@ -801,9 +802,7 @@ function BrowseDialog({
                       )}
                     </td>
                     <td>{folder ? "" : bytes(e.size)}</td>
-                    <td>
-                      {e.modified ? new Date(e.modified).toLocaleString() : ""}
-                    </td>
+                    <td>{e.modified ? formatDateTime(e.modified) : ""}</td>
                     <td>
                       {!folder && (
                         <a

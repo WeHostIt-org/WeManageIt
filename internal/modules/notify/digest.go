@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/datetime"
 )
 
 // A Digest step (docs/NOTIFICATIONS.md#digest) collects a route's events
@@ -137,7 +139,8 @@ func digestRun(ctx context.Context, q queryer, run *Run) (*flushing, error) {
 
 // digestEvent is the event the steps after a Digest see: the one event
 // when only one was collected, otherwise one listing them all (at most 20
-// lines), newest first, at the highest severity among them.
+// lines), newest first, at the highest severity among them. Times use the
+// instance's date and time default, since a route's recipients vary.
 func (m *Module) digestEvent(ctx context.Context, rt Route, s Step, f *flushing) Event {
 	list := f.events
 	if len(list) == 1 {
@@ -147,17 +150,18 @@ func (m *Module) digestEvent(ctx context.Context, rt Route, s Step, f *flushing)
 	d.AlertID, d.DedupKey, d.Action, d.Fields = nil, "", "event", map[string]string{"count": strconv.Itoa(len(list))}
 	d.Title = fmt.Sprintf("%s · %d events in the last %s", rt.Name, len(list), windowWords(s.WindowSeconds))
 	lines := []string{}
+	dates := datetime.LoadInstance(ctx, m.DB)
 	for i, e := range list {
 		if i == 20 {
 			lines = append(lines, fmt.Sprintf("and %d more", len(list)-20))
 			break
 		}
-		lines = append(lines, "• "+e.ReceivedAt.UTC().Format("15:04")+" "+e.Title)
+		lines = append(lines, "• "+dates.FormatClock(e.ReceivedAt)+" "+e.Title)
 		if levelRank[e.Severity] > levelRank[d.Severity] {
 			d.Severity = e.Severity
 		}
 	}
-	d.Body = strings.Join(lines, "\n") + "\n(times in UTC)"
+	d.Body = strings.Join(lines, "\n") + "\n(times in " + dates.ZoneName() + ")"
 	d.Link = ""
 	if m.Base != nil {
 		if base := strings.TrimRight(m.Base(ctx), "/"); base != "" {

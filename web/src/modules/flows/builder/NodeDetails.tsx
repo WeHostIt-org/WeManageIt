@@ -73,6 +73,7 @@ import { ListenButton, ListenCard } from "./TestListen";
 import { LISTENING_TYPES } from "./listen";
 import { CURL_TYPE, ImportCurl } from "./CurlImport";
 import { tabKeys } from "../../../components/workspace";
+import { formatDateTime } from "../../../lib/datetime";
 
 type Named = { id: string; name: string };
 
@@ -2000,7 +2001,7 @@ function ago(at: string): string {
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return new Date(at).toLocaleString();
+  return formatDateTime(at);
 }
 
 // NotifyUsedBy lists the notification routes whose Run Flow step starts

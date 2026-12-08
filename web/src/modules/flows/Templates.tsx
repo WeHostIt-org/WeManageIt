@@ -18,6 +18,7 @@ import Builder, { noSelection } from "./builder/Builder";
 import { NodeIcon } from "./builder/icons";
 import { normalizeGraph, type Graph, type NodeSpec } from "./builder/graph";
 import { tabKeys } from "../../components/workspace";
+import { formatDate } from "../../lib/datetime";
 
 // Flow templates (Automation v2 MR 14): the gallery that starts a Builder
 // Flow from a built-in or workspace template, the dialog that saves a Flow
@@ -69,9 +70,7 @@ const workspaceQuery = (workspace?: string) =>
   workspace ? "?workspaceId=" + encodeURIComponent(workspace) : "";
 
 const when = (iso?: string) =>
-  iso
-    ? new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" })
-    : "";
+  iso ? formatDate(iso, { dateStyle: "medium" }) : "";
 
 // needLabel names what a template's node needs, for its badges.
 const needLabel = (n: TemplateNeed) =>

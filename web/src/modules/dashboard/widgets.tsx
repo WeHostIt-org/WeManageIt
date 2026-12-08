@@ -23,6 +23,7 @@ import type { AttentionItem } from "../resources/Overview";
 import type { Data, Result, Widget } from "./model";
 import { poll } from "../../lib/poll";
 import { serves, type Edition } from "../../lib/edition";
+import { formatFields } from "../../lib/datetime";
 
 // Context is what a widget is given: its own settings, the reads it
 // uses, and ways to act.
@@ -614,7 +615,7 @@ function Clock(ctx: Context) {
   }, [seconds]);
   const zones = list(ctx.config.zones);
   const fmt = (zone?: string) =>
-    new Intl.DateTimeFormat(undefined, {
+    formatFields(now, {
       hour: "2-digit",
       minute: "2-digit",
       ...(seconds ? { second: "2-digit" } : {}),
@@ -625,14 +626,14 @@ function Clock(ctx: Context) {
             ? false
             : undefined,
       timeZone: zone,
-    }).format(now);
+    });
   const date = (zone?: string) =>
-    new Intl.DateTimeFormat(undefined, {
+    formatFields(now, {
       weekday: "long",
       day: "numeric",
       month: "long",
       timeZone: zone,
-    }).format(now);
+    });
   return (
     <div className="dg-clock">
       <time dateTime={now.toISOString()} className="dg-time">

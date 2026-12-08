@@ -14,6 +14,7 @@ import { useSettingsCard } from "./shell";
 import { upgradeRoute, type UpgradeRow } from "./UpgradeProgress";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
 
 type Eligibility = {
   eligible: boolean;
@@ -258,7 +259,7 @@ export function Versions() {
         {o.latest.checkedAt && (
           <small className="muted">
             {" "}
-            · checked {new Date(o.latest.checkedAt).toLocaleString()}
+            · checked {formatDateTime(o.latest.checkedAt)}
           </small>
         )}
       </p>

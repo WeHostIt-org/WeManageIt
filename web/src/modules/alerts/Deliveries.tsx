@@ -2,6 +2,7 @@ import { Button } from "../../components/Button";
 import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
+import { formatDateTime } from "../../lib/datetime";
 
 type Delivery = {
   id: number;
@@ -113,13 +114,9 @@ export function Deliveries() {
                   <td>
                     <Badge tone={tones[d.state]}>{d.state}</Badge>
                     {d.nextAttempt && (
-                      <small>
-                        next {new Date(d.nextAttempt).toLocaleString()}
-                      </small>
+                      <small>next {formatDateTime(d.nextAttempt)}</small>
                     )}
-                    {d.sentAt && (
-                      <small>{new Date(d.sentAt).toLocaleString()}</small>
-                    )}
+                    {d.sentAt && <small>{formatDateTime(d.sentAt)}</small>}
                   </td>
                   <td>
                     {d.attempts} of {d.maxAttempts}

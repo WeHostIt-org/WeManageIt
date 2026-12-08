@@ -11,6 +11,7 @@ import { allows, api, message, type Role } from "../../lib/api";
 import { monitorHash, percent, type Overview } from "./model";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { formatDate } from "../../lib/datetime";
 
 // verdict says in words how the estate stands, worst first.
 function verdict(o: Overview) {
@@ -180,9 +181,7 @@ export default function StatusOverview({
                             <Ago at={a.since} prefix="since " />
                           )}
                           {a.since && a.kind === "certificate" && (
-                            <span>
-                              expires {new Date(a.since).toLocaleDateString()}
-                            </span>
+                            <span>expires {formatDate(a.since)}</span>
                           )}
                         </small>
                       </div>

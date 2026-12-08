@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatDate, formatTime } from "../lib/datetime";
 
 // LineChart draws time series with labelled axes and units. The second
 // series is dashed so colour is never the only difference; a text summary
@@ -55,14 +56,14 @@ export function timeFormat(step: number, utc = false) {
   const zone = utc ? "UTC" : undefined;
   if (step < DAY)
     return (t: number) =>
-      new Date(t).toLocaleTimeString([], {
+      formatTime(t, {
         hour: "2-digit",
         minute: "2-digit",
         timeZone: zone,
       });
   if (step < 30 * DAY)
     return (t: number) =>
-      new Date(t).toLocaleDateString([], {
+      formatDate(t, {
         month: "short",
         day: "numeric",
         timeZone: zone,
@@ -70,7 +71,7 @@ export function timeFormat(step: number, utc = false) {
   return (t: number) => {
     const d = new Date(t);
     const january = utc ? d.getUTCMonth() === 0 : d.getMonth() === 0;
-    return d.toLocaleDateString([], {
+    return formatDate(d, {
       month: "short",
       year: january ? "numeric" : undefined,
       timeZone: zone,

@@ -52,6 +52,7 @@ import {
 } from "./subscribersModel";
 import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
+import { formatDate } from "../../lib/datetime";
 
 // Subscribers is the Notifications workspace's people page
 // (docs/NOTIFICATIONS.md#subscribers): People (people with accounts and
@@ -1119,7 +1120,7 @@ function SubscriberPage({
                   ],
                   [
                     "Added",
-                    new Date(sub.createdAt).toLocaleDateString(undefined, {
+                    formatDate(sub.createdAt, {
                       day: "numeric",
                       month: "short",
                       year: "numeric",
@@ -1294,7 +1295,7 @@ function ExternalMethods({
                       {off ? (
                         <Status tone="unknown">
                           Unsubscribed{" "}
-                          {new Date(off).toLocaleDateString(undefined, {
+                          {formatDate(off, {
                             day: "numeric",
                             month: "short",
                           })}
@@ -1383,7 +1384,7 @@ function ExternalMethods({
         <Modal title="Resubscribe?" onClose={() => setResubscribing(null)}>
           <p>
             {sub.name} unsubscribed {resubscribing.method.label} themselves on{" "}
-            {new Date(resubscribing.at).toLocaleDateString(undefined, {
+            {formatDate(resubscribing.at, {
               day: "numeric",
               month: "short",
             })}

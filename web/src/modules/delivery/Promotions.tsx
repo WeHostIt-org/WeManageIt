@@ -14,6 +14,7 @@ import {
 import { useLive } from "../../lib/live";
 import { DiffView, kindLabels } from "./Versions";
 import { Ago, Status, type Tone } from "../../components/workspace";
+import { formatDateTime } from "../../lib/datetime";
 
 type Ref = { kind: string; name: string };
 type Change = {
@@ -237,7 +238,7 @@ function PromotionDialog({
     <Modal title={`${p.sourceName} → ${p.targetName}`} onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted">
-        Requested by {p.createdBy} on {new Date(p.createdAt).toLocaleString()}
+        Requested by {p.createdBy} on {formatDateTime(p.createdAt)}
         {p.message ? " · " + p.message : ""} ·{" "}
         <Status tone={statusTone[p.status] as Tone}>{p.status}</Status>
       </p>
@@ -266,7 +267,7 @@ function PromotionDialog({
               </Status>{" "}
               {r.reviewer}
               {r.comment ? ": " + r.comment : ""}{" "}
-              <small>{new Date(r.at).toLocaleString()}</small>
+              <small>{formatDateTime(r.at)}</small>
             </p>
           ))}
         </section>
@@ -735,8 +736,7 @@ export default function Promotions({
                   </Status>
                 </td>
                 <td>
-                  {p.createdBy}{" "}
-                  <small>{new Date(p.createdAt).toLocaleString()}</small>
+                  {p.createdBy} <small>{formatDateTime(p.createdAt)}</small>
                 </td>
                 <td>
                   <button onClick={() => setOpen(p.id)}>Review</button>

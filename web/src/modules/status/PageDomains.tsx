@@ -25,6 +25,7 @@ import {
   type Settings,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { formatDate } from "../../lib/datetime";
 
 const tlsModes = Object.entries(domainTlsLabel) as [DomainTls, string][];
 
@@ -43,8 +44,7 @@ const resolvers: [keyof DomainCheck["dns"], string][] = [
 const isIPv4 = (s: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s);
 const isIP = (s: string) => isIPv4(s) || s.includes(":");
 
-const day = (at: string) =>
-  new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
+const day = (at: string) => formatDate(at, { dateStyle: "medium" });
 
 type DnsRecord = { type: string; name: string; value: string };
 

@@ -4,6 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { Badge, Modal, TableWrap } from "../../../components/ui";
 import { useLive } from "../../../lib/live";
+import { formatDateTime } from "../../../lib/datetime";
 
 type Version = {
   version: number;
@@ -70,7 +71,7 @@ export function FlowVersions({
                   {v.version === version && <Badge tone="good">current</Badge>}
                 </td>
                 <td>{v.kind === "graph" ? "Builder" : "Outline"}</td>
-                <td>{new Date(v.savedAt).toLocaleString()}</td>
+                <td>{formatDateTime(v.savedAt)}</td>
                 <td>{v.savedBy}</td>
                 <td>{v.note}</td>
                 <td className="bn-version-actions">

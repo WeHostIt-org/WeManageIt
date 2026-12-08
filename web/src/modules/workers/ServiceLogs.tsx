@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import { LogArchive } from "./LogArchive";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 type Line = {
   id: number;
@@ -174,7 +175,7 @@ export default function ServiceLogs() {
             {lines.map((l) => (
               <tr key={l.id}>
                 <td>
-                  <small>{new Date(l.at).toLocaleString()}</small>
+                  <small>{formatDateTime(l.at)}</small>
                 </td>
                 <td>{l.source}</td>
                 <td>

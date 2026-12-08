@@ -1,6 +1,7 @@
 // The logic of My Notifications and the inbox (docs/NOTIFICATIONS.md#the-inbox-and-my-notifications),
 // apart from the screens so it can be tested.
 
+import { formatDate, formatTime } from "../../lib/datetime";
 export type Level = "info" | "warning" | "critical";
 export type Format = "inbox" | "email" | "chat" | "push" | "sms";
 export type Digest = "off" | "15m" | "1h" | "daily";
@@ -206,8 +207,8 @@ export function itemLevel(i: Pick<InboxItem, "event" | "level">) {
 export function itemWhen(at: string, now = new Date()) {
   const d = new Date(at);
   return d.toDateString() === now.toDateString()
-    ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString([], { day: "numeric", month: "short" });
+    ? formatTime(d, { hour: "2-digit", minute: "2-digit" })
+    : formatDate(d, { day: "numeric", month: "short" });
 }
 
 /** emptyText is what a tab says with nothing in it. */

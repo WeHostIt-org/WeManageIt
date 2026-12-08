@@ -37,6 +37,7 @@ import {
 import "./notify.css";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { formatDateTime } from "../../lib/datetime";
 
 // Sources (docs/NOTIFICATIONS.md#sources): where events come from. The list,
 // the Add Source dialog and each source's page, as approved in the N6
@@ -1281,7 +1282,7 @@ function SetupTab({
               {source.previousSecretUntil && (
                 <small>
                   The previous secret is accepted until{" "}
-                  {new Date(source.previousSecretUntil).toLocaleString()}.
+                  {formatDateTime(source.previousSecretUntil)}.
                 </small>
               )}
             </div>
@@ -1493,7 +1494,7 @@ function MappingTab({
                 >
                   {samples.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {new Date(s.receivedAt).toLocaleString()}
+                      {formatDateTime(s.receivedAt)}
                     </option>
                   ))}
                 </select>
@@ -1790,7 +1791,7 @@ function RejectedTab({ source }: { source: Source }) {
             <tbody>
               {list.map((r, i) => (
                 <tr key={i}>
-                  <td className="muted">{new Date(r.at).toLocaleString()}</td>
+                  <td className="muted">{formatDateTime(r.at)}</td>
                   <td>
                     <Status tone="warn">{word(r.reason)}</Status>
                   </td>

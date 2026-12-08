@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { Facts, Status, Ago } from "../../components/workspace";
+import { formatDate } from "../../lib/datetime";
 
 type Certificate = {
   subject: string;
@@ -214,7 +215,7 @@ export function HTTPS() {
             "Expires",
             c ? (
               <>
-                {new Date(c.notAfter).toLocaleDateString()} (
+                {formatDate(c.notAfter)} (
                 <Ago at={c.notAfter} />)
               </>
             ) : undefined,
@@ -293,8 +294,7 @@ export function HTTPS() {
                   )}
                   {n.state === "valid" ? (
                     <Status tone="good">
-                      Issued, expires{" "}
-                      {new Date(n.notAfter!).toLocaleDateString()}
+                      Issued, expires {formatDate(n.notAfter!)}
                     </Status>
                   ) : n.state === "failed" ? (
                     <Status tone="warn">Not issued yet</Status>

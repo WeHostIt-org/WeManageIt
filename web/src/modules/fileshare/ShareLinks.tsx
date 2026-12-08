@@ -28,6 +28,7 @@ import {
   type LinkCreated,
   type Share,
 } from "./model";
+import { formatTime } from "../../lib/datetime";
 
 /** shareUpdate is a share as PUT /api/file-shares/{id} takes it. */
 const shareUpdate = (s: Share) => ({
@@ -153,7 +154,7 @@ export function LinksTab({
                               {l.state === "revoked" && l.revokedAt
                                 ? expiryText(l.revokedAt)
                                 : l.state === "locked" && l.lockedUntil
-                                  ? `Until ${new Date(l.lockedUntil).toLocaleTimeString()}`
+                                  ? `Until ${formatTime(l.lockedUntil)}`
                                   : expiryText(l.expiresAt)}
                             </span>
                           </>

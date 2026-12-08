@@ -18,6 +18,7 @@ import {
   useResourceDetails,
 } from "../resources/Resources";
 import { RunsOn, useBuilders, type Builder } from "../builders/Builders";
+import { formatDateTime } from "../../lib/datetime";
 
 type Source = "git" | "inline" | "host";
 export type Build = {
@@ -572,7 +573,7 @@ export default function Builds({
                 <dt>Last build</dt>
                 <dd>
                   {b.lastBuiltAt
-                    ? `${new Date(b.lastBuiltAt).toLocaleString()}${b.lastCommit ? " · " + b.lastCommit.slice(0, 12) : ""}`
+                    ? `${formatDateTime(b.lastBuiltAt)}${b.lastCommit ? " · " + b.lastCommit.slice(0, 12) : ""}`
                     : "—"}
                 </dd>
                 {b.lastImages.length > 0 && (

@@ -13,6 +13,7 @@ import type { Job } from "../jobs/Executions";
 import ResultView from "./ResultView";
 import { workflowTone, type WorkflowRunInfo } from "./WorkflowRun";
 import { tabKeys } from "../../components/workspace";
+import { formatDateTime, formatTime } from "../../lib/datetime";
 
 export type ScriptRun = {
   id: string;
@@ -38,8 +39,7 @@ export function duration(n: number | null) {
     Math.floor(n / 60000) + " min " + Math.round((n % 60000) / 1000) + " s"
   );
 }
-const time = (s?: string | null) =>
-  s ? new Date(s).toLocaleTimeString() : "—";
+const time = (s?: string | null) => (s ? formatTime(s) : "—");
 
 function StateLine({ job, run }: { job: Job | null; run: ScriptRun }) {
   const state = job?.state ?? run.state;
@@ -270,7 +270,7 @@ export default function RunPanel({
               <dt>Started by</dt>
               <dd>{run.actor}</dd>
               <dt>Queued</dt>
-              <dd>{new Date(run.createdAt).toLocaleString()}</dd>
+              <dd>{formatDateTime(run.createdAt)}</dd>
               <dt>Waited in queue</dt>
               <dd>
                 {duration(ms(run.createdAt, job?.startedAt ?? run.startedAt))}
@@ -327,7 +327,7 @@ export default function RunPanel({
                 <tbody>
                   {workflowRuns.map((w) => (
                     <tr key={w.id}>
-                      <td>{new Date(w.createdAt).toLocaleString()}</td>
+                      <td>{formatDateTime(w.createdAt)}</td>
                       <td>
                         <Badge tone={workflowTone(w.state)}>{w.state}</Badge>{" "}
                         {w.test && <Badge tone="warn">test</Badge>}
@@ -374,7 +374,7 @@ export default function RunPanel({
                       key={r.id}
                       className={r.id === selected ? "selected" : undefined}
                     >
-                      <td>{new Date(r.createdAt).toLocaleString()}</td>
+                      <td>{formatDateTime(r.createdAt)}</td>
                       <td>
                         <Badge
                           tone={

@@ -9,6 +9,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { DiffView, kindLabels } from "./Versions";
+import { formatDateTime } from "../../lib/datetime";
 
 type Rules = {
   promotesTo: string | null;
@@ -373,7 +374,7 @@ export default function DeliverySettings({
                   <code>{rules.git.commit.slice(0, 10)}</code>
                 )}{" "}
                 {rules.git.syncedAt && (
-                  <small>{new Date(rules.git.syncedAt).toLocaleString()}</small>
+                  <small>{formatDateTime(rules.git.syncedAt)}</small>
                 )}
               </p>
               {rules.git.error && <ErrorBox error={rules.git.error} />}
@@ -479,8 +480,8 @@ export default function DeliverySettings({
           <>
             <p>
               Forked from <strong>{fork.parentName}</strong> by {fork.createdBy}{" "}
-              on {new Date(fork.createdAt).toLocaleString()}. Its changes go
-              back by promotion.
+              on {formatDateTime(fork.createdAt)}. Its changes go back by
+              promotion.
             </p>
             {fork.changes.length === 0 ? (
               <p className="muted">Neither has changed since.</p>

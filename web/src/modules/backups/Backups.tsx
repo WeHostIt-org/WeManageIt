@@ -22,6 +22,7 @@ import { LegacyNotice } from "./layout/LegacyNotice";
 import { NotIncluded } from "../../components/Edition";
 import { serves, useEdition } from "../../lib/edition";
 import "./backups.css";
+import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 
 type Snapshot = {
   name: string;
@@ -247,12 +248,10 @@ function CoreDatabase() {
           <section className="update-summary" aria-label="Backup summary">
             <div>
               <span>Latest snapshot</span>
-              <strong>
-                {latest ? new Date(latest.created).toLocaleDateString() : "—"}
-              </strong>
+              <strong>{latest ? formatDate(latest.created) : "—"}</strong>
               <small>
                 {latest
-                  ? `${new Date(latest.created).toLocaleTimeString()} · ${size(latest.size)}`
+                  ? `${formatTime(latest.created)} · ${size(latest.size)}`
                   : "No snapshot yet"}
               </small>
             </div>
@@ -268,7 +267,7 @@ function CoreDatabase() {
               <strong>{schedules.length ? "On" : "Off"}</strong>
               <small>
                 {schedules.length
-                  ? `${schedules[0].name}: next ${new Date(schedules[0].nextRun).toLocaleString()}`
+                  ? `${schedules[0].name}: next ${formatDateTime(schedules[0].nextRun)}`
                   : "Add the backup step to a scheduled Procedure"}
               </small>
             </div>
@@ -311,7 +310,7 @@ function CoreDatabase() {
                       <td>
                         <strong className="mono">{s.name}</strong>
                         <small>
-                          {new Date(s.created).toLocaleString()}
+                          {formatDateTime(s.created)}
                           {s.version && " · version " + s.version}
                         </small>
                       </td>

@@ -13,6 +13,7 @@ import {
 import { confirmAction } from "../../components/ConfirmDialog";
 import { QueuePanel } from "./Queue";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 type Worker = {
   id: string;
@@ -259,7 +260,7 @@ export default function Workers() {
                       <Badge tone={w.alive ? "good" : "bad"}>
                         {w.alive ? "live" : "lost"}
                       </Badge>{" "}
-                      <small>{new Date(w.lastSeen).toLocaleString()}</small>
+                      <small>{formatDateTime(w.lastSeen)}</small>
                     </td>
                   </tr>
                 ))}
@@ -316,7 +317,7 @@ export default function Workers() {
                   >
                     {e.kind}
                   </Badge>{" "}
-                  <small>{new Date(e.at).toLocaleString()}</small> {e.message}
+                  <small>{formatDateTime(e.at)}</small> {e.message}
                 </li>
               ))}
             </ul>

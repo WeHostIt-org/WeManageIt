@@ -16,6 +16,7 @@ import {
 import { hashParams, loadFolders, type Folder } from "./api";
 import { LiveForm, useLiveForm, useLoad } from "./common";
 import { stateTone, type Rule } from "./AlertRules";
+import { formatDateTime } from "../../../lib/datetime";
 
 type Matcher = { name: string; op: string; value: string };
 type Silence = {
@@ -193,8 +194,8 @@ export default function Silences({ user }: { user: User }) {
                         <Status tone={tone}>{word}</Status>
                       </td>
                       <td>
-                        {new Date(s.startsAt).toLocaleString()} to{" "}
-                        {new Date(s.endsAt).toLocaleString()}
+                        {formatDateTime(s.startsAt)} to{" "}
+                        {formatDateTime(s.endsAt)}
                         <span className="ox-detail">
                           {s.state === "active" ? (
                             <Ago at={s.endsAt} prefix="Ends " />

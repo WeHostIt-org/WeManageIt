@@ -34,6 +34,7 @@ import {
 } from "../../lib/search";
 import { searchGet, SearchError } from "./client";
 import { Marked } from "./parts";
+import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 
 type Row = {
   key: string;
@@ -446,7 +447,7 @@ function Lines({
               <span className="text-marker">{r.marker}</span>
             ) : (
               <>
-                <time dateTime={r.at}>{new Date(r.at).toLocaleString()}</time>
+                <time dateTime={r.at}>{formatDateTime(r.at)}</time>
                 <Level level={r.level} />
                 {r.server && <span className="text-server">{r.server}</span>}
                 <span className="text-line">
@@ -523,8 +524,8 @@ function HistogramChart({
   const at = (i: number) => new Date(start + i * stepMs);
   const label = (d: Date) =>
     stepMs >= 86400000
-      ? d.toLocaleDateString()
-      : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      ? formatDate(d)
+      : formatTime(d, { hour: "2-digit", minute: "2-digit" });
   const bucketAt = (clientX: number) => {
     const r = svg.current!.getBoundingClientRect();
     const x = ((clientX - r.left) / r.width) * W - left;
@@ -628,7 +629,7 @@ function HistogramChart({
               <tbody>
                 {counts.map((c, i) => (
                   <tr key={i}>
-                    <th scope="row">{at(i).toLocaleString()}</th>
+                    <th scope="row">{formatDateTime(at(i))}</th>
                     <td>{c.toLocaleString()}</td>
                   </tr>
                 ))}

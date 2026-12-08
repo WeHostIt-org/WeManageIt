@@ -52,6 +52,7 @@ import {
 } from "./model";
 import "./fileshare.css";
 import { poll } from "../../lib/poll";
+import { formatDate } from "../../lib/datetime";
 
 function CopyRow({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -75,7 +76,7 @@ function CopyRow({ text }: { text: string }) {
 
 const day = (at?: string | null) =>
   at
-    ? new Date(at).toLocaleDateString(undefined, {
+    ? formatDate(at, {
         day: "numeric",
         month: "short",
         year: "numeric",

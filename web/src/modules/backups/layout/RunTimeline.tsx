@@ -1,4 +1,5 @@
 import { Status, type Tone } from "../../../components/workspace";
+import { formatDateTime } from "../../../lib/datetime";
 
 export type RunMark = {
   status: string;
@@ -84,7 +85,7 @@ export function RunTimeline({
         ))}
         {shown.map((r) => {
           const at = new Date(r.startedAt);
-          const text = `${at.toLocaleString()}: ${words[r.status] ?? r.status}`;
+          const text = `${formatDateTime(at)}: ${words[r.status] ?? r.status}`;
           return (
             <li
               key={r.startedAt}

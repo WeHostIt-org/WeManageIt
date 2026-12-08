@@ -39,6 +39,7 @@ import {
   type Swarm as SwarmRow,
   type SwarmHealth,
 } from "./types";
+import { formatDate } from "../../lib/datetime";
 
 // Docker Swarm keeps its own hierarchy: Swarm, node, service, task. A
 // Swarm is reached through its manager servers, so the page always says
@@ -587,10 +588,7 @@ function SwarmWorkspace({
                     ["Engine", health?.engineVersion || "Unknown"],
                     ["Description", swarm.description],
                     ["Connected by", swarm.createdBy],
-                    [
-                      "Connected",
-                      new Date(swarm.createdAt).toLocaleDateString(),
-                    ],
+                    ["Connected", formatDate(swarm.createdAt)],
                   ]}
                 />
               </Panel>

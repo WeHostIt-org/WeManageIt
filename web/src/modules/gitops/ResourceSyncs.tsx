@@ -11,6 +11,7 @@ import {
   Badge,
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { formatDateTime } from "../../lib/datetime";
 type Sync = {
   id: string;
   name: string;
@@ -71,8 +72,7 @@ function counts(summary: Record<string, number> | null) {
     .map((a) => `${summary![a]} ${a}`);
   return parts.join(" · ") || "—";
 }
-const when = (value: string) =>
-  value ? new Date(value).toLocaleString() : "Never";
+const when = (value: string) => (value ? formatDateTime(value) : "Never");
 function SyncForm({
   sync,
   repos,

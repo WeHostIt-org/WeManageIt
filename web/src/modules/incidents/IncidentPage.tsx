@@ -29,6 +29,7 @@ import {
   type Incident,
   type TimelineItem,
 } from "./model";
+import { formatDateTime } from "../../lib/datetime";
 
 type Review = {
   state: string;
@@ -386,7 +387,7 @@ function Timeline({ i, onChanged }: { i: Incident; onChanged: () => void }) {
       <ol className="inc-timeline">
         {items?.map((t, n) => (
           <li key={n} className={"inc-tl-" + t.source}>
-            <time dateTime={t.at}>{new Date(t.at).toLocaleString()}</time>
+            <time dateTime={t.at}>{formatDateTime(t.at)}</time>
             <span className="kind-tag">{t.source}</span>
             <span>
               {t.title}

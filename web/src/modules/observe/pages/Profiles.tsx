@@ -55,6 +55,7 @@ import {
   type ProfilesState,
 } from "../profiles/state";
 import { poll } from "../../../lib/poll";
+import { formatDateTime } from "../../../lib/datetime";
 
 // How often a relative range refreshes, as the Observe tab does.
 const refreshMs = 30_000;
@@ -461,7 +462,7 @@ export default function Profiles(_props: { user: User }) {
                 title="Diff"
                 meta={
                   sides.deploy
-                    ? `Before and after the last deploy, ${new Date(sides.deploy).toLocaleString()}`
+                    ? `Before and after the last deploy, ${formatDateTime(sides.deploy)}`
                     : sides.explicit
                       ? "The ranges you chose"
                       : stack
