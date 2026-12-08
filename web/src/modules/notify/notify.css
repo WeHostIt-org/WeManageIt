@@ -723,7 +723,7 @@
   white-space: nowrap;
   /* Tick-box columns need little room: tighter sides keep the whole
      matrix in its panel at 1440px instead of scrolling sideways. */
-  padding-inline: var(--space-10);
+  padding-inline: var(--space-8);
 }
 .notify-matrix :is(th, td):first-child {
   padding-inline-start: var(--space-20);

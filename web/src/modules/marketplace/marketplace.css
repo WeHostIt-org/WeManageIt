@@ -468,6 +468,11 @@
   text-align: left;
   white-space: nowrap;
 }
+/* The preview's cells wrap, as the plugin's real table does. */
+.lands-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .lands-table th {
   color: var(--secondary);
   font-weight: 600;

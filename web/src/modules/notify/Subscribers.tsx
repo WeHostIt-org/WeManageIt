@@ -21,6 +21,7 @@ import {
   PreferenceLine,
   QuietHoursField,
 } from "./MyNotifications";
+import { CellStack } from "../../components/StackedCell";
 import {
   digestLabels,
   formats,
@@ -262,7 +263,6 @@ function PeopleTab({
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Kind</th>
                   <th>Contact Methods</th>
                   <th>Quiet Hours</th>
                   <th>Audiences</th>
@@ -281,17 +281,20 @@ function PeopleTab({
                   return (
                     <tr key={s.id}>
                       <td>
-                        <a className="notify-name" href={subscriberHref(s.id)}>
-                          {s.name || "Unnamed"}
-                        </a>
-                        {s.reference && (
-                          <div className="muted notify-small">
-                            {s.reference}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        <span className="update-chip">{subscriberKind(s)}</span>
+                        <CellStack
+                          primary={
+                            <a
+                              className="notify-name"
+                              href={subscriberHref(s.id)}
+                            >
+                              {s.name || "Unnamed"}
+                            </a>
+                          }
+                          lines={[
+                            { label: "Kind", value: subscriberKind(s) },
+                            { label: "Reference", value: s.reference },
+                          ]}
+                        />
                       </td>
                       <td>{contactsText(s, sum)}</td>
                       <td className={sum?.quietHours ? "" : "muted"}>
