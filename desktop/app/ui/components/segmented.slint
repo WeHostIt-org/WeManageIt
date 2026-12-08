@@ -1,0 +1,71 @@
+// A row of mutually exclusive choices: one Tab stop, Left and Right (and
+// Home and End) choose, as the web's radio group (TabKeys). Used by
+// Appearance and the search panel's Detail; compact is the smaller size
+// the web's palette uses.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { TabKeys } from "basics.slint";
+
+export component Segmented inherits HorizontalLayout {
+    in property <bool> compact;
+    in property <string> label;
+    in property <[string]> options;
+    // The parent keeps the choice: chosen() tells it, and the binding shows
+    // it (a Reset included).
+    in property <int> current;
+    callback chosen(int);
+    property <bool> ring;
+    spacing: 0px;
+    alignment: start;
+    for option[i] in root.options: Rectangle {
+        if i == 0: TabKeys {
+            count: root.options.length;
+            current: root.current;
+            chosen(n) => {
+                root.chosen(n);
+            }
+            ring(on) => {
+                root.ring = on;
+            }
+        }
+        if root.ring && i == root.current: Rectangle {
+            x: -3px;
+            y: -3px;
+            width: parent.width + 6px;
+            height: parent.height + 6px;
+            border-width: 2px;
+            border-color: Graphite.cyan;
+            border-radius: Tokens.radius + 2px;
+        }
+        height: root.compact ? Tokens.scaled(26px) : Tokens.scaled(34px);
+        width: text.preferred-width + (root.compact ? 18px : 32px);
+        border-width: 1px;
+        border-color: i == root.current ? Graphite.cyan : Tokens.control-edge;
+        border-top-left-radius: i == 0 ? Tokens.radius : 0px;
+        border-bottom-left-radius: i == 0 ? Tokens.radius : 0px;
+        border-top-right-radius: i == root.options.length - 1 ? Tokens.radius : 0px;
+        border-bottom-right-radius: i == root.options.length - 1 ? Tokens.radius : 0px;
+        background: i == root.current ? Graphite.selected : (touch.has-hover ? Graphite.panel-raised : transparent);
+        accessible-role: AccessibleRole.radio-button;
+        accessible-label: root.label + ": " + option;
+        accessible-checked: i == root.current;
+        accessible-action-default => {
+            root.chosen(i);
+        }
+        text := Text {
+            text: option;
+            color: i == root.current ? Graphite.cyan : Graphite.foreground;
+            font-size: root.compact ? Tokens.scaled(12.5px) : Tokens.body-font;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.none;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.chosen(i);
+            }
+        }
+    }
+}

@@ -967,14 +967,38 @@ export struct InboxPreview {
 export struct SearchRow {
     header: bool,
     title: string,
+    // A header's "More in the browser"; a hit's extras as a screen reader
+    // hears them after its name and type.
     detail: string,
     index: int,
     here: bool,
+    // What the level of detail shows (searchdetail.rs): the type's label,
+    // where it is, its status, the matched text (before, match, after),
+    // tags, the facts line, and how many lines a row of this level takes.
+    type-label: string,
+    where-text: string,
+    status: string,
+    snippet-key: string,
+    snippet-before: string,
+    snippet-match: string,
+    snippet-after: string,
+    tags: string,
+    facts: string,
+    lines: int,
+}
+
+// A box in the Custom search detail checklist, or a group's heading.
+export struct SdItem {
+    key: string,
+    label: string,
+    heading: bool,
+    checked: bool,
+    locked: bool,
 }
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web, not-included }
+export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, sections, later, web, not-included }
 
 // A box on the Service Map, in canvas pixels (servicemap.rs): health
 // tone 1 good, 2 warning, 3 bad; outlined at risk, with its dashed
@@ -1322,6 +1346,14 @@ export global AppState {
     callback search-edited(string);
     // A hit (-1 for the full search page), and whether to use the browser.
     callback search-open-row(int, bool);
+    // The level of detail (searchdetail.rs): Minimal to Full, then Custom
+    // (5), its checklist, a sample row and the last save.
+    in property <int> sd-level;
+    in property <[SdItem]> sd-items;
+    in property <SearchRow> sd-preview;
+    in property <string> sd-status;
+    callback sd-choose(int);
+    callback sd-toggle(string);
     callback refresh();
     callback open-in-browser();
     // A web app page shown in the window (webpage.rs): its name, a note when

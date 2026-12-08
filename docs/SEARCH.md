@@ -56,6 +56,8 @@ How results read:
 
 Only Minimal asks Core for nothing extra, so it is the quickest. Status reads what search last indexed: containers and monitors as of their last check, servers have none. Last changed is when search last saw the item change, so after an index rebuild from a backup it starts again from then.
 
+WeManageIt Desktop has the same levels in its search panel and the Custom checklist and preview on its Appearance page ([WeManageIt Desktop](DESKTOP.md#appearance)), saved to the same account setting.
+
 For the API, `GET /api/search` and `GET /api/search/results` take `detail` (`minimal`, `basic`, `standard`, `detailed`, `full` or `custom`) and `fields` (`location`, `status`, `snippet`, `tags`, `keys`, `description`, `changed`); without either a result carries its location and description as before. `GET` and `PUT /api/me/search` read and save your choice.
 
 ## Query language

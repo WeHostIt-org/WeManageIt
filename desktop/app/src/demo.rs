@@ -968,14 +968,22 @@ fn show_page(ui: &AppWindow, which: &str) {
                 s.set_step_up_open(true);
             }
             if which == "search" {
+                // The level of detail comes from --search-detail (main.rs);
+                // the hits carry everything Full shows, as Core sends it.
+                crate::searchdetail::set_types(serde_json::json!({"types": [
+                    {"name": "server", "label": "Servers", "fields": [{"name": "address", "label": "Address", "key": true}]},
+                    {"name": "container", "label": "Containers", "fields": [{"name": "image", "label": "Image", "key": true}]},
+                    {"name": "stack", "label": "Compose stacks", "fields": []},
+                    {"name": "monitor", "label": "Monitors", "fields": [{"name": "kind", "label": "Kind", "key": true}]}
+                ]}));
                 let answer = serde_json::json!({"groups": [
-                    {"type": "server", "label": "Servers", "hits": [{"type": "server", "id": "e1", "name": "docker-01", "detail": "10.0.10.21 · production"}]},
+                    {"type": "server", "label": "Servers", "hits": [{"type": "server", "id": "e1", "name": "docker-01", "detail": "10.0.10.21 · production", "tags": ["production"], "fields": [{"name": "address", "value": "10.0.10.21"}], "changed": "2026-12-07T16:20:00Z"}]},
                     {"type": "container", "label": "Containers", "more": true, "hits": [
-                        {"type": "container", "id": "c1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}], "detail": "gitlab/gitlab-ce:18.5.1-ce.0", "nav": {"environmentId": "e1"}},
-                        {"type": "container", "id": "c2", "name": "gitlab-runner", "context": [{"type": "server", "id": "e3", "name": "ci-runner-1"}], "detail": "gitlab/gitlab-runner:v18.5.0", "nav": {"environmentId": "e3"}}
+                        {"type": "container", "id": "c1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}, {"type": "stack", "id": "s1", "name": "gitlab"}], "detail": "gitlab/gitlab-ce:18.5.1-ce.0", "nav": {"environmentId": "e1"}, "status": "running", "tags": ["prod", "git"], "snippet": {"field": "image", "text": "gitlab/gitlab-ce:18.5.1-ce.0", "matches": [[0, 6]]}, "fields": [{"name": "image", "value": "gitlab/gitlab-ce:18.5.1-ce.0"}], "changed": "2026-12-08T09:30:00Z"},
+                        {"type": "container", "id": "c2", "name": "gitlab-runner", "context": [{"type": "server", "id": "e3", "name": "ci-runner-1"}], "detail": "gitlab/gitlab-runner:v18.5.0", "nav": {"environmentId": "e3"}, "status": "exited", "snippet": {"field": "image", "text": "gitlab/gitlab-runner:v18.5.0", "matches": [[0, 6]]}, "fields": [{"name": "image", "value": "gitlab/gitlab-runner:v18.5.0"}], "changed": "2026-12-01T11:05:00Z"}
                     ]},
-                    {"type": "stack", "label": "Compose Stacks", "hits": [{"type": "stack", "id": "s1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}]}]},
-                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.example.com", "detail": "HTTPS · up 99.98%"}]}
+                    {"type": "stack", "label": "Compose Stacks", "hits": [{"type": "stack", "id": "s1", "name": "gitlab", "context": [{"type": "server", "id": "e1", "name": "docker-01"}], "status": "running", "changed": "2026-11-30T08:00:00Z"}]},
+                    {"type": "monitor", "label": "Monitors", "hits": [{"type": "monitor", "id": "m1", "name": "gitlab.example.com", "detail": "HTTPS · up 99.98%", "status": "up", "snippet": {"field": "keyword", "text": "https://gitlab.example.com/users/sign_in", "matches": [[8, 14]]}, "fields": [{"name": "kind", "value": "HTTPS"}]}]}
                 ]});
                 let (rows, hits) = crate::search::rows(&answer);
                 s.set_search_text("gitlab".into());
