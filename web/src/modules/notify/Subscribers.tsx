@@ -15,7 +15,12 @@ import {
 } from "../../components/workspace";
 import { AddContact, Verify } from "../incidents/Manage";
 import { type ContactMethod } from "../incidents/model";
-import { AddRow, PreferenceLine, QuietHoursField } from "./MyNotifications";
+import {
+  AddRow,
+  LevelDigestHeader,
+  PreferenceLine,
+  QuietHoursField,
+} from "./MyNotifications";
 import {
   digestLabels,
   formats,
@@ -1596,7 +1601,7 @@ function SubscriberPreferences({
           <thead>
             <tr>
               <th scope="col">Event Types</th>
-              <th scope="col">Minimum Level</th>
+              <LevelDigestHeader />
               {formats
                 .filter((f) => f.id !== "inbox")
                 .map((f) => (
@@ -1604,7 +1609,6 @@ function SubscriberPreferences({
                     {f.label}
                   </th>
                 ))}
-              <th scope="col">Digest</th>
               <th scope="col">
                 <span className="sr-only">Actions</span>
               </th>

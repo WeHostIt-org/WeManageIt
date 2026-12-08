@@ -721,6 +721,12 @@
 .notify-matrix td {
   text-align: center;
   white-space: nowrap;
+  /* Tick-box columns need little room: tighter sides keep the whole
+     matrix in its panel at 1440px instead of scrolling sideways. */
+  padding-inline: var(--space-10);
+}
+.notify-matrix :is(th, td):first-child {
+  padding-inline-start: var(--space-20);
 }
 .notify-matrix th:first-child,
 .notify-matrix td:first-child {
@@ -810,4 +816,12 @@ a.kind-tag {
 }
 .notify-settings .notify-form input:not([type]) {
   max-width: 420px;
+}
+/* A row's Minimum Level and Digest share one column, one over the other,
+   as the column's two-line header reads. */
+.notify-level-digest {
+  justify-items: stretch;
+}
+.notify-matrix .stacked-header {
+  align-items: center;
 }
