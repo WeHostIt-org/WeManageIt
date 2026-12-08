@@ -56,6 +56,9 @@ type Memory struct {
 	data map[string]memoryEntry
 	// Fail, when set, makes every call fail with it, as if Valkey went away.
 	Fail error
+	// Full, when set, refuses writes (SET) as Valkey does at its memory
+	// limit with noeviction; reads and deletes still work.
+	Full bool
 }
 
 type memoryEntry struct {
@@ -87,6 +90,9 @@ func (m *Memory) Set(_ context.Context, key, value string, ttl time.Duration) er
 	defer m.mu.Unlock()
 	if m.Fail != nil {
 		return m.Fail
+	}
+	if m.Full {
+		return errFullMemory
 	}
 	if m.data == nil {
 		m.data = map[string]memoryEntry{}
@@ -120,6 +126,16 @@ func (m *Memory) Del(_ context.Context, keys ...string) error {
 	}
 	return nil
 }
+
+// SetFull makes writes be refused as when Valkey is full, or work again.
+func (m *Memory) SetFull(full bool) {
+	m.mu.Lock()
+	m.Full = full
+	m.mu.Unlock()
+}
+
+// errFullMemory is what Valkey answers a write at its memory limit.
+var errFullMemory = errors.New("OOM command not allowed when used memory > 'maxmemory'.")
 
 // SetFail makes calls fail (err) or work again (nil).
 func (m *Memory) SetFail(err error) {

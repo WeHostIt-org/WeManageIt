@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -298,5 +299,89 @@ func TestConcurrentMissesLoadOnce(t *testing.T) {
 	wg.Wait()
 	if s.loads.Load() != 1 {
 		t.Fatalf("%d loads for 20 concurrent first reads", s.loads.Load())
+	}
+}
+
+// countingHandler counts warnings, to check a full Valkey is logged once
+// per interval rather than on every refused write.
+type countingHandler struct {
+	mu    sync.Mutex
+	warns []string
+}
+
+func (h *countingHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h *countingHandler) Handle(_ context.Context, r slog.Record) error {
+	if r.Level >= slog.LevelWarn {
+		h.mu.Lock()
+		h.warns = append(h.warns, r.Message)
+		h.mu.Unlock()
+	}
+	return nil
+}
+func (h *countingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h *countingHandler) WithGroup(string) slog.Handler      { return h }
+func (h *countingHandler) count() int                         { h.mu.Lock(); defer h.mu.Unlock(); return len(h.warns) }
+
+// TestValkeyFull: Core's Valkey runs with noeviction, so at its memory
+// limit it refuses writes (OOM) rather than evict sign-in rate limits. A
+// refused write is a miss: reads go live, Valkey stays in use for
+// everything else (it is not treated as down), no change signal fires on
+// every refresh, and it is logged once per interval.
+func TestValkeyFull(t *testing.T) {
+	if !Full(valkey.Error("OOM command not allowed when used memory > 'maxmemory'.")) || Full(errors.New("connection refused")) || Full(nil) {
+		t.Fatal("Full does not recognise Valkey's OOM answer")
+	}
+	logs := &countingHandler{}
+	before := slog.Default()
+	slog.SetDefault(slog.New(logs))
+	t.Cleanup(func() { slog.SetDefault(before) })
+
+	m := &Memory{}
+	s := &server{state: "a"}
+	g := &signals{}
+	c := newCache(m, s, g)
+	c.FullLog = 300 * time.Millisecond
+	ctx := context.Background()
+	// Something cached before Valkey filled up stays readable.
+	c.Get(ctx, "srv0", "containers")
+	m.SetFull(true)
+	signalsBefore := g.count()
+	for i := range 5 {
+		r, err := c.Get(ctx, "srv1", "containers")
+		if err != nil || string(r.Data) != "a" || r.Source != "live" {
+			t.Fatalf("read %d while full: %+v %v", i, r, err)
+		}
+	}
+	if n := s.loads.Load(); n < 6 {
+		t.Fatalf("reads while full were not live: %d loads", n)
+	}
+	if !c.usable() {
+		t.Fatal("a full Valkey was treated as down")
+	}
+	if r, err := c.Get(ctx, "srv0", "containers"); err != nil || r.Source != "cache" {
+		t.Fatalf("entry from before it filled: %+v %v", r, err)
+	}
+	if logs.count() != 1 {
+		t.Fatalf("full Valkey logged %d times, want once per interval: %v", logs.count(), logs.warns)
+	}
+	if g.count() != signalsBefore {
+		t.Fatalf("refused writes sent change signals: %v", g.seen)
+	}
+	// The refresh lock is a write too: refused, the refresh still runs.
+	runCtx, stop := context.WithCancel(ctx)
+	go c.Run(runCtx)
+	loads := s.loads.Load()
+	eventually(t, "a refresh without the lock", func() bool { return s.loads.Load() > loads })
+	stop()
+	time.Sleep(350 * time.Millisecond)
+	c.Get(ctx, "srv1", "containers")
+	if logs.count() != 2 {
+		t.Fatalf("after the interval: logged %d times, want 2", logs.count())
+	}
+	// Room again: entries are kept and read from the cache.
+	m.SetFull(false)
+	c.Get(ctx, "srv1", "containers")
+	if r, err := c.Get(ctx, "srv1", "containers"); err != nil || r.Source != "cache" {
+		t.Fatalf("after room again: %+v %v", r, err)
 	}
 }

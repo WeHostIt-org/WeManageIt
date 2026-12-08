@@ -31,6 +31,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -130,7 +131,8 @@ type Cache struct {
 	// looked at (5 min). Keep: the entries' TTL (24 h). Wait: how long a
 	// first read waits (10 s). Limit: how long one load may take (60 s).
 	// Pause: how long Valkey is left alone after it failed (5 s).
-	Fresh, Every, Hot, Keep, Wait, Limit, Pause time.Duration
+	// FullLog: how often a full Valkey is logged (1 min).
+	Fresh, Every, Hot, Keep, Wait, Limit, Pause, FullLog time.Duration
 
 	mu      sync.Mutex
 	kinds   map[string]Kind
@@ -139,6 +141,10 @@ type Cache struct {
 	hot     map[string]*hotKey
 	down    time.Time
 	warned  bool
+	// fullLogged is when a refused write was last logged, fullSince how
+	// many were refused since.
+	fullLogged time.Time
+	fullSince  int
 }
 
 type flight struct {
@@ -206,6 +212,34 @@ func (c *Cache) failed(err error) {
 	c.mu.Unlock()
 	if warn {
 		slog.Warn("State cache: Valkey is unavailable; pages read Servers live until it answers again", "error", err)
+	}
+}
+
+// Full reports whether err is Valkey refusing a write at its memory limit
+// (maxmemory with noeviction, as Core's Valkey runs so that sign-in rate
+// limits are never evicted).
+func Full(err error) bool {
+	return err != nil && strings.HasPrefix(err.Error(), "OOM ")
+}
+
+// writeFailed handles a refused write. When Valkey is full the state is
+// simply not cached: reads miss and go live, nothing else changes, and it
+// is logged at most once per FullLog. Any other error is Valkey failing.
+func (c *Cache) writeFailed(err error) {
+	if !Full(err) {
+		c.failed(err)
+		return
+	}
+	c.mu.Lock()
+	c.fullSince++
+	n := c.fullSince
+	log := time.Since(c.fullLogged) >= c.dur(c.FullLog, time.Minute)
+	if log {
+		c.fullLogged, c.fullSince = time.Now(), 0
+	}
+	c.mu.Unlock()
+	if log {
+		slog.Warn("State cache: Valkey is at its memory limit and refuses new entries; pages read those Servers live. Raise Valkey's maxmemory (docs/CACHE.md#sizing-valkey)", "refused", n, "error", err)
 	}
 }
 
@@ -365,7 +399,9 @@ func (c *Cache) load(server, kind string, k Kind, gen uint64) (Result, error) {
 		if store && had && current() {
 			prev.Error = err.Error()
 			if raw, merr := json.Marshal(prev); merr == nil {
-				_ = c.Backend.Set(ctx, c.Key(server, kind), string(raw), c.dur(c.Keep, 24*time.Hour))
+				if serr := c.Backend.Set(ctx, c.Key(server, kind), string(raw), c.dur(c.Keep, 24*time.Hour)); serr != nil {
+					c.writeFailed(serr)
+				}
 			}
 		}
 		return Result{}, err
@@ -376,18 +412,22 @@ func (c *Cache) load(server, kind string, k Kind, gen uint64) (Result, error) {
 	}
 	res := Result{Data: data, At: at, Source: source}
 	hash := c.hash(k, data)
+	stored := false
 	if store && current() {
 		raw, _ := json.Marshal(entry{At: at.UnixMilli(), Hash: hash, Data: c.seal(data)})
 		if serr := c.Backend.Set(ctx, c.Key(server, kind), string(raw), c.dur(c.Keep, 24*time.Hour)); serr != nil {
-			c.failed(serr)
+			c.writeFailed(serr)
 		} else {
+			stored = true
 			c.recovered()
 		}
 	}
 	// Without Valkey nothing says what the state was before, so there is
 	// nothing to compare: no signal (pages were told to refetch when the
-	// shared connection dropped).
-	if store && (!had || prev.Hash != hash) && c.Changed != nil && current() {
+	// shared connection dropped). When Valkey was full and kept nothing,
+	// only a difference from what it still holds is a change; otherwise
+	// every refresh would look like one.
+	if store && (stored && !had || had && prev.Hash != hash) && c.Changed != nil && current() {
 		c.Changed(server, kind)
 	}
 	return res, nil
@@ -421,7 +461,7 @@ func (c *Cache) Put(ctx context.Context, server, kind string, data []byte, at ti
 	hash := c.hash(k, data)
 	raw, _ := json.Marshal(entry{At: at.UnixMilli(), Hash: hash, Data: c.seal(data)})
 	if err = c.Backend.Set(ctx, c.Key(server, kind), string(raw), c.dur(c.Keep, 24*time.Hour)); err != nil {
-		c.failed(err)
+		c.writeFailed(err)
 		return
 	}
 	if (!had || prev.Hash != hash) && c.Changed != nil {
@@ -518,9 +558,9 @@ func (c *Cache) Run(ctx context.Context) {
 				lctx, cancel := context.WithTimeout(ctx, time.Second)
 				ok, err := c.Backend.SetNX(lctx, c.lockKey(h.server, h.kind), "1", every)
 				cancel()
-				if err != nil {
+				if err != nil && !Full(err) {
 					c.failed(err)
-				} else if !ok {
+				} else if err == nil && !ok {
 					// Another Core refreshes it this time.
 					c.mu.Lock()
 					if hk := c.hot[h.kind+":"+h.server]; hk != nil {
