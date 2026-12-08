@@ -2,7 +2,7 @@
 
 Core keeps the last known state of each Server in [Valkey](https://valkey.io/). This covers the Server's containers, images, volumes and networks, and its host facts. Pages answer from that state at once instead of waiting on the Server. A Server reached through its agent takes at least one round trip per Docker request, and a slow or offline one used to hold every page that showed it for as long as it took to fail.
 
-Valkey is **required** from this version on. Core refuses to start without it (see [Configuration](#configuration)). Every install path in this repository runs one beside Core.
+Valkey is **required** from this version on. Core refuses to start without it (see [Configuration](#configuration)). Every install path in this repository runs one beside Core. An in-app upgrade of a Docker or Docker Compose install that has no Valkey adds one before it replaces Core ([Valkey and in-app upgrades](UPGRADES.md#valkey-and-in-app-upgrades)); other installs add it by hand ([Upgrade notes](UPGRADES.md#upgrade-notes)).
 
 ## What is cached
 
@@ -131,6 +131,8 @@ At start, Core pings Valkey for up to 30 seconds, because it may be starting bes
 - the password is wrong.
 
 Without a password, Core logs a warning.
+
+A Valkey that an in-app upgrade added is reached by its container name (`VALKEY_ADDR=<project>-valkey-1:6379` or `wmi-valkey:6379`), with the password in `/run/wmi-valkey/password` from its own volume. `WMI_VALKEY_PROVISIONED` marks such a Core: Settings → Updates & Platform → Versions then asks for the `valkey` service in the Compose file until Core is recreated from a file that has it.
 
 **Once Core is running**, a Valkey that goes away does not stop it. Pages read Servers live, as before the cache. Core logs one warning, retries every 5 seconds, and logs when Valkey answers again. Each Valkey command has a 1 second timeout, so a hung Valkey costs a page at most that.
 

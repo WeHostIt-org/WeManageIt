@@ -367,18 +367,36 @@ func read(ctx context.Context, e *containers.Engine, id string) (state, error) {
 func Run(ctx context.Context, e *containers.Engine, container, image string, out io.Writer) error {
 	// Let the requester finish answering before it is stopped.
 	time.Sleep(Settle)
-	return Replace(ctx, e, container, image, out)
+	// Core's helper adds Valkey first when the Core it replaces has none;
+	// when that fails, Core is not touched.
+	valkey, add, err := prepareValkey(ctx, e, container, out)
+	if err != nil {
+		return err
+	}
+	err = replace(ctx, e, container, image, add, out)
+	if valkey != nil {
+		if err != nil {
+			fmt.Fprintf(out, "The Valkey container %s and its password volume %s were left in place; they are harmless, and the next upgrade reuses them.\n", valkey.Container, valkey.Volume)
+		} else {
+			composeFollowUp(valkey, out)
+		}
+	}
+	return err
 }
 
 // Replace is Run without the wait for the requester: Core uses it to move
 // its database container to another image.
 func Replace(ctx context.Context, e *containers.Engine, container, image string, out io.Writer) error {
+	return replace(ctx, e, container, image, containers.SwapAdditions{}, out)
+}
+
+func replace(ctx context.Context, e *containers.Engine, container, image string, add containers.SwapAdditions, out io.Writer) error {
 	old, err := read(ctx, e, container)
 	if err != nil {
 		return fmt.Errorf("Cannot read the container to upgrade: %w", err)
 	}
 	fmt.Fprintf(out, "Replacing %s with %s.\n", old.Name, image)
-	backup, err := containers.SwapImage(ctx, e, container, image, out)
+	backup, err := containers.SwapImageAdding(ctx, e, container, image, add, out)
 	if err != nil {
 		return fmt.Errorf("The upgrade did not complete and the previous version was kept: %w", err)
 	}

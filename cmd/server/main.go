@@ -72,7 +72,7 @@ func main() {
 	}
 	// The in-app upgrade's helper container runs this binary from the new image.
 	if len(os.Args) > 1 && os.Args[1] == selfupgrade.Command {
-		os.Exit(selfupgrade.Main(os.Args[2:]))
+		os.Exit(selfupgrade.MainCore(os.Args[2:]))
 	}
 	// Native installations keep their settings in a KEY=VALUE file
 	// (--env-file or WMI_ENV_FILE); see docs/NATIVE.md.
