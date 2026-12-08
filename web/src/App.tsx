@@ -187,6 +187,7 @@ import {
   type UpcomingPage,
 } from "./modules/notify/Notifications";
 import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
+import { setHelpPage } from "./lib/help-docs";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { keepTabWithin } from "./components/ConfirmDialog";
 import {
@@ -1172,6 +1173,8 @@ export default function App() {
         kind: areaTitle(pageAreas[page]),
       });
   }, [user?.id, page, detail]);
+  // A help text with no topic of its own links to the open page's guide.
+  useEffect(() => setHelpPage(page), [page]);
   // People who chose it start on their dashboard after signing in.
   useEffect(() => {
     if (!user || location.hash || !pageServed(edition, "Dashboard")) return;

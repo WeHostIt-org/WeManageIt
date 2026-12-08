@@ -11,10 +11,12 @@ import "../accessibility.css";
 import "../evolution.css";
 import "../loading.css";
 import { applyAppearance } from "../lib/theme";
+import { setHelpGuides } from "../lib/help-docs";
 import ErrorBoundary from "../components/ErrorBoundary";
 import Portal from "./Portal";
 import LinkPage from "./LinkPage";
 applyAppearance();
+setHelpGuides(false);
 // /s/<token> is a public link's page, opened without signing in.
 const link = /^\/s\/([^/]+)\/?$/.exec(location.pathname);
 createRoot(document.getElementById("root")!).render(
