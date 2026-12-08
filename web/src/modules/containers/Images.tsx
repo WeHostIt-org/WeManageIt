@@ -21,6 +21,7 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { CellLine } from "../../components/StackedCell";
 import { JobDialog } from "../jobs/Executions";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 
@@ -287,8 +288,7 @@ export default function Images({
               <thead>
                 <tr>
                   <th>IMAGE</th>
-                  <th>SIZE</th>
-                  <th>CREATED</th>
+                  <th className="numeric">SIZE</th>
                   <th>USED BY</th>
                   <th>ACTIONS</th>
                 </tr>
@@ -296,12 +296,12 @@ export default function Images({
               <tbody>
                 {visible.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="muted">
+                    <td colSpan={4} className="muted">
                       {loading ? (
                         <LoadingPlaceholder
                           label="Loading images…"
                           headers={false}
-                          columns={5}
+                          columns={4}
                           rows={4}
                           inset
                         />
@@ -335,10 +335,14 @@ export default function Images({
                           </div>
                         ))
                       )}
-                      <small className="mono">{short(i.id)}</small>
+                      <CellLine label="ID" mono>
+                        {short(i.id)}
+                      </CellLine>
+                      <CellLine label="Created">
+                        {formatDate(i.created)}
+                      </CellLine>
                     </td>
-                    <td>{bytes(i.size)}</td>
-                    <td>{formatDate(i.created)}</td>
+                    <td className="numeric">{bytes(i.size)}</td>
                     <td>
                       {i.containers > 0 ? (
                         <Badge tone="good">

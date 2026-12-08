@@ -97,7 +97,7 @@ The API is `GET â€¦/containers/{id}/removal` (what removal would do) and `POST â
 
 ## Containers from Komodo, Portainer or a hand-run Compose project
 
-The Containers list shows every container the Server's Docker engine reports, running or stopped, whatever started it: Stacks, Compose projects started by hand or by another tool, Swarm tasks, standalone containers and WeManageIt's own agent. Nothing is hidden.
+The Containers list shows every container the Server's Docker engine reports, running or stopped, whatever started it: Stacks, Compose projects started by hand or by another tool, Swarm tasks, standalone containers and WeManageIt's own agent. Nothing is hidden. Each row shows the name with the image under it, the state with its status and creation date under it (sort by either from the column's header), and the published ports, one per line.
 
 WeManageIt takes full control of what came from Komodo, Portainer or Coolify:
 

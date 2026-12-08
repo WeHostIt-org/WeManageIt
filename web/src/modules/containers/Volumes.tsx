@@ -23,6 +23,8 @@ import {
 import { bytes } from "../hosts/Hosts";
 import { serves, useEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
+import { CellLine, CellStack } from "../../components/StackedCell";
+import { joinShown } from "../../lib/stackedCells";
 
 type Volume = {
   name: string;
@@ -407,9 +409,8 @@ export default function Volumes({
           <thead>
             <tr>
               <th>VOLUME</th>
-              <th>MOUNTPOINT</th>
               <th>USED BY</th>
-              <th>SIZE</th>
+              <th className="numeric">SIZE</th>
               <th>ACTIONS</th>
             </tr>
           </thead>
@@ -417,24 +418,42 @@ export default function Volumes({
             {volumes.map((v) => (
               <tr key={v.name}>
                 <td>
-                  <strong title={v.name}>{short(v.name, v.anonymous)}</strong>
-                  <small>
-                    {[v.driver, v.scope, v.anonymous && "anonymous"]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
+                  <CellStack
+                    primary={
+                      <strong title={v.name}>
+                        {short(v.name, v.anonymous)}
+                      </strong>
+                    }
+                    lines={[
+                      {
+                        label: "Driver",
+                        value: joinShown([
+                          v.driver,
+                          v.scope,
+                          v.anonymous && "anonymous",
+                        ]),
+                      },
+                      { label: "Mountpoint", value: v.mountpoint, mono: true },
+                    ]}
+                  />
                 </td>
-                <td className="mono">{v.mountpoint || "—"}</td>
                 <td>
                   {v.containers.length ? (
-                    <Badge tone="good">
-                      {v.containers.map((c) => c.name).join(", ")}
-                    </Badge>
+                    <span className="cell-stack">
+                      <Badge tone="good">
+                        {v.containers.length === 1
+                          ? "1 container"
+                          : `${v.containers.length} containers`}
+                      </Badge>
+                      <CellLine label="Containers">
+                        {v.containers.map((c) => c.name).join(", ")}
+                      </CellLine>
+                    </span>
                   ) : (
                     <Badge>Unused</Badge>
                   )}
                 </td>
-                <td>{v.size >= 0 ? bytes(v.size) : "—"}</td>
+                <td className="numeric">{v.size >= 0 ? bytes(v.size) : "—"}</td>
                 <td>
                   <div className="button-row">
                     <button
