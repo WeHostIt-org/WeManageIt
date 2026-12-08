@@ -254,6 +254,17 @@ fn main() {
         if args.iter().any(|a| a == "--easy-font") {
             state.set_easy_font_choice(true);
         }
+        // --help-open <item> opens that item's help pop-up once the page
+        // is drawn (help.rs).
+        let help_open = slint::Timer::default();
+        if let Some(item) = arg(&args, "--help-open") {
+            let w = ui.as_weak();
+            help_open.start(slint::TimerMode::SingleShot, Duration::from_millis(1500), move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.global::<AppState>().set_help_demo(item.as_str().into());
+                }
+            });
+        }
         // --area-open shows the Workspace Area menu open.
         if args.iter().any(|a| a == "--area-open") {
             state.set_area_open(true);

@@ -7,6 +7,7 @@ import { LineEdit, CheckBox, ComboBox } from "inputs.slint";
 import { Button, Icons, Press } from "basics.slint";
 import { FormBody } from "form.slint";
 import { SkeletonTable } from "loading.slint";
+import { HelpTip } from "helptip.slint";
 import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { AppState, StkRow, StkSvc, StkCtr } from "../state.slint";
@@ -887,6 +888,15 @@ component Workspace inherits Rectangle {
             wrap: word-wrap;
         }
         if AppState.form-open && AppState.form-inline && AppState.form-place == 4: FormBody { }
+        // While Help is off, a "?" stands in its place (help.rs).
+        HorizontalLayout {
+            alignment: start;
+            HelpTip {
+                item: "Where A Stack's Files Live";
+                text: "Editor files use an isolated temporary directory. Host files use the first file’s directory for relative paths. Git Stacks keep the commit's files in a project directory on the Server. Deploying manages the exact project name on the selected engine. Upgrade agents before using advanced Stack settings.";
+                doc: "stacks";
+            }
+        }
         // An explanation: shown when Help is on.
         if AppState.help-choice: Text {
             text: "Editor files use an isolated temporary directory. Host files use the first file’s directory for relative paths. Git Stacks keep the commit's files in a project directory on the Server. Deploying manages the exact project name on the selected engine. Upgrade agents before using advanced Stack settings.";

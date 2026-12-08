@@ -98,6 +98,8 @@ The desktop app has the same **Help** switch and an **Accessibility** button in 
 
 Web pages shown inside the desktop app follow the desktop's colour mode, contrast, Help, Motion, Spacing, Colour Vision, Text Size, Bolder Text and Easier-To-Read Font, and change at once when you change them in the desktop.
 
+While Help is off, the desktop's own pages show the question mark beside an item whose explanation is hidden, as described in [Help for one item](#help-for-one-item): the pop-up, **Open The Guide**, one open at a time, `Esc` and the "Help: " name work the same way.
+
 In the desktop app's own forms, errors show under the field they are about, as described in [Form errors](#form-errors), and the keyboard moves to the first field to fix.
 
 Not in the desktop app yet:

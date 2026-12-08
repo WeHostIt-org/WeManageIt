@@ -7,6 +7,7 @@ import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing, Press, StateInk, RequestId } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
+import { HelpTip } from "../components/helptip.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
 import { FormPanel, FormPage } from "../components/form.slint";
@@ -657,6 +658,15 @@ export component ListPage inherits VerticalLayout {
                         visible: false;
                     }
                 }
+                // The page's description, hidden while Help is off, behind
+                // a "?" (help.rs): the page's own guide.
+                if AppState.list-meta.length == 0 && !AppState.list-description-keep && AppState.list-description != "": VerticalLayout {
+                    alignment: center;
+                    HelpTip {
+                        item: AppState.list-title;
+                        text: AppState.list-description;
+                    }
+                }
                 if AppState.list-tag != "": VerticalLayout {
                     alignment: center;
                     Tag {
@@ -760,6 +770,13 @@ export component ListPage inherits VerticalLayout {
             }
             Rectangle {
                 horizontal-stretch: 1;
+            }
+            if AppState.stats-note != "": VerticalLayout {
+                alignment: center;
+                HelpTip {
+                    item: AppState.list-title + " Figures";
+                    text: AppState.stats-note;
+                }
             }
             if AppState.stats-note != "" && AppState.help-choice: Text {
                 width: min(400px, self.preferred-width);
