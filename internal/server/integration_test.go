@@ -142,6 +142,9 @@ func TestWorkspaceLifecycle(t *testing.T) {
 			}
 		case strings.HasSuffix(r.URL.Path, "/start"), strings.HasSuffix(r.URL.Path, "/stop"), strings.HasSuffix(r.URL.Path, "/restart"), strings.HasSuffix(r.URL.Path, "/pause"), strings.HasSuffix(r.URL.Path, "/unpause"):
 			w.WriteHeader(204)
+		case r.URL.Path == "/v1.47/plugins":
+			// Engine health reads the cached host facts, which list plugins.
+			fmt.Fprint(w, `[]`)
 		default:
 			t.Errorf("unexpected Docker operation: %s %s", r.Method, r.URL)
 			w.WriteHeader(400)

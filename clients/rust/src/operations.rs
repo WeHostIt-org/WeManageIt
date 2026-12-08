@@ -486,7 +486,7 @@ impl Client {
 
     /// Read Docker engine health.
     ///
-    /// engine is Docker or Podman (from the engine's version components) with its apiVersion.
+    /// engine is Docker or Podman (from the engine's version components) with its apiVersion. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/health` · requires any role.
     pub async fn read_docker_engine_health(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -525,7 +525,7 @@ impl Client {
 
     /// List Docker containers.
     ///
-    /// Engine response fields may vary by API version.
+    /// Engine response fields may vary by API version. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/containers` · requires any role.
     pub async fn list_docker_containers(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -534,7 +534,7 @@ impl Client {
 
     /// Page Docker containers.
     ///
-    /// Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset.
+    /// Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/containers/page` · requires any role.
     pub async fn page_docker_containers(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -654,7 +654,7 @@ impl Client {
 
     /// List local images.
     ///
-    /// Newest first. containers counts the containers (running or not) using each image; dangling images have no tags.
+    /// Newest first. containers counts the containers (running or not) using each image; dangling images have no tags. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/images` · requires any role.
     pub async fn list_local_images(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -713,7 +713,7 @@ impl Client {
 
     /// List Docker networks.
     ///
-    /// Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none.
+    /// Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/networks` · requires any role.
     pub async fn list_docker_networks(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -760,7 +760,7 @@ impl Client {
 
     /// List Docker volumes.
     ///
-    /// Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself.
+    /// Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/volumes` · requires any role.
     pub async fn list_docker_volumes(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -2496,7 +2496,7 @@ impl Client {
 
     /// Read engine host details.
     ///
-    /// Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status.
+    /// Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
     ///
     /// `GET /api/environments/{id}/host` · requires any role.
     pub async fn read_engine_host_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
@@ -9728,7 +9728,7 @@ impl Client {
 
     /// Get Core's use of Valkey.
     ///
-    /// Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.
+    /// Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. configured is true when Core's own Valkey is set in its environment (VALKEY_ADDR or VALKEY_URL, required from this version): Core then always uses it, for that state and for its cache of each Server's state (docs/CACHE.md), and the setting cannot be changed here.
     ///
     /// `GET /api/addons/valkey/core` · requires administrator.
     pub async fn get_core_s_use_of_valkey(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -9737,7 +9737,7 @@ impl Client {
 
     /// Set Core's use of Valkey.
     ///
-    /// Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.
+    /// Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure. 409 when Core's Valkey is configured in its environment.
     ///
     /// `PUT /api/addons/valkey/core` · requires administrator.
     ///

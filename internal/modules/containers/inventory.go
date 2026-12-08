@@ -66,6 +66,16 @@ func images(ctx context.Context, e *Engine) ([]Image, error) {
 	if err != nil {
 		return nil, err
 	}
+	c, err := e.Call(ctx, "GET", "/containers/json?all=true", nil)
+	if err != nil {
+		return nil, err
+	}
+	return buildImages(b, c)
+}
+
+// buildImages joins the engine's images (GET /images/json) with how many
+// of its containers (GET /containers/json?all=true) use each.
+func buildImages(b, containerList []byte) ([]Image, error) {
 	var raw []struct {
 		Id          string
 		RepoTags    []string
@@ -76,12 +86,8 @@ func images(ctx context.Context, e *Engine) ([]Image, error) {
 	if json.Unmarshal(b, &raw) != nil {
 		return nil, errors.New("Invalid engine response")
 	}
-	b, err = e.Call(ctx, "GET", "/containers/json?all=true", nil)
-	if err != nil {
-		return nil, err
-	}
 	var containers []struct{ ImageID string }
-	if json.Unmarshal(b, &containers) != nil {
+	if json.Unmarshal(containerList, &containers) != nil {
 		return nil, errors.New("Invalid engine response")
 	}
 	used := map[string]int{}
@@ -109,12 +115,11 @@ func images(ctx context.Context, e *Engine) ([]Image, error) {
 }
 
 func (m *Module) listImages(w http.ResponseWriter, r *http.Request) {
-	e := m.engine(w, r)
-	if e == nil {
+	res, ok := m.states(w, r, StateImages, StateContainers)
+	if !ok {
 		return
 	}
-	defer e.Close()
-	list, err := images(r.Context(), e)
+	list, err := buildImages(res[0].Data, res[1].Data)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return

@@ -23,8 +23,22 @@ type ContainerPage struct {
 	States map[string]int `json:"states"`
 }
 
-// List returns an environment's containers as the engine reports them.
+// List returns an environment's containers as the engine last reported
+// them, from the state cache (refreshed in the background when old).
 func (m *Module) List(ctx context.Context, environmentID string) ([]map[string]any, error) {
+	if _, _, err := m.Environments.Get(ctx, environmentID); err != nil {
+		return nil, errors.New("Environment unavailable")
+	}
+	res, err := m.readState(ctx, environmentID, StateContainers)
+	if err != nil {
+		return nil, err
+	}
+	return parseRows(res.Data)
+}
+
+// ListLive returns an environment's containers as the engine reports them
+// now, for decisions that need the current state (alerts, updates).
+func (m *Module) ListLive(ctx context.Context, environmentID string) ([]map[string]any, error) {
 	e, c, err := m.Environments.Get(ctx, environmentID)
 	if err != nil {
 		return nil, errors.New("Environment unavailable")
@@ -42,6 +56,10 @@ func containerRows(ctx context.Context, e *Engine) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseRows(b)
+}
+
+func parseRows(b []byte) ([]map[string]any, error) {
 	var rows []map[string]any
 	if json.Unmarshal(b, &rows) != nil {
 		return nil, errors.New("Invalid engine response")
@@ -104,12 +122,11 @@ func (m *Module) page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query, state := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q"))), r.URL.Query().Get("state")
-	e := m.engine(w, r)
-	if e == nil {
+	b, ok := m.state(w, r, StateContainers)
+	if !ok {
 		return
 	}
-	defer e.Close()
-	rows, err := containerRows(r.Context(), e)
+	rows, err := parseRows(b)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
@@ -159,21 +176,17 @@ func (m *Module) page(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// VolumeList returns an environment's volumes as the engine reports them.
+// VolumeList returns an environment's volumes as the engine last reported
+// them, from the state cache.
 func (m *Module) VolumeList(ctx context.Context, environmentID string) ([]map[string]any, error) {
-	e, c, err := m.Environments.Get(ctx, environmentID)
-	if err != nil {
+	if _, _, err := m.Environments.Get(ctx, environmentID); err != nil {
 		return nil, errors.New("Environment unavailable")
 	}
-	engine, err := NewEngine(ctx, e, c, m.agentTransport())
+	res, err := m.readState(ctx, environmentID, StateVolumes)
 	if err != nil {
 		return nil, err
 	}
-	defer engine.Close()
-	b, err := engine.Call(ctx, "GET", "/volumes", nil)
-	if err != nil {
-		return nil, err
-	}
+	b := res.Data
 	var list struct{ Volumes []map[string]any }
 	if json.Unmarshal(b, &list) != nil {
 		return nil, errors.New("Invalid engine response")

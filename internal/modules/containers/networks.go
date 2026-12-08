@@ -144,14 +144,8 @@ func engineStatus(err error) int {
 // listNetworks lists networks with their attached containers. The list
 // endpoint omits containers, so each network is inspected.
 func (m *Module) listNetworks(w http.ResponseWriter, r *http.Request) {
-	e := m.engine(w, r)
-	if e == nil {
-		return
-	}
-	defer e.Close()
-	b, err := e.Call(r.Context(), "GET", "/networks", nil)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
+	b, ok := m.state(w, r, StateNetworks)
+	if !ok {
 		return
 	}
 	var list []rawNetwork
@@ -159,7 +153,6 @@ func (m *Module) listNetworks(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "Invalid engine response")
 		return
 	}
-	inspectNetworks(r.Context(), e, list)
 	out := []Network{}
 	for _, item := range list {
 		out = append(out, item.network())

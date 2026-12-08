@@ -108,10 +108,15 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/platform/statecache"
+	"wemanageit/internal/platform/valkey"
 )
 
 type App struct {
 	http.Handler
+	// State is the cache of each Server's last known state; Run it on
+	// every Core.
+	State *statecache.Cache
 	// Audit seals, forwards and prunes the audit trail.
 	Audit      *audit.Module
 	Jobs       *jobs.Module
@@ -221,6 +226,10 @@ type Options struct {
 	// migration runs, whatever the edition. The zero value is the full
 	// edition: every module, as WeManageIt always was.
 	Edition edition.Edition
+	// Valkey is where Core keeps each Server's last known state and shares
+	// state with other Cores (docs/CACHE.md). cmd/server requires it; nil
+	// keeps the cache in this process, as tests do.
+	Valkey *valkey.Options
 }
 
 // Edition is the edition Core runs.
@@ -366,6 +375,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.Legacy = map[string]string{"wemanageit.pangolin": "pangolin_", "wemanageit.pbs": "pbs_"}
 	containerModule := &containers.Module{DB: db, Environments: env, Jobs: queue, RegistryAuth: registryModule.EngineAuth, RemoteDigest: registryModule.RemoteDigest}
 	containerModule.Register(route("containers", private))
+	// Each Server's last known state, answered at once and refreshed in
+	// the background (docs/CACHE.md).
+	stateCache, err := newStateCache(migrationCtx, db, vault, opts)
+	if err != nil {
+		return nil, err
+	}
+	containerModule.RegisterState(stateCache)
 	pluginModule.Host.DeployContainer = func(ctx context.Context, environmentID string, raw json.RawMessage, out io.Writer) (string, error) {
 		var in containers.CreateInput
 		if err := json.Unmarshal(raw, &in); err != nil {
@@ -379,6 +395,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	hostModule.OSCheck = agentModule.OSCheck
+	hostModule.HostState = containerModule.HostState
 	hostModule.Jobs = queue
 	hostModule.OSUpdate = agentModule.OSUpdate
 	hostModule.Reboot = agentModule.Reboot
@@ -391,6 +408,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Asynchronous servers deliver their usage sample with each check-in.
 	agentModule.OnCheckin = func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage) {
 		monitorModule.Checkin(ctx, id, at, snapshot["stats"])
+		stateFromCheckin(stateCache, id, at, snapshot)
 	}
 	terminalModule, err := terminals.New(migrationCtx, db, env)
 	if err != nil {
@@ -548,6 +566,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, errors.New("add-on catalog: " + err.Error())
 	}
 	addonModule.Containers = containerModule.List
+	// With Valkey configured, Core shares its state across Cores through it
+	// (the add-on's Use for Core setting no longer applies).
+	addonModule.CoreValkey = opts.Valkey
 	if err := addons.Migrate(migrationCtx, db); err != nil {
 		return nil, err
 	}
@@ -570,7 +591,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	updateModule.Containers = containerModule.List
+	// Updates and alerts decide on what runs now: they read live.
+	updateModule.Containers = containerModule.ListLive
 	updateModule.Images = func(ctx context.Context, id string) ([]updates.Image, error) {
 		list, err := containerModule.Images(ctx, id)
 		out := make([]updates.Image, len(list))
@@ -652,7 +674,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.SendMail = func(ctx context.Context, s auth.MailServer, to, subject, body string) error {
 		return alertModule.SendMail(ctx, alerts.Destination{Host: s.Host, Port: s.Port, Security: s.Security, Username: s.Username, Password: s.Password, From: s.From, To: []string{to}}, subject, body)
 	}
-	alertModule.Watch = alerts.Sources{Containers: containerModule.List, Stacks: func(ctx context.Context, id string, rows []map[string]any) ([]alerts.StackHealth, error) {
+	alertModule.Watch = alerts.Sources{Containers: containerModule.ListLive, Stacks: func(ctx context.Context, id string, rows []map[string]any) ([]alerts.StackHealth, error) {
 		list, err := stackModule.Health(ctx, id, rows)
 		out := make([]alerts.StackHealth, len(list))
 		for i, s := range list {
@@ -1893,6 +1915,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	liveModule.CanReadPath, liveModule.Sockets = a.CanReadPath, live
 	liveModule.Register(private)
 	lead("live", func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
+	// A Server's cached state that changed is announced to open pages.
+	stateCache.Changed = func(server, kind string) {
+		liveModule.StateChanged(context.Background(), statePath(server, kind), kind)
+	}
 	// Every API operation is recorded before it runs (see the audit module).
 	// A change the change calendar refuses answers 423 (or 409 for an
 	// approval) with the decision, whatever error the handler wrote.
@@ -1903,7 +1929,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("changes") {
 		watched = changes.Refusals(watched)
 	}
-	watched = liveModule.Watch(watched)
+	watched = liveModule.Watch(stateWrites(stateCache, watched))
 	if has("search") {
 		watched = searchModule.Watch(watched)
 	}
@@ -2197,8 +2223,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("uptime") {
 		indexable = uptimeModule.StatusSurface
 	}
+	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

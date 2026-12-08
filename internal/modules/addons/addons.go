@@ -16,6 +16,7 @@ import (
 	"wemanageit/internal/modules/stacks"
 	"wemanageit/internal/modules/templates"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/valkey"
 )
 
 // Generated secrets and entered passwords are request values: the audit
@@ -47,9 +48,13 @@ type Module struct {
 	Alert func(ctx context.Context, open bool, key, environmentID, name, message string) error
 	// StepUp asks for a fresh sign-in before a privileged add-on is
 	// installed; it writes the error itself. Nil skips the check.
-	StepUp     func(w http.ResponseWriter, r *http.Request) bool
-	catalog    Catalog
-	link       valkeyLink
+	StepUp  func(w http.ResponseWriter, r *http.Request) bool
+	catalog Catalog
+	link    valkeyLink
+	// CoreValkey is the Valkey in Core's configuration (VALKEY_ADDR). When
+	// set, every Core shares its state through it and the add-on's Use for
+	// Core setting does not apply.
+	CoreValkey *valkey.Options
 	valkeyKick chan struct{}
 	bao        baoWatch
 }

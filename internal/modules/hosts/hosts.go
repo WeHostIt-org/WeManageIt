@@ -20,11 +20,16 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/statecache"
 )
 
 type Module struct {
 	DB           *pgxpool.Pool
 	Environments *environments.Module
+	// HostState, when set, gives a Server's /info, /version and /plugins
+	// responses from the state cache (containers.Module.HostState) and how
+	// old they are; without it they are read live.
+	HostState func(ctx context.Context, id string) (map[string]json.RawMessage, statecache.Result, error)
 	// OSCheck lists a server's pending package updates through its agent.
 	OSCheck func(ctx context.Context, agent string) (agentprotocol.OSUpdateCheck, error)
 	// Reviewed package updates: Jobs runs them, OSUpdate and Reboot act
@@ -167,13 +172,35 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load host settings")
 		return
 	}
-	engine, err := containers.NewEngine(r.Context(), env, credentials, m.Environments.AgentTransport)
-	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
+	var call func(path string) ([]byte, error)
+	if m.HostState != nil && env.Kind != "kubernetes" {
+		bundle, res, err := m.HostState(r.Context(), env.ID)
+		if errors.Is(err, statecache.ErrPending) {
+			w.Header().Set("Retry-After", "2")
+			platform.Error(w, 503, env.Name+" has not answered yet. Its data appears here once it does; try again in a moment.")
+			return
+		}
+		if err != nil {
+			platform.Error(w, 502, err.Error())
+			return
+		}
+		res.Headers(w)
+		call = func(path string) ([]byte, error) {
+			if b, ok := bundle[path]; ok {
+				return b, nil
+			}
+			return nil, errors.New("not reported")
+		}
+	} else {
+		engine, err := containers.NewEngine(r.Context(), env, credentials, m.Environments.AgentTransport)
+		if err != nil {
+			platform.Error(w, 502, err.Error())
+			return
+		}
+		defer engine.Close()
+		call = func(path string) ([]byte, error) { return engine.Call(r.Context(), "GET", path, nil) }
 	}
-	defer engine.Close()
-	details, err := read(r.Context(), engine)
+	details, err := read(call)
 	if err != nil {
 		platform.Error(w, 502, err.Error())
 		return
@@ -195,7 +222,7 @@ func (m *Module) details(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, details)
 }
 
-func read(ctx context.Context, engine *containers.Engine) (*Details, error) {
+func read(call func(path string) ([]byte, error)) (*Details, error) {
 	var info struct {
 		Name, OperatingSystem, OSType, KernelVersion, Architecture, ServerVersion, Driver, LoggingDriver, CgroupDriver, CgroupVersion, DockerRootDir, DefaultRuntime string
 		NCPU, Containers, Images                                                                                                                                     int
@@ -210,14 +237,14 @@ func read(ctx context.Context, engine *containers.Engine) (*Details, error) {
 		Platform            struct{ Name string }
 		Components          []struct{ Name string }
 	}
-	b, err := engine.Call(ctx, "GET", "/info", nil)
+	b, err := call("/info")
 	if err == nil {
 		err = json.Unmarshal(b, &info)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if b, err = engine.Call(ctx, "GET", "/version", nil); err == nil {
+	if b, err = call("/version"); err == nil {
 		err = json.Unmarshal(b, &version)
 	}
 	if err != nil {
@@ -245,7 +272,7 @@ func read(ctx context.Context, engine *containers.Engine) (*Details, error) {
 	}
 	d.SecurityOptions = nonNil(d.SecurityOptions)
 	// Managed plugins are optional: some compatible engines do not implement them.
-	if b, err = engine.Call(ctx, "GET", "/plugins", nil); err == nil {
+	if b, err = call("/plugins"); err == nil {
 		var managed []struct {
 			Name    string
 			Enabled bool

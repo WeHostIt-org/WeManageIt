@@ -333,6 +333,9 @@ func TestInventory(t *testing.T) {
 	webID = strings.Repeat("d", 64)
 	orphan = false
 	mu.Unlock()
+	// The engine changed outside WeManageIt: the cached state shows it at
+	// its next refresh (docs/CACHE.md); forget it to collect it now.
+	f.app.State.Invalidate(ctx, f.env)
 	collect()
 	collect()
 	f.decode(f.call(f.admin, "GET", "/api/inventory/assets/"+esc(webKey)+"/history", nil, 200), &hist)
