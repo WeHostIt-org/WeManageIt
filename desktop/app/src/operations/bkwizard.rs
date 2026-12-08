@@ -185,7 +185,7 @@ fn test_words(st: &str) -> String {
 
 /// The web's localInput: now as a datetime-local value, in local time.
 fn local_input(now: i64) -> String {
-    let off = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let off = crate::datetime::offset_minutes() as i64 * 60;
     super::oncall::stamp(now + off)[..16].replace('T', " ")
 }
 
@@ -1180,7 +1180,7 @@ fn load_disks(app: &App) {
 /// Pick That Point: the newest point at or before the typed time.
 fn pick_time(app: &App) {
     let Some(w) = get() else { return };
-    let off = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let off = crate::datetime::offset_minutes() as i64 * 60;
     let Some(at) = utc_of(&w.at, off) else {
         with(|w| w.error = "Type the time as YYYY-MM-DD HH:MM.".into());
         return redraw(app);

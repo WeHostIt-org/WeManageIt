@@ -2006,14 +2006,14 @@ fn end_of_day(day: &str) -> String {
     format!("{day}T23:59:59")
         .parse::<jiff::civil::DateTime>()
         .ok()
-        .and_then(|d| d.to_zoned(jiff::tz::TimeZone::system()).ok())
+        .and_then(|d| d.to_zoned(crate::datetime::zone()).ok())
         .map(|z| z.timestamp().to_string())
         .unwrap_or_else(|| day.to_string())
 }
 
 fn day_after(days: i64) -> String {
     let ts = jiff::Timestamp::from_second(super::now() + days * 86400).unwrap_or(jiff::Timestamp::UNIX_EPOCH);
-    ts.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d").to_string()
+    ts.to_zoned(crate::datetime::zone()).strftime("%Y-%m-%d").to_string()
 }
 
 /// New Link: the web's NewLinkDialog. The address is shown once.

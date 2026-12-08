@@ -174,7 +174,7 @@ pub fn data_at(p: &Plot, ratio: f32, px: f64) -> ChartData {
     let step = if ys.len() > 1 { ys[1].1 - ys[0].1 } else { 1.0 };
     out.yticks = tick_model(ys.into_iter().map(|(at, v)| (at, axis_text(v, step, &p.unit), String::new())).collect());
     if let Some((t0, t1)) = p.window.filter(|(a, b)| *a > 1e11 && b > a).or_else(|| time_domain(&series, p.bars)) {
-        let off = wmi_desktop_platform::utc_offset_minutes() as f64 * 60_000.0;
+        let off = crate::datetime::offset_minutes() as f64 * 60_000.0;
         out.xticks = tick_model(x_ticks(t0, t1, px, off).into_iter().map(|(t, l, s)| ((t - t0) / (t1 - t0), l, s)).collect());
     }
     // Each series after the first in the web's dash pattern for its place,

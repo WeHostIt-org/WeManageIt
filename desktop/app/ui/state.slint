@@ -1194,6 +1194,45 @@ export global AppState {
     // it shows whatever Help is set to (the web's keepDescription).
     in property <bool> list-description-keep;
     callback appearance-changed();
+    // Open The Guide in a help pop-up (help.rs): a topic and a heading in
+    // its guide; an empty topic is the open page's guide.
+    callback open-help(string, string);
+    // `--demo … --help-open <item>`: opens that item's help pop-up.
+    in property <string> help-demo;
+    // Date And Time (datetime.rs), saved to the account: the time zone box
+    // (empty is Automatic) and the zones matching what is typed; the
+    // choices by index in datetime.rs's lists (0 is Automatic); a preview of
+    // now with them; and a save's outcome.
+    in-out property <string> dt-zone-text;
+    in property <[string]> dt-zone-matches;
+    in property <[string]> dt-format-options: ["Automatic"];
+    in property <int> dt-format-index;
+    in property <int> dt-clock-index;
+    in property <int> dt-week-index;
+    in property <string> dt-preview;
+    in property <string> dt-status;
+    callback dt-zone-edited(string);
+    callback dt-zone-chosen(string);
+    // A choice: "dateFormat", "clock" or "weekStart", and its index.
+    callback dt-choose(string, int);
+    callback dt-reset();
+    // Sections (sections.rs, docs/SECTIONS.md): the collapsed sidebar,
+    // saved to the account; the Sections page's rows; whether anything is
+    // hidden (Show Hidden Sections) and whether the person hid anything
+    // themselves (Show All Sections); a change's outcome and Undo; the line
+    // over a page that is hidden in the person's sections.
+    in-out property <bool> sidebar-collapsed;
+    in property <[SecRow]> sec-rows;
+    in property <bool> sec-any-hidden;
+    in property <bool> sec-own-hidden;
+    in property <string> sec-status;
+    in property <bool> sec-can-undo;
+    in property <string> sec-notice;
+    callback toggle-sidebar();
+    callback sec-switch(string, bool);
+    callback sec-undo();
+    callback sec-show-all();
+    callback sec-show-it();
     // The account menu under the avatar.
     in-out property <bool> account-open;
     callback check(string);

@@ -195,7 +195,7 @@ fn queue_parts(x: &Value) -> Vec<crate::KSec> {
 
 /// The three charts: start delay, concurrency and waiting over the range.
 fn figures(h: &Value, w: f64) -> Vec<crate::LineFig> {
-    let offset = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let offset = crate::datetime::offset_minutes() as i64 * 60;
     let (from, to) = (super::secs(&s(h, "from")), super::secs(&s(h, "to")));
     let delays = |w: &str| Series {
         label: crate::rows::title_case(w),

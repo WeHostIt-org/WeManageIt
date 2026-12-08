@@ -35,7 +35,7 @@ fn inventory_page(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::inventory::draw(s, &v, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::inventory::draw(s, &v, true, crate::datetime::offset_minutes() as i64);
     let dialog = match which {
         "inventory-new" => Some(crate::inventory::new_asset_form(&v.groups)),
         "inventory-import" => Some(crate::inventory::import_form()),
@@ -71,7 +71,7 @@ fn environments_page(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::environments::draw(s, &v, true, crate::operations::now(), wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::environments::draw(s, &v, true, crate::operations::now(), crate::datetime::offset_minutes() as i64);
     // Its dialogs: environments-<form>.
     let e = v.envs.first().cloned().unwrap_or_default();
     let mut form = match which {
@@ -120,7 +120,7 @@ fn hosts_page(s: &AppState, which: &str) {
     s.set_list_actions(ModelRc::default());
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::hosts::draw(s, &v, true, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::hosts::draw(s, &v, true, true, crate::datetime::offset_minutes() as i64);
 }
 
 /// The Service Map as the web's, with the inventory demo's graph:
@@ -140,7 +140,7 @@ fn service_map_page(s: &AppState, which: &str) {
     s.set_list_side_off(true);
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint(slint::SharedString::new());
-    crate::servicemap::draw(s, &crate::servicemap::view(), &crate::servicemap::choice(), wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::servicemap::draw(s, &crate::servicemap::view(), &crate::servicemap::choice(), crate::datetime::offset_minutes() as i64);
     s.set_section(Section::Servicemap);
 }
 
@@ -387,7 +387,7 @@ fn templates_page(s: &AppState, which: &str) {
     if which == "templates-confirm" {
         c.confirm = "d2".into();
     }
-    crate::templates::draw(s, &v, &c, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::templates::draw(s, &v, &c, true, crate::datetime::offset_minutes() as i64);
     let dialog = match which {
         "templates-deploy" => {
             let t = &v.templates[2];
@@ -448,7 +448,7 @@ fn monitoring_page(s: &AppState) {
     s.set_list_side_off(true);
     s.set_list_rows(ModelRc::default());
     let now = crate::operations::now();
-    crate::monitoring::draw(s, &crate::monitoring::demo(now), true, now, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::monitoring::draw(s, &crate::monitoring::demo(now), true, now, crate::datetime::offset_minutes() as i64);
 }
 
 /// Terminals as the web's page, from the records the web harness serves
@@ -517,7 +517,7 @@ fn updates_page(s: &AppState) {
     s.set_list_summary(slint::SharedString::new());
     s.set_list_hint("Update Now pulls the new image and redeploys, with live output · settings save with Save Settings".into());
     s.set_image_update_count(3);
-    crate::imageupdates::draw(s, &v, true, wmi_desktop_platform::utc_offset_minutes() as i64);
+    crate::imageupdates::draw(s, &v, true, crate::datetime::offset_minutes() as i64);
     let f = crate::imageupdates::settings_form(&v, true);
     crate::forms::paint(s, &f, true);
     s.set_form_open(true);
@@ -594,7 +594,7 @@ fn server_page(s: &AppState, which: &str) {
         s.set_list_rows(ModelRc::default());
         let mut h = crate::hosts::demo("e1", 0, now);
         h.envs.retain(|e| e.0 == "e1");
-        crate::hosts::draw(s, &h, true, false, wmi_desktop_platform::utc_offset_minutes() as i64);
+        crate::hosts::draw(s, &h, true, false, crate::datetime::offset_minutes() as i64);
     } else {
         s.set_list_cards(true);
         s.set_list_filter_off(true);
@@ -981,6 +981,20 @@ fn show_page(ui: &AppWindow, which: &str) {
                 s.set_search_rows(ModelRc::new(VecModel::from(rows)));
                 s.set_search_selected(1);
                 s.set_search_open(true);
+            }
+            // Date And Time on the Appearance page, with a person's own
+            // choices (Berlin, Year-Month-Day, 24-hour, weeks from Monday).
+            if which == "date-time" {
+                crate::datetime::set(
+                    Some(crate::datetime::parse(&serde_json::json!({"timeZone": "Europe/Berlin", "dateFormat": "ymd", "clock": "24", "weekStart": "monday"}))),
+                    None,
+                );
+                crate::datetime::show(&s, "Saved to your account.");
+                s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());
+                s.set_section(Section::Appearance);
+            }
+            if which == "sections" {
+                s.set_section(Section::Sections);
             }
             if which == "appearance" {
                 s.set_settings_location(r"C:\Users\kim\AppData\Roaming\WeManageIt Desktop\settings.json".into());

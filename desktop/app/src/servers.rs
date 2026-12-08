@@ -133,7 +133,7 @@ pub(crate) fn trust_mode(m: &str) -> Option<&'static str> {
 
 /// A date as the browser shows it (11/20/2026), in this computer's time zone.
 pub(crate) fn day(t: &str) -> String {
-    let d = crate::imageupdates::local(t, wmi_desktop_platform::utc_offset_minutes() as i64).0;
+    let d = crate::imageupdates::local(t, crate::datetime::offset_minutes() as i64).0;
     if d.is_empty() {
         t.get(..10).unwrap_or(t).to_string()
     } else {
@@ -143,7 +143,7 @@ pub(crate) fn day(t: &str) -> String {
 
 /// A moment as the browser shows it (11/20/2026, 4:41:00 AM).
 pub(crate) fn stamp(t: &str) -> String {
-    crate::rows::local_time(t, wmi_desktop_platform::utc_offset_minutes() as i64)
+    crate::rows::local_time(t, crate::datetime::offset_minutes() as i64)
 }
 
 /// The label and value rows of a card, as the web's.

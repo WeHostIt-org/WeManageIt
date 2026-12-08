@@ -32,7 +32,7 @@ pub fn bands(extra: &Value) -> Vec<crate::KBand> {
             } else if s(c, "lastUsed").is_empty() {
                 t("waiting").tone(1)
             } else {
-                t(format!("used {}", crate::rows::local_time(&s(c, "lastUsed"), wmi_desktop_platform::utc_offset_minutes() as i64))).tone(1)
+                t(format!("used {}", crate::rows::local_time(&s(c, "lastUsed"), crate::datetime::offset_minutes() as i64))).tone(1)
             };
             let mut b = t("");
             b.button = "Compare".into();

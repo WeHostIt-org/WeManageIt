@@ -120,19 +120,13 @@ fn outcome_tone(o: &str) -> i32 {
     }
 }
 
-/// A time as the browser's en-US toLocaleString parts: ("11/20/2026",
-/// "7:28:33 PM"), in local time.
+/// A time as the browser's toLocaleDateString and toLocaleTimeString parts:
+/// ("11/20/2026", "7:28:33 PM") on Automatic in the United States, in the
+/// person's date and time settings (crate::datetime). `offset_minutes` is
+/// the zone's offset when the zone is Automatic.
 pub fn local(t: &str, offset_minutes: i64) -> (String, String) {
     let Some(secs) = crate::operations::secs(t) else { return (String::new(), String::new()) };
-    let at = secs + offset_minutes * 60;
-    let day = crate::rows::date(at.div_euclid(86_400));
-    let (y, rest) = day.split_once('-').unwrap_or(("", ""));
-    let (m, d) = rest.split_once('-').unwrap_or(("", ""));
-    let date = format!("{}/{}/{y}", m.trim_start_matches('0'), d.trim_start_matches('0'));
-    let s = at.rem_euclid(86_400);
-    let h = s / 3600;
-    let (h12, half) = (if h % 12 == 0 { 12 } else { h % 12 }, if h < 12 { "AM" } else { "PM" });
-    (date, format!("{h12}:{:02}:{:02} {half}", s / 60 % 60, s % 60))
+    crate::datetime::parts_at(secs, offset_minutes)
 }
 
 fn both(t: &str, offset: i64) -> String {

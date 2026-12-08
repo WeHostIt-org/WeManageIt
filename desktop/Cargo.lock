@@ -7228,6 +7228,7 @@ dependencies = [
  "serde",
  "serde_json",
  "slint",
+ "sys-locale",
  "tokio",
  "wemanageit",
  "wmi-desktop-core",

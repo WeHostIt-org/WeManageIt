@@ -29,7 +29,7 @@ pub(crate) fn or_dash(s: &str) -> &str {
 /// A time as the web shows one (the browser's en-US toLocaleString), in
 /// local time: `2026-11-15T10:04:31.5Z` as `11/15/2026, 10:04:31 AM` in UTC.
 pub fn short_time(t: &str) -> String {
-    local_time(t, wmi_desktop_platform::utc_offset_minutes() as i64)
+    local_time(t, crate::datetime::offset_minutes() as i64)
 }
 
 /// short_time at a given offset from UTC, in minutes.

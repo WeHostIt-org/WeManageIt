@@ -1321,7 +1321,7 @@ impl App {
             s.set_list_cards(true);
             s.set_list_filter_off(true);
             s.set_list_side_off(true);
-            crate::hosts::draw(s, &crate::hosts::view(), crate::operations::is_admin(s), false, wmi_desktop_platform::utc_offset_minutes() as i64);
+            crate::hosts::draw(s, &crate::hosts::view(), crate::operations::is_admin(s), false, crate::datetime::offset_minutes() as i64);
         } else {
             s.set_detail_on(false);
             s.set_detail_after(ModelRc::new(VecModel::from(crate::detail::relationships(v.relations.as_ref()).into_iter().collect::<Vec<_>>())));
@@ -2085,7 +2085,7 @@ impl App {
             s.set_list_filter_off(true);
             s.set_list_side_off(true);
             s.set_list_summary(SharedString::new());
-            crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), true, wmi_desktop_platform::utc_offset_minutes() as i64);
+            crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), true, crate::datetime::offset_minutes() as i64);
         }
         if let Some(first) = auto_attach {
             // After this drawing: attaching chooses the page again.
@@ -2510,7 +2510,7 @@ impl App {
         s.set_list_side_off(true);
         s.set_list_summary(SharedString::new());
         s.set_list_header_actions(ModelRc::new(VecModel::from(if admin { vec![action("updates-check", "Check Now", true, false)] } else { vec![] })));
-        crate::imageupdates::draw(s, &v, admin, wmi_desktop_platform::utc_offset_minutes() as i64);
+        crate::imageupdates::draw(s, &v, admin, crate::datetime::offset_minutes() as i64);
         let open = self.form.borrow().as_ref().map(|f| f.path == "/api/image-updates/settings");
         match open {
             Some(true) => {
@@ -2612,7 +2612,7 @@ impl App {
             &crate::environments::view(),
             crate::operations::is_admin(&s),
             crate::operations::now(),
-            wmi_desktop_platform::utc_offset_minutes() as i64,
+            crate::datetime::offset_minutes() as i64,
         );
     }
 
@@ -2754,7 +2754,7 @@ impl App {
         let Some(ui) = self.state() else { return };
         let s = ui.global::<AppState>();
         let picker = s.get_section() == Section::Hosts;
-        crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), picker, wmi_desktop_platform::utc_offset_minutes() as i64);
+        crate::hosts::draw(&s, &crate::hosts::view(), crate::operations::is_admin(&s), picker, crate::datetime::offset_minutes() as i64);
     }
 
     fn host_env_pick(&self, i: i32) {
@@ -4264,8 +4264,8 @@ pub(crate) fn update_stats(list: &[ImageUpdate]) -> ModelRc<Stat> {
         stat("Images with updates", waiting.len().to_string(), format!("{old} container(s) run an older image")),
         stat(
             "Last check",
-            if last.is_empty() { "Never".into() } else { crate::imageupdates::local(last, wmi_desktop_platform::utc_offset_minutes() as i64).0 },
-            crate::imageupdates::local(last, wmi_desktop_platform::utc_offset_minutes() as i64).1,
+            if last.is_empty() { "Never".into() } else { crate::imageupdates::local(last, crate::datetime::offset_minutes() as i64).0 },
+            crate::imageupdates::local(last, crate::datetime::offset_minutes() as i64).1,
         ),
     ]))
 }
