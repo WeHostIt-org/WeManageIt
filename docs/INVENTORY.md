@@ -2,7 +2,7 @@
 
 The inventory is one list of everything WeManageIt knows: servers, clusters and Proxmox guests, Compose stacks and their services, containers and volumes, Kubernetes objects, Swarms, websites, domains, endpoints and certificates, backup policies and repositories, registries, uptime monitors and status pages, Automation items, Git repositories, builds and checkouts, plugin assets, and assets you add by hand. It shows how they relate, who owns them, how critical they are and what breaking one would affect. The design record, kept as history, is [docs/design/service-map-inventory.md](design/service-map-inventory.md).
 
-It replaces the **Resources** page: **Infrastructure → Inventory**. The old `#Resources` link opens it, and `GET /api/resources` still works. Its tabs are **Assets**, **Projects**, **Matches** and, for administrators, **Sources and Settings**; the **Service map** button opens the map.
+It replaces the **Resources** page: **Infrastructure → Inventory**. The old `#Resources` link opens it, and `GET /api/resources` still works. Its tabs are **Assets**, **Projects**, **Matches** and, for administrators, **Sources and Settings**; the **Service Map** button opens the map.
 
 ## Where the data comes from
 
