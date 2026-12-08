@@ -13467,6 +13467,56 @@ pub struct DataTablesSchemaTablesItemColumnsItem {
 
 pub type DatabaseArchive = ::std::string::String;
 
+/// `DateTimePrefs` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DateTimePrefs {
+    #[serde(rename = "clock", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clock: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dateFormat", skip_serializing_if = "::std::option::Option::is_none")]
+    pub date_format: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "timeZone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub time_zone: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "weekStart", skip_serializing_if = "::std::option::Option::is_none")]
+    pub week_start: ::std::option::Option<::std::string::String>,
+}
+
+/// `DateTimeSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DateTimeSettings {
+    #[serde(rename = "instance")]
+    pub instance: DateTimeSettingsInstance,
+    #[serde(rename = "own")]
+    pub own: DateTimeSettingsOwn,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DateTimeSettingsInstance {
+    #[serde(rename = "clock")]
+    pub clock: ::std::string::String,
+    #[serde(rename = "dateFormat")]
+    pub date_format: ::std::string::String,
+    #[serde(rename = "timeZone")]
+    pub time_zone: ::std::string::String,
+    #[serde(rename = "weekStart")]
+    pub week_start: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DateTimeSettingsOwn {
+    #[serde(rename = "clock")]
+    pub clock: ::std::string::String,
+    #[serde(rename = "dateFormat")]
+    pub date_format: ::std::string::String,
+    #[serde(rename = "timeZone")]
+    pub time_zone: ::std::string::String,
+    #[serde(rename = "weekStart")]
+    pub week_start: ::std::string::String,
+}
+
 /// `DefinitionBundle` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
