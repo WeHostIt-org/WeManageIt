@@ -14,6 +14,7 @@ import {
 import LineChart, { type Series } from "../../components/LineChart";
 import { Loading, useKube } from "./Dashboard";
 import { can, type Me } from "./Access";
+import { HelpTip } from "../../components/HelpTip";
 
 type Node = {
   name: string;
@@ -187,10 +188,10 @@ function PrometheusPanel({
   }
   return (
     <Panel title="Prometheus" meta={current ? "Connected" : "Not connected"}>
-      <p className="panel-text help-text">
+      <HelpTip doc="kubernetes" className="panel-text">
         With Prometheus, charts include pods and longer history. Without it,
         WeManageIt samples the Kubernetes Metrics API every minute.
-      </p>
+      </HelpTip>
       <form onSubmit={save}>
         <div className="form-grid">
           <Field
@@ -203,6 +204,7 @@ function PrometheusPanel({
             />
           </Field>
           <Field
+            helpDoc="kubernetes"
             label="Bearer token"
             hint={
               current?.hasToken ? "Empty keeps the stored token." : "Optional."

@@ -1,4 +1,5 @@
 import { Plus, X } from "lucide-react";
+import { HelpTip } from "../../components/HelpTip";
 
 // Row is a write-only variable. Saved values are never shown: an empty
 // value keeps the saved one, and removing the row deletes it.
@@ -28,7 +29,9 @@ export default function Variables({
   return (
     <fieldset className="variables">
       <legend>{label}</legend>
-      <small className="muted help-text">{hint}</small>
+      <HelpTip as="small" doc="backups" className="muted">
+        {hint}
+      </HelpTip>
       {rows.map((r, i) => (
         <div className="variable-row" key={i}>
           <input

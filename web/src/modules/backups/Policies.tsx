@@ -60,6 +60,7 @@ import {
   type RecoverySource,
 } from "./recovery/SourceKinds";
 import { formatDateTime, shownZone } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Source = RecoverySource & {
   name: string;
@@ -460,6 +461,7 @@ function Editor({
                   />
                 </Field>
                 <Field
+                  helpDoc="backups"
                   label="Server"
                   hint="restic runs here, through its agent started with -backups."
                 >
@@ -494,10 +496,10 @@ function Editor({
               <h2 id="policy-sources-title">Sources</h2>
             </header>
             <div className="rpanel-body">
-              <p className="muted help-text">
+              <HelpTip doc="backups" className="muted">
                 Paths are read as the agent sees them: in a container, mount
                 them (and /var/lib/docker/volumes) at the same paths.
-              </p>
+              </HelpTip>
               {sources.map((s, i) => (
                 <fieldset className="backup-source" key={i}>
                   <legend>Source {i + 1}</legend>
@@ -528,6 +530,7 @@ function Editor({
                   </div>
                   {s.kind === "path" && (
                     <Field
+                      helpDoc="backups"
                       label="Paths"
                       hint="Absolute paths on the Server, one per line."
                     >
@@ -555,6 +558,7 @@ function Editor({
                   )}
                   {s.kind === "volumes" && (
                     <Field
+                      helpDoc="backups"
                       label="Leave out"
                       hint="Volume names to skip, one per line. Volumes added later are included at the next run."
                     >
@@ -570,6 +574,7 @@ function Editor({
                     <>
                       <div className="form-grid">
                         <Field
+                          helpDoc="backups"
                           label="Command"
                           hint="Its standard output is streamed into the snapshot, such as a database dump. Needs -backup-commands."
                         >
@@ -708,6 +713,7 @@ function Editor({
                 </ul>
               )}
               <Field
+                helpDoc="backups"
                 label="Exclude"
                 hint="restic patterns for files not to back up, one per line, such as *.tmp or /srv/app/cache."
               >
@@ -729,10 +735,10 @@ function Editor({
               <h2 id="policy-destinations-title">Destinations</h2>
             </header>
             <div className="rpanel-body">
-              <p className="muted help-text">
+              <HelpTip doc="backups" className="muted">
                 Each repository is a separate copy; one failing does not stop
                 the others.
-              </p>
+              </HelpTip>
               <ol className="plain-list destinations" aria-label="Repositories">
                 {destinations.map((id, i) => (
                   <li key={id}>
@@ -806,11 +812,11 @@ function Editor({
             </header>
             <div className="rpanel-body">
               <h3>Retention</h3>
-              <p className="muted help-text">
+              <HelpTip doc="backups" className="muted">
                 After each run, keep this many snapshots of each source in each
                 repository and forget the rest. Leave every field empty to keep
                 everything.
-              </p>
+              </HelpTip>
               <div className="form-grid">
                 {keeps.map(([k, label]) => (
                   <Field key={k} label={"Keep " + label.toLowerCase()}>
@@ -864,6 +870,7 @@ function Editor({
                     />
                   </Field>
                   <Field
+                    helpDoc="backups"
                     label="Minutes to wait for reconnection"
                     hint="How long each attempt waits for the connection to return."
                   >
@@ -877,15 +884,16 @@ function Editor({
                   </Field>
                 </div>
               )}
-              <p className="muted help-text">
+              <HelpTip doc="backups" className="muted">
                 Without this, an interrupted backup fails. Restores are never
                 tried again, and neither is anything interrupted by restarting{" "}
                 {currentEdition().product}.
-              </p>
+              </HelpTip>
 
               <h3>Schedule</h3>
               <div className="form-grid">
                 <Field
+                  helpDoc="backups"
                   label="Cron schedule"
                   hint="Five fields: minute hour day month weekday. Empty: run only manually and from Procedures."
                 >
@@ -914,12 +922,12 @@ function Editor({
             </header>
             <div className="rpanel-body">
               <h3>Hooks</h3>
-              <p className="muted help-text">
+              <HelpTip doc="backups" className="muted">
                 Commands on the Server before and after the backups, such as
                 pausing an application. Post hooks always run. Recovery checks
                 run only in restore tests; exiting 0 passes. Needs
                 -backup-commands.
-              </p>
+              </HelpTip>
               {hooks.map((h, i) => (
                 <fieldset className="backup-source" key={i}>
                   <legend>Hook {i + 1}</legend>
@@ -977,6 +985,7 @@ function Editor({
                       />
                     </Field>
                     <Field
+                      helpDoc="backups"
                       label="If it fails"
                       hint="Before: stop the backup. After: fail the run."
                     >
@@ -1097,10 +1106,10 @@ function Editor({
                   object-locked repositories; those keep every snapshot.
                 </p>
               )}
-              <p className="panel-text help-text">
+              <HelpTip doc="backups" className="panel-text">
                 Saving changes the policy only; nothing is backed up or
                 forgotten now.
-              </p>
+              </HelpTip>
               <div className="retention-preview">
                 {policy ? (
                   <button
@@ -1353,10 +1362,10 @@ export default function Policies({
         />
       )}
       <div className="toolbar">
-        <span className="muted help-text">
+        <HelpTip as="span" doc="backups" className="muted">
           Backed up with restic: deduplicated, incremental and encrypted on the
           Server.
-        </span>
+        </HelpTip>
         <button
           className="primary"
           disabled={servers.length === 0 || repositories.length === 0}

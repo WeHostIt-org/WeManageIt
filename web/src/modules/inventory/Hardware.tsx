@@ -64,6 +64,7 @@ export default function Hardware() {
   return (
     <>
       <SectionTitle
+        helpDoc="inventory"
         eyebrow="INFRASTRUCTURE"
         title="Hardware"
         description="Servers and equipment with their lifecycle, warranty and location."

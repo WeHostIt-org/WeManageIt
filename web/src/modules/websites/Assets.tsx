@@ -336,6 +336,7 @@ function AddImage({
     <Modal title="Add an Image" onClose={onClose}>
       <ErrorBox error={error} />
       <Field
+        helpDoc="websites"
         label="Image"
         hint="PNG, JPEG, GIF, WebP, AVIF, ICO or SVG, up to 8 MiB."
       >
@@ -360,6 +361,7 @@ function AddImage({
         </select>
       </Field>
       <Field
+        helpDoc="websites"
         label="File name"
         hint={`Served at /${(folder + "/" + name).split("/").slice(1).join("/")}`}
       >

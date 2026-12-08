@@ -29,6 +29,7 @@ import {
   type Share,
 } from "./model";
 import { formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 /** shareUpdate is a share as PUT /api/file-shares/{id} takes it. */
 const shareUpdate = (s: Share) => ({
@@ -97,10 +98,10 @@ export function LinksTab({
         ) : links.length === 0 ? (
           <p className="panel-note">
             No links yet.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="fileshare">
               A link lets anyone who has it download files, or upload them to a
               drop box, without an account.
-            </span>
+            </HelpTip>
           </p>
         ) : (
           <TableWrap>
@@ -350,6 +351,7 @@ function NewLinkDialog({
         )}
         <div className="form-grid">
           <Field
+            helpDoc="fileshare"
             label={kind === "dropbox" ? "Folder" : "Folder Or File"}
             hint="A path in the share; / is the whole share."
           >
@@ -424,10 +426,10 @@ function NewLinkDialog({
             />
             <span>
               Allow Upload
-              <small className="help-text">
+              <HelpTip as="small" doc="fileshare">
                 Visitors may add files to this folder. Existing files are never
                 replaced.
-              </small>
+              </HelpTip>
             </span>
           </label>
         )}
@@ -439,11 +441,11 @@ function NewLinkDialog({
           />
           <span>
             Notify Me
-            <small className="help-text">
+            <HelpTip as="small" doc="fileshare">
               {kind === "dropbox"
                 ? "When someone uploads"
                 : "When someone uploads or the download limit is reached"}
-            </small>
+            </HelpTip>
           </span>
         </label>
         <div className="form-actions">
@@ -645,19 +647,19 @@ export function ProtocolsTab({
               );
             })}
           </fieldset>
-          <p className="muted help-text">
+          <HelpTip doc="fileshare" className="muted">
             Username <code>anonymous</code> with any password. Anonymous access
             only lists and downloads.
-          </p>
+          </HelpTip>
           {!admin && (
             <p className="fs-callout">
               Only an instance administrator can change anonymous access.
             </p>
           )}
-          <p className="fs-callout info help-text">
+          <HelpTip doc="fileshare" className="fs-callout info">
             Grants can narrow protocols further. A grant that lists none uses
             the protocols allowed here.
-          </p>
+          </HelpTip>
         </div>
       </Panel>
     </div>

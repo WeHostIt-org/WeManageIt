@@ -16,6 +16,7 @@ import {
   type DockerHostInput,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 // The proxy's settings: a path allow-list of exactly what WeManageIt
 // reads, nothing else and no writes. The image is pinned by digest.
@@ -149,10 +150,10 @@ export default function DockerSockets({ role }: { role: Role }) {
       <ResourceHeader
         title="Docker Sockets"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="status">
             Watch containers on Docker hosts {currentEdition().product} does not
             manage, through a read-only socket proxy
-          </span>
+          </HelpTip>
         }
         actions={addButton}
       />
@@ -455,7 +456,7 @@ function HostEditor({
     has: boolean | undefined,
     hint: string,
   ) => (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="status" label={label} hint={hint}>
       <textarea
         rows={3}
         spellCheck={false}
@@ -531,6 +532,7 @@ function HostEditor({
             />
           </Field>
           <Field
+            helpDoc="status"
             label="Address"
             hint="tcp://host:port for a proxy on a private network, or https://host:port behind TLS."
           >

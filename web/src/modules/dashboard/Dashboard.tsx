@@ -116,6 +116,7 @@ import {
 import "../observe/editor/observe-editor.css";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 const PanelView = lazy(() => import("../observe/panels/PanelView"));
 const PanelEditor = lazy(() => import("../observe/editor/PanelEditor"));
@@ -1812,9 +1813,9 @@ function RowSettings({
           />{" "}
           Collapsed when the dashboard opens
         </label>
-        <p className="dg-note help-text">
+        <HelpTip doc="dashboard" className="dg-note">
           Put panels in this row from each panel's menu while editing.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

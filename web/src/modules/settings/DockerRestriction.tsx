@@ -6,6 +6,7 @@ import { ErrorBox } from "../../components/ui";
 import { Ago, MetricStrip, Status } from "../../components/workspace";
 import { useSettingsCard } from "./shell";
 import { formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Server = {
   id: string;
@@ -244,10 +245,10 @@ export function DockerRestriction() {
         host namespaces, devices, added capabilities, Docker plugins and image
         builds.
       </p>
-      <p className="muted small help-text">
+      <HelpTip className="muted small">
         Git Stacks and repository projects still run. New installs turn it on
         unless the install command turns it off.
-      </p>
+      </HelpTip>
       {o.servers.length === 0 ? (
         <p className="muted">No approved Docker servers.</p>
       ) : (
@@ -309,10 +310,10 @@ export function DockerRestriction() {
               >
                 {all ? "Checking…" : "Check Connected Servers"}
               </button>
-              <span className="muted small help-text">
+              <HelpTip as="span" className="muted small">
                 Asks each connected, unrestricted server&rsquo;s Docker engine.
                 Servers that are offline or asleep are skipped and named.
-              </span>
+              </HelpTip>
             </div>
           )}
           <div className="table-scroll" tabIndex={0}>
@@ -346,7 +347,7 @@ export function DockerRestriction() {
         </>
       )}
       <div className="note">
-        <p className="muted small help-text">
+        <HelpTip className="muted small">
           To restrict a server, run the installer on it with the server&rsquo;s
           other options too, since <code>--update-options</code> sets exactly
           the options given:{" "}
@@ -354,15 +355,15 @@ export function DockerRestriction() {
             curl -fsSL {core}/agent/v1/install.sh | sudo sh -s --
             --update-options --docker-restricted
           </code>
-        </p>
+        </HelpTip>
         <p className="muted small">
           Turning it on does not stop running containers, but Core can no longer
           create the ones listed above, and image builds on that server stop.
         </p>
-        <p className="muted small help-text">
+        <HelpTip className="muted small">
           &ldquo;Not reported&rdquo; agents are older than this release; update
           them to see what they run with.
-        </p>
+        </HelpTip>
       </div>
     </section>
   );
@@ -507,11 +508,11 @@ function Row({
                 href={(x) => `#stack/${part(x.id)}`}
               />
               {t!.containers > 0 && (
-                <p className="muted small help-text">
+                <HelpTip className="muted small">
                   The agent&rsquo;s own container is not listed. Listed
                   containers keep running, but Core could not create them again,
                   for example on a redeploy or an update.
-                </p>
+                </HelpTip>
               )}
             </div>
           </td>

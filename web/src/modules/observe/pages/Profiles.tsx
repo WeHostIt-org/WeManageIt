@@ -56,6 +56,7 @@ import {
 } from "../profiles/state";
 import { poll } from "../../../lib/poll";
 import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 // How often a relative range refreshes, as the Observe tab does.
 const refreshMs = 30_000;
@@ -330,11 +331,11 @@ export default function Profiles(_props: { user: User }) {
               <p className="ox-note">
                 Narrowed to {s.spans.length === 1 ? "span" : "spans"}{" "}
                 <code>{s.spans.join(", ")}</code>.
-                <span className="help-text">
+                <HelpTip as="span" doc="observe">
                   {" "}
                   Spans are matched only when the application's SDK labels its
                   profiles with span IDs.
-                </span>
+                </HelpTip>
                 <button type="button" onClick={() => set({ spans: [] })}>
                   Show the Whole Range
                 </button>
@@ -368,10 +369,10 @@ export default function Profiles(_props: { user: User }) {
           {types.data && !typeList.length && (
             <Empty title="No Profiles Yet">
               Nothing has sent profiles in this time range.{" "}
-              <span className="help-text">
+              <HelpTip as="span" doc="observe">
                 Profiles come from Profile Targets (Ingestion › Profiles), a
                 Profiler on a Server, or an application's Pyroscope SDK.
-              </span>
+              </HelpTip>
             </Empty>
           )}
           {type && s.mode === "single" && (
@@ -381,10 +382,10 @@ export default function Profiles(_props: { user: User }) {
                 meta={
                   <>
                     {type.label} over {describeRange(s.range).toLowerCase()}.
-                    <span className="help-text">
+                    <HelpTip as="span" doc="observe">
                       {" "}
                       Drag across it to narrow the range.
-                    </span>
+                    </HelpTip>
                   </>
                 }
               >
@@ -420,10 +421,10 @@ export default function Profiles(_props: { user: User }) {
                   meta={
                     <>
                       {describeRange(sides.baseline)}.
-                      <span className="help-text">
+                      <HelpTip as="span" doc="observe">
                         {" "}
                         Drag on the timeline to choose it.
-                      </span>
+                      </HelpTip>
                     </>
                   }
                 >
@@ -441,10 +442,10 @@ export default function Profiles(_props: { user: User }) {
                   meta={
                     <>
                       {describeRange(sides.comparison)}.
-                      <span className="help-text">
+                      <HelpTip as="span" doc="observe">
                         {" "}
                         Drag on the timeline to choose it.
-                      </span>
+                      </HelpTip>
                     </>
                   }
                 >

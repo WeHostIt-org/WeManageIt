@@ -101,6 +101,7 @@ export default function SearchPage({
   return (
     <>
       <SectionTitle
+        helpDoc="search"
         eyebrow="SEARCH"
         title="Search"
         description="Resources, logs, runs, scripts, the audit trail and alerts: everything you can see, in one query."

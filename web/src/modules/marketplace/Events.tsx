@@ -11,6 +11,7 @@ import { Modal } from "../../components/ui";
 import { Ago, Panel, Status } from "../../components/workspace";
 import { Failure } from "./parts";
 import type { Installed, RecordedEvent, SourceState } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 export function EventsPanel({
   plugin,
@@ -66,12 +67,12 @@ export function EventsPanel({
       >
         <p className="plugin-events-intro">
           {plugin.manifest.name} reports {declared.length} kinds of event.
-          <span className="help-text">
+          <HelpTip as="span" doc="marketplace">
             {declared.some((e) => e.alert) &&
               " Some raise alerts, which reach your Alerters."}{" "}
             To start a Flow or an Action from an event, add a trigger of kind
             Plugin event under <a href="#Triggers">Automation › Triggers</a>.
-          </span>
+          </HelpTip>
         </p>
         {error !== null ? (
           <div className="plugin-empty">

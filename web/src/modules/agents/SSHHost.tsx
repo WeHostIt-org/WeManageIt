@@ -5,6 +5,7 @@ import { useLive } from "../../lib/live";
 import { ErrorBox, Modal } from "../../components/ui";
 import { Ago, Facts, Status } from "../../components/workspace";
 import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type SSHHost = {
   environmentId: string;
@@ -70,10 +71,10 @@ export function SSHHostDialog({
   const [label, tone] = h ? states[h.state] : ["Loading…", "neutral" as const];
   return (
     <Modal title={"SSH Certificates · " + server.name} onClose={onClose}>
-      <p className="muted help-text">
+      <HelpTip doc="agents" className="muted">
         SSH Login terminals log in to this Server&rsquo;s sshd with certificates
         from step-ca that last 5 minutes.
-      </p>
+      </HelpTip>
       <p className="muted">
         First run the installer on the Server with{" "}
         <code>--update-options --ssh-certificates</code> (and its other

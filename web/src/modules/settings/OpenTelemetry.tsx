@@ -6,6 +6,7 @@ import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { useFormErrors } from "../../lib/formErrors";
 import { Ago, Facts, Status } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 type Stats = {
   spans: number;
@@ -135,10 +136,10 @@ export function OpenTelemetry() {
         <Waypoints size={20} />
         OpenTelemetry
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.opentelemetry" className="muted">
         Sends traces of API requests, executions and outbound HTTP requests, and
         Core&apos;s service logs, to an OpenTelemetry collector over OTLP/HTTP.
-      </p>
+      </HelpTip>
       <p>
         {!s.enabled ? (
           <Status tone="neutral">Off: nothing is sent</Status>
@@ -197,6 +198,7 @@ export function OpenTelemetry() {
             />
           </Field>
           <Field
+            helpDoc="settings.opentelemetry"
             label="Sample traces (%)"
             {...errs.field("ratio")}
             hint="Of traces Core starts. A caller's sampled trace is always followed."
@@ -229,9 +231,9 @@ export function OpenTelemetry() {
         <fieldset className="otel-headers">
           <legend>Headers</legend>
           <p className="muted small">
-            <span className="help-text">
+            <HelpTip as="span" doc="settings.opentelemetry">
               Sent with every export, such as Authorization.
-            </span>{" "}
+            </HelpTip>{" "}
             Values are stored encrypted and never shown; leave one empty to keep
             it.
           </p>

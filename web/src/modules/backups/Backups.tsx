@@ -23,6 +23,7 @@ import { NotIncluded } from "../../components/Edition";
 import { serves, useEdition } from "../../lib/edition";
 import "./backups.css";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Snapshot = {
   name: string;
@@ -219,10 +220,10 @@ function CoreDatabase() {
         />
       )}
       <div className="toolbar">
-        <span className="muted help-text">
+        <HelpTip as="span" doc="backups" className="muted">
           Compressed snapshots of Core's database: every resource, setting,
           credential and history entry.
-        </span>
+        </HelpTip>
         <button
           className="primary"
           disabled={busy}
@@ -394,10 +395,10 @@ docker compose run --rm --entrypoint wmi app \\
 docker compose start app`}
               </pre>
               <p className="muted">
-                <span className="help-text">
+                <HelpTip as="span" doc="backups">
                   Name a snapshot instead of <code>--latest</code> to restore an
                   older one.
-                </span>{" "}
+                </HelpTip>{" "}
                 On another installation, also bring <code>master.key</code> from
                 this data directory: saved credentials cannot be read without
                 it.

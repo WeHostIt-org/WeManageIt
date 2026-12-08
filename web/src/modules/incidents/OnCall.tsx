@@ -358,6 +358,7 @@ function NewOverride({
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field
+          helpDoc="incidents"
           label="Who"
           hint={admin ? undefined : "Leave empty to take the shift yourself"}
         >

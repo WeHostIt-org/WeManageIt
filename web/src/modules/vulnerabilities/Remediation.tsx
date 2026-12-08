@@ -16,6 +16,7 @@ import {
   type Run,
   type Window,
 } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 export const runTone: Record<string, string> = {
   succeeded: "good",
@@ -164,6 +165,7 @@ export function PlanAmendment({
       </Field>
       {substitutions && (
         <Field
+          helpDoc="vulnerabilities"
           label="Procedures instead of steps (step=Procedure ID, comma-separated)"
           hint={
             isStandalone(edition)
@@ -387,7 +389,7 @@ export function PolicyMore({
     set: (n: number) => void,
     hint?: string,
   ) => (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="vulnerabilities" label={label} hint={hint}>
       <input
         type="number"
         disabled={!admin}
@@ -590,9 +592,9 @@ export function PolicyMore({
       <p className="muted">
         Claude writes drafts from the evidence here, never from secrets.
       </p>
-      <p className="muted help-text">
+      <HelpTip doc="vulnerabilities" section="AI drafts" className="muted">
         People review them; nothing runs from them.
-      </p>
+      </HelpTip>
       <label className="check">
         <input
           type="checkbox"
@@ -663,9 +665,9 @@ export function PolicyMore({
         Draft a weekly report too
       </label>
       <h4>Access</h4>
-      <p className="muted help-text">
+      <HelpTip doc="vulnerabilities" className="muted">
         Limit people who are not administrators to some Servers.
-      </p>
+      </HelpTip>
       <p className="muted">People not limited see every Server.</p>
       {people.map((p) => {
         const limited = p.id in policy.access;

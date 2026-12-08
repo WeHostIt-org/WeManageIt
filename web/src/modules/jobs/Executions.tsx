@@ -64,6 +64,7 @@ import { QueueSettings } from "./QueueSettings";
 import "./executions.css";
 import { poll } from "../../lib/poll";
 import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export { JobDialog } from "./JobDialog";
 export { memory } from "./model";
@@ -498,10 +499,10 @@ export default function Executions({
                 ) : (
                   <Status tone="unknown">Queue state unknown</Status>
                 )}
-                <span className="help-text">
+                <HelpTip as="span" doc="jobs">
                   Background work keeps running when you leave. Nothing is
                   retried automatically.
-                </span>
+                </HelpTip>
               </p>
             </div>
             <div className="resource-actions">

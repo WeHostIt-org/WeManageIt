@@ -33,6 +33,7 @@ import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
 import { formatDateTime, inWeekOrder, shownZone } from "../../lib/datetime";
 import { sectionView, visible } from "../../lib/sections";
+import { HelpTip } from "../../components/HelpTip";
 
 // MyNotifications is everyone's own page (docs/NOTIFICATIONS.md#the-inbox-and-my-notifications):
 // contact methods (the same as My On-call's), quiet hours, preferences by
@@ -242,10 +243,10 @@ export function MyNotifications() {
                   </Button>
                 </div>
               ))}
-              <p className="muted notify-small help-text">
+              <HelpTip doc="notify" className="muted notify-small">
                 The same contact methods page you about incidents; remove or set
                 their paging on My On-Call.
-              </p>
+              </HelpTip>
             </div>
             <QuietHoursField
               value={draft.quietHours}
@@ -314,15 +315,14 @@ export function MyNotifications() {
                 </tbody>
               </table>
             </TableWrap>
-            <p
-              className={
-                "muted notify-small notify-my-foot" +
-                (saved.requiredRoutes.length > 0 ? "" : " help-text")
-              }
+            <HelpTip
+              doc="notify"
+              keep={saved.requiredRoutes.length > 0}
+              className="muted notify-small notify-my-foot"
             >
-              <span className="help-text">
+              <HelpTip as="span" doc="notify">
                 Critical events are never held for a digest or quiet hours.
-              </span>
+              </HelpTip>
               {saved.requiredRoutes.length > 0 && (
                 <>
                   {" "}
@@ -331,7 +331,7 @@ export function MyNotifications() {
                   past your minimum level and mute, by the methods you tick.
                 </>
               )}
-            </p>
+            </HelpTip>
           </Panel>
         </div>
       )}
@@ -518,9 +518,9 @@ export function QuietHoursField({
         <div>
           <strong>Quiet Hours</strong>
           <div>{quietText(value)}</div>
-          <p className="muted notify-small help-text">
+          <HelpTip doc="notify" className="muted notify-small">
             Critical notifications still arrive unless a route says otherwise.
-          </p>
+          </HelpTip>
         </div>
         <button type="button" className="small" onClick={onEdit}>
           Edit
@@ -584,6 +584,7 @@ export function QuietHoursField({
             </div>
           </div>
           <Field
+            helpDoc="notify"
             label="Time Zone"
             hint="Messages are held until the quiet hours end, then sent. Critical notifications still arrive."
           >
@@ -723,10 +724,10 @@ export function AddRow({
           ))}
         </datalist>
         <ErrorBox error={error} />
-        <p className="muted notify-small help-text">
+        <HelpTip doc="notify" className="muted notify-small">
           The new row starts as a copy of Default, so nothing changes until a
           box is changed.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

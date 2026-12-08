@@ -11,6 +11,7 @@ import {
 } from "../../components/ui";
 import type { Workspace } from "../workspaces/shared";
 import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // AI usage (docs/FLOWS-AI.md): what Flows' AI nodes used this month in a
 // workspace, by provider, model and Flow, against the monthly limits the
@@ -116,6 +117,7 @@ export default function AIUsage({ workspace }: { workspace: Workspace }) {
   return (
     <section className="page ai-usage">
       <SectionTitle
+        helpDoc="flows.ai"
         eyebrow="Flows"
         title="AI Usage"
         description={`What Flows' AI nodes in ${workspace.name} used in ${monthName(month)}, against this workspace's monthly limits.`}
@@ -404,10 +406,10 @@ function LimitsDialog({
             placeholder="No budget"
             onChange={(e) => setBudget(e.target.value)}
           />
-          <small className="help-text">
+          <HelpTip as="small" doc="flows.ai">
             Every input, output and cache token counts. Models without a price
             count against the token budget only.
-          </small>
+          </HelpTip>
         </div>
         <p className="muted small">
           Alerters hear at 80% and at 100%; at 100% AI nodes' calls fail until
@@ -467,10 +469,10 @@ function Prices() {
           Price a Model
         </button>
       </div>
-      <p className="muted small help-text">
+      <HelpTip doc="flows.ai" section="Prices" className="muted small">
         Dollars per million tokens. Claude models' prices are built in; price
         other models for their calls to count against spending caps.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {prices && (
         <TableWrap>

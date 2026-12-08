@@ -28,6 +28,7 @@ import Variables, { envOf, type Row } from "./Variables";
 import { agentServers } from "./Repositories";
 import { currentEdition } from "../../lib/edition";
 import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type Snapshot = {
   id: string;
@@ -144,11 +145,11 @@ export default function Snapshots({
     setFilter({ ...filter, [k]: v });
   return (
     <>
-      <div className="toolbar help-text">
+      <HelpTip as="div" doc="backups" className="toolbar">
         <span className="muted">
           Snapshots made by policies, or found in a repository and imported.
         </span>
-      </div>
+      </HelpTip>
       <div className="form-grid" aria-label="Filter snapshots" role="search">
         <Field label="Policy">
           <select
@@ -1138,10 +1139,10 @@ function ReviewedRestore({
             ],
           ]}
         />
-        <p className="muted help-text">
+        <HelpTip doc="backups" className="muted">
           When it runs, the restore plans again first, and stops without writing
           anything if the destination or the snapshot changed since this review.
-        </p>
+        </HelpTip>
         {plan.confirm && (
           <Field
             label={
@@ -1230,6 +1231,7 @@ function ReviewedRestore({
           </label>
           {selected && (
             <Field
+              helpDoc="backups"
               label="Paths in the snapshot"
               hint="One per line, as Browse shows them, such as /srv/app/config.yml."
             >

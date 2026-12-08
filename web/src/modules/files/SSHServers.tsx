@@ -15,6 +15,7 @@ import {
 import { ConfirmDialog } from "./dialogs";
 import "./files.css";
 import { poll } from "../../lib/poll";
+import { HelpTip } from "../../components/HelpTip";
 
 /** An agent-managed server an SSH Server can be linked to. */
 export type LinkTarget = { id: string; name: string };
@@ -80,10 +81,10 @@ export default function SSHServers({
           Add SSH Server
         </button>
       </div>
-      <p className="muted help-text">
+      <HelpTip doc="files" className="muted">
         Servers reached over SFTP with an SSH Credential, without an agent. Each
         opens a Files page.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {list === null ? (
         !error && <LoadingPlaceholder label="Loading SSH Servers…" rows={2} />
@@ -266,7 +267,11 @@ export function SSHServerDialog({
             placeholder="web-01"
           />
         </Field>
-        <Field label="Host" hint="A host name or address, without a port.">
+        <Field
+          helpDoc="files"
+          label="Host"
+          hint="A host name or address, without a port."
+        >
           <input
             name="host"
             required
@@ -342,6 +347,7 @@ export function SSHServerDialog({
           />
         </Field>
         <Field
+          helpDoc="files"
           label="Linked Server"
           hint="Optional: an agent-managed Server whose Files tab also offers this SFTP route."
         >

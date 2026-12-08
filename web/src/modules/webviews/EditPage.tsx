@@ -10,6 +10,7 @@ import {
   type Item,
   type Policy,
 } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 // EditPage changes one page: its title and address, how much of the board
 // it takes, its zoom, how often it reloads and its sandbox.
@@ -71,6 +72,7 @@ export default function EditPage({
           />
         </Field>
         <Field
+          helpDoc="webviews"
           label="Address"
           hint={
             item.source
@@ -148,10 +150,10 @@ export default function EditPage({
             />
             <span>
               <strong>Standard</strong>
-              <small className="help-text">
+              <HelpTip as="small" doc="webviews">
                 The page keeps its own sign-in and storage, and may open pop-ups
                 and downloads. It cannot reach WeManageIt.
-              </small>
+              </HelpTip>
             </span>
           </label>
           <label>
@@ -163,12 +165,12 @@ export default function EditPage({
             />
             <span>
               <strong>Isolated</strong>
-              <small className="help-text">
+              <HelpTip as="small" doc="webviews">
                 No cookies, storage, pop-ups or downloads. For pages you do not
                 trust; many apps cannot sign in this way.
                 {own &&
                   " Pages on WeManageIt's own host always run isolated, so they cannot act as you."}
-              </small>
+              </HelpTip>
             </span>
           </label>
         </fieldset>

@@ -10,6 +10,7 @@ import {
   type Edition,
 } from "../lib/edition";
 import { wikiHash } from "../lib/wiki";
+import { HelpTip } from "./HelpTip";
 
 /** The Wiki's guide to moving a standalone app to the full WeManageIt. */
 export const upgradeGuide = wikiHash("editions", "switching-editions");
@@ -82,10 +83,10 @@ export function NotIncludedPage({
         }
       >
         {title} is part of the full {edition.family}.{" "}
-        <span className="help-text">
+        <HelpTip as="span">
           Switching to the full {edition.family} image on the same database adds
           this page and keeps everything you have here.
-        </span>
+        </HelpTip>
       </NotIncluded>
     </div>
   );
@@ -103,11 +104,11 @@ export function EditionAbout() {
         <Info size={20} aria-hidden="true" />
         {edition.product} Is Part Of {edition.family}
       </h3>
-      <p className="muted help-text">
+      <HelpTip className="muted">
         This app runs {editionRuns(edition)} of {edition.family} on their own.
         Your data uses the same database layout, so you can switch to the full{" "}
         {edition.family} image later and keep everything.
-      </p>
+      </HelpTip>
       <div className="button-row">
         <button type="button" onClick={openGuide}>
           <BookOpen size={16} aria-hidden="true" />

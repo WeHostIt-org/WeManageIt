@@ -1,6 +1,7 @@
 import { MessagesSquare, RotateCcw, X } from "lucide-react";
 import { ChatView } from "../../routes/ChatView";
 import type { GraphNode } from "./graph";
+import { HelpTip } from "../../../components/HelpTip";
 
 export const CHAT_TYPE = "trigger.chat";
 
@@ -84,10 +85,10 @@ export function TestChatPanel({
                   : "Save the Flow to chat with it."}
               </p>
             ) : (
-              <p className="tc-note muted small help-text">
+              <HelpTip doc="flows.builder" className="tc-note muted small">
                 Chat with the Flow to test its Chat trigger. Each message is a
                 run, shown in Executions.
-              </p>
+              </HelpTip>
             )}
           </>
         )}

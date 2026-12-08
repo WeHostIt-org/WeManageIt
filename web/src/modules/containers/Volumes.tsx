@@ -26,6 +26,7 @@ import { cachedRead, useCached } from "../../lib/pagecache";
 import { useRemembered, useScrollMemory } from "../../lib/remember";
 import { StateAge } from "../../components/StateAge";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Volume = {
   name: string;
@@ -109,6 +110,7 @@ function CreateVolume({
             />
           </Field>
           <Field
+            helpDoc="containers"
             label="Driver"
             hint="local stores data on the engine host; plugin drivers must be installed there."
           >
@@ -332,6 +334,7 @@ export default function Volumes({
     return (
       <>
         <SectionTitle
+          helpDoc="containers"
           eyebrow="STORAGE"
           title="Volumes"
           description="Data your containers keep between restarts and replacements."
@@ -347,6 +350,7 @@ export default function Volumes({
   return (
     <>
       <SectionTitle
+        helpDoc="containers"
         eyebrow="STORAGE"
         title="Volumes"
         description="Data your containers keep between restarts and replacements."
@@ -466,9 +470,9 @@ export default function Volumes({
                 ) : undefined
               }
             >
-              <span className="help-text">
+              <HelpTip as="span" doc="containers">
                 Create a volume, or deploy a container with a named volume.
-              </span>
+              </HelpTip>
             </Empty>
           ))}
       </TableWrap>

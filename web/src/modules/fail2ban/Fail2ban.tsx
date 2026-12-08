@@ -35,6 +35,7 @@ import {
   type Point,
   type ServerFail2ban,
 } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 const canAct = (u: User) => u.role === "admin" || u.role === "operator";
 
@@ -178,7 +179,11 @@ function BanDialog({
       </p>
       <ErrorBox error={error} />
       <div className="form-grid">
-        <Field label="Address" hint="One IPv4 or IPv6 address, not a range.">
+        <Field
+          helpDoc="fail2ban"
+          label="Address"
+          hint="One IPv4 or IPv6 address, not a range."
+        >
           <input
             value={address}
             autoFocus
@@ -774,6 +779,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               />
             </Field>
             <Field
+              helpDoc="fail2ban"
               label="Ban spike: and this many times the usual"
               hint="The usual is the jail's median over 7 days."
             >
@@ -788,6 +794,7 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
               />
             </Field>
             <Field
+              helpDoc="fail2ban"
               label="Keep history (days)"
               hint="Ban history holds addresses, which are personal data."
             >
@@ -937,6 +944,7 @@ export default function Fail2banPage({
   return (
     <>
       <SectionTitle
+        helpDoc="fail2ban"
         eyebrow="SECURITY"
         title="Fail2ban"
         description="Jails and banned addresses on your Servers, read through their agents every 5 minutes."
@@ -969,9 +977,9 @@ export default function Fail2banPage({
         <Empty title="No Fail2ban Yet">
           WeManageIt reads Fail2ban on agent-managed Servers with host
           management turned on.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="fail2ban">
             The agent needs -host-root, or Fail2ban running in a container.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         fleet && (
@@ -1129,11 +1137,11 @@ export default function Fail2banPage({
       <Panel title="Ban and Unban Requests" flush>
         <Requests list={requests} />
       </Panel>
-      <p className="muted help-text">
+      <HelpTip doc="fail2ban" className="muted">
         <ShieldCheck size={14} aria-hidden="true" /> Ban spikes, protected
         addresses banned and Fail2ban stopping raise Fail2ban alerts, delivered
         by your Alerters' rules.
-      </p>
+      </HelpTip>
       {banning && fleet && (
         <BanDialog
           jails={["sshd"]}

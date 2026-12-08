@@ -7,6 +7,7 @@ import { ErrorBox, Field, LiveNotice, Modal } from "../../components/ui";
 import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import type { Migration } from "../settings/AgentCertificates";
 import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Authority = { subject: string; fingerprint: string; notAfter: string };
 
@@ -264,6 +265,7 @@ export function StepCAPanel() {
               </label>
             </fieldset>
             <Field
+              helpDoc="marketplace"
               label="Agent Certificate Lifetime (Days)"
               hint="14 to 30. Agents renew with a third left."
             >
@@ -290,6 +292,7 @@ export function StepCAPanel() {
             </Field>
             {settings.access === "direct" && (
               <Field
+                helpDoc="marketplace"
                 label="Address"
                 hint="Host name or address, with an optional port. Empty uses the installation's address."
               >
@@ -329,10 +332,10 @@ export function StepCAPanel() {
                   </Status>
                 </p>
               )}
-              <p className="muted small help-text">
+              <HelpTip doc="marketplace" className="muted small">
                 Servers move as they renew. To move them sooner, ask them to
                 renew at their next hourly check.
-              </p>
+              </HelpTip>
               <div className="button-row">
                 <button
                   type="button"

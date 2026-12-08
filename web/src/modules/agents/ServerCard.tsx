@@ -13,6 +13,7 @@ import {
   type ServerBackup,
 } from "./serverBackup";
 import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type Host = {
   id: string;
@@ -324,11 +325,11 @@ export function SavedKeyHelp({
           Install the Linux agent, then start it with your Core HTTPS address.
           The host needs Docker Engine and the Compose plugin.
         </p>
-        <p className="help-text">
+        <HelpTip doc="agents">
           Keep the agent's identity file across restarts. For outbound-only
           links, add <code>-async -checkin 5m</code>. For a Kubernetes cluster,
           apply <code>deploy/kubernetes-agent.yaml</code> with this key instead.
-        </p>
+        </HelpTip>
       </>
     );
   return (
@@ -349,10 +350,10 @@ export function SavedKeyHelp({
         Without <code>-backups</code> the Server enrols but cannot be backed up.
         Add <code>-machine-backups</code> for machine images.
       </p>
-      <p className="muted help-text">
+      <HelpTip doc="agents" className="muted">
         Keep the agent's identity file across restarts. For outbound-only links,
         add <code>-async -checkin 5m</code>.
-      </p>
+      </HelpTip>
     </>
   );
 }

@@ -6,6 +6,7 @@ import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { MetricStrip, Status, type Tone } from "../../components/workspace";
 import type { Job } from "../jobs/Executions";
 import { bucketTone, day, short, type Plan, type Policy } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 // What an update does for a finding, and the update itself, as
 // GET /vulnerabilities/findings/{id}/fixes answers.
@@ -220,10 +221,10 @@ export function FindingFixes({
       {info.state === "unchecked" && info.candidates.length === 0 && (
         <p className="muted">
           Nothing has been checked yet.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="vulnerabilities">
             A check finds newer images or packages and scans them before
             anything is offered.
-          </span>
+          </HelpTip>
         </p>
       )}
       {info.candidates.length > 0 && (

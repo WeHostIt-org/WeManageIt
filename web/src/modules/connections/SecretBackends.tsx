@@ -10,6 +10,7 @@ import { useLive } from "../../lib/live";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago, Panel, Status } from "../../components/workspace";
 import "./connections.css";
+import { HelpTip } from "../../components/HelpTip";
 
 type Kind = "openbao" | "vault" | "azure" | "aws";
 type Config = {
@@ -96,7 +97,7 @@ function BackendForm({
     hint?: string,
     required = false,
   ) => (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="connections" label={label} hint={hint}>
       <input
         value={config[k] ?? ""}
         required={required}
@@ -283,12 +284,12 @@ function BackendForm({
         </div>
         <fieldset className="cn-typed">
           <legend>Workspaces that may use it</legend>
-          <p className="muted small help-text">
+          <HelpTip doc="connections" className="muted small">
             Members of these workspaces may refer to this backend in their
             resources. Administrators' resources may always.
             {vaultLike(kind) &&
               " A path prefix limits a workspace's bao:// references to one folder."}
-          </p>
+          </HelpTip>
           {workspaces.map((w) => (
             <div className="cn-workspace-row" key={w.id}>
               <label className="check">
@@ -400,9 +401,9 @@ export default function SecretBackends() {
       title="Secret Backends"
       className="cn-backends-panel"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="connections">
           Resources read these with $secret:&lt;backend&gt;/&lt;key&gt;
-        </span>
+        </HelpTip>
       }
       action={
         <button onClick={() => setEditing(null)}>
@@ -422,10 +423,10 @@ export default function SecretBackends() {
             </button>
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="connections">
             Add OpenBao, HashiCorp Vault, Azure Key Vault or AWS Secrets Manager
             to keep secrets where they already live.
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {list && list.length > 0 && (

@@ -22,6 +22,7 @@ import {
   type Overview,
   type Settings,
 } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 export function Artifacts({
   data,
@@ -57,10 +58,10 @@ export function Artifacts({
   return (
     <>
       <div className="toolbar">
-        <span className="muted help-text">
+        <HelpTip as="span" doc="vulnerabilities" className="muted">
           SBOMs are kept, so new advisories are matched without exporting images
           again.
-        </span>
+        </HelpTip>
         {admin && (
           <button onClick={() => setImporting(true)}>
             <FileUp size={17} />
@@ -189,6 +190,7 @@ export function Artifacts({
         <Modal title="Import SBOM" onClose={() => setImporting(false)} wide>
           <form onSubmit={upload}>
             <Field
+              helpDoc="vulnerabilities"
               label="Name"
               hint="Such as the product or appliance it describes."
             >
@@ -199,6 +201,7 @@ export function Artifacts({
               />
             </Field>
             <Field
+              helpDoc="vulnerabilities"
               label="SBOM file"
               hint="CycloneDX or SPDX JSON, up to 32 MiB."
             >
@@ -372,11 +375,11 @@ export function AdvisoryData({
             />
           </div>
         )}
-        <p className="muted help-text">
+        <HelpTip doc="vulnerabilities" className="muted">
           Offline: download <code>db.tar.gz</code> of{" "}
           <code>ghcr.io/aquasecurity/trivy-db:2</code> elsewhere (with{" "}
           <code>oras pull</code>) and upload it here.
-        </p>
+        </HelpTip>
       </section>
       {admin && (
         <section className="panel">
@@ -422,6 +425,7 @@ export function AdvisoryData({
               </select>
             </Field>
             <Field
+              helpDoc="vulnerabilities"
               label="Stale after (hours)"
               hint="Results from an older advisory database are marked stale."
             >

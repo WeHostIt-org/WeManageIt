@@ -33,6 +33,7 @@ import { JobDialog } from "../jobs/Executions";
 import type { InputSchema } from "../actions/SchemaForm";
 import { tabKeys } from "../../components/workspace";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 
@@ -188,10 +189,10 @@ function NewApp({
             <option value="vanilla">TypeScript, no framework</option>
           </select>
         </Field>
-        <p className="muted small help-text">
+        <HelpTip doc="apps" className="muted small">
           Starts from a template with a frontend, a stylesheet and a backend in
           backend/hello.ts.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={close}>
             Cancel
@@ -229,6 +230,7 @@ function GuestAccess({
   return (
     <>
       <Field
+        helpDoc="apps"
         label="Guest providers"
         hint="Turn on Guests in a provider's sign-in policy to list it here."
       >
@@ -422,7 +424,7 @@ function Editor({
             onChange={(e) => setApp({ ...app, name: e.target.value })}
           />
         </Field>
-        <Field label="Path" hint={"/apps/" + app.path}>
+        <Field helpDoc="apps" label="Path" hint={"/apps/" + app.path}>
           <input
             value={app.path}
             onChange={(e) => setApp({ ...app, path: e.target.value })}
@@ -634,10 +636,10 @@ function Editor({
           </Field>
           <section className="apps-tables" aria-label="Tables">
             <h3>Tables</h3>
-            <p className="muted small help-text">
+            <HelpTip doc="apps" className="muted small">
               The app reads and writes these with table(name), only as allowed
               here.
-            </p>
+            </HelpTip>
             {app.tables.map((t, i) => (
               <fieldset
                 key={i}
@@ -759,11 +761,11 @@ function Editor({
       )}
       {tab === "backends" && (
         <section aria-label="Backends">
-          <p className="muted small help-text">
+          <HelpTip doc="apps" className="muted small">
             Files in backend/ are the app's backends: the frontend calls
             backend.&lt;name&gt;(args) from the wmi module, typed from each
             backend's main.
-          </p>
+          </HelpTip>
           <ul className="apps-backends">
             {(app.backends ?? []).map((b) => (
               <li key={b.name}>
@@ -945,6 +947,7 @@ export default function Apps({
   return (
     <>
       <SectionTitle
+        helpDoc="apps"
         eyebrow="AUTOMATION"
         title="Apps"
         description="Internal apps with React, Svelte or plain TypeScript frontends, backends that run on your workers, and permitted data tables."
@@ -978,9 +981,9 @@ export default function Apps({
             </button>
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="apps">
             Create one with New App, or push one with wmi apps push.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <div className="flows-layout">
@@ -1025,9 +1028,9 @@ export default function Apps({
                 </button>
               }
             >
-              <span className="help-text">
+              <HelpTip as="span" doc="apps">
                 Apps are served at /apps/&lt;path&gt; in a sandbox.
-              </span>
+              </HelpTip>
             </Empty>
           )}
         </div>

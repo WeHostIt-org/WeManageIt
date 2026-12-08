@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Delivery = {
   id: number;
@@ -81,11 +82,11 @@ export function Deliveries() {
           </span>
         )}
       </div>
-      <p className="muted small help-text">
+      <HelpTip doc="alerts" className="muted small">
         A failed delivery is retried after 30 seconds, then twice as long each
         time up to an hour, at most {list?.deliveries[0]?.maxAttempts ?? 8}{" "}
         times; then it gives up until you retry it.
-      </p>
+      </HelpTip>
       {list && list.deliveries.length === 0 ? (
         <Empty title="Nothing Here">No deliveries in this state.</Empty>
       ) : (

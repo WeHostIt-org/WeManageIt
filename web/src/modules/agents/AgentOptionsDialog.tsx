@@ -11,6 +11,7 @@ import {
 } from "./agentOptions";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 // Server is a server as GET /api/agents lists it, with what the agent
 // reports about its options (null from agents that do not report them).
@@ -154,10 +155,10 @@ export default function AgentOptionsDialog({
       <div className="agent-options-dialog">
         <p>
           Tick what this Server should allow, then run the command on it.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="agents">
             {currentEdition().product} cannot switch these on itself, so a
             compromised account cannot give itself more access.
-          </span>
+          </HelpTip>
         </p>
         <ErrorBox error={error} />
         {servers && !host && (
@@ -187,10 +188,10 @@ export default function AgentOptionsDialog({
               current={current}
               method={method}
             />
-            <p className="muted small help-text">
+            <HelpTip doc="agents" className="muted small">
               Other settings, such as stack directories, checkouts and
               Core&rsquo;s certificate authority, are kept as they are.
-            </p>
+            </HelpTip>
             {method === "docker" ? (
               <>
                 <p>
@@ -237,6 +238,7 @@ export default function AgentOptionsDialog({
             )}
             {method !== "kubernetes" && (
               <Field
+                helpDoc="agents"
                 label={method === "docker" ? "Command Flags" : "Command"}
                 hint={
                   result?.pinnedAuthority && method !== "docker"

@@ -6,6 +6,7 @@ import { Copy, Download, Play, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Panel, Status } from "../../components/workspace";
 import type { ClusterSettings, Me } from "./Access";
+import { HelpTip } from "../../components/HelpTip";
 
 type Result = {
   output: string;
@@ -49,10 +50,10 @@ export function KubectlTab({
     return (
       <Panel title="kubectl">
         <p>
-          <span className="help-text">
+          <HelpTip as="span" doc="kubernetes">
             kubectl reaches the cluster as you, so the cluster must know your
             role through role bindings.{" "}
-          </span>
+          </HelpTip>
           Role bindings are switched off for {name}.
         </p>
         {me?.admin ? (
@@ -146,10 +147,10 @@ function Shell({ cluster }: { cluster: string }) {
       <div className="kube-shell" aria-live="polite">
         {runs.length === 0 && (
           <p className="kube-shell-hint">
-            <span className="help-text">
+            <HelpTip as="span" doc="kubernetes">
               Try <code>get pods -n default</code> or{" "}
               <code>auth can-i --list</code>.{" "}
-            </span>
+            </HelpTip>
             Commands cannot be interactive or follow output. For a manifest,
             pass it as input and use <code>-f -</code>.
           </p>

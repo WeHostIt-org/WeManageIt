@@ -42,6 +42,7 @@ import {
   type Starter,
 } from "./design";
 import { publicPath, type StatusPage } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 
@@ -683,10 +684,10 @@ export default function DesignEditor({
           onClose={() => setDialog(null)}
           wide
         >
-          <p className="st-quiet help-text">
+          <HelpTip doc="status.pages" className="st-quiet">
             A starter replaces the draft's template and CSS and sets its theme.
             Nothing is public until you publish.
-          </p>
+          </HelpTip>
           {state.starters.length === 0 ? (
             <p className="st-quiet">No starter designs are available.</p>
           ) : (
@@ -1101,10 +1102,10 @@ function HistoryDrawer({
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <p className="st-quiet help-text">
+        <HelpTip doc="status.pages" className="st-quiet">
           Every publish is kept. Restoring copies a version into the draft;
           visitors see it only after you publish.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         {!versions && !error && (
           <LoadingPlaceholder label="Loading versions…" />

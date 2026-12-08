@@ -19,6 +19,7 @@ import { useLive } from "../../lib/live";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useContributions } from "../marketplace/Contributions";
 import { procedureStepServed, useEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 type Step = {
   action: string;
@@ -89,6 +90,7 @@ function ArgumentsField({
     [problem, setProblem] = useState("");
   return (
     <Field
+      helpDoc="procedures"
       label="Action inputs (JSON)"
       hint={
         problem ||
@@ -487,10 +489,10 @@ function Editor({
           />
           Enable signed webhook runs
         </label>
-        <p className="muted small help-text">
+        <HelpTip doc="procedures" className="muted small">
           Save first, then generate a webhook secret. Builds, backups, scripts
           and Schedules require their own modules.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={close}>
             Cancel
@@ -570,6 +572,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
   return (
     <>
       <SectionTitle
+        helpDoc="procedures"
         eyebrow="ONE RUN. EVERY STEP."
         title="Procedures"
         description="Turn repeatable operations into an ordered workflow across your fleet."
@@ -585,7 +588,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
         }
       />
       <ErrorBox error={confirmation ? "" : error} />
-      <div className="procedure-intro help-text">
+      <HelpTip as="div" doc="procedures" className="procedure-intro">
         <Workflow size={28} />
         <div>
           <strong>A clear order of operations</strong>
@@ -594,7 +597,7 @@ export default function Procedures({ workspace }: { workspace?: string }) {
             operation recorded in Executions.
           </p>
         </div>
-      </div>
+      </HelpTip>
       {loading ? (
         <LoadingPlaceholder label="Loading Procedures…" />
       ) : items.length === 0 ? (
@@ -738,13 +741,13 @@ export default function Procedures({ workspace }: { workspace?: string }) {
           >
             <input readOnly value={secret.secret} />
           </Field>
-          <p className="help-text">
+          <HelpTip doc="procedures">
             Send a POST with X-WMI-Timestamp (Unix seconds), X-WMI-Delivery (a
             unique UUID), and X-WMI-Signature. Sign{" "}
             <code>timestamp.delivery.body</code> with HMAC-SHA256 and prefix the
             hex digest with <code>sha256=</code>. Timestamps expire after five
             minutes; retry with the same delivery ID and body.
-          </p>
+          </HelpTip>
           <div className="form-actions">
             <button onClick={() => setSecret(null)}>I Saved the Secret</button>
           </div>

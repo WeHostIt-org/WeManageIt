@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Copy } from "lucide-react";
 import { Field, Modal, TableWrap } from "../../components/ui";
 import { Status } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 // Language is a row of GET /api/actions/languages: what a runtime does in
 // WeManageIt, with the tests behind it.
@@ -75,10 +76,10 @@ export function LanguageMatrix({
 }) {
   return (
     <Modal title="Language Support" onClose={onClose} wide>
-      <p className="muted help-text">
+      <HelpTip doc="actions" className="muted">
         Read from the runtimes WeManageIt ships and the workers connected now.
         Conditional checks run only where the test suite has that interpreter.
-      </p>
+      </HelpTip>
       <TableWrap>
         <table className="language-matrix" data-grid>
           <caption className="sr-only">

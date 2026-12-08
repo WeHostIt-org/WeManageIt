@@ -27,6 +27,7 @@ import { tabKeys } from "../../components/workspace";
 import { useCached } from "../../lib/pagecache";
 import { StateAge } from "../../components/StateAge";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Tab = "files" | "devices" | "disks";
 const tabs: [Tab, string][] = [
@@ -170,6 +171,7 @@ export default function Hosts({
   return (
     <AgentServerProvider id={selected} name={serverName}>
       <SectionTitle
+        helpDoc="hosts"
         eyebrow="YOUR MACHINES"
         title="Hosts"
         description="What each engine runs on, and the hardware underneath it."
@@ -647,10 +649,10 @@ function PackageUpdates({ environment }: { environment: string }) {
       {!check && (
         <p className="muted">
           Not checked yet.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="hosts" section="Package updates">
             Checking lists pending updates with the Server&rsquo;s package
             manager, changing nothing.
-          </span>
+          </HelpTip>
         </p>
       )}
       {check && (

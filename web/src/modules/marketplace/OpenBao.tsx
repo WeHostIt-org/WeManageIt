@@ -24,6 +24,7 @@ import {
 } from "../../components/workspace";
 import type { AddonInstallation } from "./Addons";
 import { shownZone } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type BaoStatus = {
   installation: string;
@@ -293,10 +294,10 @@ function ProtectWithBackups({
       ) : (
         <form onSubmit={submit} className="fleet-form">
           <ErrorBox error={error} />
-          <p className="muted help-text">
+          <HelpTip doc="marketplace" className="muted">
             Takes a raft snapshot in the {status.snapshot.container} container (
             <code>{status.snapshot.path}</code>) and backs up its data.
-          </p>
+          </HelpTip>
           <p className="muted">
             Restoring the snapshot also needs the unseal keys, which Core and
             your recovery kit hold.
@@ -427,10 +428,10 @@ export function OpenBaoPanel({
           {status.state === "uninitialized" && (
             <>
               <p>OpenBao is running but empty. You get a recovery kit once.</p>
-              <p className="help-text">
+              <HelpTip doc="marketplace">
                 Initialise creates its keys, enables a KV store at secret/ and
                 registers it as a Secret Backend for bao:// references.
-              </p>
+              </HelpTip>
               <button
                 type="button"
                 className="primary"
@@ -506,10 +507,10 @@ export function OpenBaoPanel({
             ]}
           />
           {status.backend && (
-            <p className="muted small help-text">
+            <HelpTip doc="marketplace" className="muted small">
               Choose which workspaces may use it, and their path prefixes, in
               Integrations › Shared configuration › Secret Backends.
-            </p>
+            </HelpTip>
           )}
         </>
       )}

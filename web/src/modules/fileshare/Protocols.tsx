@@ -53,6 +53,7 @@ import {
 import "./fileshare.css";
 import { poll } from "../../lib/poll";
 import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 function CopyRow({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -133,6 +134,7 @@ export default function Protocols() {
   return (
     <>
       <SectionTitle
+        helpDoc="fileshare"
         eyebrow="FILE SHARING"
         title="Protocols"
         description="Every protocol is off until an administrator turns it on. Turning one on asks you to confirm it’s you."
@@ -328,6 +330,7 @@ function SFTPPanel({
         <div className="fs-form">
           <div className="form-grid">
             <Field
+              helpDoc="fileshare"
               label="Listen Address"
               hint="Port 2222 keeps clear of the server’s own SSH"
             >
@@ -373,10 +376,10 @@ function SFTPPanel({
             />
             <span>
               Allow SCP
-              <small className="help-text">
+              <HelpTip as="small" doc="fileshare">
                 The legacy protocol for <code>scp -O</code>. OpenSSH 9 and later
                 use SFTP for scp anyway.
-              </small>
+              </HelpTip>
             </span>
           </label>
           <label className="fs-check">
@@ -387,9 +390,9 @@ function SFTPPanel({
             />
             <span>
               Offer An RSA Host Key
-              <small className="help-text">
+              <HelpTip as="small" doc="fileshare">
                 For clients too old for Ed25519
-              </small>
+              </HelpTip>
             </span>
           </label>
           {problem && changed && <p className="fs-callout">{problem}</p>}
@@ -502,10 +505,10 @@ function WebDAVPanel({
     >
       <div className="fs-form">
         <CopyRow text={`${location.origin}/dav/`} />
-        <p className="muted detail help-text">
+        <HelpTip doc="fileshare" className="muted detail">
           Uses Core’s HTTPS certificate and basic authentication with file
           access passwords.
-        </p>
+        </HelpTip>
       </div>
     </Panel>
   );
@@ -719,6 +722,7 @@ function AnonymousPanel({
       <div className="fs-form">
         <div className="form-grid">
           <Field
+            helpDoc="fileshare"
             label="Per Connection (Mbit/s)"
             hint={`0 for no limit · now ${mbpsText(settings.anonConnMbps)}`}
           >
@@ -757,10 +761,10 @@ function AnonymousPanel({
             />
           </Field>
         </div>
-        <p className="muted detail help-text">
+        <HelpTip doc="fileshare" className="muted detail">
           Shares open to the username <code>anonymous</code> on their Protocols
           tab. Anonymous access only lists and downloads.
-        </p>
+        </HelpTip>
         {problem && changed && <p className="fs-callout">{problem}</p>}
         {changed && (
           <div>
@@ -950,11 +954,11 @@ function ConnectorsPanel({
         </button>
       }
     >
-      <p className="panel-note help-text">
+      <HelpTip doc="fileshare" className="panel-note">
         SMB and NFS never listen on Core. A server on the customer’s network
         presents chosen shares to that network and carries the traffic to Core
         over its own encrypted connection.
-      </p>
+      </HelpTip>
       <p className="panel-note">
         The server’s agent must be installed with <code>--file-connector</code>;
         Core cannot turn that on.
@@ -1336,10 +1340,10 @@ function ConnectorModal({
               </option>
             ))}
           </select>
-          <small id={identityId + "-hint"} className="help-text">
+          <HelpTip as="small" doc="fileshare" id={identityId + "-hint"}>
             Whose grants the connector uses. NFS has no per-person sign-in;
             access is always read only.
-          </small>
+          </HelpTip>
         </div>
         <label className="fs-check">
           <input

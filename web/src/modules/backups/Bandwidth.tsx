@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, message, type Environment } from "../../lib/api";
 import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { useLive } from "../../lib/live";
+import { HelpTip } from "../../components/HelpTip";
 
 type Limit = {
   scope: "server" | "policy" | "repository";
@@ -113,10 +114,10 @@ export function Bandwidth() {
       <h3>Bandwidth</h3>
       <p className="muted">
         Limits are in KiB/s; the lowest limit set applies.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="backups">
           A Server&apos;s limit applies to everything its agent does; a
           policy&apos;s to its backups; a repository&apos;s to all work with it.
-        </span>
+        </HelpTip>
       </p>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}

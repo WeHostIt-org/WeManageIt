@@ -7,6 +7,7 @@ import { Suspense, lazy, useState, type ReactNode } from "react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Modal, Field } from "../../components/ui";
 import { Status } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 const DiffView = lazy(() => import("../actions/DiffView"));
@@ -88,11 +89,11 @@ export function ManifestDialog({
         {hint ?? (
           <>
             {`Objects without a namespace go to ${namespace || "default"}.`}
-            <span className="help-text">
+            <HelpTip as="span" doc="kubernetes">
               {" "}
               Preview runs a dry run in the cluster, so its admission checks and
               defaults apply.
-            </span>
+            </HelpTip>
           </>
         )}
       </p>

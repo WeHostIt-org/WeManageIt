@@ -309,7 +309,7 @@ export function NewIncident({
           <StyleSelect value={style} onChange={setStyle} />
           <StateSelect value={state} onChange={setState} />
         </div>
-        <Field label="What is happening" hint={markdownHint}>
+        <Field helpDoc="status" label="What is happening" hint={markdownHint}>
           <textarea
             rows={4}
             maxLength={10000}
@@ -458,7 +458,7 @@ function IncidentDetail({
             <div className="form-grid">
               <StateSelect value={state} onChange={setState} />
             </div>
-            <Field label="Update" hint={markdownHint}>
+            <Field helpDoc="status" label="Update" hint={markdownHint}>
               <textarea
                 rows={3}
                 maxLength={10000}
@@ -557,7 +557,11 @@ function StyleSelect({
   onChange: (s: IncidentStyle) => void;
 }) {
   return (
-    <Field label="Style" hint="How the banner looks on the status page.">
+    <Field
+      helpDoc="status"
+      label="Style"
+      hint="How the banner looks on the status page."
+    >
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as IncidentStyle)}

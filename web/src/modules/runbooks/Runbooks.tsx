@@ -60,6 +60,7 @@ import {
 } from "./model";
 import "./runbooks.css";
 import { poll } from "../../lib/poll";
+import { HelpTip } from "../../components/HelpTip";
 
 function go(hash: string) {
   history.pushState(null, "", hash);
@@ -145,6 +146,7 @@ function RunbookList({
   return (
     <>
       <SectionTitle
+        helpDoc="runbooks"
         eyebrow="KNOW WHAT TO DO NEXT"
         title="Runbooks"
         description="Write down how your team handles a situation, step by step, and keep a record of every run."
@@ -726,7 +728,9 @@ function Editor({
         <div className="rb-step-editor">
           <div className="rb-step-tools">
             <span className="kind-tag">{kindLabels[s.kind]}</span>
-            <small className="help-text">{kindHints[s.kind]}</small>
+            <HelpTip as="small" doc="runbooks">
+              {kindHints[s.kind]}
+            </HelpTip>
             <button
               type="button"
               aria-label="Move up"
@@ -769,6 +773,7 @@ function Editor({
             />
           </Field>
           <Field
+            helpDoc="runbooks"
             label="Section"
             hint="Starts a new section at this step, such as Diagnose or Fix."
           >
@@ -973,6 +978,7 @@ function KindFields({
           A note is required
         </label>
         <Field
+          helpDoc="runbooks"
           label="If this fails"
           hint="Shown when a failing answer is given: where to go, or whom to call."
         >
@@ -1066,10 +1072,10 @@ function KindFields({
         >
           Add Field
         </button>
-        <p className="rb-muted help-text">
+        <HelpTip doc="runbooks" className="rb-muted">
           Later steps use a field as <code>{"{{inputs.name}}"}</code>. Secret
           fields take the name of a shared value, never the secret itself.
-        </p>
+        </HelpTip>
       </fieldset>
     );
   }
@@ -1105,7 +1111,11 @@ function KindFields({
             </select>
           </Field>
         ) : (
-          <Field label="ID" hint="You cannot list these here; paste the ID.">
+          <Field
+            helpDoc="runbooks"
+            label="ID"
+            hint="You cannot list these here; paste the ID."
+          >
             <input
               value={s.item ?? ""}
               onChange={(e) =>
@@ -1142,6 +1152,7 @@ function KindFields({
           </Field>
         )}
         <Field
+          helpDoc="runbooks"
           label="Pass when"
           hint="Optional. A Flow expression over result, such as result.healthy === true."
         >
@@ -1200,9 +1211,9 @@ function KindFields({
             onChange={(e) => update({ hours: Number(e.target.value) || 24 })}
           />
         </Field>
-        <p className="rb-muted help-text">
+        <HelpTip doc="runbooks" className="rb-muted">
           Whoever asks for the approval never approves it.
-        </p>
+        </HelpTip>
       </fieldset>
     );
   }
@@ -1253,11 +1264,11 @@ function AppliesTo({
   }
   return (
     <>
-      <p className="rb-muted help-text">
+      <HelpTip doc="runbooks" className="rb-muted">
         Where this Runbook is offered: on these Servers&rsquo; and Stacks&rsquo;
         pages, and on incidents that name them or come from these alert types.
         Notifications sent through linked Alerters link to it.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {links.length === 0 ? (
         <Empty title="Not Linked Yet">
@@ -1782,6 +1793,7 @@ function RunStepCard({
         <>
           {(def.fields ?? []).map((f) => (
             <Field
+              helpDoc="runbooks"
               key={f.name}
               label={f.label + (f.required ? "" : " (optional)")}
               hint={

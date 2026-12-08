@@ -181,6 +181,7 @@ export default function Images({
         />
       )}
       <SectionTitle
+        helpDoc="containers"
         eyebrow="WORKLOADS"
         title="Images"
         description="What each engine has pulled or built, what uses it, and what is out of date."
@@ -602,6 +603,7 @@ function PullDialog({
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field
+          helpDoc="containers"
           label="Image reference"
           hint="Private images use the credentials of a matching registry. Containers keep their current image until they are redeployed."
         >

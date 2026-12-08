@@ -91,6 +91,7 @@ import {
   Badge,
   BreakableName,
 } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 const example =
   'services:\n  web:\n    image: nginx:alpine\n    ports:\n      - "127.0.0.1:8081:80"\n    restart: unless-stopped\n';
 type Service = {
@@ -575,6 +576,7 @@ export default function Stacks({
       )}
       {!only && (
         <SectionTitle
+          helpDoc="stacks"
           eyebrow="APPLICATIONS"
           title="Compose Stacks"
           description="A definition, a few services, and a home on your infrastructure."
@@ -1048,10 +1050,10 @@ export default function Stacks({
                 </>
               }
             />
-            <p className="muted small help-text">
+            <HelpTip doc="stacks" className="muted small">
               Editor files use a temporary directory; host files use the first
               file’s directory for relative paths.
-            </p>
+            </HelpTip>
             {selected && updatesAvailable && !dirty && (
               <p className="notice pull-notice">
                 A newer image is available for this Stack.{" "}
@@ -1175,10 +1177,10 @@ export default function Stacks({
                   </button>
                 </div>
                 <ErrorBox error={serviceError} />
-                <p className="muted small help-text">
+                <HelpTip doc="stacks" className="muted small">
                   Health counts discovered containers, except one-off containers
                   and ignored services.
-                </p>
+                </HelpTip>
                 {services.length === 0 ? (
                   <p>No service containers discovered.</p>
                 ) : (
@@ -1400,11 +1402,11 @@ export default function Stacks({
             Compose projects running on{" "}
             {environments.find((e) => e.id === env)?.name}.
           </p>
-          <p className="help-text">
+          <HelpTip doc="stacks">
             Take Over adopts a project where it runs, with its files and
             directory. Supply Definition imports it with a Compose definition
             you give.
-          </p>
+          </HelpTip>
           <ErrorBox error={projectError} />
           {projects.length > 8 && (
             <Field label="Find a Project">

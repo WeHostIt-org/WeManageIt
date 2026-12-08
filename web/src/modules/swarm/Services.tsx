@@ -719,6 +719,7 @@ function ScaleDialog({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <Field
+          helpDoc="swarm"
           label="Replicas"
           hint={`Now ${current}. 0 stops every task but keeps the service.`}
         >

@@ -3,6 +3,7 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field, TableWrap } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Guest = {
   vmid: number;
@@ -106,10 +107,10 @@ export function GuestBackups({
   return (
     <section aria-label="Guest backups">
       <h3>Backups</h3>
-      <p className="muted help-text">
+      <HelpTip doc="proxmox" className="muted">
         Backups use Proxmox's vzdump. Snapshot mode keeps the guest running;
         stop mode shuts it down for a fully consistent copy.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       <div className="form-grid">
         <Field label="Guest to back up">

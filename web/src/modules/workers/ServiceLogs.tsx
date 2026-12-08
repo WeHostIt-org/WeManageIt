@@ -84,6 +84,7 @@ export default function ServiceLogs() {
   return (
     <>
       <SectionTitle
+        helpDoc="workers"
         eyebrow="OPERATIONS"
         title="Service Logs"
         description="What Core and its workers logged: startups, failures, scaling and connections."

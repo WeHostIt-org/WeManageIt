@@ -22,6 +22,7 @@ import {
 import { areaTitle, navTitle, type Page } from "../../lib/workspaces";
 import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { useSettingsCard } from "./shell";
+import { HelpTip } from "../../components/HelpTip";
 
 // The catalogue for the pages this person's navigation offers; every page
 // when App has not said (Settings opened before the app drew).
@@ -104,11 +105,11 @@ export function SectionsPreferences() {
         <EyeOff size={20} aria-hidden="true" />
         Sections
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.sections" className="muted">
         Hidden workspaces and pages leave the sidebar, search, widgets and
         notifications. Critical alerts sent to you still arrive. Links to a
         hidden page still open it.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       <div className="sections-actions">
         <span className="muted" role="status">
@@ -163,10 +164,10 @@ export function SectionsPreferences() {
           );
         })}
       </div>
-      <p className="muted help-text">
+      <HelpTip doc="settings.sections" className="muted">
         <PanelLeftClose size={14} aria-hidden="true" /> The button at the top
         left collapses the sidebar to icons on every page.
-      </p>
+      </HelpTip>
     </section>
   );
 }
@@ -327,11 +328,11 @@ export function SectionPolicies({
         <Lock size={20} aria-hidden="true" />
         Sections
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.sections" className="muted">
         A person's setting beats their groups', which beat the instance's. When
         groups disagree, Always Shown wins. Hiding is not a permission: links
         and the API still work for people who have access.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {notice && (
         <div className="success" role="status">

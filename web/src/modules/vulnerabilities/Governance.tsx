@@ -55,6 +55,7 @@ import {
   type Policy,
 } from "./shared";
 import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const kindLabels = {
   accept: "Risk acceptance",
@@ -149,6 +150,7 @@ export function ExceptionForm({
           </select>
         </Field>
         <Field
+          helpDoc="vulnerabilities"
           label="Expires"
           hint="At most a year; it is re-evaluated before then."
         >
@@ -179,6 +181,7 @@ export function ExceptionForm({
             </select>
           </Field>
           <Field
+            helpDoc="vulnerabilities"
             label="Residual risk"
             hint="What is left with the mitigation in place."
           >
@@ -273,6 +276,7 @@ export function ExceptionForm({
         )}
       </div>
       <Field
+        helpDoc="vulnerabilities"
         label="Justification"
         hint="Why it is acceptable, and what limits the risk. An administrator reviews it."
       >
@@ -341,12 +345,12 @@ export function Exceptions({
   return (
     <>
       <div className="toolbar">
-        <span className="muted help-text">
+        <HelpTip as="span" doc="vulnerabilities" className="muted">
           Approved exceptions cover findings until they expire or a covered
           finding changes.
           {data.policy.secondApprover &&
             " Someone other than the requester approves."}
-        </span>
+        </HelpTip>
         {role !== "viewer" && (
           <button onClick={() => setAsking(true)}>Ask for an Exception</button>
         )}
@@ -878,15 +882,15 @@ export function Plans({
       {plans?.length === 0 &&
         (archived ? (
           <Empty title="No Archived Plans">
-            <span className="help-text">
+            <HelpTip as="span" doc="vulnerabilities">
               Archived plans keep their history and can be restored.
-            </span>
+            </HelpTip>
           </Empty>
         ) : (
           <Empty title="No Remediation Plans">
-            <span className="help-text">
+            <HelpTip as="span" doc="vulnerabilities">
               A plan turns open findings into steps.
-            </span>
+            </HelpTip>
           </Empty>
         ))}
       {plans && plans.length > 0 && shown.length === 0 && (
@@ -1230,9 +1234,9 @@ const hostLabels: Record<string, [string, string]> = {
 export function CoverageTab({ data }: { data: Overview }) {
   return (
     <>
-      <p className="muted help-text">
+      <HelpTip doc="vulnerabilities" className="muted">
         A Server with no findings is only covered if it was scanned.
-      </p>
+      </HelpTip>
       <TableWrap>
         <table aria-label="Coverage">
           <thead>

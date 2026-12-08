@@ -10,6 +10,7 @@ import {
 } from "../../components/ui";
 import type { Ecosystem } from "./DependenciesTab";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Registry = {
   url: string;
@@ -178,6 +179,7 @@ export default function DependencySettings({
   return (
     <>
       <SectionTitle
+        helpDoc="actions"
         eyebrow="AUTOMATION"
         title="Dependencies"
         description="Packages Actions install: shared sets for this workspace, private registries and the dependency cache."
@@ -191,11 +193,15 @@ export default function DependencySettings({
       <div className="dependency-settings">
         <section className="panel" aria-label="Dependency sets">
           <h3>Dependency Sets</h3>
-          <p className="muted small help-text">
+          <HelpTip
+            doc="actions"
+            section="Dependency sets"
+            className="muted small"
+          >
             A default set applies to every Action of its language without a
             requirements block. Other sets are named from a requirements block
             with <code>@name</code>.
-          </p>
+          </HelpTip>
           {sets.length === 0 ? (
             <p className="muted">No dependency sets in this workspace.</p>
           ) : (
@@ -328,10 +334,14 @@ export default function DependencySettings({
             aria-label="Registries and cache"
           >
             <h3>Private Registries</h3>
-            <p className="muted small help-text">
+            <HelpTip
+              doc="actions"
+              section="Private registries"
+              className="muted small"
+            >
               For every workspace. Credentials come from a shared secret holding{" "}
               <code>user:password</code> or a token, and never reach the Action.
-            </p>
+            </HelpTip>
             <TableWrap>
               <table aria-label="Private registries">
                 <thead>
@@ -396,11 +406,11 @@ export default function DependencySettings({
               </table>
             </TableWrap>
             <h3>Dependency Cache</h3>
-            <p className="muted small help-text">
+            <HelpTip doc="actions" className="muted small">
               Each Server keeps installed packages in a cache volume per lock.
               With an S3 bucket, a Server copies a cache there after installing,
               and other Servers start from that copy.
-            </p>
+            </HelpTip>
             <div className="form-grid">
               <Field
                 label="Remove caches unused for (days)"

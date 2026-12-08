@@ -19,6 +19,7 @@ import {
 } from "./Dashboard";
 import { can, type ClusterSettings, type Me } from "./Access";
 import { DeleteObject } from "./Networking";
+import { HelpTip } from "../../components/HelpTip";
 
 type StorageClass = {
   name: string;
@@ -112,15 +113,15 @@ function ClassRules({
         <fieldset className="kube-fieldset">
           <legend>Access modes it supports</legend>
           <p className="muted">
-            <span className="help-text">
+            <HelpTip as="span" doc="kubernetes">
               Kubernetes does not say which modes a class supports.{" "}
-            </span>
+            </HelpTip>
             {sc.modesKnown && !rule.accessModes.length ? (
               `WeManageIt knows ${sc.provisioner}: ${sc.accessModes.join(", ")}.`
             ) : (
-              <span className="help-text">
+              <HelpTip as="span" doc="kubernetes">
                 Choose them so claims asking for others are refused.
-              </span>
+              </HelpTip>
             )}{" "}
             None chosen uses what WeManageIt knows.
           </p>
@@ -140,13 +141,16 @@ function ClassRules({
               />
               <span>
                 {m}
-                <small className="help-text">{modeWords[m]}</small>
+                <HelpTip as="small" doc="kubernetes">
+                  {modeWords[m]}
+                </HelpTip>
               </span>
             </label>
           ))}
         </fieldset>
         <div className="form-grid">
           <Field
+            helpDoc="kubernetes"
             label="Largest claim"
             hint="For people below cluster administrator. Empty: no limit."
           >
@@ -159,6 +163,7 @@ function ClassRules({
             />
           </Field>
           <Field
+            helpDoc="kubernetes"
             label="Capacity behind it"
             hint="With the overcommit limit, claims past it are refused."
           >
@@ -259,6 +264,7 @@ function ClaimDialog({
             </select>
           </Field>
           <Field
+            helpDoc="kubernetes"
             label="Size"
             hint={
               sc?.maxSize ? `At most ${sc.maxSize}.` : "Such as 10Gi or 500Mi."
@@ -302,10 +308,10 @@ function ClaimDialog({
                 />
                 <span>
                   {m}
-                  <small className={supported ? "help-text" : undefined}>
+                  <HelpTip as="small" doc="kubernetes" keep={!supported}>
                     {modeWords[m]}
                     {supported ? "" : ` · ${sc?.name} does not support it`}
-                  </small>
+                  </HelpTip>
                 </span>
               </label>
             );
@@ -319,9 +325,9 @@ function ClaimDialog({
           />
           <span>
             Raw block device
-            <small className="help-text">
+            <HelpTip as="small" doc="kubernetes">
               For software that manages its own disk format.
-            </small>
+            </HelpTip>
           </span>
         </label>
         <ErrorBox error={error} />

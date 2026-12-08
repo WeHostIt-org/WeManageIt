@@ -58,6 +58,7 @@ import { isProfilesSource, newTarget, QueryList } from "./QueryEditors";
 import { isFlameFrame } from "../profiles/flame";
 import { objectsIn, RelatedDialog, RelatedStrip, useDeploys } from "../Related";
 import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Pane = { ds: string; queries: Target[] };
 
@@ -1256,11 +1257,11 @@ export function AddToDashboard({
               <option value="obs.traces">Traces</option>
             </select>
           </Field>
-          <p className="muted help-text">
+          <HelpTip doc="observe" className="muted">
             The panel is added at the bottom of the dashboard's wide-screen
             layout with {queries.length}{" "}
             {queries.length === 1 ? "query" : "queries"} on {ds.name}.
-          </p>
+          </HelpTip>
           <div className="button-row">
             <button
               type="submit"

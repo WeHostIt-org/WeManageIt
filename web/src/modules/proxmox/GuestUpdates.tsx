@@ -166,6 +166,7 @@ export function GuestUpdates({
             </select>
           </Field>
           <Field
+            helpDoc="proxmox"
             label="Update through"
             hint="Virtual machines need the QEMU guest agent; LXC containers need a WeManageIt agent."
           >
@@ -205,6 +206,7 @@ export function GuestUpdates({
             </select>
           </Field>
           <Field
+            helpDoc="proxmox"
             label="Health address"
             hint="Optional. Must answer 2xx or 3xx within the health window."
           >

@@ -6,6 +6,7 @@ import { confirmAction } from "../../components/ConfirmDialog";
 import { Panel, Status } from "../../components/workspace";
 import type { IdentityProvider } from "./identityTypes";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // SCIM provisioning connectors (see docs/AUTHENTICATION.md#scim-provisioning).
 
@@ -58,10 +59,10 @@ export function ScimConnectors({
     <Panel
       title="SCIM Provisioning"
       meta={
-        <span className="help-text">
+        <HelpTip as="span" doc="auth">
           Identity providers create, update, deactivate and group accounts
           through SCIM 2.0.
-        </span>
+        </HelpTip>
       }
       action={
         <button
@@ -89,9 +90,9 @@ export function ScimConnectors({
       <ErrorBox error={error} />
       <p className="muted">
         Tenant URL: <code className="mono">{base}</code>.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="auth">
           Each connector sees only the accounts and groups it created.
-        </span>
+        </HelpTip>
       </p>
       {token && (
         <div className="success" role="status">
@@ -304,6 +305,7 @@ function ConnectorForm({
           </select>
         </Field>
         <Field
+          helpDoc="auth"
           label="Identity claim (optional)"
           hint="The provider's claim that carries the SCIM externalId, such as oid for Entra ID. Links a provisioned account at its first sign-in."
         >

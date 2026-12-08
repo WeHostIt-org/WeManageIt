@@ -5,6 +5,7 @@ import { api, message } from "../../../lib/api";
 import { Badge, Modal, TableWrap } from "../../../components/ui";
 import { useLive } from "../../../lib/live";
 import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Version = {
   version: number;
@@ -47,10 +48,10 @@ export function FlowVersions({
   if (!list) return <LoadingPlaceholder label="Loading versions…" />;
   return (
     <section aria-label="Versions">
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         Every save keeps a version. Restoring one saves it again as the newest
         version.
-      </p>
+      </HelpTip>
       <TableWrap>
         <table aria-label="Flow versions">
           <thead>

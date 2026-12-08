@@ -20,6 +20,7 @@ import {
 } from "./model";
 import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 type AlerterRow = { id: string; name: string; kind: string; enabled: boolean };
 
@@ -343,10 +344,10 @@ export default function Vantage({ role }: { role: Role }) {
             </table>
           </div>
         )}
-        <p className="st-quiet st-pad help-text">
+        <HelpTip doc="status" className="st-quiet st-pad">
           Fresh agents posted results in the last 90 seconds. Stale and offline
           agents do not count toward agreement.
-        </p>
+        </HelpTip>
       </Panel>
       <div className="workspace-columns st-even">
         <Panel
@@ -380,11 +381,11 @@ export default function Vantage({ role }: { role: Role }) {
               ))}
             </ul>
           )}
-          <p className="st-quiet st-pad help-text">
+          <HelpTip doc="status" className="st-quiet st-pad">
             When most canaries fail, or 30 % of {currentEdition().product}'s
             checks (5 at least) fail within a minute while agents see those
             services up, its network counts as degraded and one alert says so.
-          </p>
+          </HelpTip>
         </Panel>
         <Panel
           title="Watchers"
@@ -429,11 +430,11 @@ export default function Vantage({ role }: { role: Role }) {
               ))}
             </ol>
           )}
-          <p className="st-quiet st-pad help-text">
+          <HelpTip doc="status" className="st-quiet st-pad">
             A watcher that cannot reach {currentEdition().product} for 3 minutes
             tells its Alerters directly; watchers 2 and 3 wait 2 minutes more
             each.
-          </p>
+          </HelpTip>
         </Panel>
       </div>
       <Defaults v={v} admin={admin} onSaved={load} />
@@ -486,10 +487,10 @@ function Defaults({
       <form onSubmit={save}>
         <ErrorBox error={error} />
         <fieldset disabled={!admin} className="st-fieldset">
-          <p className="st-quiet help-text">
+          <HelpTip doc="status" className="st-quiet">
             Monitors left at the default are checked from{" "}
             {currentEdition().product} and some of the agents.
-          </p>
+          </HelpTip>
           <div className="form-grid">
             <Field label="Agents per monitor" hint="1–10.">
               <input
@@ -594,11 +595,11 @@ function WatchersEditor({
     <Modal title="Watchers" onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="st-quiet help-text">
+        <HelpTip doc="status" className="st-quiet">
           Up to three trusted agents, first to last. Each tells the Alerters you
           tick when it cannot reach {currentEdition().product}. Only Alerters
           that are one HTTPS request qualify ({kinds.join(", ")}).
-        </p>
+        </HelpTip>
         <p className="st-note" role="note">
           <span>
             The Alerters' addresses and tokens are copied, sealed, to the

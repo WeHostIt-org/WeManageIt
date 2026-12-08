@@ -4,6 +4,7 @@ import { Status } from "../../components/workspace";
 import { describe, show } from "./Changes";
 import type { Draft, SiteContent } from "./Content";
 import type { Preview } from "./Preview";
+import { HelpTip } from "../../components/HelpTip";
 
 // The bridge in each preview frame posts these; they come from the site's
 // own page, so every value is checked and rendered as text.
@@ -615,9 +616,9 @@ export default function Compare({
             ) : (
               <span className="muted">
                 That part of the page is not marked with a content field.{" "}
-                <span className="help-text">
+                <HelpTip as="span" doc="websites">
                   Sites mark editable regions with data-wmi-field.
-                </span>
+                </HelpTip>
               </span>
             )}
           </div>
@@ -654,9 +655,9 @@ export default function Compare({
             <p className="muted small">
               This page marks no regions with data-wmi-field, so changes cannot
               be outlined on it.{" "}
-              <span className="help-text">
+              <HelpTip as="span" doc="websites">
                 Add the attribute to elements that show content fields.
-              </span>
+              </HelpTip>
             </p>
           ) : (
             found && (
@@ -683,10 +684,10 @@ export default function Compare({
         </div>
         <section className="cmp-routes" aria-labelledby="cmp-routes">
           <h3 id="cmp-routes">Compare Pages</h3>
-          <p className="muted small help-text">
+          <HelpTip doc="websites" className="muted small">
             Compares the text, images and links each page shows in both builds,
             to check that a refactor changes nothing a visitor sees.
-          </p>
+          </HelpTip>
           <div className="cmp-routes-form">
             <label htmlFor="cmp-route-list" className="sr-only">
               Pages, one per line

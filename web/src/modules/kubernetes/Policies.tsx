@@ -17,6 +17,7 @@ import RowMenu from "../../components/RowMenu";
 import { useKube } from "./Dashboard";
 import type { ClusterSettings, Me } from "./Access";
 import { CodeOnlyPanel } from "./CodeOnly";
+import { HelpTip } from "../../components/HelpTip";
 
 type Level = "" | "privileged" | "baseline" | "restricted";
 const levels: { id: Level; label: string; does: string }[] = [
@@ -324,6 +325,7 @@ function LevelsDialog({
     <Modal title={`Pod Security for ${ns.name}`} onClose={onClose}>
       <form onSubmit={save}>
         <Field
+          helpDoc="kubernetes"
           label="Enforce"
           hint={levels.find((l) => l.id === form.enforce)?.does}
         >
@@ -463,9 +465,9 @@ function AdmissionRules({
             />
             <span>
               Images are pinned
-              <small className="help-text">
+              <HelpTip as="small" doc="kubernetes" section="Admission rules">
                 Images need a version tag other than latest, or a digest.
-              </small>
+              </HelpTip>
             </span>
           </label>
         </fieldset>
@@ -481,10 +483,10 @@ function AdmissionRules({
             onChange={(e) => setForm({ ...form, registries: e.target.value })}
           />
         </Field>
-        <p className="muted help-text">
+        <HelpTip doc="kubernetes" className="muted">
           These rules cover what goes through WeManageIt. To enforce them for
           every client of the cluster, add a policy below.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="submit" disabled={busy || !dirty}>
@@ -784,7 +786,7 @@ function PolicyDialog({
             />
           </Field>
         )}
-        <Field label="Rule" hint={template?.description}>
+        <Field helpDoc="kubernetes" label="Rule" hint={template?.description}>
           <select
             value={form.template}
             onChange={(e) => {
@@ -800,7 +802,12 @@ function PolicyDialog({
           </select>
         </Field>
         {template?.params.map((p) => (
-          <Field key={p.name} label={p.label} hint={p.help}>
+          <Field
+            helpDoc="kubernetes"
+            key={p.name}
+            label={p.label}
+            hint={p.help}
+          >
             <textarea
               rows={3}
               spellCheck={false}
@@ -827,21 +834,24 @@ function PolicyDialog({
               />
               <span>
                 {engineWords[id]}
-                <small
-                  className={engines[id]?.available ? "help-text" : undefined}
+                <HelpTip
+                  as="small"
+                  doc="kubernetes"
+                  keep={!engines[id]?.available}
                 >
                   {engines[id]?.available
                     ? id === "vap"
                       ? "ValidatingAdmissionPolicy, built into Kubernetes 1.30 and later."
                       : "OPA Gatekeeper constraints; violations of running objects are counted."
                     : engines[id]?.reason}
-                </small>
+                </HelpTip>
               </span>
             </label>
           ))}
         </fieldset>
         {form.template === "custom" && (
           <Field
+            helpDoc="kubernetes"
             label="YAML"
             hint={
               form.engine === "vap"
@@ -989,11 +999,11 @@ function GatekeeperPanel({
       {g && !g.installed && (
         <p className="muted">
           Not installed.
-          <span className="help-text">
+          <HelpTip as="span" doc="kubernetes">
             {" "}
             Gatekeeper enforces policies written in Rego and counts the running
             objects that break them.
-          </span>
+          </HelpTip>
         </p>
       )}
       {g?.installed && (

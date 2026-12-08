@@ -475,6 +475,7 @@ export function SilenceForm({
             />
           </Field>
           <Field
+            helpDoc="observe"
             label="Folder"
             hint="The silence applies to rules in this folder; General applies everywhere you may silence."
           >

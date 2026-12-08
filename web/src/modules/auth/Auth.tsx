@@ -660,6 +660,7 @@ export default function Auth({
                 />
               </Field>
               <Field
+                helpDoc="auth"
                 label="Password"
                 {...errs.field("password")}
                 hint={

@@ -158,6 +158,7 @@ export default function Containers({
       )}
       {!scoped && (
         <SectionTitle
+          helpDoc="containers"
           eyebrow="WORKLOADS"
           title="Containers"
           description="The things you run, and everything you need to keep them running."
@@ -473,6 +474,7 @@ export default function Containers({
         <Modal title="Pull an Image" onClose={() => setPull(false)}>
           <form onSubmit={pullImage}>
             <Field
+              helpDoc="containers"
               label="Image reference"
               hint="Private images use the credentials of a matching registry under Registries."
             >

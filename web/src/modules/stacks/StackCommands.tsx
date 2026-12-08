@@ -11,6 +11,7 @@ import {
   type StackConfiguration,
 } from "../../lib/api";
 import { commandActions, envToText, textToEnv } from "./commands";
+import { HelpTip } from "../../components/HelpTip";
 
 // StackCommands chooses, per action, between WeManageIt's Compose behaviour
 // and the Stack's own script in its working directory (mailcow's
@@ -55,13 +56,13 @@ export function StackCommands({
         A script runs any program on the Server, as the agent's user, with no
         input.
       </p>
-      <p className="help-text">
+      <HelpTip doc="stacks">
         A command runs without a shell in the working directory: a program such
         as ./update.sh or make, then its arguments. Environment is one KEY=value
         per line; a bao:// reference is resolved for each run and hidden in the
         output. Scripts run for the whole Stack; actions on chosen services use
         Compose.
-      </p>
+      </HelpTip>
       {!ready && (
         <p className="muted small">
           Set the working directory first. Until then every action uses Compose.
@@ -165,7 +166,12 @@ export function StackCommands({
                     {commandActions.find((a) => a.key === s.action)?.label}:{" "}
                     <code>{s.command}</code>
                   </span>
-                  {s.note && <small className="help-text"> {s.note}</small>}{" "}
+                  {s.note && (
+                    <HelpTip as="small" doc="stacks">
+                      {" "}
+                      {s.note}
+                    </HelpTip>
+                  )}{" "}
                   <Button
                     type="button"
                     onClick={() =>

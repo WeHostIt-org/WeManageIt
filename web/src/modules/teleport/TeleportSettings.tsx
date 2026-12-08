@@ -27,6 +27,7 @@ import {
   type TeleportSetup,
   type UseFor,
 } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 const states: Record<TeleportConnection["state"], [Tone, string]> = {
   connected: ["good", "Connected"],
@@ -95,9 +96,9 @@ export function TeleportSettings() {
           Connect Cluster
         </button>
       </div>
-      <p className="muted help-text">
+      <HelpTip doc="teleport" className="muted">
         Optional. Use Teleport for terminals, access requests and its audit log.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {list === null ? (
         !error && <LoadingPlaceholder label="Loading…" />
@@ -359,6 +360,7 @@ function ConnectionDialog({
         </fieldset>
         {form.identityMode === "tbot" ? (
           <Field
+            helpDoc="teleport"
             label="Identity path"
             hint="Where tbot writes the identity, on Core's machine or in its container."
           >
@@ -370,6 +372,7 @@ function ConnectionDialog({
           </Field>
         ) : (
           <Field
+            helpDoc="teleport"
             label="Identity file"
             hint={
               connection?.hasIdentity
@@ -397,9 +400,9 @@ function ConnectionDialog({
                 />
                 <span>
                   {label}
-                  <small className={why ? undefined : "help-text"}>
+                  <HelpTip as="small" doc="teleport" keep={!!why}>
                     {why ? why : hint}
-                  </small>
+                  </HelpTip>
                 </span>
               </label>
             );
@@ -408,6 +411,7 @@ function ConnectionDialog({
         {form.useTerminals && (
           <>
             <Field
+              helpDoc="teleport"
               label="Connect as"
               hint="As the signed-in user impersonates each person's own Teleport user, so Teleport's roles and recordings name them."
             >
@@ -426,6 +430,7 @@ function ConnectionDialog({
               </select>
             </Field>
             <Field
+              helpDoc="teleport"
               label="Match users by"
               hint="How a WeManageIt account finds its Teleport user."
             >
@@ -482,6 +487,7 @@ function ConnectionDialog({
         )}
         {form.useEvents && (
           <Field
+            helpDoc="teleport"
             label="Audit"
             hint="Every event goes to Observe; this picks what also goes to Audit."
           >
@@ -606,10 +612,10 @@ function NodesDialog({
   }
   return (
     <Modal title={"Nodes · " + connection.name} onClose={onClose} wide>
-      <p className="muted help-text">
+      <HelpTip doc="teleport" className="muted">
         Nodes match a Server by the <code>wemanageit/server</code> label, then
         by host name, then by address. Map one by hand to override that.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {nodes === null ? (
         <LoadingPlaceholder label="Loading…" />
@@ -735,10 +741,10 @@ function RulesDialog({
   return (
     <Modal title={"Approval Rules · " + connection.name} onClose={onClose} wide>
       <form onSubmit={save}>
-        <p className="muted help-text">
+        <HelpTip doc="teleport" className="muted">
           The first rule that fits a requested role or resource (such as{" "}
           <code>prod-*</code>) names the groups that approve it.
-        </p>
+        </HelpTip>
         {stale && (
           <p className="muted" role="status">
             The rules changed.{" "}
@@ -777,6 +783,7 @@ function RulesDialog({
                   />
                 </Field>
                 <Field
+                  helpDoc="teleport"
                   label="Groups"
                   hint={
                     groups.length

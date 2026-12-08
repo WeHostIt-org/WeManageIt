@@ -5,6 +5,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import type { Site } from "./Sites";
 import { tabKeys } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 const CodeEditor = lazy(() => import("../actions/CodeEditor"));
 const DiffView = lazy(() => import("../actions/DiffView"));
@@ -174,9 +175,9 @@ export default function Code({
         <div>
           <h1>Code</h1>
           <p>
-            <span className="help-text">
+            <HelpTip as="span" doc="websites">
               Changes join the same draft as content and images.{" "}
-            </span>
+            </HelpTip>
             {changed > 0 &&
               `${changed} file${changed === 1 ? "" : "s"} changed.`}
           </p>

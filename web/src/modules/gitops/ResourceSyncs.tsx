@@ -12,6 +12,7 @@ import {
 } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 type Sync = {
   id: string;
   name: string;
@@ -127,6 +128,7 @@ function SyncForm({
           />
         </Field>
         <Field
+          helpDoc="gitops"
           label="Git repository"
           hint="The repository holding your TOML resource files. Add it under Git repositories first."
         >
@@ -394,6 +396,7 @@ export default function ResourceSyncs() {
   return (
     <>
       <SectionTitle
+        helpDoc="gitops"
         eyebrow="DELIVERY"
         title="Resource Syncs"
         description="Your infrastructure as code — declared in Git, reviewed here, applied in order."
@@ -491,10 +494,10 @@ export default function ResourceSyncs() {
             }
           >
             No resource syncs yet.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="gitops">
               Declare resources in TOML files, commit them, then add a resource
               sync. Export TOML to start from your current configuration.
-            </span>
+            </HelpTip>
           </Empty>
         )}
       </div>
@@ -537,11 +540,11 @@ export default function ResourceSyncs() {
           <p className="editor-hint">
             Compose files may contain secrets, so review before committing.
           </p>
-          <p className="editor-hint help-text">
+          <HelpTip doc="gitops" className="editor-hint">
             Credentials and webhook secrets are never included. Add{" "}
             <span className="mono">#:schema {schema}</span> as the first line
             for editor autocomplete.
-          </p>
+          </HelpTip>
           <pre className="log-output">
             {exported || "# Nothing to export yet"}
           </pre>

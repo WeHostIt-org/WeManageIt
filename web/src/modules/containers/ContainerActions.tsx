@@ -43,6 +43,7 @@ import {
   type User,
 } from "../../lib/api";
 import { Field, Modal } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 
 // Target is the one container these actions act on.
 export type ActionTarget = {
@@ -697,10 +698,10 @@ export default function ContainerActions({
           }}
         >
           <form onSubmit={duplicate}>
-            <p className="muted help-text">
+            <HelpTip doc="containers" className="muted">
               Creates a new container with the same image and full
               configuration.
-            </p>
+            </HelpTip>
             <p className="muted">
               Named volumes and bind mounts are shared with {target.name};
               anonymous volumes start empty.
@@ -759,6 +760,7 @@ export default function ContainerActions({
         >
           <form onSubmit={runCommand}>
             <Field
+              helpDoc="containers"
               label="Command"
               hint="Runs once without a terminal, like docker exec. Output and the exit status are saved in Executions."
             >

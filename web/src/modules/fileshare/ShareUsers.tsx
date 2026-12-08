@@ -32,6 +32,7 @@ import {
   type SignInProvider,
 } from "./model";
 import "./fileshare.css";
+import { HelpTip } from "../../components/HelpTip";
 
 type Created = {
   user?: ShareUser;
@@ -97,6 +98,7 @@ export default function ShareUsers() {
   return (
     <>
       <SectionTitle
+        helpDoc="fileshare"
         eyebrow="FILE SHARING"
         title="Share Users"
         description="Accounts that reach only the shares granted to them. They also appear in Identity & Access → Users with the Share User tag."
@@ -166,10 +168,10 @@ export default function ShareUsers() {
               )
             }
           >
-            <span className="help-text">
+            <HelpTip as="span" doc="fileshare">
               Share Users are people outside your organisation who reach only
               the shares you grant them.
-            </span>
+            </HelpTip>
           </Empty>
         ) : (
           <TableWrap>
@@ -269,10 +271,10 @@ export default function ShareUsers() {
             </table>
           </TableWrap>
         )}
-        <div className="panel-note help-text">
+        <HelpTip as="div" doc="fileshare" className="panel-note">
           Expired Share Users are suspended, never removed. Membership of a
           directory group with access can create Share Users on first sign-in.
-        </div>
+        </HelpTip>
       </Panel>
       {(creating || editing) && (
         <ShareUserDialog
@@ -663,10 +665,10 @@ function ShareUserDialog({
               />
               <span>
                 Self-Service
-                <small className="help-text">
+                <HelpTip as="small" doc="fileshare">
                   They may change their password, add or revoke keys and set a
                   file access password on the File Share page
-                </small>
+                </HelpTip>
               </span>
             </label>
           </>
@@ -689,7 +691,7 @@ function ShareUserDialog({
                   ))}
                 </select>
               </Field>
-              <Field label="Directory Account" hint={found}>
+              <Field helpDoc="fileshare" label="Directory Account" hint={found}>
                 <input
                   className="mono"
                   value={account}
@@ -699,10 +701,10 @@ function ShareUserDialog({
               </Field>
               {expiresField}
             </div>
-            <p className="fs-callout info help-text">
+            <HelpTip doc="fileshare" className="fs-callout info">
               Protocols check the directory password live. SMB cannot, so it
               needs a file access password.
-            </p>
+            </HelpTip>
           </>
         )}
         {kind === "sso" && !user && (
@@ -724,6 +726,7 @@ function ShareUserDialog({
                 </select>
               </Field>
               <Field
+                helpDoc="fileshare"
                 label="Email"
                 hint="Linked at their first sign-in with this provider"
               >
@@ -735,11 +738,11 @@ function ShareUserDialog({
               </Field>
               {expiresField}
             </div>
-            <p className="fs-callout info help-text">
+            <HelpTip doc="fileshare" className="fs-callout info">
               They sign in to the File Share page with SSO. For SFTP, WebDAV or
               FTPS they create a file access password or add an SSH key on{" "}
               <strong>My Access</strong>, after a fresh SSO sign-in.
-            </p>
+            </HelpTip>
           </>
         )}
         {!user && (
@@ -782,9 +785,9 @@ function ShareUserDialog({
           </fieldset>
         )}
         <div className="form-actions">
-          <span className="muted help-text">
+          <HelpTip as="span" doc="fileshare" className="muted">
             They cannot open the main WeManageIt app and have no role in it.
-          </span>
+          </HelpTip>
           <button type="button" onClick={onClose}>
             Cancel
           </button>

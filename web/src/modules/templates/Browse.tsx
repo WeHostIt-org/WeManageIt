@@ -10,6 +10,7 @@ import {
   type Parameter,
   type Template,
 } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 // Offer is a template people can deploy, and the catalog it comes from
 // (none for administrators deploying directly).
@@ -71,9 +72,9 @@ export default function Browse({
         {offers.length === 0 ? (
           <div className="quiet-state">
             <strong>No applications to deploy</strong>
-            <p className="help-text">
+            <HelpTip doc="templates">
               Administrators publish catalogs you can deploy from.
-            </p>
+            </HelpTip>
           </div>
         ) : (
           <ul className="app-list">
@@ -145,7 +146,7 @@ export function ParameterField({
   switch (p.type) {
     case "select":
       return (
-        <Field label={p.label} hint={hint}>
+        <Field helpDoc="templates" label={p.label} hint={hint}>
           <select
             value={value}
             required={p.required}
@@ -173,7 +174,7 @@ export function ParameterField({
       );
     default:
       return (
-        <Field label={p.label} hint={hint}>
+        <Field helpDoc="templates" label={p.label} hint={hint}>
           <input
             type={
               p.type === "password"
@@ -279,6 +280,7 @@ function DeployDialog({
             </Field>
             {t.kind === "kubernetes" && (
               <Field
+                helpDoc="templates"
                 label="Namespace"
                 hint="Created when missing. Defaults to the application name."
               >

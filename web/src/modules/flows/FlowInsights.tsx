@@ -18,6 +18,7 @@ import {
   type Period,
 } from "./insights";
 import "./insights.css";
+import { HelpTip } from "../../components/HelpTip";
 
 const periodKey = "wmi.flows.insights.period";
 
@@ -230,11 +231,16 @@ export function SavedTimeField({
           />
           <span className="muted">minutes</span>
         </div>
-        <small id={id + "-hint"} className={flowId ? "help-text" : undefined}>
+        <HelpTip
+          as="small"
+          doc="flows.insights"
+          keep={!flowId}
+          id={id + "-hint"}
+        >
           {flowId
             ? "How long this would take someone by hand, for each successful run. Empty leaves this Flow out of time saved."
             : "Save the Flow first."}
-        </small>
+        </HelpTip>
       </div>
       {status.error && (
         <p className="error small" role="alert">

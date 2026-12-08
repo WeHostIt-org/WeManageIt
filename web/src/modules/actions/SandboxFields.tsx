@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { api, message, type Environment } from "../../lib/api";
+import { HelpTip } from "../../components/HelpTip";
 
 export type Sandbox = {
   mode?: "" | "process" | "container";
@@ -48,6 +49,7 @@ export function SandboxFields({
     <div className="sandbox-fields">
       <div className="form-grid">
         <Field
+          helpDoc="actions"
           label="Sandbox"
           hint={
             mode === "process"
@@ -81,6 +83,7 @@ export function SandboxFields({
         </Field>
         {mode && (
           <Field
+            helpDoc="actions"
             label="Network"
             hint={
               value.network === "none"
@@ -107,6 +110,7 @@ export function SandboxFields({
         <>
           {value.network === "allowlist" && (
             <Field
+              helpDoc="actions"
               label="Allowed hosts"
               hint="Host names or addresses, optionally with a port. Core's API is always allowed."
             >
@@ -146,6 +150,7 @@ export function SandboxFields({
           </div>
           <div className="form-grid sandbox-limits">
             <Field
+              helpDoc="actions"
               label="Memory (MB)"
               hint={
                 mode === "process"
@@ -186,6 +191,7 @@ export function SandboxFields({
                   />
                 </Field>
                 <Field
+                  helpDoc="actions"
                   label="Container runtime"
                   hint="Such as runsc (gVisor); empty uses the Server's default."
                 >
@@ -313,10 +319,10 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
               Require a sandbox for every run: Actions without one, and without
               a default, do not run
             </label>
-            <p className="muted help-text">
+            <HelpTip doc="actions" className="muted">
               Actions with their own sandbox use it instead of the default. SQL
               and SSH Actions are never sandboxed.
-            </p>
+            </HelpTip>
             {fallback !== null && (
               <Field
                 label="Default Docker Server for Container Runtimes"
@@ -340,7 +346,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
               </Field>
             )}
             {fallback !== null && (
-              <p className="muted help-text">
+              <HelpTip doc="actions" className="muted">
                 In-app upgrades replace Core only. Update the bundled runner on
                 Core&apos;s host with{" "}
                 <code>
@@ -348,7 +354,7 @@ export function IsolationDialog({ onClose }: { onClose: () => void }) {
                   runner
                 </code>
                 .
-              </p>
+              </HelpTip>
             )}
           </>
         )}

@@ -21,6 +21,7 @@ import RecoveryMedia from "./RecoveryMedia";
 import RestoreWizard from "./RestoreWizard";
 import type { RecoveryItem } from "./types";
 import "./recovery.css";
+import { HelpTip } from "../../../components/HelpTip";
 
 const testTone = (s: string) =>
   s === "passed" ? "good" : s === "failed" ? "bad" : s ? "warn" : "unknown";
@@ -131,9 +132,9 @@ export default function RecoveryPage({
         <Panel
           title="Containers and Machines"
           meta={
-            <span className="help-text">
+            <HelpTip as="span" doc="backups.recovery">
               Restore to the same or another Server, or to new hardware
-            </span>
+            </HelpTip>
           }
           flush
         >

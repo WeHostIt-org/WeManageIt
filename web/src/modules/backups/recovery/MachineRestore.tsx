@@ -11,6 +11,7 @@ import type {
   RecoveryDisk,
   RecoveryItem,
 } from "./types";
+import { HelpTip } from "../../../components/HelpTip";
 
 export type MachineTarget = {
   environmentId: string;
@@ -87,6 +88,7 @@ export function MachineTargetFields({
     <div className="rc-target">
       <div className="form-grid">
         <Field
+          helpDoc="backups.recovery"
           label="Recovery Server"
           hint="The machine booted from recovery media, enrolled with a recovery command. Not the machine's own running agent."
         >
@@ -112,10 +114,10 @@ export function MachineTargetFields({
       {candidates.length === 0 && (
         <p className="muted">
           No other Server is connected.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="backups.recovery">
             Create a recovery command under Recovery media and run it in a live
             system on the machine.
-          </span>
+          </HelpTip>
         </p>
       )}
       <ErrorBox error={error} />

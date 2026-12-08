@@ -356,6 +356,7 @@ export function ReferencePicker({
             </ul>
             {keys && secret && !typed && (
               <Field
+                helpDoc="connections"
                 label="Key"
                 hint={`Version ${keys.version} of ${keys.path}`}
               >

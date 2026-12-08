@@ -19,6 +19,7 @@ import {
 } from "./model";
 import { LogView } from "./LogView";
 import { formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const tone = (job: Job) =>
   job.resolvedAt
@@ -306,10 +307,10 @@ export function JobDialog({
                     </button>
                   </div>
                 )}
-                <small className="muted help-text">
+                <HelpTip as="small" doc="jobs" className="muted">
                   Resolving keeps the run's outcome; it marks the failure as
                   handled.
-                </small>
+                </HelpTip>
               </section>
             )}
             {!active(job) && (

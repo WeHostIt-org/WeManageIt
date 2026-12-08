@@ -18,6 +18,7 @@ import type { Frame, Range } from "./pages/api";
 import { useProfilesStatus } from "./profiles/api";
 import { objectFilters, profilesHash } from "./profiles/state";
 import { currentEdition, detailServed, serves } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 // useDeploys reads deploy annotations for the objects, again whenever the
 // range or tick changes.
@@ -327,10 +328,10 @@ export function RelatedDialog({
         </p>
       ) : (
         <>
-          <p className="muted help-text">
+          <HelpTip doc="observe" className="muted">
             {currentEdition().product} labels this data with the object it came
             from.
-          </p>
+          </HelpTip>
           <RelatedLinks ref_={ref_} range={range} onFollow={onClose} />
           <h3>Recent Deploys</h3>
           <DeployList items={deploys.annotations} error={deploys.error} />

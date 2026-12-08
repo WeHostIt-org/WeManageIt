@@ -32,6 +32,7 @@ import { LiveForm, Pairs, useLiveForm, useLoad, Viz } from "./common";
 import { newTarget, nextRefId, QueryEditor } from "./QueryEditors";
 import { currentEdition, serves } from "../../../lib/edition";
 import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 export type RuleInput = {
   title: string;
@@ -927,6 +928,7 @@ export function RuleEditor({
               </select>
             </Field>
             <Field
+              helpDoc="observe"
               label="Group"
               hint="Rules in a group are evaluated together, in order."
             >
@@ -960,9 +962,9 @@ export function RuleEditor({
         <Panel
           title="2. Queries and Expressions"
           meta={
-            <span className="help-text">
+            <HelpTip as="span" doc="observe">
               The condition decides when the rule fires
-            </span>
+            </HelpTip>
           }
         >
           {r.queries.map((q, i) =>
@@ -1102,6 +1104,7 @@ export function RuleEditor({
                 />
               </Field>
               <Field
+                helpDoc="observe"
                 label="Keep firing for"
                 hint="Keeps firing this long after the condition clears."
               >

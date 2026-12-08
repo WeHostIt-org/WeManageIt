@@ -33,6 +33,7 @@ import {
 } from "./templatesModel";
 import "./notify.css";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 // Templates (docs/NOTIFICATIONS.md#templates): what Channels receive, per
 // event type (or glob) and format, as approved in the N8 mockups.
@@ -554,6 +555,7 @@ function Editor({
               />
             </Field>
             <Field
+              helpDoc="notify"
               label="Body"
               hint="Left empty, a part keeps the standard text. Functions: markdownEscape, severityIcon, ago, list, table, truncate, upper, lower, default, json."
             >
@@ -583,9 +585,9 @@ function Editor({
                     </button>
                   ))}
                 </span>
-                <small className="muted help-text">
+                <HelpTip as="small" doc="notify" className="muted">
                   From the preview event, inserted where the cursor is.
-                </small>
+                </HelpTip>
               </div>
             )}
             {saved && (
@@ -691,9 +693,9 @@ function Rendered({ format, p }: { format: Format; p: Preview }) {
               ",\n  …\n}",
             )}
           </pre>
-          <p className="muted notify-small help-text">
+          <HelpTip doc="notify" className="muted notify-small">
             The title and body fields of the JSON the webhook receives.
-          </p>
+          </HelpTip>
         </>
       );
       break;
