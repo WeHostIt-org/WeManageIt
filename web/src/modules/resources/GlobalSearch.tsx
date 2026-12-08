@@ -57,6 +57,7 @@ import {
 } from "../search/parts";
 import "../search/search.css";
 import { searchEverythingEvent } from "../../lib/searchEverything";
+import { labelVisible, pageOfLabel, sectionView } from "../../lib/sections";
 
 export type { Destination };
 
@@ -166,7 +167,13 @@ export default function GlobalSearch({
       .catch(() => setIndex({ pages: [], settings: [], docs: [] }));
     if (!remote) return;
     void searchGet<SearchCommands>("/search/commands")
-      .then((c) => setCommands(c.commands))
+      .then((c) =>
+        setCommands(
+          c.commands.filter(
+            (x) => !x.page || pages.includes(x.page) || !pageOfLabel(x.page),
+          ),
+        ),
+      )
       .catch(() => setCommands([]));
     void searchGet<SavedSearchList>("/search/saved")
       .then((s) => setPinned(s.items.filter((i) => i.pinned)))
@@ -193,7 +200,16 @@ export default function GlobalSearch({
           path,
           ctl.signal,
         );
-        setFound(isLegacy(r) ? fromLegacy(r) : r);
+        const results = isLegacy(r) ? fromLegacy(r) : r;
+        // Results that list on a page the person hid are left out
+        // (lib/sections.ts).
+        const view = sectionView();
+        setFound({
+          ...results,
+          groups: (results.groups ?? []).filter((g) =>
+            labelVisible(view, g.label),
+          ),
+        });
         setError("");
       } catch (e) {
         if (ctl.signal.aborted) return;

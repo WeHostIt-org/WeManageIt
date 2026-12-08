@@ -1,0 +1,228 @@
+// Sections are the workspaces and their pages a person can hide (Your
+// Account, Sections) and an administrator can lock (Identity & Access,
+// Sections): Always Shown, Always Hidden or User's Choice. The catalogue
+// comes from pageAreas (lib/workspaces.ts), the one list of workspaces and
+// their pages, so a new page is covered without a change here. Core keeps
+// the choices and locks (internal/sections) and sends them with /me, and
+// keeps notifications from hidden sections away, except critical ones.
+// Hiding is a preference, not a permission.
+import { useEffect, useState } from "react";
+import { api } from "./api";
+import {
+  areaIds,
+  pageAreas,
+  workspaceAreas,
+  type Page,
+  type WorkspaceArea,
+} from "./workspaces";
+import {
+  applySidebarCollapsed,
+  sidebarEvent,
+  storedSidebarCollapsed,
+} from "./sidebar";
+
+export type SectionMode = "shown" | "hidden" | "choice";
+export type SectionLock = {
+  mode: "shown" | "hidden";
+  // user, group, instance, workspace (its workspace is Always Hidden) or
+  // page (a page in it is Always Shown).
+  source: string;
+  name?: string;
+  conflict?: boolean;
+};
+export type SectionView = {
+  hidden: string[];
+  sidebarCollapsed: boolean;
+  locks: Record<string, SectionLock>;
+};
+export type SectionPolicy = {
+  scope: "instance" | "group" | "user";
+  scopeId: string;
+  scopeName?: string;
+  section: string;
+  mode: SectionMode;
+};
+
+/** A page's part of its section name: "Alert rules" is alert-rules. */
+export const pageSlug = (p: string) =>
+  p
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** The section a workspace is: its id, such as observe. */
+export const areaSection = (a: WorkspaceArea) => areaIds[a];
+
+/** The section a page is: workspace/page, such as observe/alert-rules.
+ * Settings is in no section and can never be hidden. */
+export function pageSection(p: Page): string {
+  if (p === "Settings") return "";
+  return areaIds[pageAreas[p]] + "/" + pageSlug(p);
+}
+
+export type SectionEntry = {
+  area: WorkspaceArea;
+  key: string;
+  pages: { page: Page; key: string }[];
+};
+
+/** Every workspace with its pages, in the order the app lists them. */
+export function sectionCatalogue(
+  pages: readonly Page[] = Object.keys(pageAreas) as Page[],
+): SectionEntry[] {
+  return workspaceAreas
+    .map((area) => ({
+      area,
+      key: areaSection(area),
+      pages: pages
+        .filter((p) => p !== "Settings" && pageAreas[p] === area)
+        .map((page) => ({ page, key: pageSection(page) })),
+    }))
+    .filter((e) => e.pages.length > 0);
+}
+
+export const emptyView: SectionView = {
+  hidden: [],
+  sidebarCollapsed: false,
+  locks: {},
+};
+
+/** Whether a section shows: a page hides with its workspace, and a lock
+ * beats the person's own choice (internal/sections Effective.Visible). */
+export function visible(view: SectionView, key: string): boolean {
+  if (!key) return true;
+  const [ws, page] = key.split("/");
+  if (page !== undefined && !visible(view, ws)) return false;
+  const lock = view.locks[key];
+  if (lock) return lock.mode === "shown";
+  if (page !== undefined && view.locks[ws]?.mode === "hidden") return false;
+  return !view.hidden.includes(key);
+}
+
+/** The lock that decides a section, its own or its workspace's. */
+export function lockOf(
+  view: SectionView,
+  key: string,
+): SectionLock | undefined {
+  const ws = key.split("/")[0];
+  return (
+    view.locks[key] ??
+    (view.locks[ws]?.mode === "hidden" ? view.locks[ws] : undefined)
+  );
+}
+
+/** Whether an administrator hid the page (or its workspace). */
+export const adminHidden = (view: SectionView, key: string) =>
+  !!key && lockOf(view, key)?.mode === "hidden";
+
+/** Whether a page shows in navigation, search and widgets. */
+export const pageVisible = (view: SectionView, p: Page) =>
+  visible(view, pageSection(p));
+
+/** Words for a lock, as Your Account shows it. */
+export function lockReason(lock: SectionLock): string {
+  const what =
+    lock.mode === "shown" ? "Always shown" : "Hidden by your administrator";
+  switch (lock.source) {
+    case "user":
+      return what + " for you";
+    case "group":
+      return (
+        what +
+        " for " +
+        (lock.name?.includes(",") ? "your groups " : "your group ") +
+        lock.name +
+        (lock.conflict ? " (your groups disagree; shown wins)" : "")
+      );
+    case "instance":
+      return what + " for everyone";
+    case "workspace":
+      return "Hidden by your administrator with its workspace";
+    case "page":
+      return "Always shown, because a page in it is";
+    default:
+      return what;
+  }
+}
+
+// The view in effect, shared by the app. It starts from what /me sent.
+let current: SectionView = {
+  ...emptyView,
+  sidebarCollapsed: storedSidebarCollapsed(),
+};
+const sectionsEvent = "wmi-sections";
+
+export const sectionView = () => current;
+
+export function setSectionView(v: SectionView) {
+  current = {
+    hidden: v.hidden ?? [],
+    sidebarCollapsed: !!v.sidebarCollapsed,
+    locks: v.locks ?? {},
+  };
+  // The account's choice wins over this browser's copy.
+  if (current.sidebarCollapsed !== storedSidebarCollapsed())
+    applySidebarCollapsed(current.sidebarCollapsed);
+  window.dispatchEvent(new Event(sectionsEvent));
+}
+
+/** Saves the person's own choices and applies them. */
+export async function saveSections(prefs: {
+  hidden: string[];
+  sidebarCollapsed: boolean;
+}) {
+  const v = await api<SectionView>("/me/sections", "PUT", prefs);
+  setSectionView(v);
+  return v;
+}
+
+/** Collapses or expands the sidebar now, and saves it to the account. A
+ * failed save keeps it for this browser. */
+export function setSidebarCollapsed(collapsed: boolean) {
+  applySidebarCollapsed(collapsed);
+  current = { ...current, sidebarCollapsed: collapsed };
+  window.dispatchEvent(new Event(sectionsEvent));
+  void api<SectionView>("/me/sections", "PUT", {
+    hidden: current.hidden,
+    sidebarCollapsed: collapsed,
+  }).catch(() => {});
+}
+
+/** The view in effect, drawn again when it changes. */
+export function useSectionView() {
+  const [v, setV] = useState(sectionView);
+  useEffect(() => {
+    const update = () => setV(sectionView());
+    window.addEventListener(sectionsEvent, update);
+    window.addEventListener(sidebarEvent, update);
+    return () => {
+      window.removeEventListener(sectionsEvent, update);
+      window.removeEventListener(sidebarEvent, update);
+    };
+  }, []);
+  return v;
+}
+
+// The pages this person's navigation offers (their role and the edition),
+// set by App, so the Sections settings list only what they could see.
+let offered: Page[] = [];
+export const setOfferedPages = (pages: Page[]) => {
+  offered = pages;
+};
+export const offeredPages = () => offered;
+
+/** The page a search result type lists on, by its label ("Compose
+ * stacks", "Servers"), when one has that name. */
+export function pageOfLabel(label: string): Page | undefined {
+  const l = label.trim().toLowerCase();
+  return (Object.keys(pageAreas) as Page[]).find(
+    (p) => p !== "Settings" && p.toLowerCase() === l,
+  );
+}
+
+/** Whether search results of a type show: not when they list on a page
+ * the person does not see. */
+export const labelVisible = (view: SectionView, label: string) => {
+  const p = pageOfLabel(label);
+  return !p || pageVisible(view, p);
+};

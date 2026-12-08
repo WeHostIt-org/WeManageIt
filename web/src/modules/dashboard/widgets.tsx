@@ -24,6 +24,7 @@ import type { Data, Result, Widget } from "./model";
 import { poll } from "../../lib/poll";
 import { serves, type Edition } from "../../lib/edition";
 import { formatFields } from "../../lib/datetime";
+import { visible, type SectionView } from "../../lib/sections";
 
 // Context is what a widget is given: its own settings, the reads it
 // uses, and ways to act.
@@ -869,3 +870,16 @@ export const widgetModules: Record<string, string[]> = {
 /** widgetServed reports whether the edition shows a widget type. */
 export const widgetServed = (e: Edition, type: string) =>
   (widgetModules[type] ?? []).every((m) => serves(e, m));
+
+// The section a widget's data comes from (lib/sections.ts): someone who
+// hid it sees a note in the widget's place instead of its data.
+export const widgetSections: Record<string, string> = {
+  verdict: "status",
+  monitors: "status/monitors",
+  approvals: "automation/approvals",
+  servers: "infrastructure/environments",
+};
+
+/** widgetHidden reports whether the person hid a widget type's section. */
+export const widgetHidden = (view: SectionView, type: string) =>
+  !!widgetSections[type] && !visible(view, widgetSections[type]);

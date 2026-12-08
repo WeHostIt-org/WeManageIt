@@ -15,6 +15,7 @@ import {
   setThemeColor,
   withHost,
 } from "../lib/appearance";
+import { setSidebarAttribute, storedSidebarCollapsed } from "../lib/sidebar";
 
 try {
   let stored: string | null = null;
@@ -43,6 +44,13 @@ try {
   setThemeColor(document, canvasColour(r));
 } catch {
   // The app applies the preference when it starts.
+}
+
+// The collapsed sidebar (lib/sidebar.ts), before the first paint too.
+try {
+  setSidebarAttribute(document.documentElement, storedSidebarCollapsed());
+} catch {
+  // The app applies it when it starts.
 }
 
 // The pixel wordmark font (graphite.css) is wanted by the sidebar, the boot

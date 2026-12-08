@@ -1,0 +1,90 @@
+import { assert, test } from "../modules/observe/lib/testing";
+import {
+  adminHidden,
+  lockReason,
+  pageSection,
+  pageSlug,
+  sectionCatalogue,
+  visible,
+  type SectionView,
+} from "./sections";
+import { pageAreas, type Page } from "./workspaces";
+
+test("every page has its own section name", () => {
+  const seen = new Set<string>();
+  for (const p of Object.keys(pageAreas) as Page[]) {
+    const key = pageSection(p);
+    assert.match(key, /^[a-z0-9-]{1,60}\/[a-z0-9-]{1,60}$/, p);
+    assert.ok(!seen.has(key), key + " is used twice");
+    seen.add(key);
+  }
+  assert.equal(pageSection("Settings"), "");
+  assert.equal(pageSlug("Identity & access"), "identity-access");
+  assert.equal(pageSection("Alert rules"), "observe/alert-rules");
+});
+
+// Core maps its event types to these sections (internal/sections
+// eventSections); each must still name a page or workspace here.
+test("the sections Core maps notifications to exist", () => {
+  const known = new Set(
+    sectionCatalogue().flatMap((e) => [e.key, ...e.pages.map((p) => p.key)]),
+  );
+  for (const s of [
+    "infrastructure/monitoring",
+    "infrastructure/environments",
+    "infrastructure/containers",
+    "infrastructure/compose-stacks",
+    "infrastructure/image-updates",
+    "infrastructure/docker-swarm",
+    "infrastructure/proxmox",
+    "security-access/vulnerabilities",
+    "security-access/compliance",
+    "security-access/fail2ban",
+    "backup-recovery/backups",
+    "status/monitors",
+    "incidents/incidents",
+    "observe/alert-rules",
+    "observe/data-sources",
+    "observe/snapshots",
+    "automation",
+    "automation/change-calendar",
+    "automation/ai-usage",
+    "automation/executions",
+    "automation/procedures",
+    "automation/runbooks",
+    "automation/approvals",
+    "automation/flows",
+    "overview/cost",
+    "notifications/sources",
+    "integrations",
+  ])
+    assert.ok(known.has(s), s);
+});
+
+test("locks beat the person's choice; a page hides with its workspace", () => {
+  const view: SectionView = {
+    hidden: ["websites", "observe/traces", "status"],
+    sidebarCollapsed: false,
+    locks: {
+      status: { mode: "shown", source: "instance" },
+      "backup-recovery": { mode: "hidden", source: "group", name: "Finance" },
+    },
+  };
+  assert.equal(visible(view, "websites/sites"), false);
+  assert.equal(visible(view, "observe/traces"), false);
+  assert.equal(visible(view, "observe/explore"), true);
+  assert.equal(visible(view, "status"), true);
+  assert.equal(visible(view, "backup-recovery/backups"), false);
+  assert.equal(adminHidden(view, "backup-recovery/backups"), true);
+  assert.equal(adminHidden(view, "websites/sites"), false);
+  assert.equal(visible(view, ""), true);
+  assert.equal(
+    lockReason({
+      mode: "shown",
+      source: "group",
+      name: "A, B",
+      conflict: true,
+    }),
+    "Always shown for your groups A, B (your groups disagree; shown wins)",
+  );
+});
