@@ -134,20 +134,34 @@ func TestKubernetesGitOps(t *testing.T) {
 	k.Put(live)
 	var hook struct{ Path, Secret string }
 	f.decode(f.call(dev, "GET", base+"/gitops/"+saved.ID+"/hook", nil, 200), &hook)
-	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_git_syncs SET last_check=now()-interval '1 minute'`)
-	req, _ := http.NewRequest("POST", f.srv.URL+hook.Path, strings.NewReader(`{"ref":"refs/heads/main"}`))
-	req.Header.Set("X-WMI-Token", hook.Secret)
-	res, err := http.DefaultClient.Do(req)
-	if err != nil || res.StatusCode != 200 {
-		t.Fatalf("hook %v %v", err, res.StatusCode)
+	// The loop started above keeps checking the deployment; its checks do
+	// not count against the webhook, so a push right after one still syncs.
+	callHook := func() int {
+		t.Helper()
+		req, _ := http.NewRequest("POST", f.srv.URL+hook.Path, strings.NewReader(`{"ref":"refs/heads/main"}`))
+		req.Header.Set("X-WMI-Token", hook.Secret)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("hook %v", err)
+		}
+		res.Body.Close()
+		return res.StatusCode
 	}
-	res.Body.Close()
+	if code := callHook(); code != 200 {
+		t.Fatalf("hook %d", code)
+	}
 	if k.Get("v1", "ConfigMap", "shop", "web-config")["data"].(map[string]any)["MODE"] != "two" {
 		t.Fatal("the webhook sync did not re-apply")
 	}
+	// A delivery within the window of the last one is still refused. The
+	// window is restarted here so a slow sync above cannot use it up.
+	f.app.Audit.DB.Exec(f.ctx, `UPDATE kube_git_syncs SET hook_at=now()`)
+	if code := callHook(); code != 429 {
+		t.Fatalf("repeated hook %d", code)
+	}
 	bad, _ := http.NewRequest("POST", f.srv.URL+hook.Path, nil)
 	bad.Header.Set("X-WMI-Token", "nope")
-	res, _ = http.DefaultClient.Do(bad)
+	res, _ := http.DefaultClient.Do(bad)
 	if res.StatusCode != 404 {
 		t.Fatalf("bad token %d", res.StatusCode)
 	}
