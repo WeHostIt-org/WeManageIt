@@ -215,7 +215,7 @@ export function MyNotifications() {
           >
             <div className="notify-my-methods">
               {methods?.length === 0 && (
-                <p className="muted notify-small">
+                <p className="muted">
                   No contact methods yet. Your inbox works without one.
                 </p>
               )}

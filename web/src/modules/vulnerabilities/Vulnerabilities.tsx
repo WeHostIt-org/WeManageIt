@@ -815,7 +815,8 @@ function Findings({
           </TableWrap>
           <div className="toolbar">
             <span className="muted">
-              Showing {items.length} of {total}
+              Showing {items.length.toLocaleString()} of{" "}
+              {total.toLocaleString()}
             </span>
             {items.length < total && (
               <button onClick={() => void load(items.length)}>Show More</button>

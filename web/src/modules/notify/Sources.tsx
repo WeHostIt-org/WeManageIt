@@ -277,13 +277,15 @@ function SourceList({ user, presets }: { user: User; presets: Preset[] }) {
         </p>
       )}
       <div className="toolbar notify-filters">
-        <input
-          type="search"
-          aria-label="Filter sources"
-          placeholder="Filter Sources"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+        <label>
+          Search{" "}
+          <input
+            type="search"
+            placeholder="Filter Sources"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </label>
         <label>
           Kind{" "}
           <select value={kind} onChange={(e) => setKind(e.target.value)}>

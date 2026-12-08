@@ -1037,6 +1037,20 @@
   gap: var(--space-16);
   max-width: 44rem;
 }
+/* A setup card's contents stack with one even gap: the intro or last
+   test, then its button (Connect and Not Connected cards of every
+   integration). Text wraps inside the card. */
+.plugin-setup > .rpanel-body {
+  display: grid;
+  gap: var(--space-12);
+  justify-items: start;
+}
+.plugin-setup > .rpanel-body > :is(p, div, form) {
+  justify-self: stretch;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .plugin-setup-intro {
   margin: 0;
   color: var(--secondary);
@@ -1275,6 +1289,14 @@ th code,
   margin: 0;
   font-size: var(--text-detail);
   font-weight: 600;
+}
+/* A heading between blocks opens a new section: more room above it than
+   between a heading and its own content. */
+.plugin-blocks > .plugin-block-heading:not(:first-child) {
+  margin-top: var(--space-12);
+}
+.plugin-blocks > .plugin-error {
+  margin: 0;
 }
 .plugin-callout {
   display: grid;

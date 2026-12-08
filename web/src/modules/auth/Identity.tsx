@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { LogOut } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { currentEdition, serves, useEdition } from "../../lib/edition";
+import { titleCase } from "../../lib/workspaces";
 import { ErrorBox, Field, Modal, SectionTitle } from "../../components/ui";
 import {
   Ago,
@@ -301,7 +302,7 @@ export default function Identity() {
           { id: "policy", label: "Security Policy" },
           ...pluginTabs.map((c) => ({
             id: "plugin:" + c.plugin,
-            label: c.label,
+            label: titleCase(c.label),
           })),
           { id: "inspector", label: "Who Can Access" },
         ]}

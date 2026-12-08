@@ -435,21 +435,21 @@ function RetentionForm({
             .catch((err) => setError(message(err)));
         }}
       >
-        <div className="ox-grid">
-          {field("rawDays", "Raw metric samples (days)", "Up to 400")}
+        <div className="ox-grid ox-fields">
+          {field("rawDays", "Raw Metric Samples (Days)", "Up to 400")}
           {field(
             "fiveMinDays",
-            "5-minute rollups (days)",
+            "5-Minute Rollups (Days)",
             "At least the raw days",
           )}
           {field(
             "hourDays",
-            "Hourly rollups (days)",
+            "Hourly Rollups (Days)",
             "At least the 5-minute days",
           )}
-          {field("logDays", "Logs (days)", "Up to 400")}
-          {field("traceDays", "Traces (days)", "Up to 90")}
-          <Field label="Default agent log collection">
+          {field("logDays", "Logs (Days)", "Up to 400")}
+          {field("traceDays", "Traces (Days)", "Up to 90")}
+          <Field label="Default Agent Log Collection">
             <select
               value={agentLogs}
               onChange={(e) => setAgentLogs(e.target.value)}

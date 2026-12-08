@@ -73,7 +73,7 @@ export default function SSHServers({
     agents.find((a) => a.id === id)?.name ?? "Unknown Server";
   return (
     <section className="fleet-keys" aria-label="SSH Servers">
-      <div className="panel-heading">
+      <div className="fleet-keys-head">
         <h2>SSH Servers</h2>
         <button className="primary" onClick={() => setEdit("new")}>
           <Plus size={16} aria-hidden="true" />

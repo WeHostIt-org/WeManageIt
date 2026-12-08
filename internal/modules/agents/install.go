@@ -288,9 +288,9 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	token := base64.RawURLEncoding.EncodeToString(key)
 	label := in.Name
 	if label == "" {
-		label = "any host"
+		label = "Any Host"
 	}
-	keyName := "Install command: " + label
+	keyName := "Install Command: " + label
 	if in.Method == "recovery" {
 		keyName = "Recovery: " + label
 	}

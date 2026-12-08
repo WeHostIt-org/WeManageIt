@@ -44,7 +44,7 @@ Every browser page has **Open in Explore**, which carries its query over.
 
 Each 5-minute and hourly rollup keeps the bucket's last value, minimum, maximum, sum and count, so `max_over_time`, `min_over_time`, `sum_over_time`, `count_over_time` and `avg_over_time` give the same answer over old, rolled-up ranges as over raw data (other functions read the last value).
 
-Retention is set under **Observe → Telemetry Storage → Retention**: raw samples up to 400 days, each rollup at least as long as the one before, logs up to 400 days and traces up to 90. The same form sets the **Default agent log collection** (warnings and errors, everything, or off). Data is kept in Postgres in partitions that are dropped whole, so retention never slows the database. Retention applies to the Postgres store; engines keep their own.
+Retention is set under **Observe → Telemetry Storage → Retention**: raw samples up to 400 days, each rollup at least as long as the one before, logs up to 400 days and traces up to 90. The same form sets the **Default Agent Log Collection** (warnings and errors, everything, or off). Data is kept in Postgres in partitions that are dropped whole, so retention never slows the database. Retention applies to the Postgres store; engines keep their own.
 
 ### Bigger installations
 

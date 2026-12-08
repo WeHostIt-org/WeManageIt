@@ -154,7 +154,7 @@ func TestInstallCommandEnrollsOnce(t *testing.T) {
 		t.Fatalf("identity %+v", identity)
 	}
 	request(t, mux, "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: token, Name: "web-02", CSR: csr}, "", 401)
-	if listed := request(t, mux, "GET", "/api/agent-keys", nil, "admin", 200); !bytes.Contains(listed, []byte("Install command: web 01's")) {
+	if listed := request(t, mux, "GET", "/api/agent-keys", nil, "admin", 200); !bytes.Contains(listed, []byte("Install Command: web 01's")) {
 		t.Fatalf("install key not listed: %s", listed)
 	}
 	if err := json.Unmarshal(request(t, mux, "POST", "/api/agents/install", map[string]any{"core": "https://manage.example.org", "method": "docker"}, "admin", 201), &out); err != nil {

@@ -45,6 +45,7 @@ import {
   manualTargets,
   monthName,
   optionsOf,
+  ratesNote,
   shiftMonth,
   sourceState,
   trendBars,
@@ -220,7 +221,9 @@ export default function CostPage({
                   ]),
             ]}
           />
-          {summary.rates && <p className="muted small">{summary.rates}</p>}
+          {summary.rates && (
+            <p className="muted small">{ratesNote(summary.rates)}</p>
+          )}
           {summary.missing.length > 0 && (
             <div className="notice" role="status">
               No exchange rate for {summary.missing.join(", ")}: those costs are
@@ -1756,7 +1759,7 @@ export function ServerCostTab({
       <LiveNotice stale={stale} onReload={load} />
       <ErrorBox error={error} />
       <MetricStrip label={`Cost of ${data.name}`} items={costMetrics(data)} />
-      {data.rates && <p className="muted small">{data.rates}</p>}
+      {data.rates && <p className="muted small">{ratesNote(data.rates)}</p>}
       <div className="workspace-columns">
         <Panel title="Costs" meta={monthName(data.month)} flush>
           <ItemsTable items={data.items} label={`Costs of ${data.name}`} />
@@ -1828,7 +1831,8 @@ export function StackCostTab({ id }: { id: string }) {
         ]}
       />
       <p className="muted small">
-        {basisText(data.basis, data.estimatedDays, data.days)} {data.rates}
+        {basisText(data.basis, data.estimatedDays, data.days)}{" "}
+        {ratesNote(data.rates)}
       </p>
       <div className="workspace-columns">
         <Panel title="Costs" meta={monthName(data.month)} flush>

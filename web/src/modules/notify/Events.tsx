@@ -177,13 +177,15 @@ function EventList({ digest }: { digest: string }) {
         </p>
       )}
       <div className="toolbar notify-filters">
-        <input
-          type="search"
-          aria-label="Event type"
-          placeholder="Event type, such as gitlab.*"
-          value={typeText}
-          onChange={(e) => setTypeText(e.target.value)}
-        />
+        <label>
+          Event Type{" "}
+          <input
+            type="search"
+            placeholder="Such as gitlab.*"
+            value={typeText}
+            onChange={(e) => setTypeText(e.target.value)}
+          />
+        </label>
         <label>
           Source{" "}
           <select value={source} onChange={(e) => setSource(e.target.value)}>

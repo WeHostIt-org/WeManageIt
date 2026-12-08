@@ -1,24 +1,9 @@
 /* Inventory and service map (docs/design/service-map-inventory.md §10).
    State is always shown by icon and word as well as colour. */
 
-.inv-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--edge);
-  margin: 8px 0 16px;
-  flex-wrap: wrap;
-}
-.inv-tabs button {
-  border: 0;
-  background: none;
-  padding: 8px 12px;
-  border-bottom: 2px solid transparent;
-  color: var(--secondary);
-}
-.inv-tabs button.active {
-  color: var(--foreground);
-  border-bottom-color: var(--cyan);
-  font-weight: 600;
+/* The tabs are the shared tab strip; only their spacing is set here. */
+.tab-strip:has(> .inv-tabs) {
+  margin: var(--space-8) 0 var(--space-16);
 }
 .inv-toolbar,
 .inv-layers {

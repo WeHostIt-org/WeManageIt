@@ -166,7 +166,7 @@ export default function DockerSockets({ role }: { role: Role }) {
           action={addButton}
           secondary={
             <a href={wikiHash("status", "docker-socket-proxy")}>
-              How the proxy is set up
+              Proxy Setup Guide
             </a>
           }
         >
@@ -179,7 +179,7 @@ export default function DockerSockets({ role }: { role: Role }) {
           flush
           meta={
             <a href={wikiHash("status", "docker-socket-proxy")}>
-              How the proxy is set up
+              Proxy Setup Guide
             </a>
           }
         >

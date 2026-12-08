@@ -15,6 +15,7 @@ import {
 } from "react";
 import { ExternalLink, RefreshCw, Search } from "lucide-react";
 import { message } from "../../lib/api";
+import { titleCase } from "../../lib/workspaces";
 import { Modal } from "../../components/ui";
 import {
   Ago,
@@ -425,7 +426,7 @@ function ActionButtons({
           className={a.danger ? "danger" : a.primary ? "primary" : ""}
           onClick={() => start(a)}
         >
-          {a.label}
+          {titleCase(a.label)}
         </button>
       ))}
     </div>
@@ -447,16 +448,25 @@ function BlockView({
 }): ReactNode {
   switch (b.type) {
     case "heading":
-      return <h3 className="plugin-block-heading">{b.text}</h3>;
+      return <h3 className="plugin-block-heading">{titleCase(b.text)}</h3>;
     case "text":
       return <p className={b.muted ? "muted" : undefined}>{b.text}</p>;
     case "callout":
+      // An untitled failure reads as the app's own error box, icon and all.
+      if (b.tone === "bad" && !b.title)
+        return (
+          <p className="error plugin-error" role="alert">
+            {b.text}
+          </p>
+        );
       return (
         <div
           className={`plugin-callout state-surface tone-${b.tone ?? "neutral"}`}
           role="note"
         >
-          {b.title && <Status tone={b.tone ?? "neutral"}>{b.title}</Status>}
+          {b.title && (
+            <Status tone={b.tone ?? "neutral"}>{titleCase(b.title)}</Status>
+          )}
           <p>{b.text}</p>
         </div>
       );
@@ -488,7 +498,9 @@ function BlockView({
     case "list":
       return (
         <section className="plugin-list">
-          {b.title && <h3 className="plugin-block-heading">{b.title}</h3>}
+          {b.title && (
+            <h3 className="plugin-block-heading">{titleCase(b.title)}</h3>
+          )}
           {b.items.length === 0 ? (
             <p className="muted">{b.empty ?? "Nothing here yet."}</p>
           ) : (
@@ -553,7 +565,7 @@ function BlockView({
       return (
         <details className="plugin-group" open={!b.collapsed}>
           <summary>
-            <span>{b.title}</span>
+            <span>{titleCase(b.title)}</span>
             {b.meta && <span className="muted">{b.meta}</span>}
           </summary>
           <Blocks
@@ -571,7 +583,9 @@ function BlockView({
     case "chart":
       return (
         <section className="plugin-chart-block">
-          {b.title && <h3 className="plugin-block-heading">{b.title}</h3>}
+          {b.title && (
+            <h3 className="plugin-block-heading">{titleCase(b.title)}</h3>
+          )}
           <PluginChart
             chart={b.chart === "bar" ? "bar" : "line"}
             x={b.x}
@@ -625,7 +639,9 @@ function TableBlock({
     <section className="plugin-table-block">
       {(b.title || b.search || b.toolbar?.length) && (
         <div className="plugin-table-block-head">
-          {b.title && <h3 className="plugin-block-heading">{b.title}</h3>}
+          {b.title && (
+            <h3 className="plugin-block-heading">{titleCase(b.title)}</h3>
+          )}
           {b.toolbar && (
             <ActionButtons actions={b.toolbar} start={(a) => start(a)} />
           )}
@@ -762,7 +778,9 @@ function FormBlock({
   }
   return (
     <form className="plugin-form" onSubmit={submit}>
-      {b.title && <h3 className="plugin-block-heading">{b.title}</h3>}
+      {b.title && (
+        <h3 className="plugin-block-heading">{titleCase(b.title)}</h3>
+      )}
       {b.help && <p className="muted">{b.help}</p>}
       <FieldInputs fields={fields} values={values} onChange={setValues} />
       <div>

@@ -261,12 +261,11 @@ export function ServerCard({
         {admin && (
           <>
             <button
-              className="icon-button"
-              title="Edit Server"
               aria-label={"Edit Server " + h.name}
               onClick={actions.onEdit}
             >
-              <Pencil size={16} />
+              <Pencil size={16} aria-hidden="true" />
+              Edit
             </button>
             {!h.revoked && !h.recovery && (
               <button onClick={actions.onAgentOptions}>

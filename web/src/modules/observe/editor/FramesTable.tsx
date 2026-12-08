@@ -69,7 +69,7 @@ export function FrameTable({
       </table>
       {n > max && (
         <p className="dg-note">
-          Showing {max} of {n} rows.
+          Showing {max.toLocaleString()} of {n.toLocaleString()} rows.
         </p>
       )}
       {n === 0 && <p className="dg-note">No rows.</p>}

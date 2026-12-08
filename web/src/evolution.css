@@ -481,6 +481,10 @@ td {
   border-bottom: 1px solid var(--divider);
   scrollbar-width: none;
   overscroll-behavior-x: contain;
+  /* When the tabs overflow, a scrolled row comes to rest on a whole tab
+     clear of the chevron at either end, never on a label cut in half. */
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: var(--tab-scroll-size);
 }
 .tab-list::-webkit-scrollbar {
   display: none;
@@ -519,6 +523,7 @@ td {
 }
 .tab-list [role="tab"] {
   flex: none;
+  scroll-snap-align: start;
   min-height: 2.75rem;
   padding: var(--space-8) var(--space-2);
   border: 0;
@@ -2598,6 +2603,11 @@ a.button {
 .form-grid + .form-actions {
   margin-top: 0;
 }
+/* An actions row inside a form grid spans every column, so its rule runs
+   the width of the form (Monitoring's Collection and Retention). */
+.form-grid > .form-actions {
+  grid-column: 1 / -1;
+}
 /* A segmented control keeps a margin below it in normal flow; in a row of
    controls it lines up with its neighbours (Change Calendar's views, the
    Infrastructure Overview's Server filter, Website previews' devices). */
@@ -3116,14 +3126,6 @@ input[type="file"]::file-selector-button {
 }
 .settings-bar .tab-list {
   border-bottom: 0;
-  /* When the categories overflow, a scrolled row comes to rest on a whole
-     tab clear of the chevron at either end, never on a label cut in
-     half. */
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: var(--tab-scroll-size);
-}
-.settings-bar .tab-list [role="tab"] {
-  scroll-snap-align: start;
 }
 .settings-unsaved {
   display: inline-block;

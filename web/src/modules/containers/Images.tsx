@@ -195,7 +195,7 @@ export default function Images({
               {operator && (
                 <button disabled={checking} onClick={() => void check()}>
                   <Sparkles size={16} />
-                  {checking ? "Checking…" : "Check for Updates"}
+                  {checking ? "Checking…" : "Check For Updates"}
                 </button>
               )}
               {admin && (
