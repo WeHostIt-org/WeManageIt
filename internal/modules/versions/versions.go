@@ -133,6 +133,9 @@ type Overview struct {
 	// Database is what Core last did to its bundled database container
 	// (moving it to the pgvector image), when it did anything.
 	Database *pgmaint.SwitchStatus `json:"database"`
+	// ValkeyNotice: an in-app upgrade added Valkey, and the Compose file
+	// does not have the valkey service yet.
+	ValkeyNotice *ValkeyNotice `json:"valkeyNotice"`
 }
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
@@ -232,6 +235,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	o.CoreUpgrade, _ = m.coreEligibility(r.Context(), false)
 	o.AgentUpgrade = m.agentsReady(r.Context(), o)
 	o.Database, _ = pgmaint.Status(r.Context(), m.DB, m.socket(), m.DB.Config().ConnConfig.Host)
+	o.ValkeyNotice = m.valkeyNotice(r.Context())
 	if err = m.recentUpgrades(r.Context(), &o); err != nil {
 		platform.Error(w, 500, "Could not load versions")
 		return

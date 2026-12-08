@@ -11276,7 +11276,7 @@ class Operations:
     def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read versions.
 
-        Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
+        Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file) and the service to add (service).
 
         ``GET /api/versions`` · requires administrator.
         """

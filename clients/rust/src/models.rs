@@ -60506,6 +60506,8 @@ pub struct Versions {
     pub update: ::std::string::String,
     #[serde(rename = "upgrade", skip_serializing_if = "::std::option::Option::is_none")]
     pub upgrade: ::std::option::Option<VersionsUpgrade>,
+    #[serde(rename = "valkeyNotice", skip_serializing_if = "::std::option::Option::is_none")]
+    pub valkey_notice: ::std::option::Option<VersionsValkeyNotice>,
     #[serde(rename = "version")]
     pub version: i64,
 }
@@ -60521,6 +60523,8 @@ pub struct VersionsAgentUpgrade {
     pub method: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+    #[serde(rename = "valkey")]
+    pub valkey: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -60586,6 +60590,8 @@ pub struct VersionsAgentsItemUpgrade {
     pub method: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+    #[serde(rename = "valkey")]
+    pub valkey: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -60599,6 +60605,8 @@ pub struct VersionsCoreUpgrade {
     pub method: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+    #[serde(rename = "valkey")]
+    pub valkey: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -60671,6 +60679,17 @@ pub struct VersionsUpgrade {
     pub target: ::std::string::String,
     #[serde(rename = "to")]
     pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct VersionsValkeyNotice {
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "file")]
+    pub file: ::std::string::String,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
 }
 
 /// `VolumeAttachment` in the OpenAPI contract.

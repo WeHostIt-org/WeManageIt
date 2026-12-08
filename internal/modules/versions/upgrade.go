@@ -78,6 +78,10 @@ type Eligibility struct {
 	// Method is how an agent upgrades: container (its image is replaced)
 	// or native (the system service replaces its binary).
 	Method string `json:"method,omitempty"`
+	// Valkey, for Core, says that the upgrade also adds a Valkey container
+	// (Core requires one) and where, for the confirmation; empty when Core
+	// already has Valkey.
+	Valkey string `json:"valkey,omitempty"`
 }
 
 // upgrades holds what in-app upgrades need besides the database.
@@ -155,7 +159,20 @@ func (m *Module) coreEligibility(ctx context.Context, fresh bool) (Eligibility, 
 		if ok && t.SocketSource == "" {
 			ok, reason = false, "Core's container has no Docker socket mounted"
 		}
-		return Eligibility{Eligible: ok, Reason: reason, Image: t.Image}, t
+		valkey := ""
+		if ok {
+			// Core requires Valkey: the upgrade adds one where it can and
+			// refuses up front where it cannot (Swarm, Kubernetes, host
+			// networking).
+			c, err := selfupgrade.InspectCore(ctx, e, id)
+			if err == nil {
+				valkey, err = valkeyPreflight(c)
+			}
+			if err != nil {
+				ok, reason, valkey = false, err.Error(), ""
+			}
+		}
+		return Eligibility{Eligible: ok, Reason: reason, Image: t.Image, Valkey: valkey}, t
 	}()
 	m.mu.Lock()
 	m.core, m.coreAt = out, time.Now()
@@ -324,6 +341,9 @@ func (m *Module) upgradeCoreNow(w http.ResponseWriter, r *http.Request) {
 		defer m.release()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
+		if eligible.Valkey != "" {
+			fmt.Fprintln(upgradeLog{m, u.ID}, eligible.Valkey)
+		}
 		if err := m.upgradeCore(ctx, u, target, want, in.Backup); err != nil {
 			m.finish(u.ID, "failed", err.Error())
 		}

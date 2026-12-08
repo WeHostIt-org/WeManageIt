@@ -16,6 +16,7 @@ import { poll } from "../../lib/poll";
 import { currentEdition } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { helpLink } from "../../lib/help-docs";
 
 type Eligibility = {
   eligible: boolean;
@@ -24,6 +25,8 @@ type Eligibility = {
   // How an agent upgrades: its container image, or the system service
   // replacing its own binary.
   method?: "container" | "native";
+  // Core: the upgrade also adds a Valkey container, and where.
+  valkey?: string;
 };
 
 export type Overview = {
@@ -60,6 +63,8 @@ export type Overview = {
     at: string;
     notice: { container: string; image: string; fileImage: string } | null;
   } | null;
+  // An in-app upgrade added Valkey; the Compose file lacks the valkey service.
+  valkeyNotice: { container: string; file: string; service: string } | null;
   agents: {
     id: string;
     name: string;
@@ -340,6 +345,57 @@ export function Versions() {
           </div>
         </div>
       )}
+      {o.valkeyNotice && (
+        <div
+          className="notice database-image-notice state-surface state-warn"
+          role="note"
+          aria-label="Valkey in the Compose file"
+        >
+          <StateIcon state="warn" size={18} />
+          <div>
+            <strong>Add Valkey to Your Compose File</strong>
+            <p className="small">
+              The upgrade added Valkey (<code>{o.valkeyNotice.container}</code>
+              ), but{" "}
+              {o.valkeyNotice.file ? (
+                <code>{o.valkeyNotice.file}</code>
+              ) : (
+                "your Compose file"
+              )}{" "}
+              does not have the <code>valkey</code> service. Add it, with the{" "}
+              <code>app</code> service&apos;s Valkey lines, before the next{" "}
+              <code>docker compose up</code>, or Core is recreated without
+              Valkey and does not start.
+            </p>
+            <div className="button-row">
+              <button
+                type="button"
+                className="primary"
+                onClick={() =>
+                  void navigator.clipboard
+                    .writeText(o.valkeyNotice!.service)
+                    .then(
+                      () => setNotice("Copied the valkey service."),
+                      () =>
+                        setNotice("The valkey service could not be copied."),
+                    )
+                }
+              >
+                <Copy size={16} />
+                Copy Valkey Service
+              </button>
+              <a
+                href={helpLink(
+                  "settings.versions",
+                  "Valkey and in-app upgrades",
+                )}
+              >
+                What to Add
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
       {o.database?.status === "failed" && (
         <p className="small" aria-label="Database image">
           <Badge tone="warn">pgvector not installed</Badge>{" "}
@@ -522,6 +578,11 @@ export function Versions() {
             work runs when Core is back. If the new version does not become
             healthy, the current one is restored.
           </p>
+          {o.coreUpgrade.valkey && (
+            <p className="notice" role="note" aria-label="Valkey">
+              {o.coreUpgrade.valkey}
+            </p>
+          )}
           {o.latest.url && (
             <p>
               <a href={o.latest.url} target="_blank" rel="noreferrer">
@@ -615,6 +676,18 @@ export function UpdateNotice({ onOpen }: { onOpen: () => void }) {
         <button onClick={() => (location.hash = upgradeRoute(o.upgrade!.id))}>
           <ArrowUpCircle size={16} />
           <span>Upgrade in Progress</span>
+        </button>
+      </span>
+    );
+  // Not dismissible: it goes once Core runs from a Compose file with Valkey.
+  if (o.valkeyNotice)
+    return (
+      <span className="update-notice">
+        <button onClick={onOpen} title="Add Valkey to Your Compose File">
+          <ArrowUpCircle size={16} />
+          <span className="update-notice-label">
+            Add Valkey to Compose File
+          </span>
         </button>
       </span>
     );
