@@ -172,7 +172,7 @@ fn day(created: i64) -> String {
     if created <= 0 {
         "—".into()
     } else {
-        crate::imageupdates::local(&crate::infra::iso(created), wmi_desktop_platform::utc_offset_minutes() as i64).0
+        crate::imageupdates::local(&crate::infra::iso(created), crate::datetime::offset_minutes() as i64).0
     }
 }
 
@@ -194,7 +194,12 @@ pub fn container_row(c: &ContainerItem) -> TableRow {
     };
     row(
         &c.id,
-        vec![cell(c.name(), c.image.as_str(), 45), cell(c.state.as_str(), c.status.as_str(), 60 + tone), cell(day(c.created), "", 0), cell(ports(c), "", 44)],
+        vec![
+            crate::rows::stacked(c.name(), c.image.as_str(), "Image", 45),
+            crate::rows::stacked(c.state.as_str(), c.status.as_str(), "Status", 60 + tone),
+            cell(day(c.created), "", 0),
+            cell(ports(c), "", 44),
+        ],
     )
 }
 

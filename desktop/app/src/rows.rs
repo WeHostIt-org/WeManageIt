@@ -7,7 +7,18 @@ use wmi_desktop_terminal::Row;
 use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
 
 pub(crate) fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
-    TableCell { text: text.into(), sub: sub.into(), tone }
+    TableCell { text: text.into(), sub: sub.into(), tone, ..Default::default() }
+}
+
+/// A merged cell (DESIGN.md, "Stacked Cells"): the main value with detail
+/// lines under it that screen readers name ("Image: nginx"). A second line
+/// is (text, label, monospaced); an empty one is left out.
+pub(crate) fn stacked(text: impl Into<SharedString>, sub: impl Into<SharedString>, label: &str, tone: i32) -> TableCell {
+    TableCell { text: text.into(), sub: sub.into(), tone, label: label.into(), ..Default::default() }
+}
+
+pub(crate) fn stacked2(text: impl Into<SharedString>, sub: impl Into<SharedString>, label: &str, second: (String, &str, bool), tone: i32) -> TableCell {
+    TableCell { sub2: second.0.into(), label2: second.1.into(), mono2: second.2, ..stacked(text, sub, label, tone) }
 }
 
 pub(crate) fn columns(cols: &[(&str, f32)]) -> ModelRc<TableColumn> {
