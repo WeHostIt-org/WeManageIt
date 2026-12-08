@@ -38,7 +38,7 @@ global Inv {
 
 component Muted inherits Text {
     color: Graphite.secondary;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
 }
 
 component Panel inherits Rectangle {
@@ -82,7 +82,7 @@ component ActionButton inherits Rectangle {
         label := Text {
             text: root.text;
             color: root.primary ? Graphite.canvas : Graphite.foreground;
-            font-size: Tokens.control-font + 1px;
+            font-size: Tokens.control-font + Tokens.scaled(1px);
             font-weight: root.primary ? 700 : 500;
             vertical-alignment: center;
         }
@@ -101,7 +101,7 @@ component ActionButton inherits Rectangle {
 component TextButton inherits Text {
     callback clicked;
     color: Graphite.cyan;
-    font-size: 14px;
+    font-size: Tokens.scaled(14px);
     vertical-alignment: center;
     accessible-role: AccessibleRole.button;
     accessible-label: self.text;
@@ -120,7 +120,7 @@ component TextButton inherits Text {
 component LinkText inherits Text {
     callback clicked;
     color: Graphite.foreground;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     vertical-alignment: center;
     accessible-role: AccessibleRole.button;
     accessible-label: self.text;
@@ -191,7 +191,7 @@ component Head inherits Rectangle {
         Text {
             text: root.text;
             color: Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             font-weight: 600;
             letter-spacing: 1.2px;
             vertical-alignment: center;
@@ -222,7 +222,7 @@ component Cell inherits Text {
     min-width: 0px;
     preferred-width: 0px;
     color: Graphite.foreground;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     vertical-alignment: center;
     overflow: elide;
 }
@@ -237,26 +237,26 @@ component ChipLine inherits HorizontalLayout {
         Text {
             text: c.lead;
             color: c.link != "" ? Graphite.cyan : Graphite.foreground;
-            font-size: c.link != "" ? 14px : 16px;
+            font-size: c.link != "" ? Tokens.scaled(14px) : Tokens.scaled(16px);
             font-weight: 700;
             vertical-alignment: center;
         }
         Text {
             text: c.rest;
             color: c.link != "" ? Graphite.cyan : Graphite.foreground;
-            font-size: c.link != "" ? 14px : 16px;
+            font-size: c.link != "" ? Tokens.scaled(14px) : Tokens.scaled(16px);
             vertical-alignment: center;
         }
         if c.bad != "": Text {
             text: c.bad;
             color: Inv.bad;
-            font-size: 16px;
+            font-size: Tokens.scaled(16px);
             vertical-alignment: center;
         }
         if c.warn != "": Text {
             text: c.warn;
             color: Inv.warn;
-            font-size: 16px;
+            font-size: Tokens.scaled(16px);
             vertical-alignment: center;
         }
         if c.link != "": Press {
@@ -301,7 +301,7 @@ component Line inherits Rectangle {
 component AssetRow inherits Rectangle {
     in property <InvAsset> a;
     in property <int> index;
-    height: 54px;
+    height: Tokens.scaled(54px);
     HorizontalLayout {
         padding-left: 20px;
         padding-right: 20px;
@@ -333,13 +333,13 @@ component AssetRow inherits Rectangle {
             Text {
                 text: root.a.health;
                 color: root.a.tone == 0 ? Inv.good : root.a.tone == 1 ? Inv.bad : root.a.tone == 2 ? Inv.warn : Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
             if root.a.risk: Text {
                 text: " · at risk";
                 color: Inv.warn;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 vertical-alignment: center;
             }
             Rectangle {
@@ -361,13 +361,13 @@ component AssetRow inherits Rectangle {
             if root.a.sources != "": Text {
                 text: root.a.sources;
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 vertical-alignment: center;
             }
             if root.a.removed: Text {
                 text: "· removed";
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 vertical-alignment: center;
             }
             Rectangle {
@@ -403,13 +403,13 @@ component AssetRow inherits Rectangle {
                 text: root.a.crit;
                 color: root.a.crit-tone == 1 ? Inv.bad : root.a.crit-tone == 2 ? Inv.warn : root.a.crit-tone < 0 ? Graphite.secondary : Graphite.foreground;
                 font-weight: root.a.crit-tone == 1 || root.a.crit-tone == 2 ? 600 : 400;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
             if root.a.crit-note != "": Text {
                 text: root.a.crit-note;
                 color: Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
             Rectangle {
@@ -424,13 +424,13 @@ component AssetRow inherits Rectangle {
             for t in root.a.tags: Text {
                 text: t;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
             if root.a.more != "": Text {
                 text: root.a.more;
                 color: Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
             Rectangle {
@@ -570,7 +570,7 @@ component Assets inherits VerticalLayout {
             Text {
                 text: "Nothing matches";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 horizontal-alignment: center;
             }
@@ -657,7 +657,7 @@ component Assets inherits VerticalLayout {
         Text {
             text: AppState.inv-pager;
             color: Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             vertical-alignment: center;
         }
         for d[i] in [Inv.left, Inv.right]: Rectangle {
@@ -691,7 +691,7 @@ component Projects inherits VerticalLayout {
         height: 50px;
         text: "Projects group and scope assets, infrastructure included: lists, the map, exports, compliance scores and dashboards can name one. They do not grant access; who may read an asset is still decided by permissions.";
         wrap: word-wrap;
-        font-size: 16px;
+        font-size: Tokens.scaled(16px);
     }
     HorizontalLayout {
         alignment: end;
@@ -712,7 +712,7 @@ component Projects inherits VerticalLayout {
             Text {
                 text: "No Projects";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 horizontal-alignment: center;
             }
@@ -817,7 +817,7 @@ component Matches inherits VerticalLayout {
         height: 50px;
         text: "The same machine seen through several sources (an agent, Proxmox, a cloud provider, a plugin) merges when two trusted strong identifiers agree. Weaker matches wait here. A conflict is two assets of the same kind claiming one identity, such as cloned virtual machines: nothing merges.";
         wrap: word-wrap;
-        font-size: 16px;
+        font-size: Tokens.scaled(16px);
     }
     HorizontalLayout {
         Picks {
@@ -834,7 +834,7 @@ component Matches inherits VerticalLayout {
             Text {
                 text: "Nothing to review";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 horizontal-alignment: center;
             }
@@ -871,7 +871,7 @@ component Matches inherits VerticalLayout {
             for m[i] in AppState.inv-matches: VerticalLayout {
                 Line { }
                 HorizontalLayout {
-                    height: 56px;
+                    height: Tokens.scaled(56px);
                     padding-left: 20px;
                     padding-right: 20px;
                     spacing: 16px;
@@ -889,7 +889,7 @@ component Matches inherits VerticalLayout {
                         Text {
                             text: m.a-kind;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             vertical-alignment: center;
                         }
                         LinkText {
@@ -902,7 +902,7 @@ component Matches inherits VerticalLayout {
                         Text {
                             text: m.b-kind;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             vertical-alignment: center;
                         }
                         Rectangle {
@@ -913,7 +913,7 @@ component Matches inherits VerticalLayout {
                         horizontal-stretch: 24;
                         text: m.ids;
                         font-family: "Consolas";
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                     Cell {
                         horizontal-stretch: 12;
@@ -964,7 +964,7 @@ component Settings inherits VerticalLayout {
             Text {
                 text: "Sources";
                 color: Graphite.foreground;
-                font-size: 20px;
+                font-size: Tokens.scaled(20px);
                 font-weight: 700;
             }
             Table {
@@ -1002,7 +1002,7 @@ component Settings inherits VerticalLayout {
                     for x[i] in AppState.inv-sources: VerticalLayout {
                         Line { }
                         HorizontalLayout {
-                            height: 57px;
+                            height: Tokens.scaled(57px);
                             padding-left: 20px;
                             padding-right: 20px;
                             spacing: 16px;
@@ -1010,7 +1010,7 @@ component Settings inherits VerticalLayout {
                                 horizontal-stretch: 12;
                                 text: x.name;
                                 font-family: "Consolas";
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 color: Graphite.secondary;
                             }
                             HorizontalLayout {
@@ -1021,13 +1021,13 @@ component Settings inherits VerticalLayout {
                                 Text {
                                     text: x.last;
                                     color: Graphite.foreground;
-                                    font-size: 15px;
+                                    font-size: Tokens.scaled(15px);
                                     vertical-alignment: center;
                                 }
                                 Text {
                                     text: x.ms;
                                     color: Graphite.secondary;
-                                    font-size: 13px;
+                                    font-size: Tokens.scaled(13px);
                                     vertical-alignment: center;
                                 }
                                 Rectangle {
@@ -1049,14 +1049,14 @@ component Settings inherits VerticalLayout {
                                 if x.error != "": Text {
                                     text: x.error;
                                     color: Inv.bad;
-                                    font-size: 15px;
+                                    font-size: Tokens.scaled(15px);
                                     vertical-alignment: center;
                                     overflow: elide;
                                 }
                                 Text {
                                     text: x.problem;
                                     color: x.problem == "—" ? Graphite.foreground : Graphite.secondary;
-                                    font-size: 15px;
+                                    font-size: Tokens.scaled(15px);
                                     vertical-alignment: center;
                                 }
                                 Rectangle {
@@ -1090,14 +1090,14 @@ component Settings inherits VerticalLayout {
             Text {
                 text: "Backstage Catalog Import";
                 color: Graphite.foreground;
-                font-size: 20px;
+                font-size: Tokens.scaled(20px);
                 font-weight: 700;
             }
             Text {
                 height: 40px;
                 text: "Reads catalog-info.yaml files from Git repositories WeManageIt knows. Components and Systems become services, Resources external assets, Domains projects; dependsOn and partOf become relationships. Nothing is written to the repositories and no location URL is followed.";
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
             for r[i] in AppState.inv-backstage: HorizontalLayout {
@@ -1124,7 +1124,7 @@ component Settings inherits VerticalLayout {
                 Text {
                     text: r.note;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     vertical-alignment: center;
                 }
                 Button {
@@ -1160,7 +1160,7 @@ component HwCell inherits Text {
     min-width: 0px;
     preferred-width: 0px;
     color: Graphite.foreground;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     vertical-alignment: center;
     overflow: elide;
 }
@@ -1191,7 +1191,7 @@ export component HardwareBody inherits VerticalLayout {
             width: parent.width - 24px;
             text: AppState.hw-error;
             color: Tokens.bad;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
     }
@@ -1203,7 +1203,7 @@ export component HardwareBody inherits VerticalLayout {
             Text {
                 text: "No Hardware Yet";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 horizontal-alignment: center;
             }
@@ -1265,7 +1265,7 @@ export component HardwareBody inherits VerticalLayout {
             for r[i] in AppState.hw-rows: VerticalLayout {
                 Line { }
                 HorizontalLayout {
-                    height: 46px;
+                    height: Tokens.scaled(46px);
                     padding-left: 18px;
                     padding-right: 18px;
                     spacing: 0px;
@@ -1282,7 +1282,7 @@ export component HardwareBody inherits VerticalLayout {
                         Text {
                             text: r.kind;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             vertical-alignment: center;
                         }
                         Rectangle {
@@ -1301,7 +1301,7 @@ export component HardwareBody inherits VerticalLayout {
                         width: 126px;
                         text: r.serial;
                         font-family: "Consolas";
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         color: Graphite.secondary;
                     }
                     HwCell {
@@ -1367,7 +1367,7 @@ export component InventoryBody inherits VerticalLayout {
                 label := Text {
                     text: t;
                     color: i == AppState.inv-tab ? Graphite.foreground : Graphite.secondary;
-                    font-size: 16px;
+                    font-size: Tokens.scaled(16px);
                     font-weight: i == AppState.inv-tab ? 600 : 400;
                     vertical-alignment: center;
                     horizontal-alignment: center;
@@ -1395,7 +1395,7 @@ export component InventoryBody inherits VerticalLayout {
             width: parent.width - 24px;
             text: AppState.inv-error;
             color: Tokens.bad;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
     }

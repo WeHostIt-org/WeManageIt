@@ -171,6 +171,8 @@ pub fn catalog(s: &AppState, which: &str) {
             "workers" => super::workers::demo_form(form),
             "procedures" => super::procedures::demo_form(form),
             "triggers" => super::triggers::demo_form(form),
+            "git" if form == "move" => crate::repomove::demo_form(form),
+            "git" if form == "error" => Some(crate::forms::integrations::demo_error()),
             _ => super::idaccess::demo_form(form),
         };
         if let Some(mut f) = dialog {

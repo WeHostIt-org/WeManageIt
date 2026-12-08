@@ -11,7 +11,7 @@ import { Press, PressArea } from "basics.slint";
 component Link inherits Text {
     callback clicked;
     color: Tokens.link;
-    font-size: 15px;
+    font-size: Tokens.scaled(15px);
     font-weight: 600;
     accessible-role: AccessibleRole.button;
     accessible-action-default => {
@@ -29,7 +29,7 @@ component Link inherits Text {
 component ArrowButton inherits Rectangle {
     in property <string> text;
     callback clicked;
-    height: 44px;
+    height: Tokens.scaled(44px);
     width: label.preferred-width + 62px;
     border-radius: Tokens.radius;
     border-width: 1px;
@@ -47,7 +47,7 @@ component ArrowButton inherits Rectangle {
         label := Text {
             text: root.text;
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             vertical-alignment: center;
         }
         VerticalLayout {
@@ -105,14 +105,14 @@ component ItemLine inherits Rectangle {
             Text {
                 text: root.it.title;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
                 overflow: elide;
             }
             if root.it.text != "": Text {
                 text: root.it.text;
                 color: root.button == "" ? Graphite.secondary : Graphite.foreground;
-                font-size: root.button == "" ? 14px : 15px;
+                font-size: root.button == "" ? Tokens.scaled(14px) : Tokens.scaled(15px);
                 overflow: elide;
             }
             if root.it.reason != "": HorizontalLayout {
@@ -127,7 +127,7 @@ component ItemLine inherits Rectangle {
                 Text {
                     text: root.it.at;
                     color: Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
             }
@@ -165,7 +165,7 @@ component Cell inherits VerticalLayout {
         text: root.c.text;
         color: Graphite.foreground;
         font-family: root.c.mono ? Tokens.mono : Tokens.font;
-        font-size: root.c.mono ? 14px : 15px;
+        font-size: root.c.mono ? Tokens.scaled(14px) : Tokens.scaled(15px);
         font-weight: root.c.mono ? 500 : 400;
         // A cell keeps to one line: a wrapped one is measured at no width
         // in a column (Slint 1.18) and stretches its row.
@@ -175,7 +175,7 @@ component Cell inherits VerticalLayout {
     if root.c.sub != "": Text {
         text: root.c.sub;
         color: Graphite.secondary;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         overflow: elide;
     }
     for l[k] in root.c.links: Link {
@@ -196,7 +196,7 @@ export component DetailTable inherits VerticalLayout {
     in property <DetailPanel> p;
     in property <int> index;
     Rectangle {
-        height: 52px;
+        height: Tokens.scaled(52px);
         background: Graphite.dark-mode ? #1d2125 : #eef0f2;
         HorizontalLayout {
             padding-left: 20px;
@@ -208,7 +208,7 @@ export component DetailTable inherits VerticalLayout {
                 preferred-width: 0px;
                 text: col;
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 500;
                 vertical-alignment: center;
             }
@@ -248,7 +248,7 @@ component UseChart inherits VerticalLayout {
                 height: 14px;
                 text: v;
                 color: Graphite.secondary;
-                font-size: 11px;
+                font-size: Tokens.scaled(11px);
                 horizontal-alignment: right;
                 vertical-alignment: center;
             }
@@ -290,7 +290,7 @@ component UseChart inherits VerticalLayout {
                     width: 80px;
                     text: t.text;
                     color: Graphite.secondary;
-                    font-size: 11px;
+                    font-size: Tokens.scaled(11px);
                     horizontal-alignment: center;
                 }
             }
@@ -330,7 +330,7 @@ component UseChart inherits VerticalLayout {
             Text {
                 text: l;
                 color: Graphite.foreground;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
             }
         }
     }
@@ -351,7 +351,7 @@ component UseChart inherits VerticalLayout {
         Text {
             text: "Show Data";
             color: Tokens.link;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             accessible-role: AccessibleRole.button;
             accessible-label: "Show Data";
             accessible-expandable: true;
@@ -386,14 +386,14 @@ export component DetailPanelView inherits Rectangle {
     clip: true;
     VerticalLayout {
         HorizontalLayout {
-            height: 56px;
+            height: Tokens.scaled(56px);
             padding-left: 20px;
             padding-right: 20px;
             spacing: 16px;
             Text {
                 text: root.p.title;
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
@@ -401,7 +401,7 @@ export component DetailPanelView inherits Rectangle {
             if root.p.meta != "": Text {
                 text: root.p.meta;
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 vertical-alignment: center;
             }
             for b[i] in root.p.buttons: VerticalLayout {
@@ -428,13 +428,13 @@ export component DetailPanelView inherits Rectangle {
                 Text {
                     text: f.label;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                 }
                 Text {
                     text: f.value;
                     color: Graphite.foreground;
                     font-family: f.mono ? Tokens.mono : Tokens.font;
-                    font-size: f.mono ? 14px : 15px;
+                    font-size: f.mono ? Tokens.scaled(14px) : Tokens.scaled(15px);
                     font-weight: f.mono ? 600 : 400;
                     wrap: word-wrap;
                 }
@@ -442,7 +442,7 @@ export component DetailPanelView inherits Rectangle {
             if root.p.note != "": Text {
                 text: root.p.note;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
         }
@@ -461,7 +461,7 @@ export component DetailPanelView inherits Rectangle {
                 Text {
                     text: l.text;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     vertical-alignment: center;
                 }
             }
@@ -478,7 +478,7 @@ export component DetailPanelView inherits Rectangle {
             if root.p.empty != "": Text {
                 text: root.p.empty;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
         }
@@ -505,7 +505,7 @@ export component DetailPanelView inherits Rectangle {
                 if n.tone < 0: Text {
                     text: n.text;
                     color: Graphite.secondary;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                 }
             }
         }
@@ -519,13 +519,13 @@ export component DetailPanelView inherits Rectangle {
             if root.p.empty-title != "": Text {
                 text: root.p.empty-title;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
             }
             if root.p.empty != "": Text {
                 text: root.p.empty;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
         }

@@ -98,20 +98,20 @@ export component Chart inherits Rectangle {
             Text {
                 text: root.data.title;
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 overflow: elide;
             }
             if root.data.title-sub != "": Text {
                 text: root.data.title-sub;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
             }
         }
         if root.data.note != "": Text {
             min-height: 80px;
             text: root.data.note;
             color: Graphite.muted;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
             vertical-alignment: center;
             horizontal-alignment: center;
@@ -132,7 +132,7 @@ export component Chart inherits Rectangle {
                 width: area.yw;
                 text: root.data.top;
                 color: Graphite.muted;
-                font-size: 11px;
+                font-size: Tokens.scaled(11px);
                 horizontal-alignment: right;
             }
             if !area.ticks: Text {
@@ -141,7 +141,7 @@ export component Chart inherits Rectangle {
                 width: area.yw;
                 text: "0";
                 color: Graphite.muted;
-                font-size: 11px;
+                font-size: Tokens.scaled(11px);
                 horizontal-alignment: right;
             }
             for k in root.data.yticks: Text {
@@ -150,7 +150,7 @@ export component Chart inherits Rectangle {
                 width: area.yw;
                 text: k.label;
                 color: Graphite.muted;
-                font-size: 11px;
+                font-size: Tokens.scaled(11px);
                 horizontal-alignment: right;
             }
             plot := Rectangle {
@@ -241,13 +241,13 @@ export component Chart inherits Rectangle {
                 Text {
                     text: k.label;
                     color: Graphite.muted;
-                    font-size: 11px;
+                    font-size: Tokens.scaled(11px);
                     horizontal-alignment: center;
                 }
                 if k.sub != "": Text {
                     text: k.sub;
                     color: Graphite.muted;
-                    font-size: 11px;
+                    font-size: Tokens.scaled(11px);
                     horizontal-alignment: center;
                 }
             }
@@ -256,14 +256,14 @@ export component Chart inherits Rectangle {
                 y: plot.height + 8px;
                 text: root.data.start;
                 color: Graphite.muted;
-                font-size: 12px;
+                font-size: Tokens.scaled(12px);
             }
             if root.data.xticks.length == 0: Text {
                 x: area.width - self.width;
                 y: plot.height + 8px;
                 text: root.data.end;
                 color: Graphite.muted;
-                font-size: 12px;
+                font-size: Tokens.scaled(12px);
             }
         }        // The legend under the chart, each series' line (dashed as drawn)
         // before its name, as the web's.
@@ -288,7 +288,7 @@ export component Chart inherits Rectangle {
                 Text {
                     text: s.name;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     overflow: elide;
                     max-width: 220px;
                 }

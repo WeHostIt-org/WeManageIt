@@ -66,7 +66,7 @@ Actions that need a fresh confirmation in the web app need one here too. The **C
 
 ## Web pages in the app
 
-Where this guide says something is done "in the browser", the app shows that web page inside its own window: it opens beside the sidebar with **Back**, **Reload** and **Open in Browser** (for your real browser) above it. The page shows only its content; the app's sidebar and top bar stay. It follows the app's appearance: colour mode, contrast, Help, Motion, Spacing, Colour Vision and Bolder Text, and changes with it at once. Text size and the easier-to-read font are not desktop settings, so the page keeps the ones last chosen for it.
+Where this guide says something is done "in the browser", the app shows that web page inside its own window: it opens beside the sidebar with **Back**, **Reload** and **Open in Browser** (for your real browser) above it. The page shows only its content; the app's sidebar and top bar stay. It follows the app's appearance: colour mode, contrast, Help, Motion, Spacing, Colour Vision, Text Size, Bolder Text and Easier-To-Read Font, and changes with it at once.
 
 - **No second sign-in.** The page uses the app's sign-in. The app passes each of the page's requests to your server itself and adds the sign-in on the way, so the session never reaches the page, and nothing secret goes into an address or a log. The page cannot sign you in or out; use the app for that.
 - **Only your server.** The page shows only your WeManageIt server. A link to anywhere else opens in your browser. What boards and web apps may embed is still decided by your server's Embed Policy.
@@ -228,6 +228,7 @@ Choosing a stack opens its page, laid out as in the browser. Breadcrumbs lead to
 
 ## When something goes wrong
 
+- **Form errors**, as the web app's: a mistake shows directly under its field, with an error icon and the error colour, and the field's border turns the error colour; a screen reader reads it with the field. Fields are checked when you save, and when you leave a field you changed; nothing you typed is cleared. After a save that fails, the keyboard goes to the first field that needs fixing, and changing it removes its error. When the server refuses a save with a sentence that names exactly one of the form's fields (by its label), the sentence shows under that field; any other error, such as one about the whole form or a server that cannot be reached, shows above the buttons.
 - **Request ID.** When your server refuses or fails a request and gives it an ID, the error under a form, and the note at the right above a list, end with a muted **Request ID** and **Copy**: give that ID to your administrator, who can find the request in the server's log. The app takes the ID from the server's answer, or from its `X-Request-ID` header, and shows nothing when there is neither. Other messages show it as a last line of their text.
 - **Error reports.** As the web app does, the desktop app tells the signed-in server when it crashes or gets an answer it cannot use (a server error, or an answer it cannot read), through `POST /api/client-errors`. A report has the error's message and, for a crash, where in the app it happened; the area of the app as a page name; the app's name, version and operating system; and nothing about you or your computer: web and IP addresses, e-mail addresses, the user name in folder paths and anything that looks like a key or token are removed first. Identical errors are sent once, and at most five reports go per run, only while you are signed in with a session (not with an API key). A server without the endpoint turns reporting off until the app restarts, and a report that cannot be sent is dropped without a message; reporting never stops or slows the app.
 
@@ -244,12 +245,14 @@ Choose **Accessibility** in the top bar, or **Appearance** in the account menu, 
 | Display | Colour Mode | System, Light or Dark. System follows your computer and is the default for a new settings file; a saved choice is kept. |
 | Display | Contrast | Standard or High. High strengthens text, borders and dividers. |
 | Display | Colour Vision | Standard, Protan, Deutan, Tritan or Monochrome. Moves the status colours (dots, badges, counts) to the web's pairs for that type. |
-| Display | Bolder Text | Makes regular text heavier; headings and labels keep their weight. |
+| Text | Size | Standard, Large or Largest, as the web's. All text grows, and so do rows, buttons, headers and dialogs. Fewer cards fit a row, a page's buttons move under its title when they no longer fit beside it, a settings page's links take two lines, and a short choice in settings takes the whole row. Terminals keep their size so their columns line up. |
+| Text | Bolder Text | Makes regular text heavier; headings and labels keep their weight. |
+| Text | Easier-To-Read Font | Uses Lexend Exa, a wider version of the app's typeface. |
 | Spacing and Motion | Spacing | Compact, Comfortable or Roomy. Text keeps its size. |
 | Spacing and Motion | Motion | Minimal, Balanced or Full. Until you choose, Balanced, or Minimal when the computer asks for less motion. |
 | Help | Show Help Text On Pages | The same switch as the **Help** button. |
 
-Changes apply at once. **Reset** returns them all to the defaults. They are kept on this computer and handed to the web pages shown in the app; the web app in a browser keeps its own. Text size, the easier-to-read font (Lexend Exa), Extra Reading Space and Underline Links are not in the app yet, and its own pages use Segoe UI rather than Lexend. Monochrome greys the status colours only, and Balanced and Full look the same in the app's own pages.
+Changes apply at once. **Reset** returns them all to the defaults. They are kept on this computer and handed to the web pages shown in the app; the web app in a browser keeps its own. The app is set in Lexend, as the web app is, from fonts it carries, so it looks the same on every computer; code and terminals use a monospaced font. With the Easier-To-Read Font at the Largest size, a page with many header buttons needs a window wider than about 1500 pixels to show them all. Extra Reading Space and Underline Links are not in the app yet. Monochrome greys the status colours only, and Balanced and Full look the same in the app's own pages.
 
 The app looks like the web app in both themes: the same charcoal sidebar, colors, type sizes, buttons, badges and tables. Sidebar and switcher icons are the web's own (Lucide, ISC licence, in desktop/app/icons/lucide). Table headings follow each web page's own case (capitals where the web writes them so); other small labels, such as a server's facts and the headings of saved servers and stacks, are in Title Case rather than capitals. Notices have a thin border and a light wash in their color (teal for information, green, amber or red) with an icon in front, as on the web, instead of a colored bar at the left. Some differences remain: the web hides Kubernetes when you have no cluster, and Websites, File Sharing and Automation pages when you are in no site, share or workspace, while the app lists them and the page says when there is nothing for you; the web's **Add Environment** button is the **Add Server** button on the Servers page.
 
@@ -269,7 +272,7 @@ The app keeps its settings (saved servers, the last server and appearance) in `s
 - Windows: `%APPDATA%\WeManageIt Desktop\settings.json`
 - Linux: `~/.config/wemanageit-desktop/settings.json`
 
-The Appearance page shows where it is on your computer. It never holds a password, session or key. `"noUpdateCheck": true` turns update checks off. The accessibility settings are `density`, `motion` (empty follows the computer), `colourVision`, `bolderText` and `help`; `compact` and `reduceMotion` are still written, so an older version of the app reads the same choice.
+The Appearance page shows where it is on your computer. It never holds a password, session or key. `"noUpdateCheck": true` turns update checks off. The accessibility settings are `density`, `motion` (empty follows the computer), `colourVision`, `textSize` (16, 18 or 20, the web's sizes for Standard, Large and Largest), `bolderText`, `easyFont` and `help`; `compact` and `reduceMotion` are still written, so an older version of the app reads the same choice.
 
 ## Known limits
 

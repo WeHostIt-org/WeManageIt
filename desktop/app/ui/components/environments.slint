@@ -18,13 +18,13 @@ global EnvIcons {
 
 component Muted inherits Text {
     color: Graphite.secondary;
-    font-size: 14px;
+    font-size: Tokens.scaled(14px);
 }
 
 // The web's tag chip on a card.
 component Chip inherits Rectangle {
     in property <string> text;
-    height: 28px;
+    height: Tokens.scaled(28px);
     width: t.preferred-width + 14px;
     border-radius: 4px;
     border-width: 1px;
@@ -33,7 +33,7 @@ component Chip inherits Rectangle {
     t := Text {
         text: root.text;
         color: Graphite.secondary;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         vertical-alignment: center;
         horizontal-alignment: center;
     }
@@ -107,7 +107,7 @@ component QuickLink inherits HorizontalLayout {
     Text {
         text: root.text;
         color: Graphite.green;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         font-weight: 600;
         vertical-alignment: center;
         Rectangle {
@@ -177,7 +177,7 @@ component Card inherits Rectangle {
             height: 24px;
             text: root.c.name;
             color: Graphite.foreground;
-            font-size: 17px;
+            font-size: Tokens.scaled(17px);
             font-weight: 700;
             overflow: elide;
         }
@@ -189,7 +189,7 @@ component Card inherits Rectangle {
             text: root.c.endpoint;
             color: Graphite.secondary;
             font-family: Tokens.mono;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             overflow: elide;
         }
         Rectangle {
@@ -243,7 +243,7 @@ component Card inherits Rectangle {
             height: root.c.description-lines * 21px;
             text: root.c.description;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
         if root.c.description != "": Rectangle {
@@ -274,7 +274,7 @@ component Card inherits Rectangle {
             height: 15px;
         }
         if root.c.facts: HorizontalLayout {
-            height: 26px;
+            height: Tokens.scaled(26px);
             spacing: 16px;
             alignment: start;
             for f in [
@@ -286,7 +286,7 @@ component Card inherits Rectangle {
                 Text {
                     text: f.n;
                     color: Graphite.foreground;
-                    font-size: 17px;
+                    font-size: Tokens.scaled(17px);
                     font-weight: 500;
                     vertical-alignment: center;
                 }
@@ -300,7 +300,7 @@ component Card inherits Rectangle {
             height: root.c.error-lines * 20px;
             text: root.c.error;
             color: root.c.tone == 3 ? Tokens.bad : Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
             overflow: elide;
         }
@@ -392,7 +392,7 @@ component RowMenu inherits Rectangle {
                     { label: "Check Now", on: root.provisioning },
                     { label: "Delete Cluster", on: true }
                 ]: Rectangle {
-                    height: 34px;
+                    height: Tokens.scaled(34px);
                     opacity: item.on ? 1 : 0.5;
                     background: touch.has-hover && item.on ? Graphite.selected : transparent;
                     accessible-role: AccessibleRole.button;
@@ -402,7 +402,7 @@ component RowMenu inherits Rectangle {
                         height: parent.height;
                         text: item.label;
                         color: k == 1 ? Tokens.bad : touch.has-hover && item.on ? Graphite.cyan : Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         vertical-alignment: center;
                     }
                     touch := PressArea {
@@ -440,7 +440,7 @@ component Omni inherits Rectangle {
             Text {
                 text: "Talos Clusters From Sidero Omni";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 vertical-alignment: center;
             }
@@ -470,7 +470,7 @@ component Omni inherits Rectangle {
             height: 30px;
             text: AppState.omni-error;
             color: Tokens.bad;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             overflow: elide;
         }
         if AppState.omni-note != "": Rule { }
@@ -483,7 +483,7 @@ component Omni inherits Rectangle {
             overflow: elide;
         }
         if AppState.omni-rows.length > 0: Rectangle {
-            height: 52px;
+            height: Tokens.scaled(52px);
             background: Graphite.panel-raised;
             HorizontalLayout {
                 padding-left: 20px;
@@ -495,7 +495,7 @@ component Omni inherits Rectangle {
                     horizontal-stretch: k == 0 ? 2.3 : k == 1 ? 4.25 : k == 2 ? 3 : 0.6;
                     text: h;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-weight: 600;
                     vertical-alignment: center;
                 }
@@ -515,7 +515,7 @@ component Omni inherits Rectangle {
                     horizontal-stretch: 2.3;
                     text: r.name;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     font-weight: 600;
                     overflow: elide;
                 }
@@ -542,7 +542,7 @@ component Omni inherits Rectangle {
                     horizontal-stretch: 3;
                     text: r.created;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     overflow: elide;
                 }
                 HorizontalLayout {
@@ -569,7 +569,7 @@ export component EnvironmentsBody inherits VerticalLayout {
     if AppState.envs-error != "": Text {
         text: AppState.envs-error;
         color: Tokens.bad;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         wrap: word-wrap;
     }
     if AppState.envs-loaded && AppState.envs-rows.length == 0: Rectangle {
@@ -584,7 +584,7 @@ export component EnvironmentsBody inherits VerticalLayout {
             Text {
                 text: "Your First Connection Starts Here";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 horizontal-alignment: center;
             }

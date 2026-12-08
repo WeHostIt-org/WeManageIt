@@ -52,14 +52,14 @@ component Glyph inherits Path {
 component Badge inherits Rectangle {
     in property <string> text;
     in property <int> tone;
-    height: 22px;
+    height: Tokens.scaled(22px);
     width: bt.preferred-width + 16px;
     border-radius: 11px;
     background: StkIcons.tint(tone);
     bt := Text {
         text: root.text;
         color: StkIcons.tone(tone);
-        font-size: 12px;
+        font-size: Tokens.scaled(12px);
         font-weight: 600;
     }
 }
@@ -67,7 +67,7 @@ component Badge inherits Rectangle {
 component Chip inherits Rectangle {
     in property <string> text;
     callback clicked;
-    height: 26px;
+    height: Tokens.scaled(26px);
     width: ct.preferred-width + 34px;
     border-radius: 13px;
     border-width: 1px;
@@ -80,13 +80,13 @@ component Chip inherits Rectangle {
         ct := Text {
             text: root.text;
             color: Graphite.foreground;
-            font-size: 12px;
+            font-size: Tokens.scaled(12px);
             vertical-alignment: center;
         }
         Text {
             text: "×";
             color: Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             vertical-alignment: center;
         }
     }
@@ -105,7 +105,7 @@ component LinkText inherits Text {
     in property <string> label: root.text;
     callback clicked;
     color: Tokens.link;
-    font-size: 13px;
+    font-size: Tokens.scaled(13px);
     Press {
         label: root.label;
         mouse-cursor: pointer;
@@ -133,7 +133,7 @@ component BulkBar inherits Rectangle {
             Text {
                 text: AppState.stk-picked-count + " selected";
                 color: Graphite.foreground;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 font-weight: 600;
                 vertical-alignment: center;
             }
@@ -215,7 +215,8 @@ component BulkBar inherits Rectangle {
 
 // The left column: SAVED STACKS.
 component SavedStacks inherits Rectangle {
-    width: 332px;
+    // Room for Filters, Sort By and the sort choice in Lexend.
+    width: Tokens.scaled(352px);
     background: Graphite.panel;
     border-width: 1px;
     border-color: Graphite.edge;
@@ -232,7 +233,7 @@ component SavedStacks inherits Rectangle {
                 // The web's small label: as written, never uppercase.
                 text: "Saved Stacks";
                 color: Graphite.foreground;
-                font-size: 12.5px;
+                font-size: Tokens.scaled(12.5px);
                 font-weight: 600;
             }
             Rectangle {
@@ -241,7 +242,7 @@ component SavedStacks inherits Rectangle {
             Text {
                 text: AppState.stk-total;
                 color: Graphite.foreground;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 font-weight: 700;
             }
         }
@@ -282,7 +283,7 @@ component SavedStacks inherits Rectangle {
                 Text {
                     text: "Sort By";
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     vertical-alignment: center;
                 }
                 ComboBox {
@@ -308,7 +309,7 @@ component SavedStacks inherits Rectangle {
                         if g.kind != 2: Text {
                             text: g.legend;
                             color: Graphite.foreground;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 700;
                         }
                         if g.kind == 0: VerticalLayout {
@@ -327,7 +328,7 @@ component SavedStacks inherits Rectangle {
                                 Text {
                                     text: g.counts[oi];
                                     color: Graphite.secondary;
-                                    font-size: 13px;
+                                    font-size: Tokens.scaled(13px);
                                     vertical-alignment: center;
                                 }
                             }
@@ -366,13 +367,13 @@ component SavedStacks inherits Rectangle {
                 Text {
                     text: AppState.stk-count-text;
                     color: Graphite.foreground;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     vertical-alignment: center;
                 }
                 if AppState.stk-filtered: Text {
                     text: "Clear";
                     color: Tokens.link;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     vertical-alignment: center;
                     Press {
                         label: "Clear";
@@ -387,7 +388,7 @@ component SavedStacks inherits Rectangle {
         if AppState.stk-dirty: Text {
             text: "Save your changes before switching Stacks.";
             color: Tokens.warn;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
         // Ticking several Stacks for one action, as the web's stack-select.
@@ -397,7 +398,7 @@ component SavedStacks inherits Rectangle {
             CheckBox {
                 text: "Select All Shown (" + AppState.stk-shown-count + ")";
                 checked: AppState.stk-all-shown;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 toggled => {
                     AppState.stk-act("pick-all");
                 }
@@ -443,7 +444,7 @@ component SavedStacks inherits Rectangle {
                     Text {
                         text: r.name;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 700;
                     }
                     Rectangle {
@@ -452,7 +453,7 @@ component SavedStacks inherits Rectangle {
                     Text {
                         text: r.count;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                 }
                 if !r.header: VerticalLayout {
@@ -469,24 +470,24 @@ component SavedStacks inherits Rectangle {
                     Text {
                         text: r.name;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 700;
                         wrap: word-wrap;
                     }
                     if r.server != "": Text {
                         text: r.server;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                     if r.drift: Text {
                         text: "Drifted from Git";
                         color: Tokens.warn;
-                        font-size: 12px;
+                        font-size: Tokens.scaled(12px);
                     }
                     for l in r.lines: Text {
                         text: l;
                         color: Graphite.secondary;
-                        font-size: 12px;
+                        font-size: Tokens.scaled(12px);
                         wrap: word-wrap;
                     }
                 }
@@ -529,7 +530,7 @@ component SavedStacks inherits Rectangle {
         if AppState.stk-empty != "": Text {
             text: AppState.stk-empty;
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
     }
@@ -623,7 +624,7 @@ component Services inherits VerticalLayout {
         Text {
             text: "Services";
             color: Graphite.foreground;
-            font-size: 17px;
+            font-size: Tokens.scaled(17px);
             font-weight: 700;
             vertical-alignment: center;
         }
@@ -655,7 +656,7 @@ component Services inherits VerticalLayout {
     Text {
         text: "Health reflects discovered containers, excluding one-off containers and ignored services. Services without containers are not represented.";
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         wrap: word-wrap;
     }
     // Still loading: placeholder rows, never the word alone.
@@ -666,7 +667,7 @@ component Services inherits VerticalLayout {
     if !AppState.stk-services-loading && AppState.stk-svcs.length == 0: Text {
         text: "No service containers discovered.";
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
     }
     for sv[si] in AppState.stk-svcs: Rectangle {
         border-width: 1px;
@@ -681,7 +682,7 @@ component Services inherits VerticalLayout {
                 Text {
                     text: sv.name;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     font-weight: 700;
                     vertical-alignment: center;
                 }
@@ -698,7 +699,7 @@ component Services inherits VerticalLayout {
                 Text {
                     text: k.name;
                     color: Graphite.foreground;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 700;
                     vertical-alignment: center;
                 }
@@ -707,14 +708,14 @@ component Services inherits VerticalLayout {
                     text: k.image;
                     color: Graphite.secondary;
                     font-family: Tokens.mono;
-                    font-size: 12px;
+                    font-size: Tokens.scaled(12px);
                     vertical-alignment: center;
                     overflow: elide;
                 }
                 Text {
                     text: k.status;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     vertical-alignment: center;
                 }
                 if k.running: Button {
@@ -793,7 +794,7 @@ component Workspace inherits Rectangle {
                 width: parent.width - 24px;
                 text: AppState.stk-error;
                 color: Tokens.bad;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
         }
@@ -804,7 +805,7 @@ component Workspace inherits Rectangle {
             if AppState.stk-has-details && AppState.stk-desc != "": Text {
                 text: AppState.stk-desc;
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
             if AppState.stk-has-details && AppState.stk-tags.length + AppState.stk-links.length > 0: HorizontalLayout {
@@ -813,14 +814,14 @@ component Workspace inherits Rectangle {
                 for t in AppState.stk-tags: VerticalLayout {
                     alignment: center;
                     Rectangle {
-                        height: 26px;
+                        height: Tokens.scaled(26px);
                         width: tt.preferred-width + 14px;
                         border-radius: 4px;
                         background: Tokens.neutral-tint;
                         tt := Text {
                             text: t;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                         }
                     }
                 }
@@ -832,7 +833,7 @@ component Workspace inherits Rectangle {
                         Text {
                             text: l;
                             color: Tokens.link;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 600;
                             vertical-alignment: center;
                             Rectangle {
@@ -882,7 +883,7 @@ component Workspace inherits Rectangle {
         if AppState.stk-import != "": Text {
             text: "Importing existing project " + AppState.stk-import + ". Supply its Compose definition, host file paths or Git repository. Saving does not change running containers; a later deploy may recreate them.";
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
         if AppState.form-open && AppState.form-inline && AppState.form-place == 4: FormBody { }
@@ -890,7 +891,7 @@ component Workspace inherits Rectangle {
         if AppState.help-choice: Text {
             text: "Editor files use an isolated temporary directory. Host files use the first file’s directory for relative paths. Git Stacks keep the commit's files in a project directory on the Server. Deploying manages the exact project name on the selected engine. Upgrade agents before using advanced Stack settings.";
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
         if AppState.stk-update: HorizontalLayout {
@@ -899,13 +900,13 @@ component Workspace inherits Rectangle {
             Text {
                 text: "A newer image is available for this Stack.";
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 vertical-alignment: center;
             }
             Text {
                 text: "Pull Images";
                 color: Tokens.link;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 vertical-alignment: center;
                 Press {
                     label: "Pull Images";
@@ -927,7 +928,7 @@ component Workspace inherits Rectangle {
                 text: AppState.stk-output;
                 color: Graphite.foreground;
                 font-family: Tokens.mono;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
                 accessible-role: AccessibleRole.text;
             }
@@ -949,14 +950,14 @@ export component StacksBody inherits VerticalLayout {
             Text {
                 text: "An Environment Comes First";
                 color: Graphite.foreground;
-                font-size: 18px;
+                font-size: Tokens.scaled(18px);
                 font-weight: 700;
                 horizontal-alignment: center;
             }
             Text {
                 text: "Connect a Docker engine before creating a Stack.";
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 horizontal-alignment: center;
             }
             // Plain, as the web's: the header's New Stack is the primary. The

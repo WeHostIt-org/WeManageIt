@@ -2,6 +2,19 @@
 // everything inside it in Graphite.
 // The wordmark font, embedded (SIL Open Font License, fonts/OFL.txt).
 import "fonts/PressStart2P-Regular.ttf";
+// Lexend, the app's typeface as the web's, and Lexend Exa, the wider
+// Easier-To-Read Font: the static TTFs of the Lexend project's release
+// (github.com/googlefonts/lexend, commit 7894f02), embedded and registered
+// when the window starts (SIL Open Font License, fonts/lexend/OFL.txt).
+// Regular, Medium, SemiBold and Bold; other weights take the nearest.
+import "fonts/lexend/Lexend-Regular.ttf";
+import "fonts/lexend/Lexend-Medium.ttf";
+import "fonts/lexend/Lexend-SemiBold.ttf";
+import "fonts/lexend/Lexend-Bold.ttf";
+import "fonts/lexend/LexendExa-Regular.ttf";
+import "fonts/lexend/LexendExa-Medium.ttf";
+import "fonts/lexend/LexendExa-SemiBold.ttf";
+import "fonts/lexend/LexendExa-Bold.ttf";
 import { Graphite } from "theme/graphite.slint";
 import { AppState, Page, Section, FormField, FormCheck, FormIndex, DeployParam, SmNode, SmLabel, SmRow, StkRow, StkCtr, StkSvc, StkFilter, Chip, NavEntry, AreaEntry, SavedServerItem, ActionItem, Stat, InboxPreview, SearchRow } from "state.slint";
 import { TableColumn, TableCell, TableRow, TableMenuItem } from "components/data-table.slint";
@@ -28,7 +41,7 @@ export component AppWindow inherits Window {
     min-width: 960px;
     min-height: 600px;
     background: Graphite.canvas;
-    default-font-family: "Segoe UI";
+    default-font-family: Tokens.font;
     default-font-size: Tokens.body-font;
     // Bolder Text lifts the regular weight, as the web's; text that sets
     // its own weight (headings, labels) keeps it.
@@ -40,6 +53,8 @@ export component AppWindow inherits Window {
     property <bool> contrast: AppState.more-contrast-choice;
     property <int> density: AppState.density-choice;
     property <int> vision: AppState.colour-vision-choice;
+    property <int> text-size: AppState.text-size-choice;
+    property <bool> easy-font: AppState.easy-font-choice;
     // Minimal when chosen, or on Auto when the computer asks for less.
     property <bool> still: AppState.motion-choice == 1 || (AppState.motion-choice == 0 && AppState.reduce-motion);
     property <bool> os-dark: Palette.color-scheme == ColorScheme.unknown ? Palette.background == #1c1c1c : Palette.color-scheme == ColorScheme.dark;
@@ -50,6 +65,8 @@ export component AppWindow inherits Window {
         Tokens.compact = density == 0;
         Tokens.roomy = density == 2;
         Tokens.colour-vision = vision;
+        Tokens.text-scale = text-size == 2 ? 1.25 : text-size == 1 ? 1.125 : 1;
+        Tokens.easy-font = easy-font;
         Tokens.reduce-motion = still;
     }
     changed still => { apply-appearance(); }
@@ -57,8 +74,16 @@ export component AppWindow inherits Window {
     changed contrast => { apply-appearance(); }
     changed density => { apply-appearance(); }
     changed vision => { apply-appearance(); }
+    changed text-size => { apply-appearance(); }
+    changed easy-font => { apply-appearance(); }
     changed os-dark => { apply-appearance(); }
-    init => { apply-appearance(); }
+    init => {
+        apply-appearance();
+        Tokens.window-width = self.width;
+    }
+    changed width => {
+        Tokens.window-width = self.width;
+    }
     // A dialog that closes gives the focus back to the control that opened
     // it from the keyboard (Opener), as the web's Modal.
     property <bool> dialog: AppState.form-open && !AppState.form-inline;
