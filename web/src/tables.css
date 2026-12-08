@@ -1,0 +1,139 @@
+/* Tables fit the page. Text in a cell wraps at spaces and hyphens instead
+   of pushing the table wider than its panel, so a list scrolls sideways
+   only when its columns truly cannot fit. Short values that read badly on
+   two lines (numbers, badges, buttons, times, status) stay on one line and
+   keep their column's width; long tokens with no spaces (paths, IDs,
+   image references, code) break anywhere. Data grids (data-grid: logs,
+   matrices, wide metric tables) keep one line per value and scroll in
+   their own box, as before. docs: DESIGN.md, "Stacked Cells". */
+table {
+  white-space: normal;
+}
+thead th,
+:is(table[data-grid], [data-grid] table) {
+  white-space: nowrap;
+}
+td,
+tbody th {
+  overflow-wrap: break-word;
+}
+:is(td, tbody th)
+  :is(
+    .badge,
+    button:not(.row-link):not(.text-button),
+    .button,
+    .status-text,
+    time,
+    kbd,
+    input,
+    select,
+    .icon-button,
+    .row-menu
+  ),
+td:is(.numeric, .num, .fs-numeric, .nowrap),
+td > .button-row {
+  white-space: nowrap;
+}
+td > .button-row {
+  flex-wrap: nowrap;
+}
+td:is(.mono, .wrap-anywhere),
+:is(td, tbody th)
+  :is(code, .mono, .cell-wrap, .row-link, .cell-primary .text-button) {
+  overflow-wrap: anywhere;
+}
+/* A path or ID column narrows only so far before it wraps. */
+td.mono {
+  min-width: 12rem;
+}
+
+/* Stacked cells (components/StackedCell.tsx). A cell's main value leads
+   and related values sit under it as smaller muted lines, each with a
+   visually hidden label for screen readers, instead of one narrow column
+   each. Lines wrap; a line marked truncate is cut short at 32ch with its
+   full text on hover and focus. */
+.cell-stack {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.cell-stack > .cell-line {
+  justify-self: stretch;
+}
+.cell-primary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The row's first stacked cell (its name) keeps room to read before the
+   other columns take the width. */
+:is(td, tbody th):has(> .cell-stack):not(
+    :is(td, tbody th):has(> .cell-stack) ~ *
+  ) {
+  min-width: 14rem;
+}
+/* A list in a cell (port mappings, addresses): one item per line. */
+.cell-list > * {
+  display: block;
+  white-space: nowrap;
+}
+.cell-stack > small.cell-line,
+td small.cell-line {
+  display: block;
+  margin-top: 0;
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  line-height: 1.4;
+  min-width: 0;
+}
+.cell-truncate {
+  display: block;
+  max-width: var(--truncate-max, 32ch);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Focus unfolds a cut value in place, within its column. */
+.cell-truncate:focus-visible {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  outline-offset: 2px;
+}
+.cell-wrap {
+  overflow-wrap: anywhere;
+}
+/* A merged column's header: a sort button for each value it holds. */
+.stacked-header {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.stacked-header .sort-header {
+  min-height: 1.75rem;
+}
+/* On phones the card already gives each value its own line. */
+@media (max-width: 600px) {
+  :is(td, tbody th):has(> .cell-stack) {
+    min-width: 0;
+  }
+  .stacked-header {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+/* A filter row above a table wraps onto a second line rather than
+   pushing the page wider than the window (Service Logs at 1280px). */
+.toolbar {
+  flex-wrap: wrap;
+}
+
+/* A name drawn as a text button (a row header, a stacked cell's main
+   value) wraps like any name; other text buttons stay on one line. */
+:is(tbody th > .text-button:first-child, .cell-primary .text-button) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
