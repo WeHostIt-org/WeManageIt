@@ -81,7 +81,7 @@ Core connects to the first host that accepts writes.
 
 ## Shared state (optional)
 
-Sign-in rate limits per client address are kept in each Core's memory, so a takeover starts them afresh. The optional [Valkey add-on](ADDONS.md#valkey-shared-state-for-core-replicas) shares them between Cores, carries live updates for API changes and wakes the execution dispatcher as soon as an execution is queued. Install it on a private address every Core reaches and turn it on under **Use for Core**. Without it, or while it is unreachable, Core works as described above.
+Every Core needs the same Valkey (`VALKEY_ADDR`, required from this version; [CACHE.md](CACHE.md)) on a private address every Core reaches. Through it, the Cores share the cache of each Server's state (one Core refreshes a Server at a time, under a lock in Valkey), and change signals reach the browsers of every Core. It also shares sign-in rate limits between Cores, carries live updates for API changes and wakes the execution dispatcher as soon as an execution is queued, as the [Valkey add-on](ADDONS.md#valkey-shared-state-for-core-replicas)'s **Use for Core** did. While it is unreachable, each Core reads Servers live and keeps that shared state in process, as described above.
 
 ## Kubernetes
 
