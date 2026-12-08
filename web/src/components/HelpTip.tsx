@@ -46,34 +46,219 @@ export const helpTips = {
 };
 
 // Where the "?" goes, beside the item the text explains:
-// - in the heading or legend just before the text (a section's help);
+// - in the heading or legend just before the text (a section's help), or
+//   in the legend of the group of options just before it;
 // - after a label, button or link that holds the text, so the control's
 //   name stays its own and a button never sits inside another;
+// - on the line of the label just before the text, or of the label of the
+//   field just before it ("beside": the label then takes only the width
+//   it needs, accessibility.css);
+// - a paragraph of its own with no such item before it: in the nearest
+//   heading before it in the same card (sharing that heading's "?" when it
+//   has one, "join"), else on the line of the nearest label;
 // - else straight after the text (a sentence's or a field's help).
-export type Placement = "append" | "after";
+export type Placement = "append" | "after" | "beside" | "join";
+export type Place = { at: HTMLElement; how: Placement };
 const headingSel = "h1, h2, h3, h4, h5, h6, legend";
 const holderSel =
   "label, button, a[href], summary, [role=button], [role=option], [role=tab], [role=menuitem], [role=radio], [role=checkbox], [role=switch]";
-export function placeFor(text: HTMLElement): {
-  at: HTMLElement;
-  how: Placement;
-} {
+const fieldSel = "input:not([type=hidden]), select, textarea";
+// A card: the nearest heading before a paragraph is looked for inside the
+// nearest card that has a heading.
+const cardSel =
+  "section, article, aside, dialog, details, li, td, .panel, .card, [role=dialog], [role=group], [role=region], [role=tabpanel]";
+export function placeFor(text: HTMLElement): Place {
   const holder = text.parentElement?.closest<HTMLElement>(holderSel);
-  if (holder) return { at: holder, how: "after" };
-  // A text that is all its paragraph holds (an empty state's) counts as
-  // the paragraph.
+  if (holder)
+    return {
+      at: holder,
+      how: holder instanceof HTMLLabelElement ? labelPlace(holder) : "after",
+    };
+  // A text that is all its paragraph or its span holds (an empty state's,
+  // a panel's note) counts as that paragraph or span.
   let el: HTMLElement = text;
   while (
-    el.parentElement?.matches("p, div") &&
+    el.parentElement?.matches("p, div, span") &&
     !el.previousSibling?.textContent?.trim() &&
     !el.nextSibling?.textContent?.trim() &&
     el.parentElement.childElementCount === 1
   )
     el = el.parentElement;
   const prev = el.previousElementSibling;
-  if (prev instanceof HTMLElement && prev.matches(headingSel))
-    return { at: prev, how: "append" };
+  if (prev instanceof HTMLElement) {
+    if (prev.matches(headingSel)) return { at: prev, how: "append" };
+    const near = besideOf(prev);
+    if (near) return near;
+  }
+  // Only a paragraph of its own, or a text that is all its container holds,
+  // looks further back: a text inside a sentence or a row stays where it is.
+  if (el !== text || alone(el)) {
+    const back = backTo(el);
+    if (back) return back;
+  }
   return { at: text, how: "after" };
+}
+
+// besideOf is the place a help text gets from the element just before it:
+// a group of options' legend, a label, or the label of a field.
+function besideOf(prev: Element): Place | null {
+  if (prev.matches("fieldset")) {
+    const legend = prev.querySelector<HTMLElement>(":scope > legend");
+    return legend ? { at: legend, how: "append" } : null;
+  }
+  if (
+    prev instanceof HTMLLabelElement &&
+    !prev.parentElement?.closest(holderSel + ", " + headingSel)
+  )
+    return { at: prev, how: labelPlace(prev) };
+  if (prev.matches(fieldSel)) {
+    const label = (prev as HTMLInputElement).labels?.[0];
+    // Its own label, before it in the same container.
+    if (
+      label &&
+      !label.contains(prev) &&
+      label.parentElement === prev.parentElement
+    )
+      return { at: label, how: labelPlace(label) };
+  }
+  return null;
+}
+
+// labelPlace: beside a label, unless the label is one of a row of options
+// or fields (a segmented control), where the "?" goes after it in the row.
+function labelPlace(label: HTMLElement): Placement {
+  if (!inRow(label)) return "beside";
+  for (let n = label.nextElementSibling; n; n = n.nextElementSibling)
+    if (n.matches("label, button, " + fieldSel)) return "after";
+  return "beside";
+}
+function inRow(el: HTMLElement) {
+  const parent = el.parentElement;
+  if (!parent) return false;
+  const s = getComputedStyle(parent);
+  return s.display.includes("flex") && !s.flexDirection.startsWith("column");
+}
+
+// alone: a paragraph of its own on its lines, not one item of a row (a
+// flex or grid row), where a "?" after it already sits beside it.
+function alone(el: HTMLElement) {
+  if (!el.matches("p, div")) return false;
+  const parent = el.parentElement;
+  if (!parent) return false;
+  const s = getComputedStyle(parent);
+  if (s.display.includes("grid"))
+    return s.gridTemplateColumns.trim().split(/\s+/).length < 2;
+  return !inRow(el);
+}
+
+// backTo is the nearest heading or label before a paragraph in the same
+// card: an element before it that is one, a label at the top level of
+// one, or the last heading inside one (not the legends and labels of a
+// list of items). A heading that has a "?" already shares it.
+function backTo(el: HTMLElement): Place | null {
+  let card: Element | null = el.parentElement;
+  while (card && card !== document.body) {
+    card = card.closest(cardSel + ", main");
+    if (
+      !card ||
+      card.matches("main") ||
+      [...card.querySelectorAll(headingSel)].some(
+        (h) => h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+      )
+    )
+      break;
+    card = card.parentElement;
+  }
+  card ??= document.body;
+  const heading = (h: HTMLElement): Place => ({
+    at: h,
+    how: h.querySelector(":scope > .help-tip") ? "join" : "append",
+  });
+  for (let at: Element | null = el; at && at !== card; at = at.parentElement) {
+    for (let p = at.previousElementSibling; p; p = p.previousElementSibling) {
+      if (!(p instanceof HTMLElement) || p.matches(".help-tip, .help-text"))
+        continue;
+      if (p.matches(headingSel)) return heading(p);
+      // Another card's heading or labels are not this text's.
+      if (p.matches(cardSel)) continue;
+      const near = besideOf(p);
+      if (near) return near;
+      const labels = p.querySelectorAll<HTMLElement>(":scope > label");
+      for (let i = labels.length - 1; i >= 0; i--) {
+        const l = besideOf(labels[i]);
+        if (l) return l;
+      }
+      const hs = p.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6");
+      if (hs.length) return heading(hs[hs.length - 1]);
+    }
+    if (at.parentElement === card) break;
+  }
+  return null;
+}
+
+// The help texts that share another's "?" (join), by that "?"'s span: its
+// pop-up shows them after its own.
+const joined = new WeakMap<HTMLElement, Set<HTMLElement>>();
+
+// put places the "?"'s span. Beside a label, the label is marked so that
+// the "?" stands at its end (accessibility.css). A second text for the
+// same heading (join) or label shares its "?": the span stays hidden and
+// the text goes to that "?"'s pop-up.
+function put(place: Place, span: HTMLElement, text: HTMLElement) {
+  let owner: Element | null = null;
+  if (place.how === "join")
+    owner = place.at.querySelector(":scope > .help-tip:not(.help-tip-joined)");
+  else if (place.how === "beside") {
+    owner = place.at.nextElementSibling;
+    if (!owner?.matches(".help-tip-beside:not(.help-tip-joined)")) owner = null;
+  }
+  if (owner instanceof HTMLElement && owner !== span) {
+    const set = joined.get(owner) ?? new Set();
+    set.add(text);
+    joined.set(owner, set);
+    span.classList.remove("help-tip-beside");
+    span.classList.add("help-tip-joined");
+    span.style.removeProperty("position-anchor");
+    owner.after(span);
+    return;
+  }
+  span.classList.toggle("help-tip-beside", place.how === "beside");
+  span.classList.remove("help-tip-joined");
+  if (place.how === "append" || place.how === "join") place.at.append(span);
+  else place.at.after(span);
+  if (place.how !== "beside") span.style.removeProperty("position-anchor");
+  else {
+    const at = place.at;
+    if (!at.dataset.helpBeside) {
+      const d = getComputedStyle(at).display;
+      at.dataset.helpBeside = d.includes("flex")
+        ? "flex"
+        : d.includes("grid")
+          ? "grid"
+          : "block";
+      at.style.setProperty("anchor-name", "--help-" + ++anchors);
+    }
+    span.style.setProperty(
+      "position-anchor",
+      at.style.getPropertyValue("anchor-name"),
+    );
+  }
+}
+let anchors = 0;
+function unput(span: HTMLElement, text: HTMLElement | null) {
+  const label = span.previousElementSibling;
+  span.parentElement
+    ?.querySelectorAll<HTMLElement>(":scope > .help-tip")
+    .forEach((o) => text && joined.get(o)?.delete(text));
+  span.remove();
+  if (
+    span.classList.contains("help-tip-beside") &&
+    label instanceof HTMLElement &&
+    !label.nextElementSibling?.matches(".help-tip-beside")
+  ) {
+    delete label.dataset.helpBeside;
+    label.style.removeProperty("anchor-name");
+  }
 }
 
 // textOf is an element's own text, without help texts and "?" buttons.
@@ -112,21 +297,23 @@ export function itemLabel(text: HTMLElement, at: HTMLElement): string {
 
 // popupPlace puts the pop-up beside the "?": to the right when there is
 // room (it then covers nothing below the label), else above, else below;
-// always inside the viewport, 8px from its edges.
+// always inside the viewport, 8px from its edges, and below view.top (the
+// top bar while it is on screen) unless it does not fit otherwise.
 export function popupPlace(
   btn: { left: number; right: number; top: number; bottom: number },
   pop: { width: number; height: number },
-  view: { width: number; height: number },
+  view: { width: number; height: number; top?: number },
 ): { left: number; top: number } {
   const m = 8,
-    gap = 6;
+    gap = 6,
+    minY = (view.top ?? 0) + m;
   const clampX = (x: number) =>
     Math.max(m, Math.min(x, view.width - pop.width - m));
   const clampY = (y: number) =>
-    Math.max(m, Math.min(y, view.height - pop.height - m));
+    Math.max(m, Math.min(Math.max(y, minY), view.height - pop.height - m));
   if (btn.right + gap + pop.width <= view.width - m)
     return { left: btn.right + gap, top: clampY(btn.top - 4) };
-  if (btn.top - gap - pop.height >= m)
+  if (btn.top - gap - pop.height >= minY)
     return { left: clampX(btn.left), top: btn.top - gap - pop.height };
   return { left: clampX(btn.left), top: clampY(btn.bottom + gap) };
 }
@@ -192,15 +379,14 @@ export function HelpTip({
     }
     const span = document.createElement("span");
     span.className = "help-tip";
-    const place = anchor?.current
-      ? { at: anchor.current, how: "append" as const }
+    const place: Place = anchor?.current
+      ? { at: anchor.current, how: "append" }
       : placeFor(el);
-    if (place.how === "append") place.at.append(span);
-    else place.at.after(span);
+    put(place, span, el);
     setName(label ?? itemLabel(el, place.at));
     setHost(span);
     return () => {
-      span.remove();
+      unput(span, el);
       helpTips.close(id);
     };
   }, [anchor, label, id, keep]);
@@ -209,11 +395,11 @@ export function HelpTip({
   useLayoutEffect(() => {
     const el = text.current;
     if (!host || !el || host.isConnected) return;
-    const place = anchor?.current
-      ? { at: anchor.current, how: "append" as const }
-      : placeFor(el);
-    if (place.how === "append") place.at.append(host);
-    else place.at.after(host);
+    put(
+      anchor?.current ? { at: anchor.current, how: "append" } : placeFor(el),
+      host,
+      el,
+    );
   });
   // While open: place the pop-up, follow scrolling, close on a click
   // outside. Opening moves focus into it, so it is read out.
@@ -222,10 +408,25 @@ export function HelpTip({
       setPos(null);
       return;
     }
+    // Help texts that share this "?" (join) follow its own.
+    const more = pop.current?.querySelector(".help-tip-more");
+    if (more && host) {
+      more.replaceChildren(
+        ...[...(joined.get(host) ?? [])].map((t) => {
+          const copy = t.cloneNode(true) as HTMLElement;
+          copy.removeAttribute("id");
+          copy.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+          copy.querySelectorAll(".help-tip").forEach((n) => n.remove());
+          return copy;
+        }),
+      );
+    }
     const place = () => {
       const b = button.current?.getBoundingClientRect();
       const p = pop.current;
       if (!b || !p) return;
+      // The top bar, while on screen, is not covered.
+      const bar = document.querySelector(".topbar")?.getBoundingClientRect();
       setPos(
         popupPlace(
           b,
@@ -233,6 +434,7 @@ export function HelpTip({
           {
             width: document.documentElement.clientWidth,
             height: window.innerHeight,
+            top: bar && bar.bottom > 0 && b.top >= bar.bottom ? bar.bottom : 0,
           },
         ),
       );
@@ -251,7 +453,7 @@ export function HelpTip({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, id]);
+  }, [open, id, host]);
   // Focus goes in once it is placed (hidden until then, it cannot take it).
   const placed = !!pos;
   useLayoutEffect(() => {
@@ -344,6 +546,7 @@ export function HelpTip({
                   {name}
                 </strong>
                 <div className="help-tip-body">{children}</div>
+                <div className="help-tip-body help-tip-more" />
                 {helpGuides() && (
                   <a
                     className="help-tip-guide"

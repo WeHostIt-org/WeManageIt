@@ -32,7 +32,9 @@ function App() {
   const [clicks, setClicks] = useState(0);
   const [name, setName] = useState("");
   return (
-    <main>
+    <>
+    <header className="topbar" id="bar">Top bar</header>
+    <main id="first">
       <HelpButton />
       <SectionTitle eyebrow="" title="Backups" description="Snapshots of your Servers, kept by policy." helpDoc="backups" />
       <section aria-labelledby="fwd">
@@ -53,6 +55,110 @@ function App() {
       </form>
       <button id="after">After</button>
     </main>
+    <Cases />
+    </>
+  );
+}
+// The placements fixed after the review of Settings > Appearance & Reading
+// and the survey of every page (each "?" beside its item, never alone on a
+// line, before a control or among buttons).
+function Cases() {
+  return (
+    <div id="cases" style={{ maxWidth: 560 }}>
+      <section className="panel" id="look">
+        <h2 id="look-title">Appearance</h2>
+        <HelpTip>Saved in this browser.</HelpTip>
+        <fieldset className="segmented" id="spacing">
+          <legend>Spacing</legend>
+          <label><input type="radio" name="d" defaultChecked />Compact</label>
+          <label><input type="radio" name="d" />Roomy</label>
+        </fieldset>
+        <HelpTip id="spacing-help">Compact fits more on screen.</HelpTip>
+        <div className="reading-options">
+          <label className="check" id="extra">
+            <input type="checkbox" aria-describedby="extra-help" />
+            Extra reading space
+          </label>
+          <HelpTip id="extra-help">More space between lines.</HelpTip>
+          <label className="check" id="underline">
+            <input type="checkbox" />
+            Underline text links
+          </label>
+          <HelpTip>Recognize links without colour.</HelpTip>
+        </div>
+        <div className="text-size-label" id="size-row">
+          <label htmlFor="size">Text size</label>
+          <output>100%</output>
+        </div>
+        <input id="size" type="range" style={{ width: "100%" }} />
+        <HelpTip>Eight steps.</HelpTip>
+      </section>
+      <section className="panel" id="sections">
+        <h3 id="sections-title">Sections</h3>
+        <HelpTip>Hidden pages leave the sidebar.</HelpTip>
+        <div className="sections-list">
+          <fieldset>
+            <legend>
+              <label><input type="checkbox" />Observe</label>
+            </legend>
+          </fieldset>
+        </div>
+        <HelpTip>The button at the top left collapses the sidebar.</HelpTip>
+      </section>
+      <section className="panel" id="plain">
+        <h3 id="plain-title">Webhook Tokens</h3>
+        <table><tbody><tr><td>token-1</td></tr></tbody></table>
+        <HelpTip>Each token signs requests.</HelpTip>
+      </section>
+      <header className="resource-head" id="head">
+        <div className="resource-identity">
+          <div className="resource-title"><h1>Docker Sockets</h1></div>
+          <p className="resource-meta"><HelpTip as="span">Sockets agents reach Docker through.</HelpTip></p>
+        </div>
+      </header>
+      <h3 id="long">Workspaces Across the Instance</h3>
+      <HelpTip>Applies to every workspace.</HelpTip>
+      <section className="rpanel" id="rpanel">
+        <header>
+          <h2>Secret Backends</h2>
+          <div className="rpanel-aside">
+            <span className="rpanel-meta">
+              <HelpTip as="span">Where secrets are kept.</HelpTip>
+            </span>
+            <button type="button">Add Backend</button>
+          </div>
+        </header>
+        <div className="rpanel-body">
+          <form>
+            <label className="wv-check" id="held">
+              <input type="checkbox" />
+              <span>
+                <strong>Let WeManageIt check pages</strong>
+                <HelpTip as="small">Fetches each page for its title.</HelpTip>
+              </span>
+            </label>
+            <HelpTip>Pages already on boards show as blocked.</HelpTip>
+          </form>
+        </div>
+      </section>
+      <div className="page-layer" id="no-heading">
+        <div className="section-title">
+          <div>
+            <h1 id="deliveries">Deliveries</h1>
+          </div>
+        </div>
+        <section className="panel">
+          <h3>Other Card</h3>
+        </section>
+        <section aria-label="Deliveries">
+          <div className="toolbar">
+            <select aria-label="Show"><option>All</option></select>
+          </div>
+          <HelpTip>A failed delivery is retried.</HelpTip>
+          <div className="empty"><h3>Nothing Here</h3></div>
+        </section>
+      </div>
+    </div>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
@@ -145,7 +251,7 @@ await check(
     );
     // keep: no ? and the text shows.
     assert.equal(await page.getByText("Not help this time.").isVisible(), true);
-    assert.equal(await page.locator(".help-tip-button").count(), 5);
+    assert.equal(await page.locator("#first .help-tip-button").count(), 5);
   },
 );
 await check("the ? is a real button with a 24px hit area", async () => {
@@ -273,7 +379,10 @@ await check("Help on: every text shows in place and the ? go", async () => {
   await page.getByRole("button", { name: "Help", exact: true }).click();
   assert.equal(await helpMode(page), "off");
   assert.equal(await page.locator("#fwd-help").isVisible(), false);
-  assert.equal(await page.locator(".help-tip-button:visible").count(), 5);
+  assert.equal(
+    await page.locator("#first .help-tip-button:visible").count(),
+    5,
+  );
 });
 await page.close();
 
@@ -289,6 +398,210 @@ await check("at 320px the pop-up stays inside the screen", async () => {
     await page.keyboard.press("Escape");
   }
 });
+await page.close();
+
+// Where each "?" of the review cases stands: its box, the boxes of the
+// item it explains, and what is on its line.
+const box = (page, sel) =>
+  page.locator(sel).evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return { l: r.left, r: r.right, t: r.top, b: r.bottom };
+  });
+const sameLine = (a, b) =>
+  Math.abs((a.t + a.b) / 2 - (b.t + b.b) / 2) <= Math.max(a.b - a.t, 8) / 2;
+// textEnd is where an element's own text ends (not its full width).
+const textEnd = (page, sel) =>
+  page.locator(sel).evaluate((e) => {
+    const range = document.createRange();
+    const texts = [...e.childNodes].filter(
+      (n) => n.nodeType === 3 && n.textContent.trim(),
+    );
+    range.selectNodeContents(texts[texts.length - 1]);
+    const rs = range.getClientRects();
+    const r = rs[rs.length - 1];
+    return { l: r.left, r: r.right, t: r.top, b: r.bottom };
+  });
+for (const width of [1280, 390]) {
+  page = await open(width);
+  await check(
+    `${width}px: a group of options has its "?" in its legend, not before its buttons`,
+    async () => {
+      assert.equal(
+        await page.locator("#spacing > legend .help-tip-button").count(),
+        1,
+      );
+      const q = await box(page, "#spacing > legend .help-tip-button");
+      const first = await box(page, "#spacing > label:first-of-type");
+      assert.ok(q.b <= first.t + 1, "above the buttons");
+    },
+  );
+  await check(
+    `${width}px: a checkbox's "?" sits right after its label, on its line`,
+    async () => {
+      for (const id of ["extra", "underline"]) {
+        const q = await box(page, `#${id} + .help-tip .help-tip-button`);
+        const end = await textEnd(page, `#${id}`);
+        assert.ok(sameLine(q, end), id + " same line");
+        assert.ok(q.l >= end.r && q.l - end.r <= 16, id + " just after");
+      }
+      // The checkbox keeps its own name.
+      assert.equal(
+        await page
+          .getByRole("checkbox", { name: "Extra reading space", exact: true })
+          .count(),
+        1,
+      );
+    },
+  );
+  await check(
+    `${width}px: a range's "?" goes beside its label, before the value`,
+    async () => {
+      const q = await box(page, "#size-row .help-tip-button");
+      const end = await textEnd(page, "#size-row > label");
+      const value = await box(page, "#size-row output");
+      assert.ok(sameLine(q, end) && q.l >= end.r && q.r <= value.l);
+    },
+  );
+  await check(
+    `${width}px: no "?" alone on a line, and showing them moves nothing`,
+    async () => {
+      const moved = await page.evaluate(() => {
+        const items = [
+          ...document.querySelectorAll(
+            "#cases :is(h1, h2, h3, legend, label, input, output, table, p:not(.help-text))",
+          ),
+        ];
+        const at = () => items.map((e) => e.getBoundingClientRect().top);
+        const shown = at();
+        document
+          .querySelectorAll("#cases .help-tip")
+          .forEach((t) => (t.style.display = "none"));
+        const hidden = at();
+        document
+          .querySelectorAll("#cases .help-tip")
+          .forEach((t) => (t.style.display = ""));
+        return items
+          .filter((_, i) => Math.abs(shown[i] - hidden[i]) > 1)
+          .map((e) => e.tagName + " " + e.textContent.slice(0, 20));
+      });
+      assert.deepEqual(moved, []);
+      for (const b of await page.locator("#cases .help-tip-button").all()) {
+        if (!(await b.isVisible())) continue;
+        await b.scrollIntoViewIfNeeded();
+        const ok = await b.evaluate((btn) => {
+          const r = btn.getBoundingClientRect();
+          // Some text of the page (not a "?") within 24px before it.
+          for (let x = r.left - 24; x < r.left; x += 2) {
+            const e = document.elementFromPoint(x, (r.top + r.bottom) / 2);
+            if (
+              e &&
+              !e.closest(".help-tip") &&
+              e.closest("#cases") &&
+              e.textContent.trim()
+            )
+              return true;
+          }
+          return false;
+        });
+        assert.ok(
+          ok,
+          (await b.getAttribute("aria-label")) + " has nothing before it",
+        );
+      }
+    },
+  );
+  await check(
+    `${width}px: a long heading wraps with its last word, not the "?" alone`,
+    async () => {
+      // Just wide enough for the text: the "?" has to wrap.
+      await page.locator("#long").evaluate((h) => {
+        h.style.width = "max-content";
+        const range = document.createRange();
+        range.selectNodeContents(h.firstChild);
+        h.style.width = range.getBoundingClientRect().width + 2 + "px";
+      });
+      const q = await box(page, "#long .help-tip-button");
+      const end = await textEnd(page, "#long");
+      assert.ok(sameLine(q, end) && q.l >= end.r);
+    },
+  );
+  await check(
+    `${width}px: a paragraph of its own takes the nearest heading of its card`,
+    async () => {
+      // A heading without a "?" gets one; the page header's description goes
+      // to the page title.
+      assert.equal(
+        await page.locator("#plain-title .help-tip-button").count(),
+        1,
+      );
+      assert.equal(await page.locator("#head h1 .help-tip-button").count(), 1);
+      // A heading with one already shares it: one "?", both texts.
+      const q = page.locator("#sections-title .help-tip-button:visible");
+      assert.equal(await q.count(), 1);
+      await q.click();
+      const text = await page.getByRole("dialog").innerText();
+      assert.match(text, /Hidden pages leave the sidebar/);
+      assert.match(text, /collapses the sidebar/);
+      await page.keyboard.press("Escape");
+      // A heading-less card's note goes to the page title, not to the card
+      // before it.
+      assert.equal(
+        await page.locator("#deliveries .help-tip-button").count(),
+        1,
+      );
+    },
+  );
+  await check(
+    `${width}px: a panel's note goes to its title, not beside its buttons`,
+    async () => {
+      assert.equal(
+        await page.locator("#rpanel h2 .help-tip-button").count(),
+        1,
+      );
+      assert.equal(
+        await page.locator("#rpanel .rpanel-aside .help-tip-button").count(),
+        0,
+      );
+    },
+  );
+  await check(
+    `${width}px: a label's own help and the note after it share one "?" at its end`,
+    async () => {
+      const q = page.locator("#held ~ .help-tip .help-tip-button:visible");
+      assert.equal(await q.count(), 1);
+      const qb = await q.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return { l: r.left, r: r.right, t: r.top, b: r.bottom };
+      });
+      const end = await textEnd(page, "#held strong");
+      assert.ok(sameLine(qb, end) && qb.l >= end.r && qb.l - end.r <= 16);
+      await q.click();
+      const text = await page.getByRole("dialog").innerText();
+      assert.match(text, /Fetches each page/);
+      assert.match(text, /already on boards/);
+      await page.keyboard.press("Escape");
+    },
+  );
+  await page.close();
+}
+
+page = await open(390);
+await check(
+  '390px: a pop-up opens below a "?" under the top bar, not over it',
+  async () => {
+    const b = page.locator("#first h1 .help-tip-button").first();
+    await b.click();
+    const pop = await page.getByRole("dialog").boundingBox();
+    const bar = await box(page, "#bar");
+    const q = await b.boundingBox();
+    assert.ok(pop.y >= bar.b, JSON.stringify({ pop, bar }));
+    assert.ok(pop.y >= q.y + q.height, "below the ?");
+    assert.ok(
+      pop.y + pop.height <= 800 && pop.x >= 0 && pop.x + pop.width <= 390,
+    );
+    await page.keyboard.press("Escape");
+  },
+);
 await page.close();
 
 await check("no errors in the page", async () => {

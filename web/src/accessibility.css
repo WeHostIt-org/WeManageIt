@@ -112,21 +112,69 @@ label > input:is([type="radio"], [type="checkbox"]) {
 :root[data-help="off"] .help-tip-pop .help-text {
   display: revert;
 }
+/* Inline, after a word joiner: a heading or label that wraps takes its last
+   word to the next line with the "?", never the "?" alone. */
 .help-tip {
-  display: inline-flex;
-  vertical-align: middle;
+  display: inline;
   margin-inline-start: var(--space-4);
   font-size: 1rem;
   font-weight: 400;
   line-height: 1;
+  white-space: nowrap;
 }
-.help-tip-button {
+.help-tip::before {
+  content: "\2060";
+}
+/* A "?" for a label's help (HelpTip "beside"): the label takes the width it
+   needs and the "?" stands at the end of it, out of the flow, so nothing
+   moves. Without anchor positioning the label and the "?" share a line
+   instead. A help text that shares a heading's "?" (HelpTip "join") has
+   none of its own. */
+@supports (anchor-name: --a) {
+  :root[data-help="off"] [data-help-beside] {
+    width: fit-content;
+    max-width: calc(100% - 1.75rem);
+  }
+  .help-tip.help-tip-beside {
+    position: absolute;
+    left: anchor(right);
+    top: anchor(center);
+    translate: 0 -50%;
+  }
+}
+@supports not (anchor-name: --a) {
+  :root[data-help="off"] [data-help-beside="flex"] {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  :root[data-help="off"] [data-help-beside="grid"] {
+    display: inline-grid;
+    vertical-align: middle;
+  }
+  :root[data-help="off"] [data-help-beside="block"] {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .help-tip-beside::after {
+    content: "\A";
+    white-space: pre;
+  }
+}
+.help-tip.help-tip-joined,
+.help-tip-more:empty {
+  display: none;
+}
+.help-tip > button.help-tip-button {
   position: relative;
   display: inline-grid;
+  vertical-align: middle;
   place-items: center;
   width: 1.125rem;
   height: 1.125rem;
   min-height: 0;
+  /* Takes no more height on its line than a small word, so a line with a
+     "?" is no taller than without one. */
+  margin-block: -0.25rem;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);

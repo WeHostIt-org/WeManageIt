@@ -125,9 +125,13 @@ p {
 }
 .text-size-label {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-16);
   font-weight: 600;
+}
+/* The label and its "?" on the left, the value on the right. */
+.text-size-label output {
+  margin-inline-start: auto;
 }
 #reading-size {
   width: 100%;

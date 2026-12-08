@@ -67,6 +67,19 @@ test("the pop-up sits beside the ? and inside the viewport", () => {
     popupPlace({ left: 290, right: 308, top: 20, bottom: 38 }, small, phone),
     { left: 8, top: 44 },
   );
+  // Under the top bar of a phone: below the "?", not over the bar, when
+  // there is room below.
+  const barred = { width: 390, height: 800, top: 120 },
+    tall = { width: 374, height: 160 };
+  assert.deepEqual(
+    popupPlace({ left: 300, right: 318, top: 290, bottom: 308 }, tall, barred),
+    { left: 8, top: 314 },
+  );
+  // Room above below the bar: above, as before.
+  assert.deepEqual(
+    popupPlace({ left: 300, right: 318, top: 400, bottom: 418 }, tall, barred),
+    { left: 8, top: 234 },
+  );
   // Never off the bottom.
   assert.deepEqual(
     popupPlace({ left: 10, right: 28, top: 60, bottom: 630 }, small, phone),

@@ -50,12 +50,12 @@ export default function ReadingPreferences() {
               </label>
             ))}
           </fieldset>
-          <label className="text-size-label" htmlFor="reading-size">
-            Text size{" "}
+          <div className="text-size-label">
+            <label htmlFor="reading-size">Text size</label>
             <output htmlFor="reading-size">
               {Math.round((look.textSize / 16) * 100)}%
             </output>
-          </label>
+          </div>
           <input
             id="reading-size"
             type="range"
