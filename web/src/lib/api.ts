@@ -450,6 +450,22 @@ export async function api<T = unknown>(
   body?: unknown,
   proof = "",
 ): Promise<T> {
+  return (await request<T>(path, method, body, proof)).data;
+}
+
+/** apiRead is a GET through api() that also returns the response headers,
+ * for the page cache (lib/pagecache.ts), which reads the X-WMI-State-*
+ * headers of a Server's cached state. */
+export function apiRead<T = unknown>(path: string) {
+  return request<T>(path, "GET");
+}
+
+async function request<T>(
+  path: string,
+  method: string,
+  body?: unknown,
+  proof = "",
+): Promise<{ data: T; headers: Headers }> {
   // A Blob body (a file upload) is sent as it is; anything else as JSON.
   const raw = body instanceof Blob;
   const headers: Record<string, string> = {
@@ -502,7 +518,7 @@ export async function api<T = unknown>(
       !path.startsWith("/me/step-up")
     ) {
       const next = await stepUp(data.operation || "", data.error || "");
-      if (next !== null) return api<T>(path, method, body, next || "");
+      if (next !== null) return request<T>(path, method, body, next || "");
     }
     const requestId = requestIdOf(data, response.headers);
     if (
@@ -524,13 +540,21 @@ export async function api<T = unknown>(
     }
     // The body stays on the error for callers that read structured
     // refusals, such as a 409 listing what still uses something.
+    // 503 with Retry-After (and no maintenance) is a Server that has not
+    // answered yet: Core goes on reading it (docs/CACHE.md).
+    const retry =
+      response.status === 503 &&
+      response.headers.get("X-WMI-Maintenance") !== "1"
+        ? Number(response.headers.get("Retry-After"))
+        : NaN;
     throw Object.assign(new Error(data.error || "Request failed"), {
       status: response.status,
       body: data,
       requestId,
+      ...(retry > 0 ? { retryAfter: retry } : {}),
     });
   }
-  return data;
+  return { data, headers: response.headers };
 }
 
 /** REQUEST_ID_HEADER is the response header in which Core names each
