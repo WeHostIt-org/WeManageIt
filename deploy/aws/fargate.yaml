@@ -4,7 +4,12 @@
 #
 #   aws cloudformation deploy --template-file deploy/aws/fargate.yaml --stack-name wemanageit \
 #     --capabilities CAPABILITY_IAM --parameter-overrides VpcId=vpc-… PublicSubnetA=… PublicSubnetB=… \
-#     PrivateSubnetA=… PrivateSubnetB=… CertificateArn=arn:aws:acm:… DatabaseUrlSecretArn=arn:aws:secretsmanager:…
+#     PrivateSubnetA=… PrivateSubnetB=… CertificateArn=arn:aws:acm:… DatabaseUrlSecretArn=arn:aws:secretsmanager:… \
+#     ValkeyAddress=master.….cache.amazonaws.com:6379 ValkeyPasswordSecretArn=arn:aws:secretsmanager:…
+#
+# Core requires Valkey (docs/CACHE.md): use ElastiCache for Valkey with
+# in-transit encryption and an AUTH token, reachable from the private
+# subnets; the token goes in Secrets Manager.
 #
 # Fargate has no Docker socket: this Core manages agents, remote Docker
 # engines, Kubernetes clusters and cloud environments, not the host it runs
@@ -32,6 +37,12 @@ Parameters:
   DatabaseUrlSecretArn:
     Type: String
     Description: A Secrets Manager secret whose value is DATABASE_URL, such as postgres://wmi:…@db.…rds.amazonaws.com:5432/wemanageit?sslmode=verify-full&sslrootcert=system.
+  ValkeyAddress:
+    Type: String
+    Description: host:port of an ElastiCache for Valkey (or other Valkey) endpoint with in-transit encryption, reachable from the private subnets.
+  ValkeyPasswordSecretArn:
+    Type: String
+    Description: A Secrets Manager secret whose value is the Valkey AUTH token.
   Image:
     Type: String
     Default: registry.wehostit.org/wehostit_staff/wemanageit/server:1
@@ -145,6 +156,7 @@ Resources:
                 Action: secretsmanager:GetSecretValue
                 Resource:
                   - {Ref: DatabaseUrlSecretArn}
+                  - {Ref: ValkeyPasswordSecretArn}
                   - Fn::If: [PrivateRegistry, {Ref: RepositoryCredentialsArn}, {Ref: DatabaseUrlSecretArn}]
   TaskRole:
     Type: AWS::IAM::Role
@@ -207,9 +219,13 @@ Resources:
             # HTTPS from the load balancer to Core too.
             - {Name: TLS, Value: "on"}
             - {Name: SECURE_COOKIES, Value: "true"}
+            - {Name: VALKEY_ADDR, Value: {Ref: ValkeyAddress}}
+            - {Name: VALKEY_TLS, Value: "on"}
           Secrets:
             - Name: DATABASE_URL
               ValueFrom: {Ref: DatabaseUrlSecretArn}
+            - Name: VALKEY_PASSWORD
+              ValueFrom: {Ref: ValkeyPasswordSecretArn}
           MountPoints:
             - {SourceVolume: data, ContainerPath: /data}
             - {SourceVolume: tmp, ContainerPath: /tmp}

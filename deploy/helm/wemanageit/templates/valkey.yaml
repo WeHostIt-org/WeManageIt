@@ -1,0 +1,127 @@
+{{- if and (not .Values.valkey.bundled) (or (not .Values.valkey.address) (not .Values.valkey.passwordSecret)) }}
+{{- fail "Core requires Valkey: keep valkey.bundled, or set valkey.address and valkey.passwordSecret" }}
+{{- end }}
+{{- if .Values.valkey.bundled }}
+{{- $name := printf "%s-valkey" (include "wemanageit.name" .) }}
+{{- if not .Values.valkey.passwordSecret }}
+{{- /* The password is generated once and kept on upgrades. */}}
+{{- $existing := lookup "v1" "Secret" .Release.Namespace $name }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels: {{- include "wemanageit.labels" . | nindent 4 }}
+type: Opaque
+data:
+  {{- if and $existing $existing.data }}
+  password: {{ index $existing.data "password" }}
+  {{- else }}
+  password: {{ randAlphaNum 40 | b64enc | quote }}
+  {{- end }}
+---
+{{- end }}
+# Valkey: Core's cache of each Server's last known state and its change
+# signals (docs/CACHE.md). Memory only; only Core reaches it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "wemanageit.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: wemanageit
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: valkey
+  template:
+    metadata:
+      labels:
+        {{- include "wemanageit.labels" . | nindent 8 }}
+        app.kubernetes.io/component: valkey
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: valkey
+          image: {{ .Values.valkey.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # The password goes into a config file in memory, not on the
+          # command line.
+          command: ["sh", "-c", "umask 077 && printf 'requirepass \"%s\"\\n' \"$VALKEY_PASSWORD\" > /run/valkey/valkey.conf && unset VALKEY_PASSWORD && exec valkey-server /run/valkey/valkey.conf --save '' --appendonly no --maxmemory {{ .Values.valkey.maxMemory }} --maxmemory-policy allkeys-lru"]
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "wemanageit.valkeySecret" . }}
+                  key: password
+          ports:
+            - name: valkey
+              containerPort: 6379
+          readinessProbe:
+            tcpSocket:
+              port: valkey
+            periodSeconds: 10
+          {{- with .Values.valkey.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: run
+              mountPath: /run/valkey
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "wemanageit.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: wemanageit
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: valkey
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: valkey
+---
+# Only Core reaches Valkey.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels: {{- include "wemanageit.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: valkey
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+              app.kubernetes.io/component: core
+      ports:
+        - port: 6379
+{{- end }}

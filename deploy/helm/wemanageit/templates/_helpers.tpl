@@ -7,3 +7,9 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- define "wemanageit.databaseSecret" -}}
 {{- if .Values.core.databaseSecret -}}{{ .Values.core.databaseSecret }}{{- else -}}{{ include "wemanageit.name" . }}-database{{- end -}}
 {{- end -}}
+{{- define "wemanageit.valkeySecret" -}}
+{{- if .Values.valkey.passwordSecret -}}{{ .Values.valkey.passwordSecret }}{{- else -}}{{ include "wemanageit.name" . }}-valkey{{- end -}}
+{{- end -}}
+{{- define "wemanageit.valkeyAddress" -}}
+{{- if .Values.valkey.address -}}{{ .Values.valkey.address }}{{- else -}}{{ include "wemanageit.name" . }}-valkey:6379{{- end -}}
+{{- end -}}
