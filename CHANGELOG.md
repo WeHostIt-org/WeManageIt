@@ -2,6 +2,23 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.32.1 — 2026-12-08
+
+### Fixes and improvements
+
+- Fix three load-sensitive test failures in CI ([`b25789ef`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b25789ef50524968403a78d4ce6fd3e4a89ce819))
+- Tidy wording and layout on pages from the UI bug screenshots ([`ed722e5e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ed722e5e955f44675309063f11358aeceb3b4dd9))
+- Fix shared styles behind several UI bugs ([`8bcafe14`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8bcafe14a3903f4c5d5daa5434ae1b19d79cb06f))
+
+### Documentation, tests and tooling
+
+- Wait for the listening backend to exit in TestClosingThePoolStopsListening ([`2c8708da`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2c8708da3983eed39b18670803641057d122d550))
+- Update user docs for renamed controls ([`4fa1a345`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4fa1a34535d53d976015035da4ecc1fa6ab7bcfd))
+- Fix desktop layouts found at the largest text size ([`2130a3fc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2130a3fc0e6286d4d3446b8c0852b31c6d6ae236))
+- Show desktop form errors beside the field they name ([`2eb1a58d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2eb1a58def54c6908f127d13786975fc695d114d))
+- Set the desktop app in Lexend and add Easier-To-Read Font ([`743ec52e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/743ec52ef4ba0ed9fd107acf48facf5425ee64c4))
+- Add Text Size to the desktop app ([`e3e4cd2e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e3e4cd2eef450d6316411f153858a18314928b67))
+
 ## 1.32.0 — 2026-12-07
 
 ### Features
