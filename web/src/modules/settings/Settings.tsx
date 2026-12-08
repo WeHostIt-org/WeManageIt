@@ -42,6 +42,7 @@ import { FlowBinaryData, FlowPrivateHosts } from "./FlowSettings";
 import { AuditForwarding, AuditRetention } from "./Audit";
 import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
+import { SearchDetailSettings } from "../search/detail";
 import {
   AccessBoundaries,
   ContainerAccess,
@@ -217,6 +218,7 @@ export default function Settings({
     metrics: <Metrics />,
     telemetry: <Telemetry />,
     search: <SearchSettings />,
+    "search-results": <SearchDetailSettings />,
     versions: <Versions />,
     replicas: <Replicas />,
     about: <EditionAbout />,
