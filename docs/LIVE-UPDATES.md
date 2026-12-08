@@ -84,6 +84,31 @@ Each page's code loads the first time the page is opened, so the first visit is 
 
 When a page or dialog fails to draw what it fetched, an error boundary (`web/src/components/ErrorBoundary.tsx`) shows **Something Went Wrong** with the error, **Try Again**, **Reload Page** and **Copy Details** in its place. The navigation, header and command palette keep working, and moving to another page clears it. When the cause is a web app older than the running Core, it says **New Version Available** and offers **Reload Page**.
 
+## Page cache
+
+Pages you have opened stay in the browser while you move around the app. Going back to Containers, Images, Volumes, Networks or Hosts shows the page at once, without placeholder rows, and a list comes back as you left it: its filters, sort, page and scroll position. The Containers list no longer reads on the refresh interval in **Settings → General → Workspace**; it follows changes instead. The page is read again only when something says it changed, and then quietly in place: no loading bar, and what you selected, opened, typed or filtered stays.
+
+What makes a page read again:
+
+- A change on the live stream that covers it: a write through the API (yours or someone else's), or a [Server state](#server-state) event that says the Server's containers, images, volumes, networks or host facts really changed. A write to a Server covers all of that Server's pages, because Core forgets its state after it. A change to containers also covers the Images and Volumes pages and the Server's health, which count containers.
+- The stream missing changes (it reconnected, or Core asked every view to read again).
+- Age, as a fallback: a Server's state is read again after 2 minutes on screen even with no change (1 minute while the live stream is down), which also keeps Core refreshing it. Data no signal covers is read again after 30 seconds, or as its page says. The API catalogue is kept for an hour.
+- While the live stream is down, coming back to the window.
+
+A page you are not looking at, or in a hidden tab, is only marked as changed and reads when you open it or show the tab. Two pages that need the same data share one request. After your own action (create, start, stop, remove), the page reads at once, so you see the change without waiting for the event.
+
+**As Of.** When Core answers from its [state cache](CACHE.md) with a state more than a minute old, or its last read of the Server failed, the page says so quietly under its toolbar: "As Of 14:03", with the Server's problem when there is one. When a read fails and the page still shows what it had, it shows the error and "As Of" the last good read. A Server Core has never read yet (503 with `Retry-After`) shows **Waiting For The Server…** with placeholder rows, and the page tries again by itself; it is not an error.
+
+**What can be out of date, and for how long.** A Server's pages follow its state cache, which Core refreshes every 15 seconds while someone looks at them, so a change on the Server usually shows within about 15 seconds. If the live stream cannot reach the browser (a proxy that buffers it), a page on screen reads again after a minute and when you come back to the window. Measured volume sizes are read again only when you ask, or after a change to volumes.
+
+**Privacy.** The cache is held in memory only, never written to disk. Each entry is kept for the signed-in person (with their role) and Automation workspace. It is dropped when you sign out, when someone else signs in, when your role changes, and when roles, groups, permissions or elevations change. It holds at most 200 reads and about 8 MB; the least recently used go first.
+
+In code: `useCached(path)` in `web/src/lib/pagecache.ts` reads through the cache and returns the data, the error, `waiting`, and the state headers; `cachedRead(path)` does the same outside a component. `useRemembered` and `useScrollMemory` in `web/src/lib/remember.ts` keep a page's filters and scroll position. `StateAge` (`web/src/components/StateAge.tsx`) shows **As Of** and **Waiting For The Server**; the time is formatted in `web/src/lib/asof.ts`. `useLive` keys that start with `api:` follow `state` events too.
+
+**Still polling, and why:** Service Logs and a container's logs follow the log while it is open (every 3 seconds); a container's statistics; Monitoring usage; Overview's counts and the attention list; the notification bell, active freezes and instance health; and the Server list in the app's frame (`/environments`, `/settings`), whose last-seen times change without an event. All pause while the tab is hidden. A Server's health in the frame is read through the page cache.
+
+The desktop client's native pages do not use the page cache yet ([DESKTOP.md](DESKTOP.md#known-limits)).
+
 ## Errors and request IDs
 
 When Core refuses or fails a request, the error message on the page ends with a smaller **Request ID** line and **Copy**. Where the error is a short line instead (a field's status, an upload in a list, a dashboard panel or variable, the command palette's notice), the ID follows the message in brackets: "(Request ID: …)". This holds on the File Share page, shared run links and searches too. Core names every request it answers (the `X-Request-ID` response header, and `request_id` in its JSON error body) and writes the same ID in its log, so quoting it in a bug report, or searching Core's log for it, finds exactly that request. A Core older than this web app sends no ID, and the message shows without one.

@@ -22,6 +22,9 @@ import {
 } from "../../components/ui";
 import { bytes } from "../hosts/Hosts";
 import { serves, useEdition } from "../../lib/edition";
+import { cachedRead, useCached } from "../../lib/pagecache";
+import { useRemembered, useScrollMemory } from "../../lib/remember";
+import { StateAge } from "../../components/StateAge";
 
 type Volume = {
   name: string;
@@ -247,9 +250,10 @@ export default function Volumes({
   const admin = user.role === "admin";
   const withHosts = serves(useEdition(), "hosts");
   const base = `/environments/${selected}/volumes`;
-  const [volumes, setVolumes] = useState<Volume[]>([]),
-    [sizes, setSizes] = useState(false),
-    [hostFiles, setHostFiles] = useState(false),
+  const [sizes, setSizes] = useRemembered(
+      "volumes:" + selected + ":sizes",
+      false,
+    ),
     [containers, setContainers] = useState<Container[]>([]),
     [creating, setCreating] = useState(false),
     [viewing, setViewing] = useState<Volume | null>(null),
@@ -264,39 +268,34 @@ export default function Volumes({
     [pruning, setPruning] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [loading, setLoading] = useState(false),
     [busy, setBusy] = useState(false);
-  async function load(measure = sizes) {
-    if (!selected) return;
-    setLoading(true);
-    try {
-      const result = await api<Volume[]>(base + (measure ? "?sizes=true" : ""));
-      setVolumes(result);
+  // The page cache shows the last list at once and reads it again when the
+  // Server's volumes or containers change (lib/pagecache.ts). Measured sizes
+  // are read again only when asked for, or after a change made here.
+  const read = useCached<Volume[]>(
+    selected ? base + (sizes ? "?sizes=true" : "") : null,
+    { keep: selected, maxAge: sizes ? 600_000 : undefined },
+  );
+  const volumes = read.data ?? [],
+    loading = !!selected && (!read.data || read.loading) && !read.error,
+    load = read.reload,
+    shown = error || (read.error ? message(read.error) : "");
+  useScrollMemory("volumes:" + selected, volumes.length > 0);
+  useEffect(
+    () =>
       setViewing((v) =>
-        v ? (result.find((n) => n.name === v.name) ?? null) : null,
-      );
-      setError("");
-    } catch (e) {
-      setError(message(e));
-      setVolumes([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => {
-    setVolumes([]);
-    setSizes(false);
-    setHostFiles(false);
-    void load(false);
-    // Host management is admin-only; it lets admins browse local volumes,
-    // where the edition runs it (not in WeSecureIt).
-    if (admin && selected && withHosts)
-      api<HostDetails>(`/environments/${selected}/host`)
-        .then((d) =>
-          setHostFiles(d.management.enabled && d.management.available),
-        )
-        .catch(() => setHostFiles(false));
-  }, [selected]);
+        v ? (volumes.find((n) => n.name === v.name) ?? null) : null,
+      ),
+    [read.data],
+  );
+  // Host management is admin-only; it lets admins browse local volumes,
+  // where the edition runs it (not in WeSecureIt). The Hosts page reads the
+  // same, so it is usually cached.
+  const host = useCached<HostDetails>(
+    admin && selected && withHosts ? `/environments/${selected}/host` : null,
+  );
+  const hostFiles =
+    !!host.data?.management.enabled && !!host.data.management.available;
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {
@@ -316,7 +315,7 @@ export default function Volumes({
     setAttaching(v);
     setAttachment({ container: "", target: "", readOnly: false });
     try {
-      const result = await api<Container[]>(
+      const result = await cachedRead<Container[]>(
         `/environments/${selected}/containers`,
       );
       setContainers(result);
@@ -386,18 +385,13 @@ export default function Volumes({
           <RefreshCw size={17} />
         </button>
         {!sizes && (
-          <button
-            disabled={loading}
-            onClick={() => {
-              setSizes(true);
-              void load(true);
-            }}
-          >
+          <button disabled={loading} onClick={() => setSizes(true)}>
             Measure Sizes
           </button>
         )}
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={shown} />
+      <StateAge snap={read} />
       {notice && (
         <div className="success" role="status">
           {notice}
@@ -459,7 +453,7 @@ export default function Volumes({
           </tbody>
         </table>
         {volumes.length === 0 &&
-          !error &&
+          !shown &&
           (loading ? (
             <LoadingPlaceholder label="Loading volumes…" inset />
           ) : (

@@ -3,7 +3,9 @@ import ContainerEditor from "./ContainerEditor";
 import ContainerActions from "./ContainerActions";
 import { RemoveContainers } from "./RemoveContainer";
 import { removalOff, settingsLink } from "./removal";
-import { useLive } from "../../lib/live";
+import { useCached } from "../../lib/pagecache";
+import { useRemembered, useScrollMemory } from "../../lib/remember";
+import { StateAge } from "../../components/StateAge";
 import { every } from "../environments/Environments";
 import { JobDialog, type Job } from "../jobs/Executions";
 import { useEffect, useState, type FormEvent } from "react";
@@ -29,7 +31,6 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
-import { poll } from "../../lib/poll";
 type SortField = "name" | "image" | "state" | "created";
 const pageSize = 50;
 export default function Containers({
@@ -37,7 +38,6 @@ export default function Containers({
   selected,
   onSelect,
   user,
-  refreshSeconds,
   settings,
   onTerminal,
   search,
@@ -50,7 +50,8 @@ export default function Containers({
   selected: string;
   onSelect: (s: string) => void;
   user: User;
-  refreshSeconds: number;
+  // refreshSeconds is no longer used: the list follows change signals.
+  refreshSeconds?: number;
   settings: Settings;
   onTerminal: (request: TerminalRequest) => void;
   search: string;
@@ -62,17 +63,16 @@ export default function Containers({
   // scoped hides the page title and environment picker inside a server page.
   scoped?: boolean;
 }) {
-  const [rows, setRows] = useState<Container[]>([]),
-    [total, setTotal] = useState(0),
-    [states, setStates] = useState<Record<string, number>>({}),
-    [offset, setOffset] = useState(0),
-    [sort, setSort] = useState<{ field: SortField; desc: boolean }>({
-      field: "name",
-      desc: false,
-    }),
+  const [offset, setOffset] = useRemembered(
+      "containers:" + selected + ":offset",
+      0,
+    ),
+    [sort, setSort] = useRemembered<{ field: SortField; desc: boolean }>(
+      "containers:sort",
+      { field: "name", desc: false },
+    ),
     [error, setError] = useState(""),
-    [loading, setLoading] = useState(false),
-    [filter, setFilter] = useState("all"),
+    [filter, setFilter] = useRemembered("containers:filter", "all"),
     [create, setCreate] = useState(false),
     [busy, setBusy] = useState(false),
     [jobId, setJobId] = useState(""),
@@ -80,52 +80,39 @@ export default function Containers({
     [image, setImage] = useState(""),
     // Selection for bulk removal: standalone containers on this page.
     [picked, setPicked] = useState<string[]>([]),
-    [removing, setRemoving] = useState<Container[] | null>(null);
+    [removing, setRemoving] = useState<Container[] | null>(null),
+    // The search reads a moment after typing stops.
+    [query, setQuery] = useState(search.trim());
   const admin = user.role === "admin";
   const base = "/environments/" + selected + "/containers";
-  // Core filters, sorts and pages the list, so very large hosts send one page.
-  async function load() {
-    if (!selected) return;
-    setLoading(true);
-    const params = new URLSearchParams({
-      q: search.trim(),
-      state: filter,
-      sort: sort.field,
-      order: sort.desc ? "desc" : "asc",
-      limit: String(pageSize),
-      offset: String(offset),
-    });
-    try {
-      const page = await api<ContainerPage>(base + "/page?" + params);
-      setRows(page.items);
-      setTotal(page.total);
-      setStates(page.states);
-      setError("");
-    } catch (e) {
-      setError(message(e));
-      setRows([]);
-      setTotal(0);
-    } finally {
-      setLoading(false);
-    }
-  }
   useEffect(() => {
-    setRows([]);
-    setOffset(0);
-    setPicked([]);
-  }, [selected]);
-  // Changes made through the API, such as a removal elsewhere, reload the list.
-  useLive(selected ? ["api:" + base] : [], load, {
-    poll: refreshSeconds * 1000,
+    const t = setTimeout(() => setQuery(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+  // Core filters, sorts and pages the list, so very large hosts send one
+  // page. The page cache shows the last read at once and reads again when
+  // the Server's containers change (lib/pagecache.ts): no polling.
+  const params = new URLSearchParams({
+    q: query,
+    state: filter,
+    sort: sort.field,
+    order: sort.desc ? "desc" : "asc",
+    limit: String(pageSize),
+    offset: String(offset),
   });
-  useEffect(() => {
-    const first = setTimeout(load, search ? 250 : 0);
-    const stopTimer = poll(load, refreshSeconds * 1000);
-    return () => {
-      clearTimeout(first);
-      stopTimer();
-    };
-  }, [selected, refreshSeconds, search, filter, sort, offset]);
+  const page = useCached<ContainerPage>(
+    selected ? base + "/page?" + params : null,
+    { keep: selected },
+  );
+  const rows = page.data?.items ?? [],
+    total = page.data?.total ?? 0,
+    states = page.data?.states ?? {},
+    // Placeholder rows until the first read (or the Server) answers.
+    loading = !!selected && !page.data && !page.error,
+    load = page.reload,
+    shown = error || (page.error ? message(page.error) : "");
+  useScrollMemory("containers:" + selected, rows.length > 0);
+  useEffect(() => setPicked([]), [selected]);
   const nameOf = (row: Container) =>
     row.Names[0]?.replace(/^\//, "") || row.Id.slice(0, 12);
   async function pullImage(e: FormEvent) {
@@ -241,7 +228,7 @@ export default function Containers({
             </select>
             <button
               aria-label="Refresh containers"
-              onClick={load}
+              onClick={() => void load()}
               disabled={loading}
             >
               <RefreshCw size={17} />
@@ -268,7 +255,8 @@ export default function Containers({
               </span>
             )}
           </div>
-          <ErrorBox error={error} />
+          <ErrorBox error={shown} />
+          <StateAge snap={page} />
           {(() => {
             const c = environments.find((e) => e.id === selected)?.connection;
             return c?.mode === "async" && c.asleep ? (
@@ -420,14 +408,14 @@ export default function Containers({
             {visible.length === 0 && !loading && (
               <Empty
                 title={
-                  error
+                  shown
                     ? "Engine Unavailable"
                     : search || filter !== "all"
                       ? "No Matching Containers"
                       : "Room for Something New"
                 }
                 action={
-                  error ? undefined : search || filter !== "all" ? (
+                  shown ? undefined : search || filter !== "all" ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -445,7 +433,7 @@ export default function Containers({
                   ) : undefined
                 }
               >
-                {error
+                {shown
                   ? "Check the environment connection and try again."
                   : search || filter !== "all"
                     ? "Try another search or state filter."
@@ -462,7 +450,6 @@ export default function Containers({
               label="Containers"
               onChange={setOffset}
             />
-            <span>Refreshes every {refreshSeconds}s</span>
           </div>
         </>
       )}

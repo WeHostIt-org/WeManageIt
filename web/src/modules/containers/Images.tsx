@@ -22,6 +22,9 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { JobDialog } from "../jobs/Executions";
+import { useCached } from "../../lib/pagecache";
+import { useRemembered, useScrollMemory } from "../../lib/remember";
+import { StateAge } from "../../components/StateAge";
 
 type Image = {
   id: string;
@@ -86,13 +89,11 @@ export default function Images({
 }) {
   const admin = user.role === "admin",
     operator = user.role !== "viewer";
-  const [images, setImages] = useState<Image[]>([]),
-    [updates, setUpdates] = useState<Record<string, Update>>({}),
+  const [updates, setUpdates] = useState<Record<string, Update>>({}),
     [checking, setChecking] = useState(false),
-    [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
-    [search, setSearch] = useState(""),
-    [filter, setFilter] = useState("all"),
+    [search, setSearch] = useRemembered("images:search", ""),
+    [filter, setFilter] = useRemembered("images:filter", "all"),
     [detail, setDetail] = useState<{
       title: string;
       text?: string;
@@ -103,22 +104,15 @@ export default function Images({
     [pull, setPull] = useState(""),
     [job, setJob] = useState("");
   const base = "/environments/" + selected + "/images";
-  async function load() {
-    if (!selected) return;
-    setLoading(true);
-    try {
-      setImages(await api<Image[]>(base));
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => {
-    setUpdates({});
-    void load();
-  }, [selected]);
+  // The page cache shows the last list at once and reads it again when the
+  // Server's images or containers change (lib/pagecache.ts).
+  const list = useCached<Image[]>(selected ? base : null);
+  const images = list.data ?? [],
+    loading = !!selected && !list.data && !list.error,
+    load = list.reload,
+    shown = error || (list.error ? message(list.error) : "");
+  useScrollMemory("images:" + selected, images.length > 0);
+  useEffect(() => setUpdates({}), [selected]);
   async function check() {
     setChecking(true);
     try {
@@ -263,7 +257,8 @@ export default function Images({
               <RefreshCw size={17} />
             </button>
           </div>
-          <ErrorBox error={error} />
+          <ErrorBox error={shown} />
+          <StateAge snap={list} />
           {(() => {
             const c = environments.find((e) => e.id === selected)?.connection;
             return c?.mode === "async" && c.asleep ? (

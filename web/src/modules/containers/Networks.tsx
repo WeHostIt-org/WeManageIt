@@ -2,6 +2,9 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
+import { cachedRead, useCached } from "../../lib/pagecache";
+import { useScrollMemory } from "../../lib/remember";
+import { StateAge } from "../../components/StateAge";
 import {
   api,
   message,
@@ -225,8 +228,7 @@ export default function Networks({
 }) {
   const admin = user.role === "admin";
   const base = `/environments/${selected}/networks`;
-  const [networks, setNetworks] = useState<Network[]>([]),
-    [containers, setContainers] = useState<Container[]>([]),
+  const [containers, setContainers] = useState<Container[]>([]),
     [creating, setCreating] = useState(false),
     [viewing, setViewing] = useState<Network | null>(null),
     [connecting, setConnecting] = useState<Network | null>(null),
@@ -238,27 +240,22 @@ export default function Networks({
     [removing, setRemoving] = useState<Network | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [loading, setLoading] = useState(false),
     [busy, setBusy] = useState(false);
-  async function load() {
-    if (!selected) return;
-    setLoading(true);
-    try {
-      const list = await api<Network[]>(base);
-      setNetworks(list);
-      setViewing((v) => (v ? (list.find((n) => n.id === v.id) ?? null) : null));
-      setError("");
-    } catch (e) {
-      setError(message(e));
-      setNetworks([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => {
-    setNetworks([]);
-    void load();
-  }, [selected]);
+  // The page cache shows the last list at once and reads it again when the
+  // Server's networks change (lib/pagecache.ts).
+  const list = useCached<Network[]>(selected ? base : null);
+  const networks = list.data ?? [],
+    loading = !!selected && !list.data && !list.error,
+    load = list.reload,
+    shown = error || (list.error ? message(list.error) : "");
+  useScrollMemory("networks:" + selected, networks.length > 0);
+  useEffect(
+    () =>
+      setViewing((v) =>
+        v ? (networks.find((n) => n.id === v.id) ?? null) : null,
+      ),
+    [list.data],
+  );
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {
@@ -278,7 +275,7 @@ export default function Networks({
     setConnecting(n);
     setConnection({ container: "", aliases: "", ipv4: "" });
     try {
-      const list = await api<Container[]>(
+      const list = await cachedRead<Container[]>(
         `/environments/${selected}/containers`,
       );
       setContainers(list);
@@ -361,7 +358,8 @@ export default function Networks({
           <RefreshCw size={17} />
         </button>
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={shown} />
+      <StateAge snap={list} />
       {notice && (
         <div className="success" role="status">
           {notice}
@@ -430,7 +428,7 @@ export default function Networks({
           </tbody>
         </table>
         {networks.length === 0 &&
-          !error &&
+          !shown &&
           (loading ? (
             <LoadingPlaceholder label="Loading networks…" inset />
           ) : (
