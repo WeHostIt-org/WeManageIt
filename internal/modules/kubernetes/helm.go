@@ -36,7 +36,8 @@ import (
 const helmSourceSchema = `CREATE TABLE IF NOT EXISTS kube_helm_sources(id uuid PRIMARY KEY,environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE,
  namespace text NOT NULL,release text NOT NULL,source jsonb NOT NULL,vals text NOT NULL DEFAULT '',owner_id uuid REFERENCES users(id) ON DELETE SET NULL,
  hook_secret text NOT NULL DEFAULT '',deployed_version text NOT NULL DEFAULT '',deployed_commit text NOT NULL DEFAULT '',last_check timestamptz,
- last_result text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now(),UNIQUE(environment_id,namespace,release));`
+ last_result text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now(),UNIQUE(environment_id,namespace,release));
+ALTER TABLE kube_helm_sources ADD COLUMN IF NOT EXISTS hook_at timestamptz;`
 
 // GitChart is a chart in a folder of a saved Git repository.
 type GitChart struct {
@@ -1041,7 +1042,7 @@ func (m *Module) deliverRelease(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 503, "Webhook storage unavailable")
 		return
 	} else if !claimed {
-		platform.Error(w, 429, "Checked less than 5 seconds ago")
+		platform.Error(w, 429, "Webhook called less than 5 seconds ago")
 		return
 	}
 	result, err := m.reconcileRelease(r.Context(), r.PathValue("id"))

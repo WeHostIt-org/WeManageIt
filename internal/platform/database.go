@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // PoolSize is the default size of Core's connection pool. Core also holds
@@ -276,6 +277,14 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 func migrate(ctx context.Context, db *pgxpool.Pool, ddl string) error {
 	for {
 		done, err := migrateLocked(ctx, db, ddl)
+		// ALTER TABLE ... IF NOT EXISTS takes an exclusive lock on each table
+		// even when there is nothing to change, so a Core starting while
+		// another one is serving can deadlock with that Core's own work.
+		// PostgreSQL rolls the migration back; it is run again.
+		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "40P01" {
+			slog.Warn("database migration deadlocked with another Core's work, retrying")
+			err = nil
+		}
 		if done || err != nil {
 			return err
 		}
