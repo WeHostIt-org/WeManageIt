@@ -207,6 +207,7 @@ p {
   margin-bottom: var(--space-8);
 }
 .datetime-formats .check {
+  margin: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
