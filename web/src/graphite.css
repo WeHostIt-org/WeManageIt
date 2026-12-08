@@ -163,7 +163,10 @@ textarea::placeholder {
   outline: 2px solid var(--cyan);
   outline-offset: 3px;
 }
+/* Links take the link colour in every state: a visited link never turns
+   the browser's purple. Components that colour their links say so. */
 a {
+  color: var(--cyan);
   text-underline-offset: 3px;
 }
 button.primary,

@@ -27,7 +27,7 @@ import {
   useProjects,
   when,
 } from "./shared";
-import { tabKeys } from "../../components/workspace";
+import { TabStrip, tabKeys } from "../../components/workspace";
 
 type Tab =
   | "overview"
@@ -112,22 +112,24 @@ export default function AssetPage({
         </a>
       </div>
       <ErrorBox error={error} />
-      <div className="inv-tabs" role="tablist" aria-label="Asset">
-        {tabs.map(([t, label]) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            tabIndex={tab === t ? 0 : -1}
-            onKeyDown={tabKeys}
-            className={tab === t ? "active" : ""}
-            onClick={() => setTab(t)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <TabStrip active={tab}>
+        {" "}
+        <div className="tab-list inv-tabs" role="tablist" aria-label="Asset">
+          {tabs.map(([t, label]) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              tabIndex={tab === t ? 0 : -1}
+              onKeyDown={tabKeys}
+              onClick={() => setTab(t)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>{" "}
+      </TabStrip>
       {tab === "overview" && <Overview asset={asset} onChanged={load} />}
       {tab === "relationships" && <RelationshipsTab asset={asset} />}
       {tab === "attributes" && <AttributesTab asset={asset} onSaved={load} />}

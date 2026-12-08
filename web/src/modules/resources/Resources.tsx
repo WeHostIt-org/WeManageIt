@@ -62,8 +62,9 @@ export function Pager({
   return (
     <nav className="pager" aria-label={label + " pages"}>
       <span>
-        {total === 0 ? 0 : offset + 1}–{Math.min(total, offset + limit)} of{" "}
-        {total}
+        {(total === 0 ? 0 : offset + 1).toLocaleString()}–
+        {Math.min(total, offset + limit).toLocaleString()} of{" "}
+        {total.toLocaleString()}
       </span>
       <button
         className="icon-button"

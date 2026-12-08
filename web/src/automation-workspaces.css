@@ -144,7 +144,12 @@
   margin: 0;
 }
 /* Stacked panels in normal flow; a gap stack spaces them itself. */
-:where(section.panel + section.panel, .panel + .toolbar) {
+:where(section.panel + section.panel) {
+  margin-top: var(--gap);
+}
+/* A filter row under a panel (Recent Failures above an automation list):
+   stronger than :where so .toolbar's own margin does not cancel it. */
+:not(.workspace-page, .tab-panel) > .panel + .toolbar {
   margin-top: var(--gap);
 }
 
