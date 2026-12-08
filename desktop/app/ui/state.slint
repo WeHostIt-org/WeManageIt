@@ -1176,7 +1176,8 @@ export global AppState {
     // contrast; spacing 0 Compact, 1 Comfortable, 2 Roomy; motion 0 Auto
     // (Balanced, or Minimal when the computer asks), 1 Minimal, 2 Balanced,
     // 3 Full; colour vision 0 Standard, 1 Protan, 2 Deutan, 3 Tritan,
-    // 4 Monochrome; Bolder Text; Help (off hides explanations).
+    // 4 Monochrome; Bolder Text; Help (off hides explanations); text size 0
+    // Standard, 1 Large, 2 Largest.
     in-out property <int> theme-choice: 2;
     in-out property <bool> more-contrast-choice;
     in-out property <int> density-choice: 1;
@@ -1184,6 +1185,9 @@ export global AppState {
     in-out property <int> colour-vision-choice;
     in-out property <bool> bolder-text-choice;
     in-out property <bool> help-choice;
+    in-out property <int> text-size-choice;
+    // The Easier-To-Read Font (Lexend Exa).
+    in-out property <bool> easy-font-choice;
     // The computer asks for less motion (platform::reduce_motion).
     in property <bool> reduce-motion;
     // The page's description is data (a count, a live time), not help, so
@@ -1639,6 +1643,14 @@ export global AppState {
     in property <[ActionItem]> form-buttons-mid;
     in property <[string]> form-button-mid-leads;
     callback form-edited(int, string);
+    // The person left a field (its place among the shown fields): one they
+    // changed is checked, as the web's.
+    callback form-field-left(int);
+    // The keyboard goes to the field at form-focus-step each time
+    // form-focus-tick changes: the first field with an error after a
+    // failed save, as the web's focusFirstInvalid.
+    in-out property <int> form-focus-step: -1;
+    in-out property <int> form-focus-tick;
     // Change Agent Options from a refusal (a key from agentopts::block_key).
     callback agent-block(string);
     callback form-chosen(int, int);

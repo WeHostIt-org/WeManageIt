@@ -44,7 +44,7 @@ component Bell inherits Rectangle {
         badge := Text {
             text: AppState.unread-count > 99 ? "99+" : "\{AppState.unread-count}";
             color: #ffffff;
-            font-size: 10.5px;
+            font-size: Tokens.scaled(10.5px);
             font-weight: 700;
             horizontal-alignment: center;
             vertical-alignment: center;
@@ -248,23 +248,34 @@ component TopBar inherits Rectangle {
                         }
                     }
                 }
-                // The shortcut, inside the box at the right.
+                // The shortcut, inside the box at the right, on the box's
+                // own fill so a long placeholder ends under it rather than
+                // running through it.
                 if AppState.search-text == "": Rectangle {
-                    x: parent.width - self.width - 8px;
+                    x: parent.width - self.width - 1px;
+                    y: 1px;
+                    width: chip.preferred-width + 28px;
+                    height: parent.height - 2px;
+                    border-top-right-radius: 5px;
+                    border-bottom-right-radius: 5px;
+                    background: Graphite.dark-mode ? Graphite.canvas.mix(#ffffff, 0.94) : Graphite.canvas.mix(#ffffff, 0.3);
+                    Rectangle {
+                    x: parent.width - self.width - 7px;
                     y: (parent.height - self.height) / 2;
                     width: chip.preferred-width + 12px;
-                    height: 20px;
+                    height: Tokens.scaled(20px);
                     border-radius: 4px;
                     border-width: 1px;
                     border-color: Graphite.edge;
                     chip := Text {
                         text: root.mac ? "⌘ K" : "Ctrl K";
                         color: Graphite.muted;
-                        font-size: 11.5px;
+                        font-size: Tokens.scaled(11.5px);
                         font-family: "Consolas";
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         accessible-role: AccessibleRole.none;
+                    }
                     }
                 }
             }
@@ -407,7 +418,7 @@ component TopBar inherits Rectangle {
                         text: AppState.initials;
                         color: Graphite.cyan;
                         font-weight: 700;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         accessible-role: AccessibleRole.none;
@@ -441,7 +452,7 @@ component WorkspacePicker inherits VerticalLayout {
         font-size: Tokens.nav-label-font;
     }
     Rectangle {
-        height: 44px;
+        height: Tokens.scaled(44px);
         border-radius: 6px;
         border-width: 1px;
         border-color: Tokens.sidebar-edge;
@@ -454,7 +465,7 @@ component WorkspacePicker inherits VerticalLayout {
             width: parent.width - 40px;
             text: AppState.nav-workspace >= 0 ? AppState.nav-workspaces[AppState.nav-workspace] : "";
             color: Tokens.sidebar-ink-strong;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             vertical-alignment: center;
             overflow: elide;
         }
@@ -487,14 +498,14 @@ component WorkspacePicker inherits VerticalLayout {
                 VerticalLayout {
                     padding: 4px;
                     for w[i] in AppState.nav-workspaces: Rectangle {
-                        height: 34px;
+                        height: Tokens.scaled(34px);
                         border-radius: 4px;
                         background: i == AppState.nav-workspace ? Tokens.sidebar-active-bg : wa.has-hover ? Tokens.sidebar-hover-bg : transparent;
                         Text {
                             x: 10px;
                             text: w;
                             color: i == AppState.nav-workspace ? Tokens.sidebar-active-ink : Tokens.sidebar-ink-strong;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             vertical-alignment: center;
                         }
                         wa := Press {
@@ -661,7 +672,7 @@ component Sidebar inherits Rectangle {
 }
 
 component StatusBar inherits Rectangle {
-    height: 28px;
+    height: Tokens.scaled(28px);
     background: Graphite.panel;
     Rectangle {
         height: 1px;
@@ -812,14 +823,14 @@ component AboutRow inherits HorizontalLayout {
         width: 180px;
         text: root.label;
         color: Graphite.muted;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         accessible-role: AccessibleRole.none;
     }
     Text {
         horizontal-stretch: 1;
         text: root.value;
         color: Graphite.foreground;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         wrap: word-wrap;
         accessible-role: AccessibleRole.text;
         accessible-label: root.label + ": " + root.value;
@@ -834,7 +845,7 @@ component EditionCard inherits Panel {
         Text {
             text: AppState.edition-product + ", Part Of WeManageIt";
             color: Graphite.foreground;
-            font-size: 17px;
+            font-size: Tokens.scaled(17px);
             font-weight: 700;
         }
         if AppState.help-choice: Body {
@@ -864,7 +875,7 @@ component NotIncludedPage inherits VerticalLayout {
             Text {
                 text: "Not Included";
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
             }
             Body {

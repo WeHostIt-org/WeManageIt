@@ -96,7 +96,7 @@ export component StatRow inherits HorizontalLayout {
             spacing: 4px;
             Text {
                 text: s.value;
-                font-size: 26px;
+                font-size: Tokens.scaled(26px);
                 font-weight: 700;
                 color: s.tone == 1 ? Tokens.good : s.tone == 2 ? Tokens.warn : s.tone == 3 ? Tokens.bad : s.tone == 4 ? Graphite.cyan : Graphite.foreground;
             }
@@ -125,14 +125,16 @@ export component CardGrid inherits Flickable {
     callback chosen(int);
     callback pressed(string, int);
     property <length> gap: root.flat ? 0px : 12px;
-    property <length> card-width: min(root.max-card-width, (self.width - (per-row - 1) * gap) / per-row);
+    // Fewer cards a row at a larger text size, as RichCards.
+    property <int> cols: Tokens.text-scale > 1 ? max(1, min(root.per-row, Math.floor((Tokens.content-width + gap) / (Tokens.scaled(320px) + gap)))) : root.per-row;
+    property <length> card-width: min(root.max-card-width, (self.width - (cols - 1) * gap) / cols);
     property <bool> has-buttons: root.buttons.length > 0;
-    property <length> card-height: 72px + (root.columns.length - 1) * 22px + (root.has-buttons && !root.flat ? 52px : 0px);
-    content-height: Math.ceil(root.rows.length / per-row) * (card-height + gap);
+    property <length> card-height: Tokens.scaled(72px + (root.columns.length - 1) * 22px) + (root.has-buttons && !root.flat ? Tokens.scaled(52px) : 0px);
+    content-height: Math.ceil(root.rows.length / cols) * (card-height + gap);
     accessible-role: AccessibleRole.list;
     for row[i] in root.rows: Rectangle {
-        x: Math.mod(i, per-row) * (card-width + gap);
-        y: Math.floor(i / per-row) * (card-height + gap);
+        x: Math.mod(i, cols) * (card-width + gap);
+        y: Math.floor(i / cols) * (card-height + gap);
         width: card-width;
         height: card-height;
         clip: true;
@@ -172,13 +174,13 @@ export component CardGrid inherits Flickable {
                 text: row.cells[0].text;
                 color: root.flat && root.selected == i ? Graphite.cyan : Graphite.foreground;
                 font-weight: 700;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 overflow: elide;
             }
             if row.cells[0].sub != "": Text {
                 text: row.cells[0].sub;
                 color: Tokens.description;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 overflow: elide;
             }
             for c[ci] in row.cells: HorizontalLayout {
@@ -188,7 +190,7 @@ export component CardGrid inherits Flickable {
                 if ci > 0 && root.columns[ci].title != "": Text {
                     text: root.columns[ci].title + ":";
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                 }
                 if c.tone >= 1 && c.tone <= 4: Rectangle {
                     width: tag.preferred-width + 12px;
@@ -196,7 +198,7 @@ export component CardGrid inherits Flickable {
                     background: c.tone == 1 ? Tokens.good-tint : c.tone == 2 ? Tokens.warn-tint : c.tone == 3 ? Tokens.bad-tint : Graphite.panel-raised;
                     tag := Text {
                         text: c.text;
-                        font-size: 12px;
+                        font-size: Tokens.scaled(12px);
                         font-weight: 600;
                         color: c.tone == 1 ? Tokens.good : c.tone == 2 ? Tokens.warn : c.tone == 3 ? Tokens.bad : Graphite.cyan;
                     }
@@ -204,7 +206,7 @@ export component CardGrid inherits Flickable {
                 if c.tone < 1 || c.tone > 4: Text {
                     text: c.text + (c.sub != "" && c.tone == 0 ? " · " + c.sub : "");
                     color: Graphite.foreground;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
@@ -258,7 +260,7 @@ export component SideTabs inherits VerticalLayout {
     spacing: 4px;
     alignment: start;
     for t[i] in root.tabs: Rectangle {
-        height: 38px;
+        height: Tokens.scaled(38px);
         border-radius: Tokens.radius;
         background: root.current == i ? Graphite.panel-raised : (ta.has-hover ? Graphite.panel : transparent);
         accessible-role: AccessibleRole.tab;
@@ -284,14 +286,14 @@ export component SideTabs inherits VerticalLayout {
                 vertical-alignment: center;
                 color: root.current == i ? Graphite.cyan : Graphite.foreground;
                 font-weight: root.current == i ? 600 : 400;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 horizontal-stretch: 1;
             }
             if i < root.counts.length && root.counts[i] != "": Text {
                 text: root.counts[i];
                 vertical-alignment: center;
                 color: Graphite.secondary;
-                font-size: 12px;
+                font-size: Tokens.scaled(12px);
             }
         }
         ta := TouchArea {
@@ -318,7 +320,7 @@ component Chips inherits HorizontalLayout {
         padding-right: c.tone == 50 ? 6px : 0px;
         // The web's .tags chip: filled, a thin frame, 14px words.
         if c.tone == 50: Rectangle {
-            height: 28px;
+            height: Tokens.scaled(28px);
             width: chip.preferred-width + 14px;
             border-radius: 4px;
             border-width: 1px;
@@ -327,7 +329,7 @@ component Chips inherits HorizontalLayout {
             chip := Text {
                 text: c.text;
                 color: Tokens.tag-ink;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
             }
         }
     }
@@ -385,7 +387,7 @@ component RichCard inherits Rectangle {
                 text: root.entry.cells[0].text;
                 color: Graphite.foreground;
                 font-weight: 600;
-                font-size: 16px;
+                font-size: Tokens.scaled(16px);
                 vertical-alignment: center;
                 overflow: elide;
             }
@@ -420,7 +422,7 @@ component RichCard inherits Rectangle {
                     text: root.entry.cells[0].text;
                     color: root.entry.cells[0].tone == 60 && link.has-hover ? Graphite.cyan : Graphite.foreground;
                     font-weight: 600;
-                    font-size: 16px;
+                    font-size: Tokens.scaled(16px);
                     overflow: elide;
                     link := TouchArea {
                         enabled: root.entry.cells[0].tone == 60;
@@ -450,7 +452,7 @@ component RichCard inherits Rectangle {
                         min-width: 0px;
                         text: c.sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: top;
                     }
                     Text {
@@ -459,7 +461,7 @@ component RichCard inherits Rectangle {
                         min-width: 0px;
                         text: c.text;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         horizontal-alignment: right;
                         vertical-alignment: top;
                     }
@@ -467,7 +469,7 @@ component RichCard inherits Rectangle {
                 if c.tone == 52: Text {
                     text: c.text;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                 }
                 // Room so the footers in a grid row start together.
                 if c.tone == 53: Rectangle {
@@ -488,7 +490,7 @@ component RichCard inherits Rectangle {
                         Text {
                             text: c.text;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             font-weight: 600;
                             accessible-role: AccessibleRole.text;
                         }
@@ -507,7 +509,7 @@ component RichCard inherits Rectangle {
                             min-width: 0px;
                             text: c.sub;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             vertical-alignment: top;
                         }
                         Text {
@@ -516,7 +518,7 @@ component RichCard inherits Rectangle {
                             min-width: 0px;
                             text: c.text;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             horizontal-alignment: right;
                             vertical-alignment: top;
                         }
@@ -531,7 +533,7 @@ component RichCard inherits Rectangle {
                         Text {
                             text: c.text;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                         }
                     }
                 }
@@ -617,10 +619,13 @@ export component RichCards inherits VerticalLayout {
     callback chosen(int);
     callback pressed(string, int);
     spacing: 12px;
-    for _[r] in Math.ceil(root.rows.length / root.per-row): HorizontalLayout {
+    // At a larger text size a card needs more room, so fewer fit a row,
+    // as the web's grid at a larger root size.
+    property <int> cols: Tokens.text-scale > 1 ? max(1, min(root.per-row, Math.floor((Tokens.content-width + 12px) / (Tokens.scaled(320px) + 12px)))) : root.per-row;
+    for _[r] in Math.ceil(root.rows.length / root.cols): HorizontalLayout {
         spacing: 12px;
-        for _[k] in Math.min(root.per-row, root.rows.length - r * root.per-row): RichCard {
-            property <int> i: r * root.per-row + k;
+        for _[k] in Math.min(root.cols, root.rows.length - r * root.cols): RichCard {
+            property <int> i: r * root.cols + k;
             horizontal-stretch: 1;
             preferred-width: 0px;
             min-width: 0px;
@@ -637,7 +642,7 @@ export component RichCards inherits VerticalLayout {
             }
         }
         // The last row keeps the cards' width.
-        for _[f] in root.per-row - Math.min(root.per-row, root.rows.length - r * root.per-row): Rectangle {
+        for _[f] in root.cols - Math.min(root.cols, root.rows.length - r * root.cols): Rectangle {
             horizontal-stretch: 1;
             preferred-width: 0px;
             min-width: 0px;

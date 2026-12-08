@@ -14,14 +14,14 @@ import { AppState, KSec, KRow, KCell } from "../state.slint";
 component Tag inherits Rectangle {
     in property <string> text;
     width: tt.preferred-width + 14px;
-    height: 22px;
+    height: Tokens.scaled(22px);
     border-radius: 5px;
     background: Graphite.selected;
     tt := Text {
         text: root.text;
         horizontal-alignment: center;
         color: Graphite.cyan;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         font-weight: 600;
         vertical-alignment: center;
     }
@@ -44,7 +44,7 @@ component Picture inherits Rectangle {
     if root.source.width == 0 && root.missing != "": Text {
         text: root.missing;
         color: Graphite.secondary;
-        font-size: 13px;
+        font-size: Tokens.scaled(13px);
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -97,7 +97,7 @@ export component AssetGrid inherits VerticalLayout {
     if root.s.rows.length == 0 && root.s.columns.length > 1 && root.s.columns[1] != "": Text {
         text: root.s.columns.length > 1 ? root.s.columns[1] : "";
         color: Graphite.secondary;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
     if root.s.rows.length > 0: grid := Rectangle {
@@ -138,14 +138,14 @@ export component AssetGrid inherits VerticalLayout {
                 Text {
                     text: r.cells[0].text;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-weight: 600;
                     overflow: elide;
                 }
                 Text {
                     text: r.cells[0].sub;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     overflow: elide;
                 }
             }
@@ -281,7 +281,7 @@ export component SiteBlocks inherits VerticalLayout {
         if r.kind == 0: Text {
             text: r.cells[0].text;
             color: Graphite.foreground;
-            font-size: r.pick > 0 ? r.pick * 1px : 17px;
+            font-size: r.pick > 0 ? r.pick * Tokens.scaled(1px) : Tokens.scaled(17px);
             font-weight: 700;
             wrap: word-wrap;
         }
@@ -291,7 +291,7 @@ export component SiteBlocks inherits VerticalLayout {
             Text {
                 text: r.cells[0].text;
                 color: Graphite.foreground;
-                font-size: 16px;
+                font-size: Tokens.scaled(16px);
                 font-weight: 700;
                 vertical-alignment: bottom;
             }
@@ -299,7 +299,7 @@ export component SiteBlocks inherits VerticalLayout {
                 text: r.cells[1].text;
                 color: Graphite.secondary;
                 font-family: Tokens.mono;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 vertical-alignment: bottom;
             }
         }
@@ -334,7 +334,7 @@ export component SiteBlocks inherits VerticalLayout {
                         text: r.cells[0].text;
                         color: Graphite.foreground;
                         font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
-                        font-size: r.cells[0].mono ? 14px : 16px;
+                        font-size: r.cells[0].mono ? Tokens.scaled(14px) : Tokens.scaled(16px);
                         font-weight: 700;
                         wrap: word-wrap;
                         vertical-alignment: center;
@@ -383,7 +383,7 @@ export component SiteBlocks inherits VerticalLayout {
                         Text {
                             text: c.text;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                         }
                     }
                 }
@@ -403,7 +403,7 @@ export component SiteBlocks inherits VerticalLayout {
                             width: parent.width - 24px;
                             text: c.text;
                             color: c.tone == 51 ? Graphite.secondary : Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             wrap: word-wrap;
                         }
                         if c.tone == 51: Rectangle {
@@ -421,12 +421,12 @@ export component SiteBlocks inherits VerticalLayout {
                     Text {
                         text: r.cells[0].text;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                     if r.cells[0].button != "": Text {
                         text: r.cells[0].button;
                         color: Graphite.cyan;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         Press {
                             label: r.cells[0].button;
                             mouse-cursor: pointer;
@@ -449,7 +449,7 @@ export component SiteBlocks inherits VerticalLayout {
                     horizontal-stretch: 1;
                     text: r.cells[0].text;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     font-weight: 700;
                     vertical-alignment: center;
                 }
@@ -482,7 +482,7 @@ export component SiteBlocks inherits VerticalLayout {
                     Text {
                         text: r.cells[0].text;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 700;
                     }
                     Rectangle {
@@ -492,7 +492,7 @@ export component SiteBlocks inherits VerticalLayout {
                             width: parent.width;
                             text: @markdown("\{r.cells[0].sub}`\{r.cells[1].text}`\{r.cells[2].text}");
                             default-color: Graphite.secondary;
-                            default-font-size: 14px;
+                            default-font-size: Tokens.scaled(14px);
                         }
                     }
                 }
@@ -550,11 +550,11 @@ export component SiteBlocks inherits VerticalLayout {
                             text: r.cells[0].text;
                             color: Graphite.foreground;
                             font-family: Tokens.mono;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             vertical-alignment: center;
                         }
                         if r.cells[0].sub2 != "": Rectangle {
-                            height: 26px;
+                            height: Tokens.scaled(26px);
                             width: nb.preferred-width + 23px;
                             border-radius: 5px;
                             background: Tokens.neutral-tint;
@@ -569,7 +569,7 @@ export component SiteBlocks inherits VerticalLayout {
                                 x: 17px;
                                 text: r.cells[0].sub2;
                                 color: Graphite.secondary;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 font-weight: 550;
                             }
                         }
@@ -577,7 +577,7 @@ export component SiteBlocks inherits VerticalLayout {
                     Text {
                         text: r.cells[0].sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         wrap: word-wrap;
                     }
                 }
@@ -605,7 +605,7 @@ export component SiteBlocks inherits VerticalLayout {
                     width: parent.width;
                     text: r.cells[0].text;
                     color: Graphite.foreground;
-                    font-size: 16px;
+                    font-size: Tokens.scaled(16px);
                     wrap: word-wrap;
                 }
             }
@@ -628,7 +628,7 @@ export component SiteBlocks inherits VerticalLayout {
                 width: parent.width - 28px;
                 text: r.cells[0].text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
         }
@@ -644,7 +644,7 @@ export component SiteBlocks inherits VerticalLayout {
                 width: parent.width - 28px;
                 text: r.cells[0].text;
                 color: r.cells[0].tone == 3 ? Tokens.bad : Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 wrap: word-wrap;
             }
         }
@@ -652,7 +652,7 @@ export component SiteBlocks inherits VerticalLayout {
             spacing: 10px;
             alignment: start;
             Rectangle {
-                height: 28px;
+                height: Tokens.scaled(28px);
                 width: bl.preferred-width + 24px;
                 border-radius: 5px;
                 background: r.cells[0].tone == 1 ? Tokens.good-tint : Tokens.neutral-tint;
@@ -667,7 +667,7 @@ export component SiteBlocks inherits VerticalLayout {
                     x: 18px;
                     text: r.cells[0].text;
                     color: r.cells[0].tone == 1 ? Tokens.good : r.cells[0].tone == 2 ? Tokens.warn : Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-weight: 600;
                     vertical-alignment: center;
                 }
@@ -675,7 +675,7 @@ export component SiteBlocks inherits VerticalLayout {
             if r.cells.length > 1: Text {
                 text: r.cells[1].text;
                 color: Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
         }
@@ -684,7 +684,7 @@ export component SiteBlocks inherits VerticalLayout {
             Text {
                 text: r.cells[0].text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 600;
             }
             // In the web's input border: the stock box draws only a faint
@@ -695,7 +695,7 @@ export component SiteBlocks inherits VerticalLayout {
                     width: parent.width;
                     height: parent.height;
                     text: r.cells[0].sub2;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                     accessible-label: r.cells[0].text;
                     edited(t) => {
@@ -719,7 +719,7 @@ export component SiteBlocks inherits VerticalLayout {
             if r.cells.length > 1: Text {
                 text: r.cells[1].text;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
@@ -749,7 +749,7 @@ export component SiteBlocks inherits VerticalLayout {
                 width: parent.width;
                 text: r.cells[0].text;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
@@ -775,14 +775,14 @@ export component SiteBlocks inherits VerticalLayout {
                 width: r.pick * 1px;
                 text: r.cells[0].text;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
             }
             Text {
                 horizontal-stretch: 1;
                 text: r.cells[1].text;
                 color: Graphite.foreground;
                 font-family: r.cells[1].mono ? Tokens.mono : Tokens.font;
-                font-size: r.cells[1].mono ? 15px : 14px;
+                font-size: r.cells[1].mono ? Tokens.scaled(15px) : Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
@@ -792,7 +792,7 @@ export component SiteBlocks inherits VerticalLayout {
                 width: 18px;
                 text: "•";
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
             }
             // Tone 9: the words bold with the muted ones after them on the
             // line, as the web's rejected list.
@@ -804,13 +804,13 @@ export component SiteBlocks inherits VerticalLayout {
                     text: r.cells[0].text;
                     color: Graphite.foreground;
                     font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
-                    font-size: r.cells[0].mono ? 14px : 15px;
+                    font-size: r.cells[0].mono ? Tokens.scaled(14px) : Tokens.scaled(15px);
                     font-weight: 700;
                 }
                 Text {
                     text: r.cells[0].sub;
                     color: Graphite.secondary;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -821,13 +821,13 @@ export component SiteBlocks inherits VerticalLayout {
                     text: r.cells[0].text;
                     color: Graphite.foreground;
                     font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
-                    font-size: r.cells[0].mono ? 14px : 15px;
+                    font-size: r.cells[0].mono ? Tokens.scaled(14px) : Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
                 if r.cells[0].sub != "": Text {
                     text: r.cells[0].sub;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     wrap: word-wrap;
                 }
             }
@@ -835,7 +835,7 @@ export component SiteBlocks inherits VerticalLayout {
         if r.kind == 12: Text {
             text: r.cells[0].text;
             color: Graphite.secondary;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             wrap: word-wrap;
         }
         if r.kind == 13: HorizontalLayout {
@@ -854,14 +854,14 @@ export component SiteBlocks inherits VerticalLayout {
                 Text {
                     text: r.cells[0].text;
                     color: Graphite.foreground;
-                    font-size: 17px;
+                    font-size: Tokens.scaled(17px);
                     font-weight: 700;
                     wrap: word-wrap;
                 }
                 Text {
                     text: r.cells[0].sub;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -894,7 +894,7 @@ export component SiteBlocks inherits VerticalLayout {
             Text {
                 text: r.cells[0].text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 Press {
                     label: r.cells[0].text;
                     mouse-cursor: pointer;
@@ -925,7 +925,7 @@ export component SiteBlocks inherits VerticalLayout {
                     text: c.text;
                     color: Graphite.foreground;
                     font-family: Tokens.mono;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     wrap: word-wrap;
                     vertical-alignment: center;
                 }
@@ -941,7 +941,7 @@ export component SiteBlocks inherits VerticalLayout {
                     horizontal-stretch: 1;
                     text: r.cells[0].text;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                     vertical-alignment: center;
                 }

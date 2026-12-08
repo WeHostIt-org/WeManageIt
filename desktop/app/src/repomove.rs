@@ -194,10 +194,8 @@ pub fn show(f: &mut Form, plan: &Value) {
         for it in items.iter().filter(|it| editable(it)) {
             let id = s(it, "id");
             let (branch, dir) = typed.iter().find(|o| o.0 == id).map(|o| (o.1.clone(), o.2.clone())).unwrap_or((s(it, "branch"), s(it, "runDirectory")));
-            let mut b = Field::text("_ov_branch", &format!("Branch for {}", s(it, "name"))).value(&branch).half();
-            b.across = true;
-            let mut d = Field::text("_ov_dir", &format!("Run Directory for {}", s(it, "name"))).value(&dir).placeholder("Repository root").half();
-            d.across = true;
+            let b = Field::text("_ov_branch", &format!("Branch for {}", s(it, "name"))).value(&branch).half();
+            let d = Field::text("_ov_dir", &format!("Run Directory for {}", s(it, "name"))).value(&dir).placeholder("Repository root").half();
             f.fields.push(b);
             f.fields.push(d);
             ids.push(json!({"id": id, "branch": s(it, "branch"), "runDirectory": s(it, "runDirectory")}));
@@ -226,6 +224,28 @@ pub fn show(f: &mut Form, plan: &Value) {
         f.buttons = vec![("rm-check", "Check Again".into())];
         f.buttons_right = true;
     }
+}
+
+/// `git+move` in the demo: Move Everything From media-stack, previewed.
+pub fn demo_form(which: &str) -> Option<Form> {
+    if which != "move" {
+        return None;
+    }
+    let repos = [
+        json!({"id": "g1", "name": "media-stack", "remote": "https://git.example.org/ops/media.git"}),
+        json!({"id": "g2", "name": "lab-tools", "remote": "https://git.example.org/ops/lab.git"}),
+        json!({"id": "g3", "name": "media-mirror", "remote": "https://mirror.example.org/ops/media.git"}),
+    ];
+    let mut f = form(Some(("g1".into(), "media-stack".into())), &[], "g3", &repos);
+    let plan = json!({"targetName": "media-mirror", "items": [
+        {"id": "s1", "kind": "stack", "name": "media", "state": "ready", "branch": "main", "runDirectory": "deploy", "keepsCommit": true},
+        {"id": "s4", "kind": "stack", "name": "dashboards", "state": "adjust", "branch": "main", "runDirectory": "grafana", "missing": ["grafana/compose.yaml"], "needsDeploy": true},
+        {"id": "b1", "kind": "build", "name": "media-api", "state": "ready", "detail": "main · Dockerfile"},
+        {"id": "c1", "kind": "checkout", "name": "lab-notes", "state": "blocked", "detail": "main", "reason": "Runs on a Server you cannot change"}
+    ], "hidden": 1});
+    show(&mut f, &plan);
+    f.data["for"] = json!("g3");
+    Some(f)
 }
 
 /// The rows' boxes as (id, branch, run directory), in the preview's order.

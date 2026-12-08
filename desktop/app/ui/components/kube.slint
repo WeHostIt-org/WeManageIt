@@ -127,7 +127,7 @@ component Lines inherits VerticalLayout {
                 horizontal-stretch: 1;
                 text: l.sub;
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 vertical-alignment: center;
                 wrap: word-wrap;
             }
@@ -164,14 +164,14 @@ component Lines inherits VerticalLayout {
                 vertical-alignment: center;
             }
             Rectangle {
-                height: 30px;
+                height: Tokens.scaled(30px);
                 width: lb.preferred-width + 16px;
                 border-radius: 6px;
                 background: KTone.tint(4);
                 lb := Text {
                     text: "• " + l.sub;
                     color: KTone.ink(4);
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 600;
                 }
             }
@@ -183,38 +183,38 @@ component Lines inherits VerticalLayout {
             spacing: 4px;
             alignment: start;
             if l.text != "": Rectangle {
-                height: 26px;
+                height: Tokens.scaled(26px);
                 width: b1.preferred-width + 16px;
                 border-radius: 6px;
                 background: KTone.badge(l.tone);
                 b1 := Text {
                     text: "• " + l.text;
                     color: KTone.ink(l.tone);
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 600;
                 }
             }
             if l.sub != "": Rectangle {
-                height: 26px;
+                height: Tokens.scaled(26px);
                 width: b2.preferred-width + 16px;
                 border-radius: 6px;
                 background: KTone.badge(l.marks.length > 0 ? l.marks[0] : 4);
                 b2 := Text {
                     text: "• " + l.sub;
                     color: KTone.ink(l.marks.length > 0 ? l.marks[0] : 4);
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 600;
                 }
             }
             if l.icon != "": Rectangle {
-                height: 26px;
+                height: Tokens.scaled(26px);
                 width: b3.preferred-width + 16px;
                 border-radius: 6px;
                 background: KTone.badge(l.marks.length > 1 ? l.marks[1] : 4);
                 b3 := Text {
                     text: "• " + l.icon;
                     color: KTone.ink(l.marks.length > 1 ? l.marks[1] : 4);
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 600;
                 }
             }
@@ -234,7 +234,7 @@ component Lines inherits VerticalLayout {
                     fk := Text {
                         text: l.sub;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 500;
                     }
                 }
@@ -285,7 +285,7 @@ component Lines inherits VerticalLayout {
             Text {
                 text: l.text + ": ";
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 font-family: Tokens.mono;
                 vertical-alignment: top;
             }
@@ -351,7 +351,7 @@ component Lines inherits VerticalLayout {
                 }
             }
             if l.sub != "": Rectangle {
-                height: 26px;
+                height: Tokens.scaled(26px);
                 width: lt.preferred-width + 16px;
                 border-radius: 6px;
                 border-width: 1px;
@@ -360,7 +360,7 @@ component Lines inherits VerticalLayout {
                 lt := Text {
                     text: l.sub;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     font-weight: 600;
                 }
             }
@@ -383,7 +383,7 @@ component Lines inherits VerticalLayout {
                     at := Text {
                         text: l.sub;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 500;
                     }
                 }
@@ -436,7 +436,7 @@ component Lines inherits VerticalLayout {
 component Wrapped inherits Rectangle {
     in property <string> text;
     in property <brush> ink: Graphite.foreground;
-    in property <length> font-size: 14px;
+    in property <length> font-size: Tokens.scaled(14px);
     in property <string> font-family: Tokens.font;
     in property <int> font-weight: 400;
     min-height: wt.preferred-height;
@@ -520,7 +520,7 @@ component Cell inherits VerticalLayout {
         Text {
             text: root.c.text;
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             vertical-alignment: center;
             wrap: word-wrap;
         }
@@ -602,7 +602,7 @@ component Cell inherits VerticalLayout {
     if root.c.tone == 5: HorizontalLayout {
         alignment: start;
         Rectangle {
-            height: 26px;
+            height: Tokens.scaled(26px);
             width: tg.preferred-width + 16px;
             border-radius: 6px;
             border-width: 1px;
@@ -612,7 +612,7 @@ component Cell inherits VerticalLayout {
             tg := Text {
                 text: root.c.text;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 600;
             }
         }
@@ -649,7 +649,7 @@ component Cell inherits VerticalLayout {
         alignment: start;
         // The web's .badge: 14px at 550, 5px 8px of padding, a 5px dot.
         Rectangle {
-            height: 30px;
+            height: Tokens.scaled(30px);
             width: bt.preferred-width + 27px;
             border-radius: 5px;
             background: root.c.tone == 11 ? KTone.badge(1) : Tokens.badge-bg;
@@ -664,7 +664,7 @@ component Cell inherits VerticalLayout {
                 x: 19px;
                 text: root.c.text;
                 color: KTone.ink(root.c.tone - 10);
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 550;
             }
         }
@@ -730,7 +730,7 @@ component Cell inherits VerticalLayout {
             Text {
                 text: root.c.sub;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
@@ -766,7 +766,7 @@ component Cell inherits VerticalLayout {
         // A plain link (plain2) keeps the ink, cyan and bold when chosen
         // (the web's name lists).
         color: root.c.link && !root.c.plain2 ? Tokens.link : root.c.plain2 && root.c.bold ? Graphite.cyan : root.c.light ? Graphite.secondary : Graphite.foreground;
-        font-size: root.c.mono ? 14px : Tokens.cell-font;
+        font-size: root.c.mono ? Tokens.scaled(14px) : Tokens.cell-font;
         font-family: root.c.mono ? Tokens.mono : Tokens.font;
         // A bold link is the web's strong row link (Web Apps' names).
         font-weight: root.c.link && root.c.bold && !root.c.plain2 ? 700 : (root.c.link && !root.c.plain2 && !root.c.light) || root.c.bold ? 600 : 400;
@@ -795,7 +795,7 @@ component Cell inherits VerticalLayout {
         Text {
             text: root.c.text;
             color: Graphite.foreground;
-            font-size: root.c.mono ? 14px : Tokens.cell-font;
+            font-size: root.c.mono ? Tokens.scaled(14px) : Tokens.cell-font;
             font-family: root.c.mono ? Tokens.mono : Tokens.font;
             vertical-alignment: center;
         }
@@ -810,14 +810,14 @@ component Cell inherits VerticalLayout {
     if root.c.sub != "" && root.c.tone != 18 && !(root.c.tone == 0 && root.c.button == "" && root.c.lead != "" && root.c.link && root.c.text != ""): Text {
         text: root.c.sub;
         color: root.c.red && root.c.button == "" ? Tokens.bad : Graphite.secondary;
-        font-size: root.c.submono && root.c.sub2 == "" ? 13px : Tokens.cell-sub-font;
+        font-size: root.c.submono && root.c.sub2 == "" ? Tokens.scaled(13px) : Tokens.cell-sub-font;
         font-family: root.c.submono && root.c.sub2 == "" ? Tokens.mono : Tokens.font;
         wrap: word-wrap;
     }
     if root.c.sub2 != "" && root.c.tone != 24 && root.c.tone != 18: Text {
         text: root.c.sub2;
         color: Graphite.secondary;
-        font-size: root.c.submono ? 13px : Tokens.cell-sub-font;
+        font-size: root.c.submono ? Tokens.scaled(13px) : Tokens.cell-sub-font;
         font-family: root.c.submono ? Tokens.mono : Tokens.font;
         wrap: word-wrap;
     }
@@ -835,7 +835,7 @@ component Cell inherits VerticalLayout {
             vertical-alignment: center;
         }
         for l in root.c.lines: Rectangle {
-            height: 26px;
+            height: Tokens.scaled(26px);
             width: chip.preferred-width + 14px;
             border-radius: 4px;
             border-width: 1px;
@@ -843,7 +843,7 @@ component Cell inherits VerticalLayout {
             chip := Text {
                 text: l.text;
                 color: l.tone == 2 ? Tokens.warn : Graphite.foreground;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 font-family: root.c.mono ? Tokens.mono : Tokens.font;
             }
         }
@@ -870,14 +870,14 @@ component Cell inherits VerticalLayout {
         spacing: 2px;
         // Each as the web's neutral .badge.
         for l in root.c.lines: Rectangle {
-            height: 30px;
+            height: Tokens.scaled(30px);
             width: tgt.preferred-width + 16px;
             border-radius: 5px;
             background: Tokens.badge-bg;
             tgt := Text {
                 text: "• " + l.text;
                 color: Tokens.badge-ink;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 550;
             }
         }
@@ -934,7 +934,7 @@ component RowMenu inherits Rectangle {
             VerticalLayout {
                 padding: 6px;
                 for m[i] in root.r.menu: Rectangle {
-                    height: 36px;
+                    height: Tokens.scaled(36px);
                     border-radius: 5px;
                     background: ta.has-hover && !m.off ? Graphite.panel-raised : transparent;
                     opacity: m.off ? 0.5 : 1;
@@ -942,7 +942,7 @@ component RowMenu inherits Rectangle {
                         x: 10px;
                         text: m.label;
                         color: m.danger ? Tokens.bad : Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                     }
                     ta := Press {
                         label: m.label;
@@ -1065,7 +1065,7 @@ component Head inherits Rectangle {
             Text {
                 text: root.s.title;
                 color: Graphite.foreground;
-                font-size: root.s.card ? 16px : 17px;
+                font-size: root.s.card ? Tokens.scaled(16px) : Tokens.scaled(17px);
                 font-weight: 700;
                 vertical-alignment: center;
                 horizontal-stretch: 0;
@@ -1080,14 +1080,14 @@ component Head inherits Rectangle {
             alignment: center;
             horizontal-stretch: 0;
             Rectangle {
-                height: 28px;
+                height: Tokens.scaled(28px);
                 width: cb.preferred-width + 18px;
                 border-radius: Tokens.badge-radius;
                 background: KTone.badge(root.s.note-tone);
                 cb := Text {
                     text: "• " + root.s.meta;
                     color: KTone.ink(root.s.note-tone);
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-weight: 600;
                 }
             }
@@ -1095,7 +1095,7 @@ component Head inherits Rectangle {
         if !root.s.card && root.s.meta != "" && !(root.s.note == "" && root.s.note-tone > 0): Text {
             text: root.s.meta;
             color: Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             vertical-alignment: center;
             horizontal-stretch: 0;
         }
@@ -1149,7 +1149,7 @@ component Head inherits Rectangle {
                         sl := Text {
                             text: o;
                             color: oi == a.chosen ? Graphite.cyan : Graphite.secondary;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: oi == a.chosen ? 700 : 500;
                             accessible-role: AccessibleRole.none;
                         }
@@ -1174,14 +1174,14 @@ component Head inherits Rectangle {
             // A badge (trail "badge", its tone in chosen: 1 good, 2 warning,
             // 4 neutral), as the web's badges in a panel heading.
             if a.options.length == 0 && a.trail == "badge": Rectangle {
-                height: 30px;
+                height: Tokens.scaled(30px);
                 width: hb.preferred-width + 18px;
                 border-radius: 6px;
                 background: KTone.badge(a.chosen);
                 hb := Text {
                     text: "• " + a.label;
                     color: KTone.ink(a.chosen);
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-weight: 600;
                 }
             }
@@ -1203,7 +1203,7 @@ component Head inherits Rectangle {
                 Text {
                     text: a.label;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
             }
@@ -1441,14 +1441,14 @@ component SetRow inherits VerticalLayout {
             Text {
                 text: root.r.cells[0].text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: root.r.kind == 0 ? 600 : 400;
                 wrap: word-wrap;
             }
             if root.r.cells[0].sub != "": Text {
                 text: root.r.cells[0].sub;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
@@ -1456,7 +1456,7 @@ component SetRow inherits VerticalLayout {
     if (root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3) && root.r.cells[0].text != "": Text {
         text: root.r.cells[0].text;
         color: Graphite.foreground;
-        font-size: root.filter || root.web-form ? 15px : 14px;
+        font-size: root.filter || root.web-form ? Tokens.scaled(15px) : Tokens.scaled(14px);
         font-weight: root.filter ? 400 : 600;
     }
     if root.r.kind == 1: HorizontalLayout {
@@ -1538,14 +1538,14 @@ component SetRow inherits VerticalLayout {
             }
             if c.tone == 15 || c.tone == 16: Rectangle {
                 width: 22px;
-                height: 22px;
+                height: Tokens.scaled(22px);
                 border-radius: 11px;
                 border-width: c.tone == 16 ? 2px : 1px;
                 border-color: c.tone == 16 ? Graphite.action : Graphite.secondary;
                 Text {
                     text: c.text;
                     color: c.tone == 16 ? Graphite.foreground : Graphite.secondary;
-                    font-size: 12px;
+                    font-size: Tokens.scaled(12px);
                     font-weight: c.tone == 16 ? 700 : 400;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -1554,7 +1554,7 @@ component SetRow inherits VerticalLayout {
             if c.tone == 9: Text {
                 text: c.text;
                 color: Graphite.foreground;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
             }
             // Tone 54: words led by a bold name in sub (the web's
             // invitation line).
@@ -1623,13 +1623,13 @@ component SetRow inherits VerticalLayout {
                     Text {
                         text: root.r.cells[0].text;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 600;
                     }
                     Text {
                         text: root.r.cells[0].sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                 }
                 VerticalLayout {
@@ -1638,20 +1638,20 @@ component SetRow inherits VerticalLayout {
                     Text {
                         text: root.r.cells[1].text;
                         color: Graphite.foreground;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         wrap: word-wrap;
                     }
                     Text {
                         text: root.r.cells[1].sub;
                         color: Graphite.secondary;
                         font-family: Tokens.mono;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                 }
                 Text {
                     text: root.r.cells[2].text;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     horizontal-alignment: right;
                 }
             }
@@ -1674,7 +1674,7 @@ component SetRow inherits VerticalLayout {
         Text {
             text: root.r.cells[0].text;
             color: Graphite.foreground;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             vertical-alignment: center;
         }
         ComboBox {
@@ -1720,7 +1720,7 @@ component SetRow inherits VerticalLayout {
             width: parent.width;
             height: parent.height;
             text: root.r.cells[0].sub2;
-            font-size: root.web-form ? 15px : 14px;
+            font-size: root.web-form ? Tokens.scaled(15px) : Tokens.scaled(14px);
             enabled: !root.r.off;
             edited(t) => {
                 AppState.kube-edit(root.sid, root.ri, t);
@@ -1735,7 +1735,7 @@ component SetRow inherits VerticalLayout {
     if (root.r.kind == 1 || root.r.kind == 2 || root.r.kind == 3) && root.r.cells.length > 1: Text {
         text: root.r.cells[1].text;
         color: Graphite.secondary;
-        font-size: root.web-form ? 14px : 13px;
+        font-size: root.web-form ? Tokens.scaled(14px) : Tokens.scaled(13px);
         wrap: word-wrap;
     }
     // A legend with its trailing rule, as the web's fieldset legends.
@@ -1744,7 +1744,7 @@ component SetRow inherits VerticalLayout {
         Text {
             text: root.r.cells[0].text;
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 700;
             vertical-alignment: center;
         }
@@ -1761,7 +1761,7 @@ component SetRow inherits VerticalLayout {
     if root.r.kind == 4 && root.r.cells[0].sub != "": Text {
         text: root.r.cells[0].sub;
         color: Graphite.secondary;
-        font-size: 14px;
+        font-size: Tokens.scaled(14px);
         wrap: word-wrap;
     }
     // Muted words, their wrapped height measured at the row's width so a
@@ -1777,12 +1777,12 @@ component SetRow inherits VerticalLayout {
     if root.r.kind == 6 && root.r.cells[0].sub != "" && root.r.cells[0].mono: StyledText {
         text: @markdown("\{root.r.cells[0].text}`\{root.r.cells[0].sub}`\{root.r.cells[0].sub2}");
         default-color: root.s.card ? Graphite.foreground : Graphite.secondary;
-        default-font-size: root.s.card ? 16px : 14px;
+        default-font-size: root.s.card ? Tokens.scaled(16px) : Tokens.scaled(14px);
     }
     if root.r.kind == 6 && root.r.cells[0].sub != "" && !root.r.cells[0].mono: StyledText {
         text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[0].sub}**\{root.r.cells[0].sub2}");
         default-color: root.s.card ? Graphite.foreground : Graphite.secondary;
-        default-font-size: root.s.card ? 16px : 14px;
+        default-font-size: root.s.card ? Tokens.scaled(16px) : Tokens.scaled(14px);
     }
     if root.r.kind == 6 && root.r.cells[0].sub == "": Rectangle {
         min-height: mw.preferred-height;
@@ -1793,7 +1793,7 @@ component SetRow inherits VerticalLayout {
             text: root.r.cells[0].text;
             // A settings card's words read as the web's card text.
             color: root.s.card ? Graphite.foreground : Graphite.secondary;
-            font-size: root.s.card ? 16px : 14px;
+            font-size: root.s.card ? Tokens.scaled(16px) : Tokens.scaled(14px);
             horizontal-alignment: root.end ? right : left;
             wrap: word-wrap;
         }
@@ -1814,7 +1814,7 @@ component SetRow inherits VerticalLayout {
             width: parent.width - 54px;
             text: root.r.cells[0].text;
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             wrap: word-wrap;
         }
     }
@@ -1828,7 +1828,7 @@ component SetRow inherits VerticalLayout {
                 text: root.r.cells[0].text;
                 color: Graphite.foreground;
                 font-family: Tokens.mono;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
         }
@@ -1852,7 +1852,7 @@ component SetRow inherits VerticalLayout {
                 text: root.r.cells[0].text;
                 color: Graphite.foreground;
                 font-family: Tokens.mono;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
         }
@@ -1878,7 +1878,7 @@ component SetRow inherits VerticalLayout {
             width: parent.width;
             text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[1].text}**\{root.r.cells[2].text}");
             default-color: Graphite.secondary;
-            default-font-size: 14px;
+            default-font-size: Tokens.scaled(14px);
         }
     }
     if root.r.kind == 30 && root.r.cells.length >= 5: Rectangle {
@@ -1887,7 +1887,7 @@ component SetRow inherits VerticalLayout {
             width: parent.width;
             text: @markdown("\{root.r.cells[0].text}**\{root.r.cells[1].text}**\{root.r.cells[2].text}`\{root.r.cells[3].text}`\{root.r.cells[4].text}");
             default-color: Graphite.foreground;
-            default-font-size: 15px;
+            default-font-size: Tokens.scaled(15px);
         }
     }
     if root.r.kind == 30 && root.r.cells.length < 3: Rectangle {
@@ -1896,7 +1896,7 @@ component SetRow inherits VerticalLayout {
             width: parent.width;
             text: root.r.cells[0].text;
             color: Graphite.secondary;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             wrap: word-wrap;
         }
     }
@@ -1915,13 +1915,13 @@ component SetRow inherits VerticalLayout {
         if !root.r.on: Text {
             text: "•";
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             vertical-alignment: center;
         }
         Text {
             text: root.r.cells[0].text;
             color: Tokens.link;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 600;
             vertical-alignment: center;
             Press {
@@ -1935,7 +1935,7 @@ component SetRow inherits VerticalLayout {
         if root.r.cells.length > 1: Text {
             text: root.r.cells[1].text;
             color: Graphite.secondary;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             vertical-alignment: center;
         }
         if root.r.cells.length > 2 && root.r.cells[2].text != "": VerticalLayout {
@@ -1947,7 +1947,7 @@ component SetRow inherits VerticalLayout {
         if root.r.cells.length > 3: Text {
             text: root.r.cells[3].text;
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             vertical-alignment: center;
         }
     }
@@ -1968,7 +1968,7 @@ component SetRow inherits VerticalLayout {
         Text {
             text: root.r.cells[0].text;
             color: Tokens.link;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 700;
         }
         // The bold lead runs on into the words, as the web's.
@@ -1976,7 +1976,7 @@ component SetRow inherits VerticalLayout {
             horizontal-stretch: 1;
             text: @markdown("**\{root.r.cells[0].sub}** \{root.r.cells[1].text}");
             default-color: Graphite.foreground;
-            default-font-size: 15px;
+            default-font-size: Tokens.scaled(15px);
         }
     }
 }
@@ -2015,7 +2015,7 @@ component FrameCell inherits Rectangle {
             Text {
                 text: root.s.rows[root.ri].cells[0].text;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 600;
                 vertical-alignment: center;
             }
@@ -2091,7 +2091,7 @@ component SetPair inherits HorizontalLayout {
         if root.s.frame-arrow > 0 && root.a == root.s.frame-arrow - 1: Text {
             text: "→";
             color: Graphite.foreground;
-            font-size: 18px;
+            font-size: Tokens.scaled(18px);
         }
     }
     if root.b >= 0 && !root.framed: SetRow {
@@ -2220,19 +2220,19 @@ component Cards inherits VerticalLayout {
                     Text {
                         text: r.cells[0].text;
                         color: Graphite.foreground;
-                        font-size: 17px;
+                        font-size: Tokens.scaled(17px);
                         font-weight: 700;
                         vertical-alignment: center;
                     }
                     if r.cells[0].sub != "": Rectangle {
-                        height: 24px;
+                        height: Tokens.scaled(24px);
                         width: badge.preferred-width + 16px;
                         border-radius: Tokens.badge-radius;
                         background: KTone.tint(r.cells[0].tone);
                         badge := Text {
                             text: r.cells[0].sub;
                             color: KTone.ink(r.cells[0].tone);
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             font-weight: 600;
                         }
                     }
@@ -2240,7 +2240,7 @@ component Cards inherits VerticalLayout {
                 if r.cells.length > 1: Text {
                     text: r.cells[1].text;
                     color: Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     wrap: word-wrap;
                 }
                 HorizontalLayout {
@@ -2260,7 +2260,7 @@ component Cards inherits VerticalLayout {
                         if m.danger: Text {
                             text: m.label;
                             color: Graphite.cyan;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             vertical-alignment: center;
                             accessible-role: AccessibleRole.button;
                             accessible-label: m.label;
@@ -2297,14 +2297,14 @@ component Cards inherits VerticalLayout {
                 padding-bottom: 12px;
                 spacing: 10px;
                 Rectangle {
-                    height: 24px;
+                    height: Tokens.scaled(24px);
                     width: run.preferred-width + 16px;
                     border-radius: Tokens.badge-radius;
                     background: KTone.tint(r.cells[0].tone);
                     run := Text {
                         text: r.cells[0].text;
                         color: KTone.ink(r.cells[0].tone);
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         font-weight: 600;
                     }
                 }
@@ -2312,14 +2312,14 @@ component Cards inherits VerticalLayout {
                     horizontal-stretch: 1;
                     text: r.cells[1].text;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                     wrap: word-wrap;
                 }
                 Text {
                     text: r.cells[2].text;
                     color: Graphite.secondary;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
                 for m[mi] in r.menu: Button {
@@ -2371,7 +2371,7 @@ component Shell inherits VerticalLayout {
                     text: root.s.note;
                     color: Tokens.code-ink.transparentize(0.2);
                     font-family: Tokens.mono;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     wrap: word-wrap;
                 }
                 for r in root.s.rows: VerticalLayout {
@@ -2382,7 +2382,7 @@ component Shell inherits VerticalLayout {
                             text: "$ " + r.cells[0].text;
                             color: Tokens.code-ink;
                             font-family: Tokens.mono;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 600;
                             wrap: word-wrap;
                         }
@@ -2390,14 +2390,14 @@ component Shell inherits VerticalLayout {
                             text: r.cells[0].sub;
                             color: Tokens.code-ink.transparentize(0.25);
                             font-family: Tokens.mono;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                         }
                     }
                     if r.cells[1].text != "": Text {
                         text: r.cells[1].text;
                         color: Tokens.code-ink;
                         font-family: Tokens.mono;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
@@ -2412,12 +2412,12 @@ component Shell inherits VerticalLayout {
                         if r.cells[2].tone == 4: Text {
                             text: r.cells[2].text;
                             color: Tokens.code-ink.transparentize(0.25);
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                         }
                         if r.cells[3].text != "": Text {
                             text: r.cells[3].text;
                             color: r.cells[3].tone == 3 ? Tokens.bad : Tokens.code-ink.transparentize(0.25);
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             wrap: word-wrap;
                         }
                     }
@@ -2437,7 +2437,7 @@ component Shell inherits VerticalLayout {
                 text: "kubectl";
                 color: Graphite.foreground;
                 font-family: Tokens.mono;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
             }
             FocusScope {
@@ -2457,7 +2457,7 @@ component Shell inherits VerticalLayout {
                     width: parent.width;
                     height: Tokens.control-height;
                     placeholder-text: "get pods -n default";
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     edited(t) => {
                         AppState.kube-edit(root.s.id, 0, t);
                     }
@@ -2482,7 +2482,7 @@ component Shell inherits VerticalLayout {
                 Text {
                     text: "Input for -f -";
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     vertical-alignment: center;
                 }
             }
@@ -2499,7 +2499,7 @@ component Shell inherits VerticalLayout {
         }
         if root.with-input: TextEdit {
             height: 168px;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             placeholder-text: "apiVersion: v1\nkind: ConfigMap\n…";
             text: root.s.columns.length > 1 ? root.s.columns[1] : "";
             edited(t) => {
@@ -2658,7 +2658,7 @@ component GitCard inherits VerticalLayout {
                     Text {
                         text: r.cells[0].text;
                         color: Graphite.foreground;
-                        font-size: 20px;
+                        font-size: Tokens.scaled(20px);
                         font-weight: 700;
                         wrap: word-wrap;
                     }
@@ -2676,7 +2676,7 @@ component GitCard inherits VerticalLayout {
                 if r.cells[0].sub != "": Text {
                     text: r.cells[0].sub;
                     color: Graphite.secondary;
-                    font-size: r.cells[0].lead != "" ? 14px : 15px;
+                    font-size: r.cells[0].lead != "" ? Tokens.scaled(14px) : Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -2685,7 +2685,7 @@ component GitCard inherits VerticalLayout {
                 horizontal-stretch: 0;
                 padding-top: 4px;
                 if ci > 0 && c.text != "": Rectangle {
-                    height: 30px;
+                    height: Tokens.scaled(30px);
                     width: bt.preferred-width + 30px;
                     border-radius: Tokens.badge-radius;
                     background: KTone.badge(c.tone);
@@ -2700,7 +2700,7 @@ component GitCard inherits VerticalLayout {
                         x: 20px;
                         text: c.text;
                         color: KTone.ink(c.tone);
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 600;
                         vertical-alignment: center;
                     }
@@ -2713,7 +2713,7 @@ component GitCard inherits VerticalLayout {
             if r.cells[0].text != "": Text {
                 text: r.cells[0].text;
                 color: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
             HorizontalLayout {
@@ -2723,14 +2723,14 @@ component GitCard inherits VerticalLayout {
                     if ci > 0 && c.button == "": VerticalLayout {
                         alignment: center;
                         Rectangle {
-                            height: 28px;
+                            height: Tokens.scaled(28px);
                             width: tg.preferred-width + 16px;
                             border-radius: Tokens.badge-radius;
                             background: Tokens.neutral-tint;
                             tg := Text {
                                 text: c.text;
                                 color: Graphite.secondary;
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 vertical-alignment: center;
                             }
                         }
@@ -2751,13 +2751,13 @@ component GitCard inherits VerticalLayout {
                 width: 110px;
                 text: r.cells[0].text;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
             }
             Wrapped {
                 horizontal-stretch: 1;
                 text: r.cells[1].text;
                 ink: Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-family: r.cells[1].mono ? Tokens.mono : Tokens.font;
                 font-weight: r.cells[1].mono ? 600 : 400;
             }
@@ -2774,7 +2774,7 @@ component GitCard inherits VerticalLayout {
                         horizontal-stretch: 1;
                         text: r.cells[0].text;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-family: r.cells[0].mono ? Tokens.mono : Tokens.font;
                         font-weight: r.cells[0].mono ? 600 : 400;
                         vertical-alignment: center;
@@ -2790,14 +2790,14 @@ component GitCard inherits VerticalLayout {
                         horizontal-stretch: 0;
                         text: r.cells[2].text;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                 }
                 if r.cells.length > 3 && r.cells[3].text != "": Text {
                     text: r.cells[3].text;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     wrap: word-wrap;
                 }
             }
@@ -2820,13 +2820,13 @@ component GitCard inherits VerticalLayout {
                 Text {
                     text: r.cells[0].text;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     font-weight: 700;
                 }
                 Text {
                     text: r.cells[0].sub;
                     color: Graphite.secondary;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -2843,7 +2843,7 @@ component GitCard inherits VerticalLayout {
                         text: c.sub2;
                         color: Graphite.secondary;
                         font-family: Tokens.mono;
-                        font-size: 17px;
+                        font-size: Tokens.scaled(17px);
                         font-weight: 600;
                     }
                 }
@@ -2852,13 +2852,13 @@ component GitCard inherits VerticalLayout {
                     Text {
                         text: c.text;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 700;
                     }
                     Text {
                         text: c.sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                     }
                 }
             }
@@ -2870,12 +2870,12 @@ component GitCard inherits VerticalLayout {
             Text {
                 text: r.cells[0].text;
                 color: Graphite.foreground;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 vertical-alignment: center;
             }
             Rectangle {
                 horizontal-stretch: 1;
-                height: 32px;
+                height: Tokens.scaled(32px);
                 border-width: 1px;
                 border-radius: 6px;
                 border-color: Graphite.edge;
@@ -2885,7 +2885,7 @@ component GitCard inherits VerticalLayout {
                     x: 7px;
                     text: r.cells[1].text;
                     color: Graphite.foreground;
-                    font-size: 14px;
+                    font-size: Tokens.scaled(14px);
                     font-family: Tokens.mono;
                     font-weight: 600;
                     vertical-alignment: center;
@@ -2928,7 +2928,7 @@ component GitCard inherits VerticalLayout {
                 Text {
                     text: c.text;
                     color: Graphite.secondary;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                 }
                 HorizontalLayout {
                     alignment: start;
@@ -2936,13 +2936,13 @@ component GitCard inherits VerticalLayout {
                         text: c.sub2;
                         color: Graphite.foreground;
                         font-family: Tokens.mono;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         vertical-alignment: center;
                     }
                     Text {
                         text: c.sub;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         wrap: word-wrap;
                         vertical-alignment: center;
                     }
@@ -2952,7 +2952,7 @@ component GitCard inherits VerticalLayout {
         if r.kind == 4 && r.cells[0].tone == 0: Text {
             text: r.cells[0].text;
             color: Graphite.secondary;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
         }
         if r.kind == 4 && r.cells[0].tone != 0: Status {
@@ -3027,7 +3027,7 @@ component Panel inherits Rectangle {
         if root.s.error != "": Text {
             text: root.s.error;
             color: Tokens.bad;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             wrap: word-wrap;
         }
         // The web's filter bar: its controls side by side.
@@ -3145,20 +3145,20 @@ component Panel inherits Rectangle {
                     cm := Text {
                         visible: false;
                         text: c.sub;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 550;
                     }
                     if c.sub != "": Rectangle {
                         x: tl.preferred-width + 6px;
                         y: (parent.height - 2px - 22px) / 2;
                         width: cm.preferred-width + 12px;
-                        height: 22px;
+                        height: Tokens.scaled(22px);
                         border-radius: 11px;
                         background: Graphite.panel-raised;
                         Text {
                             text: c.sub;
                             color: Graphite.secondary;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 550;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -3211,7 +3211,7 @@ component Panel inherits Rectangle {
                     // Every node the web's height, its lines close together.
                     // The model open in the inspector, as the web's selected node.
                     property <bool> chosen: n.link && AppState.form-open && AppState.form-place == 5 && AppState.form-title == n.text;
-                    height: 64px;
+                    height: Tokens.scaled(64px);
                     background: self.chosen ? Graphite.selected : n.mono ? Graphite.canvas : Graphite.panel-raised;
                     border-radius: 6px;
                     border-width: n.mono ? 0px : 1px;
@@ -3225,14 +3225,14 @@ component Panel inherits Rectangle {
                         Text {
                             text: n.text;
                             color: Graphite.foreground;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 600;
                             overflow: elide;
                         }
                         if n.sub != "": Text {
                             text: n.sub;
                             color: Graphite.secondary;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             overflow: elide;
                         }
                         if n.sub2 != "": Status {
@@ -3281,7 +3281,7 @@ component Panel inherits Rectangle {
             for c[ci] in root.s.rows[0].cells: Text {
                 text: c.text;
                 color: c.link ? Tokens.link : c.bold ? Graphite.foreground : Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: c.bold ? 700 : 400;
                 Press {
                     label: c.text;
@@ -3312,7 +3312,7 @@ component Panel inherits Rectangle {
                 Text {
                     text: root.s.meta;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -3343,7 +3343,7 @@ component Panel inherits Rectangle {
             if root.s.meta != "": Text {
                 text: root.s.meta;
                 color: Graphite.secondary;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 vertical-alignment: center;
                 wrap: word-wrap;
             }
@@ -3358,7 +3358,7 @@ component Panel inherits Rectangle {
             Text {
                 text: root.s.note;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
             }
             Rectangle {
                 height: 84px;
@@ -3395,14 +3395,14 @@ component Panel inherits Rectangle {
                 for c[i] in root.s.columns: Text {
                     text: c;
                     color: Graphite.foreground;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     horizontal-alignment: i == 0 ? TextHorizontalAlignment.left : TextHorizontalAlignment.right;
                 }
             }
             Text {
                 text: root.s.footer;
                 color: Graphite.secondary;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 wrap: word-wrap;
             }
             HorizontalLayout {
@@ -3423,7 +3423,7 @@ component Panel inherits Rectangle {
                     Text {
                         text: k.label;
                         color: Graphite.foreground;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                 }
@@ -3441,11 +3441,11 @@ component Panel inherits Rectangle {
             VerticalLayout {
                 HorizontalLayout {
                     padding-left: 20px;
-                    height: 54px;
+                    height: Tokens.scaled(54px);
                     Text {
                         text: root.s.legend;
                         color: Graphite.foreground;
-                        font-size: 17px;
+                        font-size: Tokens.scaled(17px);
                         font-weight: 700;
                         vertical-alignment: center;
                     }
@@ -3494,7 +3494,7 @@ component Panel inherits Rectangle {
                     Text {
                         text: root.s.title;
                         color: Graphite.foreground;
-                        font-size: 20px;
+                        font-size: Tokens.scaled(20px);
                         font-weight: 700;
                         vertical-alignment: center;
                     }
@@ -3513,7 +3513,7 @@ component Panel inherits Rectangle {
                                 Text {
                                     text: root.s.meta;
                                     color: Graphite.secondary;
-                                    font-size: 13px;
+                                    font-size: Tokens.scaled(13px);
                                 }
                             }
                         }
@@ -3522,7 +3522,7 @@ component Panel inherits Rectangle {
                 if root.s.note != "": Text {
                     text: root.s.note;
                     color: Graphite.secondary;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -3552,7 +3552,7 @@ component Panel inherits Rectangle {
                     width: parent.width;
                     text: @markdown("\{root.s.rows[0].cells[0].text}`\{root.s.rows[0].cells[1].text}`\{root.s.rows[0].cells[2].text}`\{root.s.rows[0].cells[3].text}`\{root.s.rows[0].cells[4].text}");
                     default-color: Graphite.secondary;
-                    default-font-size: 16px;
+                    default-font-size: Tokens.scaled(16px);
                 }
             }
         }
@@ -3575,7 +3575,7 @@ component Panel inherits Rectangle {
                     if k.detail != "" && k.tone != 14 && k.tone < 21: Text {
                         text: k.label;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                     // Tone 14: the label as the web's neutral Badge and the
                     // value a link (the web's open findings by severity),
@@ -3583,14 +3583,14 @@ component Panel inherits Rectangle {
                     if k.tone == 14: HorizontalLayout {
                         alignment: start;
                         Rectangle {
-                            height: 30px;
+                            height: Tokens.scaled(30px);
                             width: sb.preferred-width + 16px;
                             border-radius: 6px;
                             background: KTone.tint(4);
                             sb := Text {
                                 text: "• " + k.label;
                                 color: KTone.ink(4);
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 font-weight: 600;
                             }
                         }
@@ -3601,14 +3601,14 @@ component Panel inherits Rectangle {
                     if k.tone >= 21: HorizontalLayout {
                         alignment: start;
                         Rectangle {
-                            height: 30px;
+                            height: Tokens.scaled(30px);
                             width: pb.preferred-width + 16px;
                             border-radius: 6px;
                             background: KTone.badge(k.tone - 20);
                             pb := Text {
                                 text: "• " + k.label;
                                 color: KTone.ink(k.tone - 20);
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 font-weight: 600;
                             }
                         }
@@ -3618,7 +3618,7 @@ component Panel inherits Rectangle {
                         Text {
                             text: k.value;
                             color: Graphite.cyan;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 700;
                             Press {
                                 label: k.value;
@@ -3632,19 +3632,19 @@ component Panel inherits Rectangle {
                     if k.tone != 14: Text {
                         text: k.value;
                         color: Graphite.foreground;
-                        font-size: k.detail != "" ? 24px : 22px;
+                        font-size: k.detail != "" ? Tokens.scaled(24px) : Tokens.scaled(22px);
                         font-weight: 700;
                     }
                     if k.detail != "": Text {
                         text: k.detail;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         wrap: word-wrap;
                     }
                     if k.detail == "": Text {
                         text: k.label;
                         color: Graphite.secondary;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                     }
                 }
             }
@@ -3661,19 +3661,19 @@ component Panel inherits Rectangle {
                 Text {
                     text: root.s.title;
                     color: Graphite.foreground;
-                    font-size: 17px;
+                    font-size: Tokens.scaled(17px);
                     font-weight: 700;
                     vertical-alignment: center;
                 }
                 if root.s.meta != "": Rectangle {
-                    height: 30px;
+                    height: Tokens.scaled(30px);
                     width: hb.preferred-width + 16px;
                     border-radius: 6px;
                     background: KTone.tint(4);
                     hb := Text {
                         text: "• " + root.s.meta;
                         color: KTone.ink(4);
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         font-weight: 600;
                     }
                 }
@@ -3684,7 +3684,7 @@ component Panel inherits Rectangle {
                 for r in root.s.rows: Text {
                     text: "•   " + (r.cells.length > 0 ? r.cells[0].text : "");
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
             }
@@ -3726,20 +3726,20 @@ component Panel inherits Rectangle {
                     horizontal-stretch: 1;
                     text: root.s.note;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     wrap: word-wrap;
                 }
                 if root.s.legend != "" || root.s.buttons.length > 0: StyledText {
                     horizontal-stretch: 0;
                     text: root.s.legend != "" ? @markdown("**\{root.s.legend}** \{root.s.note}") : @markdown("\{root.s.note}");
                     default-color: Graphite.foreground;
-                    default-font-size: 15px;
+                    default-font-size: Tokens.scaled(15px);
                 }
                 for b in root.s.buttons: Text {
                     horizontal-stretch: 0;
                     text: b.label;
                     color: Graphite.green;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     font-weight: 600;
                     Press {
                         label: b.label;
@@ -3767,7 +3767,7 @@ component Panel inherits Rectangle {
                     horizontal-stretch: 1;
                     text: root.s.note;
                     color: root.s.note-tone == 0 ? Graphite.foreground : KTone.ink(root.s.note-tone);
-                    font-size: root.s.buttons.length > 0 ? 14px : 15px;
+                    font-size: root.s.buttons.length > 0 ? Tokens.scaled(14px) : Tokens.scaled(15px);
                     wrap: word-wrap;
                     vertical-alignment: center;
                 }
@@ -3800,7 +3800,7 @@ component Panel inherits Rectangle {
                 horizontal-stretch: 1;
                 text: root.s.note;
                 ink: root.s.note-tone == 0 ? Graphite.secondary : KTone.ink(root.s.note-tone);
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
             }
         }
         // Log lines in a box that scrolls past 290px, as the web's log list.
@@ -3888,7 +3888,7 @@ component Panel inherits Rectangle {
                     vertical-alignment: center;
                     text: @markdown("**\{root.s.rows[0].cells[0].text}** (`\{root.s.rows[0].cells[1].text}`) \{root.s.note}");
                     default-color: Graphite.secondary;
-                    default-font-size: 14px;
+                    default-font-size: Tokens.scaled(14px);
                 }
                 for b in root.s.buttons: VerticalLayout {
                     alignment: end;
@@ -3932,7 +3932,7 @@ component Panel inherits Rectangle {
                         if c.sub == "failed": Text {
                             text: "×";
                             color: Tokens.bad;
-                            font-size: 12px;
+                            font-size: Tokens.scaled(12px);
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
@@ -3942,7 +3942,7 @@ component Panel inherits Rectangle {
                     if c.text != "": Text {
                         text: c.text;
                         color: c.submono ? Graphite.foreground : Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: c.submono ? 700 : 400;
                         wrap: word-wrap;
                     }
@@ -3957,7 +3957,7 @@ component Panel inherits Rectangle {
                                 text: c.sub;
                                 color: Graphite.foreground;
                                 font-family: Tokens.mono;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 wrap: word-wrap;
                             }
                         }
@@ -3988,7 +3988,7 @@ component Panel inherits Rectangle {
                         Text {
                             text: c.sub2;
                             color: Graphite.secondary;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             wrap: word-wrap;
                             horizontal-stretch: 1;
                         }
@@ -3997,7 +3997,7 @@ component Panel inherits Rectangle {
                     if c.tone == 0 && !c.submono: Text {
                         text: c.sub;
                         color: c.link ? Tokens.link : Graphite.foreground;
-                        font-size: c.mono ? 14px : 15px;
+                        font-size: c.mono ? Tokens.scaled(14px) : Tokens.scaled(15px);
                         font-family: c.mono ? Tokens.mono : Tokens.font;
                         font-weight: c.link ? 600 : 400;
                         wrap: word-wrap;
@@ -4032,7 +4032,7 @@ component Panel inherits Rectangle {
                     Text {
                         text: r.cells[0].text;
                         color: Graphite.foreground;
-                        font-size: 16px;
+                        font-size: Tokens.scaled(16px);
                         font-weight: 700;
                     }
                 }
@@ -4050,12 +4050,12 @@ component Panel inherits Rectangle {
                             horizontal-stretch: 1;
                             text: r.cells[0].text;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                         }
                         if r.cells[1].tone == 0: Text {
                             text: r.cells[1].text;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             font-weight: 700;
                         }
                         if r.cells[1].tone != 0: Status {
@@ -4075,7 +4075,7 @@ component Panel inherits Rectangle {
                     padding-top: ri == 0 ? 20px : 0px;
                     padding-bottom: ri == root.s.rows.length - 1 ? 20px : 0px;
                     Rectangle {
-                        height: 40px;
+                        height: Tokens.scaled(40px);
                         border-radius: 4px;
                         // The chosen name on the raised grey, its words cyan, as the web's.
                         background: r.on || nla.has-hover ? Graphite.panel-raised : transparent;
@@ -4083,7 +4083,7 @@ component Panel inherits Rectangle {
                             text: r.cells[0].text;
                             color: r.on ? Tokens.link : Graphite.foreground;
                             font-family: Tokens.mono;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 600;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -4111,7 +4111,7 @@ component Panel inherits Rectangle {
                     if r.cells[0].tone == 0 || r.cells[0].tone == 9: Text {
                         text: r.cells[0].text;
                         color: r.cells[0].tone == 9 ? Graphite.secondary : Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: r.cells[0].bold ? 700 : 400;
                         vertical-alignment: center;
                         wrap: word-wrap;
@@ -4124,19 +4124,19 @@ component Panel inherits Rectangle {
                     if r.cells[0].sub != "": Text {
                         text: r.cells[0].sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                     if r.cells.length > 1: Text {
                         text: r.cells[1].text;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         vertical-alignment: center;
                     }
                     if r.cells.length > 1 && r.cells[1].sub != "": Text {
                         text: r.cells[1].sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                 }
@@ -4193,7 +4193,7 @@ component Panel inherits Rectangle {
                         if r.cells[0].sub != "": Text {
                             text: r.cells[0].sub;
                             color: Graphite.secondary;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                             vertical-alignment: center;
                         }
                         for o[oi] in r.options: VerticalLayout {
@@ -4225,7 +4225,7 @@ component Panel inherits Rectangle {
                             Text {
                                 text: l.text;
                                 color: Graphite.foreground;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 vertical-alignment: center;
                             }
                             Status {
@@ -4251,7 +4251,7 @@ component Panel inherits Rectangle {
                         VerticalLayout {
                             alignment: start;
                             Rectangle {
-                                height: 26px;
+                                height: Tokens.scaled(26px);
                                 width: mk.preferred-width + 14px;
                                 border-radius: 4px;
                                 border-width: 1px;
@@ -4259,7 +4259,7 @@ component Panel inherits Rectangle {
                                 mk := Text {
                                     text: r.cells[0].text;
                                     color: Graphite.foreground;
-                                    font-size: 13px;
+                                    font-size: Tokens.scaled(13px);
                                 }
                             }
                         }
@@ -4270,14 +4270,14 @@ component Panel inherits Rectangle {
                             Text {
                                 text: r.cells[1].text;
                                 color: Graphite.foreground;
-                                font-size: 15px;
+                                font-size: Tokens.scaled(15px);
                                 vertical-alignment: top;
                             }
                             if r.cells[1].sub != "": Text {
                                 horizontal-stretch: 1;
                                 text: " · " + r.cells[1].sub;
                                 color: Graphite.secondary;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 vertical-alignment: top;
                                 wrap: word-wrap;
                             }
@@ -4313,7 +4313,7 @@ component Panel inherits Rectangle {
                     Text {
                         text: r.cells[0].text;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         wrap: word-wrap;
                     }
                 }
@@ -4337,19 +4337,19 @@ component Panel inherits Rectangle {
                             Text {
                                 text: r.cells[0].text;
                                 color: Graphite.foreground;
-                                font-size: 15px;
+                                font-size: Tokens.scaled(15px);
                                 font-weight: 700;
                             }
                             Text {
                                 text: r.cells[0].sub;
                                 color: Graphite.foreground;
-                                font-size: 15px;
+                                font-size: Tokens.scaled(15px);
                                 wrap: word-wrap;
                             }
                             if r.cells[0].sub2 != "": Text {
                                 text: r.cells[0].sub2;
                                 color: Graphite.secondary;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 wrap: word-wrap;
                             }
                         }
@@ -4406,21 +4406,21 @@ component Panel inherits Rectangle {
                                 Text {
                                     text: r.cells[0].text;
                                     color: Graphite.foreground;
-                                    font-size: 15px;
+                                    font-size: Tokens.scaled(15px);
                                     font-weight: 700;
                                     wrap: word-wrap;
                                 }
                                 if r.cells[0].sub != "": Text {
                                     text: r.cells[0].sub;
                                     color: Graphite.secondary;
-                                    font-size: 15px;
+                                    font-size: Tokens.scaled(15px);
                                     font-weight: 700;
                                 }
                             }
                             if !r.cells[1].link && r.cells[1].sub != "": Text {
                                 text: r.cells[1].sub;
                                 color: Graphite.secondary;
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 wrap: word-wrap;
                             }
                             // Sized to its words at the column's width, so
@@ -4431,7 +4431,7 @@ component Panel inherits Rectangle {
                                     width: parent.width;
                                     text: r.cells[1].text;
                                     color: Graphite.foreground;
-                                    font-size: 15px;
+                                    font-size: Tokens.scaled(15px);
                                     wrap: word-wrap;
                                 }
                             }
@@ -4455,7 +4455,7 @@ component Panel inherits Rectangle {
                                 Text {
                                     text: r.cells[1].text;
                                     color: Graphite.foreground;
-                                    font-size: 15px;
+                                    font-size: Tokens.scaled(15px);
                                     Press {
                                         label: r.cells[1].text;
                                         mouse-cursor: MouseCursor.pointer;
@@ -4484,7 +4484,7 @@ component Panel inherits Rectangle {
                                                 width: parent.width;
                                                 text: l.text;
                                                 color: Graphite.foreground;
-                                                font-size: 15px;
+                                                font-size: Tokens.scaled(15px);
                                                 font-weight: 700;
                                                 wrap: word-wrap;
                                             }
@@ -4496,7 +4496,7 @@ component Panel inherits Rectangle {
                                                 width: parent.width;
                                                 text: l.sub;
                                                 color: Graphite.secondary;
-                                                font-size: 15px;
+                                                font-size: Tokens.scaled(15px);
                                                 wrap: word-wrap;
                                             }
                                         }
@@ -4530,19 +4530,19 @@ component Panel inherits Rectangle {
                     if r.cells[0].tone == 9: Text {
                         text: r.cells[0].text;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         wrap: word-wrap;
                     }
                     if r.cells[0].sub != "": Text {
                         text: r.cells[0].sub;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         wrap: word-wrap;
                     }
                     if r.cells[0].sub2 != "": Text {
                         text: r.cells[0].sub2;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         wrap: word-wrap;
                     }
                 }
@@ -4569,7 +4569,7 @@ component Panel inherits Rectangle {
                         if c.tone == 9: Text {
                             text: c.text;
                             color: Graphite.foreground;
-                            font-size: 13px;
+                            font-size: Tokens.scaled(13px);
                         }
                         if c.tone != 9: Cell {
                             c: c;
@@ -4619,13 +4619,13 @@ component Panel inherits Rectangle {
                         horizontal-stretch: 1;
                         text: r.cells[0].sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                     if r.cells[1].tone == 0: Text {
                         text: r.cells[1].text;
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         vertical-alignment: center;
                     }
                     if r.cells[1].tone != 0: Status {
@@ -4636,7 +4636,7 @@ component Panel inherits Rectangle {
                     if r.cells[1].sub != "": Text {
                         text: " " + r.cells[1].sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                 }
@@ -4673,7 +4673,7 @@ component Panel inherits Rectangle {
                         Text {
                             text: r.cells[2].text;
                             color: Graphite.foreground;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             font-weight: 600;
                             vertical-alignment: center;
                         }
@@ -4708,13 +4708,13 @@ component Panel inherits Rectangle {
                         Text {
                             text: r.cells[0].text;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             font-weight: 700;
                         }
                         if r.cells[1].text != "": Text {
                             text: r.cells[1].text;
                             color: Graphite.secondary;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                             wrap: word-wrap;
                         }
                         HorizontalLayout {
@@ -4732,7 +4732,7 @@ component Panel inherits Rectangle {
                             if r.cells[2].sub != "": Text {
                                 text: r.cells[2].sub;
                                 color: Graphite.secondary;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 vertical-alignment: center;
                             }
                             if r.on: HorizontalLayout {
@@ -4789,7 +4789,7 @@ component Panel inherits Rectangle {
                             horizontal-stretch: 1;
                             text: r.cells[0].text;
                             color: r.pick == 3 ? Graphite.cyan : r.pick == 4 ? Graphite.secondary : Graphite.foreground;
-                            font-size: r.pick == 4 ? 14px : 15px;
+                            font-size: r.pick == 4 ? Tokens.scaled(14px) : Tokens.scaled(15px);
                             font-weight: r.pick == 4 ? 600 : 400;
                             wrap: word-wrap;
                             vertical-alignment: center;
@@ -4837,7 +4837,7 @@ component Panel inherits Rectangle {
                     if r.cells.length > 1 && r.cells[1].sub != "": Text {
                         text: r.cells[1].sub;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         vertical-alignment: center;
                     }
                     if r.cells.length > 2: Status {
@@ -4887,7 +4887,7 @@ component Panel inherits Rectangle {
                             if r.cells[2].sub != "": Text {
                                 text: r.cells[2].sub;
                                 color: Graphite.secondary;
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 vertical-alignment: center;
                             }
                         }
@@ -4895,12 +4895,12 @@ component Panel inherits Rectangle {
                         if r.cells.length > 3 && r.cells[3].text != "": Wrapped {
                             text: r.cells[3].text;
                             ink: Graphite.secondary;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                         }
                         if r.cells.length > 3 && r.cells[3].sub != "": Wrapped {
                             text: r.cells[3].sub;
                             ink: Graphite.foreground;
-                            font-size: 14px;
+                            font-size: Tokens.scaled(14px);
                         }
                     }
                     if r.cells.length > 1 && r.cells[1].text != "": VerticalLayout {
@@ -4960,12 +4960,12 @@ component Panel inherits Rectangle {
                     Text {
                         text: t.label;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                     }
                     Text {
                         text: t.value;
                         color: Graphite.foreground;
-                        font-size: 24px;
+                        font-size: Tokens.scaled(24px);
                         font-weight: 700;
                     }
                     if t.tone > 0: Status {
@@ -4977,7 +4977,7 @@ component Panel inherits Rectangle {
                     if t.tone == 0: Text {
                         text: t.detail;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         wrap: word-wrap;
                     }
                 }
@@ -5031,7 +5031,7 @@ component Panel inherits Rectangle {
                         text: root.s.note;
                         color: Graphite.foreground;
                         font-family: Tokens.mono;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         wrap: word-wrap;
                     }
                 }
@@ -5083,7 +5083,7 @@ component Panel inherits Rectangle {
                     segt := Text {
                         text: o;
                         color: oi == root.s.actions[0].chosen ? Graphite.cyan : Graphite.secondary;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 600;
                         accessible-role: AccessibleRole.none;
                     }
@@ -5140,7 +5140,7 @@ component Panel inherits Rectangle {
                 Text {
                     text: root.s.title;
                     color: Graphite.foreground;
-                    font-size: 15px;
+                    font-size: Tokens.scaled(15px);
                     vertical-alignment: center;
                 }
             }
@@ -5152,7 +5152,7 @@ component Panel inherits Rectangle {
                 for r[ri] in root.s.rows: Rectangle {
                     visible: ri < root.s.widths.length && root.s.widths[ri] == line;
                     width: self.visible ? chl.preferred-width + 30px : 0px;
-                    height: 51px;
+                    height: Tokens.scaled(51px);
                     border-width: 1px;
                     border-radius: 8px;
                     border-color: Graphite.secondary;
@@ -5169,7 +5169,7 @@ component Panel inherits Rectangle {
                             horizontal-stretch: 0;
                             text: r.cells[0].text;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             font-weight: 700;
                             vertical-alignment: center;
                         }
@@ -5177,21 +5177,21 @@ component Panel inherits Rectangle {
                             horizontal-stretch: 0;
                             text: r.cells[1].text;
                             color: Graphite.foreground;
-                            font-size: 15px;
+                            font-size: Tokens.scaled(15px);
                             vertical-alignment: center;
                         }
                         VerticalLayout {
                             horizontal-stretch: 0;
                             alignment: center;
                             Rectangle {
-                                height: 26px;
+                                height: Tokens.scaled(26px);
                                 width: cbt.preferred-width + 16px;
                                 border-radius: 6px;
                                 background: KTone.badge(r.cells[2].tone - 10);
                                 cbt := Text {
                                     text: "• " + r.cells[2].text;
                                     color: KTone.ink(r.cells[2].tone - 10);
-                                    font-size: 13px;
+                                    font-size: Tokens.scaled(13px);
                                     font-weight: 600;
                                 }
                             }
@@ -5212,7 +5212,7 @@ component Panel inherits Rectangle {
             if root.s.title != "": Text {
                 text: root.s.title;
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 600;
             }
             if root.s.actions.length > 0: ComboBox {
@@ -5228,7 +5228,7 @@ component Panel inherits Rectangle {
                 Text {
                     text: root.s.note;
                     color: Graphite.secondary;
-                    font-size: 16px;
+                    font-size: Tokens.scaled(16px);
                     wrap: word-wrap;
                 }
             }
@@ -5237,7 +5237,7 @@ component Panel inherits Rectangle {
                 if r.kind == 3: Text {
                     text: r.cells[0].text;
                     color: Graphite.foreground;
-                    font-size: 16px;
+                    font-size: Tokens.scaled(16px);
                     font-weight: 700;
                 }
                 if r.kind != 3: Rectangle {
@@ -5254,7 +5254,7 @@ component Panel inherits Rectangle {
                         if r.kind == 2: Text {
                             text: "NOW";
                             color: Graphite.cyan;
-                            font-size: 12px;
+                            font-size: Tokens.scaled(12px);
                             font-weight: 700;
                         }
                         HorizontalLayout {
@@ -5263,39 +5263,39 @@ component Panel inherits Rectangle {
                                 width: 78px;
                                 text: r.cells[0].text;
                                 color: Graphite.foreground;
-                                font-size: 15px;
+                                font-size: Tokens.scaled(15px);
                                 vertical-alignment: center;
                             }
                             Text {
                                 horizontal-stretch: 1;
                                 text: r.cells[1].text;
                                 color: Graphite.foreground;
-                                font-size: 15px;
+                                font-size: Tokens.scaled(15px);
                                 font-weight: 700;
                                 vertical-alignment: center;
                             }
                             Text {
                                 text: r.cells[2].text;
                                 color: Graphite.secondary;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 vertical-alignment: center;
                             }
                             // A host script's per-Server summary, as the web's.
                             if r.cells[2].sub != "": Text {
                                 text: r.cells[2].sub;
                                 color: Graphite.secondary;
-                                font-size: 13px;
+                                font-size: Tokens.scaled(13px);
                                 vertical-alignment: center;
                             }
                             Rectangle {
-                                height: 28px;
+                                height: Tokens.scaled(28px);
                                 width: tlb.preferred-width + 16px;
                                 border-radius: 6px;
                                 background: KTone.badge(r.cells[3].tone);
                                 tlb := Text {
                                     text: "• " + r.cells[3].text;
                                     color: KTone.ink(r.cells[3].tone);
-                                    font-size: 14px;
+                                    font-size: Tokens.scaled(14px);
                                     font-weight: 600;
                                 }
                             }
@@ -5336,7 +5336,7 @@ component Panel inherits Rectangle {
             if root.s.legend != "": Text {
                 text: root.s.legend;
                 color: Graphite.foreground;
-                font-size: 16px;
+                font-size: Tokens.scaled(16px);
                 font-weight: 600;
             }
             PlotGrid {
@@ -5384,7 +5384,7 @@ component Panel inherits Rectangle {
                         height: 20px;
                         text: e.label;
                         color: Graphite.secondary;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -5400,7 +5400,7 @@ component Panel inherits Rectangle {
                         Text {
                             text: n.count;
                             color: Graphite.foreground;
-                            font-size: 18px;
+                            font-size: Tokens.scaled(18px);
                             font-weight: 600;
                             horizontal-alignment: center;
                             vertical-alignment: center;
@@ -5425,7 +5425,7 @@ component Panel inherits Rectangle {
                         width: 200px;
                         text: n.name;
                         color: Graphite.foreground;
-                        font-size: 17px;
+                        font-size: Tokens.scaled(17px);
                         horizontal-alignment: center;
                     }
                 }
@@ -5467,18 +5467,18 @@ component Panel inherits Rectangle {
                     Text {
                         text: root.s.aside[0];
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                         font-weight: 650;
                     }
                     Text {
                         text: root.s.aside[1];
                         color: Graphite.foreground;
-                        font-size: 15px;
+                        font-size: Tokens.scaled(15px);
                     }
                     if root.s.footer != "": Text {
                         text: root.s.footer;
                         color: Graphite.secondary;
-                        font-size: 13px;
+                        font-size: Tokens.scaled(13px);
                         wrap: word-wrap;
                     }
                 }
@@ -5499,7 +5499,7 @@ component Panel inherits Rectangle {
             Text {
                 text: root.s.footer;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
@@ -5516,7 +5516,7 @@ component Panel inherits Rectangle {
                 width: parent.width - 40px;
                 text: root.s.footer;
                 color: Graphite.secondary;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 wrap: word-wrap;
             }
         }
@@ -5604,7 +5604,7 @@ component FieldsetPart inherits Rectangle {
             x: 4px;
             text: root.s.legend;
             color: Graphite.secondary;
-            font-size: 14px;
+            font-size: Tokens.scaled(14px);
             vertical-alignment: center;
         }
     }
@@ -5641,7 +5641,7 @@ component InspectorCard inherits Rectangle {
                 horizontal-stretch: 1;
                 text: AppState.form-title;
                 color: Graphite.foreground;
-                font-size: 17px;
+                font-size: Tokens.scaled(17px);
                 font-weight: 700;
                 vertical-alignment: center;
                 wrap: word-wrap;
@@ -5650,7 +5650,7 @@ component InspectorCard inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 0;
                 Rectangle {
-                    height: 26px;
+                    height: Tokens.scaled(26px);
                     width: ht.preferred-width + 16px;
                     border-radius: 6px;
                     border-width: 1px;
@@ -5659,7 +5659,7 @@ component InspectorCard inherits Rectangle {
                     ht := Text {
                         text: AppState.form-tag;
                         color: Graphite.secondary;
-                        font-size: 14px;
+                        font-size: Tokens.scaled(14px);
                         font-weight: 600;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -5699,7 +5699,7 @@ export component KubeBody inherits VerticalLayout {    spacing: 20px;
     if AppState.kube-error != "": Text {
         text: AppState.kube-error;
         color: Tokens.bad;
-        font-size: 15px;
+        font-size: Tokens.scaled(15px);
         wrap: word-wrap;
     }
     if AppState.kube-scope.length > 0: HorizontalLayout {
@@ -5708,7 +5708,7 @@ export component KubeBody inherits VerticalLayout {    spacing: 20px;
         Text {
             text: "Namespace";
             color: Graphite.foreground;
-            font-size: 15px;
+            font-size: Tokens.scaled(15px);
             font-weight: 600;
             vertical-alignment: center;
         }

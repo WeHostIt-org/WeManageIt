@@ -61,7 +61,7 @@ component MenuRow inherits Rectangle {
                 horizontal-stretch: 1;
                 text: root.title;
                 color: root.current ? Graphite.cyan : Graphite.foreground;
-                font-size: 14px;
+                font-size: Tokens.scaled(14px);
                 font-weight: 600;
                 overflow: elide;
                 accessible-role: AccessibleRole.none;
@@ -70,7 +70,7 @@ component MenuRow inherits Rectangle {
         if root.detail != "": Text {
             text: root.detail;
             color: Graphite.muted;
-            font-size: 12.5px;
+            font-size: Tokens.scaled(12.5px);
             overflow: elide;
             accessible-role: AccessibleRole.none;
         }
@@ -146,7 +146,7 @@ export component InboxPopover inherits MenuCard {
             Text {
                 text: "Notifications";
                 color: Graphite.foreground;
-                font-size: 15px;
+                font-size: Tokens.scaled(15px);
                 font-weight: 700;
                 vertical-alignment: center;
                 accessible-role: AccessibleRole.text;
@@ -155,7 +155,7 @@ export component InboxPopover inherits MenuCard {
                 horizontal-stretch: 1;
                 text: "\{AppState.unread-count} Unread";
                 color: Graphite.muted;
-                font-size: 13px;
+                font-size: Tokens.scaled(13px);
                 vertical-alignment: center;
                 accessible-role: AccessibleRole.text;
             }
@@ -170,7 +170,7 @@ export component InboxPopover inherits MenuCard {
                     height: parent.height;
                     text: "Mark All Read";
                     color: Graphite.cyan;
-                    font-size: 13px;
+                    font-size: Tokens.scaled(13px);
                     vertical-alignment: center;
                     accessible-role: AccessibleRole.none;
                 }
@@ -188,7 +188,7 @@ export component InboxPopover inherits MenuCard {
         if AppState.inbox-preview.length == 0: Text {
             text: "Nothing new.";
             color: Graphite.muted;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             horizontal-alignment: center;
             height: 56px;
             vertical-alignment: center;
@@ -230,7 +230,7 @@ export component SearchPanel inherits MenuCard {
         if AppState.search-status != "": Text {
             text: AppState.search-status;
             color: Graphite.muted;
-            font-size: 13px;
+            font-size: Tokens.scaled(13px);
             wrap: word-wrap;
             height: 52px;
             horizontal-alignment: center;
@@ -271,7 +271,7 @@ export component SearchPanel inherits MenuCard {
                             // The web's small label (.search-group).
                             text: row.title;
                             color: Graphite.muted;
-                            font-size: 12.5px;
+                            font-size: Tokens.scaled(12.5px);
                             font-weight: 600;
                             vertical-alignment: bottom;
                             accessible-role: AccessibleRole.none;
@@ -279,7 +279,7 @@ export component SearchPanel inherits MenuCard {
                         Text {
                             text: row.detail;
                             color: Graphite.muted;
-                            font-size: 12px;
+                            font-size: Tokens.scaled(12px);
                             vertical-alignment: bottom;
                             accessible-role: AccessibleRole.none;
                         }
@@ -295,7 +295,7 @@ export component SearchPanel inherits MenuCard {
                             Text {
                                 text: row.title;
                                 color: row.index == AppState.search-selected ? Graphite.cyan : Graphite.foreground;
-                                font-size: 14px;
+                                font-size: Tokens.scaled(14px);
                                 font-weight: 600;
                                 overflow: elide;
                                 accessible-role: AccessibleRole.none;
@@ -303,7 +303,7 @@ export component SearchPanel inherits MenuCard {
                             if row.detail != "": Text {
                                 text: row.detail;
                                 color: Graphite.muted;
-                                font-size: 12.5px;
+                                font-size: Tokens.scaled(12.5px);
                                 overflow: elide;
                                 accessible-role: AccessibleRole.none;
                             }
@@ -311,7 +311,7 @@ export component SearchPanel inherits MenuCard {
                         if !row.here: Text {
                             text: "Opens in Browser";
                             color: Graphite.muted;
-                            font-size: 12px;
+                            font-size: Tokens.scaled(12px);
                             vertical-alignment: center;
                             accessible-role: AccessibleRole.none;
                         }
@@ -328,7 +328,7 @@ export component SearchPanel inherits MenuCard {
             Text {
                 text: "Enter opens · ↑ and ↓ move · Ctrl+Enter searches in the browser · Esc closes";
                 color: Graphite.muted;
-                font-size: 12px;
+                font-size: Tokens.scaled(12px);
                 overflow: elide;
                 accessible-role: AccessibleRole.text;
             }
