@@ -68,7 +68,8 @@ import {
   type Template,
   type Widget,
 } from "./model";
-import { views, widgetServed, type Context } from "./widgets";
+import { views, widgetHidden, widgetServed, type Context } from "./widgets";
+import { sectionView } from "../../lib/sections";
 import WidgetSettings from "./Settings";
 import DashboardSettings from "./DashboardSettings";
 import Share from "./Share";
@@ -1166,6 +1167,8 @@ function DashboardView({
           <p className="dg-note">
             This widget is not included in {currentEdition().product}.
           </p>
+        ) : widgetHidden(sectionView(), w.type) ? (
+          <p className="dg-note">Hidden in your sections.</p>
         ) : view_ ? (
           createElement(view_.view, context(w))
         ) : (

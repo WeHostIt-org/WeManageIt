@@ -9,6 +9,21 @@ export type User = {
   // File Share page (/files/).
   kind?: string;
   home?: string;
+  // What the person sees: hidden sections, locks and the collapsed
+  // sidebar (lib/sections.ts).
+  sections?: {
+    hidden: string[];
+    sidebarCollapsed: boolean;
+    locks: Record<
+      string,
+      {
+        mode: "shown" | "hidden";
+        source: string;
+        name?: string;
+        conflict?: boolean;
+      }
+    >;
+  };
 };
 export type Environment = {
   id: string;

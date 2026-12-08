@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 // Summary counts what needs attention across the workspace. Execution,
@@ -85,17 +86,34 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows.Close()
-	// Open alerts, and usage thresholds crossed before alerts mirrored them.
-	if m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE level='critical') FROM (SELECT level FROM alerts WHERE resolved_at IS NULL UNION ALL
- SELECT level FROM monitoring_alerts m WHERE resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)) o`).Scan(&s.Alerts.Open, &s.Alerts.Critical) != nil {
+	// The person's sections: alerts and counts about a section they hid are
+	// left out, except critical alerts, as notifications are.
+	view, _ := sections.ForUser(ctx, m.DB, platform.CurrentUser(r).ID)
+	// Open alerts, and usage thresholds crossed before alerts mirrored them,
+	// by type and level so hidden sections can be left out.
+	rows, err = m.DB.Query(ctx, `SELECT type,level,count(*) FROM (SELECT type,level FROM alerts WHERE resolved_at IS NULL UNION ALL
+ SELECT 'server_usage',level FROM monitoring_alerts m WHERE resolved_at IS NULL AND NOT EXISTS(SELECT 1 FROM alerts a WHERE a.key='usage:'||m.environment_id||':'||m.resource AND a.resolved_at IS NULL)) o GROUP BY 1,2`)
+	if err != nil {
 		fail()
 		return
 	}
+	for rows.Next() {
+		var typ, level string
+		var n int
+		if rows.Scan(&typ, &level, &n) != nil {
+			rows.Close()
+			fail()
+			return
+		}
+		s.countAlerts(view, typ, level, n)
+	}
+	rows.Close()
 	if m.DB.QueryRow(ctx, `SELECT count(*),COALESCE(sum(cardinality(outdated)),0) FROM image_update_status WHERE state='available'`).Scan(&s.ImageUpdates.Images, &s.ImageUpdates.Containers) != nil {
 		fail()
 		return
 	}
 	if platform.CurrentUser(r).Role != "admin" {
+		s.hide(view)
 		platform.JSON(w, 200, s)
 		return
 	}
@@ -124,7 +142,50 @@ func (m *Module) summary(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.hide(view)
 	platform.JSON(w, 200, s)
+}
+
+// countAlerts adds n open alerts of a type and level, unless the person
+// hid the type's section and the level is not critical.
+func (s *Summary) countAlerts(e sections.Effective, typ, level string, n int) {
+	if e.Silenced("alert."+typ, level) {
+		return
+	}
+	s.Alerts.Open += n
+	if level == sections.Critical {
+		s.Alerts.Critical += n
+	}
+}
+
+// hide clears the counts about sections the person does not see: zero for
+// the counts every summary has, absent for the administrators' ones.
+func (s *Summary) hide(e sections.Effective) {
+	if !e.Hides() {
+		return
+	}
+	if !e.Visible("infrastructure/environments") {
+		s.Environments.Total, s.Environments.Docker, s.Environments.Kubernetes = 0, 0, 0
+	}
+	if !e.Visible("infrastructure/servers") {
+		s.Servers.Total, s.Servers.Online, s.Servers.Offline, s.Servers.Asleep, s.Servers.Revoked = 0, 0, 0, 0, 0
+		s.Certificates = nil
+	}
+	if !e.Visible("infrastructure/image-updates") {
+		s.ImageUpdates.Images, s.ImageUpdates.Containers = 0, 0
+	}
+	if !e.Visible("automation/executions") {
+		s.Executions = nil
+	}
+	if !e.Visible("automation/gitops-automation") {
+		s.Automation = nil
+	}
+	if !e.Visible("automation/schedules") {
+		s.Schedules = nil
+	}
+	if !e.Visible("backup-recovery/backups") {
+		s.Backups = nil
+	}
 }
 
 type Executions struct {

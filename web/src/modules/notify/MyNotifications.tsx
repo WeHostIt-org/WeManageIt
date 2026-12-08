@@ -32,6 +32,7 @@ import {
 import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
 import { formatDateTime, inWeekOrder, shownZone } from "../../lib/datetime";
+import { sectionView, visible } from "../../lib/sections";
 
 // MyNotifications is everyone's own page (docs/NOTIFICATIONS.md#the-inbox-and-my-notifications):
 // contact methods (the same as My On-call's), quiet hours, preferences by
@@ -677,8 +678,16 @@ export function AddRow({
     [types, setTypes] = useState<string[]>([]),
     [error, setError] = useState("");
   useEffect(() => {
-    api<{ key: string }[]>("/notify/event-types")
-      .then((list) => setTypes(list.map((t) => t.key)))
+    // Types from sections the person does not see are not offered
+    // (lib/sections.ts); only their critical events reach them.
+    api<{ key: string; section?: string }[]>("/notify/event-types")
+      .then((list) =>
+        setTypes(
+          list
+            .filter((t) => visible(sectionView(), t.section ?? ""))
+            .map((t) => t.key),
+        ),
+      )
       .catch(() => setTypes([]));
   }, []);
   return (

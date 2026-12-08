@@ -4,6 +4,8 @@ Every account has an instance role: **viewer**, **operator** or **administrator*
 
 Everything here is enforced on the server, once per request, before any module runs: browser sessions, API keys, Action run tokens, the CLI and WebSockets go through the same decision.
 
+Hiding a workspace or page ([Sidebar and sections](SECTIONS.md)), even Always Hidden by an administrator, is a preference and not part of this: it changes what the app shows and which notifications arrive, never what someone may do.
+
 ## Groups
 
 A group (team) holds people. Each membership records where it comes from:

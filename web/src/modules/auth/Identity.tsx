@@ -40,6 +40,7 @@ import { AccessInspector, Invitations } from "./IdentityAccessTools";
 import { AccessControl, UserPrivileges } from "./IdentityPermissions";
 import { ServiceAccounts } from "./IdentityServices";
 import { ScimConnectors } from "./IdentitySCIM";
+import { SectionPolicies } from "../settings/Sections";
 type Provider = IdentityProvider;
 
 export type Session = {
@@ -300,6 +301,7 @@ export default function Identity() {
           { id: "elevation", label: "Elevation" },
           { id: "sessions", label: "Sessions" },
           { id: "policy", label: "Security Policy" },
+          { id: "sections", label: "Sections" },
           ...pluginTabs.map((c) => ({
             id: "plugin:" + c.plugin,
             label: titleCase(c.label),
@@ -372,6 +374,14 @@ export default function Identity() {
           <AllSessions browser={browser} onOpenUser={setOpen} />
         )}
         {tab === "policy" && <SecurityPolicyPanel />}
+        {tab === "sections" && (
+          <SectionPolicies
+            people={(users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+            }))}
+          />
+        )}
         {pluginTabs
           .filter((c) => tab === "plugin:" + c.plugin)
           .map((c) => (

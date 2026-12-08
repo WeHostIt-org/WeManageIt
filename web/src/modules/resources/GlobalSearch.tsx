@@ -45,7 +45,7 @@ import {
   type WorkspaceArea,
 } from "../../lib/workspaces";
 import { message } from "../../lib/api";
-import { recentVisits } from "../../lib/recent";
+import { shownVisits } from "../../lib/recent";
 import { settingsCategories } from "../../lib/settings-catalog";
 import { searchGet, remember } from "../search/client";
 import {
@@ -57,6 +57,7 @@ import {
 } from "../search/parts";
 import "../search/search.css";
 import { searchEverythingEvent } from "../../lib/searchEverything";
+import { pageOfLabel } from "../../lib/sections";
 
 export type { Destination };
 
@@ -166,7 +167,13 @@ export default function GlobalSearch({
       .catch(() => setIndex({ pages: [], settings: [], docs: [] }));
     if (!remote) return;
     void searchGet<SearchCommands>("/search/commands")
-      .then((c) => setCommands(c.commands))
+      .then((c) =>
+        setCommands(
+          c.commands.filter(
+            (x) => !x.page || pages.includes(x.page) || !pageOfLabel(x.page),
+          ),
+        ),
+      )
       .catch(() => setCommands([]));
     void searchGet<SavedSearchList>("/search/saved")
       .then((s) => setPinned(s.items.filter((i) => i.pinned)))
@@ -193,6 +200,8 @@ export default function GlobalSearch({
           path,
           ctl.signal,
         );
+        // Core leaves out results of a type whose section the person hid
+        // (docs/SECTIONS.md).
         setFound(isLegacy(r) ? fromLegacy(r) : r);
         setError("");
       } catch (e) {
@@ -325,7 +334,7 @@ export default function GlobalSearch({
           })),
         });
       if (mode === "all") {
-        const recent = recentVisits(userId);
+        const recent = shownVisits(userId);
         if (recent.length)
           out.push({
             label: "Recent",

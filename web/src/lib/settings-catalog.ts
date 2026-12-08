@@ -130,6 +130,20 @@ export const settingsCategories: SettingsCategory[] = [
         false,
       ),
       card(
+        "sections",
+        "Sections",
+        [
+          "Hide",
+          "Show",
+          "Hidden sections",
+          "Show All Sections",
+          "workspaces",
+          "pages",
+          "collapse sidebar",
+        ],
+        false,
+      ),
+      card(
         "password",
         "Your Password",
         ["Current password", "New password", "change password"],
@@ -198,6 +212,13 @@ export const settingsCategories: SettingsCategory[] = [
         "SSO, OIDC, SAML and LDAP providers, and sign-in settings.",
         ["sso", "oidc", "saml", "ldap", "public address"],
         "tab=providers",
+      ),
+      away(
+        "Sections For Everyone",
+        "Identity & access",
+        "Always Shown, Always Hidden or User's Choice for each workspace and page, per person, group or instance.",
+        ["hide sections", "always hidden", "always shown", "master control"],
+        "tab=sections",
       ),
       away(
         "Groups & Permissions",

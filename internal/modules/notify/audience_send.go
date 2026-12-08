@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/sections"
 )
 
 // target is one contact method a Send step reaches a subscriber through.
@@ -35,6 +36,10 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 	message func(kind string) alerts.Notification, add func(Step, string, string)) error {
 	seen := map[string]bool{}
 	subs := []string{}
+	// People an on-call audience reaches get the page even from a section they
+	// hid; so does everyone for a Required step or a critical event.
+	oncall := map[string]bool{}
+	silencer := sections.NewSilencer(q)
 	for _, id := range s.Audiences {
 		a, err := m.audience(ctx, q, id)
 		if err != nil {
@@ -53,6 +58,9 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 			add(s, "skipped", "The audience "+a.Name+" reaches nobody now")
 		}
 		for _, sid := range ids {
+			if a.Kind == "oncall" {
+				oncall[sid] = true
+			}
 			if !seen[sid] {
 				seen[sid] = true
 				subs = append(subs, sid)
@@ -75,6 +83,10 @@ func (m *Module) sendAudiences(ctx context.Context, q queryer, tx pgx.Tx, s Step
 		}
 		if !s.Required && prefs.MutedUntil != nil && prefs.MutedUntil.After(now) {
 			add(s, "suppressed", sub.Name+" muted notifications until "+prefs.MutedUntil.Format(time.RFC3339))
+			continue
+		}
+		if !s.Required && !oncall[sid] && sub.Kind == "user" && silencer.Silenced(ctx, sub.UserID, e.Type, e.Severity) {
+			add(s, "suppressed", sub.Name+" does not see "+sections.ForEvent(e.Type)+"; only critical events reach them there")
 			continue
 		}
 		var contacts []alerts.ContactRef

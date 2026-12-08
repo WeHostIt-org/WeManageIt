@@ -207,6 +207,26 @@ impl Client {
         self.call("PUT", "/api/me/datetime", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read your sections.
+    ///
+    /// The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
+    ///
+    /// `GET /api/me/sections` · requires any role.
+    pub async fn read_your_sections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/sections", query, None).await
+    }
+
+    /// Save your sections.
+    ///
+    /// hidden (up to 500 section names) and sidebarCollapsed. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+    ///
+    /// `PUT /api/me/sections` · requires any role.
+    ///
+    /// Body schema: `SectionPrefs` in the OpenAPI contract.
+    pub async fn save_your_sections<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/me/sections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Reset a person's second factors.
     ///
     /// Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
@@ -4417,7 +4437,7 @@ impl Client {
 
     /// Read the Infrastructure Overview.
     ///
-    /// Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
+    /// Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds. Items about a section the caller hid are left out, except critical ones, and the counts follow.
     ///
     /// `GET /api/infrastructure/overview` · requires any role.
     pub async fn read_infrastructure_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -12453,6 +12473,35 @@ impl Client {
         self.call("PUT", "/api/settings/datetime", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the section settings.
+    ///
+    /// Every Always Shown and Always Hidden section setting for the instance, groups (scopeName is the group) and people (scopeName is the username). Sections not listed are the person's choice.
+    ///
+    /// `GET /api/sections/policies` · requires administrator.
+    pub async fn read_section_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/sections/policies", query, None).await
+    }
+
+    /// Set sections for the instance, a group or a person.
+    ///
+    /// scope instance, group or user, scopeId the group or person, and modes: section name to shown (Always Shown), hidden (Always Hidden) or choice (User's Choice). A person's setting beats their groups', which beat the instance's; when groups disagree, Always Shown wins. A workspace Always Hidden hides its pages; a page Always Shown keeps its workspace. Not a permission. Audited (settings.sections).
+    ///
+    /// `PUT /api/sections/policies` · requires administrator.
+    ///
+    /// Body schema: `SectionPolicyInput` in the OpenAPI contract.
+    pub async fn set_sections_for_instance_group_or_person<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/sections/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a person's sections.
+    ///
+    /// What decides the person's view, as GET /api/me/sections returns it for them.
+    ///
+    /// `GET /api/sections/people/{id}` · requires administrator.
+    pub async fn read_person_s_sections(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/sections/people/{id}", &[("id", id)]), query, None).await
+    }
+
     /// List Core's replicas.
     ///
     /// The Cores sharing this database, active first: each one's ID, the URL the others reach it on, role (active or standby), version, start time and last heartbeat (every 5 seconds; stale after 20). current is the Core that answered, which is the active one, since standbys forward requests to it. Without WMI_HA=on, the one Core is listed as active. See docs/HIGH-AVAILABILITY.md.
@@ -14377,7 +14426,7 @@ impl Client {
 
     /// Read your notification inbox.
     ///
-    /// Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out.
+    /// Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
     ///
     /// `GET /api/notifications` · requires any role.
     pub async fn read_your_notification_inbox(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -15091,7 +15140,7 @@ impl Client {
 
     /// List alerts.
     ///
-    /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
+    /// Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved. Alerts below critical from sections you do not see are left out unless include=hidden.
     ///
     /// `GET /api/alerts` · requires any role.
     pub async fn list_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -16453,7 +16502,7 @@ impl Client {
 
     /// List searchable types and fields.
     ///
-    /// Types, their fields, and the text sources (in:) the caller may search.
+    /// Types, their fields and sidebar section, and the text sources (in:) the caller may search. Types whose section the caller hid are left out, and so are their results in every search.
     ///
     /// `GET /api/search/types` · requires any role.
     pub async fn list_searchable_types_and_fields(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -16568,7 +16617,7 @@ impl Client {
 
     /// Read the dashboard summary.
     ///
-    /// Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+    /// Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days. Alerts and counts about a section the caller hid are left out, except critical alerts.
     ///
     /// `GET /api/summary` · requires any role.
     pub async fn read_dashboard_summary(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -16577,7 +16626,7 @@ impl Client {
 
     /// Read what needs attention.
     ///
-    /// The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+    /// The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read. Items about a section the caller hid (or an administrator hid for them) are left out, except critical ones.
     ///
     /// `GET /api/attention` · requires any role.
     pub async fn read_what_needs_attention(&self, query: &[(&str, &str)]) -> Result<Value> {

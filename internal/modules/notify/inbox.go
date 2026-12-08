@@ -12,6 +12,7 @@ import (
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 // schemaInbox (version 4) keeps the old inbox settings as preferences:
@@ -74,12 +75,15 @@ func (m *Module) InboxUsers(ctx context.Context, tx pgx.Tx, level, alertType str
 		return nil, err
 	}
 	out := []string{}
+	// Alerts from a section the person does not see stay out of their inbox,
+	// unless critical.
+	silencer := sections.NewSilencer(tx)
 	for _, s := range subs {
 		p, err := preferences(ctx, tx, s)
 		if err != nil {
 			return nil, err
 		}
-		if p.wantsInbox(AlertType(alertType), level, m.now(), false) {
+		if p.wantsInbox(AlertType(alertType), level, m.now(), false) && !silencer.Silenced(ctx, s.UserID, AlertType(alertType), level) {
 			out = append(out, s.UserID)
 		}
 	}
