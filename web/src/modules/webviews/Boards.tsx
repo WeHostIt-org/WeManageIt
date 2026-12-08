@@ -377,7 +377,7 @@ export default function Boards({
   }
   async function addItem(item: Item) {
     if (!board) {
-      await createBoard("My board", [item]);
+      await createBoard("My Board", [item]);
       return;
     }
     await persist({ ...board, items: [...board.items, item] });
@@ -697,7 +697,7 @@ export default function Boards({
       )}
       {adding && (
         <AddPage
-          boardName={board?.name ?? "My board"}
+          boardName={board?.name ?? "My Board"}
           scans={scans}
           rescan={rescan}
           admin={admin}

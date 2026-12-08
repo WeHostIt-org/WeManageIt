@@ -159,7 +159,7 @@ WeManageIt records the source and values (sealed) of releases it installs. For t
 - **Follow new chart versions** (or commits, for Git charts without a pinned commit) upgrades the release when something newer appears.
 - **Keep it in step with its source** re-applies the deployed version when the cluster or the rendering drifts. This enforces the release's compliance with its source.
 
-Followed and kept releases are checked every 5 minutes, and at once when the release's **webhook** is called: `POST /hooks/kubernetes-helm/<id>` with the secret in `X-WMI-Token` or `X-Gitlab-Token`, or a GitHub, Gitea or Forgejo `X-Hub-Signature-256` over the body, so a push to the chart's repository or a CI job can trigger it. Checks act with the role of the person who last set these switches, checked every time; if they lose the role, checks stop with that reason. Each check records its result, and upgrades it makes are audited as the system with that person named. One Core does this work at a time.
+Followed and kept releases are checked every 5 minutes, and at once when the release's **webhook** is called: `POST /hooks/kubernetes-helm/<id>` with the secret in `X-WMI-Token` or `X-Gitlab-Token`, or a GitHub, Gitea or Forgejo `X-Hub-Signature-256` over the body, so a push to the chart's repository or a CI job can trigger it. The webhook runs at most once every 5 seconds per release (a quicker repeat gets 429); scheduled checks do not count against it. Checks act with the role of the person who last set these switches, checked every time; if they lose the role, checks stop with that reason. Each check records its result, and upgrades it makes are audited as the system with that person named. One Core does this work at a time.
 
 ## GitOps
 
@@ -178,7 +178,7 @@ The **GitOps** tab keeps a cluster in step with Git in two ways:
 | **Re-apply at every check** | Applies even when Git did not change, undoing changes made in the cluster |
 | **Delete objects removed from Git** | Prunes objects this deployment applied that are gone from the folder, only while they still carry its label |
 
-Syncs act with the role of the person who last saved the deployment, checked every time; each records its commit, result (changed, unchanged and pruned counts) and the changes, and is audited. **Sync Now** (operator role) forces a sync; the **webhook** (`POST /hooks/kubernetes-git/<id>` with `X-WMI-Token`, `X-Gitlab-Token` or a GitHub-style signature) syncs at once from a push. **Remove** stops syncing, and optionally deletes the objects it applied.
+Syncs act with the role of the person who last saved the deployment, checked every time; each records its commit, result (changed, unchanged and pruned counts) and the changes, and is audited. **Sync Now** (operator role) forces a sync; the **webhook** (`POST /hooks/kubernetes-git/<id>` with `X-WMI-Token`, `X-Gitlab-Token` or a GitHub-style signature) syncs at once from a push. The webhook runs at most once every 5 seconds per deployment (a quicker repeat gets 429); scheduled checks do not count, so a push just after one still syncs. **Remove** stops syncing, and optionally deletes the objects it applied.
 
 ## Manifests
 

@@ -46,7 +46,7 @@
   border-bottom: 1px solid var(--divider);
   vertical-align: top;
 }
-.notify-table tbody tr:last-child > td {
+.notify-table tbody tr:last-child > :is(td, th) {
   border-bottom: 0;
 }
 .notify-table .status-text {
@@ -65,14 +65,20 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+/* Every filter has its label above it, so the row lines up on the
+   controls' bottom edge. */
 .notify-filters {
   flex-wrap: wrap;
   gap: 8px 12px;
-  align-items: center;
+  align-items: flex-end;
+}
+.notify-filters > label {
+  display: grid;
+  gap: var(--space-4);
 }
 .notify-filters input[type="search"] {
-  min-width: 220px;
-  flex: 0 1 280px;
+  width: 17.5rem;
+  max-width: 100%;
 }
 .notify-count {
   margin-left: auto;
@@ -673,7 +679,8 @@
   display: grid;
   grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
   gap: 16px;
-  align-items: start;
+  /* Both cards take the taller one's height. */
+  align-items: stretch;
 }
 @media (max-width: 960px) {
   .notify-my {

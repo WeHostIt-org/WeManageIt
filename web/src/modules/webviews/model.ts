@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, message, type Environment } from "../../lib/api";
 import { poll } from "../../lib/poll";
+import { inBackground } from "../../lib/loading";
 
 export type Sandbox = "standard" | "isolated";
 export type Source = {
@@ -394,7 +395,12 @@ export function useScans(environments: Environment[], every = 60) {
   useEffect(() => {
     let live = true;
     const docker = environments.filter((e) => e.kind !== "kubernetes");
-    void Promise.all(docker.map(scan)).then((s) => live && setScans(s));
+    // Asking every Server for its web apps can take as long as the slowest
+    // Server; it runs in the background, so the top bar does not stay on
+    // (a still cyan line with reduced motion) while a board is open.
+    void inBackground(() => Promise.all(docker.map(scan))).then(
+      (s) => live && setScans(s),
+    );
     const stop = every
       ? poll(() => setTick((n) => n + 1), every * 1000)
       : undefined;

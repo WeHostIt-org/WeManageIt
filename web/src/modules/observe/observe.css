@@ -124,6 +124,15 @@
 .ox-grid .field {
   margin: 0;
 }
+/* Fields whose hints differ line up on their labels, not their hints
+   (Telemetry Storage's Retention). */
+.ox-grid.ox-fields {
+  align-items: start;
+}
+/* The form's buttons stand clear of the fields and hints above them. */
+.ox-grid ~ .button-row {
+  margin-top: var(--space-16);
+}
 
 /* Rows of small labelled controls */
 .ox-options,

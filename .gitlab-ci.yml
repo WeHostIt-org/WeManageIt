@@ -209,7 +209,9 @@ release-tool:
       alias: postgres
       # A database restore replaces every table in one transaction, which
       # needs about 18,000 locks: more than the default lock table holds.
-      command: ["postgres", "-c", "max_locks_per_transaction=256"]
+      # go-test runs many packages at once, each opening a pool of 20 or
+      # more connections: the default 100 ran out (SQLSTATE 53300).
+      command: ["postgres", "-c", "max_locks_per_transaction=256", "-c", "max_connections=400"]
   variables:
     POSTGRES_USER: wmi
     POSTGRES_PASSWORD: ci-test-only

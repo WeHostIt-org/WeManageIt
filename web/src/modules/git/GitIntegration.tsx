@@ -633,7 +633,9 @@ export default function GitIntegration({
                 </div>
                 <Badge>{r.lastCommit ? "Synced" : "Not synced"}</Badge>
               </div>
-              <p className="git-address">{r.url}</p>
+              <p className="git-address" title={r.url}>
+                {r.url}
+              </p>
               {repos
                 .filter(
                   (o) => o.id !== r.id && !!r.remote && o.remote === r.remote,
@@ -758,7 +760,9 @@ export default function GitIntegration({
           {accounts.map((a) => (
             <article className="git-card" key={a.id}>
               <h2>{a.name}</h2>
-              <p className="git-address">{a.address}</p>
+              <p className="git-address" title={a.address}>
+                {a.address}
+              </p>
               <p>
                 {a.username || "Public access"} ·{" "}
                 {a.hasToken ? "Token saved" : "No token"}

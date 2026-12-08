@@ -152,7 +152,7 @@ export function AlertListView(props: PanelProps) {
       )}
       {items.length > max && (
         <p className="obs-note">
-          Showing {max} of {items.length}.
+          Showing {max.toLocaleString()} of {items.length.toLocaleString()}.
         </p>
       )}
     </PanelFigure>

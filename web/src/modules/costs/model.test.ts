@@ -9,6 +9,7 @@ import {
   isMonth,
   levelTone,
   partsOf,
+  ratesNote,
   shiftMonth,
   sourceState,
   trendBars,
@@ -106,6 +107,13 @@ test("shiftMonth crosses years", () => {
   assert.equal(shiftMonth("2026-01", -1), "2025-12");
   assert.equal(shiftMonth("2026-12", 1), "2027-01");
   assert.equal(shiftMonth("2026-11", -12), "2025-11");
+});
+
+test("ratesNote formats the ISO date and keeps other notes", () => {
+  const note = ratesNote("ECB rates of 2026-12-07");
+  assert.ok(!note.includes("2026-12-07"));
+  assert.ok(note.startsWith("ECB rates of "));
+  assert.equal(ratesNote("No ECB rates yet"), "No ECB rates yet");
 });
 
 test("unattachedRef finds the resource of an unattached row", () => {

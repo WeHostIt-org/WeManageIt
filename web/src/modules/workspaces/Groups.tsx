@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, Users } from "lucide-react";
 import { api, message } from "../../lib/api";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import type { Member } from "./shared";
 
 type Group = {
@@ -78,7 +78,11 @@ export default function Groups({
       </p>
       {editing === undefined && <ErrorBox error={error} />}
       {groups.length === 0 ? (
-        <p className="muted">No groups yet.</p>
+        <Empty title="No Groups Yet">
+          {manage
+            ? "Create a group to limit approvals to its members."
+            : "A workspace admin can create groups."}
+        </Empty>
       ) : (
         <ul className="plain-list" aria-label="Workspace groups">
           {groups.map((g) => (

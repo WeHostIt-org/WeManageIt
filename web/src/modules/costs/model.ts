@@ -339,6 +339,19 @@ export function monthName(month: string, short = false) {
   });
 }
 
+/** ratesNote shows the dates in Core's rates note ("ECB rates of
+ * 2026-12-07") in the reader's own date format. */
+export function ratesNote(note: string) {
+  return note.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (whole, y, m, d) => {
+    const at = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
+    if (Number.isNaN(at.getTime())) return whole;
+    return at.toLocaleDateString(undefined, {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    });
+  });
+}
+
 /** shiftMonth moves YYYY-MM by n months. */
 export function shiftMonth(month: string, n: number) {
   const [y, m] = month.split("-").map(Number);

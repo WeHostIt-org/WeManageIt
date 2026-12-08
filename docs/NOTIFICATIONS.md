@@ -62,7 +62,7 @@ Recording events changes nothing about how alerts were already delivered. Alerte
 
 ### The Events page
 
-The list shows every event, newest first, with its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**. Filter by event type (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; **Load Older** goes further back, as far as events are kept.
+The list shows every event, newest first, with its **level** (or **Resolved**), title, type and source, how many **routes** took it and how many deliveries were **sent**. Filter by **Event Type** (a type or a prefix glob such as `gitlab.*`), **Source** and **Level**; **Load Older** goes further back, as far as events are kept.
 
 Each event's page has these tabs, with **Facts** beside them (event type, source, subject, deduplication key, alert and link):
 

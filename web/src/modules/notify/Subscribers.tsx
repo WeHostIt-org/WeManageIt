@@ -203,13 +203,15 @@ function PeopleTab({
         </p>
       )}
       <div className="toolbar notify-filters">
-        <input
-          type="search"
-          aria-label="Search by name or reference"
-          placeholder="Search by name or reference"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
+        <label>
+          Search{" "}
+          <input
+            type="search"
+            placeholder="Search by name or reference"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
         <label>
           Kind{" "}
           <select
@@ -550,13 +552,15 @@ function AudiencesTab({
         </p>
       )}
       <div className="toolbar notify-filters">
-        <input
-          type="search"
-          aria-label="Search audiences"
-          placeholder="Search audiences"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
+        <label>
+          Search{" "}
+          <input
+            type="search"
+            placeholder="Search audiences"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
         <label>
           Kind{" "}
           <select value={kind} onChange={(e) => setKind(e.target.value)}>

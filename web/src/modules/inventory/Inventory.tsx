@@ -40,7 +40,7 @@ import {
   when,
 } from "./shared";
 import AssetPage from "./Asset";
-import { tabKeys } from "../../components/workspace";
+import { TabStrip, tabKeys } from "../../components/workspace";
 import { confirmAction } from "../../components/ConfirmDialog";
 
 type Sort = {
@@ -102,26 +102,32 @@ function InventoryHome({ admin }: { admin: boolean }) {
         action={
           <a className="button" href={mapHash()}>
             <MapIcon size={16} />
-            Service map
+            Service Map
           </a>
         }
       />
-      <div className="inv-tabs" role="tablist" aria-label="Inventory">
-        {tabs.map(([t, label]) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            tabIndex={tab === t ? 0 : -1}
-            onKeyDown={tabKeys}
-            className={tab === t ? "active" : ""}
-            onClick={() => setTab(t)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <TabStrip active={tab}>
+        {" "}
+        <div
+          className="tab-list inv-tabs"
+          role="tablist"
+          aria-label="Inventory"
+        >
+          {tabs.map(([t, label]) => (
+            <button
+              key={t}
+              type="button"
+              role="tab"
+              aria-selected={tab === t}
+              tabIndex={tab === t ? 0 : -1}
+              onKeyDown={tabKeys}
+              onClick={() => setTab(t)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>{" "}
+      </TabStrip>
       {tab === "assets" && <AssetList admin={admin} initial={initial} />}
       {tab === "projects" && <Projects />}
       {tab === "matches" && <Matches />}

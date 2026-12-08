@@ -325,6 +325,14 @@ button.text-button {
   font-size: 0.875rem;
   color: var(--green);
 }
+/* In a table cell a text button reads as part of the row: the row's text
+   size, on the row's line (Find Traces on Traces). */
+td > button.text-button {
+  font-size: inherit;
+  padding-block: 0;
+  min-height: 1.5rem;
+  vertical-align: middle;
+}
 :focus-visible {
   outline: 3px solid var(--border-6ba995);
   outline-offset: 3px;
@@ -737,6 +745,11 @@ main {
   padding-bottom: 20px;
   border-bottom: 1px solid var(--border-edf0e9);
 }
+/* What follows a card's ruled heading (an empty-state line, a list, a
+   table) stands clear of the rule instead of sitting on it. */
+.panel > .panel-heading {
+  margin-bottom: var(--space-16);
+}
 .panel-heading h2 {
   font-size: 0.9375rem;
   margin: 0;
@@ -1014,6 +1027,11 @@ main {
   align-content: flex-start;
   gap: var(--space-8);
 }
+/* Each wrapped row of actions fills the card's width, so the rows end
+   on one line instead of raggedly. */
+.card-bottom.card-actions > button {
+  flex: 1 1 auto;
+}
 .connection-error {
   font-size: 0.875rem;
   color: var(--text-a15d50);
@@ -1036,6 +1054,13 @@ main {
   max-width: 230px;
   font-size: 0.875rem;
 }
+/* A checkbox in a filter row sits on the row's line and keeps its label
+   on one line. */
+.toolbar > .check {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
 .search {
   position: relative;
   flex: 1;
@@ -1057,6 +1082,16 @@ main {
   border-radius: var(--radius-inset);
   overflow: auto;
 }
+/* Show More, a count or a pager under a table stands clear of the table's
+   edge and its scrollbar. */
+.table-wrap + :is(button, .button, .toolbar, .button-row, .pager) {
+  margin-top: var(--space-12);
+}
+/* A section heading after a table starts a new section (Compliance's
+   Lowest Scores and Benchmarks). */
+.table-wrap + :is(h2, h3, h4) {
+  margin-top: var(--space-24);
+}
 table {
   width: 100%;
   border-collapse: collapse;
@@ -1077,13 +1112,18 @@ td {
   padding: 18px 20px;
   border-bottom: 1px solid var(--border-edf0e9);
 }
-tr:last-child td {
+/* The last row has no rule under it, row header included. */
+tr:last-child td,
+tbody tr:last-child > th {
   border-bottom: 0;
 }
 td strong {
   font-weight: 600;
 }
-td small {
+/* A row header's note (a package's purl in Software) sits under it, as
+   in any cell. */
+td small,
+tbody th small {
   display: block;
   color: var(--secondary);
   font-size: 0.875rem;
@@ -1099,6 +1139,14 @@ td.mono {
   padding: 16px 3px;
   font-size: 0.875rem;
   color: var(--muted);
+}
+/* In a flush card the footer keeps the card's inset (File Sharing's
+   Showing … line). */
+.rpanel-body.flush > .table-footer {
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-16);
+  padding-inline: var(--panel-pad);
+  border-top: 1px solid var(--divider);
 }
 .field {
   display: flex;
@@ -1243,6 +1291,21 @@ td.mono {
 .notice {
   background: var(--surface-f2f4eb);
   color: var(--secondary);
+}
+/* A Server's restart notice (Hosts): the reasons one per line, the
+   packages it waits on folded away. */
+.restart-notice {
+  white-space: normal;
+}
+.restart-notice ul {
+  margin: var(--space-4) 0 0;
+  padding-left: var(--space-20);
+}
+.restart-notice details {
+  margin-top: var(--space-6);
+}
+.restart-notice summary {
+  cursor: pointer;
 }
 /* An API error's request ID (ErrorBox): under the message, smaller, in
    the box's own colour so it keeps the message's contrast. */
@@ -2118,20 +2181,36 @@ td.mono {
   font-size: 1.25rem;
   margin: 0 0 6px;
 }
+/* Icon, title and badge line up on the title's first line, however many
+   lines the title and its subtitle take. */
 .git-card-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  flex-wrap: wrap;
+}
+.git-card-heading > svg {
+  flex: none;
+  margin-top: var(--space-2);
 }
 .git-card-heading > div {
   flex: 1;
 }
+.git-card-heading > .badge {
+  flex: none;
+}
 .git-card small {
   color: var(--muted, var(--text-666677));
 }
+/* What follows the heading (address, notes, details) stands clear of it. */
+.git-card-heading + * {
+  margin-top: var(--space-12);
+}
+/* A long address stays on one line, cut with an ellipsis; its title
+   holds the whole address. */
 .git-address {
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.875rem;
 }
 .git-card dl {
@@ -2165,6 +2244,22 @@ td.mono {
 }
 .git-card .button-row {
   flex-wrap: wrap;
+  gap: var(--space-8);
+}
+/* Each wrapped row of actions fills the card's width, so rows end on one
+   line; a long label wraps inside its button instead of leaving the card. */
+.git-card .button-row > button {
+  flex: 1 1 auto;
+  white-space: normal;
+}
+.git-card .resource-details {
+  margin-top: var(--space-12);
+}
+/* A duplicate's Merge Into link wraps inside the card. */
+.git-same-remote .text-button {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 /* What uses a repository or account: its card's Used By section and the
    delete dialog's list, grouped by kind. */
@@ -2284,6 +2379,19 @@ td.mono {
 }
 .fleet-keys {
   margin-top: 2.5rem;
+}
+/* A section heading with its action, such as SSH Servers and Add SSH
+   Server: the heading keeps the size of the other section headings. */
+.fleet-keys-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+.fleet-keys-head h2 {
+  margin: 0;
 }
 @media (max-width: 700px) {
   .fleet-summary {
@@ -3555,6 +3663,8 @@ dialog .form-actions {
 }
 .pager {
   display: inline-flex;
+  /* nav stacks its children; a pager keeps count and arrows on one row. */
+  flex-direction: row;
   align-items: center;
   gap: 6px;
   font-size: 0.875rem;

@@ -407,8 +407,9 @@ export default function Servers({
                     </Badge>
                   </div>
                   <p>
-                    {k.uses} enrolments
-                    {k.maxUses ? " / " + k.maxUses : " · unlimited uses"}
+                    {k.maxUses
+                      ? `${k.uses} of ${k.maxUses} ${k.maxUses === 1 ? "enrolment" : "enrolments"} used`
+                      : `${k.uses} ${k.uses === 1 ? "enrolment" : "enrolments"} · unlimited uses`}
                   </p>
                   <p>Expires {new Date(k.expiresAt).toLocaleString()}</p>
                   <p>

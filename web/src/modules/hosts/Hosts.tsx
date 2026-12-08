@@ -231,14 +231,35 @@ export default function Hosts({
                 </dl>
               </section>
               {details.status?.rebootRequired && (
-                <p className="notice" role="note" aria-label="Restart needed">
-                  This Server needs a restart:{" "}
-                  {details.status.rebootReasons.join("; ")}.
-                  {details.status.rebootPackages.length > 0 &&
-                    " Waiting on: " +
-                      details.status.rebootPackages.join(", ") +
-                      "."}
-                </p>
+                <div
+                  className="notice restart-notice"
+                  role="note"
+                  aria-label="Restart needed"
+                >
+                  <strong>This Server needs a restart.</strong>
+                  {details.status.rebootReasons.length > 0 && (
+                    <ul>
+                      {details.status.rebootReasons.map((r) => (
+                        <li key={r}>{r}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {details.status.rebootPackages.length > 0 && (
+                    <details>
+                      <summary>
+                        Waiting on {details.status.rebootPackages.length}{" "}
+                        {details.status.rebootPackages.length === 1
+                          ? "package"
+                          : "packages"}
+                      </summary>
+                      <ul className="mono">
+                        {details.status.rebootPackages.map((p) => (
+                          <li key={p}>{p}</li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
               )}
               {admin && details.management.enabled && selected && (
                 <PackageUpdates environment={selected} />
@@ -630,7 +651,7 @@ function PackageUpdates({ environment }: { environment: string }) {
       <div className="panel-heading">
         <h2>Package Updates</h2>
         <button disabled={busy} onClick={() => void run()}>
-          {busy ? "Checking…" : "Check for Updates"}
+          {busy ? "Checking…" : "Check For Updates"}
         </button>
       </div>
       <ErrorBox error={error} />

@@ -378,22 +378,20 @@ export default function PluginWorkspace({
         </Panel>
       ) : multiple && !connected && current ? (
         <Panel
-          title={`${current.name} is not connected`}
+          title={`${current.name}: Not Connected`}
           className="plugin-setup"
         >
           {current.testError && (
             <Status tone="bad">Last test: {current.testError}</Status>
           )}
-          <p>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setEditing(current)}
-            >
-              <Settings2 size={16} aria-hidden="true" />
-              Open Its Settings
-            </button>
-          </p>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => setEditing(current)}
+          >
+            <Settings2 size={16} aria-hidden="true" />
+            Open Its Settings
+          </button>
         </Panel>
       ) : connected && !caps.ready ? (
         <LoadingPlaceholder label="Reading what this connection offers…" />

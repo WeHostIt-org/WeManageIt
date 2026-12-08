@@ -157,7 +157,7 @@ export default function ServiceLogs() {
             checked={live}
             onChange={(e) => setLive(e.target.checked)}
           />
-          Follow new lines
+          Follow New Lines
         </label>
       </form>
       <TableWrap>

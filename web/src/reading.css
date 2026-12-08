@@ -70,7 +70,12 @@ p {
 .muted {
   color: var(--secondary);
 }
-:root[data-underline-links="true"] a:not(.primary):not(.icon-button) {
+/* Links in text get the underline; anchors drawn as buttons, tabs, the
+   dashboard strip or whole cards keep their own look. */
+:root[data-underline-links="true"]
+  a:not(.primary):not(.icon-button):not(.button):not(.panel):not(
+    [role="tab"]
+  ):not([class*="card"]):not(.dg-strip a) {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
