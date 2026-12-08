@@ -1037,6 +1037,10 @@ impl App {
         } else {
             self.poll.stop();
         }
+        if section == Section::Sections {
+            crate::sections::show(self, &s, "");
+            return;
+        }
         if section == Section::About || section == Section::Appearance {
             return;
         }

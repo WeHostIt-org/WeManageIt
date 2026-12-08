@@ -370,6 +370,13 @@ export component AccountMenu inherits MenuCard {
             }
         }
         MenuRow {
+            title: "Sections";
+            clicked => {
+                AppState.account-open = false;
+                AppState.choose-section(Section.sections);
+            }
+        }
+        MenuRow {
             title: "About WeManageIt Desktop";
             clicked => {
                 AppState.account-open = false;

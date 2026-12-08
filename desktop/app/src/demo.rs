@@ -868,6 +868,8 @@ fn show_page(ui: &AppWindow, which: &str) {
                 | "not-included"
                 | "search"
                 | "appearance"
+                | "date-time"
+                | "sections"
                 | "light"
         ) || crate::operations::catalog::index_of(name).is_some()
             || name.starts_with("kube-")

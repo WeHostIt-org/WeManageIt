@@ -135,6 +135,11 @@ const NOTIFY: usize = 12;
 const OBSERVE: usize = 13;
 
 impl Item {
+    /// The area index it is in (AREAS).
+    pub fn area(&self) -> usize {
+        self.area
+    }
+
     /// The area it is in, as the web's areaTitle.
     pub fn area_name(&self) -> &'static str {
         AREAS[self.area].name
@@ -492,6 +497,7 @@ icons!(
     "disc-3",
     "download",
     "external-link",
+    "eye-off",
     "factory",
     "file-code-corner",
     "file-text",
@@ -537,6 +543,8 @@ icons!(
     "package-check",
     "package-open",
     "package-search",
+    "panel-left-close",
+    "panel-left-open",
     "panels-top-left",
     "person-standing",
     "plug",
@@ -606,6 +614,9 @@ pub struct Nav {
     pub edition: wmi_desktop_core::edition::Edition,
     /// The switcher's rows: the areas the edition serves, by index.
     rows: Vec<usize>,
+    /// The person's sections (crate::sections): hidden pages leave the
+    /// sidebar.
+    pub sections: crate::sections::View,
 }
 
 impl Nav {
@@ -623,9 +634,27 @@ impl Nav {
         self.edition.has(module_of(page))
     }
 
-    /// Whether the sidebar lists an item for the person signed in.
-    fn shows(&self, it: &Item) -> bool {
+    /// Whether the person may open an item: their role and the edition.
+    /// The Sections page lists these.
+    fn offers(&self, it: &Item) -> bool {
         self.sees(it.who) && self.serves(it.page)
+    }
+
+    /// Whether the sidebar lists an item for the person signed in: one they
+    /// may open, in a section they did not hide (crate::sections).
+    fn shows(&self, it: &Item) -> bool {
+        self.offers(it) && crate::sections::visible(&self.sections, &crate::sections::key(it))
+    }
+
+    /// The items the person may open, for the Sections page.
+    pub fn offered(&self) -> Vec<usize> {
+        (0..ITEMS.len()).filter(|i| self.offers(&ITEMS[*i])).collect()
+    }
+
+    /// Whether the person hid every page of an area they may open, so the
+    /// switcher leaves it out.
+    fn hidden_area(&self, area: usize) -> bool {
+        ITEMS.iter().any(|it| it.area == area && self.offers(it)) && !self.has(area)
     }
 
     fn has(&self, area: usize) -> bool {
@@ -714,7 +743,7 @@ impl Nav {
             self.group.iter().map(|i| NavEntry { label: self.plugins[*i].title.as_str().into(), icon: icon("puzzle"), ..Default::default() }).collect();
         s.set_plugin_items(ModelRc::new(VecModel::from(group)));
         // The switcher lists only the areas the edition serves.
-        self.rows = (0..AREAS.len()).filter(|a| self.served(*a)).collect();
+        self.rows = (0..AREAS.len()).filter(|a| self.served(*a) && !self.hidden_area(*a)).collect();
         let areas: Vec<AreaEntry> = self
             .rows
             .iter()
@@ -743,6 +772,7 @@ impl Nav {
     fn mark(&mut self, s: &AppState) -> bool {
         let settings = s.get_section() == Section::Web && s.get_web_page() == web_link("Settings").as_str();
         s.set_settings_active(settings);
+        s.set_sec_notice(SharedString::new());
         // A plugin's page stays in the area it was opened in when that area
         // lists it (Integrations lists all), else opens in its own, as the
         // web's pluginOpensIn.
@@ -759,12 +789,20 @@ impl Nav {
         let Some(i) = current(s) else {
             s.set_nav_active(-1);
             s.set_plugin_active(-1);
+            s.set_sec_notice(SharedString::new());
             return false;
         };
         let area = ITEMS[i].area;
+        // A page reached from a link while hidden in the person's sections
+        // still opens, with a line saying so and Show It (an administrator's
+        // lock shows Hidden By Your Administrator instead, not_included).
+        let key = crate::sections::key(&ITEMS[i]);
+        let hidden = self.offers(&ITEMS[i]) && !crate::sections::visible(&self.sections, &key) && !crate::sections::admin_hidden(&self.sections, &key);
+        s.set_sec_notice(if hidden { format!("{} is hidden in your sections.", ITEMS[i].label).into() } else { SharedString::new() });
         // A page the edition does not serve shows Not Included in place,
-        // and the sidebar stays where it was.
-        if !self.serves(ITEMS[i].page) {
+        // and the sidebar stays where it was; so does a page whose whole
+        // area is hidden.
+        if !self.serves(ITEMS[i].page) || !self.has(area) {
             self.mark_rows(s);
             return false;
         }
@@ -882,6 +920,9 @@ pub fn item_for_web(link: &str) -> Option<&'static Item> {
 /// The top bar's icons, from the web's set.
 fn icons_in(s: &AppState) {
     s.set_settings_icon(icon("settings"));
+    s.set_panel_open_icon(icon("panel-left-open"));
+    s.set_panel_close_icon(icon("panel-left-close"));
+    s.set_eye_off_icon(icon("eye-off"));
     s.set_chevron_icon(icon("chevron-down"));
     s.set_check_icon(icon("check"));
     s.set_search_icon(icon("search"));
@@ -958,10 +999,10 @@ pub fn wire(app: &Rc<App>, ui: &AppWindow) {
 
 /// `--demo`: the sidebar follows the sample page; choosing an area shows its
 /// items without opening anything.
-pub fn wire_demo(ui: &AppWindow, edition: &str) {
+pub fn wire_demo(ui: &AppWindow, edition: &str, sections: crate::sections::View) {
     let s = ui.global::<AppState>();
     icons_in(&s);
-    let nav = Rc::new(RefCell::new(Nav { role: "admin".into(), plugins: demo_plugins(), ..Default::default() }));
+    let nav = Rc::new(RefCell::new(Nav { role: "admin".into(), plugins: demo_plugins(), sections, ..Default::default() }));
     nav.borrow_mut().paint(&s, INFRA);
     // --edition <id> previews a standalone edition's shell.
     if let Some(e) = wmi_desktop_core::edition::Edition::known(edition) {
@@ -973,6 +1014,20 @@ pub fn wire_demo(ui: &AppWindow, edition: &str) {
         nav.borrow_mut().paint(&s, start);
         DEMO_EDITION.with(|d| *d.borrow_mut() = Some(nav.clone()));
     }
+    {
+        let n = nav.borrow();
+        crate::sections::draw(&s, &n.sections, &n.offered(), "");
+    }
+    // The sidebar's collapse button works on the sample pages too.
+    s.on_toggle_sidebar({
+        let w = ui.as_weak();
+        move || {
+            if let Some(ui) = w.upgrade() {
+                let s = ui.global::<AppState>();
+                s.set_sidebar_collapsed(!s.get_sidebar_collapsed());
+            }
+        }
+    });
     let (n, w) = (nav.clone(), ui.as_weak());
     s.on_nav_sync(move || {
         if let Some(ui) = w.upgrade() {
@@ -1196,18 +1251,40 @@ impl App {
     /// always served.
     pub fn not_included(&self, item: Option<&'static Item>) -> bool {
         let Some(it) = item else { return false };
-        if self.nav.borrow().serves(it.page) {
+        // A page an administrator hid (or whose workspace they hid) for this
+        // person shows Hidden By Your Administrator in its place, as the
+        // web's; it is not a permission.
+        let (served, locked) = {
+            let nav = self.nav.borrow();
+            (nav.serves(it.page), crate::sections::admin_hidden(&nav.sections, &crate::sections::key(it)))
+        };
+        if served && !locked {
             return false;
         }
         let Some(ui) = self.ui.upgrade() else { return true };
         self.web_leave();
         self.close_pane();
         let s = ui.global::<AppState>();
+        s.set_not_included_hidden(served && locked);
         s.set_not_included_page(it.label.into());
         s.set_not_included_area(it.area_name().into());
         s.set_list_title(it.label.into());
         s.set_section(Section::NotIncluded);
         true
+    }
+
+    /// The person's sections, from /api/me or a save: the sidebar lists only
+    /// what shows, and moves to the first area still shown when its own is
+    /// hidden now.
+    pub fn nav_sections(self: &Rc<Self>, v: crate::sections::View) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let s = ui.global::<AppState>();
+        s.set_sidebar_collapsed(v.collapsed);
+        let mut nav = self.nav.borrow_mut();
+        nav.sections = v;
+        let area = if nav.has(nav.area) { nav.area } else { (0..AREAS.len()).find(|a| nav.has(*a)).unwrap_or(nav.area) };
+        nav.paint(&s, area);
+        nav.mark(&s);
     }
 
     /// The signed-in role, which hides administrators' pages from others.
@@ -1230,11 +1307,13 @@ impl App {
         nav.role.clear();
         nav.last.clear();
         nav.plugins.clear();
+        nav.sections = crate::sections::View::default();
         // The next server says its own edition; until then the shell is
         // WeManageIt's.
         nav.edition = wmi_desktop_core::edition::Edition::full();
         if let Some(ui) = self.ui.upgrade() {
             show_edition(&ui.global::<AppState>(), &nav.edition);
+            ui.global::<AppState>().set_sidebar_collapsed(false);
         }
     }
 
