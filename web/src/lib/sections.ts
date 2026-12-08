@@ -139,7 +139,7 @@ export function lockReason(lock: SectionLock): string {
     case "workspace":
       return "Hidden by your administrator with its workspace";
     case "page":
-      return "Always shown, because a page in it is";
+      return "Always shown, since a page in it is always shown";
     default:
       return what;
   }

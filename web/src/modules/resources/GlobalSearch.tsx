@@ -45,7 +45,7 @@ import {
   type WorkspaceArea,
 } from "../../lib/workspaces";
 import { message } from "../../lib/api";
-import { recentVisits } from "../../lib/recent";
+import { shownVisits } from "../../lib/recent";
 import { settingsCategories } from "../../lib/settings-catalog";
 import { searchGet, remember } from "../search/client";
 import {
@@ -341,7 +341,7 @@ export default function GlobalSearch({
           })),
         });
       if (mode === "all") {
-        const recent = recentVisits(userId);
+        const recent = shownVisits(userId);
         if (recent.length)
           out.push({
             label: "Recent",

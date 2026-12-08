@@ -247,6 +247,7 @@ export function SectionPolicies({
   const counts = (scope: string, id: string) =>
     (policies ?? []).filter((p) => p.scope === scope && p.scopeId === id)
       .length;
+  const setNote = (n: number) => (n ? ` (${n} Set)` : "");
   const pick = (
     <Field label="Applies To">
       <select
@@ -258,14 +259,14 @@ export function SectionPolicies({
         }}
       >
         <option value="instance:">
-          Everyone (Instance Default){counts("instance", "") ? " ·" : ""}
+          Everyone (Instance Default){setNote(counts("instance", ""))}
         </option>
         {groups.length > 0 && (
           <optgroup label="Groups">
             {groups.map((g) => (
               <option key={g.id} value={"group:" + g.id}>
                 {g.name}
-                {counts("group", g.id) ? " ·" : ""}
+                {setNote(counts("group", g.id))}
               </option>
             ))}
           </optgroup>
@@ -274,7 +275,7 @@ export function SectionPolicies({
           {people.map((u) => (
             <option key={u.id} value={"user:" + u.id}>
               {u.username}
-              {counts("user", u.id) ? " ·" : ""}
+              {setNote(counts("user", u.id))}
             </option>
           ))}
         </optgroup>

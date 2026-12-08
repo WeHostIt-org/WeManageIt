@@ -22,7 +22,7 @@ import {
   type Summary,
   type User,
 } from "../../lib/api";
-import { recentVisits, type Visit } from "../../lib/recent";
+import { shownVisits, type Visit } from "../../lib/recent";
 import {
   Ago,
   MetricStrip,
@@ -111,7 +111,7 @@ export default function Overview({
   const [summary, setSummary] = useState<Summary | null>(null),
     [attention, setAttention] = useState<Attention | null>(null),
     [error, setError] = useState(""),
-    [recent] = useState(() => recentVisits(user.id));
+    [recent] = useState(() => shownVisits(user.id));
   const load = () =>
     Promise.allSettled([
       api<Summary>("/summary").then(setSummary),
