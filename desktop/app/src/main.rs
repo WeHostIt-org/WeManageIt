@@ -401,9 +401,13 @@ fn exit_after(ui: &AppWindow, args: &[String]) -> slint::Timer {
     if let Some(secs) = arg(args, "--exit-after") {
         let secs: u64 = secs.parse().unwrap_or(5);
         let shot = arg(args, "--screenshot");
-        // `--height N`: a taller window, to see a whole page in a shot.
-        if let Some(h) = arg(args, "--height").and_then(|h| h.parse::<f32>().ok()) {
-            ui.window().set_size(slint::LogicalSize::new(1400.0, h));
+        // `--height N`: a taller window, to see a whole page in a shot;
+        // `--width N` a narrower or wider one (1280 checks that tables do
+        // not scroll sideways).
+        let height = arg(args, "--height").and_then(|h| h.parse::<f32>().ok());
+        let width = arg(args, "--width").and_then(|w| w.parse::<f32>().ok());
+        if height.is_some() || width.is_some() {
+            ui.window().set_size(slint::LogicalSize::new(width.unwrap_or(1400.0), height.unwrap_or(860.0)));
         }
         let weak = ui.as_weak();
         timer.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), move || {
@@ -936,6 +940,13 @@ impl App {
         let (stop, stop_rx) = watch::channel(false);
         let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
         let router = Router::new();
+        // Every change reaches the page cache, which forgets what it covers.
+        router.set_tap(std::sync::Arc::new(|changes: Option<&[wemanageit::LiveChange]>| match changes {
+            Some(c) => {
+                pagecache::apply(c);
+            }
+            None => pagecache::resync(),
+        }));
         // The live connection and its watchers last as long as the sign-in:
         // never the top bar's work.
         loading::in_background(|| {
@@ -1033,6 +1044,7 @@ impl App {
         self.refresh_counts();
 
         // Who is signed in, the server's version and its compatibility.
+        let client_base = client.base_url().to_string();
         self.rt.spawn(async move {
             let me = client.call("GET", "/api/me", &[], None).await.ok();
             on_ui(move |app, ui| {

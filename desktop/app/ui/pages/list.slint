@@ -1078,6 +1078,28 @@ export component ListPage inherits VerticalLayout {
         color: Graphite.foreground;
         font-size: Tokens.scaled(14px);
     }
+    // As Of (pagecache.rs): quietly, when the Server's state is over a
+    // minute old or its last read failed, or while Core waits for it.
+    if AppState.as-of != "": HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Small {
+            text: AppState.as-of + (AppState.as-of-problem != "" ? " · " + AppState.as-of-problem : "");
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+        VerticalLayout {
+            alignment: center;
+            HelpTip {
+                item: "As Of";
+                text: "Core answers a Server's pages from what it last read from the Server, and reads it again every 15 seconds while someone looks. This is when it last read it, with the Server's problem when there is one.";
+                doc: "cache";
+            }
+        }
+    }
+    if AppState.help-choice && AppState.as-of != "": Small {
+        text: "Core answers a Server's pages from what it last read from the Server, and reads it again every 15 seconds while someone looks. This is when it last read it, with the Server's problem when there is one.";
+    }
     if !AppState.list-text-only && AppState.list-summary != "": HorizontalLayout {
         Rectangle {
             horizontal-stretch: 1;

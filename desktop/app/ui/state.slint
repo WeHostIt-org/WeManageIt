@@ -1406,6 +1406,9 @@ export global AppState {
     in property <[TableRow]> list-rows;
     in property <string> list-empty: "Nothing to show.";
     in property <string> list-summary;
+    // The page cache's As Of line (pagecache.rs) and the Server's problem.
+    in property <string> as-of;
+    in property <string> as-of-problem;
     // The failed request's ID under the summary, shown only while the
     // summary is still list-summary-request-for (src/pages.rs summary).
     in property <string> list-summary-request-id;
