@@ -334,6 +334,18 @@ fn address(s: &SshServer) -> String {
     }
 }
 
+// How many enrolments a key has had, as the web's Servers page words it:
+// "1 of 1 enrolment used", "2 of 5 enrolments used", "3 enrolments · unlimited
+// uses".
+fn enrolments(uses: i64, max: i64) -> String {
+    let noun = |n: i64| if n == 1 { "enrolment" } else { "enrolments" };
+    if max > 0 {
+        format!("{uses} of {max} {} used", noun(max))
+    } else {
+        format!("{uses} {} · unlimited uses", noun(uses))
+    }
+}
+
 fn key_state(k: &AgentKey, today: &str) -> &'static str {
     if k.revoked {
         "Revoked"
@@ -387,11 +399,7 @@ pub fn sections(f: &Fleet) -> ModelRc<ListSection> {
             .iter()
             .map(|k| {
                 let mut cells = vec![cell(k.name.as_str(), "", 0), cell(key_state(k, &today), "", 0)];
-                cells.push(cell(
-                    format!("{} enrolments{}", k.uses, if k.max_uses > 0 { format!(" / {}", k.max_uses) } else { " · unlimited uses".into() }),
-                    "",
-                    52,
-                ));
+                cells.push(cell(enrolments(k.uses, k.max_uses), "", 52));
                 cells.push(cell(format!("Expires {}", when(&k.expires_at, now())), "", 52));
                 let only = if k.server_name.is_empty() { String::new() } else { format!("Only for {}. ", k.server_name) };
                 let approve = if k.auto_approve { "Servers get work at once." } else { "Servers wait for approval." };
@@ -560,6 +568,14 @@ pub fn woke(name: &str, answer: &serde_json::Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn key_counts_read_as_the_web() {
+        assert_eq!(enrolments(1, 1), "1 of 1 enrolment used");
+        assert_eq!(enrolments(2, 5), "2 of 5 enrolments used");
+        assert_eq!(enrolments(1, 0), "1 enrolment · unlimited uses");
+        assert_eq!(enrolments(3, 0), "3 enrolments · unlimited uses");
+    }
 
     #[test]
     fn cards_read_as_the_web() {
