@@ -19,6 +19,8 @@ The guide for each area is in the Wiki: choose the book icon in the header.
 
 Your time zone, date format, clock and first day of the week are in **Settings → Your Account → Date And Time** ([Date and time](DATE-TIME.md)).
 
+The button at the top left of every page collapses the sidebar to a rail of icons, each with its name as a tooltip and accessible name; **Settings → Your Account → Sections** hides workspaces and pages you do not use ([Sidebar and sections](SECTIONS.md)).
+
 Choose **Accessibility** in the header to open the panel. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Appearance & Reading**, which also has a text size slider with eight steps.
 
 | Section | Setting | Choices |

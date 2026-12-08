@@ -24,6 +24,11 @@
           "pages": ["Settings"]
         },
         {
+          "file": "SECTIONS.md",
+          "label": "Sidebar and sections",
+          "pages": ["Settings", "Identity & access"]
+        },
+        {
           "file": "ARCHITECTURE.md",
           "label": "Architecture"
         },
