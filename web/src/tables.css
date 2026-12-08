@@ -137,3 +137,15 @@ td small.cell-line {
   overflow-wrap: anywhere;
   text-align: start;
 }
+
+/* Long names with no spaces (email addresses as user names) break
+   rather than push a phone screen wider: tick-box labels and names drawn
+   as text buttons in lists. */
+.check {
+  overflow-wrap: anywhere;
+}
+li > .text-button:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
