@@ -312,18 +312,15 @@ func levenshtein(a, b string) int {
 	return prev[len(rb)]
 }
 
-// Highlight finds words in s, case-insensitively, as [start,end) offsets
-// in UTF-16 code units (what JavaScript strings index by), merged and in
-// order.
+// Highlight finds words in s, ignoring case and accents (cafe finds Café),
+// as [start,end) offsets in UTF-16 code units (what JavaScript strings
+// index by), merged and in order.
 func Highlight(s string, words []string) [][2]int {
-	lower := []rune(strings.ToLower(s))
 	orig := []rune(s)
-	if len(lower) != len(orig) {
-		return nil
-	}
+	lower := foldRunes(orig)
 	var spans [][2]int
 	for _, w := range words {
-		rw := []rune(strings.ToLower(w))
+		rw := foldRunes([]rune(w))
 		if len(rw) == 0 {
 			continue
 		}

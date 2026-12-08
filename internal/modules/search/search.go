@@ -157,6 +157,8 @@ func (m *Module) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/search/rebuild", m.rebuild)
 	mux.HandleFunc("GET /api/search/settings", m.settingsHTTP)
 	mux.HandleFunc("PUT /api/search/settings", m.settingsHTTP)
+	mux.HandleFunc("GET /api/me/search", m.prefsHTTP)
+	mux.HandleFunc("PUT /api/me/search", m.prefsHTTP)
 }
 
 // Status describes the index, for administrators.

@@ -64,9 +64,12 @@ func (m *Module) Sync(ctx context.Context, tx pgx.Tx, typ, id string) error {
 	return nil
 }
 
-const upsertSQL = `INSERT INTO search_docs(type,id,name,keywords,body,facets,acl_any,acl_all,min_role,grantable,refs,link,source,hash,generation,words,updated_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now())
- ON CONFLICT(type,id) DO UPDATE SET name=$3,keywords=$4,body=$5,facets=$6,acl_any=$7,acl_all=$8,min_role=$9,grantable=$10,refs=$11,link=$12,source=$13,hash=$14,generation=$15,words=$16,updated_at=now()
+// changed_at moves only when the content does (not on a rebuild), so it is
+// when search last saw the item change.
+const upsertSQL = `INSERT INTO search_docs(type,id,name,keywords,body,facets,acl_any,acl_all,min_role,grantable,refs,link,source,hash,generation,words,updated_at,changed_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),now())
+ ON CONFLICT(type,id) DO UPDATE SET name=$3,keywords=$4,body=$5,facets=$6,acl_any=$7,acl_all=$8,min_role=$9,grantable=$10,refs=$11,link=$12,source=$13,hash=$14,generation=$15,words=$16,updated_at=now(),
+ changed_at=CASE WHEN search_docs.hash<>$14 THEN now() ELSE search_docs.changed_at END
  WHERE search_docs.hash<>$14 OR search_docs.generation<>$15`
 
 func (m *Module) docArgs(d Doc) []any {

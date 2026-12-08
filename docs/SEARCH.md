@@ -26,9 +26,37 @@ A field that names a resource you cannot see (`server:secret-box`) finds nothing
 | `?` disaster recovery | find docs |
 | `@` ann | find people and groups |
 
-- **Keys:** ↑ and ↓ move, **Enter** opens, **Tab** shows a result's actions.
+- **Keys:** ↑ and ↓ move, **Enter** opens, **Tab** shows a result's actions. On a page, setting or doc, **Tab** moves on to the controls after the box.
 - **Commands** call the same endpoints as the pages, with the same checks. Destructive ones ask you to sign in again (step-up) or wait for an approval, as they do on their pages.
 - **One character** searches your recent results.
+
+## Levels of detail
+
+**Detail**, under the search box in the palette and above the results on the Search page, sets how much each result shows. Each level adds to the one before:
+
+| Level | Shows |
+|---|---|
+| **Minimal** (the default) | the name and the type |
+| **Basic** | where it is: its server, stack, workspace or folder |
+| **Standard** | its status, such as Running, Exited, Up, Down, Paused, Enabled, Disabled or Active |
+| **Detailed** | the text other than the name that matched, with the match in bold, and its tags |
+| **Full** | its key fields (an image, a kind, a domain, a role), its description, its ID and when it last changed |
+
+**Custom** shows exactly what you tick. **Choose Items** opens the list: what every result has (name, type, location, status, matched text, tags, description, ID, last changed), then each type's key fields, grouped by type. Picking a level ticks what it shows; changing a tick switches to Custom, and the name always shows. New types and fields, a plugin's included, appear in the list on their own.
+
+Your choice is saved to your account, so it follows you to every browser. The same setting is in **Settings › Your Account › Search**, with a preview.
+
+How results read:
+
+- The name is larger and bold; the words you typed are bold and underlined wherever they appear, ignoring case and accents (`cafe` marks **Café**).
+- The type is a quiet label beside the name, and results are grouped by type with how many there are.
+- Everything else is smaller. A long value is cut short; the whole value shows when you point at it, and screen readers read it in full.
+- Every row of a level is the same height, and times follow your [date and time settings](DATE-TIME.md).
+- Screen readers announce a result as its name and type, then what the level shows.
+
+Only Minimal asks Core for nothing extra, so it is the quickest. Status reads what search last indexed: containers and monitors as of their last check, servers have none. Last changed is when search last saw the item change, so after an index rebuild from a backup it starts again from then.
+
+For the API, `GET /api/search` and `GET /api/search/results` take `detail` (`minimal`, `basic`, `standard`, `detailed`, `full` or `custom`) and `fields` (`location`, `status`, `snippet`, `tags`, `keys`, `description`, `changed`); without either a result carries its location and description as before. `GET` and `PUT /api/me/search` read and save your choice.
 
 ## Query language
 

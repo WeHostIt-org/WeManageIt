@@ -1070,13 +1070,14 @@ export type ScimToken = { token: string; };
 export type ScriptIsolation = { allowRun?: boolean; default?: { cpus?: number; hosts?: string[] | null; memoryMb?: number; mode?: string; network?: string; pids?: number; readOnlyRoot?: boolean; readPaths?: string[] | null; runtime?: string; user?: string; writePaths?: string[] | null; }; process?: string; required?: boolean; };
 export type ScriptPlacement = { defaultEnvironmentId?: string; runner?: { runtimes?: string[] | null; tag?: string; workers?: number; }; };
 export type SearchCommands = { commands: ({ body: unknown; confirm: string; id: string; keywords: string[] | null; method: string; page: string; path: string; target: { id: string; name: string; type: string; } | null; title: string; })[] | null; };
-export type SearchPage = { facets: Record<string, ({ count: number; label: string; value: string; })[] | null> | null; hits: ({ context: ({ id: string; name: string; type: string; })[] | null; detail: string; highlight: (number[] | null)[] | null; id: string; name: string; nav: { container: string; environmentId: string; link: string; plugin: string; stackId: string; tab: string; workspaceId: string; }; source: string; type: string; })[] | null; nextCursor: string; rebuilding: boolean; total: number; };
+export type SearchPage = { facets: Record<string, ({ count: number; label: string; value: string; })[] | null> | null; hits: ({ changed: string | null; context: ({ id: string; name: string; type: string; })[] | null; detail: string; fields: ({ name: string; value: string; })[] | null; highlight: (number[] | null)[] | null; id: string; name: string; nav: { container: string; environmentId: string; link: string; plugin: string; stackId: string; tab: string; workspaceId: string; }; snippet: { field: string; matches: (number[] | null)[] | null; text: string; } | null; source: string; status: string; tags: string[] | null; type: string; })[] | null; nextCursor: string; rebuilding: boolean; total: number; };
+export type SearchPrefs = { items?: string[] | null; level?: string; };
 export type SearchRecentInput = { id?: string; type?: string; };
-export type SearchResults = { commands: ({ body: unknown; confirm: string; id: string; keywords: string[] | null; method: string; page: string; path: string; target: { id: string; name: string; type: string; } | null; title: string; })[] | null; groups: ({ hits: ({ context: ({ id: string; name: string; type: string; })[] | null; detail: string; highlight: (number[] | null)[] | null; id: string; name: string; nav: { container: string; environmentId: string; link: string; plugin: string; stackId: string; tab: string; workspaceId: string; }; source: string; type: string; })[] | null; icon: string; label: string; more: boolean; type: string; })[] | null; rebuilding: boolean; };
+export type SearchResults = { commands: ({ body: unknown; confirm: string; id: string; keywords: string[] | null; method: string; page: string; path: string; target: { id: string; name: string; type: string; } | null; title: string; })[] | null; groups: ({ hits: ({ changed: string | null; context: ({ id: string; name: string; type: string; })[] | null; detail: string; fields: ({ name: string; value: string; })[] | null; highlight: (number[] | null)[] | null; id: string; name: string; nav: { container: string; environmentId: string; link: string; plugin: string; stackId: string; tab: string; workspaceId: string; }; snippet: { field: string; matches: (number[] | null)[] | null; text: string; } | null; source: string; status: string; tags: string[] | null; type: string; })[] | null; icon: string; label: string; more: boolean; type: string; })[] | null; rebuilding: boolean; };
 export type SearchSettings = { auditQueryText?: boolean; };
 export type SearchStatus = { blind: number; documents: number; generation: number; indexes: ({ name: string; ready: boolean; table: string; })[] | null; labels: Record<string, string> | null; lag: number; lastError: string; lastReconcile: string | null; mismatches: number; outbox: number; rebuildDone: string | null; rebuildStarted: string | null; rebuilding: boolean; trigram: boolean; typeErrors: Record<string, string> | null; types: Record<string, number> | null; warning: string; };
 export type SearchSuggestions = { values: ({ count: number; label: string; value: string; })[] | null; };
-export type SearchTypes = { common: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; sources: string[] | null; types: ({ fields: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; icon: string; label: string; name: string; section: string; source: string; } | null)[] | null; };
+export type SearchTypes = { common: ({ facet: boolean; key: boolean; kind: string; label: string; name: string; ref: string; })[] | null; sources: string[] | null; types: ({ fields: ({ facet: boolean; key: boolean; kind: string; label: string; name: string; ref: string; })[] | null; icon: string; label: string; name: string; section: string; source: string; } | null)[] | null; };
 export type Secret = { path: string; secret: string; };
 export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; caCert: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; default: boolean; hasSecret: boolean; id: string; kind: string; managed: boolean; name: string; prefixes: Record<string, string> | null; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
 export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; caCert?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; default?: boolean; kind: string; name: string; prefixes?: Record<string, string> | null; secret?: string; version?: number; workspaces?: string[] | null; };
@@ -11424,13 +11425,13 @@ export interface Operations {
   updateInventorySettings(body: InventorySettings): Promise<InventorySettings>;
   /**
    * Search everything.
-   * q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search.
+   * q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search. detail picks how much each hit carries: minimal (name, type, ID and where it opens), basic (adds context: server, stack, workspace, folder), standard (adds status), detailed (adds snippet, the text other than the name that matched with UTF-16 match offsets, and tags), full (adds fields, the type’s key fields, detail and changed) or custom; fields adds items (location, status, snippet, tags, keys, description, changed). Without either, hits carry context and detail as before. Every item comes from what the caller may open.
    * `GET /api/search` · requires any role.
    */
   searchEverything(query?: Query): Promise<SearchResults>;
   /**
    * Search resources.
-   * q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see.
+   * q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see. detail and fields as for GET /api/search.
    * `GET /api/search/results` · requires any role.
    */
   searchResources(query?: Query): Promise<SearchPage>;
@@ -11511,6 +11512,18 @@ export interface Operations {
    * `PUT /api/search/settings` · requires administrator.
    */
   saveSearchSettings(body: SearchSettings): Promise<SearchSettings>;
+  /**
+   * Read your search detail.
+   * How much you see of each search result: level (minimal, the default, basic, standard, detailed, full or custom) and items, what custom shows (name, type, location, status, snippet, tags, description, id, changed and key:<type>/<field>). Follows your account to every browser.
+   * `GET /api/me/search` · requires any role.
+   */
+  readYourSearchDetail(query?: Query): Promise<SearchPrefs>;
+  /**
+   * Save your search detail.
+   * level and items as returned; name is always shown. At most 300 items.
+   * `PUT /api/me/search` · requires any role.
+   */
+  saveYourSearchDetail(body: SearchPrefs): Promise<SearchPrefs>;
   /**
    * Read the dashboard summary.
    * Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days. Alerts and counts about a section the caller hid are left out, except critical alerts.
@@ -12791,6 +12804,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
   readYourNotificationPreferences: ["GET","/api/me/notify/preferences",[],false],
   readYourNotificationSettings: ["GET","/api/notifications/settings",[],false],
+  readYourSearchDetail: ["GET","/api/me/search",[],false],
   readYourSections: ["GET","/api/me/sections",[],false],
   rebuildSearchIndex: ["POST","/api/search/rebuild",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
@@ -12999,6 +13013,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveYourDateAndTimeSettings: ["PUT","/api/me/datetime",[],true],
   saveYourNotificationPreferences: ["PUT","/api/me/notify/preferences",[],true],
   saveYourNotificationSettings: ["PUT","/api/notifications/settings",[],true],
+  saveYourSearchDetail: ["PUT","/api/me/search",[],true],
   saveYourSections: ["PUT","/api/me/sections",[],true],
   sayWhetherActionMakesChanges: ["PUT","/api/changes/actions/{id}",["id"],true],
   scaleSwarmService: ["POST","/api/swarms/{id}/services/{service}/scale",["id","service"],true],
