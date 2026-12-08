@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 	"wemanageit/internal/version"
 )
 
@@ -31,6 +32,10 @@ type Me struct {
 	// Home, the File Share page; the main app sends them there.
 	Kind string `json:"kind"`
 	Home string `json:"home,omitempty"`
+	// Sections is what the person sees: the workspaces and pages they hid,
+	// the administrator's locks, and whether the sidebar is collapsed, so the
+	// web app draws the right navigation from the first paint.
+	Sections *sections.Effective `json:"sections,omitempty"`
 }
 
 // displayName reads a person's name to show.
@@ -53,6 +58,9 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 	_ = m.DB.QueryRow(r.Context(), `SELECT kind FROM users WHERE id::text=$1`, u.ID).Scan(&me.Kind)
 	if me.Kind == "share" {
 		me.Home = "/files/"
+	}
+	if e, err := sections.ForUser(r.Context(), m.DB, u.ID); err == nil {
+		me.Sections = &e
 	}
 	platform.JSON(w, 200, me)
 }

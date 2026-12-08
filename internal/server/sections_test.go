@@ -1,0 +1,150 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/sections"
+)
+
+// TestHiddenSections saves a person's hidden sections and the
+// administrator's master control, works out who sees what (the person's
+// own lock beats their groups', which beat the instance's; groups that
+// disagree show it), and keeps alerts from hidden sections out of the
+// inbox and the Alerts list, except critical ones.
+func TestHiddenSections(t *testing.T) {
+	f := newIncidentFixture(t)
+	db := f.app.Audit.DB
+	viewer := f.ids["inc-viewer"]
+	read := func() sections.Effective {
+		var e sections.Effective
+		json.Unmarshal(f.call(f.viewer, "GET", "/api/me/sections", nil, 200), &e)
+		return e
+	}
+
+	// A person sets only their own choice.
+	f.call(f.viewer, "PUT", "/api/me/sections", map[string]any{"hidden": []string{"Backups"}}, 400)
+	f.call(f.viewer, "PUT", "/api/me/sections", map[string]any{"hidden": []string{"backup-recovery", "observe/traces"}, "sidebarCollapsed": true}, 200)
+	if e := read(); len(e.Hidden) != 2 || !e.SidebarCollapsed || e.Visible("backup-recovery/backups") || !e.Visible("observe") {
+		t.Fatalf("own %+v", e)
+	}
+	// /api/me carries it, so the web app draws the right sidebar at once.
+	var me struct{ Sections *sections.Effective }
+	json.Unmarshal(f.call(f.viewer, "GET", "/api/me", nil, 200), &me)
+	if me.Sections == nil || !me.Sections.SidebarCollapsed {
+		t.Fatalf("me %+v", me)
+	}
+	var other sections.Effective
+	json.Unmarshal(f.call(f.operator, "GET", "/api/me/sections", nil, 200), &other)
+	if len(other.Hidden) != 0 {
+		t.Fatalf("operator %+v", other)
+	}
+
+	// Only administrators read or set the master control.
+	set := map[string]any{"scope": "instance", "modes": map[string]string{"status": "hidden"}}
+	f.call(f.viewer, "PUT", "/api/sections/policies", set, 403)
+	f.call(f.operator, "PUT", "/api/sections/policies", set, 403)
+	f.call(f.viewer, "GET", "/api/sections/policies", nil, 403)
+	f.call(f.viewer, "GET", "/api/sections/people/"+viewer, nil, 403)
+	f.call(f.admin, "PUT", "/api/sections/policies", map[string]any{"scope": "instance", "modes": map[string]string{"status": "maybe"}}, 400)
+	f.call(f.admin, "PUT", "/api/sections/policies", map[string]any{"scope": "planet", "modes": map[string]string{"status": "hidden"}}, 400)
+	f.call(f.admin, "PUT", "/api/sections/policies", map[string]any{"scope": "group", "scopeId": viewer, "modes": map[string]string{"status": "hidden"}}, 404)
+	f.call(f.admin, "PUT", "/api/sections/policies", set, 200)
+
+	var ops, finance struct{ ID string }
+	f.decode(f.call(f.admin, "POST", "/api/iam/groups", map[string]any{"name": "Ops"}, 200), &ops)
+	f.decode(f.call(f.admin, "POST", "/api/iam/groups", map[string]any{"name": "Finance"}, 200), &finance)
+	for _, g := range []string{ops.ID, finance.ID} {
+		f.call(f.admin, "PUT", "/api/iam/groups/"+g+"/members/"+viewer, nil, 200)
+	}
+	f.call(f.admin, "PUT", "/api/sections/policies", map[string]any{"scope": "group", "scopeId": ops.ID, "modes": map[string]string{"status": "shown", "websites": "hidden"}}, 200)
+	f.call(f.admin, "PUT", "/api/sections/policies", map[string]any{"scope": "group", "scopeId": finance.ID, "modes": map[string]string{"status": "hidden"}}, 200)
+	f.call(f.admin, "PUT", "/api/sections/policies", map[string]any{"scope": "user", "scopeId": viewer, "modes": map[string]string{"websites": "shown", "backup-recovery": "shown"}}, 200)
+
+	e := read()
+	if l := e.Locks["status"]; l.Mode != "shown" || l.Source != "group" || l.Name != "Ops" || !l.Conflict {
+		t.Fatalf("groups disagree %+v", l)
+	}
+	if l := e.Locks["websites"]; l.Mode != "shown" || l.Source != "user" {
+		t.Fatalf("user beats group %+v", l)
+	}
+	// Always Shown beats the person's own choice to hide Backup & Recovery.
+	if !e.Visible("backup-recovery/backups") {
+		t.Fatal("always shown")
+	}
+	// The operator is in no group: the instance's Always Hidden applies.
+	json.Unmarshal(f.call(f.operator, "GET", "/api/me/sections", nil, 200), &other)
+	if other.Visible("status") || !other.AlwaysHidden("status/monitors") {
+		t.Fatalf("instance %+v", other)
+	}
+	var seen sections.Effective
+	json.Unmarshal(f.call(f.admin, "GET", "/api/sections/people/"+f.ids["inc-operator"], nil, 200), &seen)
+	if seen.Visible("status") {
+		t.Fatalf("admin's view of the operator %+v", seen)
+	}
+	var list struct{ Policies []sections.Policy }
+	json.Unmarshal(f.call(f.admin, "GET", "/api/sections/policies", nil, 200), &list)
+	if len(list.Policies) != 6 {
+		t.Fatalf("policies %+v", list.Policies)
+	}
+	// Back to User's Choice: kept as choice, no longer listed.
+	f.call(f.admin, "PUT", "/api/sections/policies", map[string]any{"scope": "user", "scopeId": viewer, "modes": map[string]string{"backup-recovery": "choice"}}, 200)
+	if read().Visible("backup-recovery") {
+		t.Fatal("choice gives it back to the person")
+	}
+	var audited int
+	db.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action='settings.sections'`).Scan(&audited)
+	if audited != 5 {
+		t.Fatalf("audited %d", audited)
+	}
+
+	// Notifications: the viewer hid Backup & Recovery. A warning from it
+	// stays out of their inbox and Alerts list; a critical one arrives. The
+	// operator, who did not hide it, gets both.
+	f.call(f.viewer, "PUT", "/api/notifications/settings", map[string]any{"minLevel": "info"}, 200)
+	f.call(f.operator, "PUT", "/api/notifications/settings", map[string]any{"minLevel": "info"}, 200)
+	for _, a := range []alerts.Event{
+		{Key: "backup:policy:a", Type: alerts.BackupRun, Level: "warning", Title: "Backup partly failed: a"},
+		{Key: "backup:policy:b", Type: alerts.BackupRun, Level: "critical", Title: "Backup failed: b"},
+		{Key: "cert:x", Type: alerts.UptimeCertificate, Level: "warning", Title: "Certificate expiring: x"},
+	} {
+		if err := f.app.Alerts.Raise(f.ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	titles := func(c *http.Client, path string) map[string]bool {
+		var in struct {
+			Items []struct{ Title string }
+		}
+		var list []struct{ Title string }
+		out := map[string]bool{}
+		if path == "/api/notifications" {
+			json.Unmarshal(f.call(c, "GET", path, nil, 200), &in)
+			list = in.Items
+		} else {
+			json.Unmarshal(f.call(c, "GET", path, nil, 200), &list)
+		}
+		for _, i := range list {
+			out[i.Title] = true
+		}
+		return out
+	}
+	got := titles(f.viewer, "/api/notifications")
+	if got["Backup partly failed: a"] || !got["Backup failed: b"] || !got["Certificate expiring: x"] {
+		t.Fatalf("viewer inbox %v", got)
+	}
+	got = titles(f.operator, "/api/notifications")
+	if !got["Backup partly failed: a"] || !got["Backup failed: b"] || got["Certificate expiring: x"] {
+		// The operator's instance hides Status: its warning stays away.
+		t.Fatalf("operator inbox %v", got)
+	}
+	got = titles(f.viewer, "/api/alerts")
+	if got["Backup partly failed: a"] || !got["Backup failed: b"] {
+		t.Fatalf("viewer alerts %v", got)
+	}
+	if got = titles(f.viewer, "/api/alerts?include=hidden"); !got["Backup partly failed: a"] {
+		t.Fatalf("viewer alerts with hidden %v", got)
+	}
+}

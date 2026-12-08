@@ -198,6 +198,25 @@ class Operations:
         """
         return self.call("PUT", "/api/me/datetime", None, body)
 
+    def read_your_sections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your sections.
+
+        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
+
+        ``GET /api/me/sections`` · requires any role.
+        """
+        return self.call("GET", "/api/me/sections", query, None)
+
+    def save_your_sections(self, body: Any) -> Any:
+        """Save your sections.
+
+        hidden (up to 500 section names) and sidebarCollapsed. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+
+        ``PUT /api/me/sections`` · requires any role.
+        Body schema: ``SectionPrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/sections", None, body)
+
     def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
         """Reset a person's second factors.
 
@@ -11946,6 +11965,34 @@ class Operations:
         """
         return self.call("PUT", "/api/settings/datetime", None, body)
 
+    def read_section_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the section settings.
+
+        Every Always Shown and Always Hidden section setting for the instance, groups (scopeName is the group) and people (scopeName is the username). Sections not listed are the person's choice.
+
+        ``GET /api/sections/policies`` · requires administrator.
+        """
+        return self.call("GET", "/api/sections/policies", query, None)
+
+    def set_sections_for_instance_group_or_person(self, body: Any) -> Any:
+        """Set sections for the instance, a group or a person.
+
+        scope instance, group or user, scopeId the group or person, and modes: section name to shown (Always Shown), hidden (Always Hidden) or choice (User's Choice). A person's setting beats their groups', which beat the instance's; when groups disagree, Always Shown wins. A workspace Always Hidden hides its pages; a page Always Shown keeps its workspace. Not a permission. Audited (settings.sections).
+
+        ``PUT /api/sections/policies`` · requires administrator.
+        Body schema: ``SectionPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/sections/policies", None, body)
+
+    def read_person_s_sections(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a person's sections.
+
+        What decides the person's view, as GET /api/me/sections returns it for them.
+
+        ``GET /api/sections/people/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/sections/people/{id}", {"id": id}), query, None)
+
     def list_core_s_replicas(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Core's replicas.
 
@@ -13789,7 +13836,7 @@ class Operations:
     def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification inbox.
 
-        Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out.
+        Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
 
         ``GET /api/notifications`` · requires any role.
         """
@@ -14478,7 +14525,7 @@ class Operations:
     def list_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List alerts.
 
-        Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
+        Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved. Alerts below critical from sections you do not see are left out unless include=hidden.
 
         ``GET /api/alerts`` · requires any role.
         """

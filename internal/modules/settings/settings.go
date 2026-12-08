@@ -70,6 +70,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/settings", m.get)
 	mux.HandleFunc("PUT /api/settings", m.put)
 	m.registerDateTime(mux)
+	m.registerSections(mux)
 }
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	g, err := Load(r.Context(), m.DB)

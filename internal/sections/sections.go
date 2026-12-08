@@ -1,0 +1,405 @@
+// Package sections holds who sees which parts of the app: each person's
+// own choice of hidden workspaces and pages, the administrator's master
+// control over them (Always Shown, Always Hidden or User's Choice per
+// user, per group and for the instance), and the sidebar's collapsed
+// state. A section is a workspace, named by its id (observe), or a page in
+// one, named workspace/page (observe/alert-rules); the web app's
+// navigation (web/src/lib/sections.ts) is the catalogue.
+//
+// Hiding is a preference, not a permission: it changes what the app shows
+// and which notifications reach someone, never what the API allows.
+package sections
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Schema adds the person's preferences and the administrator's policies.
+// Policies are never deleted by the app: setting a section back to User's
+// Choice stores choice.
+const Schema = `
+ALTER TABLE users ADD COLUMN IF NOT EXISTS section_prefs jsonb NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS section_policies(scope text NOT NULL CHECK(scope IN ('instance','group','user')),scope_id text NOT NULL DEFAULT '',
+ section text NOT NULL CHECK(section ~ '^[a-z0-9-]{1,60}(/[a-z0-9-]{1,60})?$'),mode text NOT NULL CHECK(mode IN ('shown','hidden','choice')),
+ updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(scope,scope_id,section));
+`
+
+// The three administrator modes. Choice leaves it to the person.
+const (
+	Shown  = "shown"
+	Hidden = "hidden"
+	Choice = "choice"
+)
+
+var keyPattern = regexp.MustCompile(`^[a-z0-9-]{1,60}(/[a-z0-9-]{1,60})?$`)
+
+// ValidKey says whether s names a workspace or a page in one.
+func ValidKey(s string) bool { return keyPattern.MatchString(s) }
+
+// ErrKey is returned for a section name ValidKey refuses.
+var ErrKey = errors.New("Name sections as workspace or workspace/page, in lowercase letters, digits and hyphens")
+
+// Prefs are what a person chose for themselves.
+type Prefs struct {
+	// Hidden lists the sections they hid.
+	Hidden []string `json:"hidden"`
+	// SidebarCollapsed keeps the sidebar as a rail of icons.
+	SidebarCollapsed bool `json:"sidebarCollapsed"`
+}
+
+// Normalize sorts and checks the hidden sections, dropping duplicates.
+func (p Prefs) Normalize() (Prefs, error) {
+	out := Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed}
+	for _, k := range p.Hidden {
+		k = strings.TrimSpace(k)
+		if !ValidKey(k) {
+			return Prefs{Hidden: []string{}}, ErrKey
+		}
+		if !slices.Contains(out.Hidden, k) {
+			out.Hidden = append(out.Hidden, k)
+		}
+	}
+	if len(out.Hidden) > 500 {
+		return Prefs{Hidden: []string{}}, errors.New("Hide at most 500 sections")
+	}
+	sort.Strings(out.Hidden)
+	return out, nil
+}
+
+// Lock is an administrator's decision about one section for one person.
+type Lock struct {
+	// Mode is shown or hidden.
+	Mode string `json:"mode"`
+	// Source is user (set for this person), group, instance, or workspace
+	// (a page inside a workspace that is Always Hidden) or page (a
+	// workspace kept because a page in it is Always Shown).
+	Source string `json:"source"`
+	// Name names the group or groups, or the section the lock follows.
+	Name string `json:"name,omitempty"`
+	// Conflict says groups disagreed and the more visible choice won.
+	Conflict bool `json:"conflict,omitempty"`
+}
+
+// Effective is what decides a person's view: their own choices and the
+// locks that override them.
+type Effective struct {
+	Prefs
+	Locks map[string]Lock `json:"locks"`
+}
+
+// Policy is one administrator setting.
+type Policy struct {
+	Scope     string `json:"scope"`
+	ScopeID   string `json:"scopeId"`
+	ScopeName string `json:"scopeName,omitempty"`
+	Section   string `json:"section"`
+	Mode      string `json:"mode"`
+}
+
+// Resolve turns the policies that apply to one person (the instance's,
+// their groups' and their own) into locks: their own setting beats their
+// groups', which beat the instance's. When groups disagree, Always Shown
+// wins and the lock says so. User's Choice at a level leaves the decision
+// to the next. Then a workspace that is Always Hidden hides its pages,
+// and a page that is Always Shown keeps its workspace shown.
+func Resolve(policies []Policy) map[string]Lock {
+	type levels struct {
+		user, instance       string
+		shownBy, hiddenBy    []string
+		hasUser, hasInstance bool
+	}
+	by := map[string]*levels{}
+	for _, p := range policies {
+		if p.Mode != Shown && p.Mode != Hidden {
+			continue
+		}
+		l := by[p.Section]
+		if l == nil {
+			l = &levels{}
+			by[p.Section] = l
+		}
+		switch p.Scope {
+		case "user":
+			l.user, l.hasUser = p.Mode, true
+		case "instance":
+			l.instance, l.hasInstance = p.Mode, true
+		case "group":
+			name := p.ScopeName
+			if name == "" {
+				name = p.ScopeID
+			}
+			if p.Mode == Shown {
+				l.shownBy = append(l.shownBy, name)
+			} else {
+				l.hiddenBy = append(l.hiddenBy, name)
+			}
+		}
+	}
+	locks := map[string]Lock{}
+	for key, l := range by {
+		switch {
+		case l.hasUser:
+			locks[key] = Lock{Mode: l.user, Source: "user"}
+		case len(l.shownBy) > 0:
+			sort.Strings(l.shownBy)
+			locks[key] = Lock{Mode: Shown, Source: "group", Name: strings.Join(l.shownBy, ", "), Conflict: len(l.hiddenBy) > 0}
+		case len(l.hiddenBy) > 0:
+			sort.Strings(l.hiddenBy)
+			locks[key] = Lock{Mode: Hidden, Source: "group", Name: strings.Join(l.hiddenBy, ", ")}
+		case l.hasInstance:
+			locks[key] = Lock{Mode: l.instance, Source: "instance"}
+		}
+	}
+	keys := make([]string, 0, len(locks))
+	for k := range locks {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		ws, _, page := strings.Cut(k, "/")
+		if !page {
+			continue
+		}
+		if w, ok := locks[ws]; ok && w.Mode == Hidden {
+			locks[k] = Lock{Mode: Hidden, Source: "workspace", Name: ws}
+			continue
+		}
+		if locks[k].Mode == Shown {
+			if _, ok := locks[ws]; !ok {
+				locks[ws] = Lock{Mode: Shown, Source: "page", Name: k}
+			}
+		}
+	}
+	return locks
+}
+
+// Visible says whether the person sees a section. A page is hidden when
+// its workspace is; a lock beats the person's own choice. "" (no
+// section) is always visible.
+func (e Effective) Visible(key string) bool {
+	if key == "" {
+		return true
+	}
+	ws, _, page := strings.Cut(key, "/")
+	if page && !e.Visible(ws) {
+		return false
+	}
+	if l, ok := e.Locks[key]; ok {
+		return l.Mode == Shown
+	}
+	if page {
+		if l, ok := e.Locks[ws]; ok && l.Mode == Hidden {
+			return false
+		}
+	}
+	return !slices.Contains(e.Hidden, key)
+}
+
+// AlwaysHidden says whether an administrator hid the section (or its
+// workspace) for the person, so the web shows "hidden by your
+// administrator" instead of the page.
+func (e Effective) AlwaysHidden(key string) bool {
+	ws, _, _ := strings.Cut(key, "/")
+	for _, k := range []string{key, ws} {
+		if l, ok := e.Locks[k]; ok {
+			return l.Mode == Hidden
+		}
+	}
+	return false
+}
+
+// Querier reads from the database or a transaction.
+type Querier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+// LoadPrefs reads a person's own choices; a missing or unreadable value
+// is nothing hidden.
+func LoadPrefs(ctx context.Context, q Querier, userID string) Prefs {
+	var p Prefs
+	var b []byte
+	if q.QueryRow(ctx, `SELECT section_prefs FROM users WHERE id::text=$1`, userID).Scan(&b) == nil && len(b) > 0 {
+		_ = json.Unmarshal(b, &p)
+	}
+	out, err := p.Normalize()
+	if err != nil {
+		// Keep the valid names of an older or damaged value.
+		out = Prefs{Hidden: []string{}, SidebarCollapsed: p.SidebarCollapsed}
+		for _, k := range p.Hidden {
+			if ValidKey(k) {
+				out.Hidden = append(out.Hidden, k)
+			}
+		}
+	}
+	return out
+}
+
+const policyColumns = `SELECT p.scope,p.scope_id,COALESCE(g.name,u.username,''),p.section,p.mode FROM section_policies p
+ LEFT JOIN iam_groups g ON p.scope='group' AND g.id::text=p.scope_id LEFT JOIN users u ON p.scope='user' AND u.id::text=p.scope_id `
+
+func scanPolicies(rows pgx.Rows) ([]Policy, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Policy, error) {
+		var p Policy
+		return p, row.Scan(&p.Scope, &p.ScopeID, &p.ScopeName, &p.Section, &p.Mode)
+	})
+}
+
+// ForUser reads what decides a person's view: their own choices and the
+// locks of the policies that apply to them.
+func ForUser(ctx context.Context, q Querier, userID string) (Effective, error) {
+	e := Effective{Prefs: LoadPrefs(ctx, q, userID), Locks: map[string]Lock{}}
+	rows, err := q.Query(ctx, policyColumns+`WHERE p.mode<>'choice' AND (p.scope='instance' OR (p.scope='user' AND p.scope_id=$1)
+ OR (p.scope='group' AND p.scope_id IN (SELECT group_id::text FROM iam_group_members WHERE user_id::text=$1)))`, userID)
+	if err != nil {
+		return e, err
+	}
+	list, err := scanPolicies(rows)
+	if err != nil {
+		return e, err
+	}
+	e.Locks = Resolve(list)
+	return e, nil
+}
+
+// Policies lists every administrator setting that still applies (not
+// User's Choice, and for groups and people that still exist).
+func Policies(ctx context.Context, q Querier) ([]Policy, error) {
+	rows, err := q.Query(ctx, policyColumns+`WHERE p.mode<>'choice' AND (p.scope='instance' OR g.id IS NOT NULL OR u.id IS NOT NULL)
+ ORDER BY p.scope,p.scope_id,p.section`)
+	if err != nil {
+		return nil, err
+	}
+	return scanPolicies(rows)
+}
+
+// eventSections maps WeManageIt's own event types to the section they
+// come from. Alert types are alert.<type>. Types not listed here, such as
+// account security (alert.identity) and Core's own health, belong to no
+// section and are never silenced.
+var eventSections = map[string]string{
+	"alert.server_usage":             "infrastructure/monitoring",
+	"alert.server_unreachable":       "infrastructure/environments",
+	"alert.container_state":          "infrastructure/containers",
+	"alert.stack_state":              "infrastructure/compose-stacks",
+	"alert.image_update":             "infrastructure/image-updates",
+	"alert.swarm_health":             "infrastructure/docker-swarm",
+	"alert.proxmox_health":           "infrastructure/proxmox",
+	"alert.vulnerability_report":     "security-access/vulnerabilities",
+	"alert.backup_run":               "backup-recovery/backups",
+	"alert.backup_maintenance":       "backup-recovery/backups",
+	"alert.uptime_monitor":           "status/monitors",
+	"alert.uptime_certificate":       "status/monitors",
+	"alert.uptime_path":              "status/monitors",
+	"alert.uptime_core":              "status/monitors",
+	"alert.compliance":               "security-access/compliance",
+	"alert.incident_unrouted":        "incidents/incidents",
+	"alert.observability_rule":       "observe/alert-rules",
+	"alert.observability_datasource": "observe/data-sources",
+	"alert.observability_report":     "observe/snapshots",
+	"alert.fail2ban":                 "security-access/fail2ban",
+	"alert.change_freeze":            "automation/change-calendar",
+	"alert.cost_budget":              "overview/cost",
+	"alert.ai_usage":                 "automation/ai-usage",
+	"alert.run_blocked":              "automation",
+	"alert.flow":                     "automation/flows",
+	"alert.notify_source":            "notifications/sources",
+	"update.available":               "infrastructure/image-updates",
+}
+
+// eventPrefixes map the other families of event types by their prefix.
+var eventPrefixes = []struct{ prefix, section string }{
+	{"alert.plugin:", "integrations"},
+	{"job.", "automation/executions"},
+	{"backup.", "backup-recovery/backups"},
+	{"incident.", "incidents/incidents"},
+	{"stack.", "infrastructure/compose-stacks"},
+	{"procedure.", "automation/procedures"},
+	{"runbook.", "automation/runbooks"},
+	{"approval.", "automation/approvals"},
+}
+
+// ForEvent is the section an event type comes from, or "" for none
+// (events from Notifications sources, account security, Core's health).
+func ForEvent(eventType string) string {
+	if s, ok := eventSections[eventType]; ok {
+		return s
+	}
+	for _, p := range eventPrefixes {
+		if strings.HasPrefix(eventType, p.prefix) {
+			return p.section
+		}
+	}
+	return ""
+}
+
+// EventSections lists the mapped event types, for documentation and
+// tests.
+func EventSections() map[string]string {
+	out := make(map[string]string, len(eventSections)+len(eventPrefixes))
+	for k, v := range eventSections {
+		out[k] = v
+	}
+	for _, p := range eventPrefixes {
+		out[p.prefix+"*"] = p.section
+	}
+	return out
+}
+
+// Critical is the one level that reaches a person from a hidden section.
+const Critical = "critical"
+
+// Silenced says whether an event of the type and level stays away from a
+// person who hid its section (or whose administrator did): every level
+// but critical.
+func (e Effective) Silenced(eventType, level string) bool {
+	if level == Critical {
+		return false
+	}
+	return !e.Visible(ForEvent(eventType))
+}
+
+// Silencer answers Silenced for many people, reading each person once.
+type Silencer struct {
+	q     Querier
+	cache map[string]Effective
+}
+
+// NewSilencer reads people's sections from q as they are asked about.
+func NewSilencer(q Querier) *Silencer { return &Silencer{q: q, cache: map[string]Effective{}} }
+
+// Silenced says whether the event stays away from the person. A failure
+// to read their sections delivers it.
+func (s *Silencer) Silenced(ctx context.Context, userID, eventType, level string) bool {
+	if userID == "" || level == Critical || ForEvent(eventType) == "" {
+		return false
+	}
+	e, ok := s.cache[userID]
+	if !ok {
+		q := s.q
+		// Inside a transaction, read under a savepoint, so a failed read
+		// cannot spoil what the caller is writing.
+		if tx, isTx := s.q.(pgx.Tx); isTx {
+			sp, err := tx.Begin(ctx)
+			if err != nil {
+				return false
+			}
+			defer sp.Rollback(ctx)
+			q = sp
+		}
+		var err error
+		if e, err = ForUser(ctx, q, userID); err != nil {
+			return false
+		}
+		s.cache[userID] = e
+	}
+	return e.Silenced(eventType, level)
+}

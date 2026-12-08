@@ -123,7 +123,7 @@ func TestRoleMappingsOverOIDC(t *testing.T) {
 		return findCookie(t, w, "wmi_session")
 	}
 	me := func(c *http.Cookie) map[string]string {
-		return decode[map[string]string](t, f.call(t, "GET", "/api/me", nil, c, 200))
+		return f.me(t, c)
 	}
 	alice := signIn("alice:g-ops,eng")
 	if u := me(alice); u["role"] != "operator" {

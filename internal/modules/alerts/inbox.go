@@ -12,6 +12,7 @@ import (
 
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 const inboxSchema = `CREATE TABLE user_notifications(id bigserial PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -44,6 +45,8 @@ type InboxItem struct {
 	ArchivedAt  *time.Time `json:"archivedAt"`
 	// scope is the alert's server and resource, for read-time scoping.
 	envID, resourceKind, resourceID string
+	// eventType is a Notifications event's type, for hidden sections.
+	eventType string
 }
 
 // Inbox is a person's latest notifications and how many are unread (not
@@ -153,10 +156,19 @@ const inboxColumns = `n.id,n.alert_id,n.event_id,n.event,COALESCE(a.type,''),COA
  COALESCE(NULLIF(n.title,''),a.title,''),COALESCE(NULLIF(n.body,''),a.message,''),n.link,COALESCE(NULLIF(n.context,''),e.name,''),COALESCE(e.name,''),
  n.created_at,n.read_at,n.archived_at,COALESCE(a.environment_id::text,''),COALESCE(a.resource_kind,''),COALESCE(a.resource_id,'')`
 
+// inboxSelect is inboxColumns and the type of a Notifications event, read
+// only when Notifications is there to have recorded it.
+func (m *Module) inboxSelect() string {
+	if m.Prefs == nil {
+		return inboxColumns + `,''`
+	}
+	return inboxColumns + `,COALESCE((SELECT x.type FROM notify_events x WHERE x.id=n.event_id),'')`
+}
+
 func scanInbox(row pgx.CollectableRow) (InboxItem, error) {
 	var i InboxItem
 	err := row.Scan(&i.ID, &i.AlertID, &i.EventID, &i.Event, &i.Type, &i.Level, &i.Title, &i.Message, &i.Link, &i.Context, &i.Environment,
-		&i.CreatedAt, &i.ReadAt, &i.ArchivedAt, &i.envID, &i.resourceKind, &i.resourceID)
+		&i.CreatedAt, &i.ReadAt, &i.ArchivedAt, &i.envID, &i.resourceKind, &i.resourceID, &i.eventType)
 	return i, err
 }
 
@@ -187,11 +199,21 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	reach := platform.Reaching(r, "read")
+	// Notifications from sections the person does not see are left out,
+	// except critical ones.
+	hidden, _ := sections.ForUser(r.Context(), m.DB, u.ID)
+	shown := func(i InboxItem) bool {
+		t := i.eventType
+		if i.AlertID != nil && i.Type != "" {
+			t = "alert." + i.Type
+		}
+		return inboxVisible(i, reach) && !hidden.Silenced(t, i.Level)
+	}
 	now := m.now()
 	const from = ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 `
 	const active = ` AND n.archived_at IS NULL AND (n.snoozed_until IS NULL OR n.snoozed_until<=$2) `
 	fail := func() { platform.Error(w, 500, "Could not load notifications") }
-	rows, err := m.DB.Query(ctx, `SELECT `+inboxColumns+from+active+` AND n.read_at IS NULL ORDER BY n.created_at DESC LIMIT 1000`, u.ID, now)
+	rows, err := m.DB.Query(ctx, `SELECT `+m.inboxSelect()+from+active+` AND n.read_at IS NULL ORDER BY n.created_at DESC LIMIT 1000`, u.ID, now)
 	if err != nil {
 		fail()
 		return
@@ -203,7 +225,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := Inbox{Items: []InboxItem{}}
 	for _, i := range unread {
-		if inboxVisible(i, reach) {
+		if shown(i) {
 			out.Unread++
 		}
 	}
@@ -215,7 +237,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 		where = ` AND n.archived_at IS NOT NULL AND $2::timestamptz IS NOT NULL`
 	}
 	// Read more than asked, since scoping may leave some out.
-	rows, err = m.DB.Query(ctx, `SELECT `+inboxColumns+from+where+` ORDER BY n.created_at DESC,n.id DESC LIMIT $3`, u.ID, now, limit*3+10)
+	rows, err = m.DB.Query(ctx, `SELECT `+m.inboxSelect()+from+where+` ORDER BY n.created_at DESC,n.id DESC LIMIT $3`, u.ID, now, limit*3+10)
 	if err != nil {
 		fail()
 		return
@@ -226,7 +248,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, i := range list {
-		if len(out.Items) < limit && inboxVisible(i, reach) {
+		if len(out.Items) < limit && shown(i) {
 			out.Items = append(out.Items, i)
 		}
 	}

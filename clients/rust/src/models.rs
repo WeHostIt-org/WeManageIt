@@ -36222,10 +36222,36 @@ pub struct Me {
     pub kind: ::std::string::String,
     #[serde(rename = "role")]
     pub role: ::std::string::String,
+    #[serde(rename = "sections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sections: ::std::option::Option<MeSections>,
     #[serde(rename = "serverVersion")]
     pub server_version: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MeSections {
+    #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub locks: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, MeSectionsLocksValue>>,
+    #[serde(rename = "sidebarCollapsed")]
+    pub sidebar_collapsed: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MeSectionsLocksValue {
+    #[serde(rename = "conflict")]
+    pub conflict: bool,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
 }
 
 /// `MergeInput` in the OpenAPI contract.
@@ -37453,6 +37479,8 @@ pub struct NotifyEventType {
     pub label: ::std::string::String,
     #[serde(rename = "origin")]
     pub origin: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
     #[serde(rename = "sourceId")]
     pub source_id: ::std::string::String,
 }
@@ -52829,6 +52857,76 @@ pub struct SecretStage {
     pub ca: ::std::option::Option<::std::string::String>,
     #[serde(rename = "clientSecret", skip_serializing_if = "::std::option::Option::is_none")]
     pub client_secret: ::std::option::Option<::std::string::String>,
+}
+
+/// `SectionPolicies` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SectionPolicies {
+    #[serde(rename = "policies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub policies: ::std::option::Option<::std::vec::Vec<SectionPoliciesPoliciesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SectionPoliciesPoliciesItem {
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "scopeId")]
+    pub scope_id: ::std::string::String,
+    #[serde(rename = "scopeName")]
+    pub scope_name: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
+}
+
+/// `SectionPolicyInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SectionPolicyInput {
+    #[serde(rename = "modes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub modes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "scope", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scope: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scopeId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scope_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `SectionPrefs` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SectionPrefs {
+    #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sidebarCollapsed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sidebar_collapsed: ::std::option::Option<bool>,
+}
+
+/// `SectionView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SectionView {
+    #[serde(rename = "hidden", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hidden: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "locks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub locks: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, SectionViewLocksValue>>,
+    #[serde(rename = "sidebarCollapsed")]
+    pub sidebar_collapsed: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SectionViewLocksValue {
+    #[serde(rename = "conflict")]
+    pub conflict: bool,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
 }
 
 /// `SecurityInfo` in the OpenAPI contract.
