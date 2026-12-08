@@ -12,6 +12,7 @@ import {
   Modal,
   TableWrap,
 } from "../../components/ui";
+import { CellStack, Truncated } from "../../components/StackedCell";
 import { settingsHash } from "../../lib/settings-catalog";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { useSettingsCard } from "./shell";
@@ -292,8 +293,6 @@ export default function Audit() {
         <table>
           <thead>
             <tr>
-              <th>WHEN</th>
-              <th>CATEGORY</th>
               <th>ACTION</th>
               <th>PERSON</th>
               <th>RESOURCE</th>
@@ -361,17 +360,23 @@ function Row({
   return (
     <>
       <tr>
-        <td>{formatDateTime(e.at)}</td>
-        <td>{e.category}</td>
         <td>
-          <strong>{e.action}</strong>
+          <CellStack
+            primary={<strong>{e.action}</strong>}
+            lines={[
+              { label: "Category", value: e.category },
+              { label: "When", value: formatDateTime(e.at) },
+            ]}
+          />
         </td>
         <td>
-          {e.actor}
-          {e.address && <small className="muted"> · {e.address}</small>}
+          <CellStack
+            primary={e.actor}
+            lines={[{ label: "Address", value: e.address, mono: true }]}
+          />
         </td>
-        <td className="mono" title={e.resource}>
-          {e.resource.length > 48 ? e.resource.slice(0, 48) + "…" : e.resource}
+        <td className="mono">
+          <Truncated text={e.resource} />
         </td>
         <td>
           <Badge tone={tone(e.outcome)}>{e.outcome}</Badge>
@@ -384,7 +389,7 @@ function Row({
       </tr>
       {open && (
         <tr>
-          <td colSpan={7}>
+          <td colSpan={5}>
             <dl className="audit-detail">
               <dt>Entry</dt>
               <dd>

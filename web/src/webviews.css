@@ -925,6 +925,12 @@ body.wv-busy {
   padding: 0;
   list-style: none;
 }
+/* In a phone card the column is narrower than 16rem. */
+@media (max-width: 600px) {
+  .wv-addresses {
+    min-width: 0;
+  }
+}
 .wv-addresses li {
   display: flex;
   flex-wrap: wrap;
