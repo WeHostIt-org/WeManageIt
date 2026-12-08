@@ -74,6 +74,35 @@ Every key starts with `wmi:<schema>:`, so several WeManageIt installations can s
 
 `v1` is the entry format version. A Core with another format reads none of these keys and leaves them to expire.
 
+The TTL keeps the cache bounded. There is at most one entry per Server and kind (five per Server), plus short-lived locks. Each write of an entry sets its TTL again. State that nobody reads is not refreshed, so it expires 24 hours after its last refresh, and a removed Server's entries expire the same way. The cache never holds more than the latest state of each Server.
+
+## Sizing Valkey
+
+Core's Valkey runs with `maxmemory` (256 MB by default: `VALKEY_MEMORY` in Compose, `valkey.maxMemory` in Helm, the `--maxmemory` argument elsewhere) and `maxmemory-policy noeviction`. It never evicts, because the same Valkey holds the sign-in rate limit counters, and an evicted counter would reset a limit early. When Valkey is full, it refuses new writes:
+
+- The state cache treats a refused write as a miss. That state is not cached, reads of it go live (as without the cache), and entries already cached are still served.
+- Core logs `State cache: Valkey is at its memory limit` at most once a minute, with how many writes were refused.
+- Valkey stays in use for everything else. Rate limits fall back to each Core's own count for the writes Valkey refuses ([ADDONS.md](ADDONS.md#valkey-shared-state-for-core-replicas)).
+
+Each entry is the engine's JSON, sealed (AES-GCM, base64), so about 1.4 times the raw size. These are estimates from typical Docker answers, not measurements of your Servers:
+
+| Per Server | About |
+|---|---|
+| Each container | 3 KB (more with many labels, mounts or networks) |
+| Each image or volume | 0.7 KB |
+| Each network (with its attached containers) | 2 KB |
+| Host facts | 15 KB |
+
+A typical Server with 30 containers, 30 images, 20 volumes and 10 networks takes about 160 KB. Size `maxmemory` at about twice the sum over your Servers, which leaves room for Valkey's own overhead, rate limits and the live-update channel:
+
+| Servers (typical, as above) | `maxmemory` |
+|---|---|
+| Up to 500 | 256 MB (the default) |
+| 1,000 | 384 MB |
+| 2,500 | 1 GB |
+
+Servers with hundreds of containers count for several. Valkey's `INFO memory` (`used_memory_human`) shows the real figure, and the Valkey add-on page shows it when Core's Valkey is configured. Raise the limit before it is reached. With Compose, set `VALKEY_MEMORY` (such as `512mb`) and run `docker compose up -d valkey`. Restarting Valkey empties the cache, which costs one live read per Server.
+
 ## Security
 
 - **Permissions** are checked on every request before cached state is used, exactly as on live data. In resource mode, a user without read on the Server gets the same 403 or 404 whether or not the state is cached. The cache never holds a response rendered for one person.

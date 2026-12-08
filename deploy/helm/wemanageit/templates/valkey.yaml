@@ -54,7 +54,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           # The password goes into a config file in memory, not on the
           # command line.
-          command: ["sh", "-c", "umask 077 && printf 'requirepass \"%s\"\\n' \"$VALKEY_PASSWORD\" > /run/valkey/valkey.conf && unset VALKEY_PASSWORD && exec valkey-server /run/valkey/valkey.conf --save '' --appendonly no --maxmemory {{ .Values.valkey.maxMemory }} --maxmemory-policy allkeys-lru"]
+          command: ["sh", "-c", "umask 077 && printf 'requirepass \"%s\"\\n' \"$VALKEY_PASSWORD\" > /run/valkey/valkey.conf && unset VALKEY_PASSWORD && exec valkey-server /run/valkey/valkey.conf --save '' --appendonly no --maxmemory {{ .Values.valkey.maxMemory }} --maxmemory-policy noeviction"]
           env:
             - name: VALKEY_PASSWORD
               valueFrom:

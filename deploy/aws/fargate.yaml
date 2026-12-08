@@ -9,7 +9,8 @@
 #
 # Core requires Valkey (docs/CACHE.md): use ElastiCache for Valkey with
 # in-transit encryption and an AUTH token, reachable from the private
-# subnets; the token goes in Secrets Manager.
+# subnets; the token goes in Secrets Manager. Give it a parameter group with
+# maxmemory-policy noeviction, so sign-in rate limits are never evicted.
 #
 # Fargate has no Docker socket: this Core manages agents, remote Docker
 # engines, Kubernetes clusters and cloud environments, not the host it runs

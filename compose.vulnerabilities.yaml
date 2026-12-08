@@ -192,7 +192,7 @@ services:
     restart: unless-stopped
     # The password goes into a config file on a tmpfs, not on the command
     # line; the image's entrypoint then runs Valkey as its valkey user.
-    command: ["sh", "-c", "umask 077 && printf 'requirepass \"%s\"\\n' \"$$(cat /run/secrets/valkey_password)\" > /run/valkey/valkey.conf && chown valkey:valkey /run/valkey/valkey.conf && exec docker-entrypoint.sh valkey-server /run/valkey/valkey.conf --save '' --appendonly no --maxmemory ${VALKEY_MEMORY:-256mb} --maxmemory-policy allkeys-lru"]
+    command: ["sh", "-c", "umask 077 && printf 'requirepass \"%s\"\\n' \"$$(cat /run/secrets/valkey_password)\" > /run/valkey/valkey.conf && chown valkey:valkey /run/valkey/valkey.conf && exec docker-entrypoint.sh valkey-server /run/valkey/valkey.conf --save '' --appendonly no --maxmemory ${VALKEY_MEMORY:-256mb} --maxmemory-policy noeviction"]
     secrets:
       - valkey_password
     tmpfs:
